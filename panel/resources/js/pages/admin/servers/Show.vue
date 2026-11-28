@@ -5,6 +5,7 @@ import {
     router,
     setLayoutProps,
     useHttp,
+    usePage,
     usePoll,
 } from '@inertiajs/vue3';
 import {
@@ -439,8 +440,15 @@ const storedTab = (): Tab | null => {
         return null;
     }
 };
+const page = usePage();
+const requestedTab = (): Tab | null =>
+    new URLSearchParams(page.url.split('?')[1]).get('tab') === 'tasks'
+        ? 'tasks'
+        : null;
 const tab = ref<Tab>(
-    props.revealedAppOutputs ? 'apps' : (storedTab() ?? 'overview'),
+    props.revealedAppOutputs
+        ? 'apps'
+        : (requestedTab() ?? storedTab() ?? 'overview'),
 );
 
 // A server leaving the active or suspended states (e.g. terminated) loses the tab.

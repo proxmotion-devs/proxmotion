@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\AppPackageController;
 use App\Http\Controllers\Admin\AppRecipeController;
 use App\Http\Controllers\Admin\BillingSystemController;
 use App\Http\Controllers\Admin\BrandingImageController;
+use App\Http\Controllers\Admin\BulkTerminateController;
 use App\Http\Controllers\Admin\ClusterController;
 use App\Http\Controllers\Admin\CustomScriptController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -31,6 +32,7 @@ use App\Http\Controllers\Admin\OsTemplateController;
 use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PanelSettingsController;
 use App\Http\Controllers\Admin\PlacementGroupController;
+use App\Http\Controllers\Admin\ProvisioningBatchController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ServerBackupController;
 use App\Http\Controllers\Admin\ServerController;
@@ -191,7 +193,14 @@ Route::post('webhook-deliveries/{webhookDelivery}/redeliver', [WebhookEndpointCo
 
 // Adoption routes come before the resource so "adopt" isn't taken for a server UUID.
 Route::get('servers/adopt', [AdoptionController::class, 'create'])->name('servers.adopt');
+Route::get('servers/bulk/create', [ProvisioningBatchController::class, 'create'])->name('server-batches.create');
+Route::post('servers/bulk', [ProvisioningBatchController::class, 'store'])->name('server-batches.store');
+Route::get('servers/bulk/preview', [ProvisioningBatchController::class, 'preview'])->name('server-batches.preview');
+Route::get('servers/bulk/{batch}', [ProvisioningBatchController::class, 'show'])->name('server-batches.show');
+Route::post('servers/bulk/{batch}/items/{position}/retry', [ProvisioningBatchController::class, 'retry'])
+    ->whereNumber('position')->name('server-batches.retry');
 Route::post('servers/adopt', [AdoptionController::class, 'store'])->name('servers.adopt.store');
+Route::post('servers/bulk-terminate', BulkTerminateController::class)->middleware('throttle:10,1')->name('servers.bulk-terminate');
 Route::resource('servers', ServerController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
 Route::post('servers/{server}/suspend', [ServerController::class, 'suspend'])->name('servers.suspend');
 Route::post('servers/{server}/unsuspend', [ServerController::class, 'unsuspend'])->name('servers.unsuspend');

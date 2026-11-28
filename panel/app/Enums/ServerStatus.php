@@ -15,6 +15,12 @@ enum ServerStatus: string
     case Terminated = 'terminated';
     case Error = 'error';
 
+    /** @return list<self> */
+    public static function terminatable(): array
+    {
+        return [self::Active, self::Suspended, self::Error];
+    }
+
     /**
      * Statuses whose servers still occupy node capacity, IPs and a VMID.
      *

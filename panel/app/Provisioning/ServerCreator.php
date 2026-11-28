@@ -16,12 +16,16 @@ use App\Enums\TaskType;
 use App\Models\ApiToken;
 use App\Models\Cluster;
 use App\Models\IpAddress;
+use App\Models\IpPool;
+use App\Models\Location;
 use App\Models\PlacementGroup;
 use App\Models\Server;
+use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\Placement\PlacementRules;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -47,11 +51,15 @@ final readonly class ServerCreator
     ) {}
 
     /**
+     * @param  (Closure(Server, Task): void)|null  $recordTask  link a caller's durable record to the reservation
+     * @param  (Closure(Cluster): void)|null  $admit  check the placement inside the reservation transaction
+     * @param  list<int>  $busyClusters
+     *
      * @throws ProvisioningException
      * @throws AppNotEligible when the app does not fit the server
      * @throws ValidationException for invalid app inputs
      */
-    public function create(NewServer $order, User|ApiToken|null $actor = null): Server
+    public function create(NewServer $order, User|ApiToken|null $actor = null, ?Closure $recordTask = null, ?Closure $admit = null, array $busyClusters = []): Server
     {
         if ($order->networkModel === NetworkModel::Nat) {
             throw ProvisioningException::unsupportedNetworkModel();
@@ -99,7 +107,7 @@ final readonly class ServerCreator
 
         $appInputs = $order->app === null ? [] : $this->apps->validateOrdered($order->app, $order->appInputs, $order->osTemplate, $spec->cpuCores, $spec->memoryMib, $spec->diskMib, $order->networkModel);
 
-        $server = Cache::lock("provisioning:location:{$order->location->id}", 30)->block(15, function () use ($order, $spec, $appInputs, $actor) {
+        $server = Cache::lock("provisioning:location:{$order->location->id}", 30)->block(15, function () use ($order, $spec, $appInputs, $actor, $recordTask, $admit, $busyClusters) {
             // A chosen pool or primary decides the pool; the other IPv4 addresses come from the same one.
             $chosenPool = $order->ipv4Pool;
 
@@ -132,11 +140,20 @@ final readonly class ServerCreator
                 groups: $this->placementGroups($order),
                 node: $order->node,
                 storage: $order->storage,
+                busyClusters: $busyClusters,
             ));
             $cluster = $placement->node->cluster;
             $vmid = $this->vmids->firstFree($cluster);
 
-            return DB::transaction(function () use ($order, $spec, $placement, $cluster, $vmid, $ipv4Pool, $ipv6Pool, $primary, $additional, $appInputs, $actor) {
+            return DB::transaction(function () use ($order, $spec, $placement, $cluster, $vmid, $ipv4Pool, $ipv6Pool, $primary, $additional, $appInputs, $actor, $recordTask, $admit) {
+                if ($recordTask !== null) {
+                    Location::query()->whereKey($order->location->id)->lockForUpdate()->firstOrFail();
+                }
+
+                if ($admit !== null) {
+                    $admit($cluster);
+                }
+
                 $server = $this->insertServer($order, $placement, $cluster, $vmid);
 
                 if ($primary !== null) {
@@ -151,18 +168,24 @@ final readonly class ServerCreator
                 $this->ips->assign($server, $ipv4Pool, $spec->ipv4Count - $chosen, $ipv6Pool, $spec->ipv6Count);
 
                 if ($order->hostname === null) {
-                    $this->nameServer($server, $order);
+                    $this->nameServer($server, $order, $recordTask !== null);
                 }
 
                 if ($order->app !== null) {
                     $this->apps->queueOrdered($server, $order->app, $appInputs, $actor, null);
                 }
 
+                if ($recordTask !== null) {
+                    $recordTask($server, $this->tasks->start($server, TaskType::Create, $actor));
+                }
+
                 return $server;
             });
         });
 
-        $this->tasks->start($server, TaskType::Create, $actor);
+        if ($recordTask === null) {
+            $this->tasks->start($server, TaskType::Create, $actor);
+        }
 
         return $server;
     }
@@ -206,6 +229,77 @@ final readonly class ServerCreator
         return $inLocation;
     }
 
+    /** @return array{ipv4Free: int, ipv4Placeable: int, ipv4Fits: int|null, ipv6Free: int|null, ipv6Fits: int|null, placementProblem: string|null} */
+    public function preview(NewServer $order, int $quantity): array
+    {
+        $spec = $order->spec;
+        $pools = $this->ips->sameNetworkPools($order->location, $order->networkModel, IpVersion::V4);
+        $counts = $pools->mapWithKeys(fn (IpPool $pool) => [$pool->id => $this->ips->freeIpv4Count($pool)]);
+        $ipv4Fits = $spec->ipv4Count > 0 ? 0 : null;
+        $ipv4Placeable = 0;
+        $ipv6Pool = $this->ips->ipv6Pool($order->location, $order->networkModel, $spec->ipv6Count);
+        $ipv6Free = $ipv6Pool === null ? null : $this->ips->freeIpv6CountUpTo($ipv6Pool, $spec->ipv6Count * $quantity);
+        $ipv6Fits = $ipv6Free === null ? null : intdiv($ipv6Free, $spec->ipv6Count);
+        $placementProblem = null;
+
+        try {
+            $rules = new PlacementRules(groups: $this->placementGroups($order));
+
+            if ($ipv4Fits === null) {
+                if ($ipv6Pool === null) {
+                    throw ProvisioningException::noAddresses('IPv6');
+                }
+
+                $this->placer->place($order->location, $spec, $order->osTemplate, $ipv6Pool->bridge ?? 'vmbr0', $rules);
+            } else {
+                $bridgeProblems = [];
+                $allocationBlocked = false;
+
+                foreach ($pools as $pool) {
+                    $free = $counts->get($pool->id, 0);
+                    $bridge = $pool->bridge ?? 'vmbr0';
+
+                    if ($free < $spec->ipv4Count) {
+                        continue;
+                    }
+
+                    if (! array_key_exists($bridge, $bridgeProblems)) {
+                        try {
+                            $this->placer->place($order->location, $spec, $order->osTemplate, $bridge, $rules);
+                            $bridgeProblems[$bridge] = null;
+                        } catch (ProvisioningException $e) {
+                            $bridgeProblems[$bridge] = $e->translatedMessage();
+                        }
+                    }
+
+                    if ($bridgeProblems[$bridge] !== null) {
+                        $allocationBlocked = true;
+                        if ($ipv4Fits < $quantity) {
+                            $placementProblem ??= $bridgeProblems[$bridge];
+                        }
+
+                        continue;
+                    }
+
+                    $ipv4Placeable += $free;
+
+                    // The allocator exhausts pools in order and stops on the first bridge that cannot place a server.
+                    if (! $allocationBlocked) {
+                        $ipv4Fits += intdiv($free, $spec->ipv4Count);
+                    }
+                }
+
+                if ($ipv4Fits === 0 && $placementProblem === null) {
+                    throw ProvisioningException::noAddresses('IPv4');
+                }
+            }
+        } catch (ProvisioningException $e) {
+            $placementProblem = $e->translatedMessage();
+        }
+
+        return ['ipv4Free' => $counts->sum(), 'ipv4Placeable' => $ipv4Placeable, 'ipv4Fits' => $ipv4Fits, 'ipv6Free' => $ipv6Free, 'ipv6Fits' => $ipv6Fits, 'placementProblem' => $placementProblem];
+    }
+
     /**
      * The hostname from the location's template (docs/adr/0031), which also
      * becomes the PTR of the primary address of each version. The Proxmox VM
@@ -213,9 +307,16 @@ final readonly class ServerCreator
      *
      * @throws ProvisioningException
      */
-    private function nameServer(Server $server, NewServer $order): void
+    private function nameServer(Server $server, NewServer $order, bool $checkCollision): void
     {
         $hostname = $this->hostnames->generate($server, $order->location);
+
+        if ($checkCollision && Server::query()->occupying()->where('location_id', $order->location->id)
+            ->whereKeyNot($server->id)
+            ->where('hostname', $hostname)->exists()) {
+            throw new ProvisioningException('The hostname :hostname is already in use in this location.', ['hostname' => $hostname]);
+        }
+
         $server->forceFill(['hostname' => $hostname])->save();
 
         // Primary first within each version (Server::ipAddresses()).

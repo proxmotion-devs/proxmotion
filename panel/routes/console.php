@@ -1,8 +1,12 @@
 <?php
 
+use App\Enums\TaskStatus;
+use App\Jobs\AdvanceProvisioningBatch;
+use App\Jobs\RunServerTask;
 use App\Models\AppLog;
 use App\Models\GuestScriptLog;
 use App\Models\IdempotencyKey;
+use App\Models\ProvisioningBatch;
 use App\Models\UsageRollup;
 use App\Models\UsageSample;
 use App\Models\UsageViolation;
@@ -38,3 +42,17 @@ Schedule::command('apps:poll')->everyMinute()->withoutOverlapping();
 // Live figures of the servers administrators are watching; returns at once when nobody is (docs/adr/0036).
 // The lock expires after a minute: a crashed run must not stop them for a day (the default).
 Schedule::command('servers:stats')->everyTenSeconds()->withoutOverlapping(1);
+
+Schedule::call(function (): void {
+    ProvisioningBatch::query()
+        ->where(function ($query): void {
+            $query->where(fn ($query) => $query
+                ->whereHas('items', fn ($query) => $query->whereNull('server_id')->whereNull('task_id')->whereNull('error')
+                    ->where(fn ($query) => $query->whereNull('retry_at')->orWhere('retry_at', '<=', now())))
+                ->whereDoesntHave('items.task', fn ($query) => $query->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])))
+                ->orWhereHas('items.task', fn ($query) => $query->where('status', TaskStatus::Queued)->where('created_at', '<=', now()->subMinute()))
+                ->orWhereHas('items.task', fn ($query) => $query->where('status', TaskStatus::Running)
+                    ->where('heartbeat_at', '<', now()->subSeconds(RunServerTask::TIMEOUT)));
+        })
+        ->eachById(fn (ProvisioningBatch $batch) => AdvanceProvisioningBatch::dispatch($batch->id));
+})->name('servers:advance-bulk')->everyTenSeconds()->onOneServer();

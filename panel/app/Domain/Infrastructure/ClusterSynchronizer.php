@@ -17,6 +17,7 @@ use App\Proxmox\Data\BridgeInfo;
 use App\Proxmox\Data\NodeInfo;
 use App\Proxmox\Data\StorageInfo;
 use App\Proxmox\Data\VmResource;
+use App\Proxmox\Exceptions\ProxmoxAuthenticationFailed;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
@@ -97,6 +98,18 @@ final readonly class ClusterSynchronizer
 
             return $nodeModels;
         });
+
+        if ($status->isCluster()) {
+            try {
+                $snapshot = ClusterHa::read($client->cluster(), $status->quorate, $guests);
+                $cluster->forceFill(['ha_snapshot' => $snapshot, 'ha_sync_error' => null])->save();
+            } catch (ProxmoxException $e) {
+                $permissionError = $e instanceof ProxmoxAuthenticationFailed || $e->getCode() === 403;
+                $cluster->forceFill(['ha_sync_error' => $permissionError ? 'permission' : 'unavailable'])->save();
+            }
+        } elseif ($cluster->ha_snapshot !== null || $cluster->ha_sync_error !== null) {
+            $cluster->forceFill(['ha_snapshot' => null, 'ha_sync_error' => null])->save();
+        }
 
         // Outside the transaction: SMART reads can take a few seconds per node. Storage
         // health never fails the sync, also not on answers shaped unlike expected.

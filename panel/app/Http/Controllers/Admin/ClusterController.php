@@ -70,6 +70,8 @@ class ClusterController extends Controller
 
         return Inertia::render('admin/clusters/Show', [
             'cluster' => $this->clusterProps($cluster),
+            'ha' => $cluster->ha_snapshot,
+            'haSyncError' => $cluster->ha_sync_error,
             'locations' => $this->locationOptions(),
             'nodes' => $cluster->nodes->map(fn (Node $node) => [
                 'uuid' => $node->uuid,

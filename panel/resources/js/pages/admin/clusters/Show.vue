@@ -2,8 +2,10 @@
 import { Head, router, setLayoutProps, useForm } from '@inertiajs/vue3';
 import { Pencil, RefreshCw, ShieldCheck } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
 import { computed, ref } from 'vue';
 import ClusterFormDialog from '@/components/admin/ClusterFormDialog.vue';
+import ClusterHaSection from '@/components/admin/ClusterHaSection.vue';
 import IncomingMovesSection from '@/components/admin/IncomingMovesSection.vue';
 import PermissionList from '@/components/admin/PermissionList.vue';
 import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
@@ -34,6 +36,7 @@ import {
 import { update as updateStorage } from '@/routes/admin/storages';
 import type {
     Cluster,
+    ClusterHaSnapshot,
     LocationOption,
     Node,
     NodeStatus,
@@ -43,6 +46,8 @@ import type {
 
 const props = defineProps<{
     cluster: Cluster;
+    ha: ClusterHaSnapshot | null;
+    haSyncError: string | null;
     locations: LocationOption[];
     nodes: Node[];
     templates: { vmid: number; name: string | null; node: string }[];
@@ -153,7 +158,7 @@ const cephLabel = (health: string) =>
 <template>
     <Head :title="cluster.name" />
 
-    <div class="flex flex-col gap-6 p-4">
+    <TabsRoot default-value="overview" class="flex flex-col gap-6 p-4">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="flex flex-col gap-2">
                 <Heading
@@ -191,504 +196,575 @@ const cephLabel = (health: string) =>
             <div class="break-all">{{ cluster.last_sync_error }}</div>
         </Notice>
 
-        <Notice v-if="cluster.firewall_problem">
-            <div class="flex flex-col gap-1">
-                <div class="font-medium">
-                    {{ $t('Anti-spoofing does not work on this cluster') }}
+        <TabsList
+            v-if="cluster.type === 'cluster'"
+            :aria-label="$t('Cluster')"
+            class="flex gap-4 border-b"
+        >
+            <TabsTrigger
+                value="overview"
+                class="border-b-2 border-transparent px-1 py-2 text-sm data-[state=active]:border-primary"
+            >
+                {{ $t('Overview') }}
+            </TabsTrigger>
+            <TabsTrigger
+                value="ha"
+                class="border-b-2 border-transparent px-1 py-2 text-sm data-[state=active]:border-primary"
+            >
+                {{ $t('High Availability') }}
+            </TabsTrigger>
+        </TabsList>
+
+        <TabsContent v-if="cluster.type === 'cluster'" value="ha">
+            <ClusterHaSection
+                :snapshot="ha"
+                :sync-error="haSyncError"
+                :cluster-sync-failed="Boolean(cluster.last_sync_error)"
+            />
+        </TabsContent>
+
+        <TabsContent value="overview" class="flex flex-col gap-6">
+            <Notice v-if="cluster.firewall_problem">
+                <div class="flex flex-col gap-1">
+                    <div class="font-medium">
+                        {{ $t('Anti-spoofing does not work on this cluster') }}
+                    </div>
+                    <div>{{ $t(cluster.firewall_problem) }}</div>
+                    <div>
+                        {{
+                            $t(
+                                'No new servers are placed here until it is fixed. In Proxmox, open Datacenter → Firewall → Options and turn on Firewall and ebtables, then sync. Check the input policy first: with DROP, allow the API (8006) and SSH to the nodes.',
+                            )
+                        }}
+                    </div>
                 </div>
-                <div>{{ $t(cluster.firewall_problem) }}</div>
+            </Notice>
+
+            <dl
+                class="grid gap-4 rounded-xl border p-4 text-sm sm:grid-cols-2 lg:grid-cols-4"
+            >
                 <div>
+                    <dt class="text-muted-foreground">{{ $t('Location') }}</dt>
+                    <dd class="font-medium">{{ cluster.location.name }}</dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">{{ $t('Type') }}</dt>
+                    <dd class="font-medium">
+                        <template v-if="cluster.type === 'cluster'">
+                            {{ $t('Cluster') }} ({{
+                                cluster.proxmox_cluster_name
+                            }})
+                        </template>
+                        <template v-else-if="cluster.type">{{
+                            $t('Standalone node')
+                        }}</template>
+                        <template v-else>—</template>
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">
+                        {{ $t('Proxmox VE') }}
+                    </dt>
+                    <dd class="font-medium">
+                        {{ cluster.pve_version ?? '—' }}
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">{{ $t('Last sync') }}</dt>
+                    <dd class="font-medium">
+                        {{ formatDateTime(cluster.last_synced_at) }}
+                    </dd>
+                </div>
+                <div class="sm:col-span-2">
+                    <dt class="text-muted-foreground">{{ $t('API hosts') }}</dt>
+                    <dd class="font-mono text-xs">
+                        {{
+                            cluster.hosts
+                                .map((host) => `${host}:${cluster.port}`)
+                                .join(', ')
+                        }}
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">
+                        {{ $t('API token ID') }}
+                    </dt>
+                    <dd class="font-mono text-xs">{{ cluster.token_id }}</dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">{{ $t('TLS') }}</dt>
+                    <dd>
+                        <StatusBadge
+                            :tone="cluster.verify_tls ? 'success' : 'warning'"
+                            :label="
+                                cluster.verify_tls ? 'Verified' : 'Not verified'
+                            "
+                        />
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">
+                        {{ $t('Resource pool') }}
+                    </dt>
+                    <dd class="font-mono text-xs">
+                        {{ cluster.resource_pool ?? '/vms' }}
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-muted-foreground">
+                        {{ $t('Storage health') }}
+                    </dt>
+                    <dd>
+                        <StatusBadge
+                            :tone="healthTone[cluster.storage_health]"
+                            :label="healthLabel[cluster.storage_health]"
+                        />
+                    </dd>
+                </div>
+            </dl>
+
+            <section
+                v-if="cluster.ceph_health"
+                class="flex flex-col gap-2 rounded-xl border p-4 text-sm"
+                data-test="ceph-health"
+            >
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-medium">{{ $t('Ceph') }}</span>
+                    <StatusBadge
+                        :tone="
+                            cluster.ceph_health === 'HEALTH_OK'
+                                ? 'success'
+                                : cluster.ceph_health === 'HEALTH_ERR'
+                                  ? 'danger'
+                                  : 'warning'
+                        "
+                        :label="cephLabel(cluster.ceph_health)"
+                        :title="cluster.ceph_health"
+                    />
+                </div>
+                <ul
+                    v-if="cluster.ceph_checks.length > 0"
+                    class="flex flex-col gap-0.5 text-xs"
+                >
+                    <li
+                        v-for="(check, index) in cluster.ceph_checks"
+                        :key="index"
+                        :class="
+                            check.severity === 'HEALTH_ERR'
+                                ? 'text-status-danger-text'
+                                : 'text-status-warning-text'
+                        "
+                    >
+                        {{ check.message }}
+                    </li>
+                </ul>
+            </section>
+
+            <section class="flex flex-col gap-4">
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                    <Heading
+                        variant="small"
+                        title="API token permissions"
+                        description="Checks on Proxmox whether the token has every privilege the panel needs."
+                    />
+                    <Button
+                        variant="outline"
+                        :disabled="pending !== null"
+                        @click="checkPermissions"
+                    >
+                        <Spinner v-if="busy('permissions')" />
+                        <ShieldCheck v-else class="h-4 w-4" />
+                        {{ $t('Check permissions') }}
+                    </Button>
+                </div>
+                <PermissionList
+                    v-if="permissionCheck"
+                    :entries="permissionCheck"
+                />
+            </section>
+
+            <IncomingMovesSection
+                :cluster="cluster"
+                :permission-check="incomingPermissionCheck"
+            />
+
+            <section class="flex flex-col gap-4">
+                <Heading variant="small" title="Nodes" />
+
+                <p
+                    v-if="nodes.length === 0"
+                    class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground"
+                >
                     {{
                         $t(
-                            'No new servers are placed here until it is fixed. In Proxmox, open Datacenter → Firewall → Options and turn on Firewall and ebtables, then sync. Check the input policy first: with DROP, allow the API (8006) and SSH to the nodes.',
+                            'No nodes yet. They appear after the first successful sync.',
                         )
                     }}
-                </div>
-            </div>
-        </Notice>
+                </p>
 
-        <dl
-            class="grid gap-4 rounded-xl border p-4 text-sm sm:grid-cols-2 lg:grid-cols-4"
-        >
-            <div>
-                <dt class="text-muted-foreground">{{ $t('Location') }}</dt>
-                <dd class="font-medium">{{ cluster.location.name }}</dd>
-            </div>
-            <div>
-                <dt class="text-muted-foreground">{{ $t('Type') }}</dt>
-                <dd class="font-medium">
-                    <template v-if="cluster.type === 'cluster'">
-                        {{ $t('Cluster') }} ({{ cluster.proxmox_cluster_name }})
-                    </template>
-                    <template v-else-if="cluster.type">{{
-                        $t('Standalone node')
-                    }}</template>
-                    <template v-else>—</template>
-                </dd>
-            </div>
-            <div>
-                <dt class="text-muted-foreground">{{ $t('Proxmox VE') }}</dt>
-                <dd class="font-medium">{{ cluster.pve_version ?? '—' }}</dd>
-            </div>
-            <div>
-                <dt class="text-muted-foreground">{{ $t('Last sync') }}</dt>
-                <dd class="font-medium">
-                    {{ formatDateTime(cluster.last_synced_at) }}
-                </dd>
-            </div>
-            <div class="sm:col-span-2">
-                <dt class="text-muted-foreground">{{ $t('API hosts') }}</dt>
-                <dd class="font-mono text-xs">
-                    {{
-                        cluster.hosts
-                            .map((host) => `${host}:${cluster.port}`)
-                            .join(', ')
-                    }}
-                </dd>
-            </div>
-            <div>
-                <dt class="text-muted-foreground">{{ $t('API token ID') }}</dt>
-                <dd class="font-mono text-xs">{{ cluster.token_id }}</dd>
-            </div>
-            <div>
-                <dt class="text-muted-foreground">{{ $t('TLS') }}</dt>
-                <dd>
-                    <StatusBadge
-                        :tone="cluster.verify_tls ? 'success' : 'warning'"
-                        :label="
-                            cluster.verify_tls ? 'Verified' : 'Not verified'
-                        "
-                    />
-                </dd>
-            </div>
-            <div>
-                <dt class="text-muted-foreground">{{ $t('Resource pool') }}</dt>
-                <dd class="font-mono text-xs">
-                    {{ cluster.resource_pool ?? '/vms' }}
-                </dd>
-            </div>
-            <div>
-                <dt class="text-muted-foreground">
-                    {{ $t('Storage health') }}
-                </dt>
-                <dd>
-                    <StatusBadge
-                        :tone="healthTone[cluster.storage_health]"
-                        :label="healthLabel[cluster.storage_health]"
-                    />
-                </dd>
-            </div>
-        </dl>
-
-        <section
-            v-if="cluster.ceph_health"
-            class="flex flex-col gap-2 rounded-xl border p-4 text-sm"
-            data-test="ceph-health"
-        >
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="font-medium">{{ $t('Ceph') }}</span>
-                <StatusBadge
-                    :tone="
-                        cluster.ceph_health === 'HEALTH_OK'
-                            ? 'success'
-                            : cluster.ceph_health === 'HEALTH_ERR'
-                              ? 'danger'
-                              : 'warning'
-                    "
-                    :label="cephLabel(cluster.ceph_health)"
-                    :title="cluster.ceph_health"
-                />
-            </div>
-            <ul
-                v-if="cluster.ceph_checks.length > 0"
-                class="flex flex-col gap-0.5 text-xs"
-            >
-                <li
-                    v-for="(check, index) in cluster.ceph_checks"
-                    :key="index"
-                    :class="
-                        check.severity === 'HEALTH_ERR'
-                            ? 'text-status-danger-text'
-                            : 'text-status-warning-text'
-                    "
+                <article
+                    v-for="node in nodes"
+                    :key="node.uuid"
+                    class="flex flex-col gap-4 rounded-xl border p-4"
                 >
-                    {{ check.message }}
-                </li>
-            </ul>
-        </section>
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-3"
+                    >
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="font-mono text-base font-semibold">
+                                {{ node.name }}
+                            </h3>
+                            <StatusBadge
+                                :tone="statusTone[node.status]"
+                                :label="statusLabel[node.status]"
+                            />
+                            <StatusBadge
+                                v-if="node.is_maintenance"
+                                tone="warning"
+                                label="Maintenance"
+                            />
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                @click="editNode(node)"
+                            >
+                                <Pencil class="h-4 w-4" />
+                                {{ $t('Placement settings') }}
+                            </Button>
+                            <!-- Only nodes Proxmox no longer reports (docs/adr/0057). -->
+                            <ConfirmDelete
+                                v-if="node.status === 'unknown'"
+                                :action="destroyNode(node.uuid)"
+                                :name="node.name"
+                                description="Proxmox no longer reports this node. It is only removed from the panel, with its storages and bridges; nothing is changed on Proxmox. It comes back if Proxmox reports it again."
+                            />
+                        </div>
+                    </div>
+                    <Notice v-if="node.status === 'unknown'">
+                        {{
+                            $t(
+                                'Proxmox no longer reports this node, e.g. because it was removed from the cluster. Its storages and bridges are not used. Once no servers are left on it, remove it from the panel.',
+                            )
+                        }}
+                    </Notice>
 
-        <section class="flex flex-col gap-4">
-            <div class="flex flex-wrap items-start justify-between gap-4">
+                    <dl
+                        class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4"
+                    >
+                        <div>
+                            <dt class="text-muted-foreground">
+                                {{ $t('CPU cores') }}
+                            </dt>
+                            <dd>
+                                {{ node.cpu_cores ?? '—' }}
+                                <span class="text-muted-foreground"
+                                    >× {{ node.cpu_overcommit }}</span
+                                >
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted-foreground">
+                                {{ $t('Memory') }}
+                            </dt>
+                            <dd>
+                                {{ formatBytes(node.memory_bytes) }}
+                                <span class="text-muted-foreground"
+                                    >× {{ node.memory_overcommit }}</span
+                                >
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted-foreground">
+                                {{ $t('Disk over-commit') }}
+                            </dt>
+                            <dd>× {{ node.disk_overcommit }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted-foreground">
+                                {{ $t('Max servers') }}
+                            </dt>
+                            <dd>{{ node.max_servers ?? $t('No limit') }}</dd>
+                        </div>
+                    </dl>
+
+                    <div class="overflow-x-auto rounded-lg border">
+                        <table class="w-full text-sm">
+                            <thead
+                                class="bg-muted/50 text-left text-muted-foreground"
+                            >
+                                <tr>
+                                    <th class="px-3 py-2 font-medium">
+                                        {{ $t('Storage') }}
+                                    </th>
+                                    <th class="px-3 py-2 font-medium">
+                                        {{ $t('Type') }}
+                                    </th>
+                                    <th class="px-3 py-2 font-medium">
+                                        {{ $t('Content') }}
+                                    </th>
+                                    <th class="px-3 py-2 font-medium">
+                                        {{ $t('Usage') }}
+                                    </th>
+                                    <th class="px-3 py-2 font-medium">
+                                        {{ $t('Health') }}
+                                    </th>
+                                    <th class="px-3 py-2 font-medium">
+                                        {{ $t('Use for servers') }}
+                                    </th>
+                                    <th class="px-3 py-2 font-medium">
+                                        {{ $t('Use for backups') }}
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="storage in node.storages"
+                                    :key="storage.id"
+                                    class="border-t"
+                                    :class="{
+                                        'opacity-50': !storage.is_available,
+                                    }"
+                                >
+                                    <td class="px-3 py-2 font-mono text-xs">
+                                        {{ storage.name }}
+                                        <StatusBadge
+                                            v-if="storage.is_shared"
+                                            tone="neutral"
+                                            label="Shared"
+                                            class="ml-1"
+                                        />
+                                        <StatusBadge
+                                            v-if="!storage.is_available"
+                                            tone="danger"
+                                            label="Unavailable"
+                                            class="ml-1"
+                                        />
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        {{ storage.type }}
+                                    </td>
+                                    <td
+                                        class="px-3 py-2 text-xs text-muted-foreground"
+                                    >
+                                        {{ storage.content.join(', ') }}
+                                    </td>
+                                    <td class="px-3 py-2 whitespace-nowrap">
+                                        {{ formatBytes(storage.used_bytes) }} /
+                                        {{ formatBytes(storage.total_bytes) }}
+                                        <span
+                                            v-if="
+                                                percentage(
+                                                    storage.used_bytes,
+                                                    storage.total_bytes,
+                                                ) !== null
+                                            "
+                                            class="text-muted-foreground"
+                                        >
+                                            ({{
+                                                formatPercent(
+                                                    percentage(
+                                                        storage.used_bytes,
+                                                        storage.total_bytes,
+                                                    ) ?? 0,
+                                                )
+                                            }})
+                                        </span>
+                                        <div
+                                            v-if="
+                                                storage.metadata_total_bytes !==
+                                                null
+                                            "
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{
+                                                $t('Metadata: :used / :total', {
+                                                    used: formatBytes(
+                                                        storage.metadata_used_bytes,
+                                                    ),
+                                                    total: formatBytes(
+                                                        storage.metadata_total_bytes,
+                                                    ),
+                                                })
+                                            }}
+                                        </div>
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        <div
+                                            class="flex flex-wrap items-center gap-1"
+                                        >
+                                            <StatusBadge
+                                                :tone="
+                                                    healthTone[storage.health]
+                                                "
+                                                :label="
+                                                    healthLabel[storage.health]
+                                                "
+                                            />
+                                            <span
+                                                v-if="storage.pool_state"
+                                                class="font-mono text-xs text-muted-foreground"
+                                                >{{ storage.pool_state }}</span
+                                            >
+                                        </div>
+                                        <HealthProblems
+                                            :problems="storage.health_problems"
+                                        />
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        <Checkbox
+                                            v-if="storage.supports_vm_disks"
+                                            :model-value="
+                                                storage.use_for_servers
+                                            "
+                                            :aria-label="
+                                                $t(
+                                                    'Use :name for server disks',
+                                                    {
+                                                        name: storage.name,
+                                                    },
+                                                )
+                                            "
+                                            @update:model-value="
+                                                (value) =>
+                                                    toggleStorage(
+                                                        storage,
+                                                        value,
+                                                    )
+                                            "
+                                        />
+                                        <span
+                                            v-else
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ $t('No VM disks') }}
+                                        </span>
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        <Checkbox
+                                            v-if="storage.supports_backups"
+                                            :model-value="
+                                                storage.use_for_backups
+                                            "
+                                            :aria-label="
+                                                $t('Use :name for backups', {
+                                                    name: storage.name,
+                                                })
+                                            "
+                                            @update:model-value="
+                                                (value) =>
+                                                    toggleBackups(
+                                                        storage,
+                                                        value,
+                                                    )
+                                            "
+                                        />
+                                        <span
+                                            v-else
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ $t('No backups') }}
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr v-if="node.storages.length === 0">
+                                    <td
+                                        colspan="7"
+                                        class="px-3 py-4 text-center text-muted-foreground"
+                                    >
+                                        {{ $t('No storages reported.') }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <NodeDisksTable
+                        :disks="node.disks"
+                        :error="node.disk_health_error"
+                    />
+
+                    <div class="flex flex-wrap gap-2 text-xs">
+                        <span class="text-muted-foreground"
+                            >{{ $t('Bridges') }}:</span
+                        >
+                        <span
+                            v-for="bridge in node.bridges"
+                            :key="bridge.name"
+                            class="rounded-md border px-2 py-0.5 font-mono"
+                            :class="{ 'opacity-50': !bridge.is_active }"
+                            :title="
+                                [bridge.cidr, bridge.comments]
+                                    .filter(Boolean)
+                                    .join(' — ')
+                            "
+                        >
+                            {{ bridge.name }}
+                            <template v-if="bridge.is_vlan_aware">
+                                · VLAN</template
+                            >
+                        </span>
+                        <span
+                            v-if="node.bridges.length === 0"
+                            class="text-muted-foreground"
+                            >—</span
+                        >
+                    </div>
+                </article>
+            </section>
+
+            <section class="flex flex-col gap-4">
                 <Heading
                     variant="small"
-                    title="API token permissions"
-                    description="Checks on Proxmox whether the token has every privilege the panel needs."
+                    title="VM templates"
+                    description="QEMU templates found on this cluster. Map them to OS templates on the OS templates page."
                 />
-                <Button
-                    variant="outline"
-                    :disabled="pending !== null"
-                    @click="checkPermissions"
-                >
-                    <Spinner v-if="busy('permissions')" />
-                    <ShieldCheck v-else class="h-4 w-4" />
-                    {{ $t('Check permissions') }}
-                </Button>
-            </div>
-            <PermissionList v-if="permissionCheck" :entries="permissionCheck" />
-        </section>
-
-        <IncomingMovesSection
-            :cluster="cluster"
-            :permission-check="incomingPermissionCheck"
-        />
-
-        <section class="flex flex-col gap-4">
-            <Heading variant="small" title="Nodes" />
-
-            <p
-                v-if="nodes.length === 0"
-                class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground"
-            >
-                {{
-                    $t(
-                        'No nodes yet. They appear after the first successful sync.',
-                    )
-                }}
-            </p>
-
-            <article
-                v-for="node in nodes"
-                :key="node.uuid"
-                class="flex flex-col gap-4 rounded-xl border p-4"
-            >
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <h3 class="font-mono text-base font-semibold">
-                            {{ node.name }}
-                        </h3>
-                        <StatusBadge
-                            :tone="statusTone[node.status]"
-                            :label="statusLabel[node.status]"
-                        />
-                        <StatusBadge
-                            v-if="node.is_maintenance"
-                            tone="warning"
-                            label="Maintenance"
-                        />
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            @click="editNode(node)"
-                        >
-                            <Pencil class="h-4 w-4" />
-                            {{ $t('Placement settings') }}
-                        </Button>
-                        <!-- Only nodes Proxmox no longer reports (docs/adr/0057). -->
-                        <ConfirmDelete
-                            v-if="node.status === 'unknown'"
-                            :action="destroyNode(node.uuid)"
-                            :name="node.name"
-                            description="Proxmox no longer reports this node. It is only removed from the panel, with its storages and bridges; nothing is changed on Proxmox. It comes back if Proxmox reports it again."
-                        />
-                    </div>
-                </div>
-                <Notice v-if="node.status === 'unknown'">
-                    {{
-                        $t(
-                            'Proxmox no longer reports this node, e.g. because it was removed from the cluster. Its storages and bridges are not used. Once no servers are left on it, remove it from the panel.',
-                        )
-                    }}
-                </Notice>
-
-                <dl class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                    <div>
-                        <dt class="text-muted-foreground">
-                            {{ $t('CPU cores') }}
-                        </dt>
-                        <dd>
-                            {{ node.cpu_cores ?? '—' }}
-                            <span class="text-muted-foreground"
-                                >× {{ node.cpu_overcommit }}</span
-                            >
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-muted-foreground">
-                            {{ $t('Memory') }}
-                        </dt>
-                        <dd>
-                            {{ formatBytes(node.memory_bytes) }}
-                            <span class="text-muted-foreground"
-                                >× {{ node.memory_overcommit }}</span
-                            >
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-muted-foreground">
-                            {{ $t('Disk over-commit') }}
-                        </dt>
-                        <dd>× {{ node.disk_overcommit }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-muted-foreground">
-                            {{ $t('Max servers') }}
-                        </dt>
-                        <dd>{{ node.max_servers ?? $t('No limit') }}</dd>
-                    </div>
-                </dl>
-
-                <div class="overflow-x-auto rounded-lg border">
+                <div class="overflow-x-auto rounded-xl border">
                     <table class="w-full text-sm">
                         <thead
                             class="bg-muted/50 text-left text-muted-foreground"
                         >
                             <tr>
-                                <th class="px-3 py-2 font-medium">
-                                    {{ $t('Storage') }}
+                                <th class="px-4 py-2 font-medium">VMID</th>
+                                <th class="px-4 py-2 font-medium">
+                                    {{ $t('Name') }}
                                 </th>
-                                <th class="px-3 py-2 font-medium">
-                                    {{ $t('Type') }}
-                                </th>
-                                <th class="px-3 py-2 font-medium">
-                                    {{ $t('Content') }}
-                                </th>
-                                <th class="px-3 py-2 font-medium">
-                                    {{ $t('Usage') }}
-                                </th>
-                                <th class="px-3 py-2 font-medium">
-                                    {{ $t('Health') }}
-                                </th>
-                                <th class="px-3 py-2 font-medium">
-                                    {{ $t('Use for servers') }}
-                                </th>
-                                <th class="px-3 py-2 font-medium">
-                                    {{ $t('Use for backups') }}
+                                <th class="px-4 py-2 font-medium">
+                                    {{ $t('Node') }}
                                 </th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr
-                                v-for="storage in node.storages"
-                                :key="storage.id"
+                                v-for="template in templates"
+                                :key="template.vmid"
                                 class="border-t"
-                                :class="{ 'opacity-50': !storage.is_available }"
                             >
-                                <td class="px-3 py-2 font-mono text-xs">
-                                    {{ storage.name }}
-                                    <StatusBadge
-                                        v-if="storage.is_shared"
-                                        tone="neutral"
-                                        label="Shared"
-                                        class="ml-1"
-                                    />
-                                    <StatusBadge
-                                        v-if="!storage.is_available"
-                                        tone="danger"
-                                        label="Unavailable"
-                                        class="ml-1"
-                                    />
+                                <td class="px-4 py-2 font-mono">
+                                    {{ template.vmid }}
                                 </td>
-                                <td class="px-3 py-2">{{ storage.type }}</td>
-                                <td
-                                    class="px-3 py-2 text-xs text-muted-foreground"
-                                >
-                                    {{ storage.content.join(', ') }}
+                                <td class="px-4 py-2">
+                                    {{ template.name ?? '—' }}
                                 </td>
-                                <td class="px-3 py-2 whitespace-nowrap">
-                                    {{ formatBytes(storage.used_bytes) }} /
-                                    {{ formatBytes(storage.total_bytes) }}
-                                    <span
-                                        v-if="
-                                            percentage(
-                                                storage.used_bytes,
-                                                storage.total_bytes,
-                                            ) !== null
-                                        "
-                                        class="text-muted-foreground"
-                                    >
-                                        ({{
-                                            formatPercent(
-                                                percentage(
-                                                    storage.used_bytes,
-                                                    storage.total_bytes,
-                                                ) ?? 0,
-                                            )
-                                        }})
-                                    </span>
-                                    <div
-                                        v-if="
-                                            storage.metadata_total_bytes !==
-                                            null
-                                        "
-                                        class="text-xs text-muted-foreground"
-                                    >
-                                        {{
-                                            $t('Metadata: :used / :total', {
-                                                used: formatBytes(
-                                                    storage.metadata_used_bytes,
-                                                ),
-                                                total: formatBytes(
-                                                    storage.metadata_total_bytes,
-                                                ),
-                                            })
-                                        }}
-                                    </div>
-                                </td>
-                                <td class="px-3 py-2">
-                                    <div
-                                        class="flex flex-wrap items-center gap-1"
-                                    >
-                                        <StatusBadge
-                                            :tone="healthTone[storage.health]"
-                                            :label="healthLabel[storage.health]"
-                                        />
-                                        <span
-                                            v-if="storage.pool_state"
-                                            class="font-mono text-xs text-muted-foreground"
-                                            >{{ storage.pool_state }}</span
-                                        >
-                                    </div>
-                                    <HealthProblems
-                                        :problems="storage.health_problems"
-                                    />
-                                </td>
-                                <td class="px-3 py-2">
-                                    <Checkbox
-                                        v-if="storage.supports_vm_disks"
-                                        :model-value="storage.use_for_servers"
-                                        :aria-label="
-                                            $t('Use :name for server disks', {
-                                                name: storage.name,
-                                            })
-                                        "
-                                        @update:model-value="
-                                            (value) =>
-                                                toggleStorage(storage, value)
-                                        "
-                                    />
-                                    <span
-                                        v-else
-                                        class="text-xs text-muted-foreground"
-                                    >
-                                        {{ $t('No VM disks') }}
-                                    </span>
-                                </td>
-                                <td class="px-3 py-2">
-                                    <Checkbox
-                                        v-if="storage.supports_backups"
-                                        :model-value="storage.use_for_backups"
-                                        :aria-label="
-                                            $t('Use :name for backups', {
-                                                name: storage.name,
-                                            })
-                                        "
-                                        @update:model-value="
-                                            (value) =>
-                                                toggleBackups(storage, value)
-                                        "
-                                    />
-                                    <span
-                                        v-else
-                                        class="text-xs text-muted-foreground"
-                                    >
-                                        {{ $t('No backups') }}
-                                    </span>
+                                <td class="px-4 py-2 font-mono text-xs">
+                                    {{ template.node }}
                                 </td>
                             </tr>
-                            <tr v-if="node.storages.length === 0">
+                            <tr v-if="templates.length === 0">
                                 <td
-                                    colspan="7"
-                                    class="px-3 py-4 text-center text-muted-foreground"
+                                    colspan="3"
+                                    class="px-4 py-6 text-center text-muted-foreground"
                                 >
-                                    {{ $t('No storages reported.') }}
+                                    {{ $t('No VM templates found.') }}
                                 </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
-
-                <NodeDisksTable
-                    :disks="node.disks"
-                    :error="node.disk_health_error"
-                />
-
-                <div class="flex flex-wrap gap-2 text-xs">
-                    <span class="text-muted-foreground"
-                        >{{ $t('Bridges') }}:</span
-                    >
-                    <span
-                        v-for="bridge in node.bridges"
-                        :key="bridge.name"
-                        class="rounded-md border px-2 py-0.5 font-mono"
-                        :class="{ 'opacity-50': !bridge.is_active }"
-                        :title="
-                            [bridge.cidr, bridge.comments]
-                                .filter(Boolean)
-                                .join(' — ')
-                        "
-                    >
-                        {{ bridge.name }}
-                        <template v-if="bridge.is_vlan_aware"> · VLAN</template>
-                    </span>
-                    <span
-                        v-if="node.bridges.length === 0"
-                        class="text-muted-foreground"
-                        >—</span
-                    >
-                </div>
-            </article>
-        </section>
-
-        <section class="flex flex-col gap-4">
-            <Heading
-                variant="small"
-                title="VM templates"
-                description="QEMU templates found on this cluster. Map them to OS templates on the OS templates page."
-            />
-            <div class="overflow-x-auto rounded-xl border">
-                <table class="w-full text-sm">
-                    <thead class="bg-muted/50 text-left text-muted-foreground">
-                        <tr>
-                            <th class="px-4 py-2 font-medium">VMID</th>
-                            <th class="px-4 py-2 font-medium">
-                                {{ $t('Name') }}
-                            </th>
-                            <th class="px-4 py-2 font-medium">
-                                {{ $t('Node') }}
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr
-                            v-for="template in templates"
-                            :key="template.vmid"
-                            class="border-t"
-                        >
-                            <td class="px-4 py-2 font-mono">
-                                {{ template.vmid }}
-                            </td>
-                            <td class="px-4 py-2">
-                                {{ template.name ?? '—' }}
-                            </td>
-                            <td class="px-4 py-2 font-mono text-xs">
-                                {{ template.node }}
-                            </td>
-                        </tr>
-                        <tr v-if="templates.length === 0">
-                            <td
-                                colspan="3"
-                                class="px-4 py-6 text-center text-muted-foreground"
-                            >
-                                {{ $t('No VM templates found.') }}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-    </div>
+            </section>
+        </TabsContent>
+    </TabsRoot>
 
     <ClusterFormDialog
         v-model:open="editOpen"

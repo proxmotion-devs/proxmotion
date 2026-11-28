@@ -137,7 +137,7 @@ class ServerController extends ApiController
      */
     public function destroy(Request $request, Server $server): JsonResponse
     {
-        return $this->startTask($request, $server, TaskType::Terminate, [ServerStatus::Active, ServerStatus::Suspended, ServerStatus::Error], 'server.terminated');
+        return $this->startTask($request, $server, TaskType::Terminate, ServerStatus::terminatable(), 'server.terminated');
     }
 
     public function power(Request $request, Server $server, ServerPower $power): JsonResponse
@@ -255,7 +255,7 @@ class ServerController extends ApiController
         }
 
         try {
-            $task = $this->tasks->start($server, $type, $this->token($request));
+            $task = $this->tasks->start($server, $type, $this->token($request), allowedFrom: $allowedFrom);
         } catch (ProvisioningException $e) {
             return $this->conflict($e->translatedMessage());
         }

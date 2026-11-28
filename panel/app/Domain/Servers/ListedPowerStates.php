@@ -10,12 +10,13 @@ use App\Models\Server;
 use App\Proxmox\Data\VmResource;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Collection;
 
 /**
  * The power state Proxmox reports right now for the servers on one page of
  * the server list: one /cluster/resources per cluster, never one request
- * per server. A cluster that does not answer leaves its servers unknown
+ * per server. An unavailable cluster leaves its servers unknown
  * (null); nothing is changed or recorded.
  */
 final readonly class ListedPowerStates
@@ -39,7 +40,7 @@ final readonly class ListedPowerStates
                 $guests = collect($this->clients->forCluster($cluster)->cluster()->guests())
                     ->filter(fn (VmResource $guest) => $guest->type === 'qemu' && ! $guest->template)
                     ->keyBy('vmid');
-            } catch (ProxmoxException) {
+            } catch (ProxmoxException|DecryptException) {
                 continue;
             }
 

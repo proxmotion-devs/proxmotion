@@ -25,6 +25,8 @@ trait FakesProxmox
             '*/api2/json/cluster/resources?type=vm' => $this->proxmoxFixture('cluster-resources-vm'),
             '*/api2/json/nodes/*/network?type=any_bridge' => $this->proxmoxFixture('node-network-bridges'),
             '*/api2/json/cluster/firewall/options' => $this->proxmoxFixture('cluster-firewall-options'),
+            '*/api2/json/cluster/ha/status/current' => Http::response(['data' => []]),
+            '*/api2/json/cluster/ha/resources' => Http::response(['data' => []]),
             // Storage health (docs/adr/0047).
             '*/api2/json/storage' => $this->proxmoxFixture('storage'),
             '*/api2/json/cluster/ceph/status' => $this->proxmoxFixture('cluster-ceph-status'),
