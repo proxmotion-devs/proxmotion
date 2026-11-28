@@ -131,6 +131,7 @@ class ServerController extends Controller
                 }
             }))
             ->with(['node:id,name', 'location:id,name', 'package:id,name', 'billingSystem:id,name', 'ipAddresses:id,server_id,address'])
+            ->withExists(['tasks as has_running_task' => fn ($query) => $query->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])])
             ->withExists(['drifts as firewall_drift' => fn ($query) => $query->where('type', DriftType::FirewallMismatch)->whereNull('resolved_at')->whereNull('dismissed_at')])
             ->latest()
             ->paginate(50)
@@ -145,6 +146,7 @@ class ServerController extends Controller
                 // Shown as the title when the hostname was generated (docs/adr/0031).
                 'vm_name' => $server->vm_name,
                 'status' => $server->status,
+                'can_terminate' => in_array($server->status, ServerStatus::terminatable(), true) && ! $server->getAttribute('has_running_task'),
                 'vmid' => $server->vmid,
                 'billing_system' => $server->billingSystem?->name,
                 'external_id' => $server->external_id,
@@ -698,8 +700,11 @@ class ServerController extends Controller
             $server,
             TaskType::Terminate,
             $admin,
-            [ServerStatus::Active, ServerStatus::Suspended, ServerStatus::Error],
+            ServerStatus::terminatable(),
             'The server is being deleted.',
+            function () use ($admin, $server, $request): void {
+                AuditLog::record('server.termination_requested', $admin, $server, ['hostname' => $server->hostname], $request->ip());
+            },
         );
     }
 
@@ -829,9 +834,9 @@ class ServerController extends Controller
         }
 
         try {
-            $this->tasks->start($server, $type, $admin);
+            $this->tasks->start($server, $type, $admin, allowedFrom: $allowedFrom);
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }

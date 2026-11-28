@@ -13,6 +13,7 @@ use App\Models\PlacementGroup;
 use App\Models\ProxmoxTemplate;
 use App\Models\Server;
 use App\Models\Storage;
+use App\Provisioning\Exceptions\BulkPlacementBusy;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\ServerSpec;
 use Closure;
@@ -89,7 +90,13 @@ final class NodePlacer
 
         usort($candidates, fn (array $a, array $b) => $a['score'] <=> $b['score']);
 
-        return $candidates[0]['placement'];
+        foreach ($candidates as $candidate) {
+            if (! in_array($candidate['placement']->node->cluster_id, $rules->busyClusters, true)) {
+                return $candidate['placement'];
+            }
+        }
+
+        throw new BulkPlacementBusy;
     }
 
     /**

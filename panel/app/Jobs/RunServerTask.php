@@ -86,7 +86,15 @@ class RunServerTask implements ShouldQueue
 
             $task->refresh();
         } else {
-            $task->forceFill(['heartbeat_at' => now()])->save();
+            $claimed = Task::query()->whereKey($task->id)
+                ->where('status', TaskStatus::Running)->where('dispatch', $this->dispatch)
+                ->update(['heartbeat_at' => now()]);
+
+            // A stale task may have been closed while this continuation was waiting.
+            // MySQL can report no changed rows when the heartbeat is in the same second.
+            if ($claimed === 0 && ! $this->isCurrent($task->refresh())) {
+                return;
+            }
         }
 
         try {

@@ -25,6 +25,8 @@ use Illuminate\Support\Carbon;
 /**
  * One Proxmox API connection: a cluster or a standalone node.
  *
+ * @phpstan-import-type HaSnapshot from \App\Domain\Infrastructure\ClusterHa
+ *
  * @property int $id
  * @property string $uuid
  * @property int $location_id
@@ -43,6 +45,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $pve_version
  * @property Carbon|null $last_synced_at
  * @property string|null $last_sync_error
+ * @property HaSnapshot|null $ha_snapshot
+ * @property string|null $ha_sync_error
  * @property bool|null $firewall_enabled the datacenter firewall's `enable` option at the last sync; null: not read yet
  * @property bool|null $firewall_ebtables the datacenter firewall's `ebtables` option (ARP filtering) at the last sync
  * @property string|null $ceph_health HEALTH_OK, HEALTH_WARN or HEALTH_ERR of the Ceph cluster Proxmox manages; null without one (docs/adr/0047)
@@ -72,6 +76,7 @@ class Cluster extends Model
             'verify_tls' => 'boolean',
             'is_active' => 'boolean',
             'last_synced_at' => 'datetime',
+            'ha_snapshot' => 'array',
             'firewall_enabled' => 'boolean',
             'firewall_ebtables' => 'boolean',
             'ceph_checks' => 'array',

@@ -10,6 +10,7 @@ use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
 use App\Enums\SuspensionCause;
 use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Models\Concerns\HasPublicUuid;
 use Database\Factories\ServerFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -340,5 +341,11 @@ class Server extends Model
     public function latestTask(): HasOne
     {
         return $this->hasOne(Task::class)->latestOfMany();
+    }
+
+    /** @return HasOne<Task, $this> */
+    public function latestCreationTask(): HasOne
+    {
+        return $this->hasOne(Task::class)->ofMany(['id' => 'max'], fn (Builder $query) => $query->where('type', TaskType::Create));
     }
 }

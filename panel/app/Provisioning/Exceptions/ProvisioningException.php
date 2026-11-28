@@ -26,6 +26,12 @@ class ProvisioningException extends RuntimeException
         return __($this->getMessage(), $this->replace);
     }
 
+    /** @return array<string, string> */
+    public function replacements(): array
+    {
+        return $this->replace;
+    }
+
     public static function notWhile(Server $server): self
     {
         return new self('This action is not possible while the server is :status.', ['status' => $server->status->value]);

@@ -166,6 +166,27 @@ final class IpAllocator
         return $this->freeIpv4($pool)->count();
     }
 
+    public function freeIpv6CountUpTo(IpPool $pool, int $limit): int
+    {
+        $protected = $this->protected->for($pool);
+        $taken = $pool->addresses()->get(['address', 'server_id', 'server_move_id', 'is_reserved'])->keyBy('address');
+        $free = $taken->filter(fn (IpAddress $address) => $address->server_id === null && $address->server_move_id === null
+            && ! $address->is_reserved && ! isset($protected[$address->address]))->count();
+        $cidr = Cidr::parse($pool->network);
+
+        $lastOffset = $this->lastIpv6Offset($cidr);
+
+        for ($offset = 2; $free < $limit && $offset <= $lastOffset; $offset++) {
+            $candidate = $cidr->address($offset);
+
+            if (! isset($protected[$candidate]) && ! $taken->has($candidate)) {
+                $free++;
+            }
+        }
+
+        return min($limit, $free);
+    }
+
     /**
      * Whether a server of this location and network model may take IPv4
      * addresses from the pool (an active IPv4 pool of the same location and model).
@@ -281,7 +302,9 @@ final class IpAllocator
         $cidr = Cidr::parse($pool->network);
         $taken = IpAddress::query()->where('ip_pool_id', $pool->id)->pluck('address')->flip();
 
-        for ($offset = 2; $offset <= self::MAX_IPV6_OFFSET; $offset++) {
+        $lastOffset = $this->lastIpv6Offset($cidr);
+
+        for ($offset = 2; $offset <= $lastOffset; $offset++) {
             $candidate = $cidr->address($offset);
 
             if (! isset($protected[$candidate]) && ! $taken->has($candidate)) {
@@ -290,6 +313,11 @@ final class IpAllocator
         }
 
         throw ProvisioningException::noAddresses('IPv6');
+    }
+
+    private function lastIpv6Offset(Cidr $cidr): int
+    {
+        return min(self::MAX_IPV6_OFFSET, (1 << min(16, 128 - $cidr->prefix)) - 1);
     }
 
     private function nextIpv6OrNull(IpPool $pool): ?IpAddress

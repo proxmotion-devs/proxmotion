@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Models\Concerns\HasPublicUuid;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property string $uuid
+ * @property int $quantity
+ * @property Carbon|null $created_at
+ * @property array{location: string, package?: string, os_template: string, network_model: string, spec_hash?: string, resources?: array{cpu_cores: int, memory_mib: int, disk_gib: int, ipv4_count: int, ipv6_count: int}} $configuration
+ * @property-read User|null $user
+ */
+class ProvisioningBatch extends Model
+{
+    use HasPublicUuid;
+
+    protected $fillable = ['user_id', 'request_uuid', 'configuration', 'quantity'];
+
+    protected function casts(): array
+    {
+        return ['configuration' => 'array'];
+    }
+
+    /** @return HasMany<ProvisioningBatchItem, $this> */
+    public function items(): HasMany
+    {
+        return $this->hasMany(ProvisioningBatchItem::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+}

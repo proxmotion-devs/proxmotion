@@ -13,6 +13,7 @@ use App\Models\Server;
 use App\Models\ServerMove;
 use App\Models\Task;
 use App\Models\User;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -162,6 +163,22 @@ class PowerTest extends TestCase
                     ->where("power.{$missing->uuid}", null)));
 
         $this->assertCount(1, Http::recorded(fn ($request) => str_ends_with(parse_url($request->url(), PHP_URL_PATH) ?: '', '/cluster/resources')));
+    }
+
+    public function test_the_server_list_tolerates_a_cluster_secret_encrypted_with_another_key()
+    {
+        $otherKey = new Encrypter(random_bytes(32), 'AES-256-CBC');
+        $this->cluster->newQuery()->whereKey($this->cluster->id)
+            ->update(['token_secret' => $otherKey->encrypt('test-token-secret')]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.servers.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->loadDeferredProps(fn (Assert $reload) => $reload
+                    ->where("power.{$this->server->uuid}", null)));
+
+        Http::assertNothingSent();
     }
 
     public function test_the_guest_agent_of_a_vm_stopped_in_proxmox_is_not_asked()

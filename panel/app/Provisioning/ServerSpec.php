@@ -24,6 +24,26 @@ final readonly class ServerSpec
         public BackupSlots $slots = new BackupSlots,
     ) {}
 
+    public const array INPUT_LIMITS = [
+        'cpu_cores' => 'between:1,512',
+        'memory_mib' => 'between:128,4194304',
+        'disk_gib' => 'between:1,65536',
+        'ipv4_count' => 'between:0,64',
+        'ipv6_count' => 'between:0,64',
+    ];
+
+    /** @param array{cpu_cores: int, memory_mib: int, disk_gib: int, ipv4_count: int, ipv6_count: int} $resources */
+    public static function fromResources(array $resources): self
+    {
+        return new self(
+            cpuCores: $resources['cpu_cores'],
+            memoryMib: $resources['memory_mib'],
+            diskMib: $resources['disk_gib'] * 1024,
+            ipv4Count: $resources['ipv4_count'],
+            ipv6Count: $resources['ipv6_count'],
+        );
+    }
+
     public static function fromPackage(Package $package): self
     {
         return new self(

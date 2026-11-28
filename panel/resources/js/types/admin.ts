@@ -423,6 +423,7 @@ export type ServerListItem = {
     /** The Proxmox VM name (its address) when the hostname was generated (docs/adr/0031). */
     vm_name: string | null;
     status: ServerStatus;
+    can_terminate: boolean;
     vmid: number;
     billing_system: string | null;
     external_id: string | null;
@@ -1179,4 +1180,16 @@ export type ReportFilter = {
     /** Label of the empty choice; null when one must be chosen. */
     all: string | null;
     options: { value: string | number; label: string }[];
+};
+export type ClusterHaSnapshot = {
+    synced_at: string;
+    quorate: boolean;
+    manager: string | null;
+    resources: {
+        sid: string;
+        name: string | null;
+        node: string | null;
+        requested: string;
+        observed: string | null;
+    }[];
 };

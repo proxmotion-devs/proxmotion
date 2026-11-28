@@ -50,11 +50,7 @@ class ServerRequest extends FormRequest
             'resource_mode' => ['required', Rule::in(['package', 'custom'])],
             'package' => [Rule::requiredIf(! $custom), 'nullable', 'string', Rule::exists('packages', 'uuid')->where('is_active', true)],
             // Same limits as the package form.
-            'cpu_cores' => [Rule::requiredIf($custom), 'nullable', 'integer', 'between:1,512'],
-            'memory_mib' => [Rule::requiredIf($custom), 'nullable', 'integer', 'between:128,4194304'],
-            'disk_gib' => [Rule::requiredIf($custom), 'nullable', 'integer', 'between:1,65536'],
-            'ipv4_count' => [Rule::requiredIf($custom), 'nullable', 'integer', 'between:0,64'],
-            'ipv6_count' => [Rule::requiredIf($custom), 'nullable', 'integer', 'between:0,64'],
+            ...array_map(fn (string $limit) => [Rule::requiredIf($custom), 'nullable', 'integer', $limit], ServerSpec::INPUT_LIMITS),
             // Empty: unlimited.
             'port_speed_mbps' => ['nullable', 'integer', 'between:1,400000'],
             'traffic_gb' => ['nullable', 'integer', 'between:1,10000000'],

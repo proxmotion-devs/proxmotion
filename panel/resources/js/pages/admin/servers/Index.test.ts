@@ -1,7 +1,10 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vite-plus/test';
+import { nextTick, reactive } from 'vue';
 import Index from '@/pages/admin/servers/Index.vue';
 import type { ServerListItem } from '@/types/admin';
+
+const { submit } = vi.hoisted(() => ({ submit: vi.fn() }));
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: { template: '<div />' },
@@ -10,6 +13,14 @@ vi.mock('@inertiajs/vue3', () => ({
         template: '<a :href="href?.url ?? href"><slot /></a>',
     },
     router: { visit: vi.fn() },
+    useForm: (data: Record<string, unknown>) =>
+        reactive({
+            ...data,
+            errors: {},
+            clearErrors: vi.fn(),
+            processing: false,
+            submit,
+        }),
     usePage: () => ({ props: { locale: 'en' } }),
 }));
 vi.mock('laravel-vue-i18n', () => ({ trans: (key: string) => key }));
@@ -19,6 +30,7 @@ const server = (overrides: Partial<ServerListItem> = {}): ServerListItem => ({
     hostname: 'web1.example.com',
     vm_name: null,
     status: 'active',
+    can_terminate: true,
     vmid: 101,
     billing_system: 'WHMCS',
     external_id: '4711',
@@ -37,6 +49,7 @@ const render = (
     power?: Record<string, string | null>,
 ) =>
     mount(Index, {
+        attachTo: document.body,
         props: {
             power,
             servers: {
@@ -54,6 +67,71 @@ const render = (
     });
 
 describe('servers/Index', () => {
+    it('shares selection across layouts and clears it on a filter change', async () => {
+        const wrapper = render([
+            server(),
+            server({ uuid: 'deleted', can_terminate: false }),
+        ]);
+        const checkboxes = wrapper.findAll(
+            '[aria-label="Select server :name"]',
+        );
+
+        expect(checkboxes).toHaveLength(2);
+        await checkboxes[0].trigger('click');
+        expect(checkboxes[1].attributes('aria-checked')).toBe('true');
+        expect(wrapper.text()).toContain('Delete selected servers (:count)');
+
+        await wrapper.setProps({ search: 'web' });
+        expect(checkboxes[0].attributes('aria-checked')).toBe('false');
+        expect(wrapper.text()).not.toContain(
+            'Delete selected servers (:count)',
+        );
+        wrapper.unmount();
+    });
+
+    it('shows the selected targets and requires the confirmation phrase', async () => {
+        const wrapper = render([
+            server(),
+            server({ uuid: 'server-2', hostname: 'web2.example.com' }),
+        ]);
+        await wrapper
+            .find('[aria-label="Select server :name"]')
+            .trigger('click');
+        await wrapper
+            .findAll('button')
+            .find((button) =>
+                button.text().includes('Delete selected servers'),
+            )!
+            .trigger('click');
+        await nextTick();
+
+        const input = document.querySelector<HTMLInputElement>(
+            '#bulk-termination-confirmation',
+        )!;
+        const form = input.closest('form')!;
+        const button = form.querySelector<HTMLButtonElement>(
+            'button[type="submit"]',
+        )!;
+        expect(form.textContent).toContain('web1.example.com');
+        expect(form.textContent).not.toContain('web2.example.com');
+        expect(button.disabled).toBe(true);
+
+        input.value = 'DELETE 2';
+        input.dispatchEvent(new Event('input'));
+        await nextTick();
+        expect(button.disabled).toBe(true);
+
+        input.value = 'I CONFIRM';
+        input.dispatchEvent(new Event('input'));
+        await nextTick();
+        expect(button.disabled).toBe(false);
+        form.dispatchEvent(new Event('submit'));
+        expect(submit).toHaveBeenCalledWith(
+            { url: '/admin/servers/bulk-terminate', method: 'post' },
+            expect.any(Object),
+        );
+        wrapper.unmount();
+    });
     it('lists each server on phones as one row with what a ticket names', () => {
         const rows = render([server()]).find('[data-test="server-rows"]');
         const row = rows.find('a');

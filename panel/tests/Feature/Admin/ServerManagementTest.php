@@ -12,6 +12,7 @@ use App\Enums\ServerStatus;
 use App\Enums\SuspensionCause;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Jobs\RunServerTask;
 use App\Models\AppRecipe;
 use App\Models\AuditLog;
 use App\Models\BillingSystem;
@@ -25,6 +26,8 @@ use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\ServerCreator;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Concerns\OffersApps;
@@ -636,6 +639,78 @@ class ServerManagementTest extends AdminTestCase
 
         $this->delete(route('admin.servers.destroy', $server), ['confirm_hostname' => ' web1.example.com '])->assertSessionHasNoErrors();
         $this->assertSame(ServerStatus::Terminated, $server->refresh()->status);
+    }
+
+    public function test_bulk_deletion_validates_the_whole_request_before_queuing_tasks()
+    {
+        $this->admin->forceFill(['locale' => 'en'])->save();
+        $server = Server::factory()->for($this->node)->create();
+        $url = route('admin.servers.bulk-terminate');
+
+        $this->post($url, ['servers' => [$server->uuid], 'confirmation' => 'DELETE 2'])
+            ->assertSessionHasErrors('confirmation');
+        $this->post($url, ['servers' => [$server->uuid, strtoupper($server->uuid)], 'confirmation' => 'I CONFIRM'])
+            ->assertSessionHasErrors(['servers.0', 'servers.1']);
+        $this->post($url, ['servers' => array_fill(0, 51, $server->uuid), 'confirmation' => 'I CONFIRM'])
+            ->assertSessionHasErrors('servers');
+
+        $this->assertSame(0, $server->tasks()->count());
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'server.bulk_termination_requested']);
+    }
+
+    public function test_bulk_deletion_reports_queued_and_skipped_servers_independently()
+    {
+        $this->admin->forceFill(['locale' => 'en'])->save();
+        Queue::fake([RunServerTask::class]);
+        $ready = Server::factory()->for($this->node)->create();
+        $busy = Server::factory()->for($this->node)->create();
+        $deleted = Server::factory()->for($this->node)->status(ServerStatus::Terminated)->create();
+        $busy->tasks()->forceCreate(['type' => TaskType::Start, 'status' => TaskStatus::Running, 'steps' => []]);
+        $missing = (string) Str::uuid();
+        $url = route('admin.servers.bulk-terminate');
+
+        $response = $this->from(route('admin.servers.index', ['search' => 'example.com']))->post($url, [
+            'servers' => [$ready->uuid, $busy->uuid, $deleted->uuid, $missing],
+            'confirmation' => 'I CONFIRM',
+        ]);
+
+        $task = $ready->tasks()->sole();
+        $response->assertRedirect(route('admin.servers.index', ['search' => 'example.com']))
+            ->assertInertiaFlash('bulkTermination', [
+                ['uuid' => $ready->uuid, 'hostname' => $ready->hostname, 'task' => $task->uuid, 'reason' => null],
+                ['uuid' => $busy->uuid, 'hostname' => $busy->hostname, 'task' => null, 'reason' => 'Another task is still running for this server.'],
+                ['uuid' => $deleted->uuid, 'hostname' => $deleted->hostname, 'task' => null, 'reason' => 'This action is not possible while the server is terminated.'],
+                ['uuid' => $missing, 'hostname' => null, 'task' => null, 'reason' => 'Server not found.'],
+            ]);
+        $this->assertSame(TaskType::Terminate, $task->type);
+        $this->assertSame($this->admin->id, $task->user_id);
+        $this->assertSame(ServerStatus::Terminating, $ready->refresh()->status);
+        Queue::assertPushed(RunServerTask::class, 1);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'server.termination_requested', 'subject_id' => $ready->id]);
+        $this->assertSame(3, AuditLog::query()->where('action', 'server.termination_skipped')->count());
+
+        $this->post($url, ['servers' => [$ready->uuid], 'confirmation' => 'I CONFIRM'])->assertSessionHasNoErrors();
+        Queue::assertPushed(RunServerTask::class, 1);
+        $this->assertSame(1, $ready->tasks()->count());
+    }
+
+    public function test_bulk_deletion_runs_the_existing_termination_pipeline_for_each_vm()
+    {
+        $this->admin->forceFill(['locale' => 'tr'])->save();
+        $first = Server::factory()->for($this->node)->create(['vmid' => 301]);
+        $second = Server::factory()->for($this->node)->status(ServerStatus::Suspended)->create(['vmid' => 302]);
+        $this->proxmox->addVm($first->vmid, $first->hostname)->addVm($second->vmid, $second->hostname, status: 'stopped');
+
+        $this->post(route('admin.servers.bulk-terminate'), [
+            'servers' => [$first->uuid, $second->uuid],
+            'confirmation' => 'ONAYLIYORUM',
+        ])->assertSessionHasNoErrors();
+
+        foreach ([$first, $second] as $server) {
+            $this->assertSame(ServerStatus::Terminated, $server->refresh()->status);
+            $this->assertSame(TaskStatus::Succeeded, $server->tasks()->sole()->status);
+            $this->assertArrayNotHasKey($server->vmid, $this->proxmox->vms);
+        }
     }
 
     public function test_actions_are_refused_in_the_wrong_state()

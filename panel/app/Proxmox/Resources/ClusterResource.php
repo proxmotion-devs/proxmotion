@@ -10,6 +10,7 @@ use App\Proxmox\Data\DatacenterFirewall;
 use App\Proxmox\Data\StorageConfig;
 use App\Proxmox\Data\StorageInfo;
 use App\Proxmox\Data\VmResource;
+use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\ProxmoxClient;
 
@@ -20,6 +21,30 @@ final readonly class ClusterResource
     public function status(): ClusterStatus
     {
         return ClusterStatus::fromEntries(self::listOfArrays($this->client->get('/cluster/status')));
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function haStatus(): array
+    {
+        return $this->haEntries('/cluster/ha/status/current');
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function haResources(): array
+    {
+        return $this->haEntries('/cluster/ha/resources');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function haEntries(string $path): array
+    {
+        $data = $this->client->get($path);
+
+        if (! is_array($data) || ! array_is_list($data) || count(self::listOfArrays($data)) !== count($data)) {
+            throw new ProxmoxException('Invalid Proxmox HA response.');
+        }
+
+        return self::listOfArrays($data);
     }
 
     /**

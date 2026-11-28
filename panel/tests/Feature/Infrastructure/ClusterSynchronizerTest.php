@@ -22,6 +22,39 @@ class ClusterSynchronizerTest extends TestCase
 {
     use FakesProxmox, RefreshDatabase;
 
+    public function test_it_preserves_the_last_ha_snapshot_when_the_token_loses_access(): void
+    {
+        $this->fakeProxmox([
+            '*/cluster/ha/status/current' => Http::response(['data' => [
+                ['type' => 'master', 'status' => 'pve1 (active)'],
+                ['type' => 'service', 'id' => 'service:vm:101', 'node' => 'pve2', 'state' => 'error'],
+            ]]),
+            '*/cluster/ha/resources' => Http::sequence()
+                ->push(['data' => [['sid' => 'vm:101', 'state' => 'started'], ['sid' => 'vm:102'], ['sid' => 'ct:200']]])
+                ->push(['data' => null], 403),
+        ]);
+
+        $cluster = Cluster::factory()->create();
+        $sync = app(ClusterSynchronizer::class);
+        $sync->sync($cluster);
+
+        $snapshot = $cluster->refresh()->ha_snapshot;
+        $this->assertNotNull($snapshot);
+        $this->assertTrue($snapshot['quorate']);
+        $this->assertSame('pve1 (active)', $snapshot['manager']);
+        $this->assertSame([
+            ['sid' => 'vm:101', 'name' => 'customer-vm', 'node' => 'pve1', 'requested' => 'started', 'observed' => 'error'],
+            ['sid' => 'vm:102', 'name' => null, 'node' => null, 'requested' => 'started', 'observed' => null],
+        ], $snapshot['resources']);
+
+        $sync->sync($cluster);
+
+        $cluster->refresh();
+        $this->assertSame($snapshot, $cluster->ha_snapshot);
+        $this->assertSame('permission', $cluster->ha_sync_error);
+        $this->assertNull($cluster->last_sync_error);
+    }
+
     public function test_it_mirrors_the_cluster_in_the_database()
     {
         $this->fakeProxmox();

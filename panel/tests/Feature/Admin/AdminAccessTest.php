@@ -57,6 +57,16 @@ class AdminAccessTest extends TestCase
         $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
     }
 
+    public function test_bulk_deletion_requires_an_authenticated_admin_with_two_factor()
+    {
+        config(['proxmotion.require_admin_two_factor' => true]);
+
+        $url = route('admin.servers.bulk-terminate');
+
+        $this->post($url)->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create())->post($url)->assertRedirect(route('security.edit'));
+    }
+
     public function test_public_registration_is_disabled()
     {
         $this->get('/register')->assertNotFound();
