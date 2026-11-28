@@ -109,11 +109,13 @@ class BulkProvisioningTest extends TestCase
 
     public function test_locations_with_missing_templates_are_visible_and_disabled(): void
     {
+        $this->location->update(['name' => 'Primary']);
         Location::factory()->create(['name' => 'Alternate', 'hostname_template' => null]);
 
         $this->get(route('admin.server-batches.create'))->assertInertia(fn (Assert $page) => $page
             ->where('locations.0.label', 'Alternate')
             ->where('locations.0.disabled', true)
+            ->where('locations.1.label', 'Primary')
             ->where('locations.1.disabled', false));
     }
 

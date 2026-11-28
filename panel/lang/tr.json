@@ -992,6 +992,7 @@
     "VM not managed by the panel": "Panelin yönetmediği VM",
     "VM templates": "VM şablonları",
     "VM templates that are not offered yet. Add one to check the suggested name and system, then save.": "Henüz sunulmayan VM şablonları. Önerilen ad ve sistemi kontrol etmek için birini ekleyin, ardından kaydedin.",
+    "VPS": "VPS",
     "VPS plans with their resources and limits. Billing systems sell these packages.": "Kaynakları ve sınırlarıyla VPS planları. Faturalama sistemleri bu paketleri satar.",
     "Wait for the guest agent": "Guest agent'ı bekle",
     "Warning": "Uyarı",
