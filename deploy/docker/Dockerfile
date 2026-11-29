@@ -1,6 +1,6 @@
 # Development image for the Proxmotion panel (PHP-FPM + Composer + Node).
 # The production images are built from production/Dockerfile (docs/adr/0054).
-FROM php:8.5-fpm-bookworm
+FROM php:8.6-fpm-bookworm
 
 ARG UID=1000
 ARG GID=1000
