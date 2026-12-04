@@ -10,6 +10,7 @@ use App\Domain\Networking\ReverseDns\ReverseDnsFailed;
 use App\Models\IpAddress;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 
 /**
  * Publish an address's current PTR (or remove it when cleared) through its
@@ -23,6 +24,14 @@ class PublishPtr implements ShouldQueue
     public int $tries = 5;
 
     public function __construct(public int $addressId) {}
+
+    /** @return list<WithoutOverlapping> */
+    public function middleware(): array
+    {
+        $address = IpAddress::query()->find($this->addressId, ['ip_pool_id', 'address']);
+
+        return $address === null ? [] : [PtrName::queueLock($address->ip_pool_id, $address->address)];
+    }
 
     /**
      * @return list<int>

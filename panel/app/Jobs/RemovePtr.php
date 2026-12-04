@@ -10,6 +10,7 @@ use App\Models\IpAddress;
 use App\Models\IpPool;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 
 /**
  * Remove the PTR of a released address, so the next customer does not
@@ -25,6 +26,12 @@ class RemovePtr implements ShouldQueue
         public int $poolId,
         public string $address,
     ) {}
+
+    /** @return list<WithoutOverlapping> */
+    public function middleware(): array
+    {
+        return [PtrName::queueLock($this->poolId, $this->address)];
+    }
 
     /**
      * @return list<int>

@@ -198,6 +198,26 @@ class GuestIsolationTest extends TestCase
         $this->assertNull($this->firewallDrift());
     }
 
+    public function test_an_old_inbound_gateway_rule_is_reported_and_removed_on_reapply()
+    {
+        $server = $this->create();
+        $oldComment = 'Proxmotion: gateway reachable (in)';
+        array_splice($this->proxmox->vms[$server->vmid]['rules'], 2, 0, [[
+            'type' => 'in', 'action' => 'ACCEPT', 'source' => '+'.QemuResource::GATEWAYS_SET,
+            'enable' => 1, 'comment' => $oldComment,
+        ]]);
+
+        $this->sync();
+
+        $this->assertNotNull($this->firewallDrift());
+        $this->assertContains($oldComment, $this->ruleComments($server));
+
+        $this->actingAs($this->admin)->post(route('admin.servers.enable-anti-spoofing', $server))->assertRedirect();
+
+        $this->assertNotContains($oldComment, $this->ruleComments($server));
+        $this->assertNull($this->firewallDrift());
+    }
+
     public function test_a_disabled_rule_counts_as_missing()
     {
         $server = $this->create();

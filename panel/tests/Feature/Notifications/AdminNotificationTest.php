@@ -209,8 +209,8 @@ class AdminNotificationTest extends TestCase
     public function test_a_webhook_that_gives_up_is_reported_but_not_a_test_delivery()
     {
         Queue::fake([DeliverWebhook::class]);
-        Http::preventStrayRequests()->fake(['billing.example.com/*' => Http::response('', 500)]);
-        $endpoint = WebhookEndpoint::factory()->create(['url' => 'https://billing.example.com/hook']);
+        Http::preventStrayRequests()->fake(['10.20.30.40/*' => Http::response('', 500)]);
+        $endpoint = WebhookEndpoint::factory()->create(['url' => 'https://10.20.30.40/hook']);
         $delivery = function () use ($endpoint) {
             $delivery = new WebhookDelivery;
             $delivery->forceFill([

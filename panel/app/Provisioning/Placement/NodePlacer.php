@@ -433,7 +433,9 @@ final class NodePlacer
                     ->orWhereDoesntHave('sourceStorage', fn ($sq) => $sq->where('name', $storage->name)));
         } else {
             $moves->where('server_moves.target_storage_id', $storage->id)
-                ->where('servers.storage_id', '!=', $storage->id);
+                ->where(fn ($q) => $q
+                    ->whereNull('servers.storage_id')
+                    ->orWhere('servers.storage_id', '!=', $storage->id));
         }
 
         return (int) $query->sum('disk_mib') + (int) $moves->sum('servers.disk_mib');

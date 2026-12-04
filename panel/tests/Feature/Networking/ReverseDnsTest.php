@@ -4,6 +4,7 @@ namespace Tests\Feature\Networking;
 
 use App\Domain\Networking\ReverseDns\ForwardDns;
 use App\Domain\Networking\ReverseDns\ReverseDnsDrivers;
+use App\Jobs\PublishPtr;
 use App\Jobs\RemovePtr;
 use App\Models\AuditLog;
 use App\Models\DnsProvider;
@@ -168,6 +169,14 @@ class ReverseDnsTest extends TestCase
         $this->assertNull($address->server_id);
         $this->assertNull($address->ptr);
         Http::assertSent(fn (Request $request) => ($request['rrsets'][0]['changetype'] ?? null) === 'DELETE');
+    }
+
+    public function test_publishing_and_removing_a_ptr_share_the_same_queue_lock()
+    {
+        $publish = new PublishPtr($this->address->id);
+        $remove = new RemovePtr($this->address->ip_pool_id, $this->address->address);
+
+        $this->assertSame($publish->middleware()[0]->getLockKey($publish), $remove->middleware()[0]->getLockKey($remove));
     }
 
     public function test_a_delayed_remove_ptr_job_does_not_wipe_a_reassigned_addresses_new_ptr()

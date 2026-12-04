@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Webhooks;
 
+use App\Domain\Webhooks\WebhookDns;
 use App\Domain\Webhooks\Webhooks;
 use App\Enums\WebhookDeliveryStatus;
 use App\Jobs\DeliverWebhook;
@@ -27,6 +28,8 @@ class WebhookDeliveryTest extends TestCase
         parent::setUp();
 
         $this->endpoint = WebhookEndpoint::factory()->create(['url' => 'https://billing.example.com/hook']);
+        $this->mock(WebhookDns::class)
+            ->shouldReceive('addresses')->with('billing.example.com')->andReturn(['10.20.30.40'])->byDefault();
         Queue::fake([DeliverWebhook::class]);
     }
 
@@ -211,6 +214,41 @@ class WebhookDeliveryTest extends TestCase
         $this->assertArrayNotHasKey('secret', $this->endpoint->toArray());
         $stored = (string) $this->endpoint->getConnection()->table('webhook_endpoints')->value('secret');
         $this->assertStringNotContainsString($this->endpoint->secret, $stored);
+    }
+
+    public function test_a_resolved_ipv6_address_is_pinned_without_rewriting_the_url()
+    {
+        $this->mock(WebhookDns::class)
+            ->shouldReceive('addresses')->with('billing.example.com')->once()->andReturn(['fd00::42']);
+        Http::preventStrayRequests()->fake(function (Request $request, array $options) {
+            $this->assertSame('https://billing.example.com/hook', $request->url());
+            $this->assertSame(['::[fd00::42]:443'], $options['curl'][CURLOPT_CONNECT_TO]);
+            $this->assertSame('', $options['proxy']);
+
+            return Http::response('', 204);
+        });
+
+        $delivery = $this->delivery();
+        (new DeliverWebhook($delivery))->handle();
+
+        $this->assertSame(WebhookDeliveryStatus::Succeeded, $delivery->refresh()->status);
+    }
+
+    public function test_unresolved_or_forbidden_dns_results_are_refused()
+    {
+        $this->mock(WebhookDns::class)->shouldReceive('addresses')->with('billing.example.com')
+            ->twice()->andReturn([], ['10.20.30.40', '::1']);
+        Http::preventStrayRequests()->fake();
+
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $delivery = $this->delivery(['event_id' => (string) Str::uuid()]);
+            (new DeliverWebhook($delivery, retry: false))->handle();
+
+            $this->assertSame(WebhookDeliveryStatus::Failed, $delivery->refresh()->status);
+            $this->assertSame('Refused webhook target address.', $delivery->error);
+        }
+
+        Http::assertNothingSent();
     }
 
     public function test_loopback_and_link_local_targets_are_refused()
