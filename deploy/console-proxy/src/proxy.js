@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
+import { authenticateTerminal } from './terminal.js';
 
 /**
  * The console proxy (docs/adr/0002-console-websocket-proxy.md).
@@ -71,11 +72,17 @@ export function createConsoleProxy({
             return;
         }
 
-        let upstream;
+        let connected;
 
         try {
-            upstream = await connectUpstream(connection.upstream, upstreamTimeoutMs);
+            connected = await connectUpstream(connection.upstream, upstreamTimeoutMs);
         } catch (error) {
+            if (connection.upstream.terminal) {
+                logger.warn(`console: server ${connection.server}: Proxmox terminal connection failed`);
+                wss.handleUpgrade(request, socket, head, (client) => closeQuietly(client, 4003, 'Terminal connection failed'));
+                return;
+            }
+
             logger.warn(`console: server ${connection.server}: Proxmox unreachable: ${error.message}`);
             reject(socket, 502, 'Bad Gateway');
 
@@ -83,10 +90,16 @@ export function createConsoleProxy({
         }
 
         // Don't leave the Proxmox connection open if the browser went away meanwhile.
+        const { upstream, flushTerminal } = connected;
+        if (socket.destroyed) {
+            closeQuietly(upstream, 1000, '');
+            return;
+        }
         socket.once('close', () => closeQuietly(upstream, 1000, ''));
 
         wss.handleUpgrade(request, socket, head, (client) => {
             relay(client, upstream, connection, expiresAt);
+            flushTerminal?.(client);
         });
     }
 
@@ -165,7 +178,7 @@ export function createConsoleProxy({
 /**
  * Connect to the first vncwebsocket URL that answers (cluster host failover).
  *
- * @param {{ urls: string[], authorization: string, verify_tls: boolean }} upstream
+ * @param {{ urls: string[], authorization: string, verify_tls: boolean, terminal?: { user: string, ticket: string } }} upstream
  */
 export async function connectUpstream(upstream, timeoutMs) {
     const errors = [];
@@ -198,12 +211,20 @@ function openSocket(url, upstream, timeoutMs) {
             reject(new Error(`${new URL(url).host}: ${error.message}`));
         };
 
-        socket.once('open', () => {
+        socket.once('open', async () => {
             socket.removeListener('error', fail);
             socket.removeListener('unexpected-response', unexpected);
             // relay() adds the real handler; until then an error must not crash the process.
             socket.on('error', () => {});
-            resolve(socket);
+            try {
+                const flushTerminal = upstream.terminal ? await authenticateTerminal(socket, upstream.terminal, timeoutMs) : null;
+                if (socket.readyState !== WebSocket.OPEN) {
+                    throw new Error('Upstream console closed');
+                }
+                resolve({ upstream: socket, flushTerminal });
+            } catch (error) {
+                fail(error);
+            }
         });
         socket.once('error', fail);
 

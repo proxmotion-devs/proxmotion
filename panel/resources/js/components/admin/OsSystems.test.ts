@@ -33,6 +33,8 @@ const ubuntu: OperatingSystem = {
     id: 1,
     name: 'Ubuntu',
     platform: 'linux',
+    kernel_family: 'linux',
+    supports_lxc: true,
     apps: 3,
     versions: [
         { id: 11, version: '24.04', templates: 0, apps: 2 },

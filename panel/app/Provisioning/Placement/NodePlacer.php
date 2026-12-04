@@ -107,7 +107,12 @@ final class NodePlacer
      *
      * @throws ProvisioningException
      */
-    private function placeOn(Node $node, Location $location, ServerSpec $spec, OsTemplate $osTemplate, string $bridge, PlacementRules $rules): Placement
+    public function placeContainer(Node $node, Location $location, ServerSpec $spec, string $bridge, PlacementRules $rules): Placement
+    {
+        return $this->placeOn($node, $location, $spec, null, $bridge, $rules);
+    }
+
+    private function placeOn(Node $node, Location $location, ServerSpec $spec, ?OsTemplate $osTemplate, string $bridge, PlacementRules $rules): Placement
     {
         // Fresh from the database: capacity and status may have changed since the node was loaded.
         $node = Node::query()->with(['cluster', 'storages', 'bridges'])->findOrFail($node->id);
@@ -124,10 +129,15 @@ final class NodePlacer
             throw new ProvisioningException('The chosen node is not in a placement group this package may use.');
         }
 
-        $templates = $osTemplate->proxmoxTemplates()->where('proxmox_templates.cluster_id', $node->cluster_id)->get();
+        $container = $osTemplate === null;
+        $templates = $osTemplate?->proxmoxTemplates()->where('proxmox_templates.cluster_id', $node->cluster_id)->get();
 
-        if ($templates->isEmpty()) {
+        if ($templates?->isEmpty()) {
             throw new ProvisioningException('This OS template is not available on the cluster of the chosen node.');
+        }
+
+        if ($container && (! $node->lxc_provisioning_enabled || $node->is_maintenance)) {
+            throw new ProvisioningException('LXC provisioning requires an enabled node outside maintenance.');
         }
 
         if ($node->status !== NodeStatus::Online) {
@@ -142,13 +152,13 @@ final class NodePlacer
             throw new ProvisioningException('The chosen node does not have enough free CPU, memory or server slots for this server.');
         }
 
-        $storage = $rules->storage === null ? $this->pickStorage($node, $spec, $rules->groups) : $this->chosenStorage($node, $rules->storage, $spec);
+        $storage = $rules->storage === null ? $this->pickStorage($node, $spec, $rules->groups, $container) : $this->chosenStorage($node, $rules->storage, $spec, $container);
 
         if ($storage === null) {
             throw new ProvisioningException('No storage of the chosen node that is used for servers has room for this disk.');
         }
 
-        return new Placement($node, $storage, $this->pickTemplate($templates, $node));
+        return new Placement($node, $storage, $templates === null ? null : $this->pickTemplate($templates, $node));
     }
 
     /**
@@ -262,11 +272,11 @@ final class NodePlacer
      *
      * @throws ProvisioningException
      */
-    private function chosenStorage(Node $node, string $name, ServerSpec $spec): Storage
+    private function chosenStorage(Node $node, string $name, ServerSpec $spec, bool $container = false): Storage
     {
         $storage = $node->storages->firstWhere('name', $name);
 
-        if ($storage === null || ! $storage->is_available || ! $storage->supportsVmDisks()) {
+        if ($storage === null || ! $storage->is_available || ! ($container ? in_array('rootdir', $storage->content, true) : $storage->supportsVmDisks())) {
             throw new ProvisioningException('The storage :storage of the chosen node is not available for VM disks.', ['storage' => $name]);
         }
 
@@ -374,7 +384,7 @@ final class NodePlacer
      *
      * @param  Collection<int, PlacementGroup>|null  $groups
      */
-    private function pickStorage(Node $node, ServerSpec $spec, ?Collection $groups = null): ?Storage
+    private function pickStorage(Node $node, ServerSpec $spec, ?Collection $groups = null, bool $container = false): ?Storage
     {
         $best = null;
         $bestFree = 0;
@@ -384,7 +394,7 @@ final class NodePlacer
                 ? $storage->use_for_servers
                 : $groups->contains(fn (PlacementGroup $group) => $group->allowsStorage($storage));
 
-            if (! $allowed || ! $storage->is_available || ! $storage->supportsVmDisks() || $storage->total_bytes === null) {
+            if (! $allowed || ! $storage->is_available || ! ($container ? in_array('rootdir', $storage->content, true) : $storage->supportsVmDisks()) || $storage->total_bytes === null) {
                 continue;
             }
 

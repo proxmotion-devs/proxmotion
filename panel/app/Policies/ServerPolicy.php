@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Enums\TaskType;
 use App\Models\Server;
@@ -16,13 +17,18 @@ use App\Models\User;
  */
 class ServerPolicy
 {
+    public function manageQemu(User $user, Server $server): bool
+    {
+        return $server->guest_type === GuestType::Qemu;
+    }
+
     /**
      * Reinstalling wipes the disks; it needs an active server. A failed
      * reinstall is retried with the retry action instead.
      */
     public function reinstall(User $user, Server $server): bool
     {
-        return $server->status === ServerStatus::Active;
+        return $server->guest_type === GuestType::Qemu && $server->status === ServerStatus::Active;
     }
 
     /**
@@ -32,7 +38,7 @@ class ServerPolicy
      */
     public function rebuild(User $user, Server $server): bool
     {
-        return ($server->status === ServerStatus::Error || $server->isStranded())
+        return $server->guest_type === GuestType::Qemu && ($server->status === ServerStatus::Error || $server->isStranded())
             && $server->tasks()->latest('id')->first()?->type === TaskType::Create;
     }
 

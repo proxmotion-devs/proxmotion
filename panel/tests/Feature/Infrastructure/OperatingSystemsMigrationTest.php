@@ -68,4 +68,33 @@ class OperatingSystemsMigrationTest extends TestCase
         $this->assertFalse(Schema::hasColumn('os_templates', 'operating_system_version_id'));
         $this->assertFalse(Schema::hasTable('operating_systems'));
     }
+
+    public function test_kernel_families_are_backfilled_without_changing_vm_platforms(): void
+    {
+        $this->migration->up();
+        $kernelMigration = require database_path('migrations/2026_12_12_000003_add_kernel_family_to_operating_systems.php');
+
+        foreach ([
+            'windows-server' => 'windows',
+            'freebsd' => 'linux',
+            'freebsd-14' => 'linux',
+            'almalinux' => 'linux',
+            'custom-system' => 'linux',
+        ] as $slug => $platform) {
+            DB::table('operating_systems')->insert(['name' => $slug, 'slug' => $slug, 'platform' => $platform]);
+        }
+
+        $kernelMigration->up();
+
+        $this->assertSame([
+            'almalinux' => 'linux',
+            'custom-system' => 'linux',
+            'freebsd' => 'freebsd',
+            'freebsd-14' => 'freebsd',
+            'windows-server' => 'windows',
+        ], DB::table('operating_systems')->orderBy('slug')->pluck('kernel_family', 'slug')->all());
+        $this->assertSame('linux', DB::table('operating_systems')->where('slug', 'freebsd')->value('platform'));
+        $kernelMigration->down();
+        $this->assertFalse(Schema::hasColumn('operating_systems', 'kernel_family'));
+    }
 }

@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\BillingSystemController;
 use App\Http\Controllers\Admin\BrandingImageController;
 use App\Http\Controllers\Admin\BulkTerminateController;
 use App\Http\Controllers\Admin\ClusterController;
+use App\Http\Controllers\Admin\ContainerTemplateController;
 use App\Http\Controllers\Admin\CustomScriptController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DnsProviderController;
@@ -94,6 +95,7 @@ Route::post('clusters/{cluster}/permissions', [ClusterController::class, 'checkP
 Route::put('clusters/{cluster}/incoming', [ClusterController::class, 'updateIncoming'])->middleware('throttle:10,1')->name('clusters.incoming');
 Route::post('clusters/{cluster}/incoming/permissions', [ClusterController::class, 'checkIncomingPermissions'])->name('clusters.incoming.permissions');
 Route::patch('nodes/{node}', [NodeController::class, 'update'])->name('nodes.update');
+Route::get('nodes/{node}/container-templates', [NodeController::class, 'containerTemplates'])->middleware('throttle:30,1')->name('nodes.container-templates');
 Route::delete('nodes/{node}', [NodeController::class, 'destroy'])->name('nodes.destroy');
 Route::patch('storages/{storage}', [StorageController::class, 'update'])->name('storages.update');
 Route::delete('node-disks/{disk}', [NodeDiskController::class, 'destroy'])->name('node-disks.destroy');
@@ -120,6 +122,8 @@ Route::delete('operating-systems/{operatingSystem}/versions/{version}', [Operati
 
 Route::resource('os-templates', OsTemplateController::class)->only(['index', 'store', 'update', 'destroy'])
     ->parameters(['os-templates' => 'osTemplate']);
+Route::resource('container-templates', ContainerTemplateController::class)->only(['store', 'update', 'destroy'])
+    ->parameters(['container-templates' => 'containerTemplate']);
 Route::get('os-templates/{osTemplate}/os-release', [OsTemplateController::class, 'osRelease'])->middleware('throttle:20,1')->name('os-templates.os-release');
 Route::get('os-templates/{osTemplate}/scripts', [GuestScriptController::class, 'index'])->name('os-templates.scripts');
 Route::put('os-templates/{osTemplate}/scripts/{event}', [GuestScriptController::class, 'update'])->name('os-templates.scripts.update');
@@ -202,53 +206,56 @@ Route::post('servers/bulk/{batch}/items/{position}/retry', [ProvisioningBatchCon
 Route::post('servers/adopt', [AdoptionController::class, 'store'])->name('servers.adopt.store');
 Route::post('servers/bulk-terminate', BulkTerminateController::class)->middleware('throttle:10,1')->name('servers.bulk-terminate');
 Route::resource('servers', ServerController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
-Route::post('servers/{server}/suspend', [ServerController::class, 'suspend'])->name('servers.suspend');
-Route::post('servers/{server}/unsuspend', [ServerController::class, 'unsuspend'])->name('servers.unsuspend');
+Route::post('servers/{server}/suspend', [ServerController::class, 'suspend'])->middleware('can:manageQemu,server')->name('servers.suspend');
+Route::post('servers/{server}/unsuspend', [ServerController::class, 'unsuspend'])->middleware('can:manageQemu,server')->name('servers.unsuspend');
 Route::post('servers/{server}/power/{action}', [ServerController::class, 'power'])->middleware('throttle:20,1')->name('servers.power');
 // Live figures of the server page, which also mark it as watched (docs/adr/0036).
 Route::get('servers/{server}/stats', ServerStatsController::class)->middleware('throttle:30,1')->name('servers.stats');
 // Usage history of the server page's Usage tab (docs/adr/0050).
 Route::get('servers/{server}/usage', ServerUsageController::class)->middleware('throttle:60,1')->name('servers.usage');
 Route::post('servers/{server}/retry', [ServerController::class, 'retry'])->name('servers.retry');
-Route::post('servers/{server}/rebuild', [ServerController::class, 'rebuild'])->middleware('throttle:10,1')->name('servers.rebuild');
-Route::post('servers/{server}/verify', [ServerController::class, 'verify'])->middleware('throttle:10,1')->name('servers.verify');
+Route::post('servers/{server}/rebuild', [ServerController::class, 'rebuild'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.rebuild');
+Route::post('servers/{server}/verify', [ServerController::class, 'verify'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.verify');
 // A manual custom script of the server's OS template (docs/adr/0043).
-Route::post('servers/{server}/scripts/{customScript}/run', [CustomScriptController::class, 'runOnServer'])->middleware('throttle:10,1')->name('servers.scripts.run');
-Route::put('servers/{server}/firewall', [ServerFirewallController::class, 'update'])->middleware('throttle:20,1')->name('servers.firewall');
-Route::post('servers/{server}/firewall/ruleset', [ServerFirewallController::class, 'ruleset'])->middleware('throttle:20,1')->name('servers.firewall.ruleset');
-Route::put('servers/{server}/ssh-keys', [ServerSshKeyController::class, 'update'])->middleware('throttle:20,1')->name('servers.ssh-keys');
+Route::post('servers/{server}/scripts/{customScript}/run', [CustomScriptController::class, 'runOnServer'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.scripts.run');
+Route::put('servers/{server}/firewall', [ServerFirewallController::class, 'update'])->middleware('throttle:20,1')->middleware('can:manageQemu,server')->name('servers.firewall');
+Route::post('servers/{server}/firewall/ruleset', [ServerFirewallController::class, 'ruleset'])->middleware('throttle:20,1')->middleware('can:manageQemu,server')->name('servers.firewall.ruleset');
+Route::put('servers/{server}/ssh-keys', [ServerSshKeyController::class, 'update'])->middleware('throttle:20,1')->middleware('can:manageQemu,server')->name('servers.ssh-keys');
 // The keys really inside the server, read through the guest agent (docs/adr/0049 §11).
-Route::get('servers/{server}/ssh-keys/guest', [ServerSshKeyController::class, 'guest'])->middleware('throttle:20,1')->name('servers.ssh-keys.guest');
+Route::get('servers/{server}/ssh-keys/guest', [ServerSshKeyController::class, 'guest'])->middleware('throttle:20,1')->middleware('can:manageQemu,server')->name('servers.ssh-keys.guest');
 // Snapshots (docs/adr/0051).
-Route::post('servers/{server}/snapshots', [ServerSnapshotController::class, 'store'])->middleware('throttle:20,1')->name('servers.snapshots.store');
-Route::post('servers/{server}/snapshots/{snapshot}/rollback', [ServerSnapshotController::class, 'rollback'])->middleware('throttle:10,1')->name('servers.snapshots.rollback');
-Route::delete('servers/{server}/snapshots/{snapshot}', [ServerSnapshotController::class, 'destroy'])->middleware('throttle:20,1')->name('servers.snapshots.destroy');
+Route::post('servers/{server}/snapshots', [ServerSnapshotController::class, 'store'])->middleware('throttle:20,1')->middleware('can:manageQemu,server')->name('servers.snapshots.store');
+Route::post('servers/{server}/snapshots/{snapshot}/rollback', [ServerSnapshotController::class, 'rollback'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.snapshots.rollback');
+Route::delete('servers/{server}/snapshots/{snapshot}', [ServerSnapshotController::class, 'destroy'])->middleware('throttle:20,1')->middleware('can:manageQemu,server')->name('servers.snapshots.destroy');
 // Backups (docs/adr/0051 §4).
-Route::post('servers/{server}/backups', [ServerBackupController::class, 'store'])->middleware('throttle:10,1')->name('servers.backups.store');
-Route::post('servers/{server}/backups/{backup}/restore', [ServerBackupController::class, 'restore'])->middleware('throttle:10,1')->name('servers.backups.restore');
-Route::delete('servers/{server}/backups/{backup}', [ServerBackupController::class, 'destroy'])->middleware('throttle:20,1')->name('servers.backups.destroy');
-Route::put('servers/{server}/backup-schedule', [ServerBackupController::class, 'schedule'])->name('servers.backup-schedule');
-Route::post('servers/{server}/anti-spoofing', [ServerController::class, 'enableAntiSpoofing'])->middleware('throttle:10,1')->name('servers.enable-anti-spoofing');
+Route::post('servers/{server}/backups', [ServerBackupController::class, 'store'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.backups.store');
+Route::post('servers/{server}/backups/{backup}/restore', [ServerBackupController::class, 'restore'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.backups.restore');
+Route::delete('servers/{server}/backups/{backup}', [ServerBackupController::class, 'destroy'])->middleware('throttle:20,1')->middleware('can:manageQemu,server')->name('servers.backups.destroy');
+Route::put('servers/{server}/backup-schedule', [ServerBackupController::class, 'schedule'])->middleware('can:manageQemu,server')->name('servers.backup-schedule');
+Route::post('servers/{server}/anti-spoofing', [ServerController::class, 'enableAntiSpoofing'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.enable-anti-spoofing');
 Route::post('tasks/{task}/fail', [TaskController::class, 'fail'])->name('tasks.fail');
 Route::post('tasks/{task}/cancel', [TaskController::class, 'cancel'])->name('tasks.cancel');
 Route::post('servers/{server}/password', [ServerController::class, 'revealPassword'])->middleware('throttle:20,1')->name('servers.password');
 Route::post('servers/{server}/rdns', RdnsController::class)->middleware('throttle:30,1')->name('servers.rdns');
-Route::post('servers/{server}/reinstall', [ServerController::class, 'reinstall'])->middleware('throttle:10,1')->name('servers.reinstall');
-Route::post('servers/{server}/resources', [ServerController::class, 'changeResources'])->middleware('throttle:10,1')->name('servers.resources');
-Route::post('servers/{server}/addresses', [ServerController::class, 'changeAddresses'])->middleware('throttle:10,1')->name('servers.addresses');
-Route::post('servers/{server}/addresses/reapply', [ServerController::class, 'reapplyAddresses'])->middleware('throttle:10,1')->name('servers.reapply-addresses');
-Route::post('servers/{server}/hostname', [ServerController::class, 'changeHostname'])->middleware('throttle:10,1')->name('servers.hostname');
-Route::post('servers/{server}/reset-password', [ServerController::class, 'resetPassword'])->middleware('throttle:10,1')->name('servers.reset-password');
+Route::post('servers/{server}/reinstall', [ServerController::class, 'reinstall'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.reinstall');
+Route::post('servers/{server}/reinstall-container', [ServerController::class, 'reinstallContainer'])->middleware('throttle:10,1')->name('servers.reinstall-container');
+Route::post('servers/{server}/resources', [ServerController::class, 'changeResources'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.resources');
+Route::post('servers/{server}/addresses', [ServerController::class, 'changeAddresses'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.addresses');
+Route::post('servers/{server}/addresses/reapply', [ServerController::class, 'reapplyAddresses'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.reapply-addresses');
+Route::post('servers/{server}/hostname', [ServerController::class, 'changeHostname'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.hostname');
+Route::post('servers/{server}/reset-password', [ServerController::class, 'resetPassword'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.reset-password');
 // Moving servers to other nodes, clusters and locations (docs/adr/0037).
-Route::post('servers/{server}/move', [ServerMoveController::class, 'store'])->middleware('throttle:10,1')->name('servers.move');
-Route::post('servers/{server}/moves/{move}/finish', [ServerMoveController::class, 'finish'])->middleware('throttle:10,1')->name('servers.moves.finish');
-Route::put('servers/{server}/test', [AppController::class, 'testServer'])->name('servers.test');
+Route::post('servers/{server}/move', [ServerMoveController::class, 'store'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.move');
+Route::post('servers/{server}/moves/{move}/finish', [ServerMoveController::class, 'finish'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.moves.finish');
+Route::put('servers/{server}/test', [AppController::class, 'testServer'])->middleware('can:manageQemu,server')->name('servers.test');
 // Violations of traffic quotas and usage limits are recorded but never acted on (docs/adr/0039).
-Route::put('servers/{server}/usage-exempt', [ServerController::class, 'usageExempt'])->name('servers.usage-exempt');
-Route::put('servers/{server}/reinstall-limit', [ServerReinstallLimitController::class, 'update'])->name('servers.reinstall-limit');
-Route::post('servers/{server}/reinstall-limit/reset', [ServerReinstallLimitController::class, 'reset'])->name('servers.reinstall-limit.reset');
-Route::post('servers/{server}/trial-reset', [AppController::class, 'resetTestServer'])->middleware('throttle:10,1')->name('servers.trial-reset');
-Route::post('servers/{server}/apps', [AppController::class, 'install'])->middleware('throttle:10,1')->name('servers.apps');
-Route::post('servers/{server}/app-entitlements', [AppEntitlementController::class, 'store'])->middleware('throttle:20,1')->name('servers.app-entitlements');
+Route::put('servers/{server}/usage-exempt', [ServerController::class, 'usageExempt'])->middleware('can:manageQemu,server')->name('servers.usage-exempt');
+Route::put('servers/{server}/reinstall-limit', [ServerReinstallLimitController::class, 'update'])->middleware('can:manageQemu,server')->name('servers.reinstall-limit');
+Route::post('servers/{server}/reinstall-limit/reset', [ServerReinstallLimitController::class, 'reset'])->middleware('can:manageQemu,server')->name('servers.reinstall-limit.reset');
+Route::post('servers/{server}/trial-reset', [AppController::class, 'resetTestServer'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.trial-reset');
+Route::post('servers/{server}/apps', [AppController::class, 'install'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.apps');
+Route::post('servers/{server}/app-entitlements', [AppEntitlementController::class, 'store'])->middleware('throttle:20,1')->middleware('can:manageQemu,server')->name('servers.app-entitlements');
 Route::delete('app-entitlements/{appEntitlement}', [AppEntitlementController::class, 'destroy'])->middleware('throttle:20,1')->name('app-entitlements.destroy');
 Route::get('servers/{server}/console', ConsoleController::class)->middleware('throttle:20,1')->name('servers.console');
+Route::get('servers/{server}/recovery-console', [ConsoleController::class, 'recovery'])
+    ->middleware(['throttle:20,1', 'password.confirm'])->name('servers.recovery-console');

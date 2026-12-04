@@ -10,14 +10,14 @@ import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { versionLabel } from '@/lib/osTemplates';
+import { kernelFamilyLabels, versionLabel } from '@/lib/osTemplates';
 import type { OperatingSystem, SystemVersion } from '@/lib/osTemplates';
 import { destroy, store, update } from '@/routes/admin/operating-systems';
 import {
     destroy as destroyVersion,
     store as storeVersion,
 } from '@/routes/admin/operating-systems/versions';
-import type { OsPlatform } from '@/types/admin';
+import type { KernelFamily } from '@/types/admin';
 
 /**
  * The administrators' operating systems and their versions (docs/adr/0026):
@@ -25,34 +25,41 @@ import type { OsPlatform } from '@/types/admin';
  */
 defineProps<{ systems: OperatingSystem[] }>();
 
-const platformOptions = [
-    { value: 'linux', label: 'Linux' },
-    { value: 'windows', label: 'Windows' },
-];
+const familyOptions = (Object.keys(kernelFamilyLabels) as KernelFamily[]).map(
+    (value) => ({ value, label: kernelFamilyLabels[value] }),
+);
 
 // --- A system ---------------------------------------------------------
 
 const systemOpen = ref(false);
 const editing = ref<OperatingSystem | null>(null);
 
-const system = useForm({ name: '', platform: 'linux' as OsPlatform });
+const system = useForm({
+    name: '',
+    kernel_family: null as KernelFamily | null,
+});
 
 const openSystem = (entry: OperatingSystem | null) => {
     editing.value = entry;
     system.clearErrors();
     system.defaults({
         name: entry?.name ?? '',
-        platform: entry?.platform ?? 'linux',
+        kernel_family: entry?.kernel_family ?? null,
     });
     system.reset();
     systemOpen.value = true;
 };
 
-const saveSystem = () =>
+const saveSystem = () => {
+    if (!system.kernel_family) {
+        return;
+    }
+
     system.submit(editing.value ? update(editing.value.id) : store(), {
         preserveScroll: true,
         onSuccess: () => (systemOpen.value = false),
     });
+};
 
 // --- A version --------------------------------------------------------
 
@@ -193,7 +200,7 @@ const inUse = (entry: OperatingSystem) =>
                 <div class="min-w-32">
                     <div class="text-sm font-medium">{{ entry.name }}</div>
                     <div class="text-xs text-muted-foreground">
-                        {{ entry.platform === 'windows' ? 'Windows' : 'Linux' }}
+                        {{ kernelFamilyLabels[entry.kernel_family] }}
                     </div>
                 </div>
                 <div class="flex flex-1 flex-wrap items-center gap-1.5">
@@ -260,6 +267,7 @@ const inUse = (entry: OperatingSystem) =>
         v-model:open="systemOpen"
         :title="editing ? 'Edit operating system' : 'Add operating system'"
         :processing="system.processing"
+        :submit-disabled="system.kernel_family === null"
         @submit="saveSystem"
     >
         <FormField label="Name" for="system-name" :error="system.errors.name">
@@ -271,15 +279,22 @@ const inUse = (entry: OperatingSystem) =>
             />
         </FormField>
         <FormField
-            label="Type"
-            for="system-platform"
-            :error="system.errors.platform"
-            hint="Picks the scripts that set the password, addresses and disk."
+            label="Kernel family"
+            for="system-kernel-family"
+            :error="system.errors.kernel_family"
+            :hint="
+                editing && inUse(editing)
+                    ? 'Move the templates to another operating system to change their kernel family.'
+                    : 'Selects the default VM scripts and determines LXC eligibility.'
+            "
         >
             <NativeSelect
-                id="system-platform"
-                v-model="system.platform"
-                :options="platformOptions"
+                id="system-kernel-family"
+                v-model="system.kernel_family"
+                :options="familyOptions"
+                placeholder="Choose a kernel family"
+                :disabled="editing !== null && inUse(editing)"
+                required
             />
         </FormField>
     </FormDialog>

@@ -84,6 +84,7 @@ class ClusterController extends Controller
                 'memory_overcommit' => (float) $node->memory_overcommit,
                 'disk_overcommit' => (float) $node->disk_overcommit,
                 'max_servers' => $node->max_servers,
+                'lxc_provisioning_enabled' => $node->lxc_provisioning_enabled,
                 'address' => $node->address,
                 'api_host' => $node->api_host,
                 'last_seen_at' => $node->last_seen_at?->toIso8601String(),

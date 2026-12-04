@@ -1497,7 +1497,7 @@ const cloudbaseUrl = 'https://cloudbase.it/cloudbase-init/';
                 <p>
                     {{
                         $t(
-                            'For FreeBSD 14 and 15 on amd64, with a UFS root file system. The panel treats a FreeBSD template like a Linux one (user root, sh scripts) and, when the operating system of the template has the slug freebsd, runs its own FreeBSD scripts for additional addresses, disk growth and hostname changes. This guide follows the documented behaviour of FreeBSD, cloud-init and Proxmox and has not been tried on a real server yet.',
+                            'For FreeBSD 14 and 15 on amd64 with a UFS root file system. Select FreeBSD as the kernel family to use its default scripts for additional addresses, disk growth and hostname changes. This guide follows the documented behaviour of FreeBSD, cloud-init and Proxmox and has not been tried on a real server yet.',
                         )
                     }}
                 </p>
@@ -1882,7 +1882,7 @@ const cloudbaseUrl = 'https://cloudbase.it/cloudbase-init/';
                         <li>
                             {{
                                 $t(
-                                    'On the OS templates page the template is listed under Found on Proxmox; with freebsd in its name the panel suggests FreeBSD and the version. The operating system FreeBSD has the platform Linux and the slug freebsd, which makes the panel use its FreeBSD scripts. Check them and click Add.',
+                                    'With freebsd in the Proxmox template name, Found on Proxmox suggests FreeBSD and its version. Select the FreeBSD kernel family under Operating systems. The Scripts page shows which defaults the template uses.',
                                 )
                             }}
                         </li>

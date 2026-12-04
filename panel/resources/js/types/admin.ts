@@ -175,6 +175,7 @@ export type Bridge = {
 };
 
 export type Node = {
+    lxc_provisioning_enabled: boolean;
     uuid: string;
     name: string;
     status: NodeStatus;
@@ -255,6 +256,8 @@ export type CloneMode = 'full' | 'linked';
 
 export type OsPlatform = 'linux' | 'windows';
 
+export type KernelFamily = 'linux' | 'windows' | 'freebsd';
+
 export type GuestScriptEvent =
     | 'provisioned'
     | 'addresses_changed'
@@ -269,6 +272,7 @@ export type GuestScriptSlot = {
     /** Saved but not published: runs only in trials (docs/adr/0023). */
     draft: string | null;
     default: string | null;
+    default_family: KernelFamily | null;
     inputs: string[];
     can_be_tried: boolean;
     critical: boolean;
@@ -418,6 +422,7 @@ export type Option<T extends string | number = string> = {
 export type ScriptServerOption = Option & { hostname: string; test: boolean };
 
 export type ServerListItem = {
+    guest_type?: 'qemu' | 'lxc';
     uuid: string;
     hostname: string;
     /** The Proxmox VM name (its address) when the hostname was generated (docs/adr/0031). */
@@ -949,6 +954,7 @@ export type PlacementNode = Option & {
         name: string;
         type: string;
         shared: boolean;
+        content?: string[];
         use_for_servers: boolean;
         /** Free space after over-commit and the disks already booked. */
         free_mib: number;

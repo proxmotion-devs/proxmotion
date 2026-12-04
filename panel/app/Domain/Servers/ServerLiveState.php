@@ -58,7 +58,7 @@ final readonly class ServerLiveState
             return ['power' => null, 'vm' => self::PRESENT, 'node' => null];
         }
 
-        $vm = collect($guests)->first(fn (VmResource $guest) => $guest->type === 'qemu' && ! $guest->template && $guest->vmid === $server->vmid);
+        $vm = collect($guests)->first(fn (VmResource $guest) => $guest->type === $server->guest_type->value && ! $guest->template && $guest->vmid === $server->vmid);
 
         return $vm === null
             ? ['power' => null, 'vm' => self::MISSING, 'node' => null]

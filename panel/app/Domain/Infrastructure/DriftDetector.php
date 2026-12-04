@@ -35,7 +35,7 @@ final readonly class DriftDetector
         $vms = [];
 
         foreach ($guests as $guest) {
-            if ($guest->type === 'qemu' && ! $guest->template) {
+            if (in_array($guest->type, ['qemu', 'lxc'], true) && ! $guest->template) {
                 $vms[$guest->vmid] = $guest;
             }
         }
@@ -61,7 +61,7 @@ final readonly class DriftDetector
             $vm = $vms[$server->vmid] ?? null;
             $node = (string) ($nodeNames[$server->node_id] ?? '');
 
-            if ($vm === null) {
+            if ($vm === null || $vm->type !== $server->guest_type->value) {
                 $findings[] = [DriftType::MissingVm, $server->vmid, $server->id, ['hostname' => $server->hostname, 'node' => $node], null];
 
                 continue;
@@ -100,7 +100,7 @@ final readonly class DriftDetector
             ];
 
             foreach ($vms as $vm) {
-                if ($vm->pool === $cluster->resource_pool && ! in_array($vm->vmid, $known, true)) {
+                if ($vm->type === 'qemu' && $vm->pool === $cluster->resource_pool && ! in_array($vm->vmid, $known, true)) {
                     $findings[] = [DriftType::UnmanagedVm, $vm->vmid, null, null, ['name' => $vm->name, 'node' => $vm->node, 'status' => $vm->status]];
                 }
             }

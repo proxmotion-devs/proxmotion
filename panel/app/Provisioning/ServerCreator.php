@@ -7,7 +7,9 @@ namespace App\Provisioning;
 use App\Domain\Apps\AppInstaller;
 use App\Domain\Apps\AppNotEligible;
 use App\Domain\Firewall\ServerFirewalls;
+use App\Domain\Infrastructure\ContainerCatalog;
 use App\Domain\Networking\ReverseDns\ReverseDns;
+use App\Enums\GuestType;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
 use App\Enums\ServerOrigin;
@@ -25,6 +27,8 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\Placement\PlacementRules;
+use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\ProxmoxClientFactory;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -48,6 +52,7 @@ final readonly class ServerCreator
         private AppInstaller $apps,
         private HostnameGenerator $hostnames,
         private ReverseDns $reverseDns,
+        private ProxmoxClientFactory $clients,
     ) {}
 
     /**
@@ -66,12 +71,17 @@ final readonly class ServerCreator
         }
 
         // An inactive template is not offered to customers yet: administrators try it on a test server (docs/adr/0024 §8).
-        if (! $order->osTemplate->is_active && $order->billingSystem !== null) {
+        $template = $order->osTemplate;
+        if ($template === null && $order->lxcArchive === null) {
+            throw ProvisioningException::noTemplate();
+        }
+
+        if ($template?->is_active === false && $order->billingSystem !== null) {
             throw new ProvisioningException(self::INACTIVE_TEMPLATE);
         }
 
         // A package may name the OS templates its servers use; a custom server (no package) may use any (docs/adr/0040).
-        if ($order->package !== null && ! $order->package->allowsOsTemplate($order->osTemplate)) {
+        if ($order->package !== null && $template !== null && ! $order->package->allowsOsTemplate($template)) {
             throw ProvisioningException::templateNotAllowed();
         }
 
@@ -80,6 +90,18 @@ final readonly class ServerCreator
         }
 
         $spec = $order->spec;
+
+        if ($order->package?->guest_type === GuestType::Lxc) {
+            throw new ProvisioningException('The LXC pilot uses custom resources.');
+        }
+
+        if ($order->lxcArchive !== null && ($order->node === null || $order->package !== null || $order->billingSystem !== null
+            || $template !== null || $order->app !== null
+            || $order->networkModel !== NetworkModel::Bridged || $spec->ipv4Count !== 1 || $spec->ipv6Count !== 0
+            || $spec->trafficBytes !== null || $spec->limits != new ResourceLimits || $spec->slots != new BackupSlots
+        )) {
+            throw new ProvisioningException('LXC requires a chosen node, custom resources, a container archive and one bridged IPv4 address.');
+        }
 
         if ($spec->ipv4Count + $spec->ipv6Count === 0) {
             throw ProvisioningException::noAddresses('IPv4');
@@ -105,7 +127,7 @@ final readonly class ServerCreator
             }
         }
 
-        $appInputs = $order->app === null ? [] : $this->apps->validateOrdered($order->app, $order->appInputs, $order->osTemplate, $spec->cpuCores, $spec->memoryMib, $spec->diskMib, $order->networkModel);
+        $appInputs = $order->app === null || $template === null ? [] : $this->apps->validateOrdered($order->app, $order->appInputs, $template, $spec->cpuCores, $spec->memoryMib, $spec->diskMib, $order->networkModel);
 
         $server = Cache::lock("provisioning:location:{$order->location->id}", 30)->block(15, function () use ($order, $spec, $appInputs, $actor, $recordTask, $admit, $busyClusters) {
             // A chosen pool or primary decides the pool; the other IPv4 addresses come from the same one.
@@ -136,13 +158,26 @@ final readonly class ServerCreator
 
             $bridge = ($ipv4Pool ?? $ipv6Pool)->bridge ?? 'vmbr0';
 
-            $placement = $this->placer->place($order->location, $spec, $order->osTemplate, $bridge, new PlacementRules(
+            $rules = new PlacementRules(
                 groups: $this->placementGroups($order),
                 node: $order->node,
                 storage: $order->storage,
                 busyClusters: $busyClusters,
-            ));
+            );
+            $placement = $order->lxcArchive === null
+                ? $this->placer->place($order->location, $spec, $order->osTemplate ?? throw ProvisioningException::noTemplate(), $bridge, $rules)
+                : $this->placer->placeContainer($order->node ?? throw ProvisioningException::noCapacity(), $order->location, $spec, $bridge, $rules);
             $cluster = $placement->node->cluster;
+            if ($order->lxcArchive !== null) {
+                try {
+                    $available = $this->clients->forCluster($cluster)->nodes()->hasContainerArchive($placement->node->name, $order->lxcArchive);
+                } catch (ProxmoxException) {
+                    $available = false;
+                }
+                if (! $available) {
+                    throw ValidationException::withMessages(['lxc_template' => __(ContainerCatalog::UNAVAILABLE)]);
+                }
+            }
             $vmid = $this->vmids->firstFree($cluster);
 
             return DB::transaction(function () use ($order, $spec, $placement, $cluster, $vmid, $ipv4Pool, $ipv6Pool, $primary, $additional, $appInputs, $actor, $recordTask, $admit) {
@@ -243,6 +278,7 @@ final readonly class ServerCreator
         $placementProblem = null;
 
         try {
+            $template = $order->osTemplate ?? throw ProvisioningException::noTemplate();
             $rules = new PlacementRules(groups: $this->placementGroups($order));
 
             if ($ipv4Fits === null) {
@@ -250,7 +286,7 @@ final readonly class ServerCreator
                     throw ProvisioningException::noAddresses('IPv6');
                 }
 
-                $this->placer->place($order->location, $spec, $order->osTemplate, $ipv6Pool->bridge ?? 'vmbr0', $rules);
+                $this->placer->place($order->location, $spec, $template, $ipv6Pool->bridge ?? 'vmbr0', $rules);
             } else {
                 $bridgeProblems = [];
                 $allocationBlocked = false;
@@ -265,7 +301,7 @@ final readonly class ServerCreator
 
                     if (! array_key_exists($bridge, $bridgeProblems)) {
                         try {
-                            $this->placer->place($order->location, $spec, $order->osTemplate, $bridge, $rules);
+                            $this->placer->place($order->location, $spec, $template, $bridge, $rules);
                             $bridgeProblems[$bridge] = null;
                         } catch (ProvisioningException $e) {
                             $bridgeProblems[$bridge] = $e->translatedMessage();
@@ -336,8 +372,10 @@ final readonly class ServerCreator
             'cluster_id' => $cluster->id,
             'node_id' => $placement->node->id,
             'storage_id' => $placement->storage->id,
-            'os_template_id' => $order->osTemplate->id,
+            'os_template_id' => $order->osTemplate?->id,
             'vmid' => $vmid,
+            'guest_type' => $order->lxcArchive === null ? GuestType::Qemu : GuestType::Lxc,
+            'lxc_archive' => $order->lxcArchive,
             // Without one, named from its addresses once they are assigned (nameServer()).
             'hostname' => strtolower($order->hostname ?? ''),
             'status' => ServerStatus::Pending,
@@ -358,7 +396,7 @@ final readonly class ServerCreator
             'external_id' => $order->externalId,
             'external_client_id' => $order->externalClientId,
             // A server of an inactive template is a test server (docs/adr/0024 §8).
-            'is_test' => ! $order->osTemplate->is_active,
+            'is_test' => $order->osTemplate?->is_active === false,
         ])->save();
 
         // The package's firewall rule set (docs/adr/0035 §3).

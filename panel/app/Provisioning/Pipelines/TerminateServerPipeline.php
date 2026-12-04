@@ -6,12 +6,14 @@ namespace App\Provisioning\Pipelines;
 
 use App\Domain\Apps\AppInstallations;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Jobs\DeleteBackupVolume;
 use App\Models\Server;
 use App\Models\Task;
 use App\Provisioning\IpAllocator;
 use App\Proxmox\ProxmoxClientFactory;
+use App\Proxmox\Resources\LxcResource;
 
 /**
  * Stops and deletes the VM with its disks and backups, then frees its IP addresses.
@@ -61,19 +63,24 @@ final readonly class TerminateServerPipeline
         $server = $task->server;
         $this->apps->serverWiped($server, 'The server was terminated.');
         $client = $this->clients->forCluster($server->cluster);
-        $qemu = $client->qemu($server->node->name);
-
-        if ($qemu->config($server->vmid) !== null) {
+        $guest = $server->guest_type === GuestType::Lxc ? $client->lxc($server->node->name) : $client->qemu($server->node->name);
+        $config = $guest instanceof LxcResource ? CreateContainerPipeline::ownedConfig($guest, $server) : $guest->config($server->vmid);
+        if ($config !== null) {
             // A shutdown, backup or other job may still hold the VM lock.
             $client->taskWaiter()->waitForVm($server->node->name, $server->vmid);
 
-            if ($qemu->status($server->vmid)['status'] === 'running') {
-                $client->taskWaiter()->wait($qemu->power($server->vmid, 'stop'), timeoutSeconds: 120);
+            if ($guest->status($server->vmid)['status'] === 'running') {
+                $client->taskWaiter()->wait($guest->power($server->vmid, 'stop'), timeoutSeconds: 120);
             }
 
             $task->completeStep('stop');
 
-            $client->taskWaiter()->wait($qemu->destroy($server->vmid), timeoutSeconds: 600);
+            if ($guest instanceof LxcResource) {
+                CreateContainerPipeline::ownedConfig($guest, $server);
+            }
+            $client->taskWaiter()->wait($guest->destroy($server->vmid), timeoutSeconds: 600);
+        } elseif ($server->guest_type === GuestType::Lxc && ! $client->cluster()->isVmidFree($server->vmid)) {
+            throw new \RuntimeException('The LXC VMID is still in use. Check its location before releasing its addresses.');
         }
 
         // Its snapshots went with the VM (docs/adr/0051 §3).

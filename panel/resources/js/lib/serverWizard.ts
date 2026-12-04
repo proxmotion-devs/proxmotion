@@ -39,7 +39,7 @@ export const WIZARD_STEPS = [
     {
         key: 'system',
         title: 'Operating system & app',
-        fields: ['os_template', 'app', 'app_inputs'],
+        fields: ['os_template', 'lxc_template', 'app', 'app_inputs'],
     },
     {
         key: 'network',

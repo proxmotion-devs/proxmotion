@@ -7,11 +7,11 @@ klonlayabileceği bir Proxmox VM şablonuna çevirir. Linux rehberinin,
 [iso-templates.md](iso-templates.md), yapısını izler ve yalnızca FreeBSD'de farklı olanı anlatır;
 her koşulun neden var olduğu için Linux rehberinin ilk iki bölümünü okuyun.
 
-Panel bir FreeBSD şablonunu Linux şablonu gibi ele alır: kullanıcı `root`'tur, script'ler `sh`
-script'leridir, root parolası ve SSH anahtarları cloud-init'ten gelir. Şablonun işletim sisteminin
-slug'ı `freebsd` olduğunda panel, varsayılan guest script'lerinin Linux sürümleri yerine FreeBSD
-sürümlerini (`resources/guest/freebsd`: ek adresler, disk büyütme, hostname) çalıştırır; içeriden
-kontrolleri de yalnızca FreeBSD'de de bulunan komutları kullanır ([ADR 0048](../../adr/0048-freebsd-templates.md)).
+FreeBSD misafiri `root` kullanıcısını ve `sh` betiklerini kullanır. Root parolasını ve SSH
+anahtarlarını cloud-init ayarlar. Ek adresler, disk büyütme ve hostname değişikliği için FreeBSD
+betiklerini kullanmak üzere işletim sisteminin çekirdek ailesini **FreeBSD** seçin. Panelin içeriden
+yaptığı kontroller FreeBSD’de bulunan komutları kullanır.
+[FreeBSD mimari kararı](../../adr/0048-freebsd-templates.md)
 
 > **Durum:** bu rehber FreeBSD'nin, cloud-init'in, QEMU guest agent'ın ve Proxmox VE'nin
 > belgelenmiş davranışını ve kaynak kodunu izler. Henüz gerçek bir Proxmox VE'de denenmedi.
@@ -255,10 +255,8 @@ bulunmalıdır.
 1. Token'ı tek bir pool'la sınırlıysa şablonu panelin resource pool'una ekleyin ve cluster'ı
    senkronize edin (*Admin → Cluster'lar*).
 2. *Admin → OS şablonları*: Proxmox şablonunun adında `freebsd` geçiyorsa *Proxmox'ta bulunanlar*
-   *FreeBSD* sistemini ve sürümü önerir. FreeBSD işletim sisteminin platformu *Linux*, slug'ı
-   `freebsd`'dir; panel bu slug sayesinde FreeBSD script'lerini kullanır (şablonun satırındaki
-   *Script'ler* bunları varsayılan olarak gösterir). Sistemi *İşletim sistemleri* altında elle
-   eklerseniz slug'ı `freebsd` olsun diye adını *FreeBSD* koyun.
+   *FreeBSD* sistemini ve sürümünü önerir. *İşletim Sistemleri* sekmesinde sistemin çekirdek
+   ailesini **FreeBSD** seçin. Seçilen varsayılanları şablon satırındaki *Betikler* ekranında görebilirsiniz.
 3. Yeni sürümü hiçbir uygulama için işaretlemeyin.
 4. **İki** test sunucusu oluşturun ve kontrol edin:
 

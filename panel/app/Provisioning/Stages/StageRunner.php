@@ -8,6 +8,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Models\Task;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxTaskFailed;
+use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClient;
 use Closure;
 use Illuminate\Support\Carbon;
@@ -78,6 +79,7 @@ final readonly class StageRunner
      * @return int|null null once it has finished (or nothing was started), else the seconds until the next check
      *
      * @throws ProxmoxTaskFailed when it fails or does not finish within $timeoutSeconds
+     * @throws ProxmoxUnreachable when the operation cannot reach Proxmox
      */
     public function proxmoxTask(Task $task, ProxmoxClient $client, Closure $start, int $timeoutSeconds, int $pollSeconds = 2): ?int
     {

@@ -16,6 +16,7 @@ class NodeRequest extends FormRequest
     {
         return [
             'is_maintenance' => ['required', 'boolean'],
+            'lxc_provisioning_enabled' => ['sometimes', 'boolean'],
             'cpu_overcommit' => ['required', 'numeric', 'between:0.1,32'],
             'memory_overcommit' => ['required', 'numeric', 'between:0.1,4'],
             'disk_overcommit' => ['required', 'numeric', 'between:0.1,10'],

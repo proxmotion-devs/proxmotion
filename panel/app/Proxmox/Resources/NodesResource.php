@@ -11,6 +11,7 @@ use App\Proxmox\Data\NodeInfo;
 use App\Proxmox\Data\ThinPoolInfo;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Data\ZfsPoolInfo;
+use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
 
 final readonly class NodesResource
@@ -118,6 +119,37 @@ final readonly class NodesResource
                 fn (array $entry) => is_string($entry['volid'] ?? null),
             )),
         );
+    }
+
+    public function hasContainerArchive(string $node, string $volume): bool
+    {
+        $storage = explode(':', $volume, 2)[0];
+
+        return in_array($volume, $this->containerArchives($node, $storage), true);
+    }
+
+    /** @return list<string> */
+    public function containerArchives(string $node, string $storage): array
+    {
+        $entries = $this->client->get(
+            '/nodes/'.rawurlencode($node).'/storage/'.rawurlencode($storage).'/content',
+            ['content' => 'vztmpl'],
+        );
+
+        if (! is_array($entries) || ! array_is_list($entries)) {
+            throw new ProxmoxException('Proxmox returned an invalid LXC archive list.');
+        }
+
+        $volumes = [];
+        foreach ($entries as $entry) {
+            $volume = is_array($entry) ? ($entry['volid'] ?? null) : null;
+            if (! is_string($volume) || strlen($volume) > 255 || ! str_starts_with($volume, $storage.':vztmpl/')) {
+                throw new ProxmoxException('Proxmox returned an invalid LXC archive volume.');
+            }
+            $volumes[] = $volume;
+        }
+
+        return $volumes;
     }
 
     /**

@@ -6,16 +6,19 @@ namespace App\Jobs;
 
 use App\Domain\Servers\GuestScripts;
 use App\Domain\Servers\ServerVerifier;
+use App\Enums\GuestType;
 use App\Enums\PowerAction;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Pipelines\AddressesPipeline;
 use App\Provisioning\Pipelines\AntiSpoofingPipeline;
 use App\Provisioning\Pipelines\AppRunPipeline;
 use App\Provisioning\Pipelines\ChangeResourcesPipeline;
 use App\Provisioning\Pipelines\CreateBackupPipeline;
+use App\Provisioning\Pipelines\CreateContainerPipeline;
 use App\Provisioning\Pipelines\CreateServerPipeline;
 use App\Provisioning\Pipelines\DeleteBackupPipeline;
 use App\Provisioning\Pipelines\FirewallPipeline;
@@ -23,6 +26,7 @@ use App\Provisioning\Pipelines\HostnamePipeline;
 use App\Provisioning\Pipelines\InstallAppPipeline;
 use App\Provisioning\Pipelines\MoveServerPipeline;
 use App\Provisioning\Pipelines\PowerPipeline;
+use App\Provisioning\Pipelines\ReinstallContainerPipeline;
 use App\Provisioning\Pipelines\ReinstallServerPipeline;
 use App\Provisioning\Pipelines\ResetPasswordPipeline;
 use App\Provisioning\Pipelines\RestoreBackupPipeline;
@@ -99,8 +103,8 @@ class RunServerTask implements ShouldQueue
 
         try {
             $staged = match ($task->type) {
-                TaskType::Create => $create,
-                TaskType::Reinstall => $reinstall,
+                TaskType::Create => $task->server->guest_type === GuestType::Lxc ? app(CreateContainerPipeline::class) : $create,
+                TaskType::Reinstall => $task->server->guest_type === GuestType::Lxc ? app(ReinstallContainerPipeline::class) : $reinstall,
                 TaskType::Move => $move,
                 TaskType::CreateBackup => $createBackup,
                 TaskType::RestoreBackup => $restoreBackup,
@@ -146,7 +150,11 @@ class RunServerTask implements ShouldQueue
             return;
         }
 
-        $task->forceFill(['status' => TaskStatus::Succeeded, 'finished_at' => now()])->save();
+        $task->forceFill([
+            'status' => TaskStatus::Succeeded,
+            'finished_at' => now(),
+            ...($task->type === TaskType::Reinstall && $task->server->guest_type === GuestType::Lxc ? ['secret' => null] : []),
+        ])->save();
         $failer->notify($task);
     }
 
@@ -213,7 +221,7 @@ class RunServerTask implements ShouldQueue
      */
     private function messageFor(Throwable $e): string
     {
-        if ($e instanceof ProxmoxException || $e instanceof TaskDeadlineExceeded || $e instanceof ForeignVm) {
+        if ($e instanceof ProxmoxException || $e instanceof TaskDeadlineExceeded || $e instanceof ForeignVm || $e instanceof ProvisioningException) {
             return $e->getMessage();
         }
 

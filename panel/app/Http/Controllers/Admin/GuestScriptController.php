@@ -45,25 +45,33 @@ class GuestScriptController extends Controller
 
     public function index(OsTemplate $osTemplate): Response
     {
+        $family = $osTemplate->kernelFamily();
+
         return Inertia::render('admin/os-templates/Scripts', [
             'template' => [
                 'uuid' => $osTemplate->uuid,
                 'name' => $osTemplate->name,
                 'platform' => $osTemplate->platform->value,
+                'kernel_family' => $family->value,
             ],
-            'scripts' => function () use ($osTemplate) {
+            'scripts' => function () use ($osTemplate, $family) {
                 $own = $osTemplate->guestScripts()->get()->keyBy(fn (GuestScript $script) => $script->event->value);
 
-                return array_map(fn (GuestScriptEvent $event) => [
-                    'event' => $event->value,
-                    'content' => $own->get($event->value)?->content,
-                    'draft' => $own->get($event->value)?->draft_content,
-                    'default' => GuestScripts::defaultScript($osTemplate->platform, $event, $osTemplate->distribution),
-                    'inputs' => ['server', 'hostname', 'mac', ...$event->inputKeys()],
-                    'can_be_tried' => $event->canBeTried(),
-                    'critical' => $event->isCritical(),
-                    'timeout_seconds' => $event->timeoutSeconds(),
-                ], GuestScriptEvent::cases());
+                return array_map(function (GuestScriptEvent $event) use ($own, $family) {
+                    $default = GuestScripts::defaultScript($family, $event);
+
+                    return [
+                        'event' => $event->value,
+                        'content' => $own->get($event->value)?->content,
+                        'draft' => $own->get($event->value)?->draft_content,
+                        'default' => $default['content'] ?? null,
+                        'default_family' => isset($default) ? $default['family']->value : null,
+                        'inputs' => ['server', 'hostname', 'mac', ...$event->inputKeys()],
+                        'can_be_tried' => $event->canBeTried(),
+                        'critical' => $event->isCritical(),
+                        'timeout_seconds' => $event->timeoutSeconds(),
+                    ];
+                }, GuestScriptEvent::cases());
             },
             'logs' => fn () => $this->logs($osTemplate),
             // Administrators' own scripts and their latest runs (docs/adr/0043).

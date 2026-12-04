@@ -7,6 +7,7 @@ use App\Enums\ClusterType;
 use App\Enums\DriftType;
 use App\Enums\NodeStatus;
 use App\Models\Cluster;
+use App\Models\ContainerArchive;
 use App\Models\Node;
 use App\Models\Server;
 use App\Models\ServerDrift;
@@ -96,6 +97,38 @@ class ClusterSynchronizerTest extends TestCase
         $this->assertTrue($cluster->firewall_enabled);
         $this->assertTrue($cluster->firewall_ebtables);
         $this->assertNull($cluster->guestFirewallProblem());
+    }
+
+    public function test_it_updates_lxc_archives_independently_for_each_storage(): void
+    {
+        $local = 'local:vztmpl/debian.tar.zst';
+        $secondary = 'secondary:vztmpl/debian.tar.zst';
+        $storages = json_decode((string) $this->proxmoxFixture('cluster-resources-storage')->wait()->getBody(), true, flags: JSON_THROW_ON_ERROR)['data'];
+        $storages[] = [...$storages[0], 'id' => 'storage/pve1/secondary', 'storage' => 'secondary'];
+        $this->fakeProxmox([
+            '*/cluster/resources?type=storage' => Http::response(['data' => $storages]),
+            '*/storage/local/content?content=vztmpl' => Http::sequence()
+                ->push(['data' => [['volid' => $local]]])
+                ->push(['data' => null], 403)
+                ->push(['data' => [['volid' => $local]]]),
+            '*/storage/secondary/content?content=vztmpl' => Http::sequence()
+                ->push(['data' => [['volid' => $secondary]]])
+                ->push(['data' => []])
+                ->push(['data' => null]),
+        ]);
+        $cluster = Cluster::factory()->create();
+        $cluster->nodes()->forceCreate(['name' => 'pve1', 'lxc_provisioning_enabled' => true]);
+        $sync = app(ClusterSynchronizer::class);
+
+        $sync->sync($cluster);
+        $this->assertSame([$local => 'available', $secondary => 'available'], ContainerArchive::query()->orderBy('volume')->pluck('status', 'volume')->all());
+
+        $sync->sync($cluster);
+        $this->assertSame([$local => 'unverified', $secondary => 'missing'], ContainerArchive::query()->orderBy('volume')->pluck('status', 'volume')->all());
+        $this->assertNull($cluster->fresh()->last_sync_error);
+
+        $sync->sync($cluster);
+        $this->assertSame([$local => 'available', $secondary => 'unverified'], ContainerArchive::query()->orderBy('volume')->pluck('status', 'volume')->all());
     }
 
     public function test_it_records_that_the_datacenter_firewall_cannot_stop_spoofing()

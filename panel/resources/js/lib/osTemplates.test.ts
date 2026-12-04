@@ -7,6 +7,8 @@ const systems: OperatingSystem[] = [
         id: 1,
         name: 'Ubuntu',
         platform: 'linux',
+        kernel_family: 'linux',
+        supports_lxc: true,
         apps: 0,
         versions: [
             { id: 10, version: '26.04', templates: 0, apps: 0 },
@@ -17,6 +19,8 @@ const systems: OperatingSystem[] = [
         id: 2,
         name: 'Windows Server',
         platform: 'windows',
+        kernel_family: 'windows',
+        supports_lxc: false,
         apps: 0,
         versions: [{ id: 20, version: '2022', templates: 0, apps: 0 }],
     },

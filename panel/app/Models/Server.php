@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\BackupSchedule;
+use App\Enums\GuestType;
 use App\Enums\NetworkModel;
 use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
@@ -39,6 +40,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $storage_id
  * @property int|null $os_template_id
  * @property int $vmid
+ * @property GuestType $guest_type
+ * @property string|null $lxc_archive
  * @property string|null $mac_address
  * @property string $hostname
  * @property string|null $vm_name the Proxmox VM name of a server named from its template before 2026-10-20, its primary address (docs/adr/0031 §2a); see vmName()
@@ -96,12 +99,18 @@ class Server extends Model
     /** @use HasFactory<ServerFactory> */
     use HasFactory, HasPublicUuid;
 
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'guest_type' => GuestType::Qemu->value,
+    ];
+
     /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
+            'guest_type' => GuestType::class,
             'vmid' => 'integer',
             'status' => ServerStatus::class,
             'origin' => ServerOrigin::class,
@@ -322,6 +331,16 @@ class Server extends Model
     public function vmName(): string
     {
         return $this->vm_name ?? $this->hostname;
+    }
+
+    public function lxcOwnershipMarker(): string
+    {
+        return 'Proxmotion server '.$this->uuid;
+    }
+
+    public function matchesLxcDescription(string $description): bool
+    {
+        return explode("\n", str_replace("\r\n", "\n", trim($description)), 2)[0] === $this->lxcOwnershipMarker();
     }
 
     /**

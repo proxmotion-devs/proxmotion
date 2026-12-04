@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Servers;
 
+use App\Domain\Servers\HostnameChanger;
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\GuestScriptEvent;
 use App\Enums\TaskStatus;
@@ -9,6 +10,7 @@ use App\Enums\TaskType;
 use App\Models\AuditLog;
 use App\Models\GuestScript;
 use App\Models\GuestScriptLog;
+use App\Models\OperatingSystem;
 use App\Models\OsTemplate;
 use App\Models\Server;
 use App\Models\Task;
@@ -174,7 +176,8 @@ class GuestScriptsTest extends TestCase
 
     public function test_freebsd_templates_run_their_own_default_scripts()
     {
-        $this->osTemplate->forceFill(['distribution' => 'freebsd', 'version' => '14.3'])->save();
+        $version = OperatingSystem::query()->create(['name' => 'Storage appliance', 'kernel_family' => 'freebsd'])->versions()->create(['version' => '14.3']);
+        $this->osTemplate->update(['operating_system_version_id' => $version->id]);
 
         $task = $this->grow(ipv4: 2);
         $files = $this->proxmox->guestFiles[$this->server->vmid];
@@ -186,9 +189,20 @@ class GuestScriptsTest extends TestCase
         $this->assertStringContainsString("disk_mib=61440\n", $files['/etc/proxmotion/disk.vars']);
         $this->assertContains(['sh', '/usr/local/sbin/proxmotion-disk'], $this->commands());
 
+        $rename = app(HostnameChanger::class)->request($this->server->refresh(), 'storage.example.com', false, $this->admin, '127.0.0.1')->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $rename->status, (string) $rename->error);
+        $this->assertSame(
+            file_get_contents(resource_path('guest/freebsd/hostname.sh')),
+            $this->proxmox->guestFiles[$this->server->vmid]['/usr/local/sbin/proxmotion-hostname'],
+        );
+
         $this->actingAs($this->admin)
             ->get(route('admin.os-templates.scripts', $this->osTemplate))
             ->assertInertia(fn (Assert $page) => $page
+                ->where('template.kernel_family', 'freebsd')
+                ->where('scripts.1.default_family', 'freebsd')
+                ->where('scripts.4.default_family', 'freebsd')
+                ->where('scripts.5.default_family', 'linux')
                 ->where('scripts.1.default', file_get_contents(resource_path('guest/freebsd/addresses.sh')))
                 ->where('scripts.2.default', file_get_contents(resource_path('guest/freebsd/disk.sh')))
                 ->where('scripts.4.default', file_get_contents(resource_path('guest/freebsd/hostname.sh'))));

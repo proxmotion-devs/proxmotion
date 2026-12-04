@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
-use App\Enums\OsPlatform;
+use App\Enums\KernelFamily;
 use App\Models\OperatingSystem;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -13,8 +13,7 @@ use Illuminate\Validation\Validator;
 
 /**
  * An operating system of the administrators' list (docs/adr/0026): a name
- * and Linux or Windows. The platform of a system with OS templates stays,
- * since their servers' guest scripts depend on it.
+ * and its kernel family. Templates pin the family through the selected system version.
  */
 class OperatingSystemRequest extends FormRequest
 {
@@ -27,7 +26,7 @@ class OperatingSystemRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:100', Rule::unique('operating_systems', 'name')->ignore($current instanceof OperatingSystem ? $current->id : null)],
-            'platform' => ['required', Rule::enum(OsPlatform::class)],
+            'kernel_family' => ['required', Rule::enum(KernelFamily::class)],
         ];
     }
 
@@ -41,9 +40,9 @@ class OperatingSystemRequest extends FormRequest
 
             if ($validator->errors()->isEmpty()
                 && $current instanceof OperatingSystem
-                && $current->platform->value !== $this->input('platform')
-                && $current->versions()->whereHas('osTemplates')->exists()) {
-                $validator->errors()->add('platform', __('OS templates use this system, so its type cannot change.'));
+                && $current->kernel_family->value !== $this->input('kernel_family')
+                && $current->versions()->where(fn ($versions) => $versions->whereHas('osTemplates')->orWhereHas('containerTemplates'))->exists()) {
+                $validator->errors()->add('kernel_family', __('Move the templates to another operating system to change their kernel family.'));
             }
         }];
     }

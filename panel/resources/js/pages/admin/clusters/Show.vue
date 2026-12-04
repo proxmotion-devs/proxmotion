@@ -107,6 +107,7 @@ const nodeDialogOpen = ref(false);
 const editingNode = ref<Node | null>(null);
 const nodeForm = useForm({
     is_maintenance: false,
+    lxc_provisioning_enabled: false,
     cpu_overcommit: 4,
     memory_overcommit: 1,
     disk_overcommit: 1,
@@ -119,6 +120,7 @@ const editNode = (node: Node) => {
     nodeForm.clearErrors();
     nodeForm.defaults({
         is_maintenance: node.is_maintenance,
+        lxc_provisioning_enabled: node.lxc_provisioning_enabled,
         cpu_overcommit: node.cpu_overcommit,
         memory_overcommit: node.memory_overcommit,
         disk_overcommit: node.disk_overcommit,
@@ -782,6 +784,10 @@ const cephLabel = (health: string) =>
         <Label class="flex items-center gap-3 font-normal">
             <Checkbox v-model="nodeForm.is_maintenance" />
             {{ $t('Maintenance mode (no new servers are placed here)') }}
+        </Label>
+        <Label class="flex items-center gap-3 font-normal">
+            <Checkbox v-model="nodeForm.lxc_provisioning_enabled" />
+            {{ $t('Enable LXC provisioning on this node') }}
         </Label>
         <div class="grid gap-4 sm:grid-cols-3">
             <FormField

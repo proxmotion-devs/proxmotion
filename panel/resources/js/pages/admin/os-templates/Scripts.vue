@@ -35,11 +35,13 @@ import {
     update,
 } from '@/routes/admin/os-templates/scripts';
 import { index, scripts as scriptsPage } from '@/routes/admin/os-templates';
+import { kernelFamilyLabels } from '@/lib/osTemplates';
 import type {
     CustomScript,
     GuestScriptEvent,
     GuestScriptRun,
     GuestScriptSlot,
+    KernelFamily,
     OsPlatform,
     Option,
     ScriptServerOption,
@@ -47,7 +49,12 @@ import type {
 import type { RouteDefinition } from '@/wayfinder';
 
 const props = defineProps<{
-    template: { uuid: string; name: string; platform: OsPlatform };
+    template: {
+        uuid: string;
+        name: string;
+        platform: OsPlatform;
+        kernel_family: KernelFamily;
+    };
     scripts: GuestScriptSlot[];
     logs: Record<GuestScriptEvent, GuestScriptRun[]>;
     customScripts: CustomScript[];
@@ -56,6 +63,12 @@ const props = defineProps<{
     maxBytes: number;
     canTrace: boolean;
 }>();
+
+const defaultScriptLabels: Record<KernelFamily, string> = {
+    linux: 'Default Linux script',
+    windows: 'Default Windows script',
+    freebsd: 'Default FreeBSD script',
+};
 
 setLayoutProps({
     breadcrumbs: [
@@ -424,12 +437,12 @@ const saveSettings = () => {
     <div class="flex flex-col gap-6 p-4">
         <Heading
             :title="template.name"
-            description="Scripts that run inside this template's servers through the guest agent, as root (Linux) or SYSTEM (Windows). Inputs are written next to the script as JSON (and key=value lines on Linux); they are never inserted into the script."
+            description="Scripts run through the guest agent as root on Linux and FreeBSD, or SYSTEM on Windows. Inputs are written to separate files."
         />
         <p class="-mt-4 text-sm text-muted-foreground">
-            {{ $t('Platform') }}:
+            {{ $t('Kernel family') }}
             <span class="font-medium">{{
-                template.platform === 'windows' ? 'Windows' : 'Linux'
+                kernelFamilyLabels[template.kernel_family]
             }}</span>
         </p>
 
@@ -516,12 +529,12 @@ const saveSettings = () => {
                         <StatusBadge
                             v-if="slot.content !== null"
                             tone="neutral"
-                            label="Custom"
+                            label="Published template script"
                         />
                         <StatusBadge
-                            v-else-if="slot.default !== null"
+                            v-else-if="slot.default_family !== null"
                             tone="neutral"
-                            label="Default"
+                            :label="defaultScriptLabels[slot.default_family]"
                         />
                         <StatusBadge v-else tone="neutral" label="None" />
                         <StatusBadge

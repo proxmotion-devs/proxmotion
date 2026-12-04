@@ -16,17 +16,23 @@ class OperatingSystemManagementTest extends AdminTestCase
 {
     public function test_a_system_and_its_versions_are_added_by_name()
     {
-        $this->post(route('admin.operating-systems.store'), ['name' => ' Ubuntu ', 'platform' => 'linux'])->assertSessionHasNoErrors();
-        $this->post(route('admin.operating-systems.store'), ['name' => 'Ubuntu', 'platform' => 'linux'])->assertSessionHasErrors('name');
-        $this->post(route('admin.operating-systems.store'), ['name' => 'Rocky Linux', 'platform' => 'beos'])->assertSessionHasErrors('platform');
+        $catalog = route('admin.os-templates.index', ['section' => 'systems']);
+        $this->post(route('admin.operating-systems.store'), ['name' => ' Ubuntu ', 'kernel_family' => 'linux'])->assertSessionHasNoErrors()->assertRedirect($catalog);
+        $this->post(route('admin.operating-systems.store'), ['name' => 'Ubuntu', 'kernel_family' => 'linux'])->assertSessionHasErrors('name');
+        $this->post(route('admin.operating-systems.store'), ['name' => 'Rocky Linux', 'kernel_family' => 'beos'])->assertSessionHasErrors('kernel_family');
+        $this->post(route('admin.operating-systems.store'), ['name' => 'Rocky Linux', 'platform' => 'linux'])->assertSessionHasErrors('kernel_family');
 
         $ubuntu = OperatingSystem::query()->sole();
         $this->assertSame(['Ubuntu', 'ubuntu', OsPlatform::Linux], [$ubuntu->name, $ubuntu->slug, $ubuntu->platform]);
 
-        $this->post(route('admin.operating-systems.versions.store', $ubuntu), ['version' => '26.04'])->assertSessionHasNoErrors();
+        $this->post(route('admin.operating-systems.versions.store', $ubuntu), ['version' => '26.04'])->assertSessionHasNoErrors()->assertRedirect($catalog);
         $this->post(route('admin.operating-systems.versions.store', $ubuntu), ['version' => '26.04'])->assertSessionHasErrors('version');
         $this->post(route('admin.operating-systems.versions.store', $ubuntu), ['version' => ''])->assertSessionHasErrors('version');
         $this->assertSame(['26.04'], $ubuntu->versions()->pluck('version')->all());
+        $this->get($catalog)->assertInertia(fn ($page) => $page
+            ->where('section', 'systems')
+            ->where('systems.0.versions.0.version', '26.04')
+            ->has('containerTemplates', 0));
     }
 
     public function test_systems_and_versions_in_use_stay()
@@ -38,17 +44,17 @@ class OperatingSystemManagementTest extends AdminTestCase
 
         $this->delete(route('admin.operating-systems.versions.destroy', [$ubuntu, $noble]))->assertSessionHas('inertia.flash_data.toast.type', 'error');
         $this->delete(route('admin.operating-systems.destroy', $ubuntu))->assertSessionHas('inertia.flash_data.toast.type', 'error');
-        $this->put(route('admin.operating-systems.update', $ubuntu), ['name' => 'Ubuntu', 'platform' => 'windows'])->assertSessionHasErrors('platform');
+        $this->put(route('admin.operating-systems.update', $ubuntu), ['name' => 'Ubuntu', 'kernel_family' => 'freebsd'])->assertSessionHasErrors('kernel_family');
 
         $this->delete(route('admin.operating-systems.versions.destroy', [$ubuntu, $old]))->assertSessionHas('inertia.flash_data.toast.type', 'success');
         $this->assertModelMissing($old);
 
         // A version of another system is not found under this one.
-        $other = OperatingSystem::query()->create(['name' => 'Debian', 'platform' => 'linux'])->versions()->create(['version' => '12']);
+        $other = OperatingSystem::query()->create(['name' => 'Debian', 'kernel_family' => 'linux'])->versions()->create(['version' => '12']);
         $this->delete(route('admin.operating-systems.versions.destroy', [$ubuntu, $other]))->assertNotFound();
 
         // Renaming keeps the slug templates copied.
-        $this->put(route('admin.operating-systems.update', $ubuntu), ['name' => 'Ubuntu Server', 'platform' => 'linux'])->assertSessionHasNoErrors();
+        $this->put(route('admin.operating-systems.update', $ubuntu), ['name' => 'Ubuntu Server', 'kernel_family' => 'linux'])->assertSessionHasNoErrors();
         $this->assertSame(['Ubuntu Server', 'ubuntu'], [$ubuntu->refresh()->name, $template->refresh()->distribution]);
 
         $template->delete();
@@ -60,10 +66,10 @@ class OperatingSystemManagementTest extends AdminTestCase
     {
         $this->syncRecipes();
         $wireguard = AppRecipe::query()->where('slug', 'wireguard')->sole();
-        $ubuntu = OperatingSystem::query()->create(['name' => 'Ubuntu', 'platform' => 'linux']);
+        $ubuntu = OperatingSystem::query()->create(['name' => 'Ubuntu', 'kernel_family' => 'linux']);
         $noble = $ubuntu->versions()->create(['version' => '24.04']);
         $bionic = $ubuntu->versions()->create(['version' => '18.04']);
-        $windows = OperatingSystem::query()->create(['name' => 'Windows Server', 'platform' => 'windows'])->versions()->create(['version' => '2022']);
+        $windows = OperatingSystem::query()->create(['name' => 'Windows Server', 'kernel_family' => 'windows'])->versions()->create(['version' => '2022']);
 
         // The recipe suggests what it says it runs on; nothing is ticked yet.
         $this->get(route('admin.apps.index'))->assertInertia(fn ($page) => $page
@@ -85,7 +91,7 @@ class OperatingSystemManagementTest extends AdminTestCase
         $this->syncRecipes();
         $wireguard = AppRecipe::query()->where('slug', 'wireguard')->sole();
         $docker = AppRecipe::query()->where('slug', 'docker')->sole();
-        $ubuntu = OperatingSystem::query()->create(['name' => 'Ubuntu', 'platform' => 'linux']);
+        $ubuntu = OperatingSystem::query()->create(['name' => 'Ubuntu', 'kernel_family' => 'linux']);
         $noble = $ubuntu->versions()->create(['version' => '24.04']);
         $jammy = $ubuntu->versions()->create(['version' => '22.04']);
         $wireguard->osVersions()->sync([$noble->id, $jammy->id]);

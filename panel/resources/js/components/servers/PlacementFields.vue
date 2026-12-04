@@ -17,6 +17,7 @@ const props = defineProps<{
     groups: (Option & { location: string })[];
     location: string | null;
     errors: Record<string, string>;
+    nodeOnly?: boolean;
 }>();
 
 const placement = defineModel<'group' | 'node' | null>('placement', {
@@ -105,6 +106,7 @@ watch(node, () => {
 
 <template>
     <FormField
+        v-if="!nodeOnly"
         label="Placement"
         for="placement"
         :error="errors.placement"

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Usage;
 
+use App\Enums\GuestType;
 use App\Models\Server;
 use App\Proxmox\Data\GuestFileSystem;
 use App\Proxmox\Exceptions\ProxmoxException;
@@ -51,6 +52,10 @@ final class DiskSpace
      */
     public function current(Server $server): ?array
     {
+        if ($server->guest_type === GuestType::Lxc) {
+            return null;
+        }
+
         $usage = Cache::get($this->key($server));
         $usage = is_array($usage) ? $usage : null;
         /** @var Usage|null $usage */
@@ -70,6 +75,10 @@ final class DiskSpace
      */
     public function refresh(Server $server): array
     {
+        if ($server->guest_type === GuestType::Lxc) {
+            return ['time' => now()->getTimestampMs(), 'available' => false, 'file_systems' => []];
+        }
+
         try {
             $fileSystems = $this->clients->forCluster($server->cluster()->firstOrFail())
                 ->guestAgent($server->node->name)

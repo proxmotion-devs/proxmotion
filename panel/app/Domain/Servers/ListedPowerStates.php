@@ -38,14 +38,15 @@ final readonly class ListedPowerStates
         foreach ($clusters as $cluster) {
             try {
                 $guests = collect($this->clients->forCluster($cluster)->cluster()->guests())
-                    ->filter(fn (VmResource $guest) => $guest->type === 'qemu' && ! $guest->template)
+                    ->filter(fn (VmResource $guest) => ! $guest->template)
                     ->keyBy('vmid');
             } catch (ProxmoxException|DecryptException) {
                 continue;
             }
 
             foreach ($listed->where('cluster_id', $cluster->id) as $server) {
-                $states[$server->uuid] = $guests->get($server->vmid)?->status;
+                $guest = $guests->get($server->vmid);
+                $states[$server->uuid] = $guest?->type === $server->guest_type->value ? $guest->status : null;
             }
         }
 

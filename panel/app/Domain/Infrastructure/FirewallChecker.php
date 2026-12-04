@@ -17,6 +17,7 @@ use App\Provisioning\Network\ServerFirewall;
 use App\Proxmox\Data\VmResource;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
+use App\Proxmox\Resources\LxcResource;
 use App\Proxmox\Resources\QemuResource;
 use App\Support\Network\Cidr;
 use Illuminate\Support\Facades\Log;
@@ -148,9 +149,9 @@ final readonly class FirewallChecker
      *
      * @throws ProxmoxException
      */
-    private function problems(QemuResource $qemu, Server $server): array
+    public function problems(QemuResource|LxcResource $guest, Server $server): array
     {
-        $options = $qemu->firewallOptions($server->vmid);
+        $options = $guest->firewallOptions($server->vmid);
         $problems = [];
 
         // Missing options keep Proxmox's defaults: firewall and IP filter off, MAC filter on, no router advertisements.
@@ -170,11 +171,11 @@ final readonly class FirewallChecker
             $problems[] = 'radv_on';
         }
 
-        if (! QemuResource::interfaceFirewalled((string) (($qemu->config($server->vmid) ?? [])['net0'] ?? ''))) {
+        if (! QemuResource::interfaceFirewalled((string) (($guest->config($server->vmid) ?? [])['net0'] ?? ''))) {
             $problems[] = 'interface_firewall_off';
         }
 
-        $allRules = $qemu->firewallRules($server->vmid);
+        $allRules = $guest->firewallRules($server->vmid);
         $rules = array_filter($allRules, fn (array $rule) => (int) ($rule['enable'] ?? 0) === 1);
         $comments = array_map(fn (array $rule) => $rule['comment'] ?? null, $rules);
 
@@ -193,7 +194,7 @@ final readonly class FirewallChecker
             $problems[] = 'isolation_rules_missing';
         }
 
-        $sets = $qemu->ipsetNames($server->vmid);
+        $sets = $guest->ipsetNames($server->vmid);
 
         // The app ports and the server's own rules, and the block's order (docs/adr/0035 §6).
         if (! $dhcpMissing && ! $isolationMissing
@@ -214,7 +215,7 @@ final readonly class FirewallChecker
 
         foreach (QemuResource::setsOf($isolationRules) as $name) {
             $entries = $isolation[$name];
-            $actualEntries = in_array($name, $sets, true) ? array_map(Cidr::canonical(...), $qemu->ipsetEntries($server->vmid, $name)) : null;
+            $actualEntries = in_array($name, $sets, true) ? array_map(Cidr::canonical(...), $guest->ipsetEntries($server->vmid, $name)) : null;
 
             if ($actualEntries === null || array_diff($entries, $actualEntries) !== [] || array_diff($actualEntries, $entries) !== []) {
                 $problems[] = 'isolation_sets_differ';
@@ -224,7 +225,7 @@ final readonly class FirewallChecker
         }
 
         $expected = array_map(self::normalize(...), $this->network->allowedAddresses($server));
-        $actual = array_map(self::normalize(...), in_array('ipfilter-net0', $sets, true) ? $qemu->antiSpoofingAddresses($server->vmid) : []);
+        $actual = array_map(self::normalize(...), in_array('ipfilter-net0', $sets, true) ? $guest->antiSpoofingAddresses($server->vmid) : []);
         $missing = array_values(array_diff($expected, $actual));
         $extra = array_values(array_diff($actual, $expected));
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\KernelFamily;
 use App\Enums\OsPlatform;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -14,25 +15,29 @@ use Illuminate\Support\Str;
 
 /**
  * An operating system administrators offer OS templates of ("Ubuntu"), with
- * the versions they add (docs/adr/0026). The platform picks the guest
- * scripts; the slug, made from the name, is the template's `distribution`.
+ * the versions they add (docs/adr/0026). The kernel family determines the
+ * guest script defaults and LXC eligibility. The platform serves existing VM integrations.
  *
  * @property int $id
  * @property string $name
  * @property string $slug
  * @property OsPlatform $platform
+ * @property KernelFamily $kernel_family
  * @property int $sort_order
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, OperatingSystemVersion> $versions
  */
-#[Fillable(['name', 'platform', 'sort_order'])]
+#[Fillable(['name', 'kernel_family', 'sort_order'])]
 class OperatingSystem extends Model
 {
     protected static function booted(): void
     {
         static::creating(function (OperatingSystem $system) {
             $system->slug ??= self::freeSlug($system->name);
+        });
+        static::saving(function (OperatingSystem $system) {
+            $system->platform = $system->kernel_family->vmPlatform();
         });
     }
 
@@ -43,6 +48,7 @@ class OperatingSystem extends Model
     {
         return [
             'platform' => OsPlatform::class,
+            'kernel_family' => KernelFamily::class,
             'sort_order' => 'integer',
         ];
     }
@@ -53,6 +59,11 @@ class OperatingSystem extends Model
     public function versions(): HasMany
     {
         return $this->hasMany(OperatingSystemVersion::class);
+    }
+
+    public function supportsContainers(): bool
+    {
+        return $this->kernel_family === KernelFamily::Linux;
     }
 
     /** "Ubuntu" → ubuntu, "Rocky Linux" → rocky-linux; a number is added when it is taken. */

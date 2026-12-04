@@ -6,12 +6,16 @@ namespace App\Domain\Servers;
 
 use App\Domain\Settings\PanelSettings;
 use App\Enums\ApiScope;
+use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Models\ApiToken;
 use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\User;
+use App\Proxmox\Data\TerminalProxyTicket;
+use App\Proxmox\Exceptions\ProxmoxAuthenticationFailed;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Encryption\Encrypter;
@@ -21,7 +25,7 @@ use Illuminate\Support\Str;
 
 /**
  * Browser console sessions (docs/adr/0002). Opening a console asks Proxmox for a
- * VNC listener and hides its details behind a short-lived, single-use ticket that
+ * console listener and hides its details behind a short-lived, single-use ticket that
  * only the console proxy can redeem. One session per server: opening a new one
  * ends the previous one at its next heartbeat.
  */
@@ -36,19 +40,26 @@ final readonly class ConsoleSessions
     /**
      * @throws ProxmoxException when Proxmox refuses (e.g. the VM is not running)
      */
-    public function open(Server $server, User|ApiToken $actor, ?string $ipAddress = null): ConsoleTicket
+    public function open(Server $server, User|ApiToken $actor, ?string $ipAddress = null, bool $recovery = false): ConsoleTicket
     {
         $server->loadMissing(['cluster', 'node']);
 
-        $vnc = $this->clients->forCluster($server->cluster)->qemu($server->node->name)->vncProxy($server->vmid);
+        $terminal = $server->guest_type === GuestType::Lxc;
+        if ($recovery && ! $terminal) {
+            throw new ConsoleUnavailable('The recovery console is available for LXC containers.');
+        }
+
+        $proxy = $terminal
+            ? $this->openTerminal($server, $actor, $recovery)
+            : $this->clients->forCluster($server->cluster)->qemu($server->node->name)->vncProxy($server->vmid);
 
         $ticket = Str::random(64);
         $session = Str::random(40);
         $expiresAt = Carbon::now()->addMinutes($this->maxMinutes());
         $connection = $server->cluster->connection();
-        $path = '/nodes/'.rawurlencode($server->node->name)."/qemu/{$server->vmid}/vncwebsocket?".http_build_query([
-            'port' => $vnc->port,
-            'vncticket' => $vnc->ticket,
+        $path = '/nodes/'.rawurlencode($server->node->name)."/{$server->guest_type->value}/{$server->vmid}/vncwebsocket?".http_build_query([
+            'port' => $proxy->port,
+            'vncticket' => $proxy->ticket,
         ]);
 
         $this->cache->put($this->ticketKey($ticket), $this->encrypter->encryptString((string) json_encode([
@@ -63,6 +74,7 @@ final readonly class ConsoleSessions
                 ),
                 'authorization' => $connection->authorizationHeader(),
                 'verify_tls' => $connection->verifyTls,
+                ...($proxy instanceof TerminalProxyTicket ? ['terminal' => ['user' => $proxy->user, 'ticket' => $proxy->ticket]] : []),
             ],
         ])), (int) config('proxmotion.console.ticket_seconds'));
 
@@ -73,9 +85,61 @@ final readonly class ConsoleSessions
         ], $expiresAt);
         $this->cache->put($this->currentSessionKey($server), $session, $expiresAt);
 
-        AuditLog::record('console.opened', $actor, $server, ['hostname' => $server->hostname], $ipAddress);
+        AuditLog::record($recovery ? 'console.recovery_opened' : 'console.opened', $actor, $server, ['hostname' => $server->hostname], $ipAddress);
 
-        return new ConsoleTicket($ticket, $vnc->password, $expiresAt);
+        return new ConsoleTicket($ticket, $proxy instanceof TerminalProxyTicket ? null : $proxy->password, $expiresAt);
+    }
+
+    private function openTerminal(Server $server, User|ApiToken $actor, bool $recovery): TerminalProxyTicket
+    {
+        if (! $actor instanceof User) {
+            throw new ConsoleUnavailable('The LXC console is available in the admin panel.');
+        }
+
+        $resource = $this->clients->forCluster($server->cluster)->lxc($server->node->name);
+        try {
+            if (($resource->status($server->vmid)['status'] ?? null) !== 'running') {
+                throw new ConsoleUnavailable('Start the container before opening its console.');
+            }
+
+            $config = $resource->config($server->vmid, current: true);
+            if ($config === null || $config === []) {
+                throw new ConsoleUnavailable('The console mode could not be verified in Proxmox.');
+            }
+
+            if (! is_string($config['description'] ?? null) || ! $server->matchesLxcDescription($config['description'])) {
+                throw new ConsoleUnavailable('The LXC container ownership could not be verified.');
+            }
+
+            $mode = $config['cmode'] ?? 'tty';
+            if ($recovery) {
+                if ($mode !== 'shell') {
+                    throw new ConsoleUnavailable('Ask your Proxmox administrator to enable Shell console mode for this container.');
+                }
+
+                return $resource->terminalProxy($server->vmid);
+            }
+
+            if (! in_array($mode, ['tty', 'console'], true)) {
+                throw new ConsoleUnavailable('The panel only opens a standard LXC console. Choose tty or console mode in Proxmox.');
+            }
+            $disabled = $mode === 'tty'
+                ? in_array($config['tty'] ?? null, [0, '0'], true)
+                : in_array($config['console'] ?? null, [false, 0, '0'], true);
+            if ($disabled) {
+                throw new ConsoleUnavailable('Enable the container console in Proxmox before opening it.');
+            }
+
+            return $resource->terminalProxy($server->vmid);
+        } catch (ProxmoxAuthenticationFailed $e) {
+            throw new ConsoleUnavailable('Proxmox rejected the API token. Check the token ID, secret and its permissions.', previous: $e);
+        } catch (ProxmoxRequestFailed $e) {
+            if ($e->status === 403) {
+                throw new ConsoleUnavailable('Proxmox denied console access. Check the API token permissions, including VM.Console.', previous: $e);
+            }
+
+            throw $e;
+        }
     }
 
     /**
@@ -95,7 +159,7 @@ final readonly class ConsoleSessions
 
         $data = json_decode($this->encrypter->decryptString($payload), true);
 
-        return is_array($data) ? $data : null;
+        return is_array($data) && is_string($data['session'] ?? null) && $this->isActive($data['session']) ? $data : null;
     }
 
     /**

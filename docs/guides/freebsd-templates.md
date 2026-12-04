@@ -7,11 +7,10 @@ template that Proxmotion can clone. It follows the structure of the Linux guide,
 [iso-templates.md](iso-templates.md), and explains only what differs on FreeBSD; read the Linux
 guide's first two sections for why each condition exists.
 
-The panel treats a FreeBSD template like a Linux one: the user is `root`, scripts are `sh`
-scripts, the root password and SSH keys come from cloud-init. When the template's operating system
-has the slug `freebsd`, the panel runs its FreeBSD versions of the default guest scripts
-(`resources/guest/freebsd`: additional addresses, disk growth, hostname) instead of the Linux ones,
-and its checks from inside use only commands FreeBSD has too ([ADR 0048](../adr/0048-freebsd-templates.md)).
+The FreeBSD guest uses `root` and `sh` scripts. Cloud-init sets the root password and SSH keys.
+Set the operating system's kernel family to **FreeBSD** to use the FreeBSD defaults for additional
+addresses, disk growth and hostname changes. The panel's checks use commands available in FreeBSD.
+[FreeBSD architecture decision](../adr/0048-freebsd-templates.md)
 
 > **Status:** this follows the documented behaviour and the source of FreeBSD, cloud-init, the
 > QEMU guest agent and Proxmox VE. It has not been tried on a real Proxmox VE yet. Please report
@@ -250,10 +249,8 @@ that hosts servers.
 1. Add the template to the panel's resource pool, if its token is limited to one, and sync the
    cluster (*Admin → Clusters*).
 2. *Admin → OS templates*: with `freebsd` in the Proxmox template's name, *Found on Proxmox*
-   suggests the system *FreeBSD* and the version. The operating system FreeBSD has the platform
-   *Linux* and the slug `freebsd`; the slug makes the panel use its FreeBSD scripts (*Scripts* on
-   the template's row shows them as defaults). If you add the system by hand under *Operating
-   systems*, name it *FreeBSD* so its slug is `freebsd`.
+   suggests the system *FreeBSD* and its version. In *Operating systems*, select the **FreeBSD**
+   kernel family for the system. Open *Scripts* from the template row to see the selected defaults.
 3. Leave the new version unticked for every app.
 4. Create **two** test servers and check:
 

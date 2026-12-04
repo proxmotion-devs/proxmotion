@@ -16,7 +16,7 @@ The first deployment is the maintainers' own hosting company, but the project is
 
 ### Core features
 - Manage **mixed infrastructure**: standalone Proxmox nodes and Proxmox clusters side by side (see 3.6)
-- KVM (QEMU) VPS first; LXC later
+- KVM (QEMU) VPS for billing, plus an opt-in [LXC administrator pilot](docs/guides/lxc-pilot.md) for unprivileged containers on selected nodes
 - Automatic install and reinstall from cloud-init OS templates
 - **Four network models:** bridged public IP, routed/failover IP, NAT VPS, IPv6 (see 3.7)
 - IP pool management, automatic allocation, rDNS, MAC/IP anti-spoofing

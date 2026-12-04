@@ -10,6 +10,7 @@ import GuideBox from '@/components/admin/GuideBox.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import OsReleaseCheckDialog from '@/components/admin/OsReleaseCheckDialog.vue';
 import OsSystems from '@/components/admin/OsSystems.vue';
+import ContainerTemplates from '@/components/admin/ContainerTemplates.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
@@ -31,7 +32,13 @@ import {
     store,
     update,
 } from '@/routes/admin/os-templates';
-import type { CloneMode, OsTemplate, ProxmoxTemplate } from '@/types/admin';
+import type {
+    CloneMode,
+    OsPlatform,
+    OsTemplate,
+    ProxmoxTemplate,
+} from '@/types/admin';
+import type { ContainerArchive, ContainerTemplate } from '@/lib/osTemplates';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'OS templates', href: index() }] },
@@ -43,7 +50,11 @@ type FoundTemplate = {
     proxmox_template_ids: number[];
     places: string[];
     /** The name and, when the list has it, the version the template name points to. */
-    guess: { name: string; operating_system_version_id: number | null };
+    guess: {
+        name: string;
+        operating_system_version_id: number | null;
+        platform: OsPlatform | null;
+    };
 };
 
 const props = defineProps<{
@@ -51,6 +62,9 @@ const props = defineProps<{
     proxmoxTemplates: ProxmoxTemplate[];
     found: FoundTemplate[];
     systems: OperatingSystem[];
+    section: 'vm' | 'lxc' | 'systems';
+    containerTemplates: ContainerTemplate[];
+    containerArchives: ContainerArchive[];
 }>();
 
 // The same image usually has the same name on every node and cluster, so
@@ -90,7 +104,16 @@ const systemOf = (template: OsTemplate) => {
         : `${template.distribution} ${template.version}`;
 };
 
-const osOptions = computed(() => versionOptions(props.systems));
+const platform = ref<OsPlatform | null>(null);
+const platformOptions = computed(() => [
+    { value: 'linux' as const, label: trans('Linux / FreeBSD') },
+    { value: 'windows' as const, label: 'Windows' },
+]);
+const osOptions = computed(() =>
+    versionOptions(
+        props.systems.filter((system) => system.platform === platform.value),
+    ),
+);
 
 // docs/adr/0027: linked clones are faster but depend on the template.
 const cloneModeOptions = computed(() => [
@@ -115,6 +138,19 @@ const form = useForm({
     sort_order: 0,
     proxmox_template_ids: [] as number[],
 });
+const canSubmit = computed(() =>
+    osOptions.value.some(
+        (option) => option.value === form.operating_system_version_id,
+    ),
+);
+
+function changePlatform(value: OsPlatform | null) {
+    if (platform.value !== value) {
+        platform.value = value;
+        form.operating_system_version_id = null;
+        form.clearErrors('operating_system_version_id');
+    }
+}
 
 const suggestion = () => {
     const found = findVersion(props.systems, form.operating_system_version_id);
@@ -142,6 +178,7 @@ const openForm = (
     found: FoundTemplate | null = null,
 ) => {
     editing.value = template;
+    platform.value = template?.platform ?? found?.guess.platform ?? null;
     form.clearErrors();
     form.defaults({
         name: template?.name ?? found?.guess.name ?? '',
@@ -190,6 +227,10 @@ const checkOpen = computed({
 });
 
 const submit = () => {
+    if (!canSubmit.value) {
+        return;
+    }
+
     form.submit(editing.value ? update(editing.value.uuid) : store(), {
         preserveScroll: true,
         onSuccess: () => (dialogOpen.value = false),
@@ -204,15 +245,49 @@ const submit = () => {
         <div class="flex flex-wrap items-start justify-between gap-4">
             <Heading
                 title="OS templates"
-                description="Operating systems customers can install. Each one points to a cloud-init VM template on every cluster that offers it."
+                description="Manage operating systems and their installation sources for virtual machines and containers."
             />
-            <Button @click="openForm(null)">
+            <Button v-if="section === 'vm'" @click="openForm(null)">
                 <Plus class="h-4 w-4" />
-                {{ $t('Add OS template') }}
+                {{ $t('Add VM template') }}
             </Button>
         </div>
 
+        <nav
+            class="flex gap-1 overflow-x-auto border-b"
+            :aria-label="$t('OS templates')"
+        >
+            <Link
+                v-for="item in [
+                    { value: 'vm', label: 'VM templates' },
+                    { value: 'lxc', label: 'LXC templates' },
+                    { value: 'systems', label: 'Operating systems' },
+                ]"
+                :key="item.value"
+                :href="
+                    index({
+                        query: {
+                            section:
+                                item.value === 'vm' ? undefined : item.value,
+                        },
+                    })
+                "
+                :aria-current="section === item.value ? 'page' : undefined"
+                class="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground"
+            >
+                {{ $t(item.label) }}
+            </Link>
+        </nav>
+
+        <OsSystems v-if="section === 'systems'" :systems="systems" />
+        <ContainerTemplates
+            v-if="section === 'lxc'"
+            :templates="containerTemplates"
+            :archives="containerArchives"
+            :systems="systems"
+        />
         <GuideBox
+            v-if="section === 'vm'"
             id="os-templates"
             title="How to add an OS template"
             topic="template-guide"
@@ -249,7 +324,7 @@ const submit = () => {
                 <li>
                     {{
                         $t(
-                            'Templates nothing uses yet appear under Found on Proxmox with a suggested name: click Add. Or use Add OS template and tick the Proxmox templates.',
+                            'Under Found on Proxmox, click Add to review the suggested platform and version. You can also use Add VM template and select the Proxmox templates yourself.',
                         )
                     }}
                 </li>
@@ -270,10 +345,8 @@ const submit = () => {
             </ol>
         </GuideBox>
 
-        <OsSystems :systems="systems" />
-
         <section
-            v-if="found.length"
+            v-if="section === 'vm' && found.length"
             class="flex flex-col gap-3 rounded-xl border border-dashed p-4"
             data-test="found-templates"
         >
@@ -321,7 +394,7 @@ const submit = () => {
             </ul>
         </section>
 
-        <div class="overflow-x-auto rounded-xl border">
+        <div v-if="section === 'vm'" class="overflow-x-auto rounded-xl border">
             <table class="w-full text-sm">
                 <thead class="bg-muted/50 text-left text-muted-foreground">
                     <tr>
@@ -437,23 +510,50 @@ const submit = () => {
 
     <FormDialog
         v-model:open="dialogOpen"
-        :title="editing ? 'Edit OS template' : 'Add OS template'"
+        :title="editing ? 'Edit VM template' : 'Add VM template'"
         :processing="form.processing"
+        :submit-disabled="!canSubmit"
         @submit="submit"
     >
+        <FormField label="Platform" for="vm-platform">
+            <NativeSelect
+                id="vm-platform"
+                :model-value="platform"
+                :options="platformOptions"
+                placeholder="Choose a platform"
+                data-test="vm-platform"
+                @update:model-value="changePlatform"
+            />
+        </FormField>
         <FormField
-            label="Operating system"
+            label="Operating system version"
             for="os"
             :error="form.errors.operating_system_version_id"
-            hint="From your list of operating systems above. Apps are offered on the versions ticked for them."
         >
             <NativeSelect
                 id="os"
                 v-model="form.operating_system_version_id"
                 :options="osOptions"
+                :disabled="platform === null || osOptions.length === 0"
                 placeholder="Choose a version"
                 data-test="os-choice"
             />
+            <p
+                v-if="platform && osOptions.length === 0"
+                class="text-sm text-muted-foreground"
+            >
+                {{
+                    $t(
+                        'No operating system versions are available for this platform.',
+                    )
+                }}
+                <Link
+                    :href="index({ query: { section: 'systems' } })"
+                    class="underline"
+                >
+                    {{ $t('Operating systems') }}
+                </Link>
+            </p>
         </FormField>
         <FormField label="Name" for="name" :error="form.errors.name">
             <Input

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Provisioning;
 
+use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -51,6 +52,13 @@ final class TaskRunner
     /** @param array<string, mixed>|null $input */
     private function queue(Server $server, TaskType $type, User|ApiToken|null $actor, #[SensitiveParameter] ?string $secret, ?array $input, bool $dispatch): Task
     {
+        if ($server->guest_type === GuestType::Lxc && ($actor instanceof ApiToken || ! in_array($type, [
+            TaskType::Create, TaskType::Start, TaskType::Shutdown, TaskType::Stop, TaskType::Reboot, TaskType::Terminate, TaskType::Reinstall,
+        ], true) || ($input['fresh'] ?? false)
+            || ($type === TaskType::Reinstall && (! is_string($input['lxc_reinstall'] ?? null) || $secret === null)))) {
+            throw new ProvisioningException('This operation is unavailable for the LXC pilot.');
+        }
+
         $running = $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->lockForUpdate()->first(['id']);
 
         if ($running !== null) {

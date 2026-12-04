@@ -9,6 +9,7 @@ use App\Jobs\RunServerTask;
 use App\Models\AuditLog;
 use App\Models\CustomScript;
 use App\Models\GuestScriptLog;
+use App\Models\OperatingSystem;
 use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
@@ -146,7 +147,8 @@ class CancelScriptTest extends TestCase
     public function test_a_cancelled_freebsd_run_is_stopped_through_procstat()
     {
         Sleep::fake();
-        $this->osTemplate->forceFill(['distribution' => 'freebsd'])->save();
+        $version = OperatingSystem::query()->create(['name' => 'Storage appliance', 'kernel_family' => 'freebsd'])->versions()->create(['version' => '14.3']);
+        $this->osTemplate->update(['operating_system_version_id' => $version->id]);
         $path = "/usr/local/sbin/proxmotion-script-{$this->script->id}";
         $this->hangUntilCancelled($path);
 

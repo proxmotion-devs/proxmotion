@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\V1;
 
 use App\Domain\Servers\ConsoleSessions;
+use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Models\AuditLog;
 use App\Models\Server;
@@ -81,6 +82,15 @@ class ConsoleLinkTest extends ApiTestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('console', null)
                 ->where('error', 'This console link has already been used or has expired. Open the console again from your client area.'));
+    }
+
+    public function test_the_lxc_console_is_limited_to_administrators(): void
+    {
+        $this->server->forceFill(['guest_type' => GuestType::Lxc])->save();
+        $this->api('POST', "/api/v1/servers/{$this->server->uuid}/console")
+            ->assertConflict()
+            ->assertJsonPath('message', 'The LXC console is available in the admin panel.');
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'console.link_issued']);
     }
 
     public function test_a_link_expires_after_60_seconds()

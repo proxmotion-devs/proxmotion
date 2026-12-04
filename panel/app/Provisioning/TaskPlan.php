@@ -10,6 +10,7 @@ use App\Enums\AppInstallationStatus;
 use App\Enums\AppInstallMode;
 use App\Enums\BackupKind;
 use App\Enums\GuestScriptEvent;
+use App\Enums\GuestType;
 use App\Enums\OsPlatform;
 use App\Enums\PowerAction;
 use App\Enums\ServerMoveKind;
@@ -17,6 +18,8 @@ use App\Enums\ServerStatus;
 use App\Enums\TaskType;
 use App\Models\Server;
 use App\Models\Task;
+use App\Provisioning\Pipelines\CreateContainerPipeline;
+use App\Provisioning\Pipelines\ReinstallContainerPipeline;
 
 /**
  * The steps a task is expected to record, in order, so the server page can
@@ -43,8 +46,12 @@ final class TaskPlan
     {
         return match ($task->type) {
             // Rebuilt from scratch (docs/adr/0032 §7): the half-built VM is deleted first.
-            TaskType::Create => [...(($task->input['fresh'] ?? false) === true ? ['stop', 'destroy'] : []), ...$this->build($task->server)],
-            TaskType::Reinstall => ['stop', 'destroy', ...$this->build($task->server)],
+            TaskType::Create => $task->server->guest_type === GuestType::Lxc
+                ? CreateContainerPipeline::STEPS
+                : [...(($task->input['fresh'] ?? false) === true ? ['stop', 'destroy'] : []), ...$this->build($task->server)],
+            TaskType::Reinstall => $task->server->guest_type === GuestType::Lxc
+                ? ReinstallContainerPipeline::STEPS
+                : ['stop', 'destroy', ...$this->build($task->server)],
             TaskType::ChangeResources => ['configure', 'resize', 'addresses', 'apply'],
             TaskType::ChangePrimaryAddress, TaskType::ChangeAddresses => ['addresses', 'guest_addresses'],
             TaskType::Unsuspend => ['start', 'wait_agent'],

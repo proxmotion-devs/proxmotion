@@ -42,6 +42,7 @@ final readonly class ClusterSynchronizer
         private FirewallChecker $firewall,
         private AdminNotifier $notifier,
         private StorageHealthCollector $health,
+        private ContainerArchiveDiscovery $containerArchives,
     ) {}
 
     /**
@@ -124,6 +125,7 @@ final readonly class ClusterSynchronizer
             report($e);
         }
 
+        $this->containerArchives->sync($cluster, $client);
         $this->drift->detect($cluster, $guests, $this->firewall->check($cluster, $guests));
     }
 

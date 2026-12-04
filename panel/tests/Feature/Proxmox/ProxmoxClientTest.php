@@ -54,6 +54,30 @@ class ProxmoxClientTest extends TestCase
         Http::assertSent(fn (Request $request) => str_starts_with($request->url(), 'https://[2001:db8::10]:8006/api2/json/'));
     }
 
+    public function test_lxc_create_keeps_the_container_stopped_and_unprivileged(): void
+    {
+        $upid = 'UPID:pve1:0001A2B3:0C4D5E6F:6512ABCD:vzcreate:100:proxmotion@pve!panel:';
+        Http::preventStrayRequests()->fake([
+            'https://pve1.example.com:8006/api2/json/nodes/pve1/lxc' => Http::response(['data' => $upid]),
+        ]);
+
+        $task = $this->client()->lxc('pve1')->create([
+            'vmid' => 100,
+            'ostemplate' => 'local:vztmpl/debian.tar.zst',
+            'rootfs' => 'local-lvm:8',
+            'hostname' => 'container.example.com',
+            'cores' => 1,
+            'memory' => 512,
+            'net0' => 'name=eth0,bridge=vmbr0,firewall=1,ip=192.0.2.10/24,gw=192.0.2.1',
+        ]);
+
+        $this->assertSame($upid, $task->value);
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+            && (string) $request['unprivileged'] === '1'
+            && (string) $request['start'] === '0'
+            && (string) $request['onboot'] === '0');
+    }
+
     public function test_it_fails_over_to_the_next_host()
     {
         Http::preventStrayRequests()->fake([
