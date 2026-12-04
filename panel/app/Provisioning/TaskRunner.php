@@ -28,9 +28,9 @@ final class TaskRunner
      *
      * @throws TaskAlreadyRunning when another task is still running for the server
      */
-    public function start(Server $server, TaskType $type, User|ApiToken|null $actor = null, #[SensitiveParameter] ?string $secret = null, ?array $input = null, ?array $allowedFrom = null): Task
+    public function start(Server $server, TaskType $type, User|ApiToken|null $actor = null, #[SensitiveParameter] ?string $secret = null, ?array $input = null, ?array $allowedFrom = null, bool $dispatch = true): Task
     {
-        return DB::transaction(function () use ($server, $type, $actor, $secret, $input, $allowedFrom): Task {
+        return DB::transaction(function () use ($server, $type, $actor, $secret, $input, $allowedFrom, $dispatch): Task {
             // Serialize task creation even when the server has no task rows yet.
             $current = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
 
@@ -38,7 +38,7 @@ final class TaskRunner
                 throw ProvisioningException::notWhile($current);
             }
 
-            $task = $this->queue($current, $type, $actor, $secret, $input);
+            $task = $this->queue($current, $type, $actor, $secret, $input, $dispatch);
 
             if ($current->wasChanged('status')) {
                 $server->setAttribute('status', $current->status)->syncOriginalAttribute('status');
@@ -49,7 +49,7 @@ final class TaskRunner
     }
 
     /** @param array<string, mixed>|null $input */
-    private function queue(Server $server, TaskType $type, User|ApiToken|null $actor, #[SensitiveParameter] ?string $secret, ?array $input): Task
+    private function queue(Server $server, TaskType $type, User|ApiToken|null $actor, #[SensitiveParameter] ?string $secret, ?array $input, bool $dispatch): Task
     {
         $running = $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->lockForUpdate()->first(['id']);
 
@@ -82,8 +82,10 @@ final class TaskRunner
             $server->forceFill(['status' => $status])->save();
         }
 
-        // Inside a transaction, a worker must not pick the task up before the data it needs is committed.
-        RunServerTask::dispatch($task)->afterCommit();
+        if ($dispatch) {
+            // Inside a transaction, a worker must not pick the task up before the data it needs is committed.
+            RunServerTask::dispatch($task)->afterCommit();
+        }
 
         return $task;
     }

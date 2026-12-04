@@ -62,6 +62,7 @@ class AdoptionController extends Controller
             'addresses' => $cluster === null ? [] : IpAddress::query()
                 ->whereNull('server_id')
                 ->whereNull('server_move_id')
+                ->where('is_reserved', false)
                 ->whereHas('pool', fn ($query) => $query->where('location_id', $cluster->location_id))
                 ->orderBy('id')
                 ->limit(2000)

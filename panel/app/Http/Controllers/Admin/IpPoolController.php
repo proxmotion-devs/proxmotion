@@ -141,7 +141,9 @@ class IpPoolController extends Controller
 
     public function destroy(IpPool $ipPool): RedirectResponse
     {
-        $assigned = $ipPool->addresses()->whereNotNull('server_id')->count();
+        $assigned = $ipPool->addresses()
+            ->where(fn ($query) => $query->whereNotNull('server_id')->orWhereNotNull('server_move_id'))
+            ->count();
 
         if ($assigned > 0) {
             $this->toast('error', ':count addresses of this pool are assigned to servers. Delete those servers first.', ['count' => (string) $assigned]);

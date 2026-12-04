@@ -32,20 +32,33 @@ final readonly class VmidAllocator
     {
         $proxmox = $this->clients->forCluster($cluster)->cluster();
         $minimum = (int) PanelSettings::get('min_vmid');
-        $held = ServerMove::heldVmids($cluster);
-        $isFree = fn (int $vmid): bool => ! in_array($vmid, $held, true)
-            && ! Server::query()->where('cluster_id', $cluster->id)->where('vmid', $vmid)->exists()
-            && $proxmox->isVmidFree($vmid);
+        $held = array_flip(ServerMove::heldVmids($cluster));
 
-        if ($preferred !== null && $preferred >= $minimum && $isFree($preferred)) {
+        if (
+            $preferred !== null
+            && $preferred >= $minimum
+            && ! isset($held[$preferred])
+            && ! Server::query()->where('cluster_id', $cluster->id)->where('vmid', $preferred)->exists()
+            && $proxmox->isVmidFree($preferred)
+        ) {
             return $preferred;
         }
 
         // Optionally keep the panel's VMs in their own range, apart from VMs managed by hand.
         $candidate = max($proxmox->nextVmid(), $minimum);
+        $takenInPanel = array_flip(array_map(
+            'intval',
+            Server::query()->where('cluster_id', $cluster->id)->where('vmid', '>=', $candidate)->pluck('vmid')->all(),
+        ));
 
-        for ($attempt = 0; $attempt < 50; $attempt++, $candidate++) {
-            if ($isFree($candidate)) {
+        for ($proxmoxChecks = 0; $proxmoxChecks < 50; $candidate++) {
+            if (isset($held[$candidate]) || isset($takenInPanel[$candidate])) {
+                continue;
+            }
+
+            $proxmoxChecks++;
+
+            if ($proxmox->isVmidFree($candidate)) {
                 return $candidate;
             }
         }

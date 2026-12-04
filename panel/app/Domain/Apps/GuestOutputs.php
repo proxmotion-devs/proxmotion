@@ -55,7 +55,13 @@ final class GuestOutputs
             $value = $texts[$output->key] ?? null;
 
             if (is_string($value) || is_int($value)) {
-                $outputs[$output->key] = ['type' => $output->type, 'value' => Str::limit((string) $value, 2000)];
+                $text = Str::limit((string) $value, 2000);
+
+                if ($output->type === 'url' && preg_match('/^https?:\/\//i', $text) !== 1) {
+                    continue;
+                }
+
+                $outputs[$output->key] = ['type' => $output->type, 'value' => $text];
             }
         }
 

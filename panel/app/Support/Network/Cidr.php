@@ -149,6 +149,10 @@ final readonly class Cidr
      */
     public function address(int $offset): string
     {
+        if ($offset < 0) {
+            throw new InvalidArgumentException("Offset {$offset} must not be negative.");
+        }
+
         $bytes = array_values((array) unpack('C*', $this->packed));
         $carry = $offset;
 

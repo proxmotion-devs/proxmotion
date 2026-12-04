@@ -324,6 +324,41 @@ class ServerFirewallTest extends TestCase
         $this->assertSame('The firewall keeps its rules, and none of them lets RDP (port 3389) in.', $step['message'] ?? null);
     }
 
+    public function test_a_foreign_rule_above_panel_rules_is_reported_and_moved_below()
+    {
+        $server = $this->create();
+        $vmid = $server->vmid;
+        array_unshift($this->proxmox->vms[$vmid]['rules'], [
+            'type' => 'out', 'action' => 'ACCEPT', 'dest' => '+pm-protected', 'enable' => 1, 'comment' => 'bypass',
+        ]);
+
+        $this->sync();
+
+        $this->assertSame(['firewall_rules_differ'], $this->firewallDrift()?->actual['problems']);
+
+        $this->actingAs($this->admin)->post(route('admin.servers.enable-anti-spoofing', $server))->assertRedirect();
+
+        $comments = $this->ruleComments($server);
+        $this->assertSame('bypass', end($comments));
+        $this->assertNull($this->firewallDrift());
+    }
+
+    public function test_policy_drift_is_reported_when_an_open_server_is_changed_to_drop_or_output_is_dropped()
+    {
+        $server = $this->create();
+        $vmid = $server->vmid;
+        $this->proxmox->vms[$vmid]['firewall']['policy_in'] = 'DROP';
+
+        $this->sync();
+        $this->assertSame(['firewall_policy_differs'], $this->firewallDrift()?->actual['problems']);
+
+        $this->proxmox->vms[$vmid]['firewall']['policy_in'] = 'ACCEPT';
+        $this->proxmox->vms[$vmid]['firewall']['policy_out'] = 'DROP';
+
+        $this->sync();
+        $this->assertSame(['firewall_policy_differs'], $this->firewallDrift()?->actual['problems']);
+    }
+
     private function reinstallOntoWindows(Server $server): Task
     {
         $windows = OsTemplate::factory()->windows()->create();

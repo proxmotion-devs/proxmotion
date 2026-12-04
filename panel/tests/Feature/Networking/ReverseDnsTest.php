@@ -3,6 +3,8 @@
 namespace Tests\Feature\Networking;
 
 use App\Domain\Networking\ReverseDns\ForwardDns;
+use App\Domain\Networking\ReverseDns\ReverseDnsDrivers;
+use App\Jobs\RemovePtr;
 use App\Models\AuditLog;
 use App\Models\DnsProvider;
 use App\Models\IpAddress;
@@ -166,6 +168,16 @@ class ReverseDnsTest extends TestCase
         $this->assertNull($address->server_id);
         $this->assertNull($address->ptr);
         Http::assertSent(fn (Request $request) => ($request['rrsets'][0]['changetype'] ?? null) === 'DELETE');
+    }
+
+    public function test_a_delayed_remove_ptr_job_does_not_wipe_a_reassigned_addresses_new_ptr()
+    {
+        $this->usePowerDns();
+        $this->address->forceFill(['ptr' => 'new-customer.example.com'])->save();
+
+        (new RemovePtr($this->ipv4Pool->id, $this->address->address))->handle(app(ReverseDnsDrivers::class));
+
+        Http::assertNothingSent();
     }
 
     public function test_admins_manage_dns_providers_and_api_keys_stay_write_only()

@@ -48,8 +48,9 @@ final readonly class VmState
         $limits = ResourceLimits::of($server)->proxmoxConfig($current);
         $qemu->updateConfig($server->vmid, [...$params, ...$limits['params']], $limits['delete']);
 
-        // Fills it in for servers created before the panel recorded MAC addresses.
-        $server->forceFill(['mac_address' => $this->network->macAddress($current) ?? $server->mac_address])->save();
+        // Record the MAC Proxmox actually has after the config update.
+        $updated = $qemu->config($server->vmid) ?? $current;
+        $server->forceFill(['mac_address' => $this->network->macAddress($updated) ?? $this->network->macAddress($current) ?? $server->mac_address])->save();
     }
 
     /**

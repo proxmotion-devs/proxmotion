@@ -9,6 +9,7 @@ use App\Domain\Webhooks\WebhookSignature;
 use App\Enums\WebhookDeliveryStatus;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
+use App\Support\Network\Cidr;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
@@ -106,6 +107,10 @@ class DeliverWebhook implements ShouldQueue
      */
     private function send(WebhookEndpoint $endpoint, WebhookDelivery $delivery): array
     {
+        if ($this->isForbiddenTarget($endpoint->url)) {
+            return [null, 'Refused webhook target address.'];
+        }
+
         try {
             $response = Http::timeout(self::TIMEOUT_SECONDS)
                 ->connectTimeout(5)
@@ -125,5 +130,51 @@ class DeliverWebhook implements ShouldQueue
         return $response->successful()
             ? [$response->status(), null]
             : [$response->status(), 'HTTP '.$response->status()];
+    }
+
+    /**
+     * Refuse loopback, unspecified and link-local (cloud metadata) targets.
+     * Private LAN addresses (e.g. 10.0.0.0/8) remain allowed for internal billing servers.
+     */
+    private function isForbiddenTarget(string $url): bool
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+
+        if (! is_string($host) || $host === '') {
+            return true;
+        }
+
+        $host = strtolower(trim($host, '[]'));
+
+        if ($host === 'localhost' || str_ends_with($host, '.localhost')) {
+            return true;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return self::isForbiddenIp($host);
+        }
+
+        $resolved = @gethostbynamel($host);
+
+        if (is_array($resolved)) {
+            foreach ($resolved as $ip) {
+                if (self::isForbiddenIp($ip)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static function isForbiddenIp(string $ip): bool
+    {
+        foreach (['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '::/128', '::1/128', 'fe80::/10'] as $range) {
+            if (Cidr::parse($range)->contains($ip)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

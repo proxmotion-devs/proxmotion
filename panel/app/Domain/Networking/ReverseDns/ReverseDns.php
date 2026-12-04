@@ -67,7 +67,7 @@ final class ReverseDns
             return;
         }
 
-        RemovePtr::dispatch($address->ip_pool_id, $address->address)->afterCommit();
         $address->forceFill(['ptr' => null, 'ptr_synced_at' => null])->save();
+        RemovePtr::dispatch($address->ip_pool_id, $address->address)->afterCommit();
     }
 }

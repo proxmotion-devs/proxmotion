@@ -13,6 +13,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class WebhookDeliveryTest extends TestCase
@@ -210,5 +211,30 @@ class WebhookDeliveryTest extends TestCase
         $this->assertArrayNotHasKey('secret', $this->endpoint->toArray());
         $stored = (string) $this->endpoint->getConnection()->table('webhook_endpoints')->value('secret');
         $this->assertStringNotContainsString($this->endpoint->secret, $stored);
+    }
+
+    public function test_loopback_and_link_local_targets_are_refused()
+    {
+        Http::preventStrayRequests()->fake();
+
+        foreach (['http://127.0.0.1/hook', 'http://localhost:8081/internal/console/redeem', 'http://169.254.169.254/latest/meta-data/'] as $url) {
+            $endpoint = WebhookEndpoint::factory()->create(['url' => $url]);
+            $delivery = new WebhookDelivery;
+            $delivery->forceFill([
+                'webhook_endpoint_id' => $endpoint->id,
+                'event_id' => (string) Str::uuid(),
+                'event' => 'ping',
+                'payload' => '{}',
+                'status' => WebhookDeliveryStatus::Pending,
+            ])->save();
+
+            (new DeliverWebhook($delivery, retry: false))->handle();
+
+            $delivery->refresh();
+            $this->assertSame(WebhookDeliveryStatus::Failed, $delivery->status);
+            $this->assertSame('Refused webhook target address.', $delivery->error);
+        }
+
+        Http::assertNothingSent();
     }
 }

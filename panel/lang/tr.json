@@ -849,6 +849,7 @@
     "The firewall keeps its rules, and none of them lets RDP (port 3389) in.": "Firewall kurallarını korudu ve hiçbiri RDP'ye (port 3389) izin vermiyor.",
     "The firewall keeps its rules, and none of them lets SSH (port 22) in.": "Firewall kurallarını korudu ve hiçbiri SSH'a (port 22) izin vermiyor.",
     "the firewall lets everything in although it is on": "firewall açık olduğu hâlde her şeyi içeri alıyor",
+    "the firewall policy differs from the panel": "firewall politikası paneldekinden farklı",
     "the firewall rules differ from the panel": "firewall kuralları paneldekinden farklı",
     "The gateway does not match the selected IP version.": "Gateway seçilen IP sürümüyle uyuşmuyor.",
     "The given data was invalid.": "Verilen veriler geçersizdi.",

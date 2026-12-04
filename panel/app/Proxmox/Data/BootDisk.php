@@ -15,6 +15,7 @@ final readonly class BootDisk
         /** The config key, e.g. "scsi0". */
         public string $key,
         public int $sizeMib,
+        public ?string $storage = null,
     ) {}
 
     /**
@@ -35,7 +36,9 @@ final readonly class BootDisk
             $value = $config[$key] ?? null;
 
             if (is_string($value) && ! str_contains($value, 'media=cdrom') && preg_match('/size=([\d.]+)([KMGT]?)/', $value, $size) === 1) {
-                return new self($key, self::toMib((float) $size[1], $size[2]));
+                $storage = preg_match('/^([^:,]+):/', $value, $store) === 1 ? $store[1] : null;
+
+                return new self($key, self::toMib((float) $size[1], $size[2]), $storage);
             }
         }
 

@@ -90,4 +90,11 @@ class CidrTest extends TestCase
             'negative prefix' => ['203.0.113.0/-1'],
         ];
     }
+
+    public function test_negative_offset_is_rejected()
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        Cidr::parse('2001:db8::/64')->address(-1);
+    }
 }

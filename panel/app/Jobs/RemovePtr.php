@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use App\Domain\Networking\ReverseDns\PtrName;
 use App\Domain\Networking\ReverseDns\ReverseDnsDrivers;
+use App\Models\IpAddress;
 use App\Models\IpPool;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -39,6 +40,16 @@ class RemovePtr implements ShouldQueue
         $driver = $drivers->for($pool?->dnsProvider);
 
         if ($pool === null || $pool->reverse_zone === null || ! $driver->publishes()) {
+            return;
+        }
+
+        $current = IpAddress::query()
+            ->where('ip_pool_id', $this->poolId)
+            ->where('address', $this->address)
+            ->first(['id', 'ptr']);
+
+        // Reassigned and given a new PTR since this removal was queued: leave it alone.
+        if ($current !== null && $current->ptr !== null) {
             return;
         }
 

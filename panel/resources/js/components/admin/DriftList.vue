@@ -47,6 +47,7 @@ const firewallProblems: Record<string, string> = {
     isolation_sets_differ: 'the isolation IP sets differ from the panel',
     firewall_rules_differ: 'the firewall rules differ from the panel',
     firewall_policy_open: 'the firewall lets everything in although it is on',
+    firewall_policy_differs: 'the firewall policy differs from the panel',
 };
 
 const list = (value: unknown): string[] =>

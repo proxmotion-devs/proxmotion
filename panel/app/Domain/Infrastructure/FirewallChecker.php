@@ -201,8 +201,15 @@ final readonly class FirewallChecker
             $problems[] = 'firewall_rules_differ';
         }
 
-        if ($server->blocksByDefault() && ($options['policy_in'] ?? null) !== 'DROP') {
+        $expectedPolicy = $this->serverFirewall->inputPolicy($server);
+
+        if ($expectedPolicy === 'DROP' && ($options['policy_in'] ?? null) !== 'DROP') {
             $problems[] = 'firewall_policy_open';
+        } elseif ($expectedPolicy !== null && (
+            ($expectedPolicy === 'ACCEPT' && ($options['policy_in'] ?? null) !== 'ACCEPT')
+            || (($options['policy_out'] ?? 'ACCEPT') !== 'ACCEPT')
+        )) {
+            $problems[] = 'firewall_policy_differs';
         }
 
         foreach (QemuResource::setsOf($isolationRules) as $name) {

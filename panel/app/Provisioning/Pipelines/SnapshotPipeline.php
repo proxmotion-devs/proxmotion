@@ -86,6 +86,9 @@ final readonly class SnapshotPipeline
                 ->where('created_at', '>', $snapshot->created_at)
                 ->where('status', '!=', AppInstallationStatus::Removed)
                 ->update(['status' => AppInstallationStatus::Removed, 'updated_at' => now()]);
+            // The guest's root password is the one of the snapshot's time; the panel's is no longer right.
+            // Its addresses, hostname and SSH keys are too: they go in at the (next) start (GuestRefresh).
+            $server->forceFill(['root_password' => null, 'root_password_unrevealed' => false, 'reboot_required' => false, 'guest_refresh_pending' => true])->save();
             $task->completeStep('rollback');
         }
 
@@ -96,10 +99,6 @@ final readonly class SnapshotPipeline
         $task->completeStep('resize');
         $this->vm->firewall($server, $qemu);
         $task->completeStep('firewall');
-
-        // The guest's root password is the one of the snapshot's time; the panel's is no longer right.
-        // Its addresses, hostname and SSH keys are too: they go in at the (next) start (GuestRefresh).
-        $server->forceFill(['root_password' => null, 'root_password_unrevealed' => false, 'reboot_required' => false, 'guest_refresh_pending' => true])->save();
 
         if (! $wasRunning) {
             $task->completeStep('start', 'The server was not running before the rollback and stays stopped. Its addresses, hostname and SSH keys are written into it when it is started through the panel.');
