@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Provisioning\Pipelines;
 
 use App\Domain\Servers\GuestScripts;
+use App\Enums\GuestType;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
 use App\Models\Server;
 use App\Models\Task;
 use App\Provisioning\GuestRefresh;
+use App\Provisioning\Network\LxcBootGuard;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\QemuResource;
 use Illuminate\Support\Carbon;
@@ -36,12 +38,36 @@ final readonly class PowerPipeline
         private ProxmoxClientFactory $clients,
         private GuestScripts $guestScripts,
         private GuestRefresh $refresh,
+        private LxcBootGuard $lxcBootGuard,
     ) {}
 
     public function power(Task $task, PowerAction $action): void
     {
         $server = $task->server;
         $client = $this->clients->forCluster($server->cluster);
+        if ($server->guest_type === GuestType::Lxc) {
+            $container = $client->lxc($server->node->name);
+            $config = CreateContainerPipeline::ownedConfig($container, $server)
+                ?? throw new \RuntimeException('The LXC container is missing.');
+
+            $running = ($container->status($server->vmid)['status'] ?? null) === 'running';
+            $command = match ($action) {
+                PowerAction::Start => $running ? null : 'start',
+                PowerAction::Stop, PowerAction::Shutdown => $running ? $action->value : null,
+                PowerAction::Reboot => $running ? 'reboot' : 'start',
+            };
+            if ($command !== null) {
+                if ($command === 'start' || $command === 'reboot') {
+                    $this->lxcBootGuard->check($client, $container, $server, $config);
+                }
+
+                $client->taskWaiter()->wait($container->power($server->vmid, $command), timeoutSeconds: 300);
+            }
+            $task->completeStep($action->value);
+
+            return;
+        }
+
         $qemu = $client->qemu($server->node->name);
         $waiter = $client->taskWaiter();
         $waiter->waitForVm($server->node->name, $server->vmid);

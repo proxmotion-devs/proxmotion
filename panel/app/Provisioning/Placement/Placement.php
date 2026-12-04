@@ -17,6 +17,6 @@ final readonly class Placement
     public function __construct(
         public Node $node,
         public Storage $storage,
-        public ProxmoxTemplate $template,
+        public ?ProxmoxTemplate $template,
     ) {}
 }

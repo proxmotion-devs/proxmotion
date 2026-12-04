@@ -16,10 +16,12 @@ use App\Domain\Backups\BackupSchedules;
 use App\Domain\Backups\ServerBackups;
 use App\Domain\Backups\ServerSnapshots;
 use App\Domain\Firewall\ServerFirewalls;
+use App\Domain\Infrastructure\ContainerCatalog;
 use App\Domain\Servers\GuestAgentProbe;
 use App\Domain\Servers\HostnameChanger;
 use App\Domain\Servers\ListedPowerStates;
 use App\Domain\Servers\MoveOptions;
+use App\Domain\Servers\PasswordGenerator;
 use App\Domain\Servers\ReinstallLimits;
 use App\Domain\Servers\ReinstallOptions;
 use App\Domain\Servers\ResourceOptions;
@@ -33,6 +35,7 @@ use App\Enums\AppInstallationStatus;
 use App\Enums\AppRunKind;
 use App\Enums\AppRunStatus;
 use App\Enums\DriftType;
+use App\Enums\GuestType;
 use App\Enums\IpVersion;
 use App\Enums\NodeStatus;
 use App\Enums\PowerAction;
@@ -43,6 +46,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AddressChangeRequest;
 use App\Http\Requests\Admin\ChangeResourcesRequest;
 use App\Http\Requests\Admin\DestroyServerRequest;
+use App\Http\Requests\Admin\ReinstallContainerRequest;
 use App\Http\Requests\Admin\ServerRequest;
 use App\Http\Requests\Admin\SuspendServerRequest;
 use App\Http\Requests\HostnameRequest;
@@ -91,9 +95,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use SensitiveParameter;
 
 class ServerController extends Controller
 {
@@ -148,6 +154,7 @@ class ServerController extends Controller
                 'status' => $server->status,
                 'can_terminate' => in_array($server->status, ServerStatus::terminatable(), true) && ! $server->getAttribute('has_running_task'),
                 'vmid' => $server->vmid,
+                'guest_type' => $server->guest_type,
                 'billing_system' => $server->billingSystem?->name,
                 'external_id' => $server->external_id,
                 'external_client_id' => $server->external_client_id,
@@ -237,13 +244,15 @@ class ServerController extends Controller
                     'placement_groups' => $node->placementGroups->pluck('uuid')->values(),
                     'online' => $node->status === NodeStatus::Online,
                     'maintenance' => $node->is_maintenance,
+                    'lxc_enabled' => $node->lxc_provisioning_enabled,
                     // What is left after over-commit, to warn before a server does not fit.
                     'capacity' => $placer->freeCapacity($node),
                     'storages' => $node->storages
-                        ->filter(fn (Storage $storage) => $storage->supportsVmDisks() && $storage->total_bytes !== null)
+                        ->filter(fn (Storage $storage) => ($storage->supportsVmDisks() || in_array('rootdir', $storage->content, true)) && $storage->total_bytes !== null)
                         ->map(fn (Storage $storage) => [
                             'name' => $storage->name,
                             'type' => $storage->type,
+                            'content' => $storage->content,
                             'shared' => $storage->is_shared,
                             'use_for_servers' => $storage->use_for_servers,
                             'free_mib' => max(0, (int) $placer->freeDiskMib($storage, $node)),
@@ -272,6 +281,10 @@ class ServerController extends Controller
 
     public function show(Request $request, Server $server, MoveOptions $moves, GuestAgentProbe $agent, ServerLiveState $state, AppEligibility $eligibility, AppUpgrades $upgrades, TaskFailer $failer, LiveAppPolls $live, IpAllocator $ips, TaskPlan $plan, TaskEstimates $estimates): Response
     {
+        if ($server->guest_type === GuestType::Lxc) {
+            return $this->showContainer($server, $state, $failer, $plan, $estimates);
+        }
+
         $server->load(['node:id,uuid,name', 'cluster:id,uuid,name', 'location:id,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform', 'storage:id,name', 'ipAddresses.pool:id,uuid,name,version,bridge,vlan_tag']);
 
         // The page's refreshes while an app script runs ask the guest, so step and progress show live (docs/adr/0021).
@@ -334,7 +347,7 @@ class ServerController extends Controller
                 'storage' => $server->storage?->name,
                 'location' => $server->location->name,
                 'package' => $server->package?->name,
-                'os_template' => $server->osTemplate?->name,
+                'os_template' => $server->lxc_archive === null ? $server->osTemplate?->name : basename($server->lxc_archive),
                 'platform' => $server->osTemplate->platform->value ?? 'linux',
                 'addresses' => $server->ipAddresses->map(fn (IpAddress $address) => [
                     'address' => $address->address,
@@ -351,26 +364,7 @@ class ServerController extends Controller
                 'firewall_checked_at' => $server->firewall_checked_at?->toIso8601String(),
                 'created_at' => $server->created_at?->toIso8601String(),
             ],
-            'tasks' => fn () => $server->tasks()->with('move')->latest('id')->limit(10)->get()->map(function (Task $task) use ($server, $failer, $plan, $estimates) {
-                $task->setRelation('server', $server);
-                // Steps still to come (docs/adr/0032 §5); a succeeded task shows what it did.
-                $planned = $task->status === TaskStatus::Succeeded ? [] : $plan->steps($task);
-
-                return [
-                    'uuid' => $task->uuid,
-                    'type' => $task->type,
-                    'status' => $task->status,
-                    'steps' => $task->steps,
-                    'planned_steps' => $planned,
-                    'estimate' => $estimates->remaining($task, $planned),
-                    'error' => $task->error,
-                    'created_at' => $task->created_at?->toIso8601String(),
-                    'started_at' => $task->started_at?->toIso8601String(),
-                    'finished_at' => $task->finished_at?->toIso8601String(),
-                    'can_fail' => $failer->canAbandon($task),
-                    'can_cancel' => $failer->canCancel($task),
-                ];
-            }),
+            'tasks' => fn () => $this->recentTasks($server, $failer, $plan, $estimates),
             // Outputs of one installed app, after Show details (AppController::outputs()).
             'revealedAppOutputs' => session('revealed_app_outputs'),
             // Asked from Proxmox after the page has loaded, so a slow cluster does not block it.
@@ -543,6 +537,62 @@ class ServerController extends Controller
         ]);
     }
 
+    private function showContainer(Server $server, ServerLiveState $state, TaskFailer $failer, TaskPlan $plan, TaskEstimates $estimates): Response
+    {
+        $server->load(['node:id,name', 'cluster:id,name', 'location:id,name', 'storage:id,name', 'ipAddresses']);
+
+        return Inertia::render('admin/servers/ShowContainer', [
+            'server' => [
+                'uuid' => $server->uuid,
+                'hostname' => $server->hostname,
+                'vmid' => $server->vmid,
+                'status' => $server->status,
+                'busy' => $server->status->isBusy(),
+                'can_retry' => $server->status === ServerStatus::Error || $server->isStranded(),
+                'has_password' => $server->root_password !== null,
+                'can_terminate' => in_array($server->status, ServerStatus::terminatable(), true),
+                'archive' => $server->lxc_archive,
+                'cluster' => $server->cluster->name,
+                'node' => $server->node->name,
+                'location' => $server->location->name,
+                'storage' => $server->storage?->name,
+                'cpu_cores' => $server->cpu_cores,
+                'memory_mib' => $server->memory_mib,
+                'disk_mib' => $server->disk_mib,
+                'addresses' => $server->ipAddresses->pluck('address')->values(),
+            ],
+            'tasks' => fn () => $this->recentTasks($server, $failer, $plan, $estimates),
+            'containerTemplates' => fn () => app(ContainerCatalog::class)->options($server->node()->firstOrFail()),
+            'live' => Inertia::defer(fn () => $server->status === ServerStatus::Active
+                ? $state->read($server)
+                : ['power' => null, 'vm' => ServerLiveState::PRESENT, 'node' => null]),
+        ]);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function recentTasks(Server $server, TaskFailer $failer, TaskPlan $plan, TaskEstimates $estimates): array
+    {
+        return $server->tasks()->with('move')->latest('id')->limit(10)->get()->map(function (Task $task) use ($server, $failer, $plan, $estimates) {
+            $task->setRelation('server', $server);
+            $planned = $task->status === TaskStatus::Succeeded ? [] : $plan->steps($task);
+
+            return [
+                'uuid' => $task->uuid,
+                'type' => $task->type,
+                'status' => $task->status,
+                'steps' => $task->steps,
+                'planned_steps' => $planned,
+                'estimate' => $estimates->remaining($task, $planned),
+                'error' => $task->error,
+                'created_at' => $task->created_at?->toIso8601String(),
+                'started_at' => $task->started_at?->toIso8601String(),
+                'finished_at' => $task->finished_at?->toIso8601String(),
+                'can_fail' => $failer->canAbandon($task),
+                'can_cancel' => $failer->canCancel($task),
+            ];
+        })->all();
+    }
+
     public function suspend(SuspendServerRequest $request, Server $server, #[CurrentUser] User $admin): RedirectResponse
     {
         $reason = $request->reason();
@@ -683,7 +733,8 @@ class ServerController extends Controller
     public function retry(Server $server, #[CurrentUser] User $admin): RedirectResponse
     {
         // Retry whatever left the server in error: a delete, a reinstall or (by default) the creation.
-        $type = match ($server->tasks()->latest('id')->first()?->type) {
+        $previous = $server->tasks()->latest('id')->first();
+        $type = match ($previous?->type) {
             TaskType::Terminate => TaskType::Terminate,
             TaskType::Reinstall => TaskType::Reinstall,
             default => TaskType::Create,
@@ -691,7 +742,29 @@ class ServerController extends Controller
 
         $allowedFrom = $server->isStranded() ? [$server->status] : [ServerStatus::Error];
 
+        if ($server->guest_type === GuestType::Lxc && $type === TaskType::Reinstall) {
+            return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', secret: $previous->secret, input: $previous->input);
+        }
+
         return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…');
+    }
+
+    public function reinstallContainer(ReinstallContainerRequest $request, Server $server, #[CurrentUser] User $admin, PasswordGenerator $passwords, ContainerCatalog $catalog): RedirectResponse
+    {
+        abort_unless($server->guest_type === GuestType::Lxc && $server->lxc_archive !== null && $server->billing_system_id === null, 403);
+
+        $archive = $request->filled('lxc_template')
+            ? $catalog->volume($server->node, $request->string('lxc_template')->toString())
+                ?? throw ValidationException::withMessages(['lxc_template' => __(ContainerCatalog::UNAVAILABLE)])
+            : $server->lxc_archive;
+
+        return $this->startTask($server, TaskType::Reinstall, $admin, [ServerStatus::Active], 'Reinstalling the server…',
+            function () use ($admin, $server, $archive, $request): void {
+                AuditLog::record('server.reinstall_requested', $admin, $server, ['hostname' => $server->hostname, 'archive' => $archive], $request->ip());
+            },
+            secret: $passwords->generate(),
+            input: ['lxc_reinstall' => (string) Str::uuid(), 'lxc_archive' => $archive],
+        );
     }
 
     public function destroy(DestroyServerRequest $request, Server $server, #[CurrentUser] User $admin): RedirectResponse
@@ -824,8 +897,9 @@ class ServerController extends Controller
     /**
      * @param  list<ServerStatus>  $allowedFrom
      * @param  (callable(): void)|null  $queued  run once the task is queued, e.g. to audit it
+     * @param  array<string, mixed>|null  $input
      */
-    private function startTask(Server $server, TaskType $type, User $admin, array $allowedFrom, string $message, ?callable $queued = null): RedirectResponse
+    private function startTask(Server $server, TaskType $type, User $admin, array $allowedFrom, string $message, ?callable $queued = null, #[SensitiveParameter] ?string $secret = null, ?array $input = null): RedirectResponse
     {
         if (! in_array($server->status, $allowedFrom, true)) {
             $this->toast('error', 'This action is not possible while the server is :status.', ['status' => __(ucfirst($server->status->value))]);
@@ -834,7 +908,7 @@ class ServerController extends Controller
         }
 
         try {
-            $this->tasks->start($server, $type, $admin, allowedFrom: $allowedFrom);
+            $this->tasks->start($server, $type, $admin, secret: $secret, input: $input, allowedFrom: $allowedFrom);
         } catch (ProvisioningException $e) {
             $this->toast('error', $e->getMessage(), $e->replacements());
 

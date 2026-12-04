@@ -8,6 +8,7 @@ use App\Domain\Firewall\AppFirewallRules;
 use App\Enums\ServerOrigin;
 use App\Models\Server;
 use App\Models\ServerFirewallRule;
+use App\Proxmox\Resources\LxcResource;
 use App\Proxmox\Resources\QemuResource;
 
 /**
@@ -32,10 +33,10 @@ final readonly class ServerFirewall
      *
      * @param  bool  $changing  a firewall change of the customer or an administrator: the policy follows it on adopted VMs too
      */
-    public function apply(QemuResource $qemu, Server $server, bool $always = false, bool $changing = false): void
+    public function apply(QemuResource|LxcResource $guest, Server $server, bool $always = false, bool $changing = false): void
     {
         $writes = $always || $changing || $server->origin === ServerOrigin::Provisioned || $server->blocksByDefault() || $server->firewallRules()->exists()
-            || QemuResource::panelRules($qemu->firewallRules($server->vmid)) !== [];
+            || QemuResource::panelRules($guest->firewallRules($server->vmid)) !== [];
 
         if (! $writes) {
             return;
@@ -43,14 +44,14 @@ final readonly class ServerFirewall
 
         $sets = $this->isolation->sets($server);
 
-        $qemu->applyIsolationSets($server->vmid, $sets);
-        $qemu->applyRules($server->vmid, $this->rules($server, $sets));
-        $qemu->removeUnusedIsolationSets($server->vmid, $sets);
+        $guest->applyIsolationSets($server->vmid, $sets);
+        $guest->applyRules($server->vmid, $this->rules($server, $sets));
+        $guest->removeUnusedIsolationSets($server->vmid, $sets);
 
         $policy = $this->inputPolicy($server, $changing);
 
         if ($policy !== null) {
-            $qemu->setInputPolicy($server->vmid, $policy);
+            $guest->setInputPolicy($server->vmid, $policy);
         }
     }
 

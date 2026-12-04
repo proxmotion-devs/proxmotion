@@ -1,6 +1,10 @@
 # Console proxy
 
-Relays the browser console (noVNC) WebSocket to Proxmox VE, so the API token never reaches the browser. The panel makes every access decision; this service only redeems single-use tickets and relays bytes. See [ADR 0002](../../docs/adr/0002-console-websocket-proxy.md).
+Relays noVNC for VM consoles and xterm.js for admin LXC consoles. The panel authorizes sessions and issues single-use tickets. The proxy authenticates to Proxmox and relays the console stream. Proxmox credentials stay on the server. See [ADR 0002](../../docs/adr/0002-console-websocket-proxy.md).
+
+For LXC, grant the panel's Proxmox token `VM.Audit` and `VM.Console` on the container and use a Proxmox release that supports API token authentication for `termproxy`. The panel checks the current console mode and accepts `tty` and `console`.
+
+The separate LXC recovery console requires panel account confirmation and Shell console mode set by the Proxmox administrator. In Shell mode, Proxmox also grants a shell to users who have `VM.Console` on the container. Exit the recovery shell with `exit` before returning the container to its normal console mode.
 
 ## Configuration
 

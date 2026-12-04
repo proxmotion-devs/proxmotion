@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\OperatingSystemRequest;
 use App\Http\Requests\Admin\OperatingSystemVersionRequest;
 use App\Models\AppRecipe;
 use App\Models\AuditLog;
+use App\Models\ContainerTemplate;
 use App\Models\OperatingSystem;
 use App\Models\OperatingSystemVersion;
 use App\Models\OsTemplate;
@@ -28,27 +29,28 @@ class OperatingSystemController extends Controller
     public function store(OperatingSystemRequest $request): RedirectResponse
     {
         OperatingSystem::query()->create([
-            ...$request->safe()->only(['name', 'platform']),
+            ...$request->safe()->only(['name', 'kernel_family']),
             'sort_order' => (int) OperatingSystem::query()->max('sort_order') + 1,
         ]);
 
         $this->toast('success', 'Operating system added.');
 
-        return to_route('admin.os-templates.index');
+        return $this->catalog();
     }
 
     public function update(OperatingSystemRequest $request, OperatingSystem $operatingSystem): RedirectResponse
     {
-        $operatingSystem->update($request->safe()->only(['name', 'platform']));
+        $operatingSystem->update($request->safe()->only(['name', 'kernel_family']));
 
         $this->toast('success', 'Operating system updated.');
 
-        return to_route('admin.os-templates.index');
+        return $this->catalog();
     }
 
     public function destroy(Request $request, OperatingSystem $operatingSystem, #[CurrentUser] User $admin): RedirectResponse
     {
         $templates = OsTemplate::query()->whereIn('operating_system_version_id', $operatingSystem->versions()->select('id'))->count();
+        $templates += ContainerTemplate::query()->whereIn('operating_system_version_id', $operatingSystem->versions()->select('id'))->count();
 
         if ($templates > 0) {
             $this->toast('error', ':count OS templates use :name. Change them first.', ['count' => (string) $templates, 'name' => $operatingSystem->name]);
@@ -68,7 +70,7 @@ class OperatingSystemController extends Controller
 
         $this->toast('success', 'Operating system deleted.');
 
-        return to_route('admin.os-templates.index');
+        return $this->catalog();
     }
 
     public function storeVersion(OperatingSystemVersionRequest $request, OperatingSystem $operatingSystem): RedirectResponse
@@ -77,12 +79,12 @@ class OperatingSystemController extends Controller
 
         $this->toast('success', 'Version added. Tick it on the apps that run on it.');
 
-        return to_route('admin.os-templates.index');
+        return $this->catalog();
     }
 
     public function destroyVersion(Request $request, OperatingSystem $operatingSystem, OperatingSystemVersion $version, #[CurrentUser] User $admin): RedirectResponse
     {
-        $templates = $version->osTemplates()->count();
+        $templates = $version->osTemplates()->count() + $version->containerTemplates()->count();
 
         if ($templates > 0) {
             $this->toast('error', ':count OS templates use :name. Change them first.', ['count' => (string) $templates, 'name' => $version->label()]);
@@ -102,6 +104,11 @@ class OperatingSystemController extends Controller
 
         $this->toast('success', 'Version deleted.');
 
-        return to_route('admin.os-templates.index');
+        return $this->catalog();
+    }
+
+    private function catalog(): RedirectResponse
+    {
+        return to_route('admin.os-templates.index', ['section' => 'systems']);
     }
 }

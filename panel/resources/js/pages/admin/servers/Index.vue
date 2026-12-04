@@ -326,6 +326,11 @@ const runSearch = () =>
                     <div class="text-muted-foreground">
                         {{ server.location }} · {{ server.node }} · VMID
                         {{ server.vmid }}
+                        <span
+                            v-if="server.guest_type === 'lxc'"
+                            class="ml-1 text-xs text-muted-foreground"
+                            >LXC</span
+                        >
                         <template v-if="server.billing_system">
                             · {{ server.billing_system }}
                             {{ server.external_id }}
@@ -426,7 +431,10 @@ const runSearch = () =>
                             <span class="font-mono">{{ server.node }}</span> ·
                             {{ server.location }} ·
                             <span class="font-mono"
-                                >VMID {{ server.vmid }}</span
+                                >{{
+                                    server.guest_type === 'lxc' ? 'LXC' : 'VMID'
+                                }}
+                                {{ server.vmid }}</span
                             >
                         </span>
                     </Link>

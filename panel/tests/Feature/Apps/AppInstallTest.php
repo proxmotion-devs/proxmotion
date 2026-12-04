@@ -323,7 +323,7 @@ class AppInstallTest extends TestCase
         $trixie = $version('debian', '13');
         $bullseye = $version('debian', '11');
         $rocky = $version('rocky', '9');
-        $named = OperatingSystem::query()->create(['name' => 'Debian GNU/Linux', 'platform' => 'linux'])->versions()->create(['version' => '13'])->id;
+        $named = OperatingSystem::query()->create(['name' => 'Debian GNU/Linux', 'kernel_family' => 'linux'])->versions()->create(['version' => '13'])->id;
 
         $suggested = AppSystems::suggested($wireguard, AppSystems::all());
 

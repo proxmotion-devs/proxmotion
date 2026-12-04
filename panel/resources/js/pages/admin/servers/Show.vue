@@ -135,6 +135,7 @@ const props = withDefaults(
             status: ServerStatus;
             can_retry: boolean;
             can_rebuild: boolean;
+            guest_type?: 'qemu' | 'lxc';
             origin: 'provisioned' | 'adopted';
             vmid: number;
             network_model: NetworkModel;
@@ -761,7 +762,7 @@ const restartForChanges = () =>
                 class="flex flex-wrap items-center gap-2"
                 data-test="server-actions"
             >
-                <Button size="sm" as-child>
+                <Button v-if="server.guest_type !== 'lxc'" size="sm" as-child>
                     <a
                         :href="openConsole(server.uuid).url"
                         target="_blank"
@@ -776,7 +777,7 @@ const restartForChanges = () =>
                     :busy="busy"
                     :action="powerAction"
                     :hostname="server.hostname"
-                    :can-suspend="!vmBlocked"
+                    :can-suspend="server.guest_type !== 'lxc' && !vmBlocked"
                     @suspend="suspending = true"
                 />
             </div>

@@ -42,6 +42,12 @@ class OperatingSystemVersion extends Model
         return $this->hasMany(OsTemplate::class);
     }
 
+    /** @return HasMany<ContainerTemplate, $this> */
+    public function containerTemplates(): HasMany
+    {
+        return $this->hasMany(ContainerTemplate::class);
+    }
+
     /**
      * @return BelongsToMany<AppRecipe, $this>
      */

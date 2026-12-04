@@ -24,7 +24,7 @@ final readonly class NewServer
     public function __construct(
         public Location $location,
         public ServerSpec $spec,
-        public OsTemplate $osTemplate,
+        public ?OsTemplate $osTemplate,
         public NetworkModel $networkModel,
         /** Null: generated from the location's template once the addresses are assigned (docs/adr/0031). */
         public ?string $hostname,
@@ -51,5 +51,6 @@ final readonly class NewServer
         public ?Node $node = null,
         /** The name of a storage of the chosen node; null takes the one with the most room. */
         public ?string $storage = null,
+        public ?string $lxcArchive = null,
     ) {}
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\GuestType;
 use App\Http\Controllers\Concerns\RendersConsole;
 use App\Models\Server;
 use App\Models\User;
@@ -25,5 +26,13 @@ class ConsoleController extends Controller
         Gate::authorize('console', $server);
 
         return $this->consolePage($request, $server, $user, route('admin.servers.show', $server));
+    }
+
+    public function recovery(Request $request, Server $server, #[CurrentUser] User $user): Response
+    {
+        abort_unless($server->guest_type === GuestType::Lxc, 404);
+        Gate::authorize('console', $server);
+
+        return $this->consolePage($request, $server, $user, route('admin.servers.show', $server), recovery: true);
     }
 }

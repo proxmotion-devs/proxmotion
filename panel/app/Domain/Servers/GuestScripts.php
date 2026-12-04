@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Servers;
 
-use App\Domain\Infrastructure\Distributions;
 use App\Enums\GuestScriptEvent;
+use App\Enums\KernelFamily;
 use App\Enums\OsPlatform;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -260,28 +260,26 @@ final readonly class GuestScripts
             return [$own->content, GuestScriptLog::SOURCE_PUBLISHED];
         }
 
-        $default = self::defaultScript($platform, $event, $template?->distribution);
+        $default = self::defaultScript($template?->kernelFamily() ?? KernelFamily::fromVmPlatform($platform), $event);
 
-        return $default === null ? null : [$default, GuestScriptLog::SOURCE_DEFAULT];
+        return $default === null ? null : [$default['content'], GuestScriptLog::SOURCE_DEFAULT];
     }
 
     /**
-     * The panel's own script of the event: resources/guest/<platform>, or
-     * resources/guest/freebsd for a FreeBSD template, whose platform is
-     * Linux (root, sh scripts) but whose tools are not (docs/adr/0048);
-     * events with a portable Linux default share it.
+     * The file and its script set. FreeBSD uses the Linux set for portable defaults.
+     *
+     * @return array{content: string, family: KernelFamily}|null
      */
-    public static function defaultScript(OsPlatform $platform, GuestScriptEvent $event, ?string $distribution = null): ?string
+    public static function defaultScript(KernelFamily $family, GuestScriptEvent $event): ?array
     {
         if (! $event->hasDefault()) {
             return null;
         }
 
-        $freebsd = $platform === OsPlatform::Linux && $distribution === Distributions::FREEBSD && ! $event->hasPortableDefault();
-        $directory = $freebsd ? Distributions::FREEBSD : $platform->value;
-        $file = resource_path('guest/'.$directory.'/'.$event->name().($platform === OsPlatform::Windows ? '.ps1' : '.sh'));
+        $source = $family === KernelFamily::FreeBsd && $event->hasPortableDefault() ? KernelFamily::Linux : $family;
+        $file = resource_path('guest/'.$source->value.'/'.$event->name().($source === KernelFamily::Windows ? '.ps1' : '.sh'));
 
-        return is_file($file) ? (string) file_get_contents($file) : null;
+        return is_file($file) ? ['content' => (string) file_get_contents($file), 'family' => $source] : null;
     }
 
     public function has(Server $server, GuestScriptEvent $event): bool
@@ -392,6 +390,7 @@ final readonly class GuestScripts
     private function execute(Task $task, Server $server, ScriptSlot $slot, string $script, string $source, bool $waitForAgent = false, ?string $input = null, bool $trace = false): bool
     {
         $platform = $this->platform($server);
+        $family = $server->osTemplate?->kernelFamily() ?? KernelFamily::fromVmPlatform($platform);
         $trace = $trace && $platform === OsPlatform::Linux;
         $task->startStep($slot->step);
         $log = $this->startLog($task, $server, $slot, $script, $source, $trace);
@@ -425,7 +424,7 @@ final readonly class GuestScripts
 
                 break;
             } catch (GuestCommandCancelled $e) {
-                $this->stopCancelled($agent, $server->vmid, $platform, $server->osTemplate?->distribution, $slot, $log, $e->pid);
+                $this->stopCancelled($agent, $server->vmid, $family, $slot, $log, $e->pid);
 
                 throw new GuestScriptFailed(self::CANCELLED);
             } catch (ProxmoxException $e) {
@@ -935,12 +934,12 @@ final readonly class GuestScripts
      * then. The task has already ended (TaskController::cancel()); a run that
      * cannot be stopped is noted on its log.
      */
-    private function stopCancelled(GuestAgentResource $agent, int $vmid, OsPlatform $platform, ?string $distribution, ScriptSlot $slot, GuestScriptLog $log, int $pid): void
+    private function stopCancelled(GuestAgentResource $agent, int $vmid, KernelFamily $family, ScriptSlot $slot, GuestScriptLog $log, int $pid): void
     {
-        $command = match (true) {
-            $platform === OsPlatform::Windows => ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', str_replace('{pid}', (string) $pid, self::WINDOWS_STOP_SCRIPT)],
-            $distribution === Distributions::FREEBSD => ['sh', '-c', self::FREEBSD_STOP_SCRIPT, 'proxmotion-stop', (string) $log->id],
-            default => ['sh', '-c', self::LINUX_STOP_SCRIPT, 'proxmotion-stop', (string) $log->id],
+        $command = match ($family) {
+            KernelFamily::Windows => ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', str_replace('{pid}', (string) $pid, self::WINDOWS_STOP_SCRIPT)],
+            KernelFamily::FreeBsd => ['sh', '-c', self::FREEBSD_STOP_SCRIPT, 'proxmotion-stop', (string) $log->id],
+            KernelFamily::Linux => ['sh', '-c', self::LINUX_STOP_SCRIPT, 'proxmotion-stop', (string) $log->id],
         };
         $message = self::CANCELLED;
         $result = null;

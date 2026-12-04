@@ -15,7 +15,7 @@ final readonly class ConsoleTicket
 {
     public function __construct(
         #[SensitiveParameter] public string $ticket,
-        #[SensitiveParameter] public string $password,
+        #[SensitiveParameter] public ?string $password,
         public Carbon $expiresAt,
     ) {}
 }

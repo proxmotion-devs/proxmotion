@@ -3,6 +3,10 @@
 - **Status:** Accepted
 - **Date:** 2026-10-28
 
+The operating system's kernel family now selects the default FreeBSD scripts and their cancellation
+command. The FreeBSD slug convention below describes the original implementation. The VM platform
+mapping and existing script contents still apply.
+
 ## Context
 
 Hosting providers asked to offer FreeBSD servers. The panel knows two platforms (`OsPlatform`): Windows, and Linux for everything else. FreeBSD fits the Linux platform in what the panel relies on: the administrator account is `root`, cloud-init (from the FreeBSD packages) reads Proxmox's NoCloud CloudInit drive, the QEMU guest agent runs commands and writes files (`guest-exec`, `guest-file-*`), and its `guest-set-user-password` runs `pw usermod`. What does not fit are the tools the panel's default guest scripts (ADR 0009, 0010, 0011, 0012) and its checks from inside (ADR 0032 §6) use: `ip`, `/sys/class/net`, `findmnt`, `lsblk`, `growpart`, GNU `sed -i`, systemd units, GNU `df --output` and a `ping -W` in seconds (FreeBSD's waits milliseconds).

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Servers;
 
+use App\Enums\GuestType;
 use App\Enums\PowerAction;
 use App\Models\ApiToken;
 use App\Models\AuditLog;
@@ -64,7 +65,11 @@ final readonly class ServerPower
     {
         try {
             // Pages load the cluster with only a few columns; the connection needs all of them.
-            return $this->clients->forCluster($server->cluster()->firstOrFail())->qemu($server->node->name)->status($server->vmid)['status'];
+            $client = $this->clients->forCluster($server->cluster()->firstOrFail());
+            $guest = $server->guest_type === GuestType::Lxc ? $client->lxc($server->node->name) : $client->qemu($server->node->name);
+            $status = $guest->status($server->vmid)['status'] ?? null;
+
+            return is_string($status) ? $status : null;
         } catch (ProxmoxRequestFailed $e) {
             return QemuResource::isMissingVm($e) ? self::MISSING : null;
         } catch (ProxmoxException) {

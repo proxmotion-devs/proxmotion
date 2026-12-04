@@ -11,6 +11,7 @@ use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\Resources\AccessResource;
 use App\Proxmox\Resources\ClusterResource;
 use App\Proxmox\Resources\GuestAgentResource;
+use App\Proxmox\Resources\LxcResource;
 use App\Proxmox\Resources\NodesResource;
 use App\Proxmox\Resources\PoolsResource;
 use App\Proxmox\Resources\QemuResource;
@@ -68,6 +69,11 @@ class ProxmoxClient
     public function guestAgent(string $node): GuestAgentResource
     {
         return new GuestAgentResource($this, $node);
+    }
+
+    public function lxc(string $node): LxcResource
+    {
+        return new LxcResource($this, $node);
     }
 
     public function access(): AccessResource

@@ -2,12 +2,16 @@
 
 namespace Tests\Feature\Servers;
 
+use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
@@ -127,6 +131,129 @@ class ConsoleTest extends TestCase
 
         $this->postJson(route('internal.console.redeem'), ['ticket' => $ticket], $this->proxyHeaders())
             ->assertNotFound();
+    }
+
+    public function test_lxc_uses_a_private_terminal_ticket_and_redeems_it_only_once(): void
+    {
+        $this->fakeTerminal();
+
+        $response = $this->actingAs($this->admin)->get(route('admin.servers.console', $this->server));
+        $response->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('console/Terminal')
+                ->where('error', null)
+                ->missing('console.password')
+                ->where('backUrl', route('admin.servers.show', $this->server)))
+            ->assertDontSee('private-terminal-ticket');
+        parse_str((string) parse_url((string) Arr::get($response->viewData('page'), 'props.console.url'), PHP_URL_QUERY), $query);
+        $ticket = (string) Arr::get($query, 'ticket');
+
+        $this->postJson(route('internal.console.redeem'), ['ticket' => $ticket], $this->proxyHeaders())
+            ->assertOk()
+            ->assertJsonPath('upstream.terminal.ticket', 'private-terminal-ticket')
+            ->assertJsonPath('upstream.terminal.user', 'proxmotion@pve!panel')
+            ->assertJsonPath('upstream.urls.0', 'wss://'.$this->cluster->hosts[0].':8006/api2/json/nodes/pve1/lxc/100/vncwebsocket?port=5901&vncticket=private-terminal-ticket');
+        $this->postJson(route('internal.console.redeem'), ['ticket' => $ticket], $this->proxyHeaders())->assertNotFound();
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/lxc/100/config?current=1'));
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/qemu/'));
+    }
+
+    public function test_lxc_console_checks_the_live_mode_and_reports_permission_errors(): void
+    {
+        $url = route('admin.servers.console', $this->server);
+        $this->actingAs($this->admin);
+
+        $this->fakeTerminal(mode: 'shell');
+        $this->get($url)->assertInertia(fn (Assert $page) => $page
+            ->where('console', null)->where('error', 'The panel only opens a standard LXC console. Choose tty or console mode in Proxmox.'));
+        Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/termproxy'));
+
+        $this->fakeTerminal(status: 'stopped');
+        $this->get($url)->assertInertia(fn (Assert $page) => $page
+            ->where('console', null)->where('error', 'Start the container before opening its console.'));
+
+        $this->fakeTerminal(mode: 'console', responseStatus: 403);
+        $this->get($url)->assertInertia(fn (Assert $page) => $page
+            ->where('console', null)->where('error', 'Proxmox denied console access. Check the API token permissions, including VM.Console.'));
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
+    public function test_a_standard_lxc_console_requires_panel_ownership(): void
+    {
+        $this->fakeTerminal(owned: false);
+
+        $this->actingAs($this->admin)->get(route('admin.servers.console', $this->server))
+            ->assertInertia(fn (Assert $page) => $page->where('console', null)
+                ->where('error', 'The LXC container ownership could not be verified.'));
+        Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/termproxy'));
+    }
+
+    public function test_an_lxc_ticket_expires_and_a_replaced_ticket_is_retired(): void
+    {
+        $this->fakeTerminal();
+        $first = $this->openConsole();
+        $second = $this->openConsole();
+
+        $this->postJson(route('internal.console.redeem'), ['ticket' => $first], $this->proxyHeaders())->assertNotFound();
+        $this->travel(16)->seconds();
+        $this->postJson(route('internal.console.redeem'), ['ticket' => $second], $this->proxyHeaders())->assertNotFound();
+    }
+
+    public function test_recovery_requires_panel_confirmation_and_mints_an_audited_shell_ticket(): void
+    {
+        $this->fakeTerminal(mode: 'shell');
+        $url = route('admin.servers.recovery-console', $this->server);
+        $this->actingAs($this->admin)->get($url)->assertRedirect(route('password.confirm'));
+        Http::assertNothingSent();
+
+        $response = $this->withSession(['auth.password_confirmed_at' => time()])->get($url);
+        $response->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('console/Terminal')
+            ->where('error', null)
+            ->where('recovery', true)
+            ->missing('console.password'));
+        $response->assertDontSee('private-terminal-ticket');
+        $this->assertDatabaseHas('audit_logs', ['action' => 'console.recovery_opened', 'user_id' => $this->admin->id]);
+
+        parse_str((string) parse_url((string) Arr::get($response->viewData('page'), 'props.console.url'), PHP_URL_QUERY), $query);
+        $ticket = (string) Arr::get($query, 'ticket');
+        $this->postJson(route('internal.console.redeem'), ['ticket' => $ticket], $this->proxyHeaders())->assertOk();
+        $this->postJson(route('internal.console.redeem'), ['ticket' => $ticket], $this->proxyHeaders())->assertNotFound();
+        Http::assertNotSent(fn (Request $request) => $request->method() === 'PUT');
+    }
+
+    public function test_recovery_checks_guest_kind_configured_mode_and_ownership(): void
+    {
+        $url = route('admin.servers.recovery-console', $this->server);
+        $this->actingAs($this->admin)->withSession(['auth.password_confirmed_at' => time()]);
+        $this->get($url)->assertNotFound();
+
+        $this->fakeTerminal();
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('console', null)
+            ->where('error', 'Ask your Proxmox administrator to enable Shell console mode for this container.'));
+        Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/termproxy'));
+
+        $this->fakeTerminal(mode: 'shell', owned: false);
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('console', null)
+            ->where('error', 'The LXC container ownership could not be verified.'));
+        Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/termproxy'));
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'console.recovery_opened']);
+    }
+
+    private function fakeTerminal(string $mode = 'tty', string $status = 'running', int $responseStatus = 200, bool $owned = true): void
+    {
+        $this->server->forceFill(['guest_type' => GuestType::Lxc])->save();
+        Http::swap(new Factory);
+        Http::preventStrayRequests()->fake([
+            '*/nodes/pve1/lxc/100/status/current' => Http::response(['data' => ['status' => $status]]),
+            '*/nodes/pve1/lxc/100/config?current=1' => Http::response(['data' => [
+                'cmode' => $mode,
+                'description' => $owned ? $this->server->lxcOwnershipMarker() : 'Other container',
+            ]]),
+            '*/nodes/pve1/lxc/100/termproxy' => Http::response(['data' => [
+                'port' => 5901, 'ticket' => 'private-terminal-ticket', 'user' => 'proxmotion@pve!panel',
+            ]], $responseStatus),
+        ]);
     }
 
     public function test_internal_endpoints_require_the_proxy_secret()

@@ -16,12 +16,26 @@ afterEach(async () => {
 const silent = { info() {}, warn() {}, error() {} };
 
 /** A fake Proxmox vncwebsocket endpoint that echoes with a prefix. */
-async function startUpstream() {
+async function startUpstream(terminalAccepts = null) {
     const handshakes = [];
     const wss = new WebSocketServer({ port: 0, handleProtocols: () => 'binary' });
     wss.on('connection', (socket, request) => {
         handshakes.push({ url: request.url, headers: request.headers });
-        socket.on('message', (data) => socket.send(Buffer.concat([Buffer.from('echo:'), data])));
+        let authenticated = terminalAccepts === null;
+        socket.on('message', (data) => {
+            if (authenticated) {
+                socket.send(Buffer.concat([Buffer.from('echo:'), data]));
+                return;
+            }
+            if (!terminalAccepts || data.toString() !== 'proxmotion@pve!panel:secret\n') {
+                socket.close();
+                return;
+            }
+            authenticated = true;
+            // The ack may be split and coalesced with the first terminal output.
+            socket.send(Buffer.from('O'));
+            socket.send(Buffer.from('Kcontainer login: '));
+        });
     });
     await once(wss, 'listening');
     cleanup.push(() => new Promise((resolve) => wss.close(resolve)));
@@ -101,6 +115,34 @@ test('a ticket works only once', async () => {
 
     assert.equal((await connectClient(`${proxyUrl}?ticket=good`)).event, 'open');
     assert.equal((await connectClient(`${proxyUrl}?ticket=good`)).event, 401);
+});
+
+test('authenticates the terminal at the proxy and forwards the login banner without the acknowledgement', async () => {
+    const upstream = await startUpstream(true);
+    const session = connection([upstream.url]);
+    session.upstream.terminal = { user: 'proxmotion@pve!panel', ticket: 'secret' };
+    const proxyUrl = await startProxy(fakePanel({ good: session }));
+    const client = new WebSocket(`${proxyUrl}?ticket=good`, ['binary']);
+    cleanup.push(() => client.terminate());
+    const [banner] = await once(client, 'message');
+    assert.equal(banner.toString(), 'container login: ');
+
+    client.send('0:3:ş\n');
+    const [reply] = await once(client, 'message');
+    assert.equal(reply.toString(), 'echo:0:3:ş\n');
+});
+
+test('reports a terminal handshake rejection without sending upstream credentials to the browser', async () => {
+    const upstream = await startUpstream(false);
+    const session = connection([upstream.url]);
+    session.upstream.terminal = { user: 'proxmotion@pve!panel', ticket: 'secret' };
+    const proxyUrl = await startProxy(fakePanel({ good: session }));
+    const client = new WebSocket(`${proxyUrl}?ticket=good`, ['binary']);
+    client.on('message', () => assert.fail('A rejected terminal must not send data'));
+    cleanup.push(() => client.terminate());
+    const [code, reason] = await once(client, 'close');
+    assert.equal(code, 4003);
+    assert.equal(reason.toString(), 'Terminal connection failed');
 });
 
 test('rejects unknown tickets, missing tickets and other paths', async () => {

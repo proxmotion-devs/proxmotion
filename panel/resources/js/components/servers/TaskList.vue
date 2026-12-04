@@ -89,6 +89,7 @@ const stepState = (
             : 'Still to come';
 const stepLabels: Record<string, string> = {
     clone: 'Clone template',
+    create_container: 'Create container',
     configure: 'Configure CPU, memory, network and cloud-init',
     resize: 'Grow disk',
     firewall: 'Enable anti-spoofing firewall',

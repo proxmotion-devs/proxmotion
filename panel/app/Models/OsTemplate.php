@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Domain\Infrastructure\Distributions;
 use App\Enums\CloneMode;
+use App\Enums\KernelFamily;
 use App\Enums\OsFamily;
 use App\Enums\OsPlatform;
 use App\Models\Concerns\HasPublicUuid;
@@ -88,7 +89,11 @@ class OsTemplate extends Model
         $system = OperatingSystem::query()->where('slug', $slug)->first() ?? OperatingSystem::query()->forceCreate([
             'slug' => $slug,
             'name' => Distributions::name($slug),
-            'platform' => Distributions::family($slug) === OsFamily::Windows ? OsPlatform::Windows : OsPlatform::Linux,
+            'kernel_family' => match ($slug) {
+                Distributions::FREEBSD => KernelFamily::FreeBsd,
+                'windows' => KernelFamily::Windows,
+                default => KernelFamily::Linux,
+            },
         ]);
 
         return $system->versions()->firstOrCreate(['version' => $version]);
@@ -100,6 +105,11 @@ class OsTemplate extends Model
     public function osVersion(): BelongsTo
     {
         return $this->belongsTo(OperatingSystemVersion::class, 'operating_system_version_id');
+    }
+
+    public function kernelFamily(): KernelFamily
+    {
+        return $this->osVersion?->operatingSystem->kernel_family ?? KernelFamily::fromVmPlatform($this->platform);
     }
 
     /**

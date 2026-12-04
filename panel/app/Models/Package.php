@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\BackupSchedule;
+use App\Enums\GuestType;
 use App\Enums\NetworkModel;
 use App\Models\Concerns\HasPublicUuid;
 use Database\Factories\PackageFactory;
@@ -24,6 +25,7 @@ use Illuminate\Support\Collection;
  * @property int $id
  * @property string $uuid
  * @property string $name
+ * @property GuestType $guest_type
  * @property int $cpu_cores
  * @property int $memory_mib
  * @property int $disk_mib
@@ -61,6 +63,7 @@ class Package extends Model
     /** @var array<string, mixed> */
     protected $attributes = [
         'backup_schedule' => 'none',
+        'guest_type' => GuestType::Qemu->value,
     ];
 
     /**
@@ -69,6 +72,7 @@ class Package extends Model
     protected function casts(): array
     {
         return [
+            'guest_type' => GuestType::class,
             'cpu_cores' => 'integer',
             'memory_mib' => 'integer',
             'disk_mib' => 'integer',

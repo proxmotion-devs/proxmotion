@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Usage;
 
+use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Models\Server;
 use App\Proxmox\Data\RrdPoint;
@@ -43,7 +44,8 @@ final class LiveStats
      */
     public static function available(Server $server): bool
     {
-        return in_array($server->status, [ServerStatus::Active, ServerStatus::Suspended], true);
+        return $server->guest_type === GuestType::Qemu
+            && in_array($server->status, [ServerStatus::Active, ServerStatus::Suspended], true);
     }
 
     /**
@@ -51,6 +53,10 @@ final class LiveStats
      */
     public function watch(Server $server): void
     {
+        if (! self::available($server)) {
+            return;
+        }
+
         try {
             Cache::lock(self::WATCHED_KEY.':lock', 5)->block(2, function () use ($server): void {
                 $now = now()->getTimestamp();
@@ -78,6 +84,7 @@ final class LiveStats
         // The cluster's connection needs all its columns.
         return Server::query()
             ->whereIn('id', $ids)
+            ->where('guest_type', GuestType::Qemu)
             ->whereIn('status', [ServerStatus::Active, ServerStatus::Suspended])
             ->with(['cluster', 'node:id,name'])
             ->get();

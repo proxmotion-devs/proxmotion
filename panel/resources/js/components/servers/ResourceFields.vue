@@ -11,6 +11,7 @@ import type { NewServerResources } from '@/types/admin';
  */
 defineProps<{
     errors: Record<string, string>;
+    container?: boolean;
 }>();
 
 const values = defineModel<NewServerResources>('values', { required: true });
@@ -34,7 +35,7 @@ const fields = [
 <template>
     <div class="grid gap-4 sm:grid-cols-3">
         <FormField
-            v-for="field in fields"
+            v-for="field in container ? fields.slice(0, 3) : fields"
             :key="field.key"
             :label="field.label"
             :for="field.key"
@@ -70,6 +71,7 @@ const fields = [
             />
         </FormField>
         <FormField
+            v-if="!container"
             label="Monthly traffic (GB)"
             for="traffic_gb"
             :error="errors.traffic_gb"
@@ -88,6 +90,7 @@ const fields = [
     </div>
 
     <LimitFields
+        v-if="!container"
         :cpu-limit="values.cpu_limit"
         :cpu-units="values.cpu_units"
         :disk-mb-s="values.disk_mb_s"
@@ -100,6 +103,7 @@ const fields = [
     />
 
     <SlotFields
+        v-if="!container"
         :snapshots="values.snapshot_slots"
         :backups="values.backup_slots"
         :errors="errors"

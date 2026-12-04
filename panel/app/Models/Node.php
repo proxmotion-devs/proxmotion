@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $api_host where its API answers, set by an administrator; overrides $address (docs/adr/0037 §5)
  * @property NodeStatus $status
  * @property bool $is_maintenance
+ * @property bool $lxc_provisioning_enabled
  * @property int|null $cpu_cores
  * @property int|null $memory_bytes
  * @property string $cpu_overcommit
@@ -45,11 +46,16 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $deleted_at when an administrator removed it from the panel
  * @property-read Cluster $cluster
  */
-#[Fillable(['is_maintenance', 'cpu_overcommit', 'memory_overcommit', 'disk_overcommit', 'max_servers', 'api_host'])]
+#[Fillable(['is_maintenance', 'lxc_provisioning_enabled', 'cpu_overcommit', 'memory_overcommit', 'disk_overcommit', 'max_servers', 'api_host'])]
 class Node extends Model
 {
     /** @use HasFactory<NodeFactory> */
     use HasFactory, HasPublicUuid, SoftDeletes;
+
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'lxc_provisioning_enabled' => false,
+    ];
 
     /**
      * @return array<string, string>
@@ -59,6 +65,7 @@ class Node extends Model
         return [
             'status' => NodeStatus::class,
             'is_maintenance' => 'boolean',
+            'lxc_provisioning_enabled' => 'boolean',
             'cpu_cores' => 'integer',
             'memory_bytes' => 'integer',
             'cpu_overcommit' => 'decimal:2',

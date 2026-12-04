@@ -20,9 +20,9 @@ use Inertia\Testing\AssertableInertia as Assert;
 class CatalogManagementTest extends AdminTestCase
 {
     /** A version of the administrators' list (docs/adr/0026). */
-    private function systemVersion(string $name, string $version, string $platform = 'linux'): OperatingSystemVersion
+    private function systemVersion(string $name, string $version, string $kernelFamily = 'linux'): OperatingSystemVersion
     {
-        $system = OperatingSystem::query()->firstOrCreate(['name' => $name], ['platform' => $platform]);
+        $system = OperatingSystem::query()->firstOrCreate(['name' => $name], ['kernel_family' => $kernelFamily]);
 
         return $system->versions()->create(['version' => $version]);
     }
@@ -106,21 +106,29 @@ class CatalogManagementTest extends AdminTestCase
         ]);
         $ubuntu = [$template($first, 9000, 'ubuntu-2404-cloud')->id, $template($second, 9001, 'ubuntu-2404-cloud')->id];
         $template($first, 9003, 'rocky-linux-9.5');
+        $template($first, 9004, 'win2022');
+        $template($first, 9005, 'win2025');
         $mapped = $template($first, 9002, 'debian-12');
         OsTemplate::factory()->create(['distribution' => 'debian', 'version' => '12'])->proxmoxTemplates()->attach($mapped);
         $noble = $this->systemVersion('Ubuntu', '24.04');
         $rocky = $this->systemVersion('Rocky Linux', '9');
+        $windows = $this->systemVersion('Windows Server', '2022', 'windows');
 
         $this->get(route('admin.os-templates.index'))
             ->assertInertia(fn (Assert $page) => $page
-                ->has('found', 2)
+                ->where('section', 'vm')
+                ->has('found', 4)
                 ->where('found.0.name', 'ubuntu-2404-cloud')
                 ->where('found.0.proxmox_template_ids', $ubuntu)
-                ->where('found.0.guess', ['name' => 'Ubuntu 24.04 LTS', 'operating_system_version_id' => $noble->id])
+                ->where('found.0.guess', ['name' => 'Ubuntu 24.04 LTS', 'operating_system_version_id' => $noble->id, 'platform' => 'linux'])
                 ->has('found.0.places', 2)
                 // Rocky Linux is recognised by its name; 9.5 is a point release of 9.
                 ->where('found.1.guess.operating_system_version_id', $rocky->id)
-                ->has('proxmoxTemplates', 4));
+                ->where('found.2.guess.platform', 'windows')
+                ->where('found.2.guess.operating_system_version_id', $windows->id)
+                ->where('found.3.guess.platform', 'windows')
+                ->where('found.3.guess.operating_system_version_id', null)
+                ->has('proxmoxTemplates', 6));
     }
 
     public function test_packages_store_friendly_units_as_mib_and_bytes()

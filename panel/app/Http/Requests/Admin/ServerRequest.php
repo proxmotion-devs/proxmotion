@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Domain\Infrastructure\ContainerCatalog;
 use App\Domain\Servers\PasswordGenerator;
 use App\Enums\NetworkModel;
 use App\Models\AppRecipe;
@@ -27,6 +28,7 @@ use App\Support\Ssh\PublicKey;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 
 class ServerRequest extends FormRequest
@@ -66,7 +68,9 @@ class ServerRequest extends FormRequest
             // Empty: the storage of the node with the most room.
             'storage' => ['nullable', 'string', 'max:191'],
             // Inactive templates too: administrators try a template on a server before offering it (docs/adr/0024 §8).
-            'os_template' => ['required', 'string', Rule::exists('os_templates', 'uuid')],
+            'os_template' => ['required_without:lxc_template', 'prohibits:lxc_template', 'nullable', 'string', Rule::exists('os_templates', 'uuid')],
+            'lxc_template' => ['nullable', 'uuid'],
+            'lxc_archive' => ['prohibited'],
             'network_model' => ['required', Rule::enum(NetworkModel::class)->except([NetworkModel::Nat])],
             // Empty: generated from the location's hostname template (docs/adr/0031).
             'hostname' => ['nullable', 'string', 'max:253', new Hostname],
@@ -124,11 +128,17 @@ class ServerRequest extends FormRequest
 
     public function toNewServer(): NewServer
     {
+        $node = $this->node();
+        $archive = $this->filled('lxc_template')
+            ? app(ContainerCatalog::class)->volume($node, $this->string('lxc_template')->toString())
+                ?? throw ValidationException::withMessages(['lxc_template' => __(ContainerCatalog::UNAVAILABLE)])
+            : null;
+
         return new NewServer(
             location: Location::query()->where('uuid', $this->string('location'))->firstOrFail(),
             spec: $this->spec(),
             package: $this->package(),
-            osTemplate: OsTemplate::query()->where('uuid', $this->string('os_template'))->firstOrFail(),
+            osTemplate: $this->filled('os_template') ? OsTemplate::query()->where('uuid', $this->string('os_template'))->firstOrFail() : null,
             networkModel: NetworkModel::from($this->string('network_model')->toString()),
             hostname: $this->filled('hostname') ? $this->string('hostname')->lower()->toString() : null,
             rootPassword: $this->filled('root_password') ? $this->string('root_password')->toString() : app(PasswordGenerator::class)->generate(),
@@ -144,8 +154,9 @@ class ServerRequest extends FormRequest
             placementGroup: $this->custom() && $this->input('placement') === 'group'
                 ? PlacementGroup::query()->where('uuid', $this->string('placement_group'))->firstOrFail()
                 : null,
-            node: $this->node(),
-            storage: $this->node() !== null && $this->filled('storage') ? $this->string('storage')->toString() : null,
+            node: $node,
+            storage: $node !== null && $this->filled('storage') ? $this->string('storage')->toString() : null,
+            lxcArchive: $archive,
         );
     }
 

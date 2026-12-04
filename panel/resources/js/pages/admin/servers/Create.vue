@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { Check } from '@lucide/vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -29,6 +29,8 @@ import {
     WIZARD_STEPS,
 } from '@/lib/serverWizard';
 import { create, index, store } from '@/routes/admin/servers';
+import { containerTemplates } from '@/routes/admin/nodes';
+import { index as osTemplatesIndex } from '@/routes/admin/os-templates';
 import { NETWORK_MODELS } from '@/types/admin';
 import type {
     Ipv4PoolOption,
@@ -62,7 +64,7 @@ const props = defineProps<{
     /** Preselected by ?os_template= (a template checked without a running server). */
     selectedOsTemplate?: string | null;
     apps: OrderedAppOption[];
-    nodes: PlacementNode[];
+    nodes: (PlacementNode & { lxc_enabled?: boolean })[];
 }>();
 
 // A preselected template (?os_template=) must survive: start with a package that allows it, else a custom server (docs/adr/0040).
@@ -81,6 +83,7 @@ const form = useForm({
     placement_group: null as string | null,
     node: null as string | null,
     storage: '',
+    lxc_template: null as string | null,
     resources: {
         cpu_cores: 1,
         memory_mib: 1024,
@@ -109,6 +112,83 @@ const form = useForm({
     billing_system: '' as string | null,
     external_id: '',
     external_client_id: '',
+});
+
+const lxc = ref(false);
+const lxcTemplates = ref<Option[]>([]);
+const templatesLoading = ref(false);
+const templatesFailed = ref(false);
+const reloadTemplates = ref(0);
+
+watch(
+    [lxc, () => form.node, reloadTemplates],
+    async ([enabled, node], _, onCleanup) => {
+        const controller = new AbortController();
+        onCleanup(() => controller.abort());
+        lxcTemplates.value = [];
+        templatesFailed.value = false;
+        templatesLoading.value = enabled && node !== null;
+        form.lxc_template = null;
+        if (!enabled || node === null) {
+            return;
+        }
+
+        try {
+            const response = await fetch(containerTemplates(node).url, {
+                headers: { Accept: 'application/json' },
+                signal: controller.signal,
+            });
+            if (!response.ok) {
+                throw new Error('LXC template request failed');
+            }
+            const options: Option[] = await response.json();
+            if (!controller.signal.aborted) {
+                lxcTemplates.value = options;
+            }
+        } catch {
+            if (!controller.signal.aborted) {
+                templatesFailed.value = true;
+            }
+        } finally {
+            if (!controller.signal.aborted) {
+                templatesLoading.value = false;
+            }
+        }
+    },
+);
+const nodes = computed(() =>
+    props.nodes
+        .filter(
+            (node) =>
+                !lxc.value ||
+                (node.lxc_enabled && node.online && !node.maintenance),
+        )
+        .map((node) => ({
+            ...node,
+            storages: node.storages.filter(
+                (storage) =>
+                    storage.content?.includes(
+                        lxc.value ? 'rootdir' : 'images',
+                    ) ?? !lxc.value,
+            ),
+        })),
+);
+
+watch(lxc, (enabled) => {
+    form.node = null;
+    form.storage = '';
+    if (enabled) {
+        form.resource_mode = 'custom';
+        form.placement = 'node';
+        form.resources.ipv4_count = 1;
+        form.resources.ipv6_count = 0;
+        form.ipv4_addresses = [];
+        form.app = '';
+        form.app_inputs = {};
+        form.billing_system = '';
+        form.external_id = '';
+        form.external_client_id = '';
+    }
 });
 
 // The watchers below fill in a template and network model from the first
@@ -178,9 +258,10 @@ watch(
 
 // Packages limit the network models; without one any model goes (NAT comes later).
 const modelOptions = computed(() => {
-    const allowed =
-        chosenPackage.value?.network_models ??
-        NETWORK_MODELS.map((model) => model.value);
+    const allowed = lxc.value
+        ? ['bridged']
+        : (chosenPackage.value?.network_models ??
+          NETWORK_MODELS.map((model) => model.value));
 
     return NETWORK_MODELS.filter(
         (model) => allowed.includes(model.value) && model.value !== 'nat',
@@ -248,7 +329,9 @@ watch(testServer, (test) => {
 });
 
 const missing = computed(
-    () => props.locations.length === 0 || props.osTemplates.length === 0,
+    () =>
+        props.locations.length === 0 ||
+        (!lxc.value && props.osTemplates.length === 0),
 );
 
 // What a step needs before the next one opens; the server checks the rest.
@@ -258,12 +341,13 @@ const complete = computed<boolean[]>(() => [
         ? size.value.cpu_cores > 0 &&
           size.value.memory_mib > 0 &&
           size.value.disk_mib > 0 &&
-          ipv4Count.value + (Number(form.resources.ipv6_count) || 0) > 0 &&
+          (lxc.value ||
+              ipv4Count.value + (Number(form.resources.ipv6_count) || 0) > 0) &&
           (form.placement === 'group'
               ? form.placement_group !== null
               : form.node !== null)
         : chosenPackage.value !== undefined,
-    form.os_template !== null,
+    lxc.value ? form.lxc_template !== null : form.os_template !== null,
     form.network_model !== null,
     form.hostname.trim() !== '' || hostnameTemplate.value !== '',
     true,
@@ -281,7 +365,9 @@ const missingForNext = computed(() => {
             custom.value
                 ? 'Enter CPU, memory, disk and at least one IP address, then choose where the server goes.'
                 : 'Choose a package.',
-            'Choose an operating system.',
+            lxc.value
+                ? 'Choose an LXC template.'
+                : 'Choose an operating system.',
             'Choose a network model.',
             'Enter a hostname.',
         ][step.value] ?? null
@@ -338,8 +424,10 @@ const summary = computed(() => {
             `${limit(r.port_speed_mbps, 'Mbps')} · ${limit(r.traffic_gb, 'GB')}`,
         ],
         [
-            trans('Operating system'),
-            optionLabel(props.osTemplates, form.os_template),
+            trans(lxc.value ? 'LXC template' : 'Operating system'),
+            lxc.value
+                ? optionLabel(lxcTemplates.value, form.lxc_template)
+                : optionLabel(props.osTemplates, form.os_template),
         ],
         [
             trans('App'),
@@ -395,7 +483,7 @@ const submit = () => {
                       ...data,
                       ...entered,
                       package: null,
-                      placement,
+                      placement: lxc.value ? 'node' : placement,
                       placement_group,
                       node,
                       storage,
@@ -405,6 +493,20 @@ const submit = () => {
                       cpu_units: optionalNumber(entered.cpu_units),
                       disk_mb_s: optionalNumber(entered.disk_mb_s),
                       disk_iops: optionalNumber(entered.disk_iops),
+                      ...(lxc.value
+                          ? {
+                                os_template: null,
+                                ipv4_count: 1,
+                                ipv6_count: 0,
+                                traffic_gb: null,
+                                cpu_limit: null,
+                                cpu_units: null,
+                                disk_mb_s: null,
+                                disk_iops: null,
+                                snapshot_slots: 0,
+                                backup_slots: 0,
+                            }
+                          : {}),
                   },
     ).submit(store(), {
         // Back to the first step with an error.
@@ -471,7 +573,12 @@ const submit = () => {
                 }}
             </h2>
             <template v-if="step === 0">
+                <label class="flex items-center gap-2">
+                    <input v-model="lxc" type="checkbox" />
+                    {{ $t('Create an LXC container') }}
+                </label>
                 <FormField
+                    v-if="!lxc"
                     label="Server type"
                     for="resource_mode"
                     :error="errors.resource_mode"
@@ -516,6 +623,7 @@ const submit = () => {
             <template v-else-if="step === 1">
                 <ResourceFields
                     v-model:values="form.resources"
+                    :container="lxc"
                     :errors="errors"
                 />
                 <PlacementFields
@@ -524,7 +632,8 @@ const submit = () => {
                     v-model:node="form.node"
                     v-model:storage="form.storage"
                     :nodes="nodes"
-                    :groups="placementGroups"
+                    :groups="lxc ? [] : placementGroups"
+                    :node-only="lxc"
                     :location="form.location"
                     :errors="errors"
                 />
@@ -541,6 +650,7 @@ const submit = () => {
 
             <template v-else-if="step === 2">
                 <FormField
+                    v-if="!lxc"
                     label="Operating system"
                     for="os_template"
                     :error="errors.os_template"
@@ -551,7 +661,57 @@ const submit = () => {
                         :options="allowedOsTemplates"
                     />
                 </FormField>
+                <FormField
+                    v-if="lxc"
+                    label="LXC template"
+                    for="lxc_template"
+                    :error="errors.lxc_template"
+                    hint="Only container templates available on the chosen node are listed."
+                >
+                    <NativeSelect
+                        id="lxc_template"
+                        v-model="form.lxc_template"
+                        :options="lxcTemplates"
+                        :disabled="lxcTemplates.length === 0"
+                        :placeholder="
+                            templatesLoading
+                                ? 'Loading LXC templates…'
+                                : 'Choose an LXC template.'
+                        "
+                    />
+                    <p v-if="templatesFailed" class="text-sm text-destructive">
+                        {{ $t('Could not load LXC templates for this node.') }}
+                        <Button
+                            type="button"
+                            variant="link"
+                            @click="reloadTemplates++"
+                            >{{ $t('Retry') }}</Button
+                        >
+                    </p>
+                    <p
+                        v-else-if="
+                            !templatesLoading && lxcTemplates.length === 0
+                        "
+                        class="text-sm text-muted-foreground"
+                    >
+                        {{
+                            $t(
+                                'No active LXC templates are available on this node.',
+                            )
+                        }}
+                        <Link
+                            :href="
+                                osTemplatesIndex({ query: { section: 'lxc' } })
+                            "
+                            target="_blank"
+                            class="underline"
+                        >
+                            {{ $t('LXC templates') }}
+                        </Link>
+                    </p>
+                </FormField>
                 <OrderedAppFields
+                    v-else
                     v-model:app="form.app"
                     v-model:inputs="form.app_inputs"
                     :options="apps"
@@ -645,7 +805,7 @@ const submit = () => {
                         )
                     }}
                 </Notice>
-                <template v-else>
+                <template v-else-if="!lxc">
                     <FormField
                         label="Billing system"
                         for="billing_system"

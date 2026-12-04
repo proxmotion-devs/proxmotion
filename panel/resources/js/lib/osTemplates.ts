@@ -4,7 +4,31 @@
  * are offered on.
  */
 
-import type { OsPlatform } from '@/types/admin';
+import type { KernelFamily, OsPlatform } from '@/types/admin';
+
+export const kernelFamilyLabels = {
+    linux: 'Linux',
+    windows: 'Windows',
+    freebsd: 'FreeBSD',
+} satisfies Record<KernelFamily, string>;
+
+export type ContainerArchive = {
+    id: number;
+    volume: string;
+    status: 'available' | 'missing' | 'unverified';
+    storage: string;
+    node_id: number;
+    node: string;
+    cluster: string;
+};
+
+export type ContainerTemplate = {
+    uuid: string;
+    name: string;
+    operating_system_version_id: number;
+    is_active: boolean;
+    archive_ids: number[];
+};
 
 /** A version of a system (OsTemplateController::index()). */
 export type SystemVersion = {
@@ -21,6 +45,8 @@ export type OperatingSystem = {
     id: number;
     name: string;
     platform: OsPlatform;
+    kernel_family: KernelFamily;
+    supports_lxc: boolean;
     /** Apps ticked for any of its versions. */
     apps: number;
     versions: SystemVersion[];

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Concerns;
 
 use App\Domain\Servers\ConsoleSessions;
+use App\Domain\Servers\ConsoleUnavailable;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\GuestType;
 use App\Models\ApiToken;
 use App\Models\Server;
 use App\Models\User;
@@ -21,38 +23,41 @@ use UnexpectedValueException;
  */
 trait RendersConsole
 {
-    protected function consolePage(Request $request, Server $server, User|ApiToken $actor, ?string $backUrl): Response
+    protected function consolePage(Request $request, Server $server, User|ApiToken $actor, ?string $backUrl, bool $recovery = false): Response
     {
         $console = null;
         $error = null;
 
         try {
-            $ticket = app(ConsoleSessions::class)->open($server, $actor, $request->ip());
+            $ticket = app(ConsoleSessions::class)->open($server, $actor, $request->ip(), $recovery);
             $console = [
                 'url' => $this->websocketUrl($request).'?'.http_build_query(['ticket' => $ticket->ticket]),
-                'password' => $ticket->password,
+                ...($ticket->password !== null ? ['password' => $ticket->password] : []),
                 'expires_at' => $ticket->expiresAt->toIso8601String(),
             ];
+        } catch (ConsoleUnavailable $e) {
+            $error = __($e->getMessage());
         } catch (ProxmoxException|UnexpectedValueException $e) {
             report($e);
             $error = __('The console could not be opened. Make sure the server is running.');
         }
 
-        return $this->renderConsole($server, $console, $error, $backUrl);
+        return $this->renderConsole($server, $console, $error, $backUrl, $recovery);
     }
 
     /**
-     * @param  array{url: string, password: string, expires_at: string}|null  $console
+     * @param  array{url: string, password?: string, expires_at: string}|null  $console
      * @param  array<mixed>|string|null  $error  translated, as __() returns it
      */
-    protected function renderConsole(Server $server, ?array $console, array|string|null $error, ?string $backUrl): Response
+    protected function renderConsole(Server $server, ?array $console, array|string|null $error, ?string $backUrl, bool $recovery = false): Response
     {
-        return Inertia::render('console/Show', [
+        return Inertia::render($server->guest_type === GuestType::Lxc && $backUrl !== null ? 'console/Terminal' : 'console/Show', [
             'server' => ['uuid' => $server->uuid, 'hostname' => $server->hostname],
             'console' => $console,
             'error' => $error,
             'idleMinutes' => (int) PanelSettings::get('console_idle_minutes'),
             'backUrl' => $backUrl,
+            ...($recovery ? ['recovery' => true] : []),
         ]);
     }
 
