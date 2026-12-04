@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Domain\Notifications\AdminNotifier;
+use App\Domain\Webhooks\WebhookDns;
 use App\Domain\Webhooks\WebhookSignature;
 use App\Enums\WebhookDeliveryStatus;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
+use App\Support\Network\Cidr;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
@@ -106,10 +108,18 @@ class DeliverWebhook implements ShouldQueue
      */
     private function send(WebhookEndpoint $endpoint, WebhookDelivery $delivery): array
     {
+        $target = $this->connectionTarget($endpoint->url);
+
+        if ($target === null || ! defined('CURLOPT_CONNECT_TO')) {
+            return [null, 'Refused webhook target address.'];
+        }
+
         try {
             $response = Http::timeout(self::TIMEOUT_SECONDS)
                 ->connectTimeout(5)
                 ->withoutRedirecting()
+                // The original URL still controls the HTTP Host and TLS certificate name.
+                ->withOptions(['proxy' => '', 'curl' => [CURLOPT_CONNECT_TO => [$target]]])
                 ->withUserAgent('Proxmotion-Webhooks/1.0')
                 ->withHeaders([
                     'Proxmotion-Webhook-Id' => $delivery->event_id,
@@ -125,5 +135,62 @@ class DeliverWebhook implements ShouldQueue
         return $response->successful()
             ? [$response->status(), null]
             : [$response->status(), 'HTTP '.$response->status()];
+    }
+
+    /**
+     * Refuse loopback, unspecified and link-local (cloud metadata) targets.
+     * Private LAN addresses (e.g. 10.0.0.0/8) remain allowed for internal billing servers.
+     */
+    private function connectionTarget(string $url): ?string
+    {
+        $parts = parse_url($url);
+
+        if ($parts === false || ! in_array($parts['scheme'] ?? null, ['http', 'https'], true) || ! isset($parts['host'])) {
+            return null;
+        }
+
+        $host = strtolower(trim($parts['host'], '[]'));
+        $hostname = rtrim($host, '.');
+
+        if ($hostname === '' || $hostname === 'localhost' || str_ends_with($hostname, '.localhost')) {
+            return null;
+        }
+
+        $addresses = filter_var($host, FILTER_VALIDATE_IP) !== false
+            ? [$host]
+            : app(WebhookDns::class)->addresses($host);
+
+        foreach ($addresses as $address) {
+            if (filter_var($address, FILTER_VALIDATE_IP) === false || self::isForbiddenIp($address)) {
+                return null;
+            }
+        }
+
+        if ($addresses === []) {
+            return null;
+        }
+
+        $address = $addresses[0];
+        $destination = str_contains($address, ':') ? "[{$address}]" : $address;
+        $port = $parts['port'] ?? ($parts['scheme'] === 'https' ? 443 : 80);
+
+        return "::{$destination}:{$port}";
+    }
+
+    private static function isForbiddenIp(string $ip): bool
+    {
+        $packed = inet_pton($ip);
+
+        if (is_string($packed) && str_starts_with($packed, str_repeat(chr(0), 10).chr(255).chr(255))) {
+            $ip = (string) inet_ntop(substr($packed, 12));
+        }
+
+        foreach (['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '::/128', '::1/128', 'fe80::/10'] as $range) {
+            if (Cidr::parse($range)->contains($ip)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -13,6 +13,7 @@ use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Jobs\RunServerTask;
 use App\Models\AuditLog;
 use App\Models\Cluster;
 use App\Models\IpAddress;
@@ -133,8 +134,6 @@ final readonly class ServerMover
         $location = $this->targetLocation($target);
         $sameLocation = $location->id === $server->location_id;
         $spec = $this->spec($server);
-        [$ipv4Pool, $ipv6Pool] = $sameLocation ? [null, null] : $this->targetPools($server, $location, $spec, $target->ipv4Pool);
-        $bridge = $sameLocation ? $this->currentBridge($server) : ($ipv4Pool ?? $ipv6Pool)->bridge ?? 'vmbr0';
         $groups = $target->group === null ? null : new Collection([$target->group->load(['nodes', 'storages'])]);
 
         $this->checkVm($server);
@@ -143,7 +142,10 @@ final readonly class ServerMover
         $locks = array_values(array_unique([$server->location_id, $location->id]));
         sort($locks);
 
-        $move = $this->locked($locks, function () use ($server, $target, $spec, $bridge, $groups, $location, $sameLocation, $ipv4Pool, $ipv6Pool, $actor) {
+        [$move, $task] = $this->locked($locks, function () use ($server, $target, $spec, $groups, $location, $sameLocation, $actor, $ipAddress) {
+            [$ipv4Pool, $ipv6Pool] = $sameLocation ? [null, null] : $this->targetPools($server, $location, $spec, $target->ipv4Pool);
+            $bridge = $sameLocation ? $this->currentBridge($server) : ($ipv4Pool ?? $ipv6Pool)->bridge ?? 'vmbr0';
+
             $placement = $this->placer->placeMove(
                 $server,
                 $spec,
@@ -167,23 +169,23 @@ final readonly class ServerMover
 
             $vmid = $kind === ServerMoveKind::Node ? $server->vmid : $this->vmids->firstFree($placement->node->cluster, preferred: $server->vmid);
 
-            return DB::transaction(function () use ($server, $placement, $kind, $vmid, $location, $ipv4Pool, $ipv6Pool, $spec, $actor) {
+            return DB::transaction(function () use ($server, $placement, $kind, $vmid, $location, $ipv4Pool, $ipv6Pool, $spec, $actor, $ipAddress) {
                 $move = $this->insertMove($server, $placement, $kind, $vmid, $location, $actor);
 
                 if ($kind === ServerMoveKind::Location) {
                     $this->ips->assign($move, $ipv4Pool, $spec->ipv4Count, $ipv6Pool, $spec->ipv6Count);
                 }
 
-                return $move;
+                $task = $this->tasks->start($server, TaskType::Move, $actor, dispatch: false);
+                $task->forceFill(['server_move_id' => $move->id])->save();
+
+                AuditLog::record('server.move_started', $actor, $server, $this->auditProperties($move), $ipAddress);
+
+                return [$move, $task];
             });
         });
 
-        DB::transaction(function () use ($server, $move, $actor, $ipAddress) {
-            $task = $this->tasks->start($server, TaskType::Move, $actor);
-            $task->forceFill(['server_move_id' => $move->id])->save();
-
-            AuditLog::record('server.move_started', $actor, $server, $this->auditProperties($move), $ipAddress);
-        });
+        RunServerTask::dispatch($task);
 
         return $move;
     }

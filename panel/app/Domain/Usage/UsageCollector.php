@@ -129,7 +129,11 @@ final readonly class UsageCollector
 
             $before = $previous[$key];
 
-            return $restarted || $before === null || $now < $before ? $now : $now - $before;
+            if ($before === null) {
+                return $restarted ? $now : null;
+            }
+
+            return $restarted || $now < $before ? $now : $now - $before;
         };
 
         $rate = fn (?int $bytes): ?float => $bytes === null || $seconds <= 0 ? null : round($bytes / $seconds, 1);

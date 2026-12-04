@@ -168,4 +168,26 @@ class UsageCollectorTest extends TestCase
 
         $this->assertSame(1, UsageSample::query()->count());
     }
+
+    public function test_a_missing_prior_counter_without_a_restart_establishes_a_baseline()
+    {
+        $this->server->forceFill([
+            'usage_counters' => [
+                'time' => now()->subMinutes(5)->getTimestamp(),
+                'uptime' => 3600,
+                'net_in' => null,
+                'net_out' => null,
+                'disk_read' => null,
+                'disk_write' => null,
+            ],
+        ])->save();
+
+        $this->proxmox->resources[100] = ['uptime' => 3900, 'netin' => 500_000_000, 'netout' => 900_000_000];
+        $this->collect();
+
+        $sample = UsageSample::query()->sole();
+        $this->assertNull($sample->net_in_bytes);
+        $this->assertNull($sample->net_out_bytes);
+        $this->assertSame(0, TrafficPeriod::query()->count());
+    }
 }

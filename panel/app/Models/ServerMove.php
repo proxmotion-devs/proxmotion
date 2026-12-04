@@ -86,20 +86,25 @@ class ServerMove extends Model
         return array_values(array_map('intval', self::query()
             ->where('target_cluster_id', $cluster->id)
             ->whereNull('recorded_at')
-            ->whereIn('status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+            ->where(fn ($query) => $query
+                ->whereIn('status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+                ->orWhere(fn ($failed) => $failed
+                    ->where('status', ServerMoveStatus::Failed)
+                    ->whereNotNull('migrated_at')))
             ->pluck('target_vmid')
             ->all()));
     }
 
     /**
-     * The move's task failed. Before it was recorded the server is still where
-     * it was, so the addresses held for it are free again.
+     * The move's task failed. Before Proxmox moved the VM the server is still
+     * where it was, so the addresses held for it are free again; once moved,
+     * they stay reserved so an administrator can finish the move (docs/adr/0037 §7).
      */
     public function markFailed(string $message): void
     {
         $this->forceFill(['status' => ServerMoveStatus::Failed, 'error' => $message, 'finished_at' => now()])->save();
 
-        if ($this->recorded_at === null) {
+        if ($this->migrated_at === null && $this->recorded_at === null) {
             IpAddress::query()->where('server_move_id', $this->id)->update(['server_move_id' => null]);
         }
 

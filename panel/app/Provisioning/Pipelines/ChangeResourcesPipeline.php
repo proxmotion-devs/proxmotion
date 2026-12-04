@@ -52,7 +52,7 @@ final readonly class ChangeResourcesPipeline
         $client->taskWaiter()->waitForVm($server->node->name, $server->vmid);
 
         $this->configure($task, $server, $qemu);
-        $this->growDisk($task, $server, $qemu);
+        $grewDisk = $this->growDisk($task, $server, $qemu);
         $this->updateAddresses($task, $server, $qemu);
         $restarted = $this->apply($task, $server, $qemu);
 
@@ -63,7 +63,7 @@ final readonly class ChangeResourcesPipeline
         }
 
         // The partition and file system to the new disk size (ADR 0010).
-        if (($task->input['grow_disk'] ?? false) === true) {
+        if (($task->input['grow_disk'] ?? false) === true || $grewDisk) {
             $this->guestScripts->run($task, $server, GuestScriptEvent::DiskResized);
         }
     }
@@ -74,10 +74,12 @@ final readonly class ChangeResourcesPipeline
         $task->completeStep('configure');
     }
 
-    private function growDisk(Task $task, Server $server, QemuResource $qemu): void
+    private function growDisk(Task $task, Server $server, QemuResource $qemu): bool
     {
-        $this->vm->growDisk($server, $qemu, $this->clients->forCluster($server->cluster)->taskWaiter());
+        $grew = $this->vm->growDisk($server, $qemu, $this->clients->forCluster($server->cluster)->taskWaiter());
         $task->completeStep('resize');
+
+        return $grew;
     }
 
     private function updateAddresses(Task $task, Server $server, QemuResource $qemu): void

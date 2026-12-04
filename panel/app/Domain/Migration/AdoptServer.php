@@ -18,11 +18,14 @@ use App\Models\Server;
 use App\Models\ServerMove;
 use App\Models\Task;
 use App\Models\User;
+use App\Provisioning\BackupSlots;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Network\NetworkConfig;
+use App\Provisioning\ResourceLimits;
 use App\Proxmox\Data\BootDisk;
 use App\Proxmox\Data\VmResource;
 use App\Proxmox\ProxmoxClientFactory;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -70,62 +73,87 @@ final readonly class AdoptServer
 
         // /cluster/resources does not always know the disk size; the config does (read only).
         $config = $this->clients->forCluster($cluster)->qemu($vm->node)->config($vm->vmid) ?? [];
-        $diskMib = $vm->diskBytes !== null ? intdiv($vm->diskBytes, 1024 ** 2) : BootDisk::fromConfig($config)?->sizeMib;
+        $bootDisk = BootDisk::fromConfig($config);
+        $diskMib = $vm->diskBytes !== null ? intdiv($vm->diskBytes, 1024 ** 2) : $bootDisk?->sizeMib;
+        $storageId = $bootDisk?->storage !== null
+            ? $node->storages()->where('name', $bootDisk->storage)->value('id')
+            : null;
         $macAddress = $this->network->macAddress($config);
 
-        return DB::transaction(function () use ($cluster, $vm, $node, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $macAddress, $billingSystem) {
-            $addresses = IpAddress::query()
-                ->whereIn('id', $ipAddressIds)
-                ->whereNull('server_id')
-                ->whereNull('server_move_id')
-                ->whereHas('pool', fn ($query) => $query->where('location_id', $cluster->location_id))
-                ->lockForUpdate()
-                ->get();
+        return Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $macAddress, $billingSystem) {
+            return DB::transaction(function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $macAddress, $billingSystem) {
+                $taken = Server::query()->occupying()->where('cluster_id', $cluster->id)->where('vmid', $vm->vmid)->exists()
+                    || in_array($vm->vmid, ServerMove::heldVmids($cluster), true);
 
-            if ($addresses->count() !== count(array_unique($ipAddressIds))) {
-                throw new ProvisioningException('Some of the selected IP addresses are not free or belong to another location.');
-            }
+                if ($taken) {
+                    throw new ProvisioningException('VM :vmid was not found, is already managed, or is not in the resource pool.', ['vmid' => (string) $vm->vmid]);
+                }
 
-            $server = new Server;
-            $server->forceFill([
-                'billing_system_id' => $billingSystem?->id,
-                'external_id' => $externalId,
-                'external_client_id' => $externalClientId,
-                'package_id' => $package?->id,
-                'location_id' => $cluster->location_id,
-                'cluster_id' => $cluster->id,
-                'node_id' => $node->id,
-                'vmid' => $vm->vmid,
-                'mac_address' => $macAddress,
-                'hostname' => $vm->name ?? "vm-{$vm->vmid}",
-                'status' => ServerStatus::Active,
-                'origin' => ServerOrigin::Adopted,
-                'network_model' => $networkModel,
-                // Record what the VM really has; the package is what the customer pays for.
-                'cpu_cores' => $vm->cpus ?? $package->cpu_cores ?? 1,
-                'memory_mib' => $vm->memoryBytes !== null ? intdiv($vm->memoryBytes, 1024 ** 2) : ($package->memory_mib ?? 0),
-                'disk_mib' => $diskMib ?? $package->disk_mib ?? 0,
-                'port_speed_mbps' => $package?->port_speed_mbps,
-                'traffic_bytes' => $package?->traffic_bytes,
-                'provisioned_at' => now(),
-            ])->save();
+                $addresses = IpAddress::query()
+                    ->with('pool')
+                    ->whereIn('id', $ipAddressIds)
+                    ->whereNull('server_id')
+                    ->whereNull('server_move_id')
+                    ->where('is_reserved', false)
+                    ->whereHas('pool', fn ($query) => $query->where('location_id', $cluster->location_id))
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
 
-            foreach ($addresses as $address) {
-                $address->forceFill(['server_id' => $server->id, 'assigned_at' => now()])->save();
-            }
+                if ($addresses->count() !== count(array_unique($ipAddressIds))) {
+                    throw new ProvisioningException('Some of the selected IP addresses are not free or belong to another location.');
+                }
 
-            $task = new Task;
-            $task->forceFill([
-                'server_id' => $server->id,
-                'user_id' => $actor?->id,
-                'type' => TaskType::Adopt,
-                'status' => TaskStatus::Succeeded,
-                'steps' => [['key' => 'adopt', 'status' => 'done', 'message' => null, 'finished_at' => now()->toIso8601String()]],
-                'started_at' => now(),
-                'finished_at' => now(),
-            ])->save();
+                $server = new Server;
+                $server->forceFill([
+                    'billing_system_id' => $billingSystem?->id,
+                    'external_id' => $externalId,
+                    'external_client_id' => $externalClientId,
+                    'package_id' => $package?->id,
+                    'location_id' => $cluster->location_id,
+                    'cluster_id' => $cluster->id,
+                    'node_id' => $node->id,
+                    'storage_id' => $storageId,
+                    'vmid' => $vm->vmid,
+                    'mac_address' => $macAddress,
+                    'hostname' => $vm->name ?? "vm-{$vm->vmid}",
+                    'status' => ServerStatus::Active,
+                    'origin' => ServerOrigin::Adopted,
+                    'network_model' => $networkModel,
+                    // Record what the VM really has; the package is what the customer pays for.
+                    'cpu_cores' => $vm->cpus ?? $package->cpu_cores ?? 1,
+                    'memory_mib' => $vm->memoryBytes !== null ? intdiv($vm->memoryBytes, 1024 ** 2) : ($package->memory_mib ?? 0),
+                    'disk_mib' => $diskMib ?? $package->disk_mib ?? 0,
+                    'port_speed_mbps' => $package?->port_speed_mbps,
+                    'traffic_bytes' => $package?->traffic_bytes,
+                    ...($package !== null ? ResourceLimits::of($package)->columns() : []),
+                    ...($package !== null ? BackupSlots::of($package)->columns() : []),
+                    'provisioned_at' => now(),
+                ])->save();
 
-            return $server;
+                $primarySet = [];
+
+                foreach ($addresses as $address) {
+                    $version = $address->pool->version->value;
+                    $isPrimary = ! isset($primarySet[$version]);
+                    $primarySet[$version] = true;
+
+                    $address->forceFill(['server_id' => $server->id, 'is_primary' => $isPrimary, 'assigned_at' => now()])->save();
+                }
+
+                $task = new Task;
+                $task->forceFill([
+                    'server_id' => $server->id,
+                    'user_id' => $actor?->id,
+                    'type' => TaskType::Adopt,
+                    'status' => TaskStatus::Succeeded,
+                    'steps' => [['key' => 'adopt', 'status' => 'done', 'message' => null, 'finished_at' => now()->toIso8601String()]],
+                    'started_at' => now(),
+                    'finished_at' => now(),
+                ])->save();
+
+                return $server;
+            });
         });
     }
 }

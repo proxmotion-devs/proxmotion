@@ -375,12 +375,13 @@ final readonly class QemuResource
      * Rules that keep a server away from its neighbours and the protected
      * networks (docs/adr/0034), top to bottom: protected networks before the
      * gateway (on routed setups the gateway is often a node), the gateway
-     * before the neighbours. Recognised by their comments.
+     * before the neighbours. Proxmox's firewall is stateful (ESTABLISHED/RELATED
+     * traffic already passes), so no unrestricted inbound gateway ACCEPT rule
+     * is added above customer rules. Recognised by their comments.
      */
     public const ISOLATION_RULES = [
         ['type' => 'out', 'action' => 'DROP', 'dest' => '+'.self::PROTECTED_SET, 'enable' => 1, 'comment' => 'Proxmotion: no connections to protected networks'],
         ['type' => 'out', 'action' => 'ACCEPT', 'dest' => '+'.self::GATEWAYS_SET, 'enable' => 1, 'comment' => 'Proxmotion: gateway reachable (out)'],
-        ['type' => 'in', 'action' => 'ACCEPT', 'source' => '+'.self::GATEWAYS_SET, 'enable' => 1, 'comment' => 'Proxmotion: gateway reachable (in)'],
         ['type' => 'out', 'action' => 'DROP', 'dest' => '+'.self::ISOLATED_SET, 'enable' => 1, 'comment' => 'Proxmotion: isolated from neighbours (out)'],
         ['type' => 'in', 'action' => 'DROP', 'source' => '+'.self::ISOLATED_SET, 'enable' => 1, 'comment' => 'Proxmotion: isolated from neighbours (in)'],
     ];
@@ -457,23 +458,29 @@ final readonly class QemuResource
     }
 
     /**
-     * Whether the panel's rules among $current are exactly $expected, in order
-     * (other rules may sit anywhere).
+     * Whether the panel's rules occupy the contiguous top positions of $current
+     * in exact order, with no foreign rules above or between them and no extra
+     * panel rules below.
      *
      * @param  list<array<string, mixed>>  $current  as firewallRules() lists them
      * @param  list<array<string, string|int>>  $expected
      */
     public static function panelRulesInPlace(array $current, array $expected): bool
     {
-        $ours = self::panelRules($current);
+        $ordered = self::orderedRules($current);
+        $ours = self::panelRules($ordered);
 
         if (count($ours) !== count($expected)) {
             return false;
         }
 
         foreach ($expected as $i => $rule) {
+            if (! isset($ordered[$i])) {
+                return false;
+            }
+
             foreach (self::RULE_FIELDS as $field) {
-                if ((string) ($ours[$i][$field] ?? '') !== (string) ($rule[$field] ?? '')) {
+                if ((string) ($ordered[$i][$field] ?? '') !== (string) ($rule[$field] ?? '')) {
                     return false;
                 }
             }
@@ -510,7 +517,7 @@ final readonly class QemuResource
     /**
      * The isolation rules a server needs, in order: the protected networks'
      * rule when there are any, and the gateway and neighbour rules when one
-     * of its pools isolates guests (the gateway rules only with a gateway).
+     * of its pools isolates guests (the gateway rule only with a gateway).
      * A rule never refers to an empty IP set.
      *
      * @param  array<string, list<string>>  $sets  IP set name => entries
@@ -532,8 +539,8 @@ final readonly class QemuResource
 
     /**
      * Whether the VM firewall has exactly the expected isolation rules,
-     * enabled, unchanged and in order (other rules may sit above, below or
-     * between them), and none of the others.
+     * enabled, unchanged and contiguously at the top in pos order (no foreign
+     * rule may sit above or between them), and none of the others.
      *
      * @param  list<array<string, mixed>>  $rules  as firewallRules() lists them
      * @param  list<array<string, string|int>>|null  $expected  isolationRulesFor(); null: all of them
@@ -541,22 +548,53 @@ final readonly class QemuResource
     public static function isolationRulesInPlace(array $rules, ?array $expected = null): bool
     {
         $expected ??= self::ISOLATION_RULES;
+        $ordered = self::orderedRules($rules);
         $comments = array_column(self::ISOLATION_RULES, 'comment');
-        $ours = array_values(array_filter($rules, fn (array $rule) => in_array($rule['comment'] ?? null, $comments, true)));
+        $ours = array_values(array_filter($ordered, fn (array $rule) => in_array($rule['comment'] ?? null, $comments, true)));
 
         if (count($ours) !== count($expected)) {
             return false;
         }
 
         foreach ($expected as $i => $rule) {
+            if (! isset($ordered[$i])) {
+                return false;
+            }
+
             foreach ($rule as $key => $value) {
-                if ((string) ($ours[$i][$key] ?? '') !== (string) $value) {
+                if ((string) ($ordered[$i][$key] ?? '') !== (string) $value) {
                     return false;
                 }
             }
         }
 
         return true;
+    }
+
+    /**
+     * Rules in Proxmox evaluation order (sorted by numeric `pos` when present).
+     *
+     * @param  list<array<string, mixed>>  $rules
+     * @return list<array<string, mixed>>
+     */
+    private static function orderedRules(array $rules): array
+    {
+        $ordered = $rules;
+        $hasPositions = $ordered !== [];
+
+        foreach ($ordered as $rule) {
+            if (! is_numeric($rule['pos'] ?? null)) {
+                $hasPositions = false;
+
+                break;
+            }
+        }
+
+        if ($hasPositions) {
+            usort($ordered, fn (array $a, array $b) => (int) $a['pos'] <=> (int) $b['pos']);
+        }
+
+        return $ordered;
     }
 
     /**

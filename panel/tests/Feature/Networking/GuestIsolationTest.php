@@ -99,7 +99,8 @@ class GuestIsolationTest extends TestCase
         $comments = array_column(QemuResource::ISOLATION_RULES, 'comment');
         $this->assertSame($comments, array_slice($this->ruleComments($server), 0, count($comments)));
         $this->assertSame(['out', 'DROP', '+pm-protected'], [$this->vm($server)['rules'][0]['type'], $this->vm($server)['rules'][0]['action'], $this->vm($server)['rules'][0]['dest']]);
-        $this->assertSame(['in', 'DROP', '+pm-isolated'], [$this->vm($server)['rules'][4]['type'], $this->vm($server)['rules'][4]['action'], $this->vm($server)['rules'][4]['source']]);
+        $this->assertSame(['in', 'DROP', '+pm-isolated'], [$this->vm($server)['rules'][3]['type'], $this->vm($server)['rules'][3]['action'], $this->vm($server)['rules'][3]['source']]);
+        $this->assertFalse(collect($this->vm($server)['rules'])->contains(fn (array $rule) => ($rule['type'] ?? null) === 'in' && ($rule['source'] ?? null) === '+'.QemuResource::GATEWAYS_SET));
     }
 
     public function test_a_pool_that_does_not_isolate_only_keeps_the_protected_networks()
@@ -181,7 +182,7 @@ class GuestIsolationTest extends TestCase
         $vmid = $server->vmid;
         // Someone moved the neighbour rule above the gateway rule and added a rule of their own, which ends up below the panel's.
         $rules = $this->proxmox->vms[$vmid]['rules'];
-        [$rules[1], $rules[3]] = [$rules[3], $rules[1]];
+        [$rules[1], $rules[2]] = [$rules[2], $rules[1]];
         $this->proxmox->vms[$vmid]['rules'] = [['type' => 'in', 'action' => 'ACCEPT', 'proto' => 'tcp', 'dport' => '22', 'enable' => 1, 'comment' => 'ssh'], ...$rules];
 
         $this->sync();
@@ -197,10 +198,30 @@ class GuestIsolationTest extends TestCase
         $this->assertNull($this->firewallDrift());
     }
 
+    public function test_an_old_inbound_gateway_rule_is_reported_and_removed_on_reapply()
+    {
+        $server = $this->create();
+        $oldComment = 'Proxmotion: gateway reachable (in)';
+        array_splice($this->proxmox->vms[$server->vmid]['rules'], 2, 0, [[
+            'type' => 'in', 'action' => 'ACCEPT', 'source' => '+'.QemuResource::GATEWAYS_SET,
+            'enable' => 1, 'comment' => $oldComment,
+        ]]);
+
+        $this->sync();
+
+        $this->assertNotNull($this->firewallDrift());
+        $this->assertContains($oldComment, $this->ruleComments($server));
+
+        $this->actingAs($this->admin)->post(route('admin.servers.enable-anti-spoofing', $server))->assertRedirect();
+
+        $this->assertNotContains($oldComment, $this->ruleComments($server));
+        $this->assertNull($this->firewallDrift());
+    }
+
     public function test_a_disabled_rule_counts_as_missing()
     {
         $server = $this->create();
-        $this->proxmox->vms[$server->vmid]['rules'][4]['enable'] = 0;
+        $this->proxmox->vms[$server->vmid]['rules'][3]['enable'] = 0;
 
         $this->sync();
 

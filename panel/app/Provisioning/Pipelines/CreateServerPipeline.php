@@ -294,7 +294,10 @@ final readonly class CreateServerPipeline implements StagedPipeline
         $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
         $current = $qemu->config($server->vmid) ?? [];
         $previousNet0 = is_string($task->input['previous_net0'] ?? null) ? $task->input['previous_net0'] : null;
-        $net0 = $previousNet0 ?? (is_string($current['net0'] ?? null) ? $current['net0'] : null);
+        $preservedNet0 = ($task->type === TaskType::Reinstall || ($task->input['fresh'] ?? false) === true) && $server->mac_address !== null
+            ? "virtio={$server->mac_address}"
+            : null;
+        $net0 = $previousNet0 ?? $preservedNet0 ?? (is_string($current['net0'] ?? null) ? $current['net0'] : null);
 
         $params = [
             'name' => $server->vmName(),

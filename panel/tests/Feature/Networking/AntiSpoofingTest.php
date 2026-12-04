@@ -92,7 +92,7 @@ class AntiSpoofingTest extends TestCase
         // The isolation rules (docs/adr/0034) above the DHCP server rules.
         $this->assertSame([...array_column(QemuResource::ISOLATION_RULES, 'comment'), 'Proxmotion: no DHCPv6 server', 'Proxmotion: no DHCP server'], $this->ruleComments());
         $this->assertSame(['out', 'DROP', 'udp', '67', '68'], [
-            $this->vm()['rules'][6]['type'], $this->vm()['rules'][6]['action'], $this->vm()['rules'][6]['proto'], $this->vm()['rules'][6]['sport'], $this->vm()['rules'][6]['dport'],
+            $this->vm()['rules'][5]['type'], $this->vm()['rules'][5]['action'], $this->vm()['rules'][5]['proto'], $this->vm()['rules'][5]['sport'], $this->vm()['rules'][5]['dport'],
         ]);
         $this->assertTrue(QemuResource::interfaceFirewalled($this->vm()['config']['net0']));
     }

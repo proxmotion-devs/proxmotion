@@ -5,12 +5,15 @@ namespace Tests\Feature\Admin;
 use App\Domain\Infrastructure\ClusterSynchronizer;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
+use App\Enums\ServerMoveKind;
+use App\Enums\ServerMoveStatus;
 use App\Models\Cluster;
 use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Models\Location;
 use App\Models\Node;
 use App\Models\Server;
+use App\Models\ServerMove;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\FakesProxmox;
 
@@ -387,5 +390,41 @@ class IpPoolManagementTest extends AdminTestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('addresses.data.0.mac_address', null)
                 ->where('addresses.data.0.server.mac_address', 'bc:24:11:aa:bb:cc'));
+    }
+
+    public function test_rdns_export_sanitizes_pool_names_with_slashes()
+    {
+        $pool = IpPool::factory()->create(['name' => 'EU / Customer 203.0.113.0/24', 'network' => '203.0.113.0/24']);
+        $pool->addresses()->create(['address' => '203.0.113.5', 'ptr' => 'web.example.com']);
+
+        $this->get(route('admin.ip-pools.rdns-export', $pool))
+            ->assertOk()
+            ->assertHeader('Content-Disposition', 'attachment; filename=rdns-eu-customer-2030113024.csv');
+    }
+
+    public function test_a_pool_with_addresses_reserved_for_a_move_cannot_be_deleted()
+    {
+        $pool = IpPool::factory()->create(['network' => '203.0.113.0/24']);
+        $address = $pool->addresses()->create(['address' => '203.0.113.5']);
+        $server = Server::factory()->create();
+        $move = new ServerMove;
+        $move->forceFill([
+            'server_id' => $server->id,
+            'kind' => ServerMoveKind::Location,
+            'status' => ServerMoveStatus::Running,
+            'source_location_id' => $server->location_id,
+            'source_cluster_id' => $server->cluster_id,
+            'source_node_id' => $server->node_id,
+            'source_vmid' => $server->vmid,
+            'target_location_id' => $pool->location_id,
+            'target_cluster_id' => $server->cluster_id,
+            'target_node_id' => $server->node_id,
+            'target_vmid' => $server->vmid + 1,
+        ])->save();
+        $address->forceFill(['server_move_id' => $move->id])->save();
+
+        $this->delete(route('admin.ip-pools.destroy', $pool))->assertRedirect();
+
+        $this->assertModelExists($pool);
     }
 }

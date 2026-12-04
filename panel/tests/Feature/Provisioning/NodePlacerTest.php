@@ -3,11 +3,14 @@
 namespace Tests\Feature\Provisioning;
 
 use App\Enums\NodeStatus;
+use App\Enums\ServerMoveKind;
+use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Models\Cluster;
 use App\Models\Node;
 use App\Models\ProxmoxTemplate;
 use App\Models\Server;
+use App\Models\ServerMove;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\Placement\Placement;
@@ -101,6 +104,32 @@ class NodePlacerTest extends TestCase
     public function test_storage_must_be_enabled_and_have_room()
     {
         $this->storage->update(['use_for_servers' => false]);
+        $this->expectNoCapacity();
+    }
+
+    public function test_an_incoming_move_books_local_disk_even_when_the_source_storage_is_unknown()
+    {
+        $source = $this->addNode('source');
+        $source->storages()->update(['use_for_servers' => false]);
+        $server = Server::factory()->for($source)->create(['storage_id' => null, 'disk_mib' => 480 * 1024]);
+
+        $this->assertTrue($this->place()->storage->is($this->storage));
+
+        ServerMove::query()->forceCreate([
+            'server_id' => $server->id,
+            'kind' => ServerMoveKind::Node,
+            'status' => ServerMoveStatus::Queued,
+            'source_location_id' => $this->location->id,
+            'source_cluster_id' => $this->cluster->id,
+            'source_node_id' => $source->id,
+            'source_vmid' => $server->vmid,
+            'target_location_id' => $this->location->id,
+            'target_cluster_id' => $this->cluster->id,
+            'target_node_id' => $this->node->id,
+            'target_storage_id' => $this->storage->id,
+            'target_vmid' => $server->vmid,
+        ]);
+
         $this->expectNoCapacity();
     }
 

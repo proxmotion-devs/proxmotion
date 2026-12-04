@@ -62,7 +62,7 @@ services:
     image: ${PROXMOTION_REGISTRY:-ghcr.io/proxmotion-devs}/proxmotion-console-proxy:${PROXMOTION_VERSION:?Set PROXMOTION_VERSION in .env}
     restart: unless-stopped
     environment:
-      PANEL_URL: http://nginx
+      PANEL_URL: http://nginx:8081
       CONSOLE_PROXY_SECRET: ${CONSOLE_PROXY_SECRET:?Set CONSOLE_PROXY_SECRET in .env}
 
   nginx:

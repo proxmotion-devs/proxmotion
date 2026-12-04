@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -46,7 +47,7 @@ class IpPoolRdnsController extends Controller
             }
 
             fclose($out);
-        }, "rdns-{$ipPool->name}.csv", ['Content-Type' => 'text/csv']);
+        }, 'rdns-'.(Str::slug($ipPool->name) ?: $ipPool->uuid).'.csv', ['Content-Type' => 'text/csv']);
     }
 
     public function markApplied(Request $request, IpPool $ipPool, #[CurrentUser] User $admin): RedirectResponse

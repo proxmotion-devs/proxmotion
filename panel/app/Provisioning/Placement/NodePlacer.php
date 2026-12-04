@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Provisioning\Placement;
 
 use App\Enums\NodeStatus;
+use App\Enums\ServerMoveStatus;
 use App\Models\Cluster;
 use App\Models\Location;
 use App\Models\Node;
@@ -12,6 +13,7 @@ use App\Models\OsTemplate;
 use App\Models\PlacementGroup;
 use App\Models\ProxmoxTemplate;
 use App\Models\Server;
+use App\Models\ServerMove;
 use App\Models\Storage;
 use App\Provisioning\Exceptions\BulkPlacementBusy;
 use App\Provisioning\Exceptions\ProvisioningException;
@@ -398,8 +400,9 @@ final class NodePlacer
     }
 
     /**
-     * Disk booked on a storage. Shared storages appear once per node, so
-     * servers on the same storage name anywhere in the cluster count.
+     * Disk booked on a storage, including servers currently moving onto it.
+     * Shared storages appear once per node, so servers on the same storage name
+     * anywhere in the cluster count.
      */
     private function bookedDiskMib(Storage $storage, Node $node): int
     {
@@ -412,7 +415,30 @@ final class NodePlacer
             $query->where('storage_id', $storage->id);
         }
 
-        return (int) $query->sum('disk_mib');
+        $moves = ServerMove::query()
+            ->whereNull('server_moves.recorded_at')
+            ->where(fn ($q) => $q
+                ->whereIn('server_moves.status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+                ->orWhere(fn ($failed) => $failed
+                    ->where('server_moves.status', ServerMoveStatus::Failed)
+                    ->whereNotNull('server_moves.migrated_at')))
+            ->join('servers', 'servers.id', '=', 'server_moves.server_id');
+
+        if ($storage->is_shared) {
+            $moves->where('server_moves.target_cluster_id', $node->cluster_id)
+                ->whereHas('targetStorage', fn ($q) => $q->where('name', $storage->name))
+                // Do not double-count a move that stays on the same shared storage.
+                ->where(fn ($q) => $q
+                    ->where('server_moves.source_cluster_id', '!=', $node->cluster_id)
+                    ->orWhereDoesntHave('sourceStorage', fn ($sq) => $sq->where('name', $storage->name)));
+        } else {
+            $moves->where('server_moves.target_storage_id', $storage->id)
+                ->where(fn ($q) => $q
+                    ->whereNull('servers.storage_id')
+                    ->orWhere('servers.storage_id', '!=', $storage->id));
+        }
+
+        return (int) $query->sum('disk_mib') + (int) $moves->sum('servers.disk_mib');
     }
 
     /**
@@ -425,10 +451,24 @@ final class NodePlacer
             ->toBase()
             ->first();
 
+        $incoming = ServerMove::query()
+            ->where('server_moves.target_node_id', $node->id)
+            ->where('server_moves.source_node_id', '!=', $node->id)
+            ->whereNull('server_moves.recorded_at')
+            ->where(fn ($q) => $q
+                ->whereIn('server_moves.status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+                ->orWhere(fn ($failed) => $failed
+                    ->where('server_moves.status', ServerMoveStatus::Failed)
+                    ->whereNotNull('server_moves.migrated_at')))
+            ->join('servers', 'servers.id', '=', 'server_moves.server_id')
+            ->selectRaw('count(*) as servers, coalesce(sum(servers.cpu_cores), 0) as cpu, coalesce(sum(servers.memory_mib), 0) as memory')
+            ->toBase()
+            ->first();
+
         return [
-            'count' => (int) ($row->servers ?? 0),
-            'cpu' => (int) ($row->cpu ?? 0),
-            'memory_mib' => (int) ($row->memory ?? 0),
+            'count' => (int) ($row->servers ?? 0) + (int) ($incoming->servers ?? 0),
+            'cpu' => (int) ($row->cpu ?? 0) + (int) ($incoming->cpu ?? 0),
+            'memory_mib' => (int) ($row->memory ?? 0) + (int) ($incoming->memory ?? 0),
         ];
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Networking\ReverseDns;
 
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use InvalidArgumentException;
 
 /**
@@ -36,5 +37,13 @@ final class PtrName
         $zone = strtolower(rtrim($zone, '.'));
 
         return $zone !== '' && ($name === $zone || str_ends_with($name, ".{$zone}"));
+    }
+
+    public static function queueLock(int $poolId, string $address): WithoutOverlapping
+    {
+        return (new WithoutOverlapping("ptr:{$poolId}:".self::for($address)))
+            ->shared()
+            ->releaseAfter(20)
+            ->expireAfter(90);
     }
 }

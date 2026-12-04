@@ -393,4 +393,39 @@ class ServerMoveTest extends TestCase
         $this->assertSame([123], ServerMove::heldVmids($pveb1->cluster));
         $this->assertSame([], ServerMove::heldVmids($this->cluster));
     }
+
+    public function test_a_move_that_fails_after_migration_keeps_its_reserved_addresses_and_vmid_for_finish()
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $fra = Location::factory()->create(['code' => 'fra2']);
+        $pool = IpPool::factory()->for($fra)->create(['network' => '198.51.100.8/29', 'gateway' => '198.51.100.9']);
+        app(GenerateIpAddresses::class)->handle($pool);
+        $pvec1 = $this->otherCluster($fra);
+
+        $reserved = $pool->addresses()->where('is_reserved', false)->firstOrFail();
+        $move = new ServerMove;
+        $move->forceFill([
+            'server_id' => $this->server->id,
+            'kind' => ServerMoveKind::Location,
+            'status' => ServerMoveStatus::Running,
+            'source_location_id' => $this->location->id,
+            'source_cluster_id' => $this->cluster->id,
+            'source_node_id' => $this->node->id,
+            'source_storage_id' => $this->server->storage_id,
+            'source_vmid' => $this->server->vmid,
+            'target_location_id' => $fra->id,
+            'target_cluster_id' => $pvec1->cluster_id,
+            'target_node_id' => $pvec1->id,
+            'target_storage_id' => $pvec1->storages()->sole()->id,
+            'target_vmid' => 234,
+            'was_running' => true,
+            'migrated_at' => now(),
+        ])->save();
+        $reserved->forceFill(['server_move_id' => $move->id])->save();
+
+        $move->markFailed('transient error before record');
+
+        $this->assertSame($move->id, $reserved->refresh()->server_move_id);
+        $this->assertSame([234], ServerMove::heldVmids($pvec1->cluster));
+    }
 }
