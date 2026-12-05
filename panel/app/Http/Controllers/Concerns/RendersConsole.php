@@ -13,6 +13,7 @@ use App\Models\Server;
 use App\Models\User;
 use App\Proxmox\Exceptions\ProxmoxException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 use UnexpectedValueException;
@@ -23,13 +24,13 @@ use UnexpectedValueException;
  */
 trait RendersConsole
 {
-    protected function consolePage(Request $request, Server $server, User|ApiToken $actor, ?string $backUrl, bool $recovery = false): Response
+    protected function consolePage(Request $request, Server $server, User|ApiToken $actor, ?string $backUrl, bool $recovery = false, ?Carbon $maxExpiresAt = null): Response
     {
         $console = null;
         $error = null;
 
         try {
-            $ticket = app(ConsoleSessions::class)->open($server, $actor, $request->ip(), $recovery);
+            $ticket = app(ConsoleSessions::class)->open($server, $actor, $request->ip(), $recovery, $maxExpiresAt);
             $console = [
                 'url' => $this->websocketUrl($request).'?'.http_build_query(['ticket' => $ticket->ticket]),
                 ...($ticket->password !== null ? ['password' => $ticket->password] : []),

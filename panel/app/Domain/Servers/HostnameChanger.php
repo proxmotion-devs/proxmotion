@@ -52,14 +52,14 @@ final readonly class HostnameChanger
             $server->forceFill(['hostname' => $hostname])->save();
 
             // Only PTRs that simply were the server's name; chosen ones stay.
-            foreach ($server->ipAddresses()->get() as $address) {
+            foreach ($server->ipAddresses()->with('pool.dnsProvider')->get() as $address) {
                 if ($address->ptr !== null && strcasecmp(rtrim($address->ptr, '.'), $previous) === 0) {
                     $this->reverseDns->update($address, $hostname, $actor, $ipAddress);
                 }
             }
 
-            // Refuses while another task runs, which rolls the rename back.
-            return $this->tasks->start($server, TaskType::ChangeHostname, $actor, input: ['previous_hostname' => $previous, 'reboot' => $reboot]);
+            // Refuses while another task runs or the server is no longer active, which rolls the rename back.
+            return $this->tasks->start($server, TaskType::ChangeHostname, $actor, input: ['previous_hostname' => $previous, 'reboot' => $reboot], allowedFrom: [ServerStatus::Active]);
         });
 
         AuditLog::record('server.hostname_changed', $actor, $server, ['from' => $previous, 'to' => $hostname], $ipAddress);

@@ -10,6 +10,7 @@ use App\Models\AuditLog;
 use App\Models\Server;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache as CacheFacade;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
@@ -48,7 +49,8 @@ final readonly class ConsoleLinks
      */
     public function redeem(Server $server, string $nonce): ?ApiToken
     {
-        $link = $this->cache->pull($this->key($nonce));
+        $key = $this->key($nonce);
+        $link = CacheFacade::lock("{$key}:lock", 5)->get(fn () => $this->cache->pull($key));
 
         if (! is_array($link) || ($link['server_id'] ?? null) !== $server->id) {
             return null;

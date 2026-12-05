@@ -68,7 +68,7 @@ async function load(): Promise<void> {
 }
 
 onMounted(load);
-watch(range, load);
+watch([range, () => props.serverUuid], load);
 
 const from = computed(() =>
     history.value ? Date.parse(history.value.from) : 0,

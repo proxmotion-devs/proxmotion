@@ -72,11 +72,23 @@ export function createConsoleProxy({
             return;
         }
 
+        let clientClosed = false;
+        const onEarlyClose = () => {
+            clientClosed = true;
+        };
+        socket.once('close', onEarlyClose);
+
         let connected;
 
         try {
             connected = await connectUpstream(connection.upstream, upstreamTimeoutMs);
         } catch (error) {
+            socket.off('close', onEarlyClose);
+
+            if (clientClosed || socket.destroyed) {
+                return;
+            }
+
             if (connection.upstream.terminal) {
                 logger.warn(`console: server ${connection.server}: Proxmox terminal connection failed`);
                 wss.handleUpgrade(request, socket, head, (client) => closeQuietly(client, 4003, 'Terminal connection failed'));
@@ -89,9 +101,11 @@ export function createConsoleProxy({
             return;
         }
 
+        socket.off('close', onEarlyClose);
+
         // Don't leave the Proxmox connection open if the browser went away meanwhile.
         const { upstream, flushTerminal } = connected;
-        if (socket.destroyed) {
+        if (clientClosed || socket.destroyed) {
             closeQuietly(upstream, 1000, '');
             return;
         }
@@ -169,8 +183,10 @@ export function createConsoleProxy({
                 closeQuietly(client, 1001, 'Proxy shutting down');
             }
 
-            await new Promise((resolve) => server.close(() => resolve()));
-            server.closeAllConnections?.();
+            await new Promise((resolve) => {
+                server.close(() => resolve());
+                server.closeAllConnections?.();
+            });
         },
     };
 }

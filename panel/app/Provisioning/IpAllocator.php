@@ -137,6 +137,10 @@ final class IpAllocator
             $existing = IpAddress::query()->where('ip_pool_id', $pool->id)->where('address', $address)->lockForUpdate()->first();
 
             if ($existing === null && $version === IpVersion::V6) {
+                if (IpAddress::query()->where('address', $address)->exists()) {
+                    continue;
+                }
+
                 return $pool->addresses()->create(['address' => $address]);
             }
 
@@ -216,6 +220,65 @@ final class IpAllocator
     public function freeIpv4Addresses(IpPool $pool, int $limit): array
     {
         return array_values($this->freeIpv4($pool)->orderBy('id')->limit($limit)->pluck('address')->map(fn ($address) => (string) $address)->all());
+    }
+
+    /**
+     * Free counts and sample addresses for several IPv4 pools using a single node-address lookup.
+     *
+     * @param  iterable<int, IpPool>  $pools
+     * @return array<int, array{free: int, addresses: list<string>}> keyed by pool id
+     */
+    public function freeIpv4Summaries(iterable $pools, int $limit): array
+    {
+        $poolList = [];
+        $locationIds = [];
+
+        foreach ($pools as $pool) {
+            if ($pool->version === IpVersion::V4) {
+                $poolList[] = $pool;
+                $locationIds[] = $pool->location_id;
+            }
+        }
+
+        if ($poolList === []) {
+            return [];
+        }
+
+        $nodeAddresses = $this->protected->nodeAddressesByLocation($locationIds);
+        $summaries = [];
+
+        foreach ($poolList as $pool) {
+            $excluded = [];
+
+            if ($pool->gateway !== null) {
+                $excluded[$pool->gateway] = true;
+            }
+
+            $network = Cidr::parse($pool->network);
+
+            if ($network->prefix < 31) {
+                $first = (int) ip2long($network->address);
+                $excluded[$network->address] = true;
+                $excluded[(string) long2ip($first + 2 ** (32 - $network->prefix) - 1)] = true;
+            }
+
+            foreach ($nodeAddresses[$pool->location_id] ?? [] as $address) {
+                $excluded[$address] = true;
+            }
+
+            $base = $pool->addresses()
+                ->whereNull('server_id')
+                ->whereNull('server_move_id')
+                ->where('is_reserved', false)
+                ->when($excluded !== [], fn (Builder $query) => $query->whereNotIn('address', array_keys($excluded)));
+
+            $addresses = array_values((clone $base)->orderBy('id')->limit($limit)->pluck('address')->map(fn ($address) => (string) $address)->all());
+            $free = count($addresses) < $limit ? count($addresses) : $base->count();
+
+            $summaries[$pool->id] = ['free' => $free, 'addresses' => $addresses];
+        }
+
+        return $summaries;
     }
 
     public function release(Server $server): void
@@ -300,7 +363,10 @@ final class IpAllocator
         }
 
         $cidr = Cidr::parse($pool->network);
-        $taken = IpAddress::query()->where('ip_pool_id', $pool->id)->pluck('address')->flip();
+        $taken = IpAddress::query()
+            ->whereHas('pool', fn ($query) => $query->where('version', IpVersion::V6))
+            ->pluck('address')
+            ->flip();
 
         $lastOffset = $this->lastIpv6Offset($cidr);
 

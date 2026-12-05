@@ -1017,9 +1017,19 @@ final readonly class GuestScripts
      */
     private static function tail(string $output): string
     {
-        return strlen($output) > GuestScriptLog::MAX_OUTPUT_BYTES
-            ? mb_strcut($output, strlen($output) - GuestScriptLog::MAX_OUTPUT_BYTES, null, 'UTF-8')
-            : $output;
+        $output = mb_scrub($output, 'UTF-8');
+
+        if (strlen($output) <= GuestScriptLog::MAX_OUTPUT_BYTES) {
+            return $output;
+        }
+
+        $offset = strlen($output) - GuestScriptLog::MAX_OUTPUT_BYTES;
+
+        while ($offset < strlen($output) && (ord($output[$offset]) & 0xC0) === 0x80) {
+            $offset++;
+        }
+
+        return substr($output, $offset);
     }
 
     /**

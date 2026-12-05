@@ -533,16 +533,20 @@ const loadDiff = async () => {
         return;
     }
 
-    const response = await fetch(
-        diffRoute.url(props.app.slug, {
-            query: { from: diffFrom.value, to: diffTo.value },
-        }),
-        { headers: { Accept: 'application/json' } },
-    );
+    try {
+        const response = await fetch(
+            diffRoute.url(props.app.slug, {
+                query: { from: diffFrom.value, to: diffTo.value },
+            }),
+            { headers: { Accept: 'application/json' } },
+        );
 
-    diffText.value = response.ok
-        ? ((await response.json()) as { diff: string }).diff
-        : null;
+        diffText.value = response.ok
+            ? ((await response.json()) as { diff: string }).diff
+            : null;
+    } catch {
+        diffText.value = null;
+    }
 };
 
 // Zip of a version's recipe directory (docs/adr/0018 §5): 'draft' or a version number.

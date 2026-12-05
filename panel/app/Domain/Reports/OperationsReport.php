@@ -9,6 +9,7 @@ use App\Enums\TaskStatus;
 use App\Models\AppInstallation;
 use App\Models\AppRecipe;
 use App\Models\Task;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -65,8 +66,13 @@ final class OperationsReport implements Report
 
         foreach (Task::query()->where('created_at', '>=', $since)->where('status', TaskStatus::Succeeded)
             ->whereNotNull('started_at')->whereNotNull('finished_at')
-            ->get(['id', 'type', 'started_at', 'finished_at']) as $task) {
-            $durations[$task->type->value][] = max(0, (int) $task->started_at?->diffInSeconds($task->finished_at, true));
+            ->toBase()
+            ->get(['type', 'started_at', 'finished_at']) as $task) {
+            $durations[(string) $task->type][] = max(
+                0,
+                CarbonImmutable::parse((string) $task->finished_at)->getTimestamp()
+                    - CarbonImmutable::parse((string) $task->started_at)->getTimestamp(),
+            );
         }
 
         $rows = [];

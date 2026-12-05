@@ -7,6 +7,7 @@ namespace App\Provisioning;
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Webhooks\Webhooks;
 use App\Enums\BackupKind;
+use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -43,9 +44,12 @@ final class TaskFailer
             $task->server->discardChanges()->forceFill(['status' => ServerStatus::Error])->save();
         }
 
+        $keepSecret = $task->type === TaskType::Reinstall && $task->server->guest_type === GuestType::Lxc;
+
         $task->forceFill([
             'status' => TaskStatus::Failed,
             'error' => $message,
+            ...($keepSecret ? [] : ['secret' => null]),
             'finished_at' => now(),
         ])->save();
 
@@ -79,9 +83,9 @@ final class TaskFailer
             ->whereKey($task->id)
             ->whereIn('type', self::CANCELLABLE)
             ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
-            // A backup vzdump has written is recorded, not left unlisted on its storage.
-            ->where(fn ($query) => $query->where('type', '!=', TaskType::CreateBackup)->orWhereNull('stage')->orWhere('stage', '!=', 'record'))
-            ->update(['status' => TaskStatus::Failed, 'error' => $message, 'finished_at' => now()]);
+            // A backup vzdump has written is recorded and pruned, not cancelled mid-retention.
+            ->where(fn ($query) => $query->where('type', '!=', TaskType::CreateBackup)->orWhereNull('stage')->orWhere('stage', 'backup'))
+            ->update(['status' => TaskStatus::Failed, 'error' => $message, 'secret' => null, 'finished_at' => now()]);
 
         if ($cancelled === 0) {
             return false;
@@ -140,12 +144,12 @@ final class TaskFailer
      * or a backup while it is queued or running: the task ends at once, and
      * the script is stopped inside the server (GuestScripts), the backup in
      * Proxmox (docs/adr/0051 §4). Not once vzdump has finished: the backup
-     * exists then, and the task only records it.
+     * exists then, and the task only records and prunes it.
      */
     public function canCancel(Task $task): bool
     {
         return in_array($task->type, self::CANCELLABLE, true)
             && in_array($task->status, [TaskStatus::Queued, TaskStatus::Running], true)
-            && ! ($task->type === TaskType::CreateBackup && $task->stage === 'record');
+            && ! ($task->type === TaskType::CreateBackup && $task->stage !== null && $task->stage !== 'backup');
     }
 }

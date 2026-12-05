@@ -15,8 +15,10 @@ use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxUnreachable;
+use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\LxcResource;
+use App\Proxmox\Resources\QemuResource;
 use RuntimeException;
 
 final readonly class CreateContainerPipeline implements StagedPipeline
@@ -42,73 +44,16 @@ final readonly class CreateContainerPipeline implements StagedPipeline
         $client = $this->clients->forCluster($server->cluster);
         $container = $client->lxc($server->node->name);
 
-        if ($stage === 'create_container') {
-            if (! $server->node->lxc_provisioning_enabled || $server->node->is_maintenance
-                || $server->cluster->guestFirewallProblem() !== null) {
-                throw new RuntimeException('This node is unavailable for LXC provisioning.');
-            }
+        $delay = match ($stage) {
+            'create_container' => $this->createContainerStage($task, $server, $client, $container),
+            'firewall' => $this->firewallStage($server, $container),
+            'start' => $this->startStage($task, $server, $client, $container),
+            'finish' => $this->finishStage($task, $server, $container),
+            default => throw new RuntimeException("Unknown LXC provisioning stage: {$stage}"),
+        };
 
-            if ($task->type === TaskType::Create) {
-                $server->forceFill(['status' => ServerStatus::Provisioning])->save();
-            }
-            try {
-                $delay = $this->stages->proxmoxTask($task, $client, function () use ($task, $server, $container): ?Upid {
-                    if (self::ownedConfig($container, $server) !== null || $task->stageValue('submitted') === true) {
-                        return null;
-                    }
-
-                    // Persist intent before POST. A lost response is reconciled by reading configuration.
-                    $task->rememberForStage(['submitted' => true]);
-
-                    return $this->create($container, $server, $task);
-                }, timeoutSeconds: 600);
-            } catch (ProxmoxUnreachable) {
-                return 5;
-            }
-
-            if ($delay !== null) {
-                return $delay;
-            }
-
-            $config = self::ownedConfig($container, $server);
-            if ($config === null || isset($config['lock'])) {
-                return 5;
-            }
-        } else {
-            $config = self::ownedConfig($container, $server) ?? throw new RuntimeException('The LXC container is missing.');
-            if ($stage === 'firewall') {
-                if (! in_array('firewall=1', explode(',', (string) ($config['net0'] ?? '')), true)) {
-                    throw new RuntimeException('The LXC network interface firewall is disabled.');
-                }
-
-                $container->enableAntiSpoofing($server->vmid, $this->network->allowedAddresses($server));
-                $this->firewall->apply($container, $server);
-            } elseif ($stage === 'start') {
-                $this->bootGuard->check($client, $container, $server, $config);
-
-                $delay = $this->stages->proxmoxTask(
-                    $task,
-                    $client,
-                    fn () => ($container->status($server->vmid)['status'] ?? null) === 'running' ? null : $container->power($server->vmid, 'start'),
-                    timeoutSeconds: 300,
-                );
-                if ($delay !== null) {
-                    return $delay;
-                }
-            } elseif ($stage === 'finish') {
-                if (($container->status($server->vmid)['status'] ?? null) !== 'running') {
-                    throw new RuntimeException('The LXC container is not running.');
-                }
-
-                $server->forceFill([
-                    'status' => ServerStatus::Active,
-                    'provisioned_at' => now(),
-                    'lxc_archive' => self::archive($server, $task),
-                    ...($task->secret === null ? [] : ['root_password' => $task->secret]),
-                ])->save();
-
-                return null;
-            }
+        if ($delay !== null || $stage === 'finish') {
+            return $delay;
         }
 
         $task->completeStep($stage);
@@ -116,9 +61,105 @@ final readonly class CreateContainerPipeline implements StagedPipeline
         return null;
     }
 
+    private function createContainerStage(Task $task, Server $server, ProxmoxClient $client, LxcResource $container): ?int
+    {
+        if (! $server->node->lxc_provisioning_enabled || $server->node->is_maintenance
+            || $server->cluster->guestFirewallProblem() !== null) {
+            throw new RuntimeException('This node is unavailable for LXC provisioning.');
+        }
+
+        if ($task->type === TaskType::Create) {
+            $server->forceFill(['status' => ServerStatus::Provisioning])->save();
+        }
+
+        try {
+            $delay = $this->stages->proxmoxTask($task, $client, function () use ($task, $server, $container): ?Upid {
+                if (self::ownedConfig($container, $server) !== null || $task->stageValue('submitted') === true) {
+                    return null;
+                }
+
+                // Persist intent before POST. A lost response is reconciled by reading configuration.
+                $task->rememberForStage(['submitted' => true]);
+
+                return $this->create($container, $server, $task);
+            }, timeoutSeconds: 600);
+        } catch (ProxmoxUnreachable) {
+            return 5;
+        }
+
+        if ($delay !== null) {
+            return $delay;
+        }
+
+        $config = self::ownedConfig($container, $server);
+
+        if ($config === null || isset($config['lock'])) {
+            return 5;
+        }
+
+        $mac = $this->network->macAddress($config);
+
+        if ($mac !== null && $server->mac_address !== $mac) {
+            $server->forceFill(['mac_address' => $mac])->save();
+        }
+
+        return null;
+    }
+
+    private function firewallStage(Server $server, LxcResource $container): null
+    {
+        $config = self::ownedConfig($container, $server) ?? throw new RuntimeException('The LXC container is missing.');
+
+        if (! QemuResource::interfaceFirewalled((string) ($config['net0'] ?? ''))) {
+            throw new RuntimeException('The LXC network interface firewall is disabled.');
+        }
+
+        $allowed = $this->network->allowedAddresses($server);
+        $container->enableAntiSpoofing($server->vmid, $allowed);
+        $container->removeFromAntiSpoofing($server->vmid, array_values(array_diff($container->antiSpoofingAddresses($server->vmid), $allowed)));
+        $this->firewall->apply($container, $server);
+
+        return null;
+    }
+
+    private function startStage(Task $task, Server $server, ProxmoxClient $client, LxcResource $container): ?int
+    {
+        $config = self::ownedConfig($container, $server) ?? throw new RuntimeException('The LXC container is missing.');
+        $this->bootGuard->check($client, $container, $server, $config);
+
+        return $this->stages->proxmoxTask(
+            $task,
+            $client,
+            fn () => ($container->status($server->vmid)['status'] ?? null) === 'running' ? null : $container->power($server->vmid, 'start'),
+            timeoutSeconds: 300,
+        );
+    }
+
+    private function finishStage(Task $task, Server $server, LxcResource $container): null
+    {
+        $config = self::ownedConfig($container, $server) ?? throw new RuntimeException('The LXC container is missing.');
+
+        if (($container->status($server->vmid)['status'] ?? null) !== 'running') {
+            throw new RuntimeException('The LXC container is not running.');
+        }
+
+        $server->forceFill([
+            'status' => ServerStatus::Active,
+            'provisioned_at' => $task->type === TaskType::Create ? ($server->provisioned_at ?? now()) : $server->provisioned_at,
+            'lxc_archive' => self::archive($server, $task),
+            'mac_address' => $this->network->macAddress($config) ?? $server->mac_address,
+            ...($task->secret === null ? [] : ['root_password' => $task->secret]),
+        ])->save();
+
+        return null;
+    }
+
     private function create(LxcResource $container, Server $server, Task $task): Upid
     {
-        $network = $this->network->proxmoxParams($server);
+        $preservedNet0 = $task->type === TaskType::Reinstall && $server->mac_address !== null
+            ? "virtio={$server->mac_address}"
+            : null;
+        $network = $this->network->proxmoxParams($server, $preservedNet0);
         $net0 = explode(',', $network['net0'] ?? '');
         $model = array_shift($net0);
         $ip = $network['ipconfig0'] ?? throw new RuntimeException('The LXC container needs a reserved IPv4 address.');

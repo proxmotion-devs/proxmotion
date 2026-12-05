@@ -67,12 +67,16 @@ class ServerController extends ApiController
             'status' => ['nullable', Rule::enum(ServerStatus::class)],
         ]);
 
+        $externalId = $filters['external_id'] ?? null;
+        $externalClientId = $filters['external_client_id'] ?? null;
+        $status = $filters['status'] ?? null;
+
         $servers = Server::query()
             ->where('billing_system_id', $this->token($request)->billing_system_id)
             ->with(self::with())
-            ->when($filters['external_id'] ?? null, fn ($query, $id) => $query->where('external_id', $id))
-            ->when($filters['external_client_id'] ?? null, fn ($query, $id) => $query->where('external_client_id', $id))
-            ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
+            ->when($externalId !== null && $externalId !== '', fn ($query) => $query->where('external_id', $externalId))
+            ->when($externalClientId !== null && $externalClientId !== '', fn ($query) => $query->where('external_client_id', $externalClientId))
+            ->when($status !== null && $status !== '', fn ($query) => $query->where('status', $status))
             ->orderBy('id')
             ->paginate(50)
             ->withQueryString();

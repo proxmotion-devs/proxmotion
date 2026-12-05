@@ -41,7 +41,7 @@ final readonly class ReinstallServerPipeline implements StagedPipeline
 
         return match ($stage) {
             'prepare' => $this->prepare($task, $server),
-            'destroy' => $this->create->destroyOldVm($task, $server),
+            'destroy' => $this->destroy($task, $server),
             'finish' => $this->finish($task, $server),
             default => $this->create->runBuildStage($task, $stage),
         };
@@ -50,9 +50,19 @@ final readonly class ReinstallServerPipeline implements StagedPipeline
     private function prepare(Task $task, Server $server): null
     {
         $server->forceFill(['status' => ServerStatus::Reinstalling])->save();
-        $this->apps->serverWiped($server, 'The server was reinstalled.', keepOrdered: true);
 
         return $this->create->stopOldVm($task, $server);
+    }
+
+    private function destroy(Task $task, Server $server): ?int
+    {
+        $delay = $this->create->destroyOldVm($task, $server);
+
+        if ($delay === null) {
+            $this->apps->serverWiped($server, 'The server was reinstalled.', keepOrdered: true);
+        }
+
+        return $delay;
     }
 
     private function finish(Task $task, Server $server): null

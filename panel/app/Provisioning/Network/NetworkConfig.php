@@ -120,11 +120,11 @@ final class NetworkConfig
     }
 
     /**
-     * "virtio=BC:24:11:AA:BB:CC,bridge=vmbr0" → "BC:24:11:AA:BB:CC"
+     * "virtio=BC:24:11:AA:BB:CC,bridge=vmbr0" or "name=eth0,hwaddr=BC:24:11:AA:BB:CC,bridge=vmbr0" → "BC:24:11:AA:BB:CC"
      */
     private function macOf(?string $net0): ?string
     {
-        if ($net0 !== null && preg_match('/^\w+=([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})/', $net0, $match) === 1) {
+        if ($net0 !== null && preg_match('/(?:^\w+|(?:^|,)hwaddr)=([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})/', $net0, $match) === 1) {
             return $match[1];
         }
 

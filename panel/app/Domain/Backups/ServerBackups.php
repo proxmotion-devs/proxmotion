@@ -43,10 +43,11 @@ final readonly class ServerBackups
      */
     public static function storageFor(Server $server): ?Storage
     {
-        return $server->node->storages()
-            ->where('use_for_backups', true)
-            ->where('is_available', true)
-            ->get()
+        $storages = $server->node->relationLoaded('storages')
+            ? $server->node->storages->filter(fn (Storage $storage) => $storage->use_for_backups && $storage->is_available)
+            : $server->node->storages()->where('use_for_backups', true)->where('is_available', true)->get();
+
+        return $storages
             ->filter(fn (Storage $storage) => $storage->supportsBackups())
             ->sortByDesc(fn (Storage $storage) => $storage->freeBytes() ?? -1)
             ->first();
@@ -161,7 +162,12 @@ final readonly class ServerBackups
             throw BackupsUnavailable::notInPlan();
         }
 
-        if ($server->backups()->where('kind', BackupKind::Manual)->count() >= $server->backup_slots) {
+        $manualCount = $server->getAttribute('manual_backups_count');
+        $manual = is_numeric($manualCount)
+            ? (int) $manualCount
+            : $server->backups()->where('kind', BackupKind::Manual)->count();
+
+        if ($manual >= $server->backup_slots) {
             throw BackupsUnavailable::manualSlotsFull();
         }
 

@@ -25,18 +25,19 @@ export DEBIAN_FRONTEND=noninteractive
 chmod 700 "$PROXMOTION_APP_DIR"
 mkdir -p "$PROXMOTION_RUN_DIR"
 cd "$PROXMOTION_RUN_DIR" || exit 1
+
+case "/$script/" in
+    //* | */../*)
+        pm_status failed 0 "Preparing" "Invalid script path."
+        exit 1
+        ;;
+esac
+
 rm -f failure state outputs.json
 rm -rf outputs
 mkdir -p outputs
 log="$PROXMOTION_RUN_DIR/run.log"
 : >"$log"
-
-case "$script" in
-    /* | *..*)
-        pm_status failed 0 "Preparing" "Invalid script path."
-        exit 1
-        ;;
-esac
 
 {
     pm_step 0 "Preparing"

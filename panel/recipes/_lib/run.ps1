@@ -86,6 +86,12 @@ function Limit([string] $Text) {
 
 New-Item -ItemType Directory -Force -Path $RunDir | Out-Null
 Set-Location -LiteralPath $RunDir
+
+if ([System.IO.Path]::IsPathRooted($Script) -or (($Script -split '[\\/]') -contains '..')) {
+    Pm-Status 'failed' 0 'Preparing' 'Invalid script path.'
+    exit 1
+}
+
 $restarts = 0
 
 if (Test-Path -LiteralPath $restartsFile) {
@@ -104,11 +110,6 @@ if ($resumed) {
 } else {
     Remove-Item -LiteralPath 'state' -Force -ErrorAction SilentlyContinue
     [System.IO.File]::WriteAllText($log, '', $utf8)
-}
-
-if ([System.IO.Path]::IsPathRooted($Script) -or $Script.Contains('..')) {
-    Pm-Status 'failed' 0 'Preparing' 'Invalid script path.'
-    exit 1
 }
 
 try {

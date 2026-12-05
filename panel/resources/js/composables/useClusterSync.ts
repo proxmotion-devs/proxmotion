@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { onScopeDispose, ref } from 'vue';
 import type { Ref } from 'vue';
 import { sync } from '@/routes/admin/clusters';
 
@@ -15,13 +15,25 @@ export function useClusterSync(): {
     startSync: (uuid: string) => void;
 } {
     const syncing = ref<string | null>(null);
+    let timers: Array<ReturnType<typeof setTimeout>> = [];
+
+    const clearTimers = () => {
+        for (const timer of timers) {
+            clearTimeout(timer);
+        }
+
+        timers = [];
+    };
+
+    onScopeDispose(clearTimers);
 
     const startSync = (uuid: string) => {
+        clearTimers();
         router.visit(sync(uuid), {
             preserveScroll: true,
             onStart: () => (syncing.value = uuid),
             onSuccess: () => {
-                RELOAD_AFTER.forEach((seconds, index) =>
+                timers = RELOAD_AFTER.map((seconds, index) =>
                     setTimeout(() => {
                         router.reload({
                             onFinish: () => {

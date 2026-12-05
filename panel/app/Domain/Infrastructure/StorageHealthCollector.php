@@ -16,6 +16,7 @@ use App\Proxmox\Data\ThinPoolInfo;
 use App\Proxmox\Data\ZfsPoolInfo;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -40,6 +41,8 @@ final readonly class StorageHealthCollector
      */
     public function collect(Cluster $cluster, ProxmoxClient $client, array $nodes, array $online): void
     {
+        EloquentCollection::make(array_values($nodes))->loadMissing(['storages', 'disks']);
+
         $check = StorageHealthCheck::fromSettings();
         $configs = $this->configs($client);
         $this->readCeph($cluster, $client, $configs);
@@ -52,7 +55,7 @@ final readonly class StorageHealthCollector
         foreach ($nodes as $name => $node) {
             $pools = in_array($name, $online, true) ? $this->readNode($client, $node, $check, $lines) : null;
 
-            foreach ($node->storages()->get() as $storage) {
+            foreach ($node->storages as $storage) {
                 $storageLines = [];
                 $this->judgeStorage($storage, $configs, $pools, $cluster->ceph_health, $check, $storageLines, $node);
 
@@ -154,7 +157,7 @@ final readonly class StorageHealthCollector
      */
     private function storeDisks(Node $node, array $disks, StorageHealthCheck $check, array &$lines): void
     {
-        $existing = $node->disks()->get()->keyBy(fn (NodeDisk $disk) => $disk->serial ?? $disk->devpath);
+        $existing = $node->disks->keyBy(fn (NodeDisk $disk) => $disk->serial ?? $disk->devpath);
 
         foreach ($disks as $info) {
             /** @var NodeDisk $disk */
