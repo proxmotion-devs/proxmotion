@@ -680,7 +680,7 @@ final class NodePlacer
             $server = $task->server;
             $target = (int) ($task->input['target_disk_mib'] ?? 0);
 
-            if ($server?->storage === null || $target <= $server->disk_mib) {
+            if ($server->storage === null || $target <= $server->disk_mib) {
                 continue;
             }
 

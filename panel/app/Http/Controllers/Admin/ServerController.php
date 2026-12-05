@@ -220,7 +220,8 @@ class ServerController extends Controller
                     'label' => $group->name,
                     'location' => $group->location->uuid,
                     // "<node uuid>/<storage name>" of the storages it lists; empty: those marked "use for servers".
-                    'storages' => $group->storages->filter(fn (Storage $storage) => $storage->node !== null)->map(fn (Storage $storage) => "{$storage->node?->uuid}/{$storage->name}")->values(),
+                    // A removed node (soft-deleted) does not load: its storages are left out.
+                    'storages' => $group->storages->filter(fn (Storage $storage) => $storage->getRelation('node') !== null)->map(fn (Storage $storage) => "{$storage->node->uuid}/{$storage->name}")->values(),
                 ]),
             'osTemplates' => $osTemplates->map(fn (OsTemplate $template) => [
                 'value' => $template->uuid,
