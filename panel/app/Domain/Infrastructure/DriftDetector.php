@@ -12,6 +12,7 @@ use App\Models\Cluster;
 use App\Models\Server;
 use App\Models\ServerDrift;
 use App\Models\ServerMove;
+use App\Models\Task;
 use App\Proxmox\Data\VmResource;
 
 /**
@@ -50,9 +51,15 @@ final readonly class DriftDetector
             ->whereIn('status', [ServerStatus::Active, ServerStatus::Suspended])
             ->get();
 
+        $busyServerIds = Task::query()
+            ->whereIn('server_id', $servers->pluck('id'))
+            ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
+            ->pluck('server_id')
+            ->flip();
+
         foreach ($servers as $server) {
             // A running task changes the VM on purpose; look again next time.
-            if ($server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
+            if ($busyServerIds->has($server->id)) {
                 $skipped[] = $server->id;
 
                 continue;

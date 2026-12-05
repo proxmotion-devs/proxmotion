@@ -399,9 +399,8 @@ configure_services() {
     # The console proxy needs only its secret from .env.
     local secret
     secret="$(sed -n 's/^CONSOLE_PROXY_SECRET=//p' "$PREFIX/shared/.env" | tail -n 1)"
+    install -m 0640 -o root -g "$APP_USER" /dev/null "$PREFIX/shared/console-proxy.env"
     printf 'CONSOLE_PROXY_SECRET=%s\n' "$secret" > "$PREFIX/shared/console-proxy.env"
-    chown "root:$APP_USER" "$PREFIX/shared/console-proxy.env"
-    chmod 0640 "$PREFIX/shared/console-proxy.env"
 
     install -d /var/www/letsencrypt
     render "$templates/nginx/panel.conf" /etc/nginx/snippets/proxmotion-panel.conf

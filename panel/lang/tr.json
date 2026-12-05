@@ -2939,5 +2939,7 @@
     "I CONFIRM": "ONAYLIYORUM",
     "Bulk deletion results": "Toplu silme sonuçları",
     "Queued for deletion · View tasks": "Silme kuyruğunda · Görevleri göster",
-    "Server not found.": "Sunucu bulunamadı."
+    "Server not found.": "Sunucu bulunamadı.",
+    "This drift cannot be applied while the server is terminated or has a task running.": "Sunucu sonlandırılmışken veya üzerinde çalışan bir görev varken bu sapma uygulanamaz.",
+    "This server cannot be marked as failed while it is terminated or has a task running.": "Sunucu sonlandırılmışken veya üzerinde çalışan bir görev varken hatalı olarak işaretlenemez."
 }

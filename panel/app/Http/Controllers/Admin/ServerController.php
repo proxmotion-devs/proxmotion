@@ -635,7 +635,7 @@ class ServerController extends Controller
         try {
             $this->power->request($server, $action, $admin, $request->ip());
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }
@@ -698,7 +698,7 @@ class ServerController extends Controller
                 AuditLog::record('server.anti_spoofing_enabled', $admin, $server, ['hostname' => $server->hostname, 'addresses' => $addresses], $request->ip());
             });
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }
@@ -720,7 +720,7 @@ class ServerController extends Controller
                 AuditLog::record('server.rebuilt', $admin, $server, ['hostname' => $server->hostname, 'vmid' => $server->vmid], $request->ip());
             });
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }
@@ -797,7 +797,7 @@ class ServerController extends Controller
         } catch (AppNotEligible $e) {
             throw ValidationException::withMessages(['app' => $e->translatedMessage()]);
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }
@@ -863,7 +863,7 @@ class ServerController extends Controller
         try {
             $changer->request($server, $request->toChange(), $admin, $request->ip());
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage(), ['status' => __(ucfirst($server->status->value))]);
+            $this->toast('error', $e->getMessage(), $e->replacements() ?: ['status' => __(ucfirst($server->status->value))]);
 
             return back();
         }
@@ -884,7 +884,7 @@ class ServerController extends Controller
         try {
             $passwords->requestReset($server, $admin, $request->ip());
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }

@@ -78,6 +78,7 @@ const STATE_LABELS: Record<ConsoleState, string> = {
 
 let lastActivity = Date.now();
 let idleTimer: ReturnType<typeof setInterval> | undefined;
+let unmounted = false;
 
 const markActive = () => {
     lastActivity = Date.now();
@@ -97,6 +98,11 @@ async function connect(): Promise<void> {
 
     // Loaded on demand: noVNC is large and only needed on this page.
     const { default: Rfb } = await import('@novnc/novnc');
+
+    if (unmounted || !props.console || !screen.value) {
+        return;
+    }
+
     const client = new Rfb(screen.value, props.console.url, {
         credentials: { password: props.console.password },
         wsProtocols: ['binary'],
@@ -152,27 +158,34 @@ async function typeText(): Promise<void> {
 
     typing.value = true;
 
-    for (const { keysym, shift } of textToKeyPresses(pasteText.value)) {
-        if (shift) {
-            client.sendKey(XK_SHIFT_L, 'ShiftLeft', true);
+    try {
+        for (const { keysym, shift } of textToKeyPresses(pasteText.value)) {
+            if (rfb.value !== client || state.value !== 'connected') {
+                return;
+            }
+
+            if (shift) {
+                client.sendKey(XK_SHIFT_L, 'ShiftLeft', true);
+            }
+
+            client.sendKey(keysym, null, true);
+            client.sendKey(keysym, null, false);
+
+            if (shift) {
+                client.sendKey(XK_SHIFT_L, 'ShiftLeft', false);
+            }
+
+            // Some guests drop keys that arrive too fast.
+            await new Promise((resolve) => setTimeout(resolve, 10));
         }
 
-        client.sendKey(keysym, null, true);
-        client.sendKey(keysym, null, false);
-
-        if (shift) {
-            client.sendKey(XK_SHIFT_L, 'ShiftLeft', false);
-        }
-
-        // Some guests drop keys that arrive too fast.
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        pasteText.value = '';
+        showPaste.value = false;
+        markActive();
+        client.focus();
+    } finally {
+        typing.value = false;
     }
-
-    typing.value = false;
-    pasteText.value = '';
-    showPaste.value = false;
-    markActive();
-    client.focus();
 }
 
 function toggleFullscreen(): void {
@@ -214,6 +227,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    unmounted = true;
+
     for (const event of activityEvents) {
         window.removeEventListener(event, markActive, { capture: true });
     }

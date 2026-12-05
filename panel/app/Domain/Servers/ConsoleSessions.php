@@ -40,7 +40,7 @@ final readonly class ConsoleSessions
     /**
      * @throws ProxmoxException when Proxmox refuses (e.g. the VM is not running)
      */
-    public function open(Server $server, User|ApiToken $actor, ?string $ipAddress = null, bool $recovery = false): ConsoleTicket
+    public function open(Server $server, User|ApiToken $actor, ?string $ipAddress = null, bool $recovery = false, ?Carbon $maxExpiresAt = null): ConsoleTicket
     {
         $server->loadMissing(['cluster', 'node']);
 
@@ -56,6 +56,10 @@ final readonly class ConsoleSessions
         $ticket = Str::random(64);
         $session = Str::random(40);
         $expiresAt = Carbon::now()->addMinutes($this->maxMinutes());
+
+        if ($maxExpiresAt !== null && $maxExpiresAt->lt($expiresAt)) {
+            $expiresAt = $maxExpiresAt;
+        }
         $connection = $server->cluster->connection();
         $path = '/nodes/'.rawurlencode($server->node->name)."/{$server->guest_type->value}/{$server->vmid}/vncwebsocket?".http_build_query([
             'port' => $proxy->port,

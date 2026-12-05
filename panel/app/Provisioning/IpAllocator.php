@@ -137,6 +137,10 @@ final class IpAllocator
             $existing = IpAddress::query()->where('ip_pool_id', $pool->id)->where('address', $address)->lockForUpdate()->first();
 
             if ($existing === null && $version === IpVersion::V6) {
+                if (IpAddress::query()->where('address', $address)->exists()) {
+                    continue;
+                }
+
                 return $pool->addresses()->create(['address' => $address]);
             }
 
@@ -300,7 +304,10 @@ final class IpAllocator
         }
 
         $cidr = Cidr::parse($pool->network);
-        $taken = IpAddress::query()->where('ip_pool_id', $pool->id)->pluck('address')->flip();
+        $taken = IpAddress::query()
+            ->whereHas('pool', fn ($query) => $query->where('version', IpVersion::V6))
+            ->pluck('address')
+            ->flip();
 
         $lastOffset = $this->lastIpv6Offset($cidr);
 

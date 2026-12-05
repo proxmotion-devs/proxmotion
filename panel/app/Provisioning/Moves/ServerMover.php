@@ -133,7 +133,6 @@ final readonly class ServerMover
 
         $location = $this->targetLocation($target);
         $sameLocation = $location->id === $server->location_id;
-        $spec = $this->spec($server);
         $groups = $target->group === null ? null : new Collection([$target->group->load(['nodes', 'storages'])]);
 
         $this->checkVm($server);
@@ -142,7 +141,14 @@ final readonly class ServerMover
         $locks = array_values(array_unique([$server->location_id, $location->id]));
         sort($locks);
 
-        [$move, $task] = $this->locked($locks, function () use ($server, $target, $spec, $groups, $location, $sameLocation, $actor, $ipAddress) {
+        [$move, $task] = $this->locked($locks, function () use ($server, $target, $groups, $location, $sameLocation, $actor, $ipAddress) {
+            $server->refresh();
+
+            if (($refusal = self::serverRefusal($server)) !== null) {
+                throw new ProvisioningException($refusal);
+            }
+
+            $spec = $this->spec($server);
             [$ipv4Pool, $ipv6Pool] = $sameLocation ? [null, null] : $this->targetPools($server, $location, $spec, $target->ipv4Pool);
             $bridge = $sameLocation ? $this->currentBridge($server) : ($ipv4Pool ?? $ipv6Pool)->bridge ?? 'vmbr0';
 
@@ -176,7 +182,7 @@ final readonly class ServerMover
                     $this->ips->assign($move, $ipv4Pool, $spec->ipv4Count, $ipv6Pool, $spec->ipv6Count);
                 }
 
-                $task = $this->tasks->start($server, TaskType::Move, $actor, dispatch: false);
+                $task = $this->tasks->start($server, TaskType::Move, $actor, allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], dispatch: false);
                 $task->forceFill(['server_move_id' => $move->id])->save();
 
                 AuditLog::record('server.move_started', $actor, $server, $this->auditProperties($move), $ipAddress);
@@ -209,11 +215,17 @@ final readonly class ServerMover
         }
 
         DB::transaction(function () use ($server, $move, $actor, $ipAddress) {
-            $move->forceFill(['status' => ServerMoveStatus::Queued, 'error' => null, 'finished_at' => null])->save();
-            $task = $this->tasks->start($server, TaskType::Move, $actor);
-            $task->forceFill(['server_move_id' => $move->id])->save();
+            $lockedMove = ServerMove::query()->whereKey($move->id)->lockForUpdate()->firstOrFail();
 
-            AuditLog::record('server.move_resumed', $actor, $server, $this->auditProperties($move), $ipAddress);
+            if (! $lockedMove->canFinish() || $server->moves()->first()?->isNot($lockedMove)) {
+                throw new ProvisioningException('This move cannot be finished again.');
+            }
+
+            $lockedMove->forceFill(['status' => ServerMoveStatus::Queued, 'error' => null, 'finished_at' => null])->save();
+            $task = $this->tasks->start($server, TaskType::Move, $actor, allowedFrom: [ServerStatus::Active, ServerStatus::Suspended]);
+            $task->forceFill(['server_move_id' => $lockedMove->id])->save();
+
+            AuditLog::record('server.move_resumed', $actor, $server, $this->auditProperties($lockedMove), $ipAddress);
         });
     }
 
@@ -267,7 +279,7 @@ final readonly class ServerMover
      */
     private function currentBridge(Server $server): string
     {
-        return $server->ipAddresses()->with('pool')->first()->pool->bridge ?? 'vmbr0';
+        return $server->ipAddresses()->with('pool')->first()?->pool->bridge ?? 'vmbr0';
     }
 
     /**

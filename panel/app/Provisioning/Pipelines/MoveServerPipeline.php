@@ -22,6 +22,7 @@ use App\Provisioning\Network\ServerFirewall;
 use App\Provisioning\Stages\HasOwnDeadline;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
+use App\Provisioning\Stages\TaskDeadlineExceeded;
 use App\Provisioning\VmLabels;
 use App\Proxmox\Data\RemoteEndpoint;
 use App\Proxmox\Data\Upid;
@@ -171,7 +172,7 @@ final readonly class MoveServerPipeline implements HasOwnDeadline, StagedPipelin
 
         try {
             $delay = $this->stages->proxmoxTask($task, $client, fn () => $this->startMigration($move), timeoutSeconds: $this->deadlineMinutes() * 60);
-        } catch (ProxmoxException $e) {
+        } catch (ProxmoxException|TaskDeadlineExceeded $e) {
             if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
                 $this->startAgain($client, $move);
             }
@@ -234,7 +235,7 @@ final readonly class MoveServerPipeline implements HasOwnDeadline, StagedPipelin
             ? $move->reservedAddresses()->with('pool')->first()
             : $move->server->ipAddresses()->with('pool')->first();
 
-        return $address->pool->bridge ?? 'vmbr0';
+        return $address?->pool->bridge ?? 'vmbr0';
     }
 
     private function startAgain(ProxmoxClient $client, ServerMove $move): void

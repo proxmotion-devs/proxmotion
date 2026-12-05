@@ -324,8 +324,12 @@ final class AdminNotifier
             $recipients = PanelSettings::get('notification_recipients');
 
             // Not twice to an administrator who already got it.
-            foreach (array_diff($recipients, $admins->pluck('email')->all()) as $address) {
-                Notification::route('mail', $address)->notify($notification);
+            $sent = $admins->pluck('email')->map(fn (string $email) => Str::lower(trim($email)))->all();
+
+            foreach ($recipients as $address) {
+                if (! in_array(Str::lower(trim($address)), $sent, true)) {
+                    Notification::route('mail', $address)->notify($notification);
+                }
             }
         } catch (Throwable $e) {
             report($e);

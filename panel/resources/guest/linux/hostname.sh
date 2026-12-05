@@ -44,7 +44,7 @@ fi
 
 line="127.0.1.1 $name $short"
 if grep -q '^127\.0\.1\.1[[:space:]]' /etc/hosts; then
-    if ! grep -qx "$line" /etc/hosts; then
+    if ! grep -Fqx "$line" /etc/hosts; then
         sed -i "s/^127\.0\.1\.1[[:space:]].*/$line/" /etc/hosts
     fi
 else

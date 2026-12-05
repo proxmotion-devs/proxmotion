@@ -6,6 +6,7 @@ namespace App\Domain\Networking;
 
 use App\Models\IpPool;
 use App\Models\NetworkBridge;
+use App\Models\Node;
 use App\Support\Network\Cidr;
 
 /**
@@ -60,6 +61,22 @@ final class ProtectedAddresses
 
             if (filter_var($ip, FILTER_VALIDATE_IP) !== false) {
                 $addresses[] = (string) inet_ntop((string) inet_pton($ip));
+            }
+        }
+
+        $nodes = Node::query()
+            ->whereHas('cluster', fn ($query) => $query->where('location_id', $locationId))
+            ->get(['address', 'api_host']);
+
+        foreach ($nodes as $node) {
+            foreach ([$node->address, $node->api_host] as $candidate) {
+                if (is_string($candidate)) {
+                    $ip = trim($candidate, '[]');
+
+                    if (filter_var($ip, FILTER_VALIDATE_IP) !== false) {
+                        $addresses[] = (string) inet_ntop((string) inet_pton($ip));
+                    }
+                }
             }
         }
 

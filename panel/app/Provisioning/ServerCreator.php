@@ -149,7 +149,9 @@ final readonly class ServerCreator
             }
 
             $additional = array_map(fn (string $address) => $this->ips->freeIpv4Of($ipv4Pool ?? throw ProvisioningException::noAddresses('IPv4'), $address), $order->additionalIpv4);
-            $ipv6Pool = $this->ips->ipv6Pool($order->location, $order->networkModel, $spec->ipv6Count);
+            $ipv6Pool = $spec->ipv6Count === 0
+                ? null
+                : $this->ips->sameNetworkPools($order->location, $order->networkModel, IpVersion::V6, $ipv4Pool)->first();
 
             // Without an IPv6 pool in the location the server gets IPv4 only, but never no address at all.
             if ($ipv4Pool === null && $ipv6Pool === null) {

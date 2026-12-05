@@ -185,7 +185,13 @@ const submit = () =>
                 props.fields.map((field) => [field, values[field]]),
             );
         })
-        .submit(update(props.category), { preserveScroll: true });
+        .submit(update(props.category), {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.defaults();
+                form.reset();
+            },
+        });
 
 // Generated root passwords (docs/adr/0038): the format and an example of it.
 const passwordCharacterOptions = computed(() => [

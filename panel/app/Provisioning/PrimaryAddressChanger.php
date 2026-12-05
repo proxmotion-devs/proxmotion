@@ -79,7 +79,7 @@ final readonly class PrimaryAddressChanger
                 $server->ipAddresses()->whereKey($current->id)->update(['is_primary' => false]);
                 $new->forceFill(['server_id' => $server->id, 'is_primary' => true, 'assigned_at' => $new->assigned_at ?? now()])->save();
 
-                $task = $this->tasks->start($server, TaskType::ChangePrimaryAddress, $actor, input: ['release_address_ids' => $release]);
+                $task = $this->tasks->start($server, TaskType::ChangePrimaryAddress, $actor, input: ['release_address_ids' => $release], allowedFrom: [ServerStatus::Active]);
 
                 return ['task' => $task, 'before' => $current->address, 'after' => $new->address, 'released' => $release !== []];
             });

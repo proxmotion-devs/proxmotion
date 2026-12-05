@@ -394,8 +394,9 @@ final readonly class RecipeEditor
                 continue;
             }
 
-            // Scripts are written with Windows line ends from some browsers; bash needs LF.
-            $clean[$path] = str_replace("\r\n", "\n", $content);
+            // Bash scripts need LF; Windows PowerShell scripts keep CRLF.
+            $lf = str_replace(["\r\n", "\r"], "\n", $content);
+            $clean[$path] = str_ends_with($path, '.ps1') ? str_replace("\n", "\r\n", $lf) : $lf;
         }
 
         if (count($clean) > 50) {

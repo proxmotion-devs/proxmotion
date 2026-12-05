@@ -13,6 +13,7 @@ use App\Models\ApiToken;
 use App\Models\Server;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Inertia\Response;
 
 /**
@@ -57,7 +58,7 @@ class CustomerConsoleController extends Controller
             return $this->unavailable($server, __('The console is only available while the server is active.'));
         }
 
-        return $this->consolePage($request, $server, $token, null);
+        return $this->consolePage($request, $server, $token, null, maxExpiresAt: Carbon::createFromTimestamp($grant['expires_at']));
     }
 
     /**

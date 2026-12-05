@@ -92,7 +92,7 @@ final readonly class BackupSchedules
     {
         $schedule = self::of($server);
 
-        if ($schedule === BackupSchedule::None || $server->status !== ServerStatus::Active) {
+        if ($schedule === BackupSchedule::None || $server->status !== ServerStatus::Active || $server->backup_slots === 0) {
             return null;
         }
 
@@ -229,7 +229,7 @@ final readonly class BackupSchedules
         $nodes = [];
         $storages = [];
         $tasks = Task::query()
-            ->with('server.node')
+            ->with('server.node.storages')
             ->where('type', TaskType::CreateBackup)
             ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
             ->get();
@@ -237,7 +237,7 @@ final readonly class BackupSchedules
         foreach ($tasks as $task) {
             $server = $task->server;
             $nodes[$server->node_id] = ($nodes[$server->node_id] ?? 0) + 1;
-            $storage = $server->node->storages()->where('name', (string) ($task->input['storage'] ?? ''))->first();
+            $storage = $server->node->storages->firstWhere('name', (string) ($task->input['storage'] ?? ''));
 
             if ($storage !== null) {
                 $storages[self::storageKey($server, $storage)] = ($storages[self::storageKey($server, $storage)] ?? 0) + 1;

@@ -79,7 +79,7 @@ final readonly class ResourceChanger
                     'release_address_ids' => $release,
                     'reboot' => $change->reboot,
                     'grow_disk' => $growsDisk,
-                ]);
+                ], allowedFrom: [ServerStatus::Active]);
             });
         });
 
@@ -121,6 +121,7 @@ final readonly class ResourceChanger
     private function reserveAddresses(Server $server, ServerSpec $target): array
     {
         $release = [];
+        $existingPool = $server->ipAddresses()->with('pool')->first()?->pool;
 
         foreach ([IpVersion::V4->value => $target->ipv4Count, IpVersion::V6->value => $target->ipv6Count] as $number => $wanted) {
             $version = IpVersion::from($number);
@@ -130,9 +131,22 @@ final readonly class ResourceChanger
                 $missing = $wanted - $current;
                 $location = $server->location;
 
-                $version === IpVersion::V4
-                    ? $this->ips->assign($server, $this->ips->ipv4Pool($location, $server->network_model, $missing), $missing, null, 0)
-                    : $this->ips->assign($server, null, 0, $this->ips->ipv6Pool($location, $server->network_model, $missing), $missing);
+                if ($version === IpVersion::V4) {
+                    $pool = $this->ips->sameNetworkPools($location, $server->network_model, IpVersion::V4, $existingPool)
+                        ->first(fn ($candidate) => $this->ips->freeIpv4Count($candidate) >= $missing)
+                        ?? throw ProvisioningException::noAddresses('IPv4');
+                    $this->ips->assign($server, $pool, $missing, null, 0);
+                    $existingPool ??= $pool;
+                } else {
+                    $pool = $this->ips->sameNetworkPools($location, $server->network_model, IpVersion::V6, $existingPool)->first();
+
+                    if ($pool === null && $target->ipv4Count === 0) {
+                        throw ProvisioningException::noAddresses('IPv6');
+                    }
+
+                    $this->ips->assign($server, null, 0, $pool, $missing);
+                    $existingPool ??= $pool;
+                }
             } elseif ($wanted < $current) {
                 foreach ($this->ips->surplus($server, $version, $wanted) as $address) {
                     $release[] = $address->id;

@@ -111,7 +111,7 @@ foreach ($arguments in @(
     }
 }
 
-$userFile = Join-Path $env:SystemDrive "Users\$user\.ssh\authorized_keys"
+$userFile = Join-Path "$env:SystemDrive\" "Users\$user\.ssh\authorized_keys"
 
 if ($removed.Count -gt 0 -and (Test-Path -LiteralPath $userFile)) {
     $ignored = New-Object 'System.Collections.Generic.HashSet[string]'
