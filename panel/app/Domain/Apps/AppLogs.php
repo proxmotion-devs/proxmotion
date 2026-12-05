@@ -295,8 +295,18 @@ final readonly class AppLogs
         }
 
         if ($log->omitted_bytes === 0) {
-            $head = strrpos(substr($content, 0, AppLog::HEAD_BYTES), "\n");
-            $log->head_bytes = $head === false ? AppLog::HEAD_BYTES : $head + 1;
+            $headBytes = AppLog::HEAD_BYTES;
+            $head = strrpos(substr($content, 0, $headBytes), "\n");
+
+            if ($head === false) {
+                while ($headBytes > 0 && (ord($content[$headBytes]) & 0xC0) === 0x80) {
+                    $headBytes--;
+                }
+
+                $log->head_bytes = $headBytes;
+            } else {
+                $log->head_bytes = $head + 1;
+            }
         }
 
         $tail = $log->head_bytes + strlen($content) - AppLog::MAX_BYTES;

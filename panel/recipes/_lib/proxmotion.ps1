@@ -276,14 +276,24 @@ function Pm-RandomPassword([int] $Length = 20) {
     $sets = 'ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789'
     $all = -join $sets
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    $bytes = New-Object byte[] $Length
-    $rng.GetBytes($bytes)
-    $chars = for ($i = 0; $i -lt $Length; $i++) {
-        $set = if ($i -lt $sets.Count) { $sets[$i] } else { $all }
-        $set[$bytes[$i] % $set.Length]
-    }
+    try {
+        $bytes = New-Object byte[] ($Length * 2)
+        $rng.GetBytes($bytes)
+        $chars = [char[]] (for ($i = 0; $i -lt $Length; $i++) {
+            $set = if ($i -lt $sets.Count) { $sets[$i] } else { $all }
+            $set[$bytes[$i] % $set.Length]
+        })
+        for ($i = $chars.Length - 1; $i -gt 0; $i--) {
+            $j = $bytes[$Length + $i] % ($i + 1)
+            $tmp = $chars[$i]
+            $chars[$i] = $chars[$j]
+            $chars[$j] = $tmp
+        }
 
-    return -join ($chars | Sort-Object { Get-Random })
+        return -join $chars
+    } finally {
+        $rng.Dispose()
+    }
 }
 
 # Register-PmTask NAME ARGUMENTS [-AtStartup]: the scheduled task that runs

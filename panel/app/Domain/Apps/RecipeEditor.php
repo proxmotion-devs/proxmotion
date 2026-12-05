@@ -320,7 +320,8 @@ final readonly class RecipeEditor
      */
     private function localVersion(AppRecipe $app): string
     {
-        $base = $app->latestUpstream()->version ?? '1.0.0';
+        $upstream = $app->latestUpstream();
+        $base = $upstream !== null ? $upstream->version : '1.0.0';
         $highest = 0;
 
         foreach ($this->versionsOf($app) as $version) {

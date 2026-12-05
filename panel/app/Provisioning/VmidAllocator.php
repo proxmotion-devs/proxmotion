@@ -9,6 +9,8 @@ use App\Models\Cluster;
 use App\Models\Server;
 use App\Models\ServerMove;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Proxmox\Data\VmResource;
+use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
 
 /**
@@ -23,14 +25,32 @@ final readonly class VmidAllocator
     public function __construct(private ProxmoxClientFactory $clients) {}
 
     /**
+     * All VMIDs currently present on Proxmox in the cluster (single API call).
+     *
+     * @return array<int, int> flipped map of vmid => index
+     *
+     * @throws ProxmoxException
+     */
+    public function occupiedOnCluster(Cluster $cluster): array
+    {
+        return array_flip(array_map(
+            fn (VmResource $guest): int => $guest->vmid,
+            $this->clients->forCluster($cluster)->cluster()->guests(),
+        ));
+    }
+
+    /**
      * $preferred when it is free, else the first free VMID from Proxmox's
      * next free one (and PROXMOTION_MIN_VMID) upwards.
      *
+     * @param  array<int, int>|null  $occupiedOnCluster  pre-fetched Proxmox guests map (vmid => index)
+     *
      * @throws ProvisioningException
      */
-    public function firstFree(Cluster $cluster, ?int $preferred = null): int
+    public function firstFree(Cluster $cluster, ?int $preferred = null, ?array $occupiedOnCluster = null): int
     {
         $proxmox = $this->clients->forCluster($cluster)->cluster();
+        $occupiedOnCluster ??= $this->occupiedOnCluster($cluster);
         $minimum = (int) PanelSettings::get('min_vmid');
         $held = array_flip(ServerMove::heldVmids($cluster));
 
@@ -38,6 +58,7 @@ final readonly class VmidAllocator
             $preferred !== null
             && $preferred >= $minimum
             && ! isset($held[$preferred])
+            && ! isset($occupiedOnCluster[$preferred])
             && ! Server::query()->where('cluster_id', $cluster->id)->where('vmid', $preferred)->exists()
             && $proxmox->isVmidFree($preferred)
         ) {
@@ -52,7 +73,7 @@ final readonly class VmidAllocator
         ));
 
         for ($proxmoxChecks = 0; $proxmoxChecks < 50; $candidate++) {
-            if (isset($held[$candidate]) || isset($takenInPanel[$candidate])) {
+            if (isset($held[$candidate]) || isset($takenInPanel[$candidate]) || isset($occupiedOnCluster[$candidate])) {
                 continue;
             }
 

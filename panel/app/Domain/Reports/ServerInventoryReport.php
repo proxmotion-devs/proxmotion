@@ -126,17 +126,18 @@ final class ServerInventoryReport implements Report
         $servers = Server::query()
             ->when($locationId !== null, fn ($query) => $query->where('location_id', $locationId))
             ->where(fn ($query) => $query->where('created_at', '>=', $first)->orWhere('terminated_at', '>=', $first))
-            ->get(['id', 'origin', 'created_at', 'terminated_at']);
+            ->toBase()
+            ->get(['origin', 'created_at', 'terminated_at']);
 
         foreach ($servers as $server) {
-            $created = $server->created_at?->setTimezone($timezone)->format('Y-m');
+            $created = $server->created_at === null ? null : CarbonImmutable::parse((string) $server->created_at)->setTimezone($timezone)->format('Y-m');
 
             if ($created !== null && isset($months[$created])) {
-                $months[$created][$server->origin === ServerOrigin::Provisioned ? 'created' : 'adopted']++;
+                $months[$created][(string) $server->origin === ServerOrigin::Provisioned->value ? 'created' : 'adopted']++;
                 $months[$created]['net']++;
             }
 
-            $terminated = $server->terminated_at?->setTimezone($timezone)->format('Y-m');
+            $terminated = $server->terminated_at === null ? null : CarbonImmutable::parse((string) $server->terminated_at)->setTimezone($timezone)->format('Y-m');
 
             if ($terminated !== null && isset($months[$terminated])) {
                 $months[$terminated]['terminated']++;

@@ -89,8 +89,10 @@ final readonly class TerminateServerPipeline
                 CreateContainerPipeline::ownedConfig($guest, $server);
             }
             $client->taskWaiter()->wait($guest->destroy($server->vmid), timeoutSeconds: 600);
-        } elseif ($server->guest_type === GuestType::Lxc && ! $client->cluster()->isVmidFree($server->vmid)) {
-            throw new \RuntimeException('The LXC VMID is still in use. Check its location before releasing its addresses.');
+        } elseif (! $client->cluster()->isVmidFree($server->vmid)) {
+            throw new \RuntimeException($server->guest_type === GuestType::Lxc
+                ? 'The LXC VMID is still in use. Check its location before releasing its addresses.'
+                : 'The VMID is still in use on the cluster. Check its location before releasing its addresses.');
         }
 
         $this->apps->serverWiped($server, 'The server was terminated.');

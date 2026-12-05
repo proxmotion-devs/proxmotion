@@ -58,6 +58,9 @@ class CreateContainerTest extends TestCase
             if (str_ends_with($path, '/storage/local/content')) {
                 return Http::response(['data' => array_map(fn (string $volume) => ['volid' => $volume], $volumes)]);
             }
+            if (str_ends_with($path, '/cluster/resources')) {
+                return Http::response(['data' => []]);
+            }
             if (str_ends_with($path, '/cluster/nextid')) {
                 return Http::response(['data' => 11000]);
             }
@@ -70,6 +73,9 @@ class CreateContainerTest extends TestCase
                 $config = ['description' => $request['description'], 'net0' => $request['net0'], 'unprivileged' => 1];
 
                 return Http::response(['data' => $upid]);
+            }
+            if (str_ends_with($path, '/tasks')) {
+                return Http::response(['data' => []]);
             }
             if (str_contains($path, '/tasks/') && str_ends_with($path, '/status')) {
                 return Http::response(['data' => ['status' => 'stopped', 'exitstatus' => 'OK']]);

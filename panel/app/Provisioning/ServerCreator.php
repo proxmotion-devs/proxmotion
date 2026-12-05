@@ -129,7 +129,24 @@ final readonly class ServerCreator
 
         $appInputs = $order->app === null || $template === null ? [] : $this->apps->validateOrdered($order->app, $order->appInputs, $template, $spec->cpuCores, $spec->memoryMib, $spec->diskMib, $order->networkModel);
 
-        $server = Cache::lock("provisioning:location:{$order->location->id}", 30)->block(15, function () use ($order, $spec, $appInputs, $actor, $recordTask, $admit, $busyClusters) {
+        if ($order->lxcArchive !== null) {
+            $lxcNode = $order->node ?? throw ProvisioningException::noCapacity();
+
+            try {
+                $available = $this->clients->forCluster($lxcNode->cluster)->nodes()->hasContainerArchive($lxcNode->name, $order->lxcArchive);
+            } catch (ProxmoxException) {
+                $available = false;
+            }
+
+            if (! $available) {
+                throw ValidationException::withMessages(['lxc_template' => __(ContainerCatalog::UNAVAILABLE)]);
+            }
+        }
+
+        $preFetchedClusterId = $order->node?->cluster_id;
+        $preFetchedOccupied = $order->node !== null ? $this->vmids->occupiedOnCluster($order->node->cluster) : null;
+
+        $server = Cache::lock("provisioning:location:{$order->location->id}", 30)->block(15, function () use ($order, $spec, $appInputs, $actor, $recordTask, $admit, $busyClusters, $preFetchedClusterId, $preFetchedOccupied) {
             // A chosen pool or primary decides the pool; the other IPv4 addresses come from the same one.
             $chosenPool = $order->ipv4Pool;
 
@@ -170,17 +187,8 @@ final readonly class ServerCreator
                 ? $this->placer->place($order->location, $spec, $order->osTemplate ?? throw ProvisioningException::noTemplate(), $bridge, $rules)
                 : $this->placer->placeContainer($order->node ?? throw ProvisioningException::noCapacity(), $order->location, $spec, $bridge, $rules);
             $cluster = $placement->node->cluster;
-            if ($order->lxcArchive !== null) {
-                try {
-                    $available = $this->clients->forCluster($cluster)->nodes()->hasContainerArchive($placement->node->name, $order->lxcArchive);
-                } catch (ProxmoxException) {
-                    $available = false;
-                }
-                if (! $available) {
-                    throw ValidationException::withMessages(['lxc_template' => __(ContainerCatalog::UNAVAILABLE)]);
-                }
-            }
-            $vmid = $this->vmids->firstFree($cluster);
+            $occupied = $preFetchedClusterId === $cluster->id ? $preFetchedOccupied : null;
+            $vmid = $this->vmids->firstFree($cluster, occupiedOnCluster: $occupied);
 
             return DB::transaction(function () use ($order, $spec, $placement, $cluster, $vmid, $ipv4Pool, $ipv6Pool, $primary, $additional, $appInputs, $actor, $recordTask, $admit) {
                 if ($recordTask !== null) {

@@ -78,7 +78,10 @@ final class LxcResource
 
     public function destroy(int $vmid): Upid
     {
-        return $this->upid($this->client->delete($this->path($vmid)));
+        return $this->upid($this->client->delete($this->path($vmid), [
+            'purge' => 1,
+            'destroy-unreferenced-disks' => 1,
+        ]));
     }
 
     /**

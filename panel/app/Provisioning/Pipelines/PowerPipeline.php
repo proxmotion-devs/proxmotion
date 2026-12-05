@@ -47,6 +47,8 @@ final readonly class PowerPipeline
         $client = $this->clients->forCluster($server->cluster);
         if ($server->guest_type === GuestType::Lxc) {
             $container = $client->lxc($server->node->name);
+            $waiter = $client->taskWaiter();
+            $waiter->waitForVm($server->node->name, $server->vmid);
             $config = CreateContainerPipeline::ownedConfig($container, $server)
                 ?? throw new \RuntimeException('The LXC container is missing.');
 

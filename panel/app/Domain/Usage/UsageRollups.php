@@ -35,10 +35,10 @@ final class UsageRollups
         foreach (array_chunk($serverIds, 100) as $chunk) {
             $hours = UsageSample::query()
                 ->whereIn('server_id', $chunk)
-                ->where('sampled_at', '>=', $from)
-                ->where('sampled_at', '<', $until)
+                ->where('sampled_at', '>=', $from->utc())
+                ->where('sampled_at', '<', $until->utc())
                 ->get()
-                ->groupBy(fn (UsageSample $sample) => $sample->server_id.'|'.self::local($sample->sampled_at)->startOfHour()->toDateTimeString())
+                ->groupBy(fn (UsageSample $sample) => $sample->server_id.'|'.self::local($sample->sampled_at)->startOfHour()->utc()->toDateTimeString())
                 ->map(fn ($samples, string $key) => $this->row($key, UsageRollup::HOUR, $samples->map(fn (UsageSample $sample) => [
                     ...$sample->only(self::AVERAGED),
                     'weight' => 1,
@@ -56,14 +56,15 @@ final class UsageRollups
 
             foreach (array_unique([$from->startOfDay()->toDateTimeString(), $at->startOfDay()->toDateTimeString()]) as $day) {
                 $start = CarbonImmutable::parse($day, $at->getTimezone());
+                $dayKey = $start->utc()->toDateTimeString();
 
                 $days = UsageRollup::query()
                     ->whereIn('server_id', $chunk)
                     ->where('resolution', UsageRollup::HOUR)
-                    ->where('starts_at', '>=', $start)
-                    ->where('starts_at', '<', $start->addDay())
+                    ->where('starts_at', '>=', $start->utc())
+                    ->where('starts_at', '<', $start->addDay()->utc())
                     ->get()
-                    ->groupBy(fn (UsageRollup $hour) => $hour->server_id.'|'.$day)
+                    ->groupBy(fn (UsageRollup $hour) => $hour->server_id.'|'.$dayKey)
                     ->map(fn ($rows, string $key) => $this->row($key, UsageRollup::DAY, $rows->map(fn (UsageRollup $hour) => [
                         ...$hour->only(self::AVERAGED),
                         'weight' => $hour->samples,

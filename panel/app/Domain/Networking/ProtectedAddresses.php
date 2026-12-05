@@ -49,37 +49,62 @@ final class ProtectedAddresses
      */
     public function nodeAddresses(int $locationId): array
     {
-        $addresses = [];
+        return $this->nodeAddressesByLocation([$locationId])[$locationId] ?? [];
+    }
+
+    /**
+     * @param  list<int>  $locationIds
+     * @return array<int, list<string>>
+     */
+    public function nodeAddressesByLocation(array $locationIds): array
+    {
+        $locationIds = array_values(array_unique(array_map('intval', $locationIds)));
+
+        if ($locationIds === []) {
+            return [];
+        }
+
+        /** @var array<int, list<string>> $byLocation */
+        $byLocation = array_fill_keys($locationIds, []);
 
         $bridges = NetworkBridge::query()
-            ->whereNotNull('cidr')
-            ->whereHas('node.cluster', fn ($query) => $query->where('location_id', $locationId))
-            ->pluck('cidr');
+            ->join('nodes', 'nodes.id', '=', 'network_bridges.node_id')
+            ->join('clusters', 'clusters.id', '=', 'nodes.cluster_id')
+            ->whereNull('nodes.deleted_at')
+            ->whereIn('clusters.location_id', $locationIds)
+            ->whereNotNull('network_bridges.cidr')
+            ->toBase()
+            ->get(['network_bridges.cidr', 'clusters.location_id']);
 
-        foreach ($bridges as $cidr) {
-            $ip = explode('/', (string) $cidr)[0];
+        foreach ($bridges as $row) {
+            $ip = explode('/', (string) $row->cidr)[0];
 
             if (filter_var($ip, FILTER_VALIDATE_IP) !== false) {
-                $addresses[] = (string) inet_ntop((string) inet_pton($ip));
+                $byLocation[(int) $row->location_id][] = (string) inet_ntop((string) inet_pton($ip));
             }
         }
 
         $nodes = Node::query()
-            ->whereHas('cluster', fn ($query) => $query->where('location_id', $locationId))
-            ->get(['address', 'api_host']);
+            ->join('clusters', 'clusters.id', '=', 'nodes.cluster_id')
+            ->whereNull('nodes.deleted_at')
+            ->whereIn('clusters.location_id', $locationIds)
+            ->toBase()
+            ->get(['nodes.address', 'nodes.api_host', 'clusters.location_id']);
 
         foreach ($nodes as $node) {
+            $locationId = (int) $node->location_id;
+
             foreach ([$node->address, $node->api_host] as $candidate) {
                 if (is_string($candidate)) {
                     $ip = trim($candidate, '[]');
 
                     if (filter_var($ip, FILTER_VALIDATE_IP) !== false) {
-                        $addresses[] = (string) inet_ntop((string) inet_pton($ip));
+                        $byLocation[$locationId][] = (string) inet_ntop((string) inet_pton($ip));
                     }
                 }
             }
         }
 
-        return array_values(array_unique($addresses));
+        return array_map(fn (array $addresses) => array_values(array_unique($addresses)), $byLocation);
     }
 }

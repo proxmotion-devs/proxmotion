@@ -76,7 +76,16 @@ final readonly class ChangeResourcesPipeline
 
     private function growDisk(Task $task, Server $server, QemuResource $qemu): bool
     {
-        $grew = $this->vm->growDisk($server, $qemu, $this->clients->forCluster($server->cluster)->taskWaiter());
+        $targetMib = is_numeric($task->input['target_disk_mib'] ?? null)
+            ? (int) $task->input['target_disk_mib']
+            : $server->disk_mib;
+
+        $grew = $this->vm->growDisk($server, $qemu, $this->clients->forCluster($server->cluster)->taskWaiter(), $targetMib);
+
+        if ($targetMib > $server->disk_mib) {
+            $server->forceFill(['disk_mib' => $targetMib])->save();
+        }
+
         $task->completeStep('resize');
 
         return $grew;

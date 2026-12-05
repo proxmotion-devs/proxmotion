@@ -59,7 +59,13 @@ final class AppSystems
      */
     public static function suggested(AppRecipe $app, Collection $versions, ?Recipe $recipe = null): array
     {
-        $recipe ??= ($app->latestVersion ?? $app->versions()->latest('id')->first())?->recipe();
+        if ($recipe === null) {
+            try {
+                $recipe = ($app->latestVersion ?? $app->versions()->latest('id')->first())?->recipe();
+            } catch (\Throwable) {
+                return [];
+            }
+        }
 
         if ($recipe === null) {
             return [];

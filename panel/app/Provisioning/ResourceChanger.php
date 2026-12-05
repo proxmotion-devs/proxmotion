@@ -68,7 +68,6 @@ final readonly class ResourceChanger
                     'package_id' => $change->package?->id,
                     'cpu_cores' => $target->cpuCores,
                     'memory_mib' => $target->memoryMib,
-                    'disk_mib' => $target->diskMib,
                     'port_speed_mbps' => $target->portSpeedMbps,
                     'traffic_bytes' => $target->trafficBytes,
                     ...$target->limits->columns(),
@@ -79,6 +78,7 @@ final readonly class ResourceChanger
                     'release_address_ids' => $release,
                     'reboot' => $change->reboot,
                     'grow_disk' => $growsDisk,
+                    'target_disk_mib' => $target->diskMib,
                 ], allowedFrom: [ServerStatus::Active]);
             });
         });

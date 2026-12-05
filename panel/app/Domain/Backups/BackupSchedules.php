@@ -133,7 +133,8 @@ final readonly class BackupSchedules
         $queued = 0;
 
         $servers = Server::query()
-            ->with(['package', 'node'])
+            ->with(['package', 'node.storages'])
+            ->withCount(['backups as manual_backups_count' => fn (Builder $query) => $query->where('kind', BackupKind::Manual)])
             ->where('status', ServerStatus::Active)
             ->where('backup_slots', '>', 0)
             ->where(fn (Builder $query) => $query
