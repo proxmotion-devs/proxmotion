@@ -173,6 +173,18 @@ The numbers match the groups of the list in AGENTS.md.
 - Update fixtures in `tests/Fixtures/proxmox/` with real (anonymized) responses where they
   differ.
 
+### 5.1 Runs so far
+
+- **2026-12-06, PVE 9.3.1** (standalone node nested in VMware, LVM-thin, Windows 10
+  template with Cloudbase-Init, panel 0.1.5 from a local Docker stack): B1 (Windows), B5
+  (reinstall), C1, C2, C4, C5, hostname change with a restart, an address edit, the server
+  firewall and isolation, and snapshots passed. Findings: `ciuser` was `root` on Windows
+  VMs (fixed: `Administrator`); a shutdown sent about 40 s after a reboot timed out, as the
+  guest agent was not ready yet; Windows once marked addresses *Duplicate* on the first
+  create (an ARP answer from a MAC outside the node, cause unknown); the guest clock ran 3
+  hours behind (RTC in local time). Details in AGENTS.md, *Not yet verified against real
+  systems*.
+
 ## 6. Integration tests to write
 
 Automate the checks that only need the Proxmox API, so they can be re-run after every
