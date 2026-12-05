@@ -20,14 +20,15 @@ class DnsProviderRequest extends FormRequest
     public function rules(): array
     {
         $powerDns = $this->input('driver') === 'powerdns';
-        $creating = ! $this->route('dnsProvider') instanceof DnsProvider;
+        $existing = $this->route('dnsProvider');
+        $hasKey = $existing instanceof DnsProvider && is_string($existing->credentials['api_key'] ?? null) && $existing->credentials['api_key'] !== '';
 
         return [
             'name' => ['required', 'string', 'max:100'],
             'driver' => ['required', Rule::in(DnsProvider::DRIVERS)],
             'api_url' => [Rule::requiredIf($powerDns), 'nullable', 'url:http,https', 'max:255'],
             'server_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._-]+$/'],
-            'api_key' => [Rule::requiredIf($powerDns && $creating), 'nullable', 'string', 'max:255'],
+            'api_key' => [Rule::requiredIf($powerDns && ! $hasKey), 'nullable', 'string', 'max:255'],
         ];
     }
 

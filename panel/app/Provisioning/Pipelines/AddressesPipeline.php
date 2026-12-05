@@ -51,10 +51,11 @@ final readonly class AddressesPipeline
 
         // "Apply again" makes the IP set exactly the server's addresses (docs/adr/0028 §3)
         // and turns net0's firewall flag back on (docs/adr/0033).
-        $remove = $reapply
-            ? array_values(array_diff($qemu->antiSpoofingAddresses($server->vmid), $keep))
-            : $released;
-        $qemu->removeFromAntiSpoofing($server->vmid, $remove);
+        if ($reapply) {
+            $qemu->pruneAntiSpoofing($server->vmid, $keep);
+        } else {
+            $qemu->removeFromAntiSpoofing($server->vmid, $released);
+        }
 
         // Only now, out of the firewall, may another server get it.
         $this->ips->releaseAddresses($releasing);

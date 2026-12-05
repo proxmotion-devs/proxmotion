@@ -45,7 +45,8 @@ grow_filesystem() {
     esac
 }
 
-source=$(findmnt -n -o SOURCE /)
+# --nofsroot: a btrfs subvolume root is listed as "/dev/sda2[/@]" otherwise.
+source=$(findmnt -n -f -v -o SOURCE /)
 fstype=$(findmnt -n -o FSTYPE /)
 type=$(lsblk -n -d -o TYPE "$source" 2> /dev/null | head -n 1 || true)
 

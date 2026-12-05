@@ -6,6 +6,7 @@ namespace App\Actions;
 
 use App\Models\AuditLog;
 use App\Models\User;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 /**
@@ -38,6 +39,7 @@ class CreateAdministrator
         $user = new User;
         $user->forceFill([
             ...$validated,
+            'email' => Str::lower(trim($validated['email'])),
             // Created by an administrator or the installer: the address
             // doesn't need to be confirmed again.
             'email_verified_at' => now(),

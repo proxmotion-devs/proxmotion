@@ -42,12 +42,18 @@ trait PreparesPanel
             return $this->runAgainWithoutCachedConfiguration($arguments);
         }
 
-        $lock = $this->canLock() ? Cache::lock(self::LOCK, self::LOCK_SECONDS) : null;
-
         try {
+            $lock = $this->canLock() ? Cache::lock(self::LOCK, self::LOCK_SECONDS) : null;
             $lock?->block(self::LOCK_WAIT_SECONDS);
         } catch (LockTimeoutException) {
             $this->components->error('Another proxmotion:install or proxmotion:upgrade is still running.');
+
+            return self::FAILURE;
+        } catch (Throwable $e) {
+            // Redis down, the PHP extension missing, the database unreachable: say so
+            // instead of a stack trace, before the requirements could be checked.
+            $this->components->error('The cache store could not be reached to take the lock: '.$e->getMessage());
+            $this->components->bulletList(['Check CACHE_STORE and the REDIS_* or DB_* settings in .env, and that the service runs.']);
 
             return self::FAILURE;
         }

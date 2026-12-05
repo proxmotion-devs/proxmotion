@@ -156,6 +156,12 @@ class ProxmoxClient
                     $lastError = $this->connectionErrorSummary($e);
                     $tlsFailedHost ??= $this->isTlsVerificationError($e) ? $host : null;
 
+                    // A write that may have reached this host (a read timeout, a
+                    // dropped answer) is never sent to another one: it could run twice.
+                    if ($method !== 'GET' && ! $this->wasNotSent($e)) {
+                        throw ProxmoxUnreachable::afterSending($host, $lastError);
+                    }
+
                     // Not connected means not sent: trying again is safe for any method.
                     if ($attempt >= self::CONNECT_ATTEMPTS || ! $this->isConnectFailure($e)) {
                         continue 2;
@@ -278,6 +284,17 @@ class ProxmoxClient
     {
         return str_contains($e->getMessage(), 'cURL error 7:')
             || (str_contains($e->getMessage(), 'cURL error 28:') && str_contains($e->getMessage(), 'Connection timed out'));
+    }
+
+    /**
+     * Whether the request never left this machine: the host was not
+     * resolved, not connected or its certificate refused.
+     */
+    private function wasNotSent(ConnectionException $e): bool
+    {
+        return $this->isConnectFailure($e)
+            || $this->isTlsVerificationError($e)
+            || str_contains($e->getMessage(), 'cURL error 6:');
     }
 
     private function connectionErrorSummary(ConnectionException $e): string

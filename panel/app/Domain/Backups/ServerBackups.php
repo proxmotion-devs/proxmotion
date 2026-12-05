@@ -43,10 +43,11 @@ final readonly class ServerBackups
      */
     public static function storageFor(Server $server): ?Storage
     {
-        return $server->node->storages()
-            ->where('use_for_backups', true)
-            ->where('is_available', true)
-            ->get()
+        $storages = $server->node->relationLoaded('storages')
+            ? $server->node->storages->filter(fn (Storage $storage) => $storage->use_for_backups && $storage->is_available)
+            : $server->node->storages()->where('use_for_backups', true)->where('is_available', true)->get();
+
+        return $storages
             ->filter(fn (Storage $storage) => $storage->supportsBackups())
             ->sortByDesc(fn (Storage $storage) => $storage->freeBytes() ?? -1)
             ->first();
@@ -131,14 +132,17 @@ final readonly class ServerBackups
             throw $unavailable;
         }
 
-        if ($server->backups()->count() >= $server->backup_slots) {
-            throw new BackupSlotsFull('This server already has :count backups, as many as it may have. Delete one first.', ['count' => (string) $server->backup_slots]);
-        }
+        $slotsLeft = function (Server $server): void {
+            if ($server->backups()->count() >= $server->backup_slots) {
+                throw new BackupSlotsFull('This server already has :count backups, as many as it may have. Delete one first.', ['count' => (string) $server->backup_slots]);
+            }
+        };
+        $slotsLeft($server);
 
         // Not null: unavailable() said so.
         $storage ??= throw BackupsUnavailable::noStorage();
         $label = $label === null || trim($label) === '' ? null : trim($label);
-        $task = $this->queue($server, $storage, BackupKind::Manual, $label, $actor);
+        $task = $this->queue($server, $storage, BackupKind::Manual, $label, $actor, $slotsLeft);
 
         AuditLog::record('server.backup_requested', $actor, $server, ['hostname' => $server->hostname, 'storage' => $storage->name, 'label' => $label], $ipAddress);
 
@@ -161,7 +165,12 @@ final readonly class ServerBackups
             throw BackupsUnavailable::notInPlan();
         }
 
-        if ($server->backups()->where('kind', BackupKind::Manual)->count() >= $server->backup_slots) {
+        $manualCount = $server->getAttribute('manual_backups_count');
+        $manual = is_numeric($manualCount)
+            ? (int) $manualCount
+            : $server->backups()->where('kind', BackupKind::Manual)->count();
+
+        if ($manual >= $server->backup_slots) {
             throw BackupsUnavailable::manualSlotsFull();
         }
 
@@ -169,11 +178,13 @@ final readonly class ServerBackups
     }
 
     /**
+     * @param  (\Closure(Server): void)|null  $guard
+     *
      * @throws ProvisioningException
      */
-    private function queue(Server $server, Storage $storage, BackupKind $kind, ?string $label, User|ApiToken|null $actor): Task
+    private function queue(Server $server, Storage $storage, BackupKind $kind, ?string $label, User|ApiToken|null $actor, ?\Closure $guard = null): Task
     {
-        return $this->tasks->start($server, TaskType::CreateBackup, $actor, input: [
+        return $this->tasks->start($server, TaskType::CreateBackup, $actor, guard: $guard, input: [
             // The backup's uuid, also in its notes on the storage, so the volume can be told apart.
             'backup' => (string) Str::uuid(),
             'storage' => $storage->name,

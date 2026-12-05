@@ -114,7 +114,7 @@ final readonly class AppStarter
         $result = $agent->run($server->vmid, AppGuest::startCommand($platform, $directory, AppGuest::installName($installation->uuid, $attempt), $script));
 
         if (! $result->succeeded()) {
-            $reason = trim(strtok($result->stderr."\n", "\n") ?: 'exit code '.$result->exitCode);
+            $reason = mb_strimwidth(trim(strtok(mb_scrub($result->stderr, 'UTF-8')."\n", "\n") ?: 'exit code '.$result->exitCode), 0, 500, '…', 'UTF-8');
 
             throw new GuestScriptFailed('The installer could not be started: '.$reason);
         }

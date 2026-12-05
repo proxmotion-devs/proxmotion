@@ -211,8 +211,9 @@ final readonly class AppLogs
             $installation = $log->installation;
             $server = $installation->server;
             $agent = $this->clients->forCluster($server->cluster)->guestAgent($server->node->name);
+            $maxChunks = $final ? 256 : self::MAX_CHUNKS;
 
-            for ($i = 0; $i < self::MAX_CHUNKS; $i++) {
+            for ($i = 0; $i < $maxChunks; $i++) {
                 $command = AppGuest::readCommand($installation->platform(), $installation->guestDirectory(), $log->guestFile(), $log->offset + strlen($raw), self::CHUNK_BYTES);
                 $chunk = $this->chunk($agent, $server->vmid, $command);
                 $raw .= $chunk;
@@ -240,12 +241,22 @@ final readonly class AppLogs
 
         $secrets = $this->secrets($log, $outputs);
         $text = self::mask(self::clean($raw), $secrets);
-        $content = $this->limit($log, ($log->content ?? '').$text);
+        $existing = $log->content ?? '';
 
-        if ($final) {
+        if ($final && $existing !== '') {
             // Outputs the script printed before reporting them are only known now.
-            $content = self::mask($content, $secrets);
+            // Mask head and tail separately when truncated so head_bytes stays exact.
+            if ($log->omitted_bytes > 0) {
+                $maskedHead = self::mask(substr($existing, 0, $log->head_bytes), $secrets);
+                $maskedTail = self::mask(substr($existing, $log->head_bytes), $secrets);
+                $log->head_bytes = strlen($maskedHead);
+                $existing = $maskedHead.$maskedTail;
+            } else {
+                $existing = self::mask($existing, $secrets);
+            }
         }
+
+        $content = $this->limit($log, $existing.$text);
 
         $log->forceFill([
             'content' => $content,
@@ -284,8 +295,18 @@ final readonly class AppLogs
         }
 
         if ($log->omitted_bytes === 0) {
-            $head = strrpos(substr($content, 0, AppLog::HEAD_BYTES), "\n");
-            $log->head_bytes = $head === false ? AppLog::HEAD_BYTES : $head + 1;
+            $headBytes = AppLog::HEAD_BYTES;
+            $head = strrpos(substr($content, 0, $headBytes), "\n");
+
+            if ($head === false) {
+                while ($headBytes > 0 && (ord($content[$headBytes]) & 0xC0) === 0x80) {
+                    $headBytes--;
+                }
+
+                $log->head_bytes = $headBytes;
+            } else {
+                $log->head_bytes = $head + 1;
+            }
         }
 
         $tail = $log->head_bytes + strlen($content) - AppLog::MAX_BYTES;
@@ -318,23 +339,27 @@ final readonly class AppLogs
         $recipe = $installation->version->recipe();
         $secrets = self::secretInputs($recipe->inputs, $installation->inputs ?? []);
         $declared = $recipe->outputs;
-        $outputs += $installation->outputs ?? [];
+        // Every source of each key: a rotated secret (a reset password) and the one it
+        // replaced are both masked, not only the first of them found.
+        $sources = [$outputs, $installation->outputs ?? []];
 
         if ($log->run !== null) {
             $secrets = [...$secrets, ...self::secretInputs($log->run->declaredInputs(), $log->run->inputs ?? [])];
             $declared = [...$declared, ...$log->run->declaredOutputs()];
-            $outputs += $log->run->outputs ?? [];
+            $sources[] = $log->run->outputs ?? [];
         }
 
         foreach ($declared as $output) {
-            $value = $outputs[$output->key] ?? null;
+            foreach ($sources as $values) {
+                $value = $values[$output->key] ?? null;
 
-            if ($output->secret && ! $output->isFile() && $value !== null && $value['type'] !== 'file') {
-                $secrets[] = $value['value'];
+                if ($output->secret && ! $output->isFile() && $value !== null && $value['type'] !== 'file') {
+                    $secrets[] = $value['value'];
+                }
             }
         }
 
-        return $secrets;
+        return array_values(array_unique($secrets));
     }
 
     /**

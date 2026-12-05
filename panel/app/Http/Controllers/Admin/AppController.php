@@ -10,6 +10,7 @@ use App\Domain\Apps\AppInstaller;
 use App\Domain\Apps\AppRunner;
 use App\Domain\Apps\AppSystems;
 use App\Domain\Apps\AppTrials;
+use App\Domain\Apps\RecipeEditor;
 use App\Enums\AppInstallationStatus;
 use App\Enums\AppRecipeVersionStatus;
 use App\Enums\AppRunKind;
@@ -41,7 +42,7 @@ use Inertia\Response;
  */
 class AppController extends Controller
 {
-    public function index(): Response
+    public function index(RecipeEditor $editor): Response
     {
         $versions = AppSystems::all();
 
@@ -55,13 +56,40 @@ class AppController extends Controller
                 ->withExists(['installations as in_use' => fn ($query) => $query->where(fn ($query) => $query->where('is_trial', false)->orWhere('status', '!=', AppInstallationStatus::Removed))])
                 ->orderBy('name')
                 ->get()
-                ->map(function (AppRecipe $app) use ($versions) {
-                    // An app that was never published shows its draft (docs/adr/0018).
+                ->map(function (AppRecipe $app) use ($versions, $editor) {
+                    // An app that was never published shows its draft (docs/adr/0018), unless it has schema errors.
                     $draft = $app->versions->first();
-                    $recipe = ($app->latestVersion ?? $draft)?->recipe();
 
+                    if ($draft !== null) {
+                        $draft->setRelation('app', $app);
+                    }
+
+                    $usable = $app->latestVersion ?? ($draft !== null && $editor->errors($draft) === [] ? $draft : null);
+                    $recipe = $usable?->recipe();
+
+                    // A never published app whose draft has schema errors stays listed,
+                    // so it can still be opened in the editor or removed.
                     if ($recipe === null) {
-                        return null;
+                        return [
+                            'slug' => $app->slug,
+                            'name' => $app->name,
+                            'source' => $app->source,
+                            'modified' => $app->isModified(),
+                            'published' => false,
+                            'draft_version' => $draft?->version,
+                            'draft_invalid' => true,
+                            'version' => null,
+                            'category' => $app->category,
+                            'description' => ['en' => ''],
+                            'platform' => 'linux',
+                            'recipe_os' => [],
+                            'suggested_ids' => [],
+                            'os_version_ids' => $app->osVersions->pluck('id')->values(),
+                            'billing' => 'free',
+                            'is_active' => $app->is_active,
+                            'installed_count' => (int) $app->getAttribute('installed_count'),
+                            'in_use' => (bool) $app->getAttribute('in_use'),
+                        ];
                     }
 
                     return [
@@ -71,13 +99,14 @@ class AppController extends Controller
                         'modified' => $app->isModified(),
                         'published' => $app->latestVersion !== null,
                         'draft_version' => $draft?->version,
+                        'draft_invalid' => false,
                         'version' => $app->latestVersion?->version,
                         'category' => $app->category,
                         'description' => $recipe->description,
                         'platform' => $recipe->platform,
                         // What the recipe says it runs on, and the versions that matches.
                         'recipe_os' => $recipe->osSummary(),
-                        'suggested_ids' => AppSystems::suggested($app, $versions),
+                        'suggested_ids' => AppSystems::suggested($app, $versions, $recipe),
                         'os_version_ids' => $app->osVersions->pluck('id')->values(),
                         'billing' => $recipe->billing,
                         'is_active' => $app->is_active,
@@ -85,7 +114,6 @@ class AppController extends Controller
                         'in_use' => (bool) $app->getAttribute('in_use'),
                     ];
                 })
-                ->filter()
                 ->values(),
         ]);
     }
@@ -93,7 +121,7 @@ class AppController extends Controller
     /**
      * The operating system versions the app is offered on (docs/adr/0026).
      */
-    public function systems(Request $request, AppRecipe $appRecipe, #[CurrentUser] User $admin): RedirectResponse
+    public function systems(Request $request, AppRecipe $appRecipe, #[CurrentUser] User $admin, RecipeEditor $editor): RedirectResponse
     {
         $data = $request->validate([
             'os_version_ids' => ['present', 'array'],
@@ -101,10 +129,21 @@ class AppController extends Controller
         ]);
 
         $ids = array_values(array_map(intval(...), $data['os_version_ids']));
-        $platform = ($appRecipe->latestVersion ?? $appRecipe->versions()->latest('id')->first())?->recipe()->platform;
+        $version = $appRecipe->latestVersion;
+
+        if ($version === null) {
+            // The draft, never a trial copy of an older one (those get newer ids).
+            $draft = $appRecipe->draft();
+            if ($draft !== null) {
+                $draft->setRelation('app', $appRecipe);
+                $version = $editor->errors($draft) === [] ? $draft : null;
+            }
+        }
+
+        $platform = $version?->recipe()->platform;
 
         // A Linux app is never offered on Windows, and the other way round.
-        if (OperatingSystemVersion::query()->whereKey($ids)->whereHas('operatingSystem', fn ($query) => $query->where('platform', '!=', $platform))->exists()) {
+        if ($ids !== [] && ($platform === null || OperatingSystemVersion::query()->whereKey($ids)->whereHas('operatingSystem', fn ($query) => $query->where('platform', '!=', $platform))->exists())) {
             throw ValidationException::withMessages(['os_version_ids' => __('The app does not run on that kind of system.')]);
         }
 

@@ -182,6 +182,10 @@ function Pm-Exec {
         throw "$([System.IO.Path]::GetFileName($Program)) exited with code $code."
     }
 
+    # An accepted code other than 0 (3010 of an installer) must not pass for
+    # the script's own exit code when it was the last program it ran.
+    $global:LASTEXITCODE = 0
+
     return
 }
 
@@ -276,14 +280,26 @@ function Pm-RandomPassword([int] $Length = 20) {
     $sets = 'ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789'
     $all = -join $sets
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    $bytes = New-Object byte[] $Length
-    $rng.GetBytes($bytes)
-    $chars = for ($i = 0; $i -lt $Length; $i++) {
-        $set = if ($i -lt $sets.Count) { $sets[$i] } else { $all }
-        $set[$bytes[$i] % $set.Length]
-    }
+    try {
+        $byteCount = $Length * 2
+        $bytes = New-Object byte[] $byteCount
+        $rng.GetBytes($bytes)
+        $chars = @(for ($i = 0; $i -lt $Length; $i++) {
+            $set = if ($i -lt $sets.Count) { $sets[$i] } else { $all }
+            $set[$bytes[$i] % $set.Length]
+        })
+        $list = [char[]] $chars
+        for ($i = $list.Length - 1; $i -gt 0; $i--) {
+            $j = $bytes[$Length + $i] % ($i + 1)
+            $tmp = $list[$i]
+            $list[$i] = $list[$j]
+            $list[$j] = $tmp
+        }
 
-    return -join ($chars | Sort-Object { Get-Random })
+        return -join $list
+    } finally {
+        $rng.Dispose()
+    }
 }
 
 # Register-PmTask NAME ARGUMENTS [-AtStartup]: the scheduled task that runs

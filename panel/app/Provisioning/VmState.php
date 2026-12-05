@@ -58,15 +58,16 @@ final readonly class VmState
      *
      * @return bool whether it grew
      */
-    public function growDisk(Server $server, QemuResource $qemu, TaskWaiter $waiter): bool
+    public function growDisk(Server $server, QemuResource $qemu, TaskWaiter $waiter, ?int $targetDiskMib = null): bool
     {
+        $targetMib = $targetDiskMib ?? $server->disk_mib;
         $disk = BootDisk::fromConfig($qemu->config($server->vmid) ?? []) ?? throw new RuntimeException('Could not find the boot disk of the VM.');
 
-        if ($disk->sizeMib >= $server->disk_mib) {
+        if ($disk->sizeMib >= $targetMib) {
             return false;
         }
 
-        $upid = $qemu->resize($server->vmid, $disk->key, $server->disk_mib);
+        $upid = $qemu->resize($server->vmid, $disk->key, $targetMib);
 
         if ($upid !== null) {
             $waiter->wait($upid, timeoutSeconds: 600);
@@ -84,7 +85,7 @@ final readonly class VmState
     {
         $keep = $this->network->allowedAddresses($server);
         $qemu->enableAntiSpoofing($server->vmid, $keep);
-        $qemu->removeFromAntiSpoofing($server->vmid, array_values(array_diff($qemu->antiSpoofingAddresses($server->vmid), $keep)));
+        $qemu->pruneAntiSpoofing($server->vmid, $keep);
         $this->firewallRules->apply($qemu, $server, always: true);
         $qemu->enableInterfaceFirewall($server->vmid);
         // Read it back at once: a firewall drift closes now, not after the next sync.

@@ -11,10 +11,12 @@ use App\Enums\TaskType;
 use App\Jobs\RunServerTask;
 use App\Models\ApiToken;
 use App\Models\Server;
+use App\Models\ServerMove;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Exceptions\TaskAlreadyRunning;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use SensitiveParameter;
 
@@ -26,17 +28,24 @@ final class TaskRunner
     /**
      * @param  array<string, mixed>|null  $input  plain inputs the pipeline reads (Task::$input)
      * @param  list<ServerStatus>|null  $allowedFrom
+     * @param  (Closure(Server): void)|null  $guard  throws to refuse the task
      *
      * @throws TaskAlreadyRunning when another task is still running for the server
      */
-    public function start(Server $server, TaskType $type, User|ApiToken|null $actor = null, #[SensitiveParameter] ?string $secret = null, ?array $input = null, ?array $allowedFrom = null, bool $dispatch = true): Task
+    public function start(Server $server, TaskType $type, User|ApiToken|null $actor = null, #[SensitiveParameter] ?string $secret = null, ?array $input = null, ?array $allowedFrom = null, bool $dispatch = true, ?Closure $guard = null): Task
     {
-        return DB::transaction(function () use ($server, $type, $actor, $secret, $input, $allowedFrom, $dispatch): Task {
+        return DB::transaction(function () use ($server, $type, $actor, $secret, $input, $allowedFrom, $dispatch, $guard): Task {
             // Serialize task creation even when the server has no task rows yet.
             $current = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
 
             if ($allowedFrom !== null && ! in_array($current->status, $allowedFrom, true)) {
                 throw ProvisioningException::notWhile($current);
+            }
+
+            // A caller's own check (free slots, …) under the server's lock, so a task
+            // that finished in the meantime is counted.
+            if ($guard !== null) {
+                $guard($current);
             }
 
             $task = $this->queue($current, $type, $actor, $secret, $input, $dispatch);
@@ -57,6 +66,18 @@ final class TaskRunner
         ], true) || ($input['fresh'] ?? false)
             || ($type === TaskType::Reinstall && (! is_string($input['lxc_reinstall'] ?? null) || $secret === null)))) {
             throw new ProvisioningException('This operation is unavailable for the LXC pilot.');
+        }
+
+        // Proxmox already moved the VM but the panel never recorded it at the
+        // target: it still points at the source, where the VM is gone. Anything
+        // but finishing the move would act on the wrong cluster (a terminate
+        // would leave the moved VM running, a reinstall would create a second one).
+        if ($type !== TaskType::Move && ServerMove::query()
+            ->where('server_id', $server->id)
+            ->whereNotNull('migrated_at')
+            ->whereNull('recorded_at')
+            ->exists()) {
+            throw new ProvisioningException('The server was moved but the move is not finished. Finish the move first.');
         }
 
         $running = $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->lockForUpdate()->first(['id']);

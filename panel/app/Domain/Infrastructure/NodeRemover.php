@@ -53,6 +53,11 @@ final readonly class NodeRemover
                 'addresses' => $addresses,
             ], $ipAddress);
 
+            // Placement groups no longer offer it nor its storages: a removed
+            // node's storage has no node to place on (and broke the create form).
+            DB::table('placement_group_storage')->whereIn('storage_id', $node->storages()->select('id'))->delete();
+            DB::table('node_placement_group')->where('node_id', $node->id)->delete();
+
             $node->delete();
 
             // Its addresses were reserved by the sync so no server gets them; once no
@@ -62,6 +67,7 @@ final readonly class NodeRemover
             if ($released !== []) {
                 IpAddress::query()
                     ->whereIn('address', $released)
+                    ->whereHas('pool', fn ($query) => $query->where('location_id', $node->cluster->location_id))
                     ->whereNull('server_id')
                     ->where('is_reserved', true)
                     ->where('notes', 'Proxmox node')
@@ -93,9 +99,12 @@ final readonly class NodeRemover
     {
         $addresses = [];
 
-        foreach ($node->bridges()->whereNotNull('cidr')->pluck('cidr') as $cidr) {
-            $ip = explode('/', (string) $cidr)[0];
+        $candidates = array_map(fn ($cidr) => explode('/', (string) $cidr)[0], $node->bridges()->whereNotNull('cidr')->pluck('cidr')->all());
+        // The sync also reserves the node's own and its API address.
+        $candidates[] = (string) $node->address;
+        $candidates[] = (string) $node->api_host;
 
+        foreach ($candidates as $ip) {
             if (filter_var($ip, FILTER_VALIDATE_IP) !== false) {
                 $addresses[] = (string) inet_ntop((string) inet_pton($ip));
             }

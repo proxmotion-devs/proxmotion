@@ -9,6 +9,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -30,7 +31,13 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $user->fill($request->validated());
+        $data = $request->validated();
+
+        if (is_string($data['email'] ?? null)) {
+            $data['email'] = Str::lower(trim($data['email']));
+        }
+
+        $user->fill($data);
 
         if ($user->isDirty('email')) {
             $user->email_verified_at = null;

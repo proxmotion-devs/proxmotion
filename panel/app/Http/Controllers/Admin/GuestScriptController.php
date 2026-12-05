@@ -225,7 +225,7 @@ class GuestScriptController extends Controller
         try {
             $tasks->start($server, TaskType::GuestScript, $admin, input: ['event' => $event->value, 'draft' => $draft, 'trace' => $trace]);
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }

@@ -72,6 +72,7 @@ const form = useForm({
 // since) and its current system again.
 watch(open, (value) => {
     if (value) {
+        form.clearErrors();
         form.ssh_keys = props.sshKeys ?? '';
         form.os_template = initialTemplate();
     }

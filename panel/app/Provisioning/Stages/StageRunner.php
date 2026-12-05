@@ -46,6 +46,10 @@ final readonly class StageRunner
 
         while (true) {
             if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
+                if ($pipeline instanceof HandlesDeadline) {
+                    $pipeline->deadlineExceeded($task, $stage);
+                }
+
                 throw TaskDeadlineExceeded::after($minutes);
             }
 

@@ -31,6 +31,12 @@ class WebhookEndpointController extends Controller
     {
         $webhookEndpoint->load('billingSystem:id,uuid,name');
 
+        // A secret shown once: on HTTPS (Web Crypto needs a secure context) keep it out
+        // of the browser's history state in plain text.
+        if (request()->secure() && session()->has('new_webhook_secret')) {
+            Inertia::encryptHistory();
+        }
+
         return Inertia::render('admin/webhooks/Show', [
             'endpoint' => self::present($webhookEndpoint),
             'billingSystem' => ['uuid' => $webhookEndpoint->billingSystem->uuid, 'name' => $webhookEndpoint->billingSystem->name],

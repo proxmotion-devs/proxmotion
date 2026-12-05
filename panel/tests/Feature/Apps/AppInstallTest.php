@@ -104,7 +104,7 @@ class AppInstallTest extends TestCase
         $this->assertSame('installing', json_decode($files[$directory.'/status.json'], true)['status']);
 
         $start = collect($this->proxmox->guestCommands)->last();
-        $this->assertSame(['systemd-run', '--unit=proxmotion-app-'.$installation->uuid.'-1', '--collect', '--quiet', '/bin/bash', $directory.'/run.sh'], $start['command']);
+        $this->assertSame(['systemd-run', '--unit=proxmotion-app-'.$installation->uuid.'-1', '--collect', '--quiet', '/bin/bash', $directory.'/run.sh', 'install.sh'], $start['command']);
         $this->assertSame(1, AuditLog::query()->where('action', 'app.install_requested')->count());
     }
 

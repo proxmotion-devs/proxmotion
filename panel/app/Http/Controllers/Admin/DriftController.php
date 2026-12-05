@@ -8,6 +8,7 @@ use App\Domain\Servers\ServerPower;
 use App\Enums\DriftType;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
+use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
@@ -48,6 +49,12 @@ class DriftController extends Controller
         $server = $drift->server;
         abort_if($server === null || $drift->resolved_at !== null, 404);
 
+        if ($server->status === ServerStatus::Terminated || $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
+            $this->toast('error', 'This drift cannot be applied while the server is terminated or has a task running.');
+
+            return back();
+        }
+
         if ($drift->type === DriftType::NodeMismatch) {
             $node = Node::query()
                 ->where('cluster_id', $drift->cluster_id)
@@ -86,6 +93,12 @@ class DriftController extends Controller
         $server = $drift->server;
         abort_if($server === null || $drift->type !== DriftType::MissingVm || $drift->resolved_at !== null, 404);
 
+        if ($server->status === ServerStatus::Terminated || $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
+            $this->toast('error', 'This server cannot be marked as failed while it is terminated or has a task running.');
+
+            return back();
+        }
+
         $server->forceFill(['status' => ServerStatus::Error])->save();
         $drift->resolve('marked_error', $admin);
         $this->audit('drift.marked_error', $drift, $admin, $request);
@@ -110,7 +123,7 @@ class DriftController extends Controller
                 default => abort(422),
             };
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }

@@ -116,20 +116,26 @@ Set-Content -Path $state -Value $wanted -Encoding ASCII
 function Set-Primary([string]$family) {
     $text = [string]$config."primary_ipv$family"
     $primary = Split-Address $text
+    $file = Join-Path $dir "primary-ipv$family.applied"
+    $previous = ''
+
+    if (Test-Path $file) {
+        $previous = (Get-Content -Raw -Path $file).Trim()
+    }
 
     if (-not $primary) {
+        # The server lost its last address of this version: drop the one applied earlier.
+        $address = Split-Address $previous
+        if ($address -and $wanted -notcontains $previous) {
+            Remove-NetIPAddress -InterfaceIndex $index -IPAddress $address.Address -Confirm:$false -ErrorAction SilentlyContinue
+        }
+        Remove-Item -Path $file -ErrorAction SilentlyContinue
         return
     }
 
     $cloud = [string]$config."cloudinit_ipv$family"
     $gateway = [string]$config."gateway_ipv$family"
-    $file = Join-Path $dir "primary-ipv$family.applied"
-    $previous = ''
     $default = if ($family -eq '4') { '0.0.0.0/0' } else { '::/0' }
-
-    if (Test-Path $file) {
-        $previous = (Get-Content -Raw -Path $file).Trim()
-    }
 
     # The same address (the configuration may know it with another prefix).
     $cloudAddress = Split-Address $cloud

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import net from 'node:net';
 import { afterEach, test } from 'node:test';
 import { WebSocket, WebSocketServer } from 'ws';
 import { createPanelClient } from '../src/panel-client.js';
@@ -151,6 +152,43 @@ test('rejects unknown tickets, missing tickets and other paths', async () => {
     assert.equal((await connectClient(`${proxyUrl}?ticket=nope`)).event, 401);
     assert.equal((await connectClient(proxyUrl)).event, 404);
     assert.equal((await connectClient(proxyUrl.replace('/console-ws', '/other?ticket=x'))).event, 404);
+});
+
+test('survives a client that resets its connection while the ticket is redeemed', async () => {
+    let release;
+    const redeeming = new Promise((resolve) => {
+        release = resolve;
+    });
+    const upstream = await startUpstream();
+    const panel = fakePanel({ good: connection([upstream.url]) });
+    const redeem = panel.redeem.bind(panel);
+    panel.redeem = async (ticket) => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        return redeem(ticket);
+    };
+    const proxyUrl = await startProxy(panel);
+    const { port } = new URL(proxyUrl);
+
+    const socket = net.connect(Number(port), '127.0.0.1');
+    socket.on('error', () => {});
+    await once(socket, 'connect');
+    socket.write('GET /console-ws?ticket=reset HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+    await redeeming;
+    socket.resetAndDestroy();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    // Still serving.
+    assert.equal((await connectClient(`${proxyUrl}?ticket=good`)).event, 'open');
+});
+
+test('refuses sessions beyond the limit', async () => {
+    const upstream = await startUpstream();
+    const proxyUrl = await startProxy(fakePanel({ one: connection([upstream.url]), two: connection([upstream.url]) }), { maxSessions: 1 });
+
+    assert.equal((await connectClient(`${proxyUrl}?ticket=one`)).event, 'open');
+    assert.equal((await connectClient(`${proxyUrl}?ticket=two`)).event, 503);
 });
 
 test('rejects expired sessions', async () => {

@@ -29,7 +29,7 @@ esac
 
 short=${name%%.*}
 
-if [ "$(hostname)" != "$name" ]; then
+if [ "$(cat /proc/sys/kernel/hostname 2> /dev/null || hostname)" != "$name" ]; then
     if command -v hostnamectl > /dev/null 2>&1; then
         hostnamectl set-hostname "$name"
     else
@@ -44,7 +44,7 @@ fi
 
 line="127.0.1.1 $name $short"
 if grep -q '^127\.0\.1\.1[[:space:]]' /etc/hosts; then
-    if ! grep -qx "$line" /etc/hosts; then
+    if ! grep -Fqx "$line" /etc/hosts; then
         sed -i "s/^127\.0\.1\.1[[:space:]].*/$line/" /etc/hosts
     fi
 else

@@ -50,6 +50,12 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(120)->by($token instanceof ApiToken ? 'token:'.$token->id : 'ip:'.$request->ip());
         });
+
+        // The console proxy (docs/adr/0002), already authenticated: heartbeats of open sessions
+        // (4 a minute each) apart from redeems, so failed tickets never starve the sessions.
+        RateLimiter::for('console-proxy', fn (Request $request): Limit => $request->routeIs('internal.console.heartbeat')
+            ? Limit::perMinute(6000)->by('console-proxy:heartbeat')
+            : Limit::perMinute(600)->by('console-proxy:redeem'));
     }
 
     /**

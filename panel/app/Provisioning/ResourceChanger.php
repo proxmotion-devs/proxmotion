@@ -62,13 +62,14 @@ final readonly class ResourceChanger
                     throw new ProvisioningException('The disk cannot grow while the server has snapshots. Delete them first.');
                 }
 
+                $addressesBefore = $server->ipAddresses()->count();
                 $release = $this->reserveAddresses($server, $target);
+                $added = $server->ipAddresses()->count() + count($release) > $addressesBefore;
 
                 $server->forceFill([
                     'package_id' => $change->package?->id,
                     'cpu_cores' => $target->cpuCores,
                     'memory_mib' => $target->memoryMib,
-                    'disk_mib' => $target->diskMib,
                     'port_speed_mbps' => $target->portSpeedMbps,
                     'traffic_bytes' => $target->trafficBytes,
                     ...$target->limits->columns(),
@@ -77,16 +78,24 @@ final readonly class ResourceChanger
 
                 return $this->tasks->start($server, TaskType::ChangeResources, $actor, input: [
                     'release_address_ids' => $release,
+                    // A new address may be the first of its version (the primary), which
+                    // GuestAddresses::additional() leaves out but the guest still needs.
+                    'addresses_added' => $added,
                     'reboot' => $change->reboot,
                     'grow_disk' => $growsDisk,
-                ]);
+                    'target_disk_mib' => $target->diskMib,
+                ], allowedFrom: [ServerStatus::Active]);
             });
         });
+
+        $after = $this->resourcesOf($server->refresh());
+        // The disk grows in the task (servers.disk_mib follows then); record its target size.
+        $after['disk_mib'] = max($after['disk_mib'], (int) ($task->input['target_disk_mib'] ?? 0));
 
         AuditLog::record('server.resources_changed', $actor, $server, [
             'hostname' => $server->hostname,
             'before' => $before,
-            'after' => $this->resourcesOf($server->refresh()),
+            'after' => $after,
         ], $ipAddress);
 
         return $task;
@@ -121,6 +130,7 @@ final readonly class ResourceChanger
     private function reserveAddresses(Server $server, ServerSpec $target): array
     {
         $release = [];
+        $existingPool = $server->ipAddresses()->with('pool')->first()?->pool;
 
         foreach ([IpVersion::V4->value => $target->ipv4Count, IpVersion::V6->value => $target->ipv6Count] as $number => $wanted) {
             $version = IpVersion::from($number);
@@ -130,9 +140,22 @@ final readonly class ResourceChanger
                 $missing = $wanted - $current;
                 $location = $server->location;
 
-                $version === IpVersion::V4
-                    ? $this->ips->assign($server, $this->ips->ipv4Pool($location, $server->network_model, $missing), $missing, null, 0)
-                    : $this->ips->assign($server, null, 0, $this->ips->ipv6Pool($location, $server->network_model, $missing), $missing);
+                if ($version === IpVersion::V4) {
+                    $pool = $this->ips->sameNetworkPools($location, $server->network_model, IpVersion::V4, $existingPool)
+                        ->first(fn ($candidate) => $this->ips->freeIpv4Count($candidate) >= $missing)
+                        ?? throw ProvisioningException::noAddresses('IPv4');
+                    $this->ips->assign($server, $pool, $missing, null, 0);
+                    $existingPool ??= $pool;
+                } else {
+                    $pool = $this->ips->sameNetworkPools($location, $server->network_model, IpVersion::V6, $existingPool)->first();
+
+                    if ($pool === null && $target->ipv4Count === 0) {
+                        throw ProvisioningException::noAddresses('IPv6');
+                    }
+
+                    $this->ips->assign($server, null, 0, $pool, $missing);
+                    $existingPool ??= $pool;
+                }
             } elseif ($wanted < $current) {
                 foreach ($this->ips->surplus($server, $version, $wanted) as $address) {
                     $release[] = $address->id;

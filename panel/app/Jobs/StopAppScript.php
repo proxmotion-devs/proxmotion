@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Domain\Apps\AppLogs;
 use App\Domain\Apps\AppStopper;
 use App\Enums\ServerStatus;
 use App\Models\AppInstallation;
+use App\Models\AppLog;
 use App\Proxmox\Exceptions\ProxmoxException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -27,13 +29,20 @@ class StopAppScript implements ShouldQueue
 
     private const int RETRY_SECONDS = 60;
 
-    public function __construct(public int $installationId, public string $name) {}
+    /**
+     * @param  int|null  $logId  a log still open (a cancel): copied to its end after the stop,
+     *                           here rather than in the request that cancelled it
+     */
+    public function __construct(public int $installationId, public string $name, public ?int $logId = null) {}
 
-    public function handle(AppStopper $stopper): void
+    public function handle(AppStopper $stopper, AppLogs $logs): void
     {
         $installation = AppInstallation::query()->with(['server.cluster', 'server.node', 'version'])->find($this->installationId);
+        $log = $this->logId === null ? null : AppLog::query()->whereKey($this->logId)->whereNull('completed_at')->first();
 
         if ($installation === null || in_array($installation->server->status, [ServerStatus::Terminating, ServerStatus::Terminated], true)) {
+            $log?->forceFill(['completed_at' => now()])->save();
+
             return;
         }
 
@@ -43,7 +52,11 @@ class StopAppScript implements ShouldQueue
             // The agent did not answer for a moment, or the script outlived the stop: try again later.
             if ($this->attempts() < $this->tries) {
                 $this->release(self::RETRY_SECONDS);
+
+                return;
             }
         }
+
+        $logs->finish($log);
     }
 }

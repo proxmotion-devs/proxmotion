@@ -82,21 +82,30 @@ final readonly class CreateServerPipeline implements StagedPipeline
     }
 
     /**
+     * Whether a Proxmox QEMU config belongs to this server: configured, its
+     * description names the server; cloned but not configured yet, it has the
+     * name the clone gave it.
+     *
+     * @param  array<string, mixed>|null  $config
+     */
+    public static function isOwnedConfig(?array $config, Server $server): bool
+    {
+        return $config === null
+            || str_contains(is_string($config['description'] ?? null) ? $config['description'] : '', "Server {$server->uuid}")
+            || ($config['name'] ?? null) === $server->vmName();
+    }
+
+    /**
      * Stop a half-built VM before it is deleted, but only one the panel
-     * created for this server: configured, its description names the server;
-     * cloned but not configured yet (a clone that broke), it has the name the
-     * clone gave it.
+     * created for this server.
      *
      * @throws ForeignVm
      */
     private function discard(Task $task, Server $server): null
     {
         $config = $this->clients->forCluster($server->cluster)->qemu($server->node->name)->config($server->vmid);
-        $ours = $config === null
-            || str_contains(is_string($config['description'] ?? null) ? $config['description'] : '', "Server {$server->uuid}")
-            || ($config['name'] ?? null) === $server->vmName();
 
-        if (! $ours) {
+        if (! self::isOwnedConfig($config, $server)) {
             throw ForeignVm::at($server->vmid);
         }
 
@@ -225,7 +234,11 @@ final readonly class CreateServerPipeline implements StagedPipeline
     {
         $client = $this->clients->forCluster($server->cluster);
 
-        if ($task->stageValue('upid') === null && $client->qemu($server->node->name)->config($server->vmid) !== null) {
+        if ($task->stageValue('upid') === null && ($existing = $client->qemu($server->node->name)->config($server->vmid)) !== null) {
+            if (! self::isOwnedConfig($existing, $server)) {
+                throw ForeignVm::at($server->vmid);
+            }
+
             $task->completeStep('clone', 'VM already exists.');
 
             return null;

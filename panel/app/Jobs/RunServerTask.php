@@ -177,7 +177,14 @@ class RunServerTask implements ShouldQueue
             }
 
             $task->increment('dispatch');
-            self::dispatch($task, $task->dispatch)->delay($delay);
+
+            try {
+                self::dispatch($task, $task->dispatch)->delay($delay);
+            } catch (Throwable $e) {
+                $task->decrement('dispatch');
+
+                throw $e;
+            }
 
             return false;
         }
