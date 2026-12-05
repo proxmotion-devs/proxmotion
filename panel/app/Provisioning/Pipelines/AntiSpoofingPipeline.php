@@ -34,7 +34,7 @@ final readonly class AntiSpoofingPipeline
         $addresses = $this->network->allowedAddresses($server);
 
         $qemu->enableAntiSpoofing($server->vmid, $addresses);
-        $qemu->removeFromAntiSpoofing($server->vmid, array_values(array_diff($qemu->antiSpoofingAddresses($server->vmid), $addresses)));
+        $qemu->pruneAntiSpoofing($server->vmid, $addresses);
         $qemu->enableInterfaceFirewall($server->vmid);
         $this->firewallRules->apply($qemu, $server, always: true);
 

@@ -52,6 +52,8 @@ const props = defineProps<{
         modified: boolean;
         published: boolean;
         draft_version: string | null;
+        /** Never published and its draft has schema errors: open it in the editor. */
+        draft_invalid: boolean;
         version: string | null;
         category: string;
         description: AppText;
@@ -368,6 +370,12 @@ const submitCreate = () =>
                                 class="ml-2"
                                 tone="neutral"
                                 label="Draft"
+                            />
+                            <StatusBadge
+                                v-if="app.draft_invalid"
+                                class="ml-2"
+                                tone="warning"
+                                label="Draft has errors"
                             />
                             <StatusBadge
                                 v-if="!app.is_active"

@@ -33,6 +33,8 @@ POOL="${POOL:-}"
 FIRST_VMID="${FIRST_VMID:-9000}"
 ONLY="${ONLY:-}"
 WORKDIR="${WORKDIR:-/root/proxmotion-templates}"
+# qm's import-from needs an absolute path.
+WORKDIR="$(realpath -m -- "$WORKDIR")"
 REFRESH="${REFRESH:-0}"
 
 NODE="$(hostname -s)"
@@ -72,9 +74,13 @@ find_guests() {
 
 # Prints the first VMID from FIRST_VMID upwards that is free in the whole cluster.
 free_vmid() {
-  local vmid="$FIRST_VMID"
+  local vmid="$FIRST_VMID" last=$((FIRST_VMID + 10000))
   until pvesh get /cluster/nextid --vmid "$vmid" >/dev/null 2>&1; do
     vmid=$((vmid + 1))
+    if ((vmid > last || vmid > 999999999)); then
+      echo "No free VMID between $FIRST_VMID and $last (is the API reachable?)." >&2
+      exit 1
+    fi
   done
   echo "$vmid"
 }
@@ -104,9 +110,14 @@ create_template() {
     --net0 "virtio,bridge=$BRIDGE" \
     --agent enabled=1 \
     --serial0 socket --vga std
-  qm set "$vmid" --scsi0 "$STORAGE:0,import-from=$image,discard=on,ssd=1"
-  qm set "$vmid" --ide2 "$STORAGE:cloudinit" --boot order=scsi0
-  qm template "$vmid"
+  # A half-built VM is removed again, so a rerun does not find it in the way.
+  if ! { qm set "$vmid" --scsi0 "$STORAGE:0,import-from=$image,discard=on,ssd=1" &&
+    qm set "$vmid" --ide2 "$STORAGE:cloudinit" --boot order=scsi0 &&
+    qm template "$vmid"; }; then
+    qm destroy "$vmid" --purge >/dev/null 2>&1 || true
+    echo "Building $name (VMID $vmid) failed; the VM was removed again." >&2
+    exit 1
+  fi
 }
 
 # Builds the template for one image unless it already exists.

@@ -61,7 +61,7 @@ final class AppSystems
     {
         if ($recipe === null) {
             try {
-                $recipe = ($app->latestVersion ?? $app->versions()->latest('id')->first())?->recipe();
+                $recipe = ($app->latestVersion ?? $app->draft())?->recipe();
             } catch (\Throwable) {
                 return [];
             }

@@ -292,15 +292,16 @@ final readonly class RecipeEditor
      */
     public static function bump(array $existing, string $bump): string
     {
-        $highest = '0.0.0';
+        $highest = null;
 
         foreach ($existing as $version) {
-            if (preg_match('/^\d+\.\d+\.\d+$/', $version) === 1 && version_compare($version, $highest, '>')) {
+            if (preg_match('/^\d+\.\d+\.\d+$/', $version) === 1 && ($highest === null || version_compare($version, $highest, '>'))) {
                 $highest = $version;
             }
         }
 
-        if ($existing === []) {
+        // Only trial copies ("1.0.0-trial.1") or none: the first release.
+        if ($highest === null) {
             return '1.0.0';
         }
 
@@ -469,7 +470,10 @@ final readonly class RecipeEditor
             $diff .= TextDiff::unified($old[$path] ?? '', $new[$path] ?? '', $path);
         }
 
-        return strlen($diff) > self::MAX_DIFF_BYTES ? substr($diff, 0, self::MAX_DIFF_BYTES)."\n… (diff cut at 64 KiB)\n" : $diff;
+        // Cut on a character boundary: the diff goes into the audit log's JSON.
+        $diff = mb_scrub($diff, 'UTF-8');
+
+        return strlen($diff) > self::MAX_DIFF_BYTES ? mb_strcut($diff, 0, self::MAX_DIFF_BYTES, 'UTF-8')."\n… (diff cut at 64 KiB)\n" : $diff;
     }
 
     /**

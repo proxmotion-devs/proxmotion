@@ -9,3 +9,4 @@ routes.php
 routes.scanned.php
 schedule-*
 services.json
+proxmotion-upgrade.down

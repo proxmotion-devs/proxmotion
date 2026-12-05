@@ -45,8 +45,11 @@ if ($Child) {
         exit 1
     }
 
-    if ($ok) { exit 0 }
+    # A script that ends with "exit N" (also through Pm-Fail and
+    # Pm-RequestRestart) leaves $? true and only sets $LASTEXITCODE, so the
+    # code goes first. Pm-Exec resets it after a program's accepted code.
     if ($code) { exit $code }
+    if ($ok) { exit 0 }
     exit 1
 }
 

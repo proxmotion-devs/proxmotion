@@ -67,8 +67,29 @@ class AppController extends Controller
                     $usable = $app->latestVersion ?? ($draft !== null && $editor->errors($draft) === [] ? $draft : null);
                     $recipe = $usable?->recipe();
 
+                    // A never published app whose draft has schema errors stays listed,
+                    // so it can still be opened in the editor or removed.
                     if ($recipe === null) {
-                        return null;
+                        return [
+                            'slug' => $app->slug,
+                            'name' => $app->name,
+                            'source' => $app->source,
+                            'modified' => $app->isModified(),
+                            'published' => false,
+                            'draft_version' => $draft?->version,
+                            'draft_invalid' => true,
+                            'version' => null,
+                            'category' => $app->category,
+                            'description' => ['en' => ''],
+                            'platform' => 'linux',
+                            'recipe_os' => [],
+                            'suggested_ids' => [],
+                            'os_version_ids' => $app->osVersions->pluck('id')->values(),
+                            'billing' => 'free',
+                            'is_active' => $app->is_active,
+                            'installed_count' => (int) $app->getAttribute('installed_count'),
+                            'in_use' => (bool) $app->getAttribute('in_use'),
+                        ];
                     }
 
                     return [
@@ -78,6 +99,7 @@ class AppController extends Controller
                         'modified' => $app->isModified(),
                         'published' => $app->latestVersion !== null,
                         'draft_version' => $draft?->version,
+                        'draft_invalid' => false,
                         'version' => $app->latestVersion?->version,
                         'category' => $app->category,
                         'description' => $recipe->description,
@@ -92,7 +114,6 @@ class AppController extends Controller
                         'in_use' => (bool) $app->getAttribute('in_use'),
                     ];
                 })
-                ->filter()
                 ->values(),
         ]);
     }
@@ -111,7 +132,8 @@ class AppController extends Controller
         $version = $appRecipe->latestVersion;
 
         if ($version === null) {
-            $draft = $appRecipe->versions()->latest('id')->first();
+            // The draft, never a trial copy of an older one (those get newer ids).
+            $draft = $appRecipe->draft();
             if ($draft !== null) {
                 $draft->setRelation('app', $appRecipe);
                 $version = $editor->errors($draft) === [] ? $draft : null;

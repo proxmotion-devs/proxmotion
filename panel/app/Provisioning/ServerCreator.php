@@ -199,6 +199,15 @@ final readonly class ServerCreator
                     $admit($cluster);
                 }
 
+                // Chosen before the transaction (no row lock lasts outside one): still free?
+                $chosenIds = array_map(fn (IpAddress $address) => $address->id, array_filter([$primary, ...$additional]));
+
+                if ($chosenIds !== [] && IpAddress::query()->whereKey($chosenIds)
+                    ->whereNull('server_id')->whereNull('server_move_id')->where('is_reserved', false)
+                    ->lockForUpdate()->count() !== count($chosenIds)) {
+                    throw new ProvisioningException('Some of the chosen IPv4 addresses are no longer free.');
+                }
+
                 $server = $this->insertServer($order, $placement, $cluster, $vmid);
 
                 if ($primary !== null) {

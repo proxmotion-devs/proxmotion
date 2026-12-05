@@ -6,6 +6,9 @@ namespace App\Provisioning\Placement;
 
 use App\Enums\NodeStatus;
 use App\Enums\ServerMoveStatus;
+use App\Enums\ServerStatus;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Models\Cluster;
 use App\Models\Location;
 use App\Models\Node;
@@ -15,6 +18,7 @@ use App\Models\ProxmoxTemplate;
 use App\Models\Server;
 use App\Models\ServerMove;
 use App\Models\Storage;
+use App\Models\Task;
 use App\Provisioning\Exceptions\BulkPlacementBusy;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\ServerSpec;
@@ -354,6 +358,7 @@ final class NodePlacer
                     ->where('server_moves.status', ServerMoveStatus::Failed)
                     ->whereNotNull('server_moves.migrated_at')))
             ->join('servers', 'servers.id', '=', 'server_moves.server_id')
+            ->where('servers.status', '!=', ServerStatus::Terminated)
             ->groupBy('server_moves.target_node_id')
             ->selectRaw('server_moves.target_node_id as node_id, count(*) as servers, coalesce(sum(servers.cpu_cores), 0) as cpu, coalesce(sum(servers.memory_mib), 0) as memory')
             ->toBase()
@@ -430,6 +435,7 @@ final class NodePlacer
                         ->where('server_moves.status', ServerMoveStatus::Failed)
                         ->whereNotNull('server_moves.migrated_at')))
                 ->join('servers', 'servers.id', '=', 'server_moves.server_id')
+                ->where('servers.status', '!=', ServerStatus::Terminated)
                 ->where(fn ($q) => $q
                     ->whereNull('servers.storage_id')
                     ->orWhereColumn('servers.storage_id', '!=', 'server_moves.target_storage_id'))
@@ -466,6 +472,7 @@ final class NodePlacer
                         ->where('server_moves.status', ServerMoveStatus::Failed)
                         ->whereNotNull('server_moves.migrated_at')))
                 ->join('servers', 'servers.id', '=', 'server_moves.server_id')
+                ->where('servers.status', '!=', ServerStatus::Terminated)
                 ->join('storages as target_s', 'target_s.id', '=', 'server_moves.target_storage_id')
                 ->leftJoin('storages as source_s', 'source_s.id', '=', 'server_moves.source_storage_id')
                 ->whereIn('target_s.name', $sharedNames)
@@ -480,6 +487,15 @@ final class NodePlacer
                 $key = "{$row->cluster_id}:{$row->storage_name}";
                 $sharedBooked[$key] = ($sharedBooked[$key] ?? 0) + (int) $row->disk;
             }
+        }
+
+        foreach ($this->pendingDiskGrowth() as $row) {
+            if (in_array($row['storage_id'], $localStorageIds, true)) {
+                $localBooked[$row['storage_id']] = ($localBooked[$row['storage_id']] ?? 0) + $row['extra_mib'];
+            }
+
+            $key = "{$row['cluster_id']}:{$row['storage_name']}";
+            $sharedBooked[$key] = ($sharedBooked[$key] ?? 0) + $row['extra_mib'];
         }
 
         $free = [];
@@ -618,7 +634,8 @@ final class NodePlacer
                 ->orWhere(fn ($failed) => $failed
                     ->where('server_moves.status', ServerMoveStatus::Failed)
                     ->whereNotNull('server_moves.migrated_at')))
-            ->join('servers', 'servers.id', '=', 'server_moves.server_id');
+            ->join('servers', 'servers.id', '=', 'server_moves.server_id')
+            ->where('servers.status', '!=', ServerStatus::Terminated);
 
         if ($storage->is_shared) {
             $moves->where('server_moves.target_cluster_id', $node->cluster_id)
@@ -634,7 +651,48 @@ final class NodePlacer
                     ->orWhere('servers.storage_id', '!=', $storage->id));
         }
 
-        return (int) $query->sum('disk_mib') + (int) $moves->sum('servers.disk_mib');
+        $growth = 0;
+
+        foreach ($this->pendingDiskGrowth() as $row) {
+            if ($storage->is_shared ? ($row['cluster_id'] === $node->cluster_id && $row['storage_name'] === $storage->name) : $row['storage_id'] === $storage->id) {
+                $growth += $row['extra_mib'];
+            }
+        }
+
+        return (int) $query->sum('disk_mib') + (int) $moves->sum('servers.disk_mib') + $growth;
+    }
+
+    /**
+     * Disk growth of resource changes still queued or running: servers.disk_mib
+     * changes only once the disk grew, but the storage is promised already.
+     *
+     * @return list<array{storage_id: int, cluster_id: int, storage_name: string, extra_mib: int}>
+     */
+    private function pendingDiskGrowth(): array
+    {
+        $rows = [];
+
+        foreach (Task::query()
+            ->where('type', TaskType::ChangeResources)
+            ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
+            ->with('server.storage:id,name')
+            ->get(['id', 'server_id', 'input']) as $task) {
+            $server = $task->server;
+            $target = (int) ($task->input['target_disk_mib'] ?? 0);
+
+            if ($server?->storage === null || $target <= $server->disk_mib) {
+                continue;
+            }
+
+            $rows[] = [
+                'storage_id' => $server->storage->id,
+                'cluster_id' => $server->cluster_id,
+                'storage_name' => $server->storage->name,
+                'extra_mib' => $target - $server->disk_mib,
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -657,6 +715,7 @@ final class NodePlacer
                     ->where('server_moves.status', ServerMoveStatus::Failed)
                     ->whereNotNull('server_moves.migrated_at')))
             ->join('servers', 'servers.id', '=', 'server_moves.server_id')
+            ->where('servers.status', '!=', ServerStatus::Terminated)
             ->selectRaw('count(*) as servers, coalesce(sum(servers.cpu_cores), 0) as cpu, coalesce(sum(servers.memory_mib), 0) as memory')
             ->toBase()
             ->first();

@@ -138,7 +138,8 @@ class DeliverWebhook implements ShouldQueue
     }
 
     /**
-     * Refuse loopback, unspecified and link-local (cloud metadata) targets.
+     * Refuse loopback, unspecified and link-local targets, and the IPv6 address of
+     * the AWS instance metadata service.
      * Private LAN addresses (e.g. 10.0.0.0/8) remain allowed for internal billing servers.
      */
     private function connectionTarget(string $url): ?string
@@ -170,6 +171,9 @@ class DeliverWebhook implements ShouldQueue
             return null;
         }
 
+        // IPv4 first: the panel often runs where only IPv4 is routed (Docker's default
+        // network), and every receiver with an AAAA record has an A record too, mostly.
+        usort($addresses, fn (string $a, string $b) => str_contains($a, ':') <=> str_contains($b, ':'));
         $address = $addresses[0];
         $destination = str_contains($address, ':') ? "[{$address}]" : $address;
         $port = $parts['port'] ?? ($parts['scheme'] === 'https' ? 443 : 80);
@@ -185,7 +189,7 @@ class DeliverWebhook implements ShouldQueue
             $ip = (string) inet_ntop(substr($packed, 12));
         }
 
-        foreach (['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '::/128', '::1/128', 'fe80::/10'] as $range) {
+        foreach (['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '::/128', '::1/128', 'fe80::/10', 'fd00:ec2::254/128'] as $range) {
             if (Cidr::parse($range)->contains($ip)) {
                 return true;
             }

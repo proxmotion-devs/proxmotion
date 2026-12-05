@@ -16,7 +16,10 @@ class HandleAppearance
      */
     public function handle(Request $request, Closure $next): Response
     {
-        View::share('appearance', $request->cookie('appearance') ?? 'system');
+        // The cookie is not encrypted: anything but the three values (an array too) is "system".
+        $appearance = $request->cookie('appearance');
+
+        View::share('appearance', is_string($appearance) && in_array($appearance, ['light', 'dark', 'system'], true) ? $appearance : 'system');
 
         return $next($request);
     }

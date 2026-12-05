@@ -62,7 +62,9 @@ final readonly class ResourceChanger
                     throw new ProvisioningException('The disk cannot grow while the server has snapshots. Delete them first.');
                 }
 
+                $addressesBefore = $server->ipAddresses()->count();
                 $release = $this->reserveAddresses($server, $target);
+                $added = $server->ipAddresses()->count() + count($release) > $addressesBefore;
 
                 $server->forceFill([
                     'package_id' => $change->package?->id,
@@ -76,6 +78,9 @@ final readonly class ResourceChanger
 
                 return $this->tasks->start($server, TaskType::ChangeResources, $actor, input: [
                     'release_address_ids' => $release,
+                    // A new address may be the first of its version (the primary), which
+                    // GuestAddresses::additional() leaves out but the guest still needs.
+                    'addresses_added' => $added,
                     'reboot' => $change->reboot,
                     'grow_disk' => $growsDisk,
                     'target_disk_mib' => $target->diskMib,
@@ -83,10 +88,14 @@ final readonly class ResourceChanger
             });
         });
 
+        $after = $this->resourcesOf($server->refresh());
+        // The disk grows in the task (servers.disk_mib follows then); record its target size.
+        $after['disk_mib'] = max($after['disk_mib'], (int) ($task->input['target_disk_mib'] ?? 0));
+
         AuditLog::record('server.resources_changed', $actor, $server, [
             'hostname' => $server->hostname,
             'before' => $before,
-            'after' => $this->resourcesOf($server->refresh()),
+            'after' => $after,
         ], $ipAddress);
 
         return $task;

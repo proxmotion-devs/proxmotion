@@ -29,7 +29,7 @@ esac
 
 short=${name%%.*}
 
-if [ "$(hostname)" != "$name" ]; then
+if [ "$(cat /proc/sys/kernel/hostname 2> /dev/null || hostname)" != "$name" ]; then
     if command -v hostnamectl > /dev/null 2>&1; then
         hostnamectl set-hostname "$name"
     else

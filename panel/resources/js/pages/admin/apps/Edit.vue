@@ -153,7 +153,7 @@ const definition = ref<RecipeDefinition>(
 const files = ref<Record<string, string>>({ ...source()?.files });
 const formatTwo = computed(() => (definition.value.format ?? 1) === 2);
 
-// Reload the forms from the server after a save, publish or discard.
+// Reload the forms from the server after a save, publish, discard or revert.
 const reset = () => {
     definition.value = editable(
         (source()?.definition ?? {}) as RecipeDefinition,
@@ -391,7 +391,11 @@ const saveDraft = () => {
 
 const confirmingRevert = ref(false);
 const revertToBundled = () =>
-    router.post(revertRoute(props.app.slug), {}, { preserveScroll: true });
+    router.post(
+        revertRoute(props.app.slug),
+        {},
+        { preserveScroll: true, onSuccess: reset },
+    );
 
 const confirmingDiscard = ref(false);
 const discardDraft = () =>

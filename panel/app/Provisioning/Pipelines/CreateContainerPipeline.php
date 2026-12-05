@@ -64,7 +64,7 @@ final readonly class CreateContainerPipeline implements StagedPipeline
     private function createContainerStage(Task $task, Server $server, ProxmoxClient $client, LxcResource $container): ?int
     {
         if (! $server->node->lxc_provisioning_enabled || $server->node->is_maintenance
-            || $server->cluster->guestFirewallProblem() !== null) {
+            || ($server->cluster->guestFirewallProblem() !== null && ! $this->firewallReady($client))) {
             throw new RuntimeException('This node is unavailable for LXC provisioning.');
         }
 
@@ -81,7 +81,16 @@ final readonly class CreateContainerPipeline implements StagedPipeline
                 // Persist intent before POST. A lost response is reconciled by reading configuration.
                 $task->rememberForStage(['submitted' => true]);
 
-                return $this->create($container, $server, $task);
+                try {
+                    return $this->create($container, $server, $task);
+                } catch (ProxmoxUnreachable $e) {
+                    // Never sent: the next run must send it, not wait for a container that never comes.
+                    if (! $e->maybeSent) {
+                        $task->rememberForStage(['submitted' => false]);
+                    }
+
+                    throw $e;
+                }
             }, timeoutSeconds: 600);
         } catch (ProxmoxUnreachable) {
             return 5;
@@ -91,7 +100,11 @@ final readonly class CreateContainerPipeline implements StagedPipeline
             return $delay;
         }
 
-        $config = self::ownedConfig($container, $server);
+        try {
+            $config = self::ownedConfig($container, $server);
+        } catch (ProxmoxUnreachable) {
+            return 5;
+        }
 
         if ($config === null || isset($config['lock'])) {
             return 5;
@@ -106,6 +119,22 @@ final readonly class CreateContainerPipeline implements StagedPipeline
         return null;
     }
 
+    /**
+     * The datacenter firewall as Proxmox reports it now: the stored state is
+     * from the last sync, and a reinstall checked it live before deleting the
+     * container.
+     */
+    private function firewallReady(ProxmoxClient $client): bool
+    {
+        try {
+            $firewall = $client->cluster()->firewall();
+        } catch (ProxmoxUnreachable) {
+            return false;
+        }
+
+        return $firewall->enabled && $firewall->ebtables;
+    }
+
     private function firewallStage(Server $server, LxcResource $container): null
     {
         $config = self::ownedConfig($container, $server) ?? throw new RuntimeException('The LXC container is missing.');
@@ -116,7 +145,7 @@ final readonly class CreateContainerPipeline implements StagedPipeline
 
         $allowed = $this->network->allowedAddresses($server);
         $container->enableAntiSpoofing($server->vmid, $allowed);
-        $container->removeFromAntiSpoofing($server->vmid, array_values(array_diff($container->antiSpoofingAddresses($server->vmid), $allowed)));
+        $container->pruneAntiSpoofing($server->vmid, $allowed);
         $this->firewall->apply($container, $server);
 
         return null;

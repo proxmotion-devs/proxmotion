@@ -299,7 +299,10 @@ final readonly class ClusterSynchronizer
 
         IpAddress::query()
             ->whereIn('address', $addresses)
+            // Only the location's pools: another location may use the same private range.
+            ->whereHas('pool', fn ($query) => $query->where('location_id', $cluster->location_id))
             ->whereNull('server_id')
+            ->whereNull('server_move_id')
             ->where('is_reserved', false)
             ->update(['is_reserved' => true, 'notes' => 'Proxmox node']);
     }

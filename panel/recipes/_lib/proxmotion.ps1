@@ -182,6 +182,10 @@ function Pm-Exec {
         throw "$([System.IO.Path]::GetFileName($Program)) exited with code $code."
     }
 
+    # An accepted code other than 0 (3010 of an installer) must not pass for
+    # the script's own exit code when it was the last program it ran.
+    $global:LASTEXITCODE = 0
+
     return
 }
 

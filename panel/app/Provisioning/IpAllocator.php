@@ -296,8 +296,13 @@ final class IpAllocator
      */
     public function surplus(Server $server, IpVersion $version, int $keep): EloquentCollection
     {
+        // The primary first, then the oldest by assignment: an address with a
+        // lower id may have been assigned later (a reused one).
         $addresses = $server->ipAddresses()
+            ->reorder()
             ->whereHas('pool', fn ($query) => $query->where('version', $version))
+            ->orderByDesc('is_primary')
+            ->orderBy('assigned_at')
             ->orderBy('id')
             ->get();
 
@@ -401,9 +406,23 @@ final class IpAllocator
      */
     private function give(IpAddress $address, Server|ServerMove $holder): IpAddress
     {
-        $address->forceFill($holder instanceof ServerMove
-            ? ['server_move_id' => $holder->id]
-            : ['server_id' => $holder->id, 'assigned_at' => now()])->save();
+        if ($holder instanceof ServerMove) {
+            $address->forceFill(['server_move_id' => $holder->id])->save();
+
+            return $address;
+        }
+
+        // The first address of a version a server gets is its primary (docs/adr/0011):
+        // without the flag, a later address with a lower id (a reused one) would
+        // sort first and pass for the primary.
+        $version = $address->pool()->value('version');
+        $hasPrimary = IpAddress::query()
+            ->where('server_id', $holder->id)
+            ->where('is_primary', true)
+            ->whereHas('pool', fn ($query) => $query->where('version', $version))
+            ->exists();
+
+        $address->forceFill(['server_id' => $holder->id, 'is_primary' => ! $hasPrimary, 'assigned_at' => now()])->save();
 
         return $address;
     }

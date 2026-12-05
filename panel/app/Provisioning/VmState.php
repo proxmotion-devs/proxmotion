@@ -85,7 +85,7 @@ final readonly class VmState
     {
         $keep = $this->network->allowedAddresses($server);
         $qemu->enableAntiSpoofing($server->vmid, $keep);
-        $qemu->removeFromAntiSpoofing($server->vmid, array_values(array_diff($qemu->antiSpoofingAddresses($server->vmid), $keep)));
+        $qemu->pruneAntiSpoofing($server->vmid, $keep);
         $this->firewallRules->apply($qemu, $server, always: true);
         $qemu->enableInterfaceFirewall($server->vmid);
         // Read it back at once: a firewall drift closes now, not after the next sync.

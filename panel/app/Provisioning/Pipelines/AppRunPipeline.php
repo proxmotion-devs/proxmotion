@@ -96,7 +96,7 @@ final readonly class AppRunPipeline
         $result = $agent->run($server->vmid, AppGuest::startCommand($installation->platform(), $installation->guestDirectory(), AppGuest::runName($run->uuid), $script, $directory));
 
         if (! $result->succeeded()) {
-            $reason = trim(strtok($result->stderr."\n", "\n") ?: 'exit code '.$result->exitCode);
+            $reason = mb_strimwidth(trim(strtok(mb_scrub($result->stderr, 'UTF-8')."\n", "\n") ?: 'exit code '.$result->exitCode), 0, 500, '…', 'UTF-8');
 
             throw new GuestScriptFailed('The script could not be started: '.$reason);
         }

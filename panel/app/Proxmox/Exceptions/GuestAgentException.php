@@ -32,7 +32,7 @@ class GuestAgentException extends ProxmoxException
      */
     public static function commandFailed(int $vmid, array $command, ?int $exitCode, string $stderr): self
     {
-        $reason = trim(strtok($stderr."\n", "\n") ?: '');
+        $reason = mb_strimwidth(trim(strtok(mb_scrub($stderr, 'UTF-8')."\n", "\n") ?: ''), 0, 500, '…', 'UTF-8');
         $message = "{$command[0]} failed inside VM {$vmid} (exit code ".($exitCode ?? 'unknown').')'.($reason !== '' ? ": {$reason}" : '.');
 
         if (str_contains($stderr, 'Permission denied')) {

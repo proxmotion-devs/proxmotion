@@ -132,14 +132,17 @@ final readonly class ServerBackups
             throw $unavailable;
         }
 
-        if ($server->backups()->count() >= $server->backup_slots) {
-            throw new BackupSlotsFull('This server already has :count backups, as many as it may have. Delete one first.', ['count' => (string) $server->backup_slots]);
-        }
+        $slotsLeft = function (Server $server): void {
+            if ($server->backups()->count() >= $server->backup_slots) {
+                throw new BackupSlotsFull('This server already has :count backups, as many as it may have. Delete one first.', ['count' => (string) $server->backup_slots]);
+            }
+        };
+        $slotsLeft($server);
 
         // Not null: unavailable() said so.
         $storage ??= throw BackupsUnavailable::noStorage();
         $label = $label === null || trim($label) === '' ? null : trim($label);
-        $task = $this->queue($server, $storage, BackupKind::Manual, $label, $actor);
+        $task = $this->queue($server, $storage, BackupKind::Manual, $label, $actor, $slotsLeft);
 
         AuditLog::record('server.backup_requested', $actor, $server, ['hostname' => $server->hostname, 'storage' => $storage->name, 'label' => $label], $ipAddress);
 
@@ -175,11 +178,13 @@ final readonly class ServerBackups
     }
 
     /**
+     * @param  (\Closure(Server): void)|null  $guard
+     *
      * @throws ProvisioningException
      */
-    private function queue(Server $server, Storage $storage, BackupKind $kind, ?string $label, User|ApiToken|null $actor): Task
+    private function queue(Server $server, Storage $storage, BackupKind $kind, ?string $label, User|ApiToken|null $actor, ?\Closure $guard = null): Task
     {
-        return $this->tasks->start($server, TaskType::CreateBackup, $actor, input: [
+        return $this->tasks->start($server, TaskType::CreateBackup, $actor, guard: $guard, input: [
             // The backup's uuid, also in its notes on the storage, so the volume can be told apart.
             'backup' => (string) Str::uuid(),
             'storage' => $storage->name,

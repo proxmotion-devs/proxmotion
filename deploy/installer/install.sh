@@ -281,7 +281,14 @@ server_address() {
 write_environment() {
     local env="$PREFIX/shared/.env"
 
-    [ -f "$env" ] && return
+    if [ -f "$env" ]; then
+        # --letsencrypt added on a later run: the panel's address and cookies follow it.
+        if [ "$letsencrypt" = 1 ]; then
+            sed -i -e "s|^APP_URL=.*|APP_URL=https://$domain|" \
+                -e "s|^SESSION_SECURE_COOKIE=.*|SESSION_SECURE_COOKIE=true|" "$env"
+        fi
+        return
+    fi
 
     log "Creating the database and $env"
     local db_password url
@@ -386,8 +393,11 @@ save_options() {
 }
 
 render() {
+    # Without IPv6 in the kernel, nginx refuses to start on a [::] listen line.
+    local ipv6=()
+    [ -f /proc/net/if_inet6 ] || ipv6=(-e '/^[[:space:]]*listen \[::\]/d')
     sed -e "s|@PREFIX@|$PREFIX|g" -e "s|@PHP_VERSION@|$PHP_VERSION|g" \
-        -e "s|@DOMAIN@|$domain|g" -e "s|@SERVER_NAME@|${domain:-_}|g" "$1" > "$2"
+        -e "s|@DOMAIN@|$domain|g" -e "s|@SERVER_NAME@|${domain:-_}|g" "${ipv6[@]}" "$1" > "$2"
 }
 
 configure_services() {
@@ -473,6 +483,9 @@ upgrade() {
     local previous
     previous="$(readlink -f "$PREFIX/current")"
     local down_file="$PREFIX/shared/storage/framework/down" closed=0
+    # Marks the maintenance mode as the upgrade's own (proxmotion:upgrade reads it too), so a
+    # run after a failed one reopens the panel; an administrator's own stays.
+    local marker="$PREFIX/shared/storage/framework/proxmotion-upgrade.down"
 
     if [ "$previous" = "$release" ]; then
         log "Running the upgrade steps of Proxmotion $version again"
@@ -482,6 +495,10 @@ upgrade() {
 
     if [ ! -f "$down_file" ]; then
         artisan "$release" down --retry=60 || die "The panel could not go into maintenance mode: nothing was changed."
+        date +%s > "$marker"
+        chown "$APP_USER:$APP_USER" "$marker" 2>/dev/null || true
+        closed=1
+    elif [ -f "$marker" ]; then
         closed=1
     fi
 
@@ -490,9 +507,12 @@ upgrade() {
     if ! artisan "$release" proxmotion:upgrade --no-interaction; then
         die "The upgrade failed and the panel stays in maintenance mode. Fix the cause and run the installer again. The previous release is $previous; going back to it after migrations ran may not work."
     fi
+    # Again, now that the release's caches are written.
+    systemctl reload "php$PHP_VERSION-fpm"
 
     if [ "$closed" = 1 ]; then
         artisan "$release" up
+        rm -f "$marker"
     fi
 }
 

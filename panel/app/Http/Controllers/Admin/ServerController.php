@@ -220,7 +220,7 @@ class ServerController extends Controller
                     'label' => $group->name,
                     'location' => $group->location->uuid,
                     // "<node uuid>/<storage name>" of the storages it lists; empty: those marked "use for servers".
-                    'storages' => $group->storages->map(fn (Storage $storage) => "{$storage->node->uuid}/{$storage->name}")->values(),
+                    'storages' => $group->storages->filter(fn (Storage $storage) => $storage->node !== null)->map(fn (Storage $storage) => "{$storage->node?->uuid}/{$storage->name}")->values(),
                 ]),
             'osTemplates' => $osTemplates->map(fn (OsTemplate $template) => [
                 'value' => $template->uuid,
@@ -319,6 +319,12 @@ class ServerController extends Controller
             return $checked ??= AppRecipe::query()->with(['latestVersion', 'osVersions'])->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (AppRecipe $app) => ['app' => $app, 'problem' => $eligibility->forServer($app, $server)]);
         };
+
+        // A secret shown once: on HTTPS (Web Crypto needs a secure context) keep it out
+        // of the browser's history state in plain text.
+        if (request()->secure() && session()->has('revealed_app_outputs')) {
+            Inertia::encryptHistory();
+        }
 
         return Inertia::render('admin/servers/Show', [
             'server' => [

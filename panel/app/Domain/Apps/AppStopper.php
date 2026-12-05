@@ -91,7 +91,7 @@ final readonly class AppStopper
         $result = $agent->run($vmid, AppGuest::stopCommand($platform, $directory, $script, $names));
 
         if (! $result->succeeded()) {
-            $reason = trim(strtok($result->stderr."\n", "\n") ?: 'exit code '.$result->exitCode);
+            $reason = mb_strimwidth(trim(strtok(mb_scrub($result->stderr, 'UTF-8')."\n", "\n") ?: 'exit code '.$result->exitCode), 0, 500, '…', 'UTF-8');
 
             throw new GuestScriptFailed($failure.$reason);
         }

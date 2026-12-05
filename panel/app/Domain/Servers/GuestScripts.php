@@ -1037,12 +1037,15 @@ final readonly class GuestScripts
      */
     private static function reason(GuestExecStatus $result, bool $trace): string
     {
+        // Guests in other code pages (Windows) print text that is not UTF-8; the reason
+        // goes into a column and the task's JSON steps.
         $lines = array_filter(
-            array_map(trim(...), explode("\n", $result->stderr)),
+            array_map(trim(...), explode("\n", mb_scrub($result->stderr, 'UTF-8'))),
             fn (string $line) => $line !== '' && ! ($trace && str_starts_with($line, '+')),
         );
+        $line = reset($lines);
 
-        return reset($lines) ?: 'exit code '.$result->exitCode;
+        return $line === false ? 'exit code '.$result->exitCode : mb_strimwidth($line, 0, 500, '…', 'UTF-8');
     }
 
     private function failed(Task $task, GuestScriptLog $log, ScriptSlot $slot, Throwable $error, string $note): bool

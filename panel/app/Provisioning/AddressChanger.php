@@ -153,6 +153,11 @@ final readonly class AddressChanger
 
             $new->forceFill(['server_id' => $server->id, 'is_primary' => false, 'assigned_at' => now()])->save();
             $added[] = $new->loadMissing('pool');
+
+            // A server without addresses (an adopted one) takes the first one's network:
+            // the others must share its bridge and VLAN, as they all go on net0.
+            $network ??= $new->pool;
+            $mac ??= $new->mac_address;
         }
 
         return $added;

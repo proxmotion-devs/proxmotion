@@ -19,10 +19,10 @@ use App\Provisioning\IpAllocator;
 use App\Provisioning\Moves\ServerMover;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
+use App\Provisioning\Stages\HandlesDeadline;
 use App\Provisioning\Stages\HasOwnDeadline;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
-use App\Provisioning\Stages\TaskDeadlineExceeded;
 use App\Provisioning\VmLabels;
 use App\Proxmox\Data\RemoteEndpoint;
 use App\Proxmox\Data\Upid;
@@ -46,7 +46,7 @@ use RuntimeException;
  * move does nothing. Every stage looks at what is done first, so a move whose
  * later stage failed can be finished by a new task for the same move.
  */
-final readonly class MoveServerPipeline implements HasOwnDeadline, StagedPipeline
+final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadline, StagedPipeline
 {
     public function __construct(
         private ProxmoxClientFactory $clients,
@@ -172,7 +172,7 @@ final readonly class MoveServerPipeline implements HasOwnDeadline, StagedPipelin
 
         try {
             $delay = $this->stages->proxmoxTask($task, $client, fn () => $this->startMigration($move), timeoutSeconds: $this->deadlineMinutes() * 60);
-        } catch (ProxmoxException|TaskDeadlineExceeded $e) {
+        } catch (ProxmoxException $e) {
             if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
                 $this->startAgain($client, $move);
             }
@@ -186,6 +186,34 @@ final readonly class MoveServerPipeline implements HasOwnDeadline, StagedPipelin
         }
 
         return $delay;
+    }
+
+    /**
+     * A move to another location that ran out of time before Proxmox copied
+     * the VM: start the stopped source VM again once Proxmox's copy is no
+     * longer running (it still holds the VM's lock until then).
+     */
+    public function deadlineExceeded(Task $task, string $stage): void
+    {
+        $move = $task->move;
+
+        if ($stage !== 'migrate' || $move === null || $move->migrated_at !== null
+            || $move->kind !== ServerMoveKind::Location || $move->was_running !== true) {
+            return;
+        }
+
+        $client = $this->source($move);
+        $upid = $task->stageValue('upid');
+
+        try {
+            if (is_string($upid) && ! $client->taskWaiter()->check(Upid::parse($upid))) {
+                return;
+            }
+        } catch (ProxmoxException) {
+            // A failed copy is over too.
+        }
+
+        $this->startAgain($client, $move);
     }
 
     private function startMigration(ServerMove $move): Upid
@@ -356,7 +384,7 @@ final readonly class MoveServerPipeline implements HasOwnDeadline, StagedPipelin
         $addresses = $this->network->allowedAddresses($server);
 
         $qemu->enableAntiSpoofing($server->vmid, $addresses);
-        $qemu->removeFromAntiSpoofing($server->vmid, array_values(array_diff($qemu->antiSpoofingAddresses($server->vmid), $addresses)));
+        $qemu->pruneAntiSpoofing($server->vmid, $addresses);
         $qemu->enableInterfaceFirewall($server->vmid);
         $this->firewallRules->apply($qemu, $server, always: true);
         $this->firewall->recheck($server, $qemu);

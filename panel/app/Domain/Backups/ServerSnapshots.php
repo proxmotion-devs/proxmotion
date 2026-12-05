@@ -82,14 +82,17 @@ final readonly class ServerSnapshots
             throw $unavailable;
         }
 
-        if ($server->snapshots()->count() >= $server->snapshot_slots) {
-            throw new SnapshotSlotsFull('This server already has :count snapshots, as many as it may have. Delete one first.', ['count' => (string) $server->snapshot_slots]);
-        }
+        $slotsLeft = function (Server $server): void {
+            if ($server->snapshots()->count() >= $server->snapshot_slots) {
+                throw new SnapshotSlotsFull('This server already has :count snapshots, as many as it may have. Delete one first.', ['count' => (string) $server->snapshot_slots]);
+            }
+        };
+        $slotsLeft($server);
 
         // Proxmox's rules: a letter first, then letters, digits, "-" and "_", at most 40 characters.
         $name = 'pmx'.base_convert((string) now()->getTimestampMs(), 10, 36);
         $label = $label === null || trim($label) === '' ? null : trim($label);
-        $task = $this->tasks->start($server, TaskType::CreateSnapshot, $actor, input: ['name' => $name, 'label' => $label]);
+        $task = $this->tasks->start($server, TaskType::CreateSnapshot, $actor, input: ['name' => $name, 'label' => $label], guard: $slotsLeft);
 
         AuditLog::record('server.snapshot_requested', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $name, 'label' => $label], $ipAddress);
 

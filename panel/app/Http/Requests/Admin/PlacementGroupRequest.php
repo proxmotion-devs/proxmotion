@@ -28,7 +28,7 @@ class PlacementGroupRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:255'],
             'location' => ['required', 'string', Rule::exists('locations', 'uuid')],
             'node_ids' => ['required', 'array', 'min:1'],
-            'node_ids.*' => ['integer', 'distinct', Rule::exists('nodes', 'id')],
+            'node_ids.*' => ['integer', 'distinct', Rule::exists('nodes', 'id')->whereNull('deleted_at')],
             // Empty: each node's storages marked "use for servers".
             'storage_ids' => ['array'],
             'storage_ids.*' => ['integer', 'distinct', Rule::exists('storages', 'id')],

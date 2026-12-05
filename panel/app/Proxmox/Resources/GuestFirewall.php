@@ -393,16 +393,36 @@ trait GuestFirewall
     }
 
     /**
-     * The addresses in the anti-spoofing IP set, without a prefix.
+     * The entries of the anti-spoofing IP set in one spelling: a host entry
+     * ("/32", "/128" or none) as the bare address, IPv6 compressed, and any
+     * wider network with its prefix, so it never passes for a host address.
      *
      * @return list<string>
      */
     public function antiSpoofingAddresses(int $vmid): array
     {
         return array_values(array_filter(array_map(
-            fn (string $cidr) => explode('/', $cidr)[0],
+            fn (string $cidr) => self::canonicalAntiSpoofing($cidr),
             $this->antiSpoofingEntries($vmid),
         ), fn (string $address) => $address !== ''));
+    }
+
+    /**
+     * Remove every entry of the anti-spoofing IP set that is not one of the
+     * given addresses (compared in one spelling, networks included).
+     *
+     * @param  list<string>  $keep
+     */
+    public function pruneAntiSpoofing(int $vmid, array $keep): void
+    {
+        $base = $this->path($vmid, 'firewall/ipset/ipfilter-net0');
+        $canonical = array_map(fn (string $address) => self::canonicalAntiSpoofing($address), $keep);
+
+        foreach ($this->antiSpoofingEntries($vmid) as $cidr) {
+            if ($cidr !== '' && ! in_array(self::canonicalAntiSpoofing($cidr), $canonical, true)) {
+                $this->client->delete("{$base}/".rawurlencode($cidr));
+            }
+        }
     }
 
     /**

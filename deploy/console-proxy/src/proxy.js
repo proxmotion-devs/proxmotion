@@ -18,6 +18,8 @@ import { authenticateTerminal } from './terminal.js';
  *   heartbeatMs?: number,
  *   maxHeartbeatFailures?: number,
  *   upstreamTimeoutMs?: number,
+ *   maxSessions?: number,
+ *   maxBufferedBytes?: number,
  *   logger?: Pick<Console, 'info'|'warn'|'error'>,
  * }} options
  */
@@ -27,8 +29,15 @@ export function createConsoleProxy({
     heartbeatMs = 15_000,
     maxHeartbeatFailures = 3,
     upstreamTimeoutMs = 8_000,
+    // Sessions open or being opened at once; more are refused with 503.
+    maxSessions = 500,
+    // Bytes queued for a peer that does not read: past this, the session is closed
+    // instead of buffering without limit.
+    maxBufferedBytes = 16 * 1024 * 1024,
     logger = console,
 }) {
+    let sessions = 0;
+
     const wss = new WebSocketServer({
         noServer: true,
         // VNC client messages are tiny; the clipboard is the largest.
@@ -47,6 +56,26 @@ export function createConsoleProxy({
     });
 
     server.on('upgrade', (request, socket, head) => {
+        // A reset while the ticket is redeemed or Proxmox is reached would otherwise be an
+        // unhandled 'error' event and end the whole process.
+        socket.on('error', () => {});
+
+        if (sessions >= maxSessions) {
+            reject(socket, 503, 'Service Unavailable');
+
+            return;
+        }
+
+        sessions++;
+        let counted = true;
+        const release = () => {
+            if (counted) {
+                counted = false;
+                sessions--;
+            }
+        };
+        socket.once('close', release);
+
         handleUpgrade(request, socket, head).catch((error) => {
             logger.error(`console: upgrade failed: ${error.message}`);
             reject(socket, 500, 'Internal Server Error');
@@ -60,6 +89,17 @@ export function createConsoleProxy({
         if (url.pathname !== path || !ticket) {
             reject(socket, 404, 'Not Found');
 
+            return;
+        }
+
+        if ((request.headers.upgrade ?? '').toLowerCase() !== 'websocket' || !request.headers['sec-websocket-key']) {
+            reject(socket, 400, 'Bad Request');
+
+            return;
+        }
+
+        // The browser already went away: never spend the ticket or open Proxmox for it.
+        if (socket.destroyed) {
             return;
         }
 
@@ -160,11 +200,24 @@ export function createConsoleProxy({
 
         client.on('message', (data, isBinary) => {
             if (upstream.readyState === WebSocket.OPEN) {
+                if (upstream.bufferedAmount > maxBufferedBytes) {
+                    close(1013, 'Console not reading');
+
+                    return;
+                }
+
                 upstream.send(data, { binary: isBinary });
             }
         });
         upstream.on('message', (data, isBinary) => {
             if (client.readyState === WebSocket.OPEN) {
+                // A browser that stops reading would make the proxy hold every screen update.
+                if (client.bufferedAmount > maxBufferedBytes) {
+                    close(1013, 'Client not reading');
+
+                    return;
+                }
+
                 client.send(data, { binary: isBinary });
             }
         });
@@ -217,6 +270,8 @@ function openSocket(url, upstream, timeoutMs) {
             rejectUnauthorized: upstream.verify_tls !== false,
             handshakeTimeout: timeoutMs,
             perMessageDeflate: false,
+            // A full-screen raw framebuffer update stays well below this; ws's default is 100 MiB.
+            maxPayload: 64 * 1024 * 1024,
         });
 
         const fail = (error) => {

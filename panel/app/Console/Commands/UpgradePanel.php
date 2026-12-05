@@ -47,20 +47,29 @@ class UpgradePanel extends Command
                 return self::FAILURE;
             }
 
-            if (! $pending) {
+            // A failed earlier upgrade closed the panel: finish it, so it opens again.
+            $leftDown = $this->laravel->isDownForMaintenance() && is_file(self::upgradeMarker($this->laravel->storagePath()));
+
+            if (! $pending && ! $leftDown) {
                 $this->components->info('No migrations are pending: the panel stays open.');
 
                 return self::SUCCESS;
             }
         }
 
-        // An administrator's own maintenance mode stays after the upgrade.
-        $wasDown = $this->laravel->isDownForMaintenance();
+        // An administrator's own maintenance mode stays after the upgrade. One an earlier,
+        // failed upgrade left (the marker says so) is the upgrade's: it ends with this one.
+        $marker = self::upgradeMarker($this->laravel->storagePath());
+        $wasDown = $this->laravel->isDownForMaintenance() && ! is_file($marker);
 
-        if (! $wasDown && $this->call('down', ['--retry' => 60]) !== self::SUCCESS) {
-            $this->components->error('The panel could not go into maintenance mode: nothing was changed.');
+        if (! $this->laravel->isDownForMaintenance()) {
+            if ($this->call('down', ['--retry' => 60]) !== self::SUCCESS) {
+                $this->components->error('The panel could not go into maintenance mode: nothing was changed.');
 
-            return self::FAILURE;
+                return self::FAILURE;
+            }
+
+            @file_put_contents($marker, (string) time());
         }
 
         // A half-migrated database or stale caches are worse than a closed panel.
@@ -70,15 +79,28 @@ class UpgradePanel extends Command
             return self::FAILURE;
         }
 
-        if (! $wasDown && $this->call('up') !== self::SUCCESS) {
-            $this->components->error('The panel is upgraded but could not leave maintenance mode: run php artisan up.');
+        if (! $wasDown) {
+            if ($this->call('up') !== self::SUCCESS) {
+                $this->components->error('The panel is upgraded but could not leave maintenance mode: run php artisan up.');
 
-            return self::FAILURE;
+                return self::FAILURE;
+            }
+
+            @unlink($marker);
         }
 
         $this->components->info('Proxmotion is upgraded to '.config('proxmotion.version').'.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The file that says the maintenance mode is the upgrade's own, not an
+     * administrator's (also written by deploy/installer/install.sh).
+     */
+    public static function upgradeMarker(string $storagePath): string
+    {
+        return $storagePath.'/framework/proxmotion-upgrade.down';
     }
 
     private function hasPendingMigrations(): bool
