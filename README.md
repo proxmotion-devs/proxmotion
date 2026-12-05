@@ -76,6 +76,8 @@ Or with Docker:
 docker compose -f deploy/docker/compose.yml up -d
 ```
 
+The development stack publishes its ports (panel, Reverb, Vite, MariaDB with root password `root`, Redis without a password) on `127.0.0.1` only. Never publish them on a public address: reach a remote development machine through an SSH tunnel instead.
+
 ## Contributing
 
 Contributions are welcome — please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md). To report a security issue, follow [SECURITY.md](SECURITY.md); do not open a public issue.
