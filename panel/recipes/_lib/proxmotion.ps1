@@ -277,20 +277,22 @@ function Pm-RandomPassword([int] $Length = 20) {
     $all = -join $sets
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     try {
-        $bytes = New-Object byte[] ($Length * 2)
+        $byteCount = $Length * 2
+        $bytes = New-Object byte[] $byteCount
         $rng.GetBytes($bytes)
-        $chars = [char[]] (for ($i = 0; $i -lt $Length; $i++) {
+        $chars = @(for ($i = 0; $i -lt $Length; $i++) {
             $set = if ($i -lt $sets.Count) { $sets[$i] } else { $all }
             $set[$bytes[$i] % $set.Length]
         })
-        for ($i = $chars.Length - 1; $i -gt 0; $i--) {
+        $list = [char[]] $chars
+        for ($i = $list.Length - 1; $i -gt 0; $i--) {
             $j = $bytes[$Length + $i] % ($i + 1)
-            $tmp = $chars[$i]
-            $chars[$i] = $chars[$j]
-            $chars[$j] = $tmp
+            $tmp = $list[$i]
+            $list[$i] = $list[$j]
+            $list[$j] = $tmp
         }
 
-        return -join $chars
+        return -join $list
     } finally {
         $rng.Dispose()
     }
