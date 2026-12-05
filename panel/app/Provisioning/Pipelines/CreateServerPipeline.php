@@ -320,7 +320,9 @@ final readonly class CreateServerPipeline implements StagedPipeline
             'memory' => $server->memory_mib,
             'onboot' => 1,
             'agent' => 'enabled=1',
-            'ciuser' => 'root',
+            // The account the password goes to: root, or Administrator on Windows, where
+            // Cloudbase-Init's own `username` decides and the field only labels the VM.
+            'ciuser' => $this->guestScripts->platform($server)->administrator(),
             'ciupgrade' => 0,
             ...$this->network->proxmoxParams($server, $net0),
         ];
