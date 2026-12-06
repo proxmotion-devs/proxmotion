@@ -41,7 +41,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->where('file', Branding::FILE_PATTERN)
                 ->name('branding.image');
 
-            Route::middleware(['throttle:120,1', AuthenticateConsoleProxy::class])
+            // The proxy first, then its own limiter: every console's heartbeat comes from the
+            // proxy's one address, so a shared per-address limit capped the sessions.
+            Route::middleware([AuthenticateConsoleProxy::class, 'throttle:console-proxy'])
                 ->prefix('internal')
                 ->name('internal.')
                 ->group(base_path('routes/internal.php'));

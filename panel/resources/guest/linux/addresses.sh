@@ -132,6 +132,11 @@ apply_primary() {
     previous=$(cat "$applied" 2> /dev/null || true)
 
     if ! valid "$primary"; then
+        # The server lost its last address of this version: drop the one applied earlier.
+        if valid "$previous" && ! grep -qxF "$previous" "$WANTED"; then
+            ip -"$family" addr del "$previous" dev "$iface" 2> /dev/null || true
+        fi
+        rm -f "$applied"
         return 0
     fi
 
@@ -148,6 +153,10 @@ apply_primary() {
             fi
             if [ "${previous%/*}" != "${primary%/*}" ] && valid "$previous" && ! grep -qxF "$previous" "$WANTED"; then
                 ip -"$family" addr del "$previous" dev "$iface" 2> /dev/null || true
+                # Removing an address can take routes with it.
+                if valid_gateway "$gateway"; then
+                    ip -"$family" route replace default via "$gateway" dev "$iface" onlink src "${primary%/*}"
+                fi
             fi
             rm -f "$applied"
         fi

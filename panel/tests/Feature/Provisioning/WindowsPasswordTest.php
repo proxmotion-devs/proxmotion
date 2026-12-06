@@ -48,6 +48,7 @@ class WindowsPasswordTest extends TestCase
         $server = app(ServerCreator::class)->create($this->order())->refresh();
 
         $this->assertSame('a-very-long-password', $this->proxmox->vms[$server->vmid]['config']['cipassword']);
+        $this->assertSame('Administrator', $this->proxmox->vms[$server->vmid]['config']['ciuser']);
         $this->assertSame([], $this->proxmox->guestPasswords[$server->vmid] ?? []);
         $this->assertNull($this->step($server));
     }

@@ -36,19 +36,22 @@ final readonly class AppCanceller
      */
     public function cancelInstallation(AppInstallation $installation, User|ApiToken $actor, ?string $ipAddress): AppInstallation
     {
-        $this->locked('app-installation-poll:'.$installation->id, function () use ($installation, $actor) {
+        $log = null;
+
+        $this->locked('app-installation-poll:'.$installation->id, function () use ($installation, $actor, &$log) {
             $installation->refresh();
 
             if ($installation->status !== AppInstallationStatus::Installing) {
                 throw new AppInstallConflict('Only a running installation can be cancelled.');
             }
 
-            $this->logs->finish($this->logs->current($installation));
+            // Its log is read to the end by the stop job: a guest that hangs must not hold this request.
+            $log = $this->logs->current($installation);
             $this->installations->failed($installation, self::message($actor));
         });
 
         AuditLog::record('app.install_cancelled', $actor, $installation->server, ['app' => $installation->recipe->slug, 'installation' => $installation->uuid], $ipAddress);
-        StopAppScript::dispatch($installation->id, AppGuest::installName($installation->uuid, $installation->attempts));
+        StopAppScript::dispatch($installation->id, AppGuest::installName($installation->uuid, $installation->attempts), $log?->id);
 
         return $installation;
     }
@@ -68,7 +71,6 @@ final readonly class AppCanceller
                 throw new AppInstallConflict('Only a running script can be cancelled.');
             }
 
-            $this->logs->finish($run->log);
             $this->runs->failed($run, self::message($actor));
         });
 
@@ -79,7 +81,7 @@ final readonly class AppCanceller
             'run' => $run->uuid,
             'kind' => $run->kind->value,
         ], $ipAddress);
-        StopAppScript::dispatch($installation->id, AppGuest::runName($run->uuid));
+        StopAppScript::dispatch($installation->id, AppGuest::runName($run->uuid), $run->log?->id);
 
         return $run;
     }

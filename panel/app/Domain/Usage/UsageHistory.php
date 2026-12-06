@@ -143,7 +143,7 @@ final class UsageHistory
         return UsageRollup::query()
             ->where('server_id', $server->id)
             ->where('resolution', $resolution)
-            ->where('starts_at', '>=', $resolution === UsageRollup::DAY ? $from->startOfDay() : $from->startOfHour())
+            ->where('starts_at', '>=', ($resolution === UsageRollup::DAY ? $from->startOfDay() : $from->startOfHour())->utc())
             ->orderBy('starts_at')
             ->get();
     }

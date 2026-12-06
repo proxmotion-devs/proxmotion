@@ -14,7 +14,8 @@ use App\Models\WebhookDelivery;
 use Illuminate\Support\Facades\Schedule;
 
 // Keep nodes, storages, bridges and templates in sync with Proxmox.
-Schedule::command('infra:sync')->everyFiveMinutes()->withoutOverlapping();
+// The lock expires: a killed run (a deploy, the OOM killer) must not stop syncs for a day (the default).
+Schedule::command('infra:sync')->everyFiveMinutes()->withoutOverlapping(30);
 
 // Drop stored answers of the billing API's idempotent requests after a day (docs/adr/0008).
 Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])->hourly();
@@ -37,7 +38,7 @@ Schedule::command('backups:schedule')->everyTenMinutes()->withoutOverlapping(10)
 Schedule::command('backups:prune')->daily();
 
 // Follow app installers running inside servers (docs/adr/0015).
-Schedule::command('apps:poll')->everyMinute()->withoutOverlapping();
+Schedule::command('apps:poll')->everyMinute()->withoutOverlapping(10);
 
 // Live figures of the servers administrators are watching; returns at once when nobody is (docs/adr/0036).
 // The lock expires after a minute: a crashed run must not stop them for a day (the default).

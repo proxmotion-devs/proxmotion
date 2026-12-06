@@ -298,6 +298,9 @@ class AddressChangeTest extends TestCase
         $server = $this->server(ipv4: 2);
         $addresses = $this->addresses($server);
         $this->proxmox->vms[$server->vmid]['ipset'][] = '198.51.100.99';
+        // Stray entries with a prefix (a whole network) are removed too.
+        $this->proxmox->vms[$server->vmid]['ipset'][] = '198.51.100.0/24';
+        $this->proxmox->vms[$server->vmid]['ipset'][] = '2001:db8::/64';
         $this->proxmox->vms[$server->vmid]['ipset'] = array_values(array_diff($this->proxmox->vms[$server->vmid]['ipset'], [$addresses[1]]));
         unset($this->proxmox->guestFiles[$server->vmid]['/etc/proxmotion/addresses.json']);
 

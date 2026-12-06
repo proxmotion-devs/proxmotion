@@ -26,6 +26,7 @@ use App\Provisioning\Moves\MoveTarget;
 use App\Provisioning\Moves\ServerMover;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskPlan;
+use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -427,5 +428,34 @@ class ServerMoveTest extends TestCase
 
         $this->assertSame($move->id, $reserved->refresh()->server_move_id);
         $this->assertSame([234], ServerMove::heldVmids($pvec1->cluster));
+    }
+
+    public function test_no_other_task_starts_while_a_migrated_move_is_not_recorded()
+    {
+        $move = new ServerMove;
+        $move->forceFill([
+            'server_id' => $this->server->id,
+            'kind' => ServerMoveKind::Node,
+            'status' => ServerMoveStatus::Failed,
+            'source_location_id' => $this->location->id,
+            'source_cluster_id' => $this->cluster->id,
+            'source_node_id' => $this->node->id,
+            'source_storage_id' => $this->server->storage_id,
+            'source_vmid' => $this->server->vmid,
+            'target_location_id' => $this->location->id,
+            'target_cluster_id' => $this->cluster->id,
+            'target_node_id' => $this->node->id,
+            'target_storage_id' => $this->server->storage_id,
+            'target_vmid' => $this->server->vmid,
+            'was_running' => true,
+            'migrated_at' => now(),
+        ])->save();
+
+        try {
+            app(TaskRunner::class)->start($this->server->refresh(), TaskType::Reinstall, null);
+            $this->fail('A reinstall must wait until the move is finished.');
+        } catch (ProvisioningException $e) {
+            $this->assertSame('The server was moved but the move is not finished. Finish the move first.', $e->getMessage());
+        }
     }
 }

@@ -26,6 +26,12 @@ class BillingSystemController extends Controller
 {
     public function index(): Response
     {
+        // A secret shown once: on HTTPS (Web Crypto needs a secure context) keep it out
+        // of the browser's history state in plain text.
+        if (request()->secure() && session()->has('new_api_token')) {
+            Inertia::encryptHistory();
+        }
+
         return Inertia::render('admin/billing-systems/Index', [
             'billingSystems' => BillingSystem::query()
                 ->withCount('servers')

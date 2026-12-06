@@ -173,6 +173,31 @@ The numbers match the groups of the list in AGENTS.md.
 - Update fixtures in `tests/Fixtures/proxmox/` with real (anonymized) responses where they
   differ.
 
+### 5.1 Runs so far
+
+- **2026-12-06, PVE 9.3.1** (standalone node nested in VMware, LVM-thin, Windows 10
+  template with Cloudbase-Init, panel 0.1.5 from a local Docker stack): B1 (Windows), B5
+  (reinstall), C1, C2, C4, C5, hostname change with a restart, an address edit, the server
+  firewall and isolation, and snapshots passed. Findings: `ciuser` was `root` on Windows
+  VMs (fixed: `Administrator`); a shutdown sent about 40 s after a reboot timed out, as the
+  guest agent was not ready yet; Windows once marked addresses *Duplicate* on the first
+  create (an ARP answer from a MAC outside the node, cause unknown); the guest clock ran 3
+  hours behind (RTC in local time). Details in AGENTS.md, *Not yet verified against real
+  systems*.
+- **2026-12-06, same setup** (server with 4 vCPU, 4 GiB, 40 GiB on LVM-thin): a manual
+  backup to the node's `local` directory storage (vzdump snapshot mode, zstd, about 3
+  minutes, archive about 10.9 GB), its restore over the server (about 2 min 16 s, a file
+  written after the backup gone, hostname, address, network and VM firewall kept, every
+  check from inside passed) and its deletion passed. The `sqlserver-express` recipe 1.0.2
+  (packed with `apps:pack`, installed as a package) installed on Windows 10 in about 5
+  minutes through the scheduled-task runner and `apps:poll`, with its outputs stored, the
+  log copied with the secret masked and tcp 1433 added to the VM firewall; its
+  `reset_password` action and its uninstall (service, listener and VM firewall rule gone)
+  passed. Not tested: Proxmox Backup Server, scheduled backups and retention, stopping a
+  backup, app upgrades and cancels, apps chosen with the order, restarts inside a run,
+  Linux recipes. Still untested on real Proxmox: moves, Linux templates, the billing API,
+  WHMCS and WISECP.
+
 ## 6. Integration tests to write
 
 Automate the checks that only need the Proxmox API, so they can be re-run after every

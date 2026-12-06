@@ -51,12 +51,10 @@ const ready = computed(
 const failed = computed(
     () => props.items.filter(({ status }) => status === 'failed').length,
 );
+// Polls until every item is ready or failed; a retry reloads the items, which
+// starts it again. Finished batches with failures are not polled forever.
 const active = computed(
-    () =>
-        ready.value + failed.value < props.batch.quantity ||
-        props.items.some(
-            ({ status, server }) => status === 'failed' && server !== null,
-        ),
+    () => ready.value + failed.value < props.batch.quantity,
 );
 
 const { start, stop } = usePoll(

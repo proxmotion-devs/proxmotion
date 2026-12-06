@@ -75,7 +75,8 @@ final class AppGuest
         if ($platform === OsPlatform::Linux) {
             return [
                 'systemd-run', '--unit='.$name, '--collect', '--quiet',
-                '/bin/bash', $appDirectory.'/run.sh', ...($runDirectory === null ? [] : [$script, $runDirectory]),
+                // One argument: the install script (a recipe may name its own), still an install.
+                '/bin/bash', $appDirectory.'/run.sh', $script, ...($runDirectory === null ? [] : [$runDirectory]),
             ];
         }
 

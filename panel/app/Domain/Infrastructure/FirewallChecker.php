@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Infrastructure;
 
 use App\Enums\DriftType;
+use App\Enums\GuestType;
 use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
@@ -51,7 +52,7 @@ final readonly class FirewallChecker
         $vms = [];
 
         foreach ($guests as $guest) {
-            if ($guest->type === 'qemu' && ! $guest->template) {
+            if (($guest->type === 'qemu' || $guest->type === 'lxc') && ! $guest->template) {
                 $vms[$guest->vmid] = $guest;
             }
         }
@@ -85,7 +86,8 @@ final readonly class FirewallChecker
             }
 
             try {
-                $problems = $this->problems($client->qemu($server->node->name), $server);
+                $guest = $server->guest_type === GuestType::Lxc ? $client->lxc($server->node->name) : $client->qemu($server->node->name);
+                $problems = $this->problems($guest, $server);
             } catch (ProxmoxException $e) {
                 Log::warning('Could not read the VM firewall of a server.', ['server' => $server->uuid, 'error' => $e->getMessage()]);
 
@@ -114,7 +116,7 @@ final readonly class FirewallChecker
      *
      * @throws ProxmoxException
      */
-    public function recheck(Server $server, QemuResource $qemu): void
+    public function recheck(Server $server, QemuResource|LxcResource $qemu): void
     {
         $problems = $this->problems($qemu, $server);
         $server->forceFill(['firewall_checked_at' => now()])->save();

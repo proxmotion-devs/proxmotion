@@ -4,6 +4,7 @@ namespace Tests\Feature\Provisioning;
 
 use App\Domain\Infrastructure\DriftDetector;
 use App\Enums\DriftType;
+use App\Enums\IpVersion;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
@@ -169,6 +170,19 @@ class ResourceChangeTest extends TestCase
 
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
         $this->assertSame(1, $this->server->ipAddresses()->count());
+    }
+
+    public function test_the_first_ipv6_address_of_an_upgrade_is_the_primary_one_and_reaches_the_guest()
+    {
+        $this->addIpv6Pool();
+
+        $task = $this->change(ipv6: 1);
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $ipv6 = $this->server->ipAddresses()->whereHas('pool', fn ($query) => $query->where('version', IpVersion::V6))->sole();
+        $this->assertTrue($ipv6->is_primary, 'The only IPv6 address is the primary one.');
+        $this->assertNotNull(collect($task->steps)->firstWhere('key', 'guest_addresses'), 'The new primary is configured inside the guest.');
+        $this->assertStringContainsString('primary_ipv6=', $this->proxmox->guestFiles[$this->server->vmid]['/etc/proxmotion/addresses.vars']);
     }
 
     public function test_additional_addresses_are_configured_inside_the_guest()

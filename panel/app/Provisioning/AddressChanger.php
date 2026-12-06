@@ -58,7 +58,7 @@ final readonly class AddressChanger
                 $added = $this->additions($server, $current, $change);
                 $primaries = $this->choosePrimaries($server, $current, $remove, $added, $change);
 
-                $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => array_keys($remove)]);
+                $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => array_keys($remove)], allowedFrom: [ServerStatus::Active]);
 
                 return [
                     'task' => $task,
@@ -93,7 +93,7 @@ final readonly class AddressChanger
     {
         self::ensureActive($server);
 
-        $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => [], 'reapply' => true]);
+        $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => [], 'reapply' => true], allowedFrom: [ServerStatus::Active]);
 
         AuditLog::record('server.addresses_reapplied', $actor, $server, [
             'hostname' => $server->hostname,
@@ -153,6 +153,11 @@ final readonly class AddressChanger
 
             $new->forceFill(['server_id' => $server->id, 'is_primary' => false, 'assigned_at' => now()])->save();
             $added[] = $new->loadMissing('pool');
+
+            // A server without addresses (an adopted one) takes the first one's network:
+            // the others must share its bridge and VLAN, as they all go on net0.
+            $network ??= $new->pool;
+            $mac ??= $new->mac_address;
         }
 
         return $added;

@@ -26,7 +26,7 @@ if ($Task -notmatch '^[A-Za-z0-9-]+$') {
 # Finished runs leave their task behind (ready, without a trigger) and a
 # resumed run disables its start-up task: remove those.
 Get-ScheduledTask -TaskPath '\Proxmotion\' -ErrorAction SilentlyContinue |
-    Where-Object { $_.State -eq 'Disabled' -or ($_.State -eq 'Ready' -and @($_.Triggers).Count -eq 0) } |
+    Where-Object { $_.State -eq 'Disabled' -or ($_.State -eq 'Ready' -and @($_.Triggers | Where-Object { $_ }).Count -eq 0) } |
     Unregister-ScheduledTask -Confirm:$false
 
 New-Item -ItemType Directory -Force -Path $RunDir | Out-Null

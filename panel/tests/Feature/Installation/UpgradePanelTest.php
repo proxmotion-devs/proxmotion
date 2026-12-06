@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Installation;
 
+use App\Console\Commands\UpgradePanel;
 use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Database\Events\NoPendingMigrations;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -44,6 +45,9 @@ class UpgradePanelTest extends TestCase
             File::delete(base_path($this->cachedConfig));
             unset($_SERVER['APP_CONFIG_CACHE'], $_ENV['APP_CONFIG_CACHE']);
         }
+
+        // A failed upgrade leaves its maintenance marker behind.
+        File::delete(UpgradePanel::upgradeMarker(storage_path()));
 
         parent::tearDown();
     }
@@ -101,6 +105,23 @@ class UpgradePanelTest extends TestCase
 
         $this->assertTrue(app()->isDownForMaintenance());
         $this->assertNull(Cache::get('illuminate:queue:restart'));
+    }
+
+    public function test_a_run_after_a_failed_upgrade_opens_the_panel_again()
+    {
+        $this->replaceCommand('queue:restart', fn () => 1);
+        $this->artisan('proxmotion:upgrade')->assertFailed();
+        $this->assertTrue(app()->isDownForMaintenance());
+
+        try {
+            $this->replaceCommand('queue:restart', fn () => 0);
+            $this->artisan('proxmotion:upgrade', ['--when-needed' => true])->assertSuccessful();
+
+            $this->assertFalse(app()->isDownForMaintenance());
+            $this->assertFileDoesNotExist(storage_path('framework/proxmotion-upgrade.down'));
+        } finally {
+            File::delete(storage_path('framework/proxmotion-upgrade.down'));
+        }
     }
 
     public function test_a_failed_restart_signal_leaves_the_panel_in_maintenance_mode()

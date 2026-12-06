@@ -89,6 +89,11 @@ final readonly class AdoptServer
                     throw new ProvisioningException('VM :vmid was not found, is already managed, or is not in the resource pool.', ['vmid' => (string) $vm->vmid]);
                 }
 
+                // A terminated server keeps its row (and its VMID, unique per cluster) for its history.
+                if (Server::query()->where('cluster_id', $cluster->id)->where('vmid', $vm->vmid)->exists()) {
+                    throw new ProvisioningException('VMID :vmid belonged to a terminated server of the panel. Give the VM another VMID in Proxmox to adopt it.', ['vmid' => (string) $vm->vmid]);
+                }
+
                 $addresses = IpAddress::query()
                     ->with('pool')
                     ->whereIn('id', $ipAddressIds)

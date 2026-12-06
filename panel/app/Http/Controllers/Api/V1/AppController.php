@@ -24,7 +24,6 @@ use App\Models\Package;
 use App\Models\Server;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Exceptions\TaskAlreadyRunning;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -54,7 +53,7 @@ class AppController extends ApiController
         ]);
 
         $osTemplate = $request->filled('os_template') ? OsTemplate::query()->where('uuid', $request->string('os_template'))->first() : null;
-        $package = $request->filled('package') ? Package::query()->where('uuid', $request->string('package'))->first() : null;
+        $package = $request->filled('package') ? Package::query()->with('osTemplates:id')->where('uuid', $request->string('package'))->first() : null;
         $server = $request->filled('server') ? Server::query()->with('osTemplate')->where('uuid', $request->string('server'))->first() : null;
         $mode = $request->enum('mode', AppInstallMode::class) ?? AppInstallMode::Post;
 
@@ -82,12 +81,12 @@ class AppController extends ApiController
         return AppInstallationResource::collection($installations->map(fn (AppInstallation $installation) => (new AppInstallationResource($installation))->withOutputs($outputs)));
     }
 
-    public function show(Request $request, Server $server, AppInstallation $installation): JsonResponse
+    public function show(Request $request, Server $server, string $installation): JsonResponse
     {
-        $this->ensureBelongs($server, $installation);
-        $installation->load(['recipe.latestVersion', 'version', 'server.osTemplate', 'task']);
+        $record = $this->installationOf($server, $installation);
+        $record->load(['recipe.latestVersion', 'version', 'server.osTemplate', 'task']);
 
-        return (new AppInstallationResource($installation))
+        return (new AppInstallationResource($record))
             ->withOutputs($this->token($request)->hasScope(ApiScope::AppsSecrets))
             ->response();
     }
@@ -105,19 +104,19 @@ class AppController extends ApiController
         return $this->installationAccepted($installation);
     }
 
-    public function retry(Request $request, Server $server, AppInstallation $installation, AppInstaller $installer): JsonResponse
+    public function retry(Request $request, Server $server, string $installation, AppInstaller $installer): JsonResponse
     {
-        $this->ensureBelongs($server, $installation);
+        $record = $this->installationOf($server, $installation);
 
         try {
-            $installation = $installer->retry($installation, $this->token($request), $request->ip());
+            $record = $installer->retry($record, $this->token($request), $request->ip());
         } catch (TaskAlreadyRunning|AppInstallConflict $e) {
             return $this->conflict($e->translatedMessage());
         } catch (ProvisioningException $e) {
             return response()->json(['message' => $e->translatedMessage()], 422);
         }
 
-        return $this->installationAccepted($installation);
+        return $this->installationAccepted($record);
     }
 
     /**
@@ -125,17 +124,17 @@ class AppController extends ApiController
      * installation, failed at once (app.failed); the installer is stopped
      * inside the server in the background.
      */
-    public function cancel(Request $request, Server $server, AppInstallation $installation, AppCanceller $canceller): JsonResponse
+    public function cancel(Request $request, Server $server, string $installation, AppCanceller $canceller): JsonResponse
     {
-        $this->ensureBelongs($server, $installation);
+        $record = $this->installationOf($server, $installation);
 
         try {
-            $installation = $canceller->cancelInstallation($installation, $this->token($request), $request->ip());
+            $record = $canceller->cancelInstallation($record, $this->token($request), $request->ip());
         } catch (AppInstallConflict $e) {
             return $this->conflict($e->translatedMessage());
         }
 
-        return $this->installationAccepted($installation);
+        return $this->installationAccepted($record);
     }
 
     /**
@@ -143,29 +142,29 @@ class AppController extends ApiController
      * the run, failed at once; the script is stopped inside the server in
      * the background.
      */
-    public function cancelRun(Request $request, Server $server, AppInstallation $installation, AppRun $run, AppCanceller $canceller): JsonResponse
+    public function cancelRun(Request $request, Server $server, string $installation, string $run, AppCanceller $canceller): JsonResponse
     {
-        $this->ensureBelongs($server, $installation);
-        $this->ensureRunBelongs($installation, $run);
+        $record = $this->installationOf($server, $installation);
+        $runRecord = $this->runOf($record, $run);
 
         try {
-            $run = $canceller->cancelRun($run, $this->token($request), $request->ip());
+            $runRecord = $canceller->cancelRun($runRecord, $this->token($request), $request->ip());
         } catch (AppInstallConflict $e) {
             return $this->conflict($e->translatedMessage());
         }
 
-        return (new AppRunResource($run->refresh()->load(['installation.version', 'targetVersion', 'task'])))->response()->setStatusCode(202);
+        return (new AppRunResource($runRecord->refresh()->load(['installation.version', 'targetVersion', 'task'])))->response()->setStatusCode(202);
     }
 
     /**
      * Uninstall (docs/adr/0016 §4): 202 with the run; the installation is
      * removed when it succeeds (app.uninstalled / app.uninstall_failed).
      */
-    public function uninstall(Request $request, Server $server, AppInstallation $installation, AppRunner $runner): JsonResponse
+    public function uninstall(Request $request, Server $server, string $installation, AppRunner $runner): JsonResponse
     {
-        $this->ensureBelongs($server, $installation);
+        $record = $this->installationOf($server, $installation);
 
-        return $this->runResponse(fn () => $runner->uninstall($installation, $this->token($request), $request->ip()));
+        return $this->runResponse(fn () => $runner->uninstall($record, $this->token($request), $request->ip()));
     }
 
     /**
@@ -174,36 +173,36 @@ class AppController extends ApiController
      * installation moves to the new version when it succeeds (app.upgraded /
      * app.upgrade_failed).
      */
-    public function upgrade(Request $request, Server $server, AppInstallation $installation, AppRunner $runner): JsonResponse
+    public function upgrade(Request $request, Server $server, string $installation, AppRunner $runner): JsonResponse
     {
-        $this->ensureBelongs($server, $installation);
+        $record = $this->installationOf($server, $installation);
         $request->validate(['inputs' => ['nullable', 'array']]);
         $inputs = $request->input('inputs');
 
-        return $this->runResponse(fn () => $runner->upgrade($installation, is_array($inputs) ? $inputs : [], $this->token($request), $request->ip()));
+        return $this->runResponse(fn () => $runner->upgrade($record, is_array($inputs) ? $inputs : [], $this->token($request), $request->ip()));
     }
 
     /**
      * Run an action of an installed app with its inputs: 202 with the run.
      */
-    public function action(Request $request, Server $server, AppInstallation $installation, string $action, AppRunner $runner): JsonResponse
+    public function action(Request $request, Server $server, string $installation, string $action, AppRunner $runner): JsonResponse
     {
-        $this->ensureBelongs($server, $installation);
+        $record = $this->installationOf($server, $installation);
         $request->validate(['inputs' => ['nullable', 'array']]);
         $inputs = $request->input('inputs');
 
-        return $this->runResponse(fn () => $runner->action($installation, $action, is_array($inputs) ? $inputs : [], $this->token($request), $request->ip()));
+        return $this->runResponse(fn () => $runner->action($record, $action, is_array($inputs) ? $inputs : [], $this->token($request), $request->ip()));
     }
 
     /**
      * The installation's latest uninstalls and actions (at most 10), newest
      * first; outputs only with the apps:secrets scope.
      */
-    public function runs(Request $request, Server $server, AppInstallation $installation): AnonymousResourceCollection
+    public function runs(Request $request, Server $server, string $installation): AnonymousResourceCollection
     {
-        $this->ensureBelongs($server, $installation);
+        $record = $this->installationOf($server, $installation);
         $outputs = $this->token($request)->hasScope(ApiScope::AppsSecrets);
-        $runs = $installation->runs()->with(['installation.version', 'targetVersion', 'task'])->latest('id')->limit(10)->get();
+        $runs = $record->runs()->with(['installation.version', 'targetVersion', 'task'])->latest('id')->limit(10)->get();
 
         return AppRunResource::collection($runs->map(fn (AppRun $run) => (new AppRunResource($run))->withOutputs($outputs)));
     }
@@ -211,12 +210,12 @@ class AppController extends ApiController
     /**
      * An uninstall or action with its status; outputs only with the apps:secrets scope.
      */
-    public function run(Request $request, Server $server, AppInstallation $installation, AppRun $run): JsonResponse
+    public function run(Request $request, Server $server, string $installation, string $run): JsonResponse
     {
-        $this->ensureBelongs($server, $installation);
-        $this->ensureRunBelongs($installation, $run);
+        $record = $this->installationOf($server, $installation);
+        $runRecord = $this->runOf($record, $run);
 
-        return (new AppRunResource($run->load(['installation.version', 'targetVersion', 'task'])))
+        return (new AppRunResource($runRecord->load(['installation.version', 'targetVersion', 'task'])))
             ->withOutputs($this->token($request)->hasScope(ApiScope::AppsSecrets))
             ->response();
     }
@@ -238,21 +237,23 @@ class AppController extends ApiController
     }
 
     /**
-     * An installation of another server, or a trial (docs/adr/0018 §7),
-     * answers like an unknown one.
+     * Resolved here rather than via implicit route binding so SubstituteBindings
+     * never probes AppInstallation UUIDs before ScopeToBillingSystem rejects a
+     * foreign server. Trials (docs/adr/0018 §7) are hidden like unknown UUIDs.
      */
-    private function ensureBelongs(Server $server, AppInstallation $installation): void
+    private function installationOf(Server $server, string $uuid): AppInstallation
     {
-        if ($installation->server_id !== $server->id || $installation->is_trial) {
-            throw (new ModelNotFoundException)->setModel(AppInstallation::class, [$installation->uuid]);
-        }
+        return $server->appInstallations()
+            ->where('is_trial', false)
+            ->where('uuid', $uuid)
+            ->firstOrFail();
     }
 
-    private function ensureRunBelongs(AppInstallation $installation, AppRun $run): void
+    private function runOf(AppInstallation $installation, string $uuid): AppRun
     {
-        if ($run->app_installation_id !== $installation->id) {
-            throw (new ModelNotFoundException)->setModel(AppRun::class, [$run->uuid]);
-        }
+        return $installation->runs()
+            ->where('uuid', $uuid)
+            ->firstOrFail();
     }
 
     private function installationAccepted(AppInstallation $installation): JsonResponse

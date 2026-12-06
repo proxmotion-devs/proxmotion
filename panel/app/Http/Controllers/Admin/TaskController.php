@@ -14,6 +14,7 @@ use App\Provisioning\TaskFailer;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class TaskController extends Controller
 {
@@ -23,14 +24,25 @@ class TaskController extends Controller
      */
     public function fail(Request $request, Task $task, #[CurrentUser] User $admin, TaskFailer $failer): RedirectResponse
     {
-        if (! $failer->canAbandon($task)) {
+        // Checked again under a row lock: a task that has just finished keeps its outcome.
+        $status = DB::transaction(function () use ($task, $failer): ?string {
+            $locked = Task::query()->whereKey($task->id)->lockForUpdate()->first();
+
+            if ($locked === null || ! $failer->canAbandon($locked)) {
+                return null;
+            }
+
+            $status = $locked->status->value;
+            $failer->fail($locked, 'Marked as failed by an administrator.');
+
+            return $status;
+        });
+
+        if ($status === null) {
             $this->toast('error', 'This task can no longer be marked as failed.');
 
             return back();
         }
-
-        $status = $task->status->value;
-        $failer->fail($task, 'Marked as failed by an administrator.');
 
         AuditLog::record('task.marked_failed', $admin, $task->server, [
             'task' => $task->uuid,

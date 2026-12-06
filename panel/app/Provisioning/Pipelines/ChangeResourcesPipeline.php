@@ -58,13 +58,16 @@ final readonly class ChangeResourcesPipeline
 
         // Additional addresses inside the guest (ADR 0009); also removes released ones there.
         // A server without any, e.g. after a disk-only upgrade, has nothing to configure.
-        if ($this->guestAddresses->additional($server) !== [] || ($task->input['release_address_ids'] ?? []) !== []) {
+        if ($this->guestAddresses->additional($server) !== []
+            || ($task->input['release_address_ids'] ?? []) !== []
+            || ($task->input['addresses_added'] ?? false) === true) {
             $this->guestScripts->run($task, $server, GuestScriptEvent::AddressesChanged, waitForAgent: $restarted);
         }
 
-        // The partition and file system to the new disk size (ADR 0010).
+        // The partition and file system to the new disk size (ADR 0010); after a restart
+        // the agent answers only once the guest is up again.
         if (($task->input['grow_disk'] ?? false) === true || $grewDisk) {
-            $this->guestScripts->run($task, $server, GuestScriptEvent::DiskResized);
+            $this->guestScripts->run($task, $server, GuestScriptEvent::DiskResized, waitForAgent: $restarted);
         }
     }
 
@@ -76,7 +79,16 @@ final readonly class ChangeResourcesPipeline
 
     private function growDisk(Task $task, Server $server, QemuResource $qemu): bool
     {
-        $grew = $this->vm->growDisk($server, $qemu, $this->clients->forCluster($server->cluster)->taskWaiter());
+        $targetMib = is_numeric($task->input['target_disk_mib'] ?? null)
+            ? (int) $task->input['target_disk_mib']
+            : $server->disk_mib;
+
+        $grew = $this->vm->growDisk($server, $qemu, $this->clients->forCluster($server->cluster)->taskWaiter(), $targetMib);
+
+        if ($targetMib > $server->disk_mib) {
+            $server->forceFill(['disk_mib' => $targetMib])->save();
+        }
+
         $task->completeStep('resize');
 
         return $grew;

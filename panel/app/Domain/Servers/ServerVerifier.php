@@ -38,15 +38,34 @@ final readonly class ServerVerifier
      * gateway and dns=ok|fail. Arguments: IPv4 gateway, IPv6 gateway and DNS
      * name, "-" for none. POSIX df (the size is the fifth field from the
      * end: the device may contain spaces) and ping, so it also runs on
-     * FreeBSD (docs/adr/0048), whose ping waits -W milliseconds, not seconds.
+     * FreeBSD (docs/adr/0048), whose ping waits -W milliseconds, not seconds,
+     * and takes no -W for IPv6. A link-local IPv6 gateway gets the interface
+     * of the default route as its zone, or ping cannot reach it.
      */
     public const LINUX_SCRIPT = <<<'SH'
         echo "hostname=$(hostname 2> /dev/null)"
         echo "disk=$(df -P -k / 2> /dev/null | awk 'NR == 2 { printf "%.0f", $(NF - 4) * 1024 }')"
-        case "$(uname -s)" in *BSD) wait=2000 ;; *) wait=2 ;; esac
+        case "$(uname -s)" in *BSD) bsd=1 ;; *) bsd=0 ;; esac
         for gateway in "$1" "$2"; do
             [ "$gateway" = - ] && continue
-            if ping -c 3 -W "$wait" "$gateway" > /dev/null 2>&1; then echo "gateway=$gateway ok"; else echo "gateway=$gateway fail"; fi
+            target=$gateway
+            case "$gateway" in
+                [Ff][Ee]80:*)
+                    if [ "$bsd" = 1 ]; then
+                        dev=$(route -n get -inet6 default 2> /dev/null | awk '/interface:/ { print $2; exit }')
+                    else
+                        dev=$(ip -6 route show default 2> /dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+                    fi
+                    [ -n "$dev" ] && target="$gateway%$dev"
+                    ;;
+            esac
+            case "$bsd:$gateway" in
+                1:*:*) wait_arg= ;;
+                1:*) wait_arg="-W 2000" ;;
+                *) wait_arg="-W 2" ;;
+            esac
+            # shellcheck disable=SC2086
+            if ping -c 3 $wait_arg "$target" > /dev/null 2>&1; then echo "gateway=$gateway ok"; else echo "gateway=$gateway fail"; fi
         done
         if [ "$3" != - ]; then
             if getent hosts "$3" > /dev/null 2>&1; then echo "dns=ok"; else echo "dns=fail"; fi

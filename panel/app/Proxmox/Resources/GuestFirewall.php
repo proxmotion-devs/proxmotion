@@ -51,12 +51,12 @@ trait GuestFirewall
         }
 
         $current = array_map(
-            fn (array $entry) => is_string($entry['cidr'] ?? null) ? $entry['cidr'] : '',
-            ClusterResource::listOfArrays($this->client->get("{$base}/ipset/ipfilter-net0")),
+            fn (string $cidr) => self::canonicalAntiSpoofing($cidr),
+            $this->antiSpoofingEntries($vmid),
         );
 
         foreach ($addresses as $address) {
-            if (! in_array($address, $current, true)) {
+            if (! in_array(self::canonicalAntiSpoofing($address), $current, true)) {
                 $this->client->post("{$base}/ipset/ipfilter-net0", ['cidr' => $address]);
             }
         }
@@ -393,16 +393,36 @@ trait GuestFirewall
     }
 
     /**
-     * The addresses in the anti-spoofing IP set, without a prefix.
+     * The entries of the anti-spoofing IP set in one spelling: a host entry
+     * ("/32", "/128" or none) as the bare address, IPv6 compressed, and any
+     * wider network with its prefix, so it never passes for a host address.
      *
      * @return list<string>
      */
     public function antiSpoofingAddresses(int $vmid): array
     {
         return array_values(array_filter(array_map(
-            fn (string $cidr) => explode('/', $cidr)[0],
+            fn (string $cidr) => self::canonicalAntiSpoofing($cidr),
             $this->antiSpoofingEntries($vmid),
         ), fn (string $address) => $address !== ''));
+    }
+
+    /**
+     * Remove every entry of the anti-spoofing IP set that is not one of the
+     * given addresses (compared in one spelling, networks included).
+     *
+     * @param  list<string>  $keep
+     */
+    public function pruneAntiSpoofing(int $vmid, array $keep): void
+    {
+        $base = $this->path($vmid, 'firewall/ipset/ipfilter-net0');
+        $canonical = array_map(fn (string $address) => self::canonicalAntiSpoofing($address), $keep);
+
+        foreach ($this->antiSpoofingEntries($vmid) as $cidr) {
+            if ($cidr !== '' && ! in_array(self::canonicalAntiSpoofing($cidr), $canonical, true)) {
+                $this->client->delete("{$base}/".rawurlencode($cidr));
+            }
+        }
     }
 
     /**
@@ -413,10 +433,10 @@ trait GuestFirewall
     public function removeFromAntiSpoofing(int $vmid, array $addresses): void
     {
         $base = $this->path($vmid, 'firewall/ipset/ipfilter-net0');
+        $canonical = array_map(fn (string $address) => self::canonicalAntiSpoofing($address), $addresses);
 
         foreach ($this->antiSpoofingEntries($vmid) as $cidr) {
-            // Entries may carry a prefix ("203.0.113.10/32"); compare the address.
-            if (in_array(explode('/', $cidr)[0], $addresses, true)) {
+            if (in_array(self::canonicalAntiSpoofing($cidr), $canonical, true)) {
                 $this->client->delete("{$base}/".rawurlencode($cidr));
             }
         }
@@ -433,5 +453,26 @@ trait GuestFirewall
             fn (array $entry) => is_string($entry['cidr'] ?? null) ? $entry['cidr'] : '',
             ClusterResource::listOfArrays($this->client->get($this->path($vmid, 'firewall/ipset/ipfilter-net0'))),
         );
+    }
+
+    private static function canonicalAntiSpoofing(string $entry): string
+    {
+        $parts = explode('/', $entry, 2);
+        $ip = $parts[0];
+        $prefix = $parts[1] ?? null;
+        $packed = @inet_pton($ip);
+
+        if ($packed === false) {
+            return $entry;
+        }
+
+        $normalized = (string) inet_ntop($packed);
+        $hostPrefix = strlen($packed) === 4 ? '32' : '128';
+
+        if ($prefix === null || $prefix === '' || $prefix === $hostPrefix) {
+            return $normalized;
+        }
+
+        return "{$normalized}/{$prefix}";
     }
 }

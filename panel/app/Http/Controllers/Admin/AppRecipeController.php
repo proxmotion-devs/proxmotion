@@ -130,7 +130,7 @@ class AppRecipeController extends Controller
      */
     public function diff(Request $request, AppRecipe $appRecipe): JsonResponse
     {
-        $data = $request->validate(['from' => ['required', 'string', 'max:20'], 'to' => ['required', 'string', 'max:20']]);
+        $data = $request->validate(['from' => ['required', 'string', 'max:40'], 'to' => ['required', 'string', 'max:40']]);
         $find = fn (string $version) => $version === 'draft'
             ? $appRecipe->draft()
             : $appRecipe->versions()->where('version', $version)->where('status', '!=', AppRecipeVersionStatus::Draft)->first();

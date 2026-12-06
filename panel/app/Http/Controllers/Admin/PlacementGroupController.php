@@ -43,12 +43,15 @@ class PlacementGroupController extends Controller
             'locations' => Location::query()->orderBy('name')->get(['uuid', 'name'])
                 ->map(fn (Location $location) => ['value' => $location->uuid, 'label' => $location->name]),
             // Not nodes Proxmox no longer reports, unless a group still has them (docs/adr/0057).
-            'nodes' => fn () => Node::query()
-                ->where(fn ($query) => $query->where('status', '!=', NodeStatus::Unknown)->orWhereHas('placementGroups'))
-                ->with(['cluster:id,name,location_id', 'cluster.location:id,uuid', 'storages' => fn ($query) => $query->orderBy('name')])
-                ->orderBy('name')
-                ->get()
-                ->map(fn (Node $node) => [
+            'nodes' => function () use ($placer) {
+                $nodes = Node::query()
+                    ->where(fn ($query) => $query->where('status', '!=', NodeStatus::Unknown)->orWhereHas('placementGroups'))
+                    ->with(['cluster:id,name,location_id', 'cluster.location:id,uuid', 'storages' => fn ($query) => $query->orderBy('name')])
+                    ->orderBy('name')
+                    ->get();
+                $freeDisk = $placer->preloadStorageFreeMib($nodes);
+
+                return $nodes->map(fn (Node $node) => [
                     'id' => $node->id,
                     'name' => $node->name,
                     'cluster' => $node->cluster->name,
@@ -61,10 +64,11 @@ class PlacementGroupController extends Controller
                             'name' => $storage->name,
                             'type' => $storage->type,
                             'use_for_servers' => $storage->use_for_servers,
-                            'free_mib' => max(0, (int) $placer->freeDiskMib($storage, $node)),
+                            'free_mib' => max(0, (int) ($freeDisk[$storage->id] ?? 0)),
                         ])
                         ->values(),
-                ]),
+                ]);
+            },
         ]);
     }
 

@@ -129,7 +129,24 @@ final readonly class ServerCreator
 
         $appInputs = $order->app === null || $template === null ? [] : $this->apps->validateOrdered($order->app, $order->appInputs, $template, $spec->cpuCores, $spec->memoryMib, $spec->diskMib, $order->networkModel);
 
-        $server = Cache::lock("provisioning:location:{$order->location->id}", 30)->block(15, function () use ($order, $spec, $appInputs, $actor, $recordTask, $admit, $busyClusters) {
+        if ($order->lxcArchive !== null) {
+            $lxcNode = $order->node ?? throw ProvisioningException::noCapacity();
+
+            try {
+                $available = $this->clients->forCluster($lxcNode->cluster)->nodes()->hasContainerArchive($lxcNode->name, $order->lxcArchive);
+            } catch (ProxmoxException) {
+                $available = false;
+            }
+
+            if (! $available) {
+                throw ValidationException::withMessages(['lxc_template' => __(ContainerCatalog::UNAVAILABLE)]);
+            }
+        }
+
+        $preFetchedClusterId = $order->node?->cluster_id;
+        $preFetchedOccupied = $order->node !== null ? $this->vmids->occupiedOnCluster($order->node->cluster) : null;
+
+        $server = Cache::lock("provisioning:location:{$order->location->id}", 30)->block(15, function () use ($order, $spec, $appInputs, $actor, $recordTask, $admit, $busyClusters, $preFetchedClusterId, $preFetchedOccupied) {
             // A chosen pool or primary decides the pool; the other IPv4 addresses come from the same one.
             $chosenPool = $order->ipv4Pool;
 
@@ -149,7 +166,9 @@ final readonly class ServerCreator
             }
 
             $additional = array_map(fn (string $address) => $this->ips->freeIpv4Of($ipv4Pool ?? throw ProvisioningException::noAddresses('IPv4'), $address), $order->additionalIpv4);
-            $ipv6Pool = $this->ips->ipv6Pool($order->location, $order->networkModel, $spec->ipv6Count);
+            $ipv6Pool = $spec->ipv6Count === 0
+                ? null
+                : $this->ips->sameNetworkPools($order->location, $order->networkModel, IpVersion::V6, $ipv4Pool)->first();
 
             // Without an IPv6 pool in the location the server gets IPv4 only, but never no address at all.
             if ($ipv4Pool === null && $ipv6Pool === null) {
@@ -168,17 +187,8 @@ final readonly class ServerCreator
                 ? $this->placer->place($order->location, $spec, $order->osTemplate ?? throw ProvisioningException::noTemplate(), $bridge, $rules)
                 : $this->placer->placeContainer($order->node ?? throw ProvisioningException::noCapacity(), $order->location, $spec, $bridge, $rules);
             $cluster = $placement->node->cluster;
-            if ($order->lxcArchive !== null) {
-                try {
-                    $available = $this->clients->forCluster($cluster)->nodes()->hasContainerArchive($placement->node->name, $order->lxcArchive);
-                } catch (ProxmoxException) {
-                    $available = false;
-                }
-                if (! $available) {
-                    throw ValidationException::withMessages(['lxc_template' => __(ContainerCatalog::UNAVAILABLE)]);
-                }
-            }
-            $vmid = $this->vmids->firstFree($cluster);
+            $occupied = $preFetchedClusterId === $cluster->id ? $preFetchedOccupied : null;
+            $vmid = $this->vmids->firstFree($cluster, occupiedOnCluster: $occupied);
 
             return DB::transaction(function () use ($order, $spec, $placement, $cluster, $vmid, $ipv4Pool, $ipv6Pool, $primary, $additional, $appInputs, $actor, $recordTask, $admit) {
                 if ($recordTask !== null) {
@@ -187,6 +197,15 @@ final readonly class ServerCreator
 
                 if ($admit !== null) {
                     $admit($cluster);
+                }
+
+                // Chosen before the transaction (no row lock lasts outside one): still free?
+                $chosenIds = array_map(fn (IpAddress $address) => $address->id, array_filter([$primary, ...$additional]));
+
+                if ($chosenIds !== [] && IpAddress::query()->whereKey($chosenIds)
+                    ->whereNull('server_id')->whereNull('server_move_id')->where('is_reserved', false)
+                    ->lockForUpdate()->count() !== count($chosenIds)) {
+                    throw new ProvisioningException('Some of the chosen IPv4 addresses are no longer free.');
                 }
 
                 $server = $this->insertServer($order, $placement, $cluster, $vmid);

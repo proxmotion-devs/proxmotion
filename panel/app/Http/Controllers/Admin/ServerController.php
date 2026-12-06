@@ -196,27 +196,32 @@ class ServerController extends Controller
                     'os_templates' => $package->osTemplates->pluck('uuid')->values(),
                 ]),
             // Active IPv4 pools with their free addresses, for choosing the addresses by hand.
-            'ipv4Pools' => fn () => IpPool::query()
-                ->where('is_active', true)
-                ->where('version', IpVersion::V4)
-                ->with('location:id,uuid')
-                ->orderBy('name')
-                ->get()
-                ->map(fn (IpPool $pool) => [
+            'ipv4Pools' => function () use ($ips) {
+                $pools = IpPool::query()
+                    ->where('is_active', true)
+                    ->where('version', IpVersion::V4)
+                    ->with('location:id,uuid')
+                    ->orderBy('name')
+                    ->get();
+                $summaries = $ips->freeIpv4Summaries($pools, self::CHOOSABLE_ADDRESSES);
+
+                return $pools->map(fn (IpPool $pool) => [
                     'value' => $pool->uuid,
                     'label' => "{$pool->name} ({$pool->network})",
                     'location' => $pool->location->uuid,
                     'network_model' => $pool->network_model,
-                    'free' => $ips->freeIpv4Count($pool),
-                    'addresses' => $ips->freeIpv4Addresses($pool, self::CHOOSABLE_ADDRESSES),
-                ]),
+                    'free' => $summaries[$pool->id]['free'] ?? 0,
+                    'addresses' => $summaries[$pool->id]['addresses'] ?? [],
+                ]);
+            },
             'placementGroups' => PlacementGroup::query()->with(['location:id,uuid', 'storages:id,name,node_id', 'storages.node:id,uuid'])->orderBy('name')->get()
                 ->map(fn (PlacementGroup $group) => [
                     'value' => $group->uuid,
                     'label' => $group->name,
                     'location' => $group->location->uuid,
                     // "<node uuid>/<storage name>" of the storages it lists; empty: those marked "use for servers".
-                    'storages' => $group->storages->map(fn (Storage $storage) => "{$storage->node->uuid}/{$storage->name}")->values(),
+                    // A removed node (soft-deleted) does not load: its storages are left out.
+                    'storages' => $group->storages->filter(fn (Storage $storage) => $storage->getRelation('node') !== null)->map(fn (Storage $storage) => "{$storage->node->uuid}/{$storage->name}")->values(),
                 ]),
             'osTemplates' => $osTemplates->map(fn (OsTemplate $template) => [
                 'value' => $template->uuid,
@@ -230,13 +235,17 @@ class ServerController extends Controller
             'apps' => fn () => $orderedApps->for($osTemplates),
             // Nodes of active clusters with the storages that take VM disks, for choosing the placement by hand;
             // not those Proxmox no longer reports (docs/adr/0057).
-            'nodes' => fn () => Node::query()
-                ->whereHas('cluster', fn ($query) => $query->where('is_active', true))
-                ->where('status', '!=', NodeStatus::Unknown)
-                ->with(['cluster.location:id,uuid', 'placementGroups:id,uuid', 'storages' => fn ($query) => $query->where('is_available', true)->orderBy('name')])
-                ->orderBy('name')
-                ->get()
-                ->map(fn (Node $node) => [
+            'nodes' => function () use ($placer) {
+                $nodes = Node::query()
+                    ->whereHas('cluster', fn ($query) => $query->where('is_active', true))
+                    ->where('status', '!=', NodeStatus::Unknown)
+                    ->with(['cluster.location:id,uuid', 'placementGroups:id,uuid', 'storages' => fn ($query) => $query->where('is_available', true)->orderBy('name')])
+                    ->orderBy('name')
+                    ->get();
+                $capacities = $placer->preloadNodeCapacities($nodes);
+                $freeDisk = $placer->preloadStorageFreeMib($nodes);
+
+                return $nodes->map(fn (Node $node) => [
                     'value' => $node->uuid,
                     'label' => "{$node->name} ({$node->cluster->name})",
                     'location' => $node->cluster->location->uuid,
@@ -246,7 +255,7 @@ class ServerController extends Controller
                     'maintenance' => $node->is_maintenance,
                     'lxc_enabled' => $node->lxc_provisioning_enabled,
                     // What is left after over-commit, to warn before a server does not fit.
-                    'capacity' => $placer->freeCapacity($node),
+                    'capacity' => $capacities[$node->id] ?? ['cpu_cores' => null, 'memory_mib' => null, 'servers' => null],
                     'storages' => $node->storages
                         ->filter(fn (Storage $storage) => ($storage->supportsVmDisks() || in_array('rootdir', $storage->content, true)) && $storage->total_bytes !== null)
                         ->map(fn (Storage $storage) => [
@@ -255,10 +264,11 @@ class ServerController extends Controller
                             'content' => $storage->content,
                             'shared' => $storage->is_shared,
                             'use_for_servers' => $storage->use_for_servers,
-                            'free_mib' => max(0, (int) $placer->freeDiskMib($storage, $node)),
+                            'free_mib' => max(0, (int) ($freeDisk[$storage->id] ?? 0)),
                         ])
                         ->values(),
-                ]),
+                ]);
+            },
         ]);
     }
 
@@ -310,6 +320,12 @@ class ServerController extends Controller
             return $checked ??= AppRecipe::query()->with(['latestVersion', 'osVersions'])->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (AppRecipe $app) => ['app' => $app, 'problem' => $eligibility->forServer($app, $server)]);
         };
+
+        // A secret shown once: on HTTPS (Web Crypto needs a secure context) keep it out
+        // of the browser's history state in plain text.
+        if (request()->secure() && session()->has('revealed_app_outputs')) {
+            Inertia::encryptHistory();
+        }
 
         return Inertia::render('admin/servers/Show', [
             'server' => [
@@ -419,17 +435,20 @@ class ServerController extends Controller
                 ];
             },
             // Pools addresses may be added from: same location, network model, bridge and VLAN (docs/adr/0028).
-            'addressPools' => fn () => collect(IpVersion::cases())
-                ->flatMap(fn (IpVersion $version) => $ips->sameNetworkPools($server->location, $server->network_model, $version, $server->ipAddresses->first()?->pool))
-                ->map(fn (IpPool $pool) => [
+            'addressPools' => function () use ($server, $ips) {
+                $pools = collect(IpVersion::cases())
+                    ->flatMap(fn (IpVersion $version) => $ips->sameNetworkPools($server->location, $server->network_model, $version, $server->ipAddresses->first()?->pool));
+                $summaries = $ips->freeIpv4Summaries($pools, self::CHOOSABLE_ADDRESSES);
+
+                return $pools->map(fn (IpPool $pool) => [
                     'value' => $pool->uuid,
                     'label' => "{$pool->name} ({$pool->network})",
                     'version' => $pool->version,
                     // IPv6 pools make new addresses inside their network on demand.
-                    'free' => $pool->version === IpVersion::V4 ? $ips->freeIpv4Count($pool) : null,
-                    'addresses' => $pool->version === IpVersion::V4 ? $ips->freeIpv4Addresses($pool, self::CHOOSABLE_ADDRESSES) : [],
-                ])
-                ->values(),
+                    'free' => $pool->version === IpVersion::V4 ? ($summaries[$pool->id]['free'] ?? 0) : null,
+                    'addresses' => $pool->version === IpVersion::V4 ? ($summaries[$pool->id]['addresses'] ?? []) : [],
+                ])->values();
+            },
             // Traffic of the current period and the latest violations (docs/adr/0039).
             'usage' => fn () => [
                 'traffic' => TrafficPeriods::usage($server),
@@ -635,7 +654,7 @@ class ServerController extends Controller
         try {
             $this->power->request($server, $action, $admin, $request->ip());
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }
@@ -698,7 +717,7 @@ class ServerController extends Controller
                 AuditLog::record('server.anti_spoofing_enabled', $admin, $server, ['hostname' => $server->hostname, 'addresses' => $addresses], $request->ip());
             });
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }
@@ -720,7 +739,7 @@ class ServerController extends Controller
                 AuditLog::record('server.rebuilt', $admin, $server, ['hostname' => $server->hostname, 'vmid' => $server->vmid], $request->ip());
             });
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }
@@ -797,7 +816,7 @@ class ServerController extends Controller
         } catch (AppNotEligible $e) {
             throw ValidationException::withMessages(['app' => $e->translatedMessage()]);
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }
@@ -863,7 +882,7 @@ class ServerController extends Controller
         try {
             $changer->request($server, $request->toChange(), $admin, $request->ip());
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage(), ['status' => __(ucfirst($server->status->value))]);
+            $this->toast('error', $e->getMessage(), $e->replacements() ?: ['status' => __(ucfirst($server->status->value))]);
 
             return back();
         }
@@ -884,7 +903,7 @@ class ServerController extends Controller
         try {
             $passwords->requestReset($server, $admin, $request->ip());
         } catch (ProvisioningException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast('error', $e->getMessage(), $e->replacements());
 
             return back();
         }
