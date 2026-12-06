@@ -197,6 +197,30 @@ The numbers match the groups of the list in AGENTS.md.
   backup, app upgrades and cancels, apps chosen with the order, restarts inside a run,
   Linux recipes. Still untested on real Proxmox: moves, Linux templates, the billing API,
   WHMCS and WISECP.
+- **2026-12-06, same node, Debian 13 template** (cloud image, cloud-init, qemu-guest-agent
+  from Debian; server created from the admin wizard with a package, 4 vCPU, 4 GiB, 40
+  GiB): create in about 60 s with every check from inside passed, root password reset, a
+  hostname change kept with `/etc/hosts` across a restart, restart, a snapshot taken,
+  rolled back (a file written after it gone, hostname and address kept) and deleted, a
+  manual backup (about 1 minute, 598 MiB) restored over the server (about 1 minute, every
+  check from inside passed) and deleted, and the Docker recipe 1.3.1 installed in about
+  30 s (Docker 29.10.1, its output and log stored) passed. Findings:
+  - The app uninstall timed out in `guest-exec` and the guest agent answered nothing more
+    (not even `guest-ping`) until the guest restarted, twice. Cause: an argument of
+    `guest-exec` with a character other than ASCII. The Linux stop script, which every
+    uninstall, upgrade, action and cancel runs first as `bash -c <script>`, had a `…` in
+    a comment. Reproduced without the panel on the node:
+    `qm guest exec <vmid> -- bash -c 'echo ok # …'` times out and `qm agent <vmid> ping`
+    then says the agent is not running; the same script in ASCII runs. The guest's agent
+    log never shows that `guest-exec`. Fixed in the panel (the stop script is ASCII,
+    `GuestAgentResource::exec()` refuses such arguments before sending them, a test keeps
+    every script sent as an argument ASCII); the cause in Proxmox or QEMU is not known
+    and is worth reporting upstream.
+  - A restart started while the admin console was open waited 300 s for the console's
+    `vncproxy` task and failed without restarting. `TasksResource::activeForVm()` now
+    leaves out console tasks (`vncproxy`, `termproxy`, `spiceproxy`), which lock nothing;
+    `TaskWaiter::waitForVm()` and the backup pipelines use it.
+  - Not tested after the fix: the Docker uninstall on the real server.
 
 ## 6. Integration tests to write
 
