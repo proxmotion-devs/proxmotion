@@ -9,6 +9,9 @@ use App\Proxmox\ProxmoxClient;
 
 final readonly class TasksResource
 {
+    /** Task types of console sessions (noVNC, xterm.js, SPICE). */
+    public const array CONSOLE_TASK_TYPES = ['vncproxy', 'termproxy', 'spiceproxy'];
+
     public function __construct(private ProxmoxClient $client) {}
 
     /**
@@ -37,6 +40,10 @@ final readonly class TasksResource
      * Tasks still running for one guest (e.g. a shutdown started from the
      * Proxmox UI). They hold the VM lock until they finish.
      *
+     * Console sessions are left out: they lock nothing and run for as long as
+     * the console is open, so waiting for them failed every operation started
+     * meanwhile.
+     *
      * @return list<Upid>
      */
     public function activeForVm(string $node, int $vmid): array
@@ -46,7 +53,11 @@ final readonly class TasksResource
 
         foreach (is_array($data) ? $data : [] as $task) {
             if (is_array($task) && is_string($task['upid'] ?? null)) {
-                $upids[] = Upid::parse($task['upid']);
+                $upid = Upid::parse($task['upid']);
+
+                if (! in_array($upid->type, self::CONSOLE_TASK_TYPES, true)) {
+                    $upids[] = $upid;
+                }
             }
         }
 
