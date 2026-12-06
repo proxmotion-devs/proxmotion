@@ -2,7 +2,10 @@
 # Stops app scripts the panel started with systemd-run (docs/adr/0030). The
 # panel runs this through the guest agent as
 #
-#   bash -c "<this file>" proxmotion-stop NAME…
+#   bash -c "<this file>" proxmotion-stop NAME...
+#
+# Keep this file ASCII: a command argument with any other character leaves the
+# guest agent unable to answer until the guest restarts (PVE 9.3.1).
 #
 # NAME is a unit the runner was started as (NAME.service). A unit that is not
 # running counts as stopped; the exit status is non-zero only when one is

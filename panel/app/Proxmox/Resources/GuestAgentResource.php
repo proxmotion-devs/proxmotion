@@ -87,10 +87,20 @@ final readonly class GuestAgentResource
      *
      * @param  non-empty-list<string>  $command
      *
-     * @throws GuestAgentException when the input is too large
+     * Arguments must be ASCII: on PVE 9.3.1 a guest-exec with any other
+     * character times out and the agent answers nothing more until the guest
+     * restarts, so such a command is refused before it is sent.
+     *
+     * @throws GuestAgentException when an argument is not ASCII or the input is too large
      */
     public function exec(int $vmid, array $command, ?string $input = null): int
     {
+        foreach ($command as $position => $argument) {
+            if (preg_match('/[^\x00-\x7F]/', $argument) === 1) {
+                throw GuestAgentException::nonAsciiArgument($position);
+            }
+        }
+
         $params = ['command' => $command];
 
         if ($input !== null) {
