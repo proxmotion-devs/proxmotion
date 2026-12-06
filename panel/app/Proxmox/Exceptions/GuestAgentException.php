@@ -52,6 +52,14 @@ class GuestAgentException extends ProxmoxException
         return new self("{$path} is {$bytes} bytes; the guest agent writes at most {$maxBytes} bytes at once.");
     }
 
+    /**
+     * The argument itself is left out: it may be a script with secrets in it.
+     */
+    public static function nonAsciiArgument(int $position): self
+    {
+        return new self("Argument {$position} of the guest agent command contains characters other than ASCII, which leave the guest agent unable to answer.");
+    }
+
     public static function inputTooLarge(int $bytes, int $maxBytes): self
     {
         return new self("The command input is {$bytes} bytes; the guest agent accepts at most {$maxBytes} bytes.");

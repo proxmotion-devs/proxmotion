@@ -14,6 +14,25 @@ abstract class TestCase extends BaseTestCase
     /** The recipes syncRecipes() installs; the fixtures unless a test points elsewhere. */
     protected ?string $recipesDirectory = null;
 
+    /**
+     * Refuse to run against anything but the in-memory SQLite database of
+     * phpunit.xml: RefreshDatabase drops every table of the database it gets,
+     * and a cached configuration (php artisan config:cache) ignores the
+     * variables phpunit.xml sets, which would point the tests at the real one.
+     */
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+        $config = $app->make('config');
+        $connection = $config->get('database.default');
+
+        if ($connection !== 'sqlite' || $config->get("database.connections.{$connection}.database") !== ':memory:') {
+            throw new \RuntimeException('The tests must use the in-memory SQLite database of phpunit.xml, not ['.$connection.']: they would drop its tables. Run php artisan config:clear if the configuration is cached.');
+        }
+
+        return $app;
+    }
+
     protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
     {
         if (! Features::enabled($feature)) {

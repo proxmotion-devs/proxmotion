@@ -56,7 +56,7 @@ Sign in at `APP_URL` and set up two-factor authentication. Continue with *Admin 
 
 ## 4. Upgrades
 
-Read the release notes and apply any Compose changes before starting the new images. For the upgrade from 0.1.2 to 0.1.3, update your local `compose.yml` to the [0.1.3 production Compose file](https://github.com/proxmotion-devs/proxmotion/blob/v0.1.3/deploy/docker/production/compose.yml). If you maintain a customized file, set the `console-proxy` service's `PANEL_URL` to `http://nginx:8081`. The new nginx image serves the console's internal requests on that port.
+Read the release notes and apply any Compose changes before starting the new images. For the upgrade from 0.1.2 to 0.1.6, update your local `compose.yml` to the [0.1.6 production Compose file](https://github.com/proxmotion-devs/proxmotion/blob/v0.1.6/deploy/docker/production/compose.yml). If you maintain a customized file, set the `console-proxy` service's `PANEL_URL` to `http://nginx:8081`. The new nginx image serves the console's internal requests on that port.
 
 Set the new `PROXMOTION_VERSION` in `.env`, then:
 

@@ -742,7 +742,9 @@ All features are covered by automated tests with faked HTTP (an in-memory Proxmo
 
 **Checked on a real Proxmox VE 9.2** (October 2026): connection, cluster sync, permission check for a pool-limited token, task tracking, provisioning on the test storage, suspend/unsuspend/terminate, adoption, power actions, console ticket, guest agent basics, reinstall, drift detection, resource changes, additional addresses, disk growth, primary address swap, hostname change (Debian 13 test template).
 
-**Not yet checked on real systems** (among others): Proxmox VE 8, shared storage and cross-node clones, routed `/32` and IPv6 inside the guest, the console relay end to end, PowerDNS, every bundled app recipe, Windows guests, the WHMCS module, most of the WISECP module, real webhook receivers, MySQL 8, migrations over existing data on MariaDB, the published Docker images and a TLS proxy in front of them.
+**Checked on a real Proxmox VE 9.3.1** (December 2026, a standalone node, LVM-thin, by hand from the admin panel): a Windows 10 server with Cloudbase-Init (create, reinstall, power actions, password reset, hostname change, address edit, firewall policy and isolation, snapshots, a backup and its restore, the SQL Server Express app installed, its action run and uninstalled, the noVNC console through the console proxy) and a Debian 13 server (create, password reset, hostname change, snapshot rollback, a backup and its restore, the Docker app installed). Two problems found there are fixed in 0.1.6: a guest agent command with characters other than ASCII left the agent unable to answer until the guest restarted, and an open console held up power actions.
+
+**Not yet checked on real systems** (among others): Proxmox VE 8, shared storage and cross-node clones, routed `/32` and IPv6 inside the guest, the console relay through a TLS proxy, PowerDNS, most bundled app recipes, Windows Server guests, the WHMCS module, most of the WISECP module, real webhook receivers, MySQL 8, migrations over existing data on MariaDB, the published Docker images and a TLS proxy in front of them.
 
 ---
 

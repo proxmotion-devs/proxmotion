@@ -326,6 +326,19 @@ class ServerProvisioningTest extends TestCase
         $this->assertStringContainsString(':qmstop:', $this->proxmox->polledTasks[1]);
     }
 
+    public function test_an_open_console_does_not_hold_up_operations()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        $console = "UPID:pve1:00005678:00ABCDEF:6512ABCD:vncproxy:{$server->vmid}:root@pam:";
+        $this->proxmox->activeTasks[$server->vmid] = [$console];
+        $this->proxmox->polledTasks = [];
+
+        app(TaskRunner::class)->start($server, TaskType::Terminate);
+
+        $this->assertSame(ServerStatus::Terminated, $server->refresh()->status);
+        $this->assertNotContains($console, $this->proxmox->polledTasks);
+    }
+
     public function test_only_one_task_runs_at_a_time()
     {
         $server = Server::factory()->for($this->node)->create();

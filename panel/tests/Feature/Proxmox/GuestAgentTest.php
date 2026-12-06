@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Proxmox;
 
+use App\Domain\Apps\AppLogs;
+use App\Domain\Servers\GuestScripts;
 use App\Proxmox\Exceptions\GuestAgentException;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\ProxmoxConnection;
@@ -143,6 +145,39 @@ class GuestAgentTest extends TestCase
         $this->expectException(GuestAgentException::class);
 
         $this->agent()->exec(100, ['cat'], str_repeat('a', GuestAgentResource::MAX_INPUT_BYTES + 1));
+    }
+
+    public function test_commands_with_arguments_other_than_ascii_are_never_sent()
+    {
+        try {
+            $this->agent()->exec(100, ['/bin/bash', '-c', "echo ok # \u{2026}"]);
+            $this->fail('A command with a character other than ASCII was sent.');
+        } catch (GuestAgentException $e) {
+            $this->assertSame('Argument 2 of the guest agent command contains characters other than ASCII, which leave the guest agent unable to answer.', $e->getMessage());
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_the_scripts_sent_as_command_arguments_are_ascii()
+    {
+        $scripts = [
+            'stop.sh' => (string) file_get_contents(base_path('recipes/_lib/stop.sh')),
+            'AppLogs::READ_SCRIPT' => AppLogs::READ_SCRIPT,
+        ];
+
+        foreach ((new \ReflectionClass(GuestScripts::class))->getReflectionConstants() as $constant) {
+            $value = $constant->getValue();
+            foreach (is_array($value) ? $value : [$value] as $part) {
+                if (is_string($part)) {
+                    $scripts['GuestScripts::'.$constant->getName()] = ($scripts['GuestScripts::'.$constant->getName()] ?? '').$part;
+                }
+            }
+        }
+
+        foreach ($scripts as $name => $script) {
+            $this->assertDoesNotMatchRegularExpression('/[^\x00-\x7F]/', $script, "{$name} is sent as a command argument and must be ASCII.");
+        }
     }
 
     public function test_user_passwords_can_be_set()
