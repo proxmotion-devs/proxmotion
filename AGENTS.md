@@ -653,5 +653,6 @@ Everything above was tested with faked HTTP only (`FakeProxmoxCluster`, `FakesPr
 - When changing the public API v1 contract, update `docs/api/openapi.yaml` in the same change, and make the matching changes in the module repositories (`proxmotion-WHMCS`, `proxmotion-WISECP`, ADR 0056) — or tell the user which modules need one.
 - Small, focused commits using Conventional Commits with a scope when possible (`feat(whmcs): …`, `fix(provisioning): …`, `feat(recipes): …`).
 - If you notice this file is out of date (new command, changed layout), update `AGENTS.md` in the same change.
+- A release (`chore(release): release <version>`: `panel/VERSION`, `deploy/docker/production/.env.example`) also updates the version in the status line of `README.md` and in `PRODUCT.md`, the verification status in `docs/wiki/Features.md` §17 when something was checked on real systems, and adds `docs/releases/<version>.md` when upgrading needs steps of its own.
 - Do not report unverified Proxmox/WHMCS/Virtualizor behaviour as "working"; state clearly what was not tested.
 - Communicate with the user in the language they use (the maintainers usually write in Turkish); keep everything committed to the repo in English.
