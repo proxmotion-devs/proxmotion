@@ -278,12 +278,17 @@ class ProxmoxClient
     /**
      * The TCP connection was never established (curl 7, or 28 in the connect
      * phase), so the request did not reach Proxmox. A dropped first packet on
-     * the way to a node shows up like this.
+     * the way to a node shows up like this. Older curl says "Connection timed
+     * out after …", curl 8 "Failed to connect to … Timeout was reached" (seen
+     * 2026-12-08: a create failed on it, its POST taken as maybe sent).
      */
     private function isConnectFailure(ConnectionException $e): bool
     {
-        return str_contains($e->getMessage(), 'cURL error 7:')
-            || (str_contains($e->getMessage(), 'cURL error 28:') && str_contains($e->getMessage(), 'Connection timed out'));
+        $message = $e->getMessage();
+
+        return str_contains($message, 'cURL error 7:')
+            || (str_contains($message, 'cURL error 28:')
+                && (str_contains($message, 'Connection timed out') || str_contains($message, 'Failed to connect to')));
     }
 
     /**

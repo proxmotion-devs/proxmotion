@@ -37,6 +37,8 @@ export type SetupProgress = {
 };
 
 export type PanelSettings = {
+    suspend_mode: 'shutdown' | 'pause';
+    shutdown_timeout_seconds: number;
     cross_cluster_moves: boolean;
     move_deadline_minutes: number;
     move_bwlimit_kib: number | null;
@@ -113,6 +115,10 @@ export type Cluster = {
     ceph_health: string | null;
     /** Ceph's health checks, in Ceph's own English. */
     ceph_checks: { severity: string; message: string }[];
+    /** Over-commit its new nodes start with (1 = what the hardware has). */
+    cpu_overcommit: number;
+    memory_overcommit: number;
+    disk_overcommit: number;
 };
 
 export type StorageHealth = 'ok' | 'warning' | 'critical' | 'unknown';
@@ -164,6 +170,8 @@ export type Storage = {
     /** LVM thin pools: metadata in use. */
     metadata_used_bytes: number | null;
     metadata_total_bytes: number | null;
+    /** Disks booked on it, as placement counts them; null while its size is not known. */
+    booked_mib: number | null;
 };
 
 export type Bridge = {
@@ -185,6 +193,8 @@ export type Node = {
     cpu_overcommit: number;
     memory_overcommit: number;
     disk_overcommit: number;
+    /** vCPU cores and memory booked by its servers, as placement counts them. */
+    booked: { cpu_cores: number | null; memory_mib: number | null };
     max_servers: number | null;
     /** Its address in the cluster, from the sync. */
     address: string | null;
@@ -197,6 +207,33 @@ export type Node = {
     /** Why its disks and pools could not be read at the last sync. */
     disk_health_error: string | null;
     bridges: Bridge[];
+};
+
+/** A VM template on the cluster page. */
+export type ClusterTemplate = {
+    id: number;
+    vmid: number;
+    name: string | null;
+    node: string;
+    node_uuid: string;
+    /** "<node uuid>/<storage>": the local storages a copy may go to. */
+    copy_storages: string[];
+};
+
+/** A copy of a VM template to another node of its cluster. */
+export type TemplateCopy = {
+    uuid: string;
+    name: string | null;
+    source_vmid: number;
+    vmid: number;
+    from: string;
+    to: string;
+    storage: string;
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    stage: string | null;
+    error: string | null;
+    created_at: string;
+    finished_at: string | null;
 };
 
 export type ProxmoxTemplate = {

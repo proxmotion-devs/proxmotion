@@ -58,7 +58,7 @@ final readonly class MoveOptions
                 'maintenance' => $node->is_maintenance,
                 'refusal' => $this->nodeRefusal($server, $node),
                 'storages' => $node->storages
-                    ->filter(fn (Storage $storage) => $storage->supportsVmDisks())
+                    ->filter(fn (Storage $storage) => $storage->supportsVmDisks() && $this->takesDisksOf($server, $node, $storage))
                     ->map(fn (Storage $storage) => [
                         'name' => $storage->name,
                         'shared' => $storage->is_shared,
@@ -112,15 +112,44 @@ final readonly class MoveOptions
             default => $node->cluster->guestFirewallProblem() ?? ServerMover::clusterRefusal($server, $node->cluster),
         };
 
-        return $reason === null ? null : self::translate($reason);
+        if ($reason !== null) {
+            return self::translate($reason);
+        }
+
+        $storageType = NodePlacer::storageTypeRefusal($server, $node);
+
+        return $storageType === null ? null : self::translate(...$storageType);
+    }
+
+    /**
+     * Whether a move to $node can put the server's disks on $storage. Within
+     * the cluster Proxmox leaves disks on shared storage the node has too
+     * where they are (its migrate copies local disks only), so that storage
+     * is the only one; otherwise one Proxmox can copy them to (Storage::copiesTo()).
+     */
+    private function takesDisksOf(Server $server, Node $node, Storage $storage): bool
+    {
+        $source = $server->storage;
+
+        if ($source === null) {
+            return true;
+        }
+
+        if ($source->is_shared && $node->cluster_id === $server->cluster_id && $node->storages->contains(fn (Storage $candidate) => $candidate->name === $source->name)) {
+            return $storage->name === $source->name;
+        }
+
+        return $source->copiesTo($storage);
     }
 
     /**
      * An English key in the administrator's language (the key itself when it has no translation).
+     *
+     * @param  array<string, string>  $replace
      */
-    private static function translate(string $key): string
+    private static function translate(string $key, array $replace = []): string
     {
-        $text = __($key);
+        $text = __($key, $replace);
 
         return is_string($text) ? $text : $key;
     }

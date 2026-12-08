@@ -2,12 +2,16 @@
 
 namespace Tests\Feature\Provisioning;
 
+use App\Domain\Servers\ServerReinstaller;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\NetworkModel;
 use App\Enums\ServerStatus;
+use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\IpAddress;
 use App\Models\Server;
+use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskRunner;
@@ -283,6 +287,56 @@ class ServerProvisioningTest extends TestCase
         $this->assertSame(ServerStatus::Active, $server->refresh()->status);
         $this->assertSame('running', $this->proxmox->vms[$server->vmid]['status']);
         $this->assertSame(['start', 'wait_agent'], array_column($server->tasks()->latest('id')->first()->steps, 'key'));
+        $this->assertNull($server->suspend_mode);
+    }
+
+    public function test_suspending_shuts_down_with_the_timeout_and_forces_it()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        PanelSettings::save(['shutdown_timeout_seconds' => 45]);
+
+        app(TaskRunner::class)->start($server, TaskType::Suspend);
+
+        $write = collect($this->proxmox->writes)->last(fn (array $write) => str_ends_with($write['path'], '/status/shutdown'));
+        $this->assertEquals(['forceStop' => 1, 'timeout' => 45], array_intersect_key($write['data'], ['forceStop' => 0, 'timeout' => 0]));
+        $this->assertSame(SuspendMode::Shutdown, $server->refresh()->suspend_mode);
+    }
+
+    public function test_suspending_can_pause_the_vm_and_unsuspending_resumes_it()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        PanelSettings::save(['suspend_mode' => 'pause']);
+
+        app(TaskRunner::class)->start($server, TaskType::Suspend);
+
+        $this->assertSame(ServerStatus::Suspended, $server->refresh()->status);
+        $this->assertSame(SuspendMode::Pause, $server->suspend_mode);
+        $this->assertSame('running', $this->proxmox->vms[$server->vmid]['status']);
+        $this->assertTrue($this->proxmox->vms[$server->vmid]['paused']);
+        $this->assertSame(['pause'], array_column($server->tasks()->latest('id')->first()->steps, 'key'));
+
+        // The setting may change while it is suspended: its VM decides how it comes back.
+        PanelSettings::save(['suspend_mode' => 'shutdown']);
+        app(TaskRunner::class)->start($server, TaskType::Unsuspend);
+
+        $this->assertSame(ServerStatus::Active, $server->refresh()->status);
+        $this->assertNull($server->suspend_mode);
+        $this->assertFalse($this->proxmox->vms[$server->vmid]['paused']);
+        $this->assertContains('POST /nodes/pve1/qemu/'.$server->vmid.'/status/resume', $this->proxmox->writePaths());
+        $this->assertNotContains('POST /nodes/pve1/qemu/'.$server->vmid.'/status/start', array_slice($this->proxmox->writePaths(), -5));
+        $this->assertSame('resume', $server->tasks()->latest('id')->first()->steps[0]['key']);
+    }
+
+    public function test_a_stopped_vm_is_suspended_as_shut_down_even_when_pausing()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        $this->proxmox->vms[$server->vmid]['status'] = 'stopped';
+        PanelSettings::save(['suspend_mode' => 'pause']);
+
+        app(TaskRunner::class)->start($server, TaskType::Suspend);
+
+        $this->assertSame(SuspendMode::Shutdown, $server->refresh()->suspend_mode);
+        $this->assertFalse($this->proxmox->vms[$server->vmid]['paused'] ?? false);
     }
 
     public function test_unsuspending_waits_a_few_minutes_for_the_guest_agent()
@@ -310,6 +364,63 @@ class ServerProvisioningTest extends TestCase
         $this->assertArrayNotHasKey($server->vmid, $this->proxmox->vms);
         $this->assertSame(0, $server->ipAddresses()->count());
         $this->assertSame(0, IpAddress::query()->whereNotNull('server_id')->count());
+    }
+
+    public function test_terminating_waits_until_a_vm_managed_by_proxmox_ha_is_off()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        // The stop only asks the HA manager; the VM is off a few status checks later (PVE 9.3.1).
+        $this->proxmox->haStops[(int) $server->vmid] = 4;
+        Sleep::fake();
+
+        app(TaskRunner::class)->start($server, TaskType::Terminate);
+
+        $this->assertSame(ServerStatus::Terminated, $server->refresh()->status);
+        $this->assertArrayNotHasKey($server->vmid, $this->proxmox->vms);
+        $this->assertSame([], $this->proxmox->destroyedRunning);
+    }
+
+    public function test_stopping_and_suspending_wait_until_a_vm_managed_by_proxmox_ha_is_off()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        Sleep::fake();
+
+        $this->proxmox->haStops[(int) $server->vmid] = 4;
+        $stop = app(TaskRunner::class)->start($server, TaskType::Stop)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $stop->status);
+        $this->assertSame('stopped', $this->proxmox->vms[$server->vmid]['status']);
+
+        $this->proxmox->vms[$server->vmid]['status'] = 'running';
+        $this->proxmox->haStops[(int) $server->vmid] = 4;
+        app(TaskRunner::class)->start($server->refresh(), TaskType::Suspend);
+
+        $this->assertSame(ServerStatus::Suspended, $server->refresh()->status);
+        $this->assertSame('stopped', $this->proxmox->vms[$server->vmid]['status']);
+    }
+
+    public function test_a_stop_fails_when_proxmox_ha_never_stops_the_vm()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        Sleep::fake(syncWithCarbon: true);
+        $this->proxmox->haStops[(int) $server->vmid] = 1000;
+
+        $task = app(TaskRunner::class)->start($server, TaskType::Stop)->refresh();
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame('running', $this->proxmox->vms[$server->vmid]['status']);
+    }
+
+    public function test_reinstalling_waits_until_a_vm_managed_by_proxmox_ha_is_off()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        Sleep::fake();
+        $this->proxmox->haStops[(int) $server->vmid] = 4;
+
+        app(ServerReinstaller::class)->request($server->refresh(), $server->osTemplate, [], User::factory()->create(), null);
+
+        $this->assertSame(ServerStatus::Active, $server->refresh()->status);
+        $this->assertSame([], $this->proxmox->destroyedRunning);
     }
 
     public function test_terminating_waits_for_running_proxmox_tasks_that_hold_the_vm_lock()

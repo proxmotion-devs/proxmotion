@@ -73,7 +73,9 @@ final readonly class SnapshotPipeline
         $wasRunning = $task->input['was_running'] ?? null;
 
         if (! is_bool($wasRunning)) {
-            $wasRunning = $qemu->status($server->vmid)['status'] === 'running';
+            $status = $qemu->status($server->vmid);
+            // A paused (suspended, docs/adr/0058) server stays off afterwards.
+            $wasRunning = $status['status'] === 'running' && ! $status['paused'];
             $task->rememberInput('was_running', $wasRunning);
         }
 

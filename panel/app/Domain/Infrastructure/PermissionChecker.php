@@ -25,10 +25,23 @@ final readonly class PermissionChecker
     ];
 
     /**
-     * What the incoming move token may do besides receiving servers on /vms:
-     * nothing that reaches into the VMs (docs/adr/0037 §5).
+     * What the incoming move token needs on /vms: the target writes the copied
+     * VM's configuration through the same update as `PUT .../config`, which
+     * checks a VM.Config.* privilege per key (boot needs VM.Config.Disk, the
+     * cloud-init drive VM.Config.CDROM; Proxmox's qemu-server, 2026-12-06,
+     * docs/adr/0037 §5).
      */
-    private const INCOMING_FORBIDDEN_ON_VMS = ['VM.PowerMgmt', 'VM.Console', 'VM.Monitor', 'VM.GuestAgent.Unrestricted', 'VM.Config.Disk'];
+    private const INCOMING_REQUIRED_ON_VMS = [
+        'VM.Allocate',
+        'VM.Config.CPU', 'VM.Config.Memory', 'VM.Config.HWType', 'VM.Config.Options',
+        'VM.Config.Disk', 'VM.Config.CDROM', 'VM.Config.Network', 'VM.Config.Cloudinit',
+    ];
+
+    /**
+     * What the incoming move token may not do on /vms: nothing that runs,
+     * watches or reaches into the VMs (docs/adr/0037 §5).
+     */
+    private const INCOMING_FORBIDDEN_ON_VMS = ['VM.PowerMgmt', 'VM.Console', 'VM.Monitor', 'VM.GuestAgent.Unrestricted'];
 
     /**
      * Privileges that let a token take over the whole Proxmox installation.
@@ -61,8 +74,8 @@ final readonly class PermissionChecker
 
     /**
      * The same for the cluster's incoming move token (docs/adr/0037 §5):
-     * receiving a remote migration needs Sys.Incoming on / and VM.Allocate on
-     * /vms (the new VMID is in no pool yet), putting the VM into the resource
+     * receiving a remote migration needs Sys.Incoming on / and VM.Allocate plus
+     * the VM.Config.* privileges on /vms (the new VMID is in no pool yet), putting the VM into the resource
      * pool Pool.Allocate. Empty without an incoming token.
      *
      * @return list<array{path: string, purpose: string, missing: list<string>, excess: list<string>}>
@@ -78,7 +91,7 @@ final readonly class PermissionChecker
         $access = $this->clients->make($connection)->access();
         $requirements = [
             ['/', 'Receive servers from other clusters', ['Sys.Incoming', 'Sys.Audit'], self::DANGEROUS_PRIVILEGES],
-            ['/vms', 'Create the moved VM', ['VM.Allocate'], self::INCOMING_FORBIDDEN_ON_VMS],
+            ['/vms', 'Create the moved VM', self::INCOMING_REQUIRED_ON_VMS, self::INCOMING_FORBIDDEN_ON_VMS],
             ['/storage', 'Allocate the copied disks', ['Datastore.AllocateSpace'], []],
             ['/sdn/zones/localnetwork', 'Attach the moved VM to a bridge', ['SDN.Use'], []],
         ];

@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { Head, router, setLayoutProps, useForm } from '@inertiajs/vue3';
-import { Pencil, RefreshCw, ShieldCheck } from '@lucide/vue';
+import {
+    Head,
+    router,
+    setLayoutProps,
+    useForm,
+    usePoll,
+} from '@inertiajs/vue3';
+import { Copy, Gauge, Pencil, RefreshCw, ShieldCheck } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import ClusterFormDialog from '@/components/admin/ClusterFormDialog.vue';
 import ClusterHaSection from '@/components/admin/ClusterHaSection.vue';
 import IncomingMovesSection from '@/components/admin/IncomingMovesSection.vue';
@@ -13,6 +19,8 @@ import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import HealthProblems from '@/components/admin/HealthProblems.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
+import OvercommitFields from '@/components/admin/OvercommitFields.vue';
+import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
@@ -27,21 +35,37 @@ import { formatBytes, formatPercent, percentage } from '@/lib/format';
 import { optionalNumber } from '@/lib/forms';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import type { OptionalNumber } from '@/lib/forms';
+import {
+    clusterCapacity,
+    nodeCapacity,
+    toPercent,
+    toRatio,
+} from '@/lib/overcommit';
 import { healthLabel, healthTone } from '@/lib/storageHealth';
-import { destroy, index, permissions, show } from '@/routes/admin/clusters';
+import {
+    destroy,
+    index,
+    permissions,
+    show,
+    overcommit as updateOvercommit,
+} from '@/routes/admin/clusters';
 import {
     destroy as destroyNode,
     update as updateNode,
 } from '@/routes/admin/nodes';
+import { store as storeTemplateCopy } from '@/routes/admin/proxmox-templates/copies';
 import { update as updateStorage } from '@/routes/admin/storages';
 import type {
     Cluster,
     ClusterHaSnapshot,
+    ClusterTemplate,
     LocationOption,
     Node,
     NodeStatus,
     PermissionCheck,
+    StatusTone,
     Storage,
+    TemplateCopy,
 } from '@/types/admin';
 
 const props = defineProps<{
@@ -50,7 +74,8 @@ const props = defineProps<{
     haSyncError: string | null;
     locations: LocationOption[];
     nodes: Node[];
-    templates: { vmid: number; name: string | null; node: string }[];
+    templates: ClusterTemplate[];
+    templateCopies: TemplateCopy[];
     permissionCheck: PermissionCheck | null;
     /** The check of the incoming move token (docs/adr/0037 §5). */
     incomingPermissionCheck: PermissionCheck | null;
@@ -70,6 +95,92 @@ setLayoutProps({
 
 const { formatDateTime } = useDateTime();
 const editOpen = ref(false);
+
+// Copying a VM template to another node (local storage only: shared storage needs no copy).
+const copyOpen = ref(false);
+const copying = ref<ClusterTemplate | null>(null);
+const copyForm = useForm({ node: '', storage: '' });
+// Refusals of the copy itself come back as "copy".
+const copyErrors = computed(() => copyForm.errors as Record<string, string>);
+const copyNodeOptions = computed(() =>
+    props.nodes
+        .filter((node) => node.uuid !== copying.value?.node_uuid)
+        .map((node) => ({
+            value: node.uuid,
+            label: node.name,
+            disabled: node.status !== 'online',
+        })),
+);
+const copyStorageOptions = computed(() =>
+    (props.nodes.find((node) => node.uuid === copyForm.node)?.storages ?? [])
+        // Local storages Proxmox can copy the template's disks to (Storage::copiesTo()).
+        .filter((storage) =>
+            (copying.value?.copy_storages ?? []).includes(
+                `${copyForm.node}/${storage.name}`,
+            ),
+        )
+        .map((storage) => ({ value: storage.name, label: storage.name })),
+);
+watch(
+    () => copyForm.node,
+    () => {
+        const options = copyStorageOptions.value;
+        copyForm.storage = options.length === 1 ? options[0].value : '';
+    },
+);
+const openCopy = (template: ClusterTemplate) => {
+    copying.value = template;
+    copyForm.reset();
+    copyForm.clearErrors();
+    copyOpen.value = true;
+};
+const submitCopy = () => {
+    if (copying.value === null) {
+        return;
+    }
+
+    copyForm.submit(storeTemplateCopy(copying.value.id), {
+        preserveScroll: true,
+        onSuccess: () => (copyOpen.value = false),
+    });
+};
+const copyStatusTone: Record<TemplateCopy['status'], StatusTone> = {
+    queued: 'neutral',
+    running: 'progress',
+    succeeded: 'success',
+    failed: 'danger',
+};
+const copyStageLabels: Record<string, string> = {
+    clone: 'Cloning on the source node',
+    migrate: 'Moving to the target node',
+    convert: 'Making it a template',
+    record: 'Recording',
+};
+const copyStatusLabel = (copy: TemplateCopy): string => {
+    if (copy.status === 'running' && copy.stage) {
+        return copyStageLabels[copy.stage] ?? 'Running';
+    }
+
+    return {
+        queued: 'Queued',
+        running: 'Running',
+        succeeded: 'Copied',
+        failed: 'Failed',
+    }[copy.status];
+};
+const copiesBusy = computed(() =>
+    props.templateCopies.some((copy) =>
+        ['queued', 'running'].includes(copy.status),
+    ),
+);
+const { start: startCopyPoll, stop: stopCopyPoll } = usePoll(
+    5000,
+    { only: ['templateCopies', 'templates'] },
+    { autoStart: false },
+);
+watch(copiesBusy, (value) => (value ? startCopyPoll() : stopCopyPoll()), {
+    immediate: true,
+});
 
 const statusTone: Record<NodeStatus, 'success' | 'danger' | 'neutral'> = {
     online: 'success',
@@ -105,12 +216,13 @@ const toggleBackups = (storage: Storage, value: boolean | 'indeterminate') => {
 // Node placement settings
 const nodeDialogOpen = ref(false);
 const editingNode = ref<Node | null>(null);
+// Over-commit is edited in per cent (100 = what the hardware has) and stored as a ratio.
 const nodeForm = useForm({
     is_maintenance: false,
     lxc_provisioning_enabled: false,
-    cpu_overcommit: 4,
-    memory_overcommit: 1,
-    disk_overcommit: 1,
+    cpu_overcommit: 400,
+    memory_overcommit: 100,
+    disk_overcommit: 100,
     max_servers: '' as OptionalNumber,
     api_host: '',
 });
@@ -121,9 +233,9 @@ const editNode = (node: Node) => {
     nodeForm.defaults({
         is_maintenance: node.is_maintenance,
         lxc_provisioning_enabled: node.lxc_provisioning_enabled,
-        cpu_overcommit: node.cpu_overcommit,
-        memory_overcommit: node.memory_overcommit,
-        disk_overcommit: node.disk_overcommit,
+        cpu_overcommit: toPercent(node.cpu_overcommit),
+        memory_overcommit: toPercent(node.memory_overcommit),
+        disk_overcommit: toPercent(node.disk_overcommit),
         max_servers: node.max_servers ?? '',
         api_host: node.api_host ?? '',
     });
@@ -139,6 +251,9 @@ const submitNode = () => {
     nodeForm
         .transform((data) => ({
             ...data,
+            cpu_overcommit: toRatio(data.cpu_overcommit),
+            memory_overcommit: toRatio(data.memory_overcommit),
+            disk_overcommit: toRatio(data.disk_overcommit),
             max_servers: optionalNumber(data.max_servers),
             api_host: data.api_host.trim() || null,
         }))
@@ -147,6 +262,42 @@ const submitNode = () => {
             onSuccess: () => (nodeDialogOpen.value = false),
         });
 };
+
+// The cluster's over-commit: what new nodes start with, optionally set on every node now.
+const overcommitOpen = ref(false);
+const overcommitForm = useForm({
+    cpu_overcommit: 400,
+    memory_overcommit: 100,
+    disk_overcommit: 100,
+    apply_to_nodes: true,
+});
+
+const editOvercommit = () => {
+    overcommitForm.clearErrors();
+    overcommitForm.defaults({
+        cpu_overcommit: toPercent(props.cluster.cpu_overcommit),
+        memory_overcommit: toPercent(props.cluster.memory_overcommit),
+        disk_overcommit: toPercent(props.cluster.disk_overcommit),
+        apply_to_nodes: true,
+    });
+    overcommitForm.reset();
+    overcommitOpen.value = true;
+};
+
+const submitOvercommit = () =>
+    overcommitForm
+        .transform((data) => ({
+            ...data,
+            cpu_overcommit: toRatio(data.cpu_overcommit),
+            memory_overcommit: toRatio(data.memory_overcommit),
+            disk_overcommit: toRatio(data.disk_overcommit),
+        }))
+        .submit(updateOvercommit(props.cluster.uuid), {
+            preserveScroll: true,
+            onSuccess: () => (overcommitOpen.value = false),
+        });
+
+const clusterOvercommitCapacity = computed(() => clusterCapacity(props.nodes));
 
 // Ceph's own health words in plain ones (English keys); the raw value stays in the title.
 const cephLabel = (health: string) =>
@@ -179,6 +330,14 @@ const cephLabel = (health: string) =>
                         :class="{ 'animate-spin': syncing }"
                     />
                     {{ $t('Sync now') }}
+                </Button>
+                <Button
+                    variant="outline"
+                    data-test="cluster-overcommit"
+                    @click="editOvercommit"
+                >
+                    <Gauge class="h-4 w-4" />
+                    {{ $t('Over-commit') }}
                 </Button>
                 <Button variant="outline" @click="editOpen = true">
                     <Pencil class="h-4 w-4" />
@@ -462,7 +621,8 @@ const cephLabel = (health: string) =>
                             <dd>
                                 {{ node.cpu_cores ?? '—' }}
                                 <span class="text-muted-foreground"
-                                    >× {{ node.cpu_overcommit }}</span
+                                    >·
+                                    {{ toPercent(node.cpu_overcommit) }} %</span
                                 >
                             </dd>
                         </div>
@@ -473,7 +633,9 @@ const cephLabel = (health: string) =>
                             <dd>
                                 {{ formatBytes(node.memory_bytes) }}
                                 <span class="text-muted-foreground"
-                                    >× {{ node.memory_overcommit }}</span
+                                    >·
+                                    {{ toPercent(node.memory_overcommit) }}
+                                    %</span
                                 >
                             </dd>
                         </div>
@@ -481,7 +643,7 @@ const cephLabel = (health: string) =>
                             <dt class="text-muted-foreground">
                                 {{ $t('Disk over-commit') }}
                             </dt>
-                            <dd>× {{ node.disk_overcommit }}</dd>
+                            <dd>{{ toPercent(node.disk_overcommit) }} %</dd>
                         </div>
                         <div>
                             <dt class="text-muted-foreground">
@@ -735,6 +897,7 @@ const cephLabel = (health: string) =>
                                 <th class="px-4 py-2 font-medium">
                                     {{ $t('Node') }}
                                 </th>
+                                <th class="px-4 py-2"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -752,13 +915,87 @@ const cephLabel = (health: string) =>
                                 <td class="px-4 py-2 font-mono text-xs">
                                     {{ template.node }}
                                 </td>
+                                <td class="px-4 py-2 text-right">
+                                    <Button
+                                        v-if="nodes.length > 1"
+                                        variant="outline"
+                                        size="sm"
+                                        :data-test="`copy-template-${template.vmid}`"
+                                        @click="openCopy(template)"
+                                    >
+                                        <Copy class="h-4 w-4" />
+                                        {{ $t('Copy to a node') }}
+                                    </Button>
+                                </td>
                             </tr>
                             <tr v-if="templates.length === 0">
                                 <td
-                                    colspan="3"
+                                    colspan="4"
                                     class="px-4 py-6 text-center text-muted-foreground"
                                 >
                                     {{ $t('No VM templates found.') }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div
+                    v-if="templateCopies.length > 0"
+                    class="overflow-x-auto rounded-xl border"
+                    data-test="template-copies"
+                >
+                    <table class="w-full text-sm">
+                        <thead
+                            class="bg-muted/50 text-left text-muted-foreground"
+                        >
+                            <tr>
+                                <th class="px-4 py-2 font-medium">
+                                    {{ $t('Copy') }}
+                                </th>
+                                <th class="px-4 py-2 font-medium">
+                                    {{ $t('To') }}
+                                </th>
+                                <th class="px-4 py-2 font-medium">
+                                    {{ $t('Status') }}
+                                </th>
+                                <th class="px-4 py-2 font-medium">
+                                    {{ $t('Started') }}
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr
+                                v-for="copy in templateCopies"
+                                :key="copy.uuid"
+                                class="border-t align-top"
+                            >
+                                <td class="px-4 py-2">
+                                    <span class="font-mono"
+                                        >{{ copy.source_vmid }} →
+                                        {{ copy.vmid }}</span
+                                    >
+                                    <span class="text-muted-foreground">
+                                        {{ copy.name ?? '' }}</span
+                                    >
+                                </td>
+                                <td class="px-4 py-2 font-mono text-xs">
+                                    {{ copy.to }} · {{ copy.storage }}
+                                </td>
+                                <td class="px-4 py-2">
+                                    <StatusBadge
+                                        :label="copyStatusLabel(copy)"
+                                        :tone="copyStatusTone[copy.status]"
+                                    />
+                                    <p
+                                        v-if="copy.error"
+                                        class="mt-1 text-xs break-all text-destructive"
+                                    >
+                                        {{ copy.error }}
+                                    </p>
+                                </td>
+                                <td class="px-4 py-2 text-muted-foreground">
+                                    {{ formatDateTime(copy.created_at) }}
                                 </td>
                             </tr>
                         </tbody>
@@ -768,6 +1005,45 @@ const cephLabel = (health: string) =>
         </TabsContent>
     </TabsRoot>
 
+    <FormDialog
+        v-model:open="copyOpen"
+        title="Copy the template to a node"
+        description="The template is cloned on its own node, moved to the chosen node's storage and made a template there, serving the same OS templates. Proxmox clones a template to another node only onto shared storage; this gives every node its own copy."
+        submit-label="Copy"
+        :processing="copyForm.processing"
+        @submit="submitCopy"
+    >
+        <Notice v-if="copyErrors.copy" tone="danger">
+            {{ copyErrors.copy }}
+        </Notice>
+        <p v-if="copying" class="text-sm">
+            <span class="font-mono">{{ copying.vmid }}</span>
+            {{ copying.name ?? '' }} ·
+            <span class="font-mono text-xs">{{ copying.node }}</span>
+        </p>
+        <FormField label="Node" for="copy_node" :error="copyForm.errors.node">
+            <NativeSelect
+                id="copy_node"
+                v-model="copyForm.node"
+                :options="copyNodeOptions"
+                placeholder="Choose a node"
+            />
+        </FormField>
+        <FormField
+            label="Storage"
+            for="copy_storage"
+            :error="copyForm.errors.storage"
+            hint="A local storage of the node that takes VM disks and that Proxmox can copy the template's disks to (the same type, or LVM-thin and file storages into each other): servers' disks are cloned onto the same storage."
+        >
+            <NativeSelect
+                id="copy_storage"
+                v-model="copyForm.storage"
+                :options="copyStorageOptions"
+                placeholder="Choose a storage"
+            />
+        </FormField>
+    </FormDialog>
+
     <ClusterFormDialog
         v-model:open="editOpen"
         :cluster="cluster"
@@ -775,9 +1051,40 @@ const cephLabel = (health: string) =>
     />
 
     <FormDialog
+        v-model:open="overcommitOpen"
+        title="Over-commit"
+        description="How much of the hardware servers may book. 100 % sells exactly what the nodes have."
+        :processing="overcommitForm.processing"
+        @submit="submitOvercommit"
+    >
+        <OvercommitFields
+            v-model:cpu="overcommitForm.cpu_overcommit"
+            v-model:memory="overcommitForm.memory_overcommit"
+            v-model:disk="overcommitForm.disk_overcommit"
+            :capacity="clusterOvercommitCapacity"
+            :errors="{
+                cpu: overcommitForm.errors.cpu_overcommit,
+                memory: overcommitForm.errors.memory_overcommit,
+                disk: overcommitForm.errors.disk_overcommit,
+            }"
+        />
+        <Label class="flex items-start gap-3 font-normal">
+            <Checkbox
+                v-model="overcommitForm.apply_to_nodes"
+                data-test="overcommit-apply"
+            />
+            <span>{{
+                $t(
+                    'Set it on every node of the cluster now. Otherwise only nodes the sync adds later start with it.',
+                )
+            }}</span>
+        </Label>
+    </FormDialog>
+
+    <FormDialog
         v-model:open="nodeDialogOpen"
         title="Placement settings"
-        description="Over-commit ratios decide how much of a node's capacity new servers may book."
+        description="Over-commit decides how much of a node's capacity new servers may book: 100 % sells exactly what it has."
         :processing="nodeForm.processing"
         @submit="submitNode"
     >
@@ -789,50 +1096,18 @@ const cephLabel = (health: string) =>
             <Checkbox v-model="nodeForm.lxc_provisioning_enabled" />
             {{ $t('Enable LXC provisioning on this node') }}
         </Label>
-        <div class="grid gap-4 sm:grid-cols-3">
-            <FormField
-                label="CPU over-commit"
-                for="cpu_overcommit"
-                :error="nodeForm.errors.cpu_overcommit"
-            >
-                <Input
-                    id="cpu_overcommit"
-                    v-model.number="nodeForm.cpu_overcommit"
-                    type="number"
-                    step="0.1"
-                    min="0.1"
-                    required
-                />
-            </FormField>
-            <FormField
-                label="Memory over-commit"
-                for="memory_overcommit"
-                :error="nodeForm.errors.memory_overcommit"
-            >
-                <Input
-                    id="memory_overcommit"
-                    v-model.number="nodeForm.memory_overcommit"
-                    type="number"
-                    step="0.1"
-                    min="0.1"
-                    required
-                />
-            </FormField>
-            <FormField
-                label="Disk over-commit"
-                for="disk_overcommit"
-                :error="nodeForm.errors.disk_overcommit"
-            >
-                <Input
-                    id="disk_overcommit"
-                    v-model.number="nodeForm.disk_overcommit"
-                    type="number"
-                    step="0.1"
-                    min="0.1"
-                    required
-                />
-            </FormField>
-        </div>
+        <OvercommitFields
+            v-if="editingNode"
+            v-model:cpu="nodeForm.cpu_overcommit"
+            v-model:memory="nodeForm.memory_overcommit"
+            v-model:disk="nodeForm.disk_overcommit"
+            :capacity="nodeCapacity(editingNode)"
+            :errors="{
+                cpu: nodeForm.errors.cpu_overcommit,
+                memory: nodeForm.errors.memory_overcommit,
+                disk: nodeForm.errors.disk_overcommit,
+            }"
+        />
         <FormField
             label="Max servers"
             for="max_servers"

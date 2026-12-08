@@ -82,11 +82,14 @@ class AuthenticationTest extends TestCase
 
         RateLimiter::increment(md5('login'.implode('|', [$user->email, '127.0.0.1'])), amount: 5);
 
-        $response = $this->post(route('login.store'), [
+        $response = $this->from(route('login'))->post(route('login.store'), [
             'email' => $user->email,
             'password' => 'wrong-password',
         ]);
 
-        $response->assertTooManyRequests();
+        // The login page gets a toast instead of Laravel's 429 page (ErrorPages).
+        $response->assertRedirect(route('login'))
+            ->assertSessionHas('inertia.flash_data.toast.message', fn (string $message) => str_starts_with($message, 'Too many requests.'));
+        $this->assertGuest();
     }
 }

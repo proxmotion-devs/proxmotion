@@ -142,6 +142,17 @@ apply_primary() {
 
     # The same address (cloud-init may know it with another prefix).
     if [ "${primary%/*}" = "${cloud%/*}" ]; then
+        # cloud-init's address removed by hand: Apply again puts it back
+        # with the default route (verified missing 2026-12-08).
+        if [ -z "$previous" ] && ! ip -"$family" -o addr show dev "$iface" | grep -qF " ${cloud%/*}/"; then
+            ip -"$family" addr replace "$cloud" dev "$iface"
+            if [ "$family" = 4 ]; then
+                make_first_ipv4 "$cloud"
+            fi
+            if valid_gateway "$gateway"; then
+                ip -"$family" route replace default via "$gateway" dev "$iface" onlink src "${primary%/*}"
+            fi
+        fi
         # Back to cloud-init's own address: restore its default route once.
         if [ -n "$previous" ]; then
             ip -"$family" addr replace "$cloud" dev "$iface"

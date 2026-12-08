@@ -153,7 +153,14 @@ const windowsRows: { label: string; values: string[] }[] = [
     },
     {
         label: 'Without Sysprep',
-        values: ['Yes', 'Yes', 'Yes', 'No', 'Yes', 'No'],
+        values: [
+            'Yes',
+            'Yes',
+            'Yes',
+            'Yes, clones alone',
+            'Yes',
+            'Yes, clones alone',
+        ],
     },
 ];
 
@@ -838,7 +845,7 @@ const cloudbaseUrl = 'https://cloudbase.it/cloudbase-init/';
                     <p>
                         {{
                             $t(
-                                'With local storage the template must exist on every node that hosts servers (Clone with a target node, full clone, then convert); with shared storage one is enough.',
+                                'With local storage the template must exist on every node that hosts servers: use Copy to a node next to the template on the cluster page; with shared storage one is enough.',
                             )
                         }}
                     </p>
@@ -1021,7 +1028,7 @@ const cloudbaseUrl = 'https://cloudbase.it/cloudbase-init/';
                         <li>
                             {{
                                 $t(
-                                    'Without Sysprep: not supported by Microsoft, every server shares the machine SID, and KMS sees all clones as one client. Since the September 2025 updates, Windows Server 2025 and Windows 11 refuse NTLM and Kerberos between machines with the same SID, so this way is only for Server 2016 to 2022 and Windows 10. Not measured yet.',
+                                    'Without Sysprep: not supported by Microsoft, every server shares the machine SID, and KMS sees all clones as one client. Since the September 2025 updates, Windows Server 2025 and Windows 11 refuse NTLM and Kerberos between machines with the same SID: servers made from one template work on their own, but cannot authenticate to each other, for example for a file share or a domain. Not measured yet.',
                                 )
                             }}
                         </li>
@@ -1029,7 +1036,7 @@ const cloudbaseUrl = 'https://cloudbase.it/cloudbase-init/';
                     <p>
                         {{
                             $t(
-                                'Choose With Sysprep for anything you sell broadly and always for Windows Server 2025 and Windows 11. The panel works the same with both.',
+                                'Choose With Sysprep for anything you sell broadly, and for Windows Server 2025 and Windows 11 whenever a customer may run several servers that talk to each other. The panel works the same with both.',
                             )
                         }}
                     </p>
@@ -1856,7 +1863,7 @@ const cloudbaseUrl = 'https://cloudbase.it/cloudbase-init/';
                     <p>
                         {{
                             $t(
-                                'With local storage the template must exist on every node that hosts servers (Clone with a target node, full clone, then convert); with shared storage one is enough.',
+                                'With local storage the template must exist on every node that hosts servers: use Copy to a node next to the template on the cluster page; with shared storage one is enough.',
                             )
                         }}
                     </p>

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Servers;
 
 use App\Domain\Servers\ServerPower;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
@@ -63,14 +64,28 @@ class PowerTest extends TestCase
         $this->assertSame(ServerStatus::Active, $this->server->refresh()->status, 'Power actions never change the server status.');
     }
 
-    public function test_a_shutdown_asks_the_guest_and_is_never_forced()
+    public function test_a_shutdown_asks_the_guest_and_cuts_the_power_after_the_timeout()
     {
+        PanelSettings::save(['shutdown_timeout_seconds' => 300]);
+
         $this->power('shutdown');
 
         $write = collect($this->proxmox->writes)->firstWhere('path', '/nodes/pve1/qemu/100/status/shutdown');
         $this->assertNotNull($write);
-        $this->assertArrayNotHasKey('forceStop', $write['data']);
+        $this->assertEquals(1, $write['data']['forceStop']);
+        $this->assertEquals(300, $write['data']['timeout']);
         $this->assertSame('stopped', $this->proxmox->vms[100]['status']);
+    }
+
+    public function test_starting_a_paused_vm_resumes_it()
+    {
+        $this->proxmox->vms[100]['paused'] = true;
+
+        $this->power('start');
+
+        $this->assertContains('POST /nodes/pve1/qemu/100/status/resume', $this->proxmox->writePaths());
+        $this->assertNotContains('POST /nodes/pve1/qemu/100/status/start', $this->proxmox->writePaths());
+        $this->assertFalse($this->proxmox->vms[100]['paused']);
     }
 
     public function test_actions_do_nothing_when_the_vm_is_already_in_that_state()

@@ -1,0 +1,184 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Domain\Infrastructure\TemplateCopier;
+use App\Enums\TemplateCopyStatus;
+use App\Models\AuditLog;
+use App\Models\Node;
+use App\Models\ProxmoxTemplate;
+use App\Models\TemplateCopy;
+use App\Models\User;
+use App\Provisioning\VmidAllocator;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Sleep;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\BuildsInfrastructure;
+use Tests\Support\FakeProxmoxCluster;
+use Tests\TestCase;
+
+/**
+ * Copying a VM template to another node of its cluster: a full clone on the
+ * template's node, moved offline to the target's storage and made a template
+ * there, serving the same OS templates.
+ */
+class TemplateCopyTest extends TestCase
+{
+    use BuildsInfrastructure, RefreshDatabase;
+
+    private FakeProxmoxCluster $proxmox;
+
+    private User $admin;
+
+    private Node $target;
+
+    private ProxmoxTemplate $template;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Sleep::fake();
+        $this->admin = User::factory()->withTwoFactor()->create();
+        $this->buildInfrastructure();
+        $this->proxmox = (new FakeProxmoxCluster)->addTemplate(9000);
+        $this->proxmox->nodes = ['pve1', 'pve2'];
+        $this->proxmox->install();
+        $this->target = $this->addNode('pve2');
+        $this->template = ProxmoxTemplate::query()->where('vmid', 9000)->firstOrFail();
+    }
+
+    private function copy(array $data = []): TestResponse
+    {
+        return $this->actingAs($this->admin)->post(route('admin.proxmox-templates.copies.store', $this->template), [
+            'node' => $this->target->uuid,
+            'storage' => 'local-lvm',
+            ...$data,
+        ]);
+    }
+
+    public function test_a_template_is_cloned_moved_and_made_a_template_on_the_target_node(): void
+    {
+        $this->copy()->assertRedirect()->assertSessionHasNoErrors();
+
+        $copy = TemplateCopy::query()->sole();
+        $this->assertSame(TemplateCopyStatus::Succeeded, $copy->status);
+        $this->assertNotSame(9000, $copy->vmid);
+
+        $vm = $this->proxmox->vms[$copy->vmid];
+        $this->assertSame('pve2', $vm['node']);
+        $this->assertTrue($vm['template']);
+        $this->assertStringStartsWith('local-lvm:base-'.$copy->vmid.'-disk', (string) $vm['config']['scsi0']);
+
+        // The source is untouched.
+        $this->assertSame('pve1', $this->proxmox->vms[9000]['node']);
+
+        $new = ProxmoxTemplate::query()->where('vmid', $copy->vmid)->sole();
+        $this->assertSame($this->target->id, $new->node_id);
+        $this->assertSame([$this->osTemplate->id], $new->osTemplates()->pluck('os_templates.id')->all());
+        $this->assertTrue(AuditLog::query()->where('action', 'template.copy_started')->exists());
+    }
+
+    public function test_the_copy_is_refused_on_the_templates_own_node_and_on_shared_storage(): void
+    {
+        $this->copy(['node' => $this->node->uuid])->assertSessionHasErrors('copy');
+
+        $this->target->storages()->update(['is_shared' => true]);
+        $this->copy()->assertSessionHasErrors('copy');
+
+        $this->assertSame(0, TemplateCopy::query()->count());
+    }
+
+    public function test_a_storage_of_another_type_is_refused_before_anything_is_cloned(): void
+    {
+        $this->target->storages()->forceCreate([
+            'name' => 'tank', 'type' => 'zfspool', 'content' => ['images'], 'is_shared' => false,
+            'is_available' => true, 'use_for_servers' => true, 'total_bytes' => 900 * 1024 ** 3, 'used_bytes' => 0,
+        ]);
+
+        // The template's disk is on LVM-thin: Proxmox cannot copy it to ZFS offline.
+        $this->copy(['storage' => 'tank'])->assertSessionHasErrors('copy');
+
+        $this->assertSame(0, TemplateCopy::query()->count());
+        $this->assertSame([9000], array_keys($this->proxmox->vms));
+    }
+
+    public function test_a_node_of_another_cluster_is_refused(): void
+    {
+        $other = Node::factory()->create();
+
+        $this->copy(['node' => $other->uuid])->assertSessionHasErrors('node');
+    }
+
+    public function test_a_busy_copy_to_the_same_node_refuses_a_second(): void
+    {
+        $this->busyCopy(9100);
+
+        $refusal = TemplateCopier::refusal($this->template, $this->target, $this->target->storages()->first());
+        $this->assertSame('This template is already being copied to :node.', $refusal[0] ?? null);
+    }
+
+    public function test_a_failed_migration_fails_the_copy_and_deletes_the_clone(): void
+    {
+        $this->proxmox->failMigration = 'migration aborted';
+
+        $this->copy()->assertSessionHasNoErrors();
+
+        $copy = TemplateCopy::query()->sole();
+        $this->assertSame(TemplateCopyStatus::Failed, $copy->status);
+        $this->assertNotNull($copy->error);
+        $this->assertArrayNotHasKey($copy->vmid, $this->proxmox->vms);
+        $this->assertArrayHasKey(9000, $this->proxmox->vms);
+        $this->assertFalse(ProxmoxTemplate::query()->where('vmid', $copy->vmid)->exists());
+    }
+
+    public function test_a_running_copy_holds_its_vmid_against_new_servers(): void
+    {
+        $this->busyCopy(100);
+
+        $this->assertNotSame(100, app(VmidAllocator::class)->firstFree($this->cluster, 100));
+    }
+
+    public function test_the_cluster_page_lists_templates_and_copies(): void
+    {
+        $this->copy();
+
+        $this->actingAs($this->admin)->get(route('admin.clusters.show', $this->cluster->uuid))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('templates.0.id', $this->template->id)
+                ->where('templates.0.node_uuid', $this->node->uuid)
+                ->where('templateCopies.0.status', 'succeeded')
+                ->where('templateCopies.0.to', 'pve2'));
+    }
+
+    public function test_the_copy_dialog_offers_only_storages_of_the_templates_type(): void
+    {
+        $this->target->storages()->forceCreate([
+            'name' => 'tank', 'type' => 'zfspool', 'content' => ['images'], 'is_shared' => false,
+            'is_available' => true, 'use_for_servers' => true, 'total_bytes' => 900 * 1024 ** 3, 'used_bytes' => 0,
+        ]);
+        // As the sync records it (ClusterSynchronizerTest).
+        $this->template->forceFill(['disk_storages' => ['local-lvm']])->save();
+
+        $this->actingAs($this->admin)->get(route('admin.clusters.show', $this->cluster->uuid))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('templates.0.vmid', 9000)
+                ->where('templates.0.copy_storages', ["{$this->target->uuid}/local-lvm"]));
+    }
+
+    private function busyCopy(int $vmid): void
+    {
+        (new TemplateCopy)->forceFill([
+            'cluster_id' => $this->cluster->id,
+            'source_template_id' => $this->template->id,
+            'source_node_id' => $this->node->id,
+            'source_vmid' => 9000,
+            'target_node_id' => $this->target->id,
+            'target_storage' => 'local-lvm',
+            'vmid' => $vmid,
+            'status' => TemplateCopyStatus::Running,
+            'stage' => 'migrate',
+        ])->save();
+    }
+}

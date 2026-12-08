@@ -99,19 +99,32 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
                 return 5;
             }
 
-            $task->rememberInput('was_running', $qemu->status($server->vmid)['status'] === 'running');
+            $status = $qemu->status($server->vmid);
+            // A paused (suspended, docs/adr/0058) server stays off afterwards.
+            $task->rememberInput('was_running', $status['status'] === 'running' && ! $status['paused']);
         }
 
         if (($task->input['vm_missing'] ?? false) === true) {
             return null;
         }
 
-        $delay = $this->stages->proxmoxTask(
-            $task,
-            $client,
-            fn () => $qemu->status($server->vmid)['status'] === 'running' ? $qemu->power($server->vmid, 'stop') : null,
-            timeoutSeconds: 120,
-        );
+        if ($task->stageValue('stop_sent') !== true) {
+            $delay = $this->stages->proxmoxTask(
+                $task,
+                $client,
+                fn () => $qemu->status($server->vmid)['status'] === 'running' ? $qemu->power($server->vmid, 'stop') : null,
+                timeoutSeconds: 120,
+            );
+
+            if ($delay !== null) {
+                return $delay;
+            }
+
+            $task->rememberForStage(['stop_sent' => true]);
+        }
+
+        // Proxmox HA stops a VM it manages a few seconds after the task.
+        $delay = $this->stages->until($task, fn () => $qemu->status($server->vmid)['status'] !== 'running', 120, 'The server was still running :seconds seconds after it was stopped.');
 
         if ($delay === null) {
             $task->completeStep('stop');

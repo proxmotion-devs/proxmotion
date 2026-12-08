@@ -9,6 +9,7 @@ use App\Enums\GuestType;
 use App\Enums\NetworkModel;
 use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
+use App\Enums\SuspendMode;
 use App\Enums\SuspensionCause;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -69,6 +70,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $ssh_keys
  * @property string|null $suspension_reason
  * @property SuspensionCause|null $suspension_cause set when the panel suspended the server itself (docs/adr/0039)
+ * @property SuspendMode|null $suspend_mode how a suspended server was suspended (docs/adr/0058)
  * @property int|null $billing_system_id the billing system that owns the server; only its API tokens see it
  * @property string|null $external_id billing service id, unique within the billing system
  * @property string|null $external_client_id billing customer id
@@ -137,6 +139,7 @@ class Server extends Model
             'verification' => 'array',
             'firewall_checked_at' => 'datetime',
             'suspension_cause' => SuspensionCause::class,
+            'suspend_mode' => SuspendMode::class,
             'usage_counters' => 'array',
             'usage_exempt' => 'boolean',
             'reinstall_limit_custom' => 'boolean',

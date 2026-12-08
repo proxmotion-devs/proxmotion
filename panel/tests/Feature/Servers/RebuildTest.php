@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Servers;
 
+use App\Domain\Servers\ServerReinstaller;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -100,6 +101,40 @@ class RebuildTest extends TestCase
         $this->assertNotContains("DELETE /nodes/pve1/qemu/{$this->server->vmid}", $this->proxmox->writePaths());
         $this->assertSame('someone-elses-vm', $this->proxmox->vms[$this->server->vmid]['config']['name']);
         $this->assertSame(ServerStatus::Error, $this->server->refresh()->status);
+    }
+
+    public function test_a_server_its_template_cannot_be_cloned_onto_is_not_rebuilt()
+    {
+        // Moved to a node without the template, on local storage: Proxmox would refuse
+        // the clone after the VM was deleted (seen 2026-12-08, PVE 9.3.1).
+        $this->server->forceFill(['node_id' => $this->addNode('pve2')->id])->save();
+
+        $this->rebuild()->assertRedirect(route('admin.servers.show', $this->server));
+
+        $this->assertSame(1, $this->server->tasks()->count());
+        $this->assertNotContains("DELETE /nodes/pve1/qemu/{$this->server->vmid}", $this->proxmox->writePaths());
+        $this->assertArrayHasKey($this->server->vmid, $this->proxmox->vms);
+    }
+
+    public function test_the_pipeline_deletes_nothing_when_the_template_cannot_be_cloned_onto_the_server()
+    {
+        $this->rebuild()->assertRedirect();
+        $this->server->refresh()->forceFill(['status' => ServerStatus::Error])->save();
+        $vmid = $this->server->vmid;
+        $before = count($this->proxmox->writePaths());
+
+        // Moved after the rebuild was queued: the pipeline checks again before it deletes anything.
+        $this->server->forceFill(['node_id' => $this->addNode('pve2')->id])->save();
+        app(TaskRunner::class)->start($this->server, TaskType::Create, input: ['fresh' => true]);
+
+        $task = $this->server->tasks()->latest('id')->first();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame(ServerReinstaller::REMOTE_TEMPLATE, $task->error);
+        $this->assertSame([], array_filter(
+            array_slice($this->proxmox->writePaths(), $before),
+            fn (string $write) => str_starts_with($write, 'DELETE') || str_ends_with($write, '/stop'),
+        ));
+        $this->assertArrayHasKey($vmid, $this->proxmox->vms);
     }
 
     public function test_the_hostname_must_be_typed_to_confirm()

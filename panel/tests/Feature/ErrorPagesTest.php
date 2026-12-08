@@ -22,6 +22,25 @@ class ErrorPagesTest extends TestCase
 
         Route::middleware('web')->get('/_test/broken', fn () => throw new RuntimeException('Broken.'));
         Route::middleware('web')->post('/_test/expired', fn () => throw new TokenMismatchException);
+        Route::middleware(['web', 'throttle:1,1'])->post('/_test/limited', fn () => back());
+    }
+
+    public function test_too_many_requests_go_back_with_a_toast_instead_of_laravels_page(): void
+    {
+        $this->from('/admin')->post('/_test/limited')->assertRedirect('/admin');
+
+        $this->from('/admin')
+            ->post('/_test/limited')
+            ->assertRedirect('/admin')
+            ->assertSessionHas('inertia.flash_data.toast.message', fn (string $message) => str_starts_with($message, 'Too many requests. Try again in '));
+    }
+
+    public function test_too_many_api_requests_keep_their_json_answer(): void
+    {
+        Route::middleware(['api', 'throttle:1,1'])->get('/api/_test/limited', fn () => ['ok' => true]);
+
+        $this->getJson('/api/_test/limited')->assertOk();
+        $this->getJson('/api/_test/limited')->assertStatus(429)->assertJsonStructure(['message']);
     }
 
     public function test_a_missing_record_shows_the_panels_page_with_its_props(): void

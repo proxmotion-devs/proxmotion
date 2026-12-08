@@ -17,7 +17,10 @@ The installer adds the package repositories of Ondřej Surý (PHP 8.4) and NodeS
 
 Download the installer of the release you want from the [releases page](https://github.com/proxmotion-devs/proxmotion/releases), read it, then run it:
 
+Minimal images (Debian's cloud images among them) come without `curl`; install it first.
+
 ```bash
+sudo apt-get update && sudo apt-get install -y curl
 curl -fsSLO https://github.com/proxmotion-devs/proxmotion/releases/latest/download/install.sh
 sudo bash install.sh --domain panel.example.com --letsencrypt --email you@example.com
 ```

@@ -119,6 +119,12 @@ class FakeProxmoxCluster
     /** @var array<int, list<string>> agent commands (exec, file-read, …) each guest blocks, as RHEL-family qemu-ga does by default */
     public array $agentBlocked = [];
 
+    /** @var array<int, int> per VMID managed by HA: status checks a stop or shutdown takes before the VM is off */
+    public array $haStops = [];
+
+    /** @var list<int> VMIDs deleted while they were running (Proxmox refuses that) */
+    public array $destroyedRunning = [];
+
     /** @var array<int, array<string, mixed>> per VMID: more fields of status/current (cpu, mem, netin, uptime, …) */
     public array $stats = [];
 
@@ -373,8 +379,17 @@ class FakeProxmoxCluster
         }
 
         return match (true) {
-            $suffix === '/migrate' && $method === 'GET' => $this->ok(['running' => $vm['status'] === 'running' ? 1 : 0, 'local_resources' => [], 'local_disks' => []]),
+            // Like Proxmox VE 9.3.1: every other node allowed, and listed again without reasons in not_allowed_nodes.
+            $suffix === '/migrate' && $method === 'GET' => $this->ok([
+                'running' => $vm['status'] === 'running' ? 1 : 0,
+                'allowed_nodes' => array_values(array_diff($this->nodes, [$node])),
+                'not_allowed_nodes' => array_fill_keys(array_values(array_diff($this->nodes, [$node])), []),
+                'local_resources' => [],
+                'local_disks' => [],
+            ]),
             $suffix === '/migrate' && $method === 'POST' => $this->migrate($node, $vmid, $data),
+            // Converting a VM into a template: its disks become base volumes (PVE answers a task).
+            $suffix === '/template' && $method === 'POST' => $this->convertToTemplate($node, $vmid),
             $suffix === '/remote_migrate' && $method === 'POST' => $this->remoteMigrate($node, $vmid, $data),
             $suffix === '' && $method === 'DELETE' => $this->destroyVm($node, $vmid),
             $suffix === '/snapshot' && $method === 'GET' => $this->snapshotList($vmid),
@@ -385,9 +400,13 @@ class FakeProxmoxCluster
             $suffix === '/config' && $method === 'PUT' => $this->updateConfig($vmid, $data),
             $suffix === '/pending' && $method === 'GET' => $this->pendingOf($vmid),
             $suffix === '/resize' && $method === 'PUT' => $this->resize($vmid, $data),
-            $suffix === '/status/current' => $this->ok([...($this->stats[$vmid] ?? []), 'status' => $vm['status']]),
+            $suffix === '/status/current' => $this->haStopCheck($vmid) ?? $this->ok([
+                ...($this->stats[$vmid] ?? []),
+                'status' => $vm['status'],
+                'qmpstatus' => ($vm['paused'] ?? false) ? 'paused' : $vm['status'],
+            ]),
             $suffix === '/rrddata' => $this->ok($this->rrd[$vmid] ?? []),
-            (bool) preg_match('#^/status/(start|stop|shutdown|reboot)$#', $suffix, $m) => $this->power($node, $vmid, $m[1]),
+            (bool) preg_match('#^/status/(start|stop|shutdown|reboot|suspend|resume)$#', $suffix, $m) => $this->power($node, $vmid, $m[1]),
             $suffix === '/vncproxy' && $method === 'POST' => $this->vncProxy($node, $vmid),
             str_starts_with($suffix, '/agent/') => $this->agent($vmid, substr($suffix, 7), $data),
             $suffix === '/firewall/options' && $method === 'GET' => $this->ok($vm['firewall']),
@@ -704,6 +723,19 @@ class FakeProxmoxCluster
         return $this->ok(null);
     }
 
+    /**
+     * Counts down an HA stop on each status check (null: answer as usual).
+     */
+    private function haStopCheck(int $vmid): ?PromiseInterface
+    {
+        if (isset($this->haStops[$vmid]) && ($this->vms[$vmid]['status'] ?? null) === 'running' && --$this->haStops[$vmid] <= 0) {
+            $this->vms[$vmid]['status'] = 'stopped';
+            unset($this->haStops[$vmid]);
+        }
+
+        return null;
+    }
+
     private function power(string $node, int $vmid, string $action): PromiseInterface
     {
         if (in_array($action, ['start', 'reboot'], true)) {
@@ -715,9 +747,30 @@ class FakeProxmoxCluster
             unset($this->pending[$vmid]);
         }
 
+        // A paused VM stays running with its memory (docs/adr/0058).
+        if (in_array($action, ['suspend', 'resume'], true)) {
+            $this->vms[$vmid]['paused'] = $action === 'suspend';
+
+            return $this->upid($node, $action === 'suspend' ? 'qmpause' : 'qmresume', $vmid);
+        }
+
+        // Proxmox HA only takes the request: the VM stops after some status checks (PVE 9.3.1).
+        if (in_array($action, ['stop', 'shutdown'], true) && isset($this->haStops[$vmid])) {
+            return $this->upid($node, "ha{$action}", $vmid);
+        }
+
         $this->vms[$vmid]['status'] = in_array($action, ['start', 'reboot'], true) ? 'running' : 'stopped';
+        $this->vms[$vmid]['paused'] = false;
 
         return $this->upid($node, "qm{$action}", $vmid);
+    }
+
+    private function convertToTemplate(string $node, int $vmid): PromiseInterface
+    {
+        $this->vms[$vmid]['template'] = true;
+        $this->vms[$vmid]['config']['scsi0'] = str_replace("vm-{$vmid}-disk", "base-{$vmid}-disk", (string) $this->vms[$vmid]['config']['scsi0']);
+
+        return $this->upid($node, 'qmtemplate', $vmid);
     }
 
     /**
@@ -980,6 +1033,10 @@ class FakeProxmoxCluster
 
     private function destroyVm(string $node, int $vmid): PromiseInterface
     {
+        if (($this->vms[$vmid]['status'] ?? null) === 'running') {
+            $this->destroyedRunning[] = $vmid;
+        }
+
         unset($this->vms[$vmid], $this->snapshots[$vmid]);
 
         return $this->upid($node, 'qmdestroy', $vmid);

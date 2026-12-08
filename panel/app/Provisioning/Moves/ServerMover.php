@@ -11,6 +11,7 @@ use App\Enums\NetworkModel;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
+use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Jobs\RunServerTask;
@@ -20,6 +21,7 @@ use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Models\Location;
 use App\Models\PlacementGroup;
+use App\Models\ProxmoxTemplate;
 use App\Models\Server;
 use App\Models\ServerMove;
 use App\Models\User;
@@ -90,6 +92,11 @@ final readonly class ServerMover
     {
         if (! in_array($server->status, [ServerStatus::Active, ServerStatus::Suspended], true)) {
             return 'A server can only be moved while it is active or suspended.';
+        }
+
+        // Proxmox would carry the paused memory over, or start it on the target (docs/adr/0058).
+        if ($server->status === ServerStatus::Suspended && $server->suspend_mode === SuspendMode::Pause) {
+            return 'The server is suspended paused: unsuspend it before moving it.';
         }
 
         if ($server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
@@ -172,6 +179,8 @@ final readonly class ServerMover
             if ($kind === ServerMoveKind::Node) {
                 $this->checkMigration($server, $placement);
             }
+
+            $this->checkImageFormats($server, $placement, $kind);
 
             $vmid = $kind === ServerMoveKind::Node ? $server->vmid : $this->vmids->firstFree($placement->node->cluster, preferred: $server->vmid);
 
@@ -322,11 +331,18 @@ final readonly class ServerMover
      */
     private function checkVm(Server $server): void
     {
-        $config = $this->clients->forCluster($server->cluster)->qemu($server->node->name)->config($server->vmid)
+        $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
+        $config = $qemu->config($server->vmid)
             ?? throw new ProvisioningException('The VM of this server is not on its node.');
 
         if (isset($config['parent'])) {
             throw new ProvisioningException('The VM has snapshots: delete them before moving the server.');
+        }
+
+        // Proxmox hands a migration of an HA-managed VM to the HA manager: the task ends at once,
+        // the VM moves later on its own and the chosen storage is ignored (PVE 9.3.1, 2026-12-07).
+        if ($qemu->status($server->vmid)['ha_managed']) {
+            throw new ProvisioningException('Proxmox HA manages this VM and would move it on its own, ignoring the chosen storage: remove it from HA before moving the server.');
         }
     }
 
@@ -348,11 +364,45 @@ final readonly class ServerMover
             throw new ProvisioningException('The server is a linked clone on local storage and cannot be moved to another node yet.');
         }
 
-        $refusal = $qemu->migrationPreconditions($server->vmid, $placement->node->name)->refusal($placement->node->name);
+        // The migration copies the disks to the target storage unless they stay on shared storage (MoveServerPipeline).
+        $disksMapped = ! ($placement->storage->is_shared && $placement->storage->name === $server->storage?->name);
+        $refusal = $qemu->migrationPreconditions($server->vmid, $placement->node->name)->refusal($placement->node->name, $disksMapped);
 
         if ($refusal !== null) {
-            throw new ProvisioningException($refusal);
+            throw new ProvisioningException(...$refusal);
         }
+    }
+
+    /**
+     * A disk image Proxmox cannot copy offline to the target storage: a
+     * qcow2 image goes only to file storages unless the running server is
+     * moved live, which converts it (Storage::takesImagesOffline()). Moves to
+     * another location are offline. Disks that stay on shared storage are
+     * not copied.
+     *
+     * @throws ProvisioningException
+     * @throws ProxmoxException
+     */
+    private function checkImageFormats(Server $server, MovePlacement $placement, ServerMoveKind $kind): void
+    {
+        if ($kind === ServerMoveKind::Node && $placement->storage->is_shared && $placement->storage->name === $server->storage?->name) {
+            return;
+        }
+
+        $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
+        $formats = ProxmoxTemplate::imageFormatsOf($qemu->config($server->vmid) ?? []);
+
+        if ($placement->storage->takesImagesOffline($formats)) {
+            return;
+        }
+
+        if ($kind !== ServerMoveKind::Location && $qemu->status($server->vmid)['status'] === 'running') {
+            return;
+        }
+
+        throw new ProvisioningException('The server has a :format disk image, which Proxmox copies offline only to file storages: choose a file storage, or move the running server within its location so its disks are copied live.', [
+            'format' => implode(', ', array_diff($formats, ['raw'])),
+        ]);
     }
 
     private function insertMove(Server $server, MovePlacement $placement, ServerMoveKind $kind, int $vmid, Location $location, User $actor): ServerMove

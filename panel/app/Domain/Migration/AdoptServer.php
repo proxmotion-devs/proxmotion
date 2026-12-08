@@ -17,6 +17,7 @@ use App\Models\Package;
 use App\Models\Server;
 use App\Models\ServerMove;
 use App\Models\Task;
+use App\Models\TemplateCopy;
 use App\Models\User;
 use App\Provisioning\BackupSlots;
 use App\Provisioning\Exceptions\ProvisioningException;
@@ -47,7 +48,7 @@ final readonly class AdoptServer
     public function candidates(Cluster $cluster): array
     {
         // Servers moving into the cluster hold their VMID (docs/adr/0037 §6).
-        $managed = [...Server::query()->occupying()->where('cluster_id', $cluster->id)->pluck('vmid')->all(), ...ServerMove::heldVmids($cluster)];
+        $managed = [...Server::query()->occupying()->where('cluster_id', $cluster->id)->pluck('vmid')->all(), ...ServerMove::heldVmids($cluster), ...TemplateCopy::heldVmids($cluster)];
 
         return array_values(array_filter(
             $this->clients->forCluster($cluster)->cluster()->guests(),
@@ -83,7 +84,7 @@ final readonly class AdoptServer
         return Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $macAddress, $billingSystem) {
             return DB::transaction(function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $macAddress, $billingSystem) {
                 $taken = Server::query()->occupying()->where('cluster_id', $cluster->id)->where('vmid', $vm->vmid)->exists()
-                    || in_array($vm->vmid, ServerMove::heldVmids($cluster), true);
+                    || in_array($vm->vmid, [...ServerMove::heldVmids($cluster), ...TemplateCopy::heldVmids($cluster)], true);
 
                 if ($taken) {
                     throw new ProvisioningException('VM :vmid was not found, is already managed, or is not in the resource pool.', ['vmid' => (string) $vm->vmid]);

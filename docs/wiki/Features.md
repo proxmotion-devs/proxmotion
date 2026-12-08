@@ -161,7 +161,7 @@ Columns owned by the sync cannot be changed through forms.
 Per node, administrators set:
 
 - **Active / maintenance** — nodes in maintenance are skipped by automatic placement,
-- **over-commit ratios** for CPU, memory and disk,
+- **over-commit** for CPU, memory and disk, in per cent (100 % = the hardware), with a preview of what can be sold, what servers have booked and what is left; the cluster keeps defaults that new nodes start with and can set them on every node at once ([ADR 0058](../adr/0058-suspend-mode-template-copies-and-over-commit.md)),
 - **maximum number of servers**,
 - **API address** — where servers moved in from other clusters land; empty uses the node's address from the sync ([ADR 0037](../adr/0037-moving-servers.md)).
 
@@ -327,6 +327,8 @@ Apps are offered on the versions administrators tick for each app, on the editor
 
 **Check against a server.** For a Linux template, the panel reads `/etc/os-release` of one of its active servers through the guest agent and fills the edit form with what it finds (never saving automatically).
 
+**Copying a template to a node.** Proxmox clones a template to another node only onto shared storage, so a template on local storage serves only its own node. *Copy to a node* next to each VM template on the cluster page clones it on its node, moves the clone offline to the chosen node's local storage and makes it a template there, serving the same OS templates ([ADR 0058](../adr/0058-suspend-mode-template-copies-and-over-commit.md)).
+
 **Inactive templates** are hidden from customers and the API but can be used in the admin create form to **try a template**: such a server has no billing system and is a **test server**.
 
 ### 7.2 Guest scripts
@@ -432,8 +434,8 @@ All of these are available on the admin server page; the ones marked ✓ are als
 
 | Operation | API | Notes |
 |---|---|---|
-| **Power**: start, shutdown, stop, reboot | ✓ | Shutdown is never forced; live power state shown |
-| **Suspend / unsuspend** (with reason) | ✓ | Suspending also closes open console sessions |
+| **Power**: start, shutdown, stop, reboot | ✓ | Shutdown asks the guest first and cuts the power after the *shutdown timeout* of *Panel settings* (120 s by default, [ADR 0058](../adr/0058-suspend-mode-template-copies-and-over-commit.md)); live power state shown |
+| **Suspend / unsuspend** (with reason) | ✓ | Suspending shuts the server down (as above) or, with *Suspend mode: pause* on *Panel settings*, pauses it with its memory kept and resumes it on unsuspend; also closes open console sessions |
 | **Terminate** | ✓ | Deletes the VM, releases addresses and PTRs, keeps the history |
 | **Reinstall** | ✓ | New OS template (or the same), SSH keys, optional app; same VMID, IPs and MAC; the hostname must be typed to confirm in the admin UI |
 | **Root password reset** | ✓ | To a password chosen in the billing system, or random; through the guest agent |
@@ -744,7 +746,9 @@ All features are covered by automated tests with faked HTTP (an in-memory Proxmo
 
 **Checked on a real Proxmox VE 9.3.1** (December 2026, a standalone node, LVM-thin, by hand from the admin panel): a Windows 10 server with Cloudbase-Init (create, reinstall, power actions, password reset, hostname change, address edit, firewall policy and isolation, snapshots, a backup and its restore, the SQL Server Express app installed, its action run and uninstalled, the noVNC console through the console proxy) and a Debian 13 server (create, password reset, hostname change, snapshot rollback, a backup and its restore, the Docker app installed). Two problems found there are fixed in 0.1.6: a guest agent command with characters other than ASCII left the agent unable to answer until the guest restarted, and an open console held up power actions.
 
-**Not yet checked on real systems** (among others): Proxmox VE 8, shared storage and cross-node clones, routed `/32` and IPv6 inside the guest, the console relay through a TLS proxy, PowerDNS, most bundled app recipes, Windows Server guests, the WHMCS module, most of the WISECP module, real webhook receivers, MySQL 8, migrations over existing data on MariaDB, the published Docker images and a TLS proxy in front of them.
+**Checked on a two-node Proxmox VE 9.3.1 cluster** (7–8 December 2026, LVM-thin, ZFS, directory and NFS storages, by hand from the admin panel): moves within the cluster and to another standalone node, template copies, servers managed by Proxmox HA (power actions, suspension, termination), drift of a VM migrated by hand, snapshots, backups (manual, scheduled with retention, cancelled while running, restored while running or stopped), the console closed when its server is suspended, traffic counters after restarts and live migrations, the bundled Linux apps on Debian 13 (WordPress, OpenVPN and WireGuard with real clients, Portainer, Coolify, LAMP, LEMP, Node.js, HestiaCP, Pterodactyl), rDNS through PowerDNS, webhooks to a real receiver (signatures, retries, a slow receiver), email over SMTP with retries, and the native installer on a Debian 13 VM. Problems found there are fixed after 0.1.6: power actions of HA-managed VMs reported too early, *Apply again* did not restore cloud-init's own address, *Rebuild from scratch* of a moved server deleted its VM before a clone Proxmox refuses, and one form of curl's connect timeout was not retried.
+
+**Not yet checked on real systems** (among others): Proxmox Backup Server, routed `/32` and IPv6 inside the guest, the console relay through a TLS proxy, Let's Encrypt in the native installer, the bundled apps on Ubuntu, RHEL-family and Debian 12, Windows Server guests, the WHMCS module, most of the WISECP module, MySQL 8, migrations over existing data on MariaDB, the published Docker images and a TLS proxy in front of them.
 
 ---
 

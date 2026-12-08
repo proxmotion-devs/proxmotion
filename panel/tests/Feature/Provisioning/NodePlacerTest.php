@@ -41,12 +41,73 @@ class NodePlacerTest extends TestCase
     public function test_the_least_used_node_is_chosen()
     {
         $pve2 = $this->addNode('pve2');
+        $this->addTemplateOn($pve2, 9001);
         Server::factory()->for($this->node)->create(['memory_mib' => 32768]);
 
         $placement = $this->place();
 
         $this->assertTrue($placement->node->is($pve2));
         $this->assertSame('local-lvm', $placement->storage->name);
+        $this->assertSame(9001, $placement->template?->vmid);
+    }
+
+    public function test_a_node_without_the_template_takes_the_clone_on_shared_storage_only()
+    {
+        // Proxmox refuses a clone to another node's local storage ("can't clone to non-shared storage", PVE 9.3.1).
+        $pve2 = $this->addNode('pve2');
+        Server::factory()->for($this->node)->create(['memory_mib' => 32768]);
+
+        $this->assertTrue($this->place()->node->is($this->node));
+
+        $pve2->storages()->forceCreate([
+            'name' => 'ceph', 'type' => 'rbd', 'content' => ['images'], 'is_shared' => true, 'is_available' => true,
+            'use_for_servers' => true, 'total_bytes' => 500 * 1024 ** 3, 'used_bytes' => 0,
+        ]);
+
+        $placement = $this->place();
+        $this->assertTrue($placement->node->is($pve2));
+        $this->assertSame('ceph', $placement->storage->name);
+        $this->assertSame(9000, $placement->template?->vmid);
+
+        // A template known to be on local storage is cloned to no other node, also not onto shared
+        // storage ("can't clone VM to node … (VM uses local storage)", PVE 9.3.1).
+        ProxmoxTemplate::query()->where('vmid', 9000)->update(['disk_storages' => json_encode(['local-lvm'])]);
+        $this->expectProvisioningError(fn () => $this->placeOn($pve2, 'ceph'), NodePlacer::REMOTE_TEMPLATE);
+        $this->assertTrue($this->place()->node->is($this->node));
+
+        // On shared storage it is.
+        $this->node->storages()->forceCreate([
+            'name' => 'ceph', 'type' => 'rbd', 'content' => ['images'], 'is_shared' => true, 'is_available' => true,
+            'use_for_servers' => false, 'total_bytes' => 500 * 1024 ** 3, 'used_bytes' => 0,
+        ]);
+        ProxmoxTemplate::query()->where('vmid', 9000)->update(['disk_storages' => json_encode(['ceph'])]);
+        $this->assertTrue($this->place()->node->is($pve2));
+    }
+
+    public function test_when_only_nodes_without_the_template_have_room_placement_says_so()
+    {
+        $this->addNode('pve2');
+        $this->node->update(['max_servers' => 1]);
+        Server::factory()->for($this->node)->create(['memory_mib' => 512]);
+
+        $this->expectExceptionMessage(NodePlacer::REMOTE_TEMPLATE_ANYWHERE);
+
+        $this->place();
+    }
+
+    public function test_a_chosen_node_without_the_template_needs_shared_storage()
+    {
+        $pve2 = $this->addNode('pve2');
+
+        $this->expectProvisioningError(fn () => $this->placeOn($pve2), NodePlacer::REMOTE_TEMPLATE);
+        $this->expectProvisioningError(fn () => $this->placeOn($pve2, 'local-lvm'), NodePlacer::REMOTE_TEMPLATE);
+    }
+
+    private function addTemplateOn(Node $node, int $vmid): void
+    {
+        $this->osTemplate->proxmoxTemplates()->attach(ProxmoxTemplate::query()->forceCreate([
+            'cluster_id' => $node->cluster_id, 'node_id' => $node->id, 'vmid' => $vmid, 'name' => 'debian-12',
+        ]));
     }
 
     public function test_the_template_on_the_same_node_is_preferred()

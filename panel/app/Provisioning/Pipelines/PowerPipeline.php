@@ -5,26 +5,32 @@ declare(strict_types=1);
 namespace App\Provisioning\Pipelines;
 
 use App\Domain\Servers\GuestScripts;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\GuestType;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
+use App\Enums\SuspendMode;
 use App\Models\Server;
 use App\Models\Task;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\GuestRefresh;
 use App\Provisioning\Network\LxcBootGuard;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\QemuResource;
+use App\Proxmox\TaskWaiter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Sleep;
 
 /**
- * Suspending stops the VM (clean shutdown, forced after a timeout) and keeps
- * it stopped; unsuspending starts it again and waits for its guest agent.
- * Disks and IPs are kept.
+ * Suspending shuts the VM down (from inside, the power cut after the shutdown
+ * timeout of Panel settings) or pauses it with its memory kept, as Panel
+ * settings choose (docs/adr/0058); unsuspending starts or resumes it again and
+ * waits for its guest agent. Disks and IPs are kept.
  *
  * Power actions (start, shutdown, stop, reboot) change only the VM's power
  * state, never the server's status. They do nothing when the VM is already in
- * the requested state, so re-running them is safe.
+ * the requested state, so re-running them is safe. A shutdown asks the guest
+ * first and cuts the power once the shutdown timeout has passed.
  */
 final readonly class PowerPipeline
 {
@@ -63,7 +69,11 @@ final readonly class PowerPipeline
                     $this->lxcBootGuard->check($client, $container, $server, $config);
                 }
 
-                $client->taskWaiter()->wait($container->power($server->vmid, $command), timeoutSeconds: 300);
+                $timeout = self::shutdownTimeout();
+                $client->taskWaiter()->wait(
+                    $container->power($server->vmid, $command, $command === 'shutdown' ? $timeout : null),
+                    timeoutSeconds: max(300, $timeout + 60),
+                );
             }
             $task->completeStep($action->value);
 
@@ -74,20 +84,30 @@ final readonly class PowerPipeline
         $waiter = $client->taskWaiter();
         $waiter->waitForVm($server->node->name, $server->vmid);
 
-        $running = $qemu->status($server->vmid)['status'] === 'running';
+        $status = $qemu->status($server->vmid);
+        $running = $status['status'] === 'running';
 
-        if ($action === PowerAction::Start && ! $running) {
+        if ($action === PowerAction::Start && $running && $status['paused']) {
+            // Paused outside a suspension (e.g. by hand on Proxmox): starting means carrying on.
+            $waiter->wait($qemu->power($server->vmid, 'resume'), timeoutSeconds: 120);
+        } elseif ($action === PowerAction::Start && ! $running) {
             $waiter->wait($qemu->power($server->vmid, 'start'), timeoutSeconds: 300);
+
+            if (! $this->waitForState($qemu, $server->vmid, true, self::REBOOT_START_SECONDS)) {
+                $task->completeStep($action->value, 'The server had not started '.self::REBOOT_START_SECONDS.' seconds after the start task.');
+
+                return;
+            }
         } elseif ($action === PowerAction::Shutdown && $running) {
-            // Never forced: if the guest ignores it, the task fails and Stop is the way out.
-            $waiter->wait($qemu->power($server->vmid, 'shutdown', forceStop: false), timeoutSeconds: 180);
+            $this->shutDown($waiter, $qemu, $server->vmid);
         } elseif ($action === PowerAction::Stop && $running) {
             $waiter->wait($qemu->power($server->vmid, 'stop'), timeoutSeconds: 120);
+            $this->stopped($qemu, $server->vmid, 120);
         } elseif ($action === PowerAction::Reboot) {
             // Rebooting a stopped VM starts it.
             $waiter->wait($qemu->power($server->vmid, $running ? 'reboot' : 'start'), timeoutSeconds: 300);
 
-            if ($running && ! $this->waitUntilRunning($qemu, $server->vmid)) {
+            if (! $this->waitForState($qemu, $server->vmid, true, self::REBOOT_START_SECONDS)) {
                 $task->completeStep($action->value, 'The server was shut down but had not started again after '.self::REBOOT_START_SECONDS.' seconds.');
 
                 return;
@@ -125,13 +145,15 @@ final readonly class PowerPipeline
 
     /**
      * The reboot task ends once the guest has shut down; Proxmox starts it
-     * again a few seconds later (qmeventd). Seen on PVE 9.2.2.
+     * again a few seconds later (qmeventd, seen on PVE 9.2.2). For a VM
+     * Proxmox HA manages, start, stop and shutdown tasks only ask the HA
+     * manager, which acts 10 to 15 seconds later (seen on PVE 9.3.1).
      */
-    private function waitUntilRunning(QemuResource $qemu, int $vmid): bool
+    private function waitForState(QemuResource $qemu, int $vmid, bool $running, int $seconds): bool
     {
-        $deadline = Carbon::now()->addSeconds(self::REBOOT_START_SECONDS);
+        $deadline = Carbon::now()->addSeconds($seconds);
 
-        while ($qemu->status($vmid)['status'] !== 'running') {
+        while (($qemu->status($vmid)['status'] === 'running') !== $running) {
             if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
                 return false;
             }
@@ -146,31 +168,114 @@ final readonly class PowerPipeline
     {
         $server = $task->server;
         $client = $this->clients->forCluster($server->cluster);
-        $qemu = $client->qemu($server->node->name);
-        $client->taskWaiter()->waitForVm($server->node->name, $server->vmid);
+        $waiter = $client->taskWaiter();
+        $waiter->waitForVm($server->node->name, $server->vmid);
 
-        if ($qemu->status($server->vmid)['status'] === 'running') {
-            $client->taskWaiter()->wait($qemu->power($server->vmid, 'shutdown'), timeoutSeconds: 180);
+        if ($server->guest_type === GuestType::Lxc) {
+            // Proxmox's container suspend (CRIU) is experimental: containers are always shut down.
+            $container = $client->lxc($server->node->name);
+            $timeout = self::shutdownTimeout();
+
+            if (($container->status($server->vmid)['status'] ?? null) === 'running') {
+                $waiter->wait($container->power($server->vmid, 'shutdown', $timeout), timeoutSeconds: $timeout + 60);
+            }
+
+            $this->markSuspended($task, $server, SuspendMode::Shutdown);
+
+            return;
         }
 
-        $task->completeStep('stop');
-        $server->forceFill(['status' => ServerStatus::Suspended])->save();
+        $qemu = $client->qemu($server->node->name);
+        $status = $qemu->status($server->vmid);
+        $mode = SuspendMode::tryFrom((string) PanelSettings::get('suspend_mode')) ?? SuspendMode::Shutdown;
+
+        if ($status['status'] === 'running') {
+            if ($mode === SuspendMode::Pause) {
+                if (! $status['paused']) {
+                    $waiter->wait($qemu->power($server->vmid, 'suspend'), timeoutSeconds: 120);
+                }
+            } else {
+                $this->shutDown($waiter, $qemu, $server->vmid);
+            }
+        } else {
+            // Already off: unsuspending starts it, as after a shutdown.
+            $mode = SuspendMode::Shutdown;
+        }
+
+        $this->markSuspended($task, $server, $mode);
+    }
+
+    private function markSuspended(Task $task, Server $server, SuspendMode $mode): void
+    {
+        $task->completeStep($mode === SuspendMode::Pause ? 'pause' : 'stop');
+        $server->forceFill(['status' => ServerStatus::Suspended, 'suspend_mode' => $mode])->save();
+    }
+
+    /**
+     * Ask the guest to shut down; Proxmox cuts the power once the shutdown
+     * timeout of Panel settings has passed (docs/adr/0058).
+     */
+    private function shutDown(TaskWaiter $waiter, QemuResource $qemu, int $vmid): void
+    {
+        $timeout = self::shutdownTimeout();
+
+        $waiter->wait($qemu->power($vmid, 'shutdown', forceStop: true, timeout: $timeout), timeoutSeconds: $timeout + 60);
+        $this->stopped($qemu, $vmid, $timeout + 60);
+    }
+
+    /**
+     * @throws ProvisioningException when the VM is still running after $seconds
+     */
+    private function stopped(QemuResource $qemu, int $vmid, int $seconds): void
+    {
+        if (! $this->waitForState($qemu, $vmid, false, $seconds)) {
+            throw new ProvisioningException('The server was still running :seconds seconds after it was stopped.', ['seconds' => (string) $seconds]);
+        }
+    }
+
+    public static function shutdownTimeout(): int
+    {
+        return max(10, (int) PanelSettings::get('shutdown_timeout_seconds'));
     }
 
     public function unsuspend(Task $task): void
     {
         $server = $task->server;
         $client = $this->clients->forCluster($server->cluster);
-        $qemu = $client->qemu($server->node->name);
         $client->taskWaiter()->waitForVm($server->node->name, $server->vmid);
 
-        if ($qemu->status($server->vmid)['status'] !== 'running') {
+        if ($server->guest_type === GuestType::Lxc) {
+            $container = $client->lxc($server->node->name);
+
+            if (($container->status($server->vmid)['status'] ?? null) !== 'running') {
+                $config = CreateContainerPipeline::ownedConfig($container, $server)
+                    ?? throw new \RuntimeException('The LXC container is missing.');
+                $this->lxcBootGuard->check($client, $container, $server, $config);
+                $client->taskWaiter()->wait($container->power($server->vmid, 'start'), timeoutSeconds: 300);
+            }
+
+            $task->completeStep('start');
+            $server->forceFill(['status' => ServerStatus::Active, 'suspension_reason' => null, 'suspension_cause' => null, 'suspend_mode' => null])->save();
+
+            return;
+        }
+
+        $qemu = $client->qemu($server->node->name);
+        $status = $qemu->status($server->vmid);
+
+        // Whatever the server was suspended with, its VM decides: a paused one resumes, a stopped one starts.
+        $step = 'start';
+
+        if ($status['status'] === 'running' && $status['paused']) {
+            $client->taskWaiter()->wait($qemu->power($server->vmid, 'resume'), timeoutSeconds: 120);
+            $step = 'resume';
+        } elseif ($status['status'] !== 'running') {
             $client->taskWaiter()->wait($qemu->power($server->vmid, 'start'), timeoutSeconds: 300);
         }
 
-        $task->completeStep('start');
+        $task->completeStep($step);
         $this->guestScripts->waitForAgentStep($task, $server, self::UNSUSPEND_AGENT_SECONDS);
-        $server->forceFill(['status' => ServerStatus::Active, 'suspension_reason' => null, 'suspension_cause' => null])->save();
+        $server->forceFill(['status' => ServerStatus::Active, 'suspension_reason' => null, 'suspension_cause' => null, 'suspend_mode' => null])->save();
         $this->clearRebootRequired($server, $qemu);
         $this->refreshGuest($task, $server);
     }

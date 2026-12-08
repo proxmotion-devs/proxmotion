@@ -96,6 +96,8 @@ const stepLabels: Record<string, string> = {
     start: 'Start',
     stop: 'Stop',
     shutdown: 'Shut down',
+    pause: 'Pause (memory kept)',
+    resume: 'Resume',
     reboot: 'Reboot',
     set_password: 'Set new root password',
     destroy: 'Delete VM and disks',

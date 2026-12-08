@@ -35,6 +35,8 @@ See the [feature overview](docs/wiki/Features.md) for the details, [AGENTS.md](A
 
 ## Installation
 
+Proxmotion supports **Proxmox VE 9.x**; Proxmox VE 8.x and older are not supported.
+
 - **Docker Compose** with the images published to GHCR: [docs/guides/docker-install.md](docs/guides/docker-install.md) ([ADR 0054](docs/adr/0054-production-docker-images.md))
 - **Native installer** for Debian 12/13 and Ubuntu 22.04/24.04: [docs/guides/native-install.md](docs/guides/native-install.md) ([ADR 0055](docs/adr/0055-native-installer.md))
 

@@ -6,6 +6,7 @@ namespace App\Provisioning\Stages;
 
 use App\Domain\Settings\PanelSettings;
 use App\Models\Task;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxTaskFailed;
 use App\Proxmox\Exceptions\ProxmoxUnreachable;
@@ -85,6 +86,36 @@ final readonly class StageRunner
      * @throws ProxmoxTaskFailed when it fails or does not finish within $timeoutSeconds
      * @throws ProxmoxUnreachable when the operation cannot reach Proxmox
      */
+    /**
+     * Wait, without sleeping, until $reached() says so: null once it does,
+     * else the seconds until the next check; $timeoutMessage fails the stage
+     * after $timeoutSeconds. For a VM Proxmox HA manages, a start, stop or
+     * shutdown task ends once the HA manager has the request, and the VM
+     * follows a few seconds later (PVE 9.3.1, 2026-12-07).
+     *
+     * @param  Closure(): bool  $reached
+     *
+     * @throws ProvisioningException
+     */
+    public function until(Task $task, Closure $reached, int $timeoutSeconds, string $timeoutMessage, int $pollSeconds = 2): ?int
+    {
+        if ($reached()) {
+            $task->rememberForStage(['until_deadline' => null]);
+
+            return null;
+        }
+
+        $deadline = $task->stageValue('until_deadline');
+
+        if (! is_int($deadline)) {
+            $task->rememberForStage(['until_deadline' => Carbon::now()->addSeconds($timeoutSeconds)->getTimestamp()]);
+        } elseif (Carbon::now()->getTimestamp() >= $deadline) {
+            throw new ProvisioningException($timeoutMessage, ['seconds' => (string) $timeoutSeconds]);
+        }
+
+        return $pollSeconds;
+    }
+
     public function proxmoxTask(Task $task, ProxmoxClient $client, Closure $start, int $timeoutSeconds, int $pollSeconds = 2): ?int
     {
         $value = $task->stageValue('upid');

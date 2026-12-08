@@ -12,6 +12,7 @@ use App\Models\Cluster;
 use App\Models\IpAddress;
 use App\Models\NetworkBridge;
 use App\Models\Node;
+use App\Models\ProxmoxTemplate;
 use App\Models\Storage;
 use App\Proxmox\Data\BridgeInfo;
 use App\Proxmox\Data\NodeInfo;
@@ -125,6 +126,7 @@ final readonly class ClusterSynchronizer
             report($e);
         }
 
+        $this->readTemplateDisks($cluster, $client);
         $this->containerArchives->sync($cluster, $client);
         $this->drift->detect($cluster, $guests, $this->firewall->check($cluster, $guests));
     }
@@ -180,7 +182,13 @@ final readonly class ClusterSynchronizer
                 'status' => $info->online ? NodeStatus::Online : NodeStatus::Offline,
                 'deleted_at' => null,
                 ...$values,
-            ]);
+            ], newOnly: array_filter([
+                // A new node starts with the cluster's over-commit (a cluster not
+                // read back since it was created has none loaded: the columns' defaults; never zero).
+                'cpu_overcommit' => $cluster->cpu_overcommit,
+                'memory_overcommit' => $cluster->memory_overcommit,
+                'disk_overcommit' => $cluster->disk_overcommit,
+            ]));
         }
 
         // Nodes Proxmox no longer reports (removed from the cluster, renamed…): kept, so
@@ -274,15 +282,44 @@ final readonly class ClusterSynchronizer
                 continue;
             }
 
-            $this->upsert($cluster->proxmoxTemplates(), ['vmid' => $guest->vmid], [
+            $template = $this->upsert($cluster->proxmoxTemplates(), ['vmid' => $guest->vmid], [
                 'node_id' => $node->id,
                 'name' => $guest->name,
             ]);
+
+            // Read again (readTemplateDisks()) once it moved to another node.
+            if ($template->wasChanged('node_id')) {
+                $template->forceFill(['disk_storages' => null])->save();
+            }
 
             $vmids[] = $guest->vmid;
         }
 
         $cluster->proxmoxTemplates()->whereNotIn('vmid', $vmids)->delete();
+    }
+
+    /**
+     * Where the disks of templates not read yet are (docs/adr/0058), from
+     * their configuration: once per template, outside the transaction. A
+     * failure leaves them unknown; copies are still checked when they start.
+     */
+    private function readTemplateDisks(Cluster $cluster, ProxmoxClient $client): void
+    {
+        $templates = $cluster->proxmoxTemplates()->whereNull('disk_storages')->with('node:id,name')->get();
+
+        foreach ($templates as $template) {
+            try {
+                $config = $client->qemu($template->node->name)->config($template->vmid);
+            } catch (Throwable $e) {
+                Log::warning('Could not read the configuration of a template.', ['vmid' => $template->vmid, 'error' => $e->getMessage()]);
+
+                continue;
+            }
+
+            if ($config !== null) {
+                $template->forceFill(['disk_storages' => ProxmoxTemplate::diskStoragesOf($config)])->save();
+            }
+        }
     }
 
     /**
@@ -317,11 +354,13 @@ final readonly class ClusterSynchronizer
      * @param  HasMany<TModel, TParent>  $relation
      * @param  array<string, mixed>  $keys
      * @param  array<string, mixed>  $values
+     * @param  array<string, mixed>  $newOnly  written only when the row is created
      * @return TModel
      */
-    private function upsert(HasMany $relation, array $keys, array $values): Model
+    private function upsert(HasMany $relation, array $keys, array $values, array $newOnly = []): Model
     {
-        $model = (clone $relation->getQuery())->where($keys)->first() ?? $relation->make();
+        $model = (clone $relation->getQuery())->where($keys)->first();
+        $model = $model ?? $relation->make()->forceFill($newOnly);
         $model->forceFill([...$keys, ...$values])->save();
 
         return $model;

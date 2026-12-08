@@ -42,6 +42,12 @@ use Illuminate\Support\Collection;
  */
 final class NodePlacer
 {
+    /** A node without the OS template's Proxmox template can only take a clone of one on shared storage, onto shared storage (ProxmoxTemplate::clonableTo()). */
+    public const string REMOTE_TEMPLATE = 'The OS template is on another node of the cluster, and Proxmox clones it to the chosen node only when the template and the server\'s disk are both on shared storage: copy the template to that node, or keep both on shared storage.';
+
+    /** The same when every node with room lacks the template and has only local storage. */
+    public const string REMOTE_TEMPLATE_ANYWHERE = 'No node with room for this server has the OS template, and Proxmox clones a template to another node only from shared storage onto shared storage: copy the template to those nodes, or keep it and the disks on shared storage.';
+
     /**
      * @throws ProvisioningException
      */
@@ -76,11 +82,19 @@ final class NodePlacer
             ->get();
 
         $candidates = [];
+        $onlyRemoteTemplate = false;
 
         foreach ($nodes as $node) {
-            $storage = $this->pickStorage($node, $spec, $rules->groups);
+            // Without the template on the node itself, only a template on shared storage can be
+            // cloned to it, and only onto shared storage (ProxmoxTemplate::clonableTo()).
+            $local = $templates->firstWhere('node_id', $node->id);
+            $remote = $local === null ? $this->sharedTemplate($templates, $node) : null;
+            $storage = $local === null && $remote === null ? null : $this->pickStorage($node, $spec, $rules->groups, sharedOnly: $local === null);
 
             if ($storage === null || ! $this->hasBridge($node, $bridge) || ! $this->fits($node, $spec)) {
+                $onlyRemoteTemplate = $onlyRemoteTemplate
+                    || ($local === null && $storage === null && $this->hasBridge($node, $bridge) && $this->fits($node, $spec) && $this->pickStorage($node, $spec, $rules->groups) !== null);
+
                 continue;
             }
 
@@ -91,7 +105,11 @@ final class NodePlacer
         }
 
         if ($candidates === []) {
-            throw $rules->groups === null ? ProvisioningException::noCapacity() : ProvisioningException::noGroupCapacity();
+            throw match (true) {
+                $onlyRemoteTemplate => new ProvisioningException(self::REMOTE_TEMPLATE_ANYWHERE),
+                $rules->groups === null => ProvisioningException::noCapacity(),
+                default => ProvisioningException::noGroupCapacity(),
+            };
         }
 
         usort($candidates, fn (array $a, array $b) => $a['score'] <=> $b['score']);
@@ -156,10 +174,21 @@ final class NodePlacer
             throw new ProvisioningException('The chosen node does not have enough free CPU, memory or server slots for this server.');
         }
 
-        $storage = $rules->storage === null ? $this->pickStorage($node, $spec, $rules->groups, $container) : $this->chosenStorage($node, $rules->storage, $spec, $container);
+        $remoteTemplate = $templates !== null && $templates->firstWhere('node_id', $node->id) === null;
+
+        if ($remoteTemplate && $this->sharedTemplate($templates, $node) === null) {
+            throw new ProvisioningException(self::REMOTE_TEMPLATE);
+        }
+        $storage = $rules->storage === null ? $this->pickStorage($node, $spec, $rules->groups, $container, sharedOnly: $remoteTemplate) : $this->chosenStorage($node, $rules->storage, $spec, $container);
 
         if ($storage === null) {
-            throw new ProvisioningException('No storage of the chosen node that is used for servers has room for this disk.');
+            throw $remoteTemplate
+                ? new ProvisioningException(self::REMOTE_TEMPLATE)
+                : new ProvisioningException('No storage of the chosen node that is used for servers has room for this disk.');
+        }
+
+        if ($remoteTemplate && ! $storage->is_shared) {
+            throw new ProvisioningException(self::REMOTE_TEMPLATE);
         }
 
         return new Placement($node, $storage, $templates === null ? null : $this->pickTemplate($templates, $node));
@@ -211,10 +240,25 @@ final class NodePlacer
             }
 
             $kept = $this->keptStorage($server, $node);
-            $storage = $kept ?? ($rules->storage === null ? $this->pickStorage($node, $spec, $rules->groups) : $this->chosenStorage($node, $rules->storage, $spec));
+
+            if ($kept !== null && $rules->storage !== null && $rules->storage !== $kept->name) {
+                // Proxmox's migrate copies local disks only: one on shared storage stays.
+                throw new ProvisioningException('The disk stays on the shared storage :storage, which the chosen node has too: within a cluster Proxmox moves only disks on local storage.', ['storage' => $kept->name]);
+            }
+
+            $storage = $kept ?? ($rules->storage === null ? $this->pickStorage($node, $spec, $rules->groups, copiedFrom: $server->storage) : $this->chosenStorage($node, $rules->storage, $spec));
 
             if ($storage === null) {
-                throw new ProvisioningException('No storage of the chosen node that is used for servers has room for this disk.');
+                throw new ProvisioningException(...(self::storageTypeRefusal($server, $node) ?? ['No storage of the chosen node that is used for servers has room for this disk.', []]));
+            }
+
+            if ($kept === null && $server->storage !== null && ! $server->storage->copiesTo($storage)) {
+                throw new ProvisioningException('Proxmox cannot copy the disks from :source (:source_type) to :storage (:type): choose a storage of the same type (LVM-thin and file storages also copy into each other).', [
+                    'source' => $server->storage->name,
+                    'source_type' => $server->storage->type,
+                    'storage' => $storage->name,
+                    'type' => $storage->type,
+                ]);
             }
 
             return new MovePlacement($node, $storage);
@@ -237,7 +281,7 @@ final class NodePlacer
         $candidates = [];
 
         foreach ($nodes as $node) {
-            $storage = $this->keptStorage($server, $node) ?? $this->pickStorage($node, $spec, $rules->groups);
+            $storage = $this->keptStorage($server, $node) ?? $this->pickStorage($node, $spec, $rules->groups, copiedFrom: $server->storage);
 
             if ($storage === null || ! $this->hasBridge($node, $bridge) || ! $this->fits($node, $spec)) {
                 continue;
@@ -253,6 +297,26 @@ final class NodePlacer
         usort($candidates, fn (array $a, array $b) => $a['score'] <=> $b['score']);
 
         return $candidates[0]['placement'];
+    }
+
+    /**
+     * Why no storage of $node can take the server's disks, or null: Proxmox
+     * copies them only to a storage of a compatible type (Storage::copiesTo()).
+     * A disk on shared storage the node has too stays and needs none.
+     *
+     * @return array{0: string, 1: array<string, string>}|null
+     */
+    public static function storageTypeRefusal(Server $server, Node $node): ?array
+    {
+        $source = $server->storage;
+
+        if ($source === null || ($source->is_shared && $node->cluster_id === $server->cluster_id && $node->storages->contains(fn (Storage $storage) => $storage->name === $source->name))) {
+            return null;
+        }
+
+        $fits = $node->storages->contains(fn (Storage $storage) => $storage->is_available && $storage->supportsVmDisks() && $source->copiesTo($storage));
+
+        return $fits ? null : ['The node has no storage Proxmox can copy the disk on :storage (:type) to: it copies disks only to a storage of the same type, or between LVM-thin and file storages.', ['type' => $source->type, 'storage' => $source->name]];
     }
 
     /**
@@ -586,7 +650,7 @@ final class NodePlacer
      *
      * @param  Collection<int, PlacementGroup>|null  $groups
      */
-    private function pickStorage(Node $node, ServerSpec $spec, ?Collection $groups = null, bool $container = false): ?Storage
+    private function pickStorage(Node $node, ServerSpec $spec, ?Collection $groups = null, bool $container = false, bool $sharedOnly = false, ?Storage $copiedFrom = null): ?Storage
     {
         $best = null;
         $bestFree = 0;
@@ -596,7 +660,7 @@ final class NodePlacer
                 ? $storage->use_for_servers
                 : $groups->contains(fn (PlacementGroup $group) => $group->allowsStorage($storage));
 
-            if (! $allowed || ! $storage->is_available || ! ($container ? in_array('rootdir', $storage->content, true) : $storage->supportsVmDisks()) || $storage->total_bytes === null) {
+            if (! $allowed || ($sharedOnly && ! $storage->is_shared) || ! $storage->is_available || ! ($container ? in_array('rootdir', $storage->content, true) : $storage->supportsVmDisks()) || $storage->total_bytes === null || ($copiedFrom !== null && ! $copiedFrom->copiesTo($storage))) {
                 continue;
             }
 
@@ -741,6 +805,17 @@ final class NodePlacer
     private function pickTemplate(Collection $templates, Node $node): ProxmoxTemplate
     {
         return $templates->firstWhere('node_id', $node->id)
+            ?? $this->sharedTemplate($templates, $node)
             ?? $templates->where('cluster_id', $node->cluster_id)->firstOrFail();
+    }
+
+    /**
+     * A template of $node's cluster on shared storage, which Proxmox clones to $node.
+     *
+     * @param  Collection<int, ProxmoxTemplate>  $templates
+     */
+    private function sharedTemplate(Collection $templates, Node $node): ?ProxmoxTemplate
+    {
+        return $templates->first(fn (ProxmoxTemplate $template) => $template->cluster_id === $node->cluster_id && $template->onSharedStorage());
     }
 }

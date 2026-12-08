@@ -132,6 +132,9 @@ describe('MoveDialog', () => {
         );
         expect(wrapper.find('#move_confirm_hostname').exists()).toBe(false);
         expect(wrapper.find('#move_pool').exists()).toBe(false);
+        expect(wrapper.text()).toContain(
+            'A disk on shared storage the node has too stays where it is.',
+        );
 
         await wrapper.find('form').trigger('submit');
 
@@ -152,6 +155,10 @@ describe('MoveDialog', () => {
             'To another cluster of this location',
         );
         expect(wrapper.find('#move_confirm_hostname').exists()).toBe(true);
+        expect(wrapper.text()).toContain(
+            'Every disk is copied to this storage of the target node.',
+        );
+        expect(wrapper.text()).not.toContain('stays where it is');
     });
 
     it('offers the pools of another location for the new addresses', async () => {

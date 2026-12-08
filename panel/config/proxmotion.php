@@ -157,6 +157,23 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Power (docs/adr/0058)
+    |--------------------------------------------------------------------------
+    |
+    | A suspended server is shut down (suspend_mode "shutdown") or paused with
+    | its memory kept on the node ("pause"). Shutting down, for a suspension,
+    | a usage limit or the Shutdown button, first asks the guest and cuts the
+    | power once shutdown_timeout_seconds have passed.
+    |
+    */
+
+    'power' => [
+        'suspend_mode' => (string) env('PROXMOTION_SUSPEND_MODE', 'shutdown'),
+        'shutdown_timeout_seconds' => (int) env('PROXMOTION_SHUTDOWN_TIMEOUT_SECONDS', 120),
+    ],
+
     'moves' => [
         'cross_cluster' => (bool) env('PROXMOTION_CROSS_CLUSTER_MOVES', false),
         'deadline_minutes' => (int) env('PROXMOTION_MOVE_DEADLINE_MINUTES', 720),

@@ -63,6 +63,44 @@ class Storage extends Model
         return in_array('images', $this->content, true);
     }
 
+    /** File storages: their disk images are files Proxmox can copy between them. */
+    private const array FILE_TYPES = ['dir', 'nfs', 'cifs', 'glusterfs', 'cephfs'];
+
+    /** Raw storages: LVM-thin volumes and the raw images of file storages copy into each other. */
+    private const array RAW_TYPES = ['lvmthin', ...self::FILE_TYPES];
+
+    /**
+     * Whether Proxmox can copy a VM's disks from this storage to $target when
+     * it migrates the VM to another node or cluster. A migration copies at
+     * least the cloud-init drive offline, and Proxmox copies offline only
+     * between storages with a transfer format in common: "cannot migrate from
+     * storage type 'lvmthin' to 'zfspool'" and back, also 'dir' to 'zfspool',
+     * also for a running VM, while 'dir' and 'lvmthin' copy raw images both
+     * ways (PVE 9.3.1, 2026-12-07). Allowed: the same type, or two raw ones
+     * (file storages and LVM-thin). The images' format matters too
+     * (takesImagesOffline()).
+     */
+    public function copiesTo(self $target): bool
+    {
+        return $this->type === $target->type
+            || (in_array($this->type, self::RAW_TYPES, true) && in_array($target->type, self::RAW_TYPES, true));
+    }
+
+    /**
+     * Whether Proxmox copies images of these formats to this storage offline
+     * (a stopped VM, a template copy, a move to another location). Only file
+     * storages take images other than raw: "unsupported format 'qcow2' for
+     * storage type lvmthin" (PVE 9.3.1, 2026-12-07). A live migration mirrors
+     * the disks and converts them, so a running VM's qcow2 disk moved to
+     * LVM-thin.
+     *
+     * @param  list<string>  $formats  ProxmoxTemplate::imageFormatsOf()
+     */
+    public function takesImagesOffline(array $formats): bool
+    {
+        return in_array($this->type, self::FILE_TYPES, true) || array_diff($formats, ['raw']) === [];
+    }
+
     /**
      * Whether Proxmox may put backups on it (content type "backup").
      */

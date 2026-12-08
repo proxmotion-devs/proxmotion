@@ -7,6 +7,7 @@ namespace App\Http\Requests\Admin;
 use App\Domain\Servers\PasswordGenerator;
 use App\Domain\Servers\ServerSshKeys;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\SuspendMode;
 use App\Rules\Hostname;
 use App\Rules\NetworkList;
 use Closure;
@@ -34,6 +35,8 @@ class PanelSettingsRequest extends FormRequest
     public function rules(): array
     {
         return array_intersect_key([
+            'suspend_mode' => ['required', Rule::enum(SuspendMode::class)],
+            'shutdown_timeout_seconds' => ['required', 'integer', 'min:10', 'max:3600'],
             'cross_cluster_moves' => ['required', 'boolean'],
             'move_deadline_minutes' => ['required', 'integer', 'min:30', 'max:10080'],
             'move_bwlimit_kib' => ['nullable', 'integer', 'min:1', 'max:100000000'],
@@ -171,6 +174,8 @@ class PanelSettingsRequest extends FormRequest
         $optionalString = fn (string $key): ?string => isset($data[$key]) && trim((string) $data[$key]) !== '' ? trim((string) $data[$key]) : null;
 
         $values = [
+            'suspend_mode' => fn () => (string) $data['suspend_mode'],
+            'shutdown_timeout_seconds' => fn () => (int) $data['shutdown_timeout_seconds'],
             'cross_cluster_moves' => fn () => (bool) $data['cross_cluster_moves'],
             'move_deadline_minutes' => fn () => (int) $data['move_deadline_minutes'],
             'move_bwlimit_kib' => fn () => $optionalInt('move_bwlimit_kib'),

@@ -7,12 +7,14 @@ namespace App\Domain\Infrastructure;
 use App\Domain\Notifications\AdminNotifier;
 use App\Enums\DriftType;
 use App\Enums\ServerStatus;
+use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
 use App\Models\Cluster;
 use App\Models\Server;
 use App\Models\ServerDrift;
 use App\Models\ServerMove;
 use App\Models\Task;
+use App\Models\TemplateCopy;
 use App\Proxmox\Data\VmResource;
 
 /**
@@ -93,8 +95,10 @@ final readonly class DriftDetector
             }
 
             $shouldRun = $server->status === ServerStatus::Active;
+            // A paused VM is listed as running; a restore or rollback may have left it stopped (docs/adr/0058).
+            $paused = $server->status === ServerStatus::Suspended && $server->suspend_mode === SuspendMode::Pause;
 
-            if ($vm->status !== null && ($vm->status === 'running') !== $shouldRun) {
+            if ($vm->status !== null && ! $paused && ($vm->status === 'running') !== $shouldRun) {
                 $findings[] = [DriftType::PowerMismatch, $server->vmid, $server->id, ['status' => $shouldRun ? 'running' : 'stopped'], ['status' => $vm->status]];
             }
         }
@@ -104,6 +108,8 @@ final readonly class DriftDetector
                 ...Server::query()->where('cluster_id', $cluster->id)->where('status', '!=', ServerStatus::Terminated)->pluck('vmid')->all(),
                 // A server moving in (docs/adr/0037 §6).
                 ...ServerMove::heldVmids($cluster),
+                // A template copy before it is a template.
+                ...TemplateCopy::heldVmids($cluster),
             ];
 
             foreach ($vms as $vm) {
