@@ -83,6 +83,8 @@ class ClusterSynchronizerTest extends TestCase
 
         // Only QEMU templates are imported; regular VMs and LXC templates are ignored.
         $this->assertSame([9000], $cluster->proxmoxTemplates()->pluck('vmid')->all());
+        // Where its disks are, from its configuration; not the ISO image (docs/adr/0058).
+        $this->assertSame(['local-lvm'], $cluster->proxmoxTemplates()->sole()->disk_storages);
     }
 
     public function test_it_records_that_the_datacenter_firewall_can_stop_spoofing()

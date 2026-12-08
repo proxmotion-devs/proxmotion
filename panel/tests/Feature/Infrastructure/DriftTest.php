@@ -5,6 +5,7 @@ namespace Tests\Feature\Infrastructure;
 use App\Domain\Infrastructure\DriftDetector;
 use App\Enums\DriftType;
 use App\Enums\ServerStatus;
+use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
@@ -118,6 +119,15 @@ class DriftTest extends TestCase
         $server = $this->server->refresh();
         $this->assertSame(4, $server->cpu_cores);
         $this->assertSame(8192, $server->memory_mib);
+    }
+
+    public function test_the_running_vm_of_a_server_suspended_paused_is_no_drift()
+    {
+        $this->server->forceFill(['status' => ServerStatus::Suspended, 'suspend_mode' => SuspendMode::Pause])->save();
+
+        $this->detect();
+
+        $this->assertSame(0, ServerDrift::query()->visible()->count());
     }
 
     public function test_a_running_vm_of_a_suspended_server_is_reported_and_stopped_again()

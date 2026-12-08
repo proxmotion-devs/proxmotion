@@ -4,9 +4,11 @@ namespace Tests\Feature\Admin;
 
 use App\Domain\Infrastructure\ClusterSynchronizer;
 use App\Jobs\SyncCluster;
+use App\Models\AuditLog;
 use App\Models\Cluster;
 use App\Models\Location;
 use App\Models\Node;
+use App\Models\Server;
 use App\Models\Storage;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -170,6 +172,71 @@ class ClusterManagementTest extends AdminTestCase
         $this->assertTrue($node->is_maintenance);
         $this->assertSame('2.50', $node->cpu_overcommit);
         $this->assertSame(50, $node->max_servers);
+    }
+
+    public function test_over_commit_errors_speak_in_per_cent()
+    {
+        $node = Node::factory()->create();
+
+        $this->patch(route('admin.nodes.update', $node), [
+            'is_maintenance' => false,
+            'cpu_overcommit' => 40,
+            'memory_overcommit' => 1,
+            'disk_overcommit' => 1,
+        ])->assertSessionHasErrors(['cpu_overcommit' => 'Enter a CPU share between 10 % and 3200 %.']);
+    }
+
+    public function test_a_clusters_over_commit_is_set_on_its_nodes_and_new_nodes_start_with_it()
+    {
+        $this->fakeProxmox();
+        $cluster = Cluster::factory()->create();
+        $node = Node::factory()->for($cluster)->create(['cpu_overcommit' => 4]);
+        $other = Node::factory()->create(['cpu_overcommit' => 4]);
+
+        $this->put(route('admin.clusters.overcommit', $cluster), [
+            'cpu_overcommit' => 2,
+            'memory_overcommit' => 0.9,
+            'disk_overcommit' => 1.5,
+            'apply_to_nodes' => true,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(['2.00', '0.90', '1.50'], [$cluster->refresh()->cpu_overcommit, $cluster->memory_overcommit, $cluster->disk_overcommit]);
+        $this->assertSame('2.00', $node->refresh()->cpu_overcommit);
+        $this->assertSame('4.00', $other->refresh()->cpu_overcommit, 'Other clusters keep theirs.');
+        $this->assertTrue(AuditLog::query()->where('action', 'cluster.overcommit_changed')->sole()->properties['applied_to_nodes']);
+
+        // Without apply_to_nodes only the cluster changes; the sync's new nodes start with it.
+        $this->put(route('admin.clusters.overcommit', $cluster), [
+            'cpu_overcommit' => 3,
+            'memory_overcommit' => 1,
+            'disk_overcommit' => 1,
+            'apply_to_nodes' => false,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('2.00', $node->refresh()->cpu_overcommit);
+
+        app(ClusterSynchronizer::class)->sync($cluster->refresh());
+
+        $synced = $cluster->nodes()->whereKeyNot($node->id)->get();
+        $this->assertNotEmpty($synced);
+        $this->assertSame(['3.00'], $synced->pluck('cpu_overcommit')->unique()->values()->all());
+        $this->assertSame('2.00', $node->refresh()->cpu_overcommit, 'A node the sync knows keeps its own.');
+    }
+
+    public function test_the_cluster_page_shows_what_is_booked_for_the_over_commit_preview()
+    {
+        $this->fakeProxmox();
+        $cluster = Cluster::factory()->create();
+        (new SyncCluster($cluster))->handle(app(ClusterSynchronizer::class));
+        $node = $cluster->nodes()->firstOrFail();
+        $node->forceFill(['cpu_cores' => 8, 'memory_bytes' => 16 * 1024 ** 3, 'cpu_overcommit' => 2])->save();
+        Server::factory()->for($node)->create(['cpu_cores' => 3, 'memory_mib' => 2048]);
+
+        $this->get(route('admin.clusters.show', $cluster))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('cluster.cpu_overcommit', 4)
+                ->where('nodes.0.booked.cpu_cores', 3)
+                ->where('nodes.0.booked.memory_mib', 2048)
+                ->has('nodes.0.storages.0.booked_mib'));
     }
 
     public function test_only_storages_that_accept_vm_disks_can_be_used_for_servers()

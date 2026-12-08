@@ -216,7 +216,7 @@ class UsageLimitsTest extends TestCase
         $this->assertSame(95.0, $violation->value);
         $this->assertSame(90.0, $violation->threshold);
         $this->assertSame(15, $violation->window_minutes);
-        $this->assertSame(TaskType::Stop, $violation->task?->type);
+        $this->assertSame(TaskType::Shutdown, $violation->task?->type);
         $this->assertSame('stopped', $this->proxmox->vms[100]['status']);
         $this->assertSame(ServerStatus::Active, $this->server->refresh()->status, 'A stopped server stays active: the customer may start it again.');
 

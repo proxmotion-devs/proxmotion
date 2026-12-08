@@ -8,6 +8,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Models\Cluster;
 use App\Models\Server;
 use App\Models\ServerMove;
+use App\Models\TemplateCopy;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Proxmox\Data\VmResource;
 use App\Proxmox\Exceptions\ProxmoxException;
@@ -52,7 +53,8 @@ final readonly class VmidAllocator
         $proxmox = $this->clients->forCluster($cluster)->cluster();
         $occupiedOnCluster ??= $this->occupiedOnCluster($cluster);
         $minimum = (int) PanelSettings::get('min_vmid');
-        $held = array_flip(ServerMove::heldVmids($cluster));
+        // Moves into the cluster and copies of templates hold theirs until they finish.
+        $held = array_flip([...ServerMove::heldVmids($cluster), ...TemplateCopy::heldVmids($cluster)]);
 
         if (
             $preferred !== null

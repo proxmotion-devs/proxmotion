@@ -15,6 +15,7 @@ use App\Enums\OsPlatform;
 use App\Enums\PowerAction;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerStatus;
+use App\Enums\SuspendMode;
 use App\Enums\TaskType;
 use App\Models\Server;
 use App\Models\Task;
@@ -54,7 +55,8 @@ final class TaskPlan
                 : ['stop', 'destroy', ...$this->build($task->server)],
             TaskType::ChangeResources => ['configure', 'resize', 'addresses', 'apply'],
             TaskType::ChangePrimaryAddress, TaskType::ChangeAddresses => ['addresses', 'guest_addresses'],
-            TaskType::Unsuspend => ['start', 'wait_agent'],
+            // A paused server resumes where it stopped (docs/adr/0058).
+            TaskType::Unsuspend => [$task->server->suspend_mode === SuspendMode::Pause ? 'resume' : 'start', 'wait_agent'],
             TaskType::Terminate => ['stop', 'destroy', ...($task->server->backups()->exists() ? ['delete_backups'] : []), 'release_ips'],
             TaskType::Verify => ['verify'],
             TaskType::ChangeSshKeys => [GuestScriptEvent::SshKeysChanged->step()],

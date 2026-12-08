@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Servers;
 
+use App\Domain\Infrastructure\PermissionChecker;
 use App\Domain\Networking\GenerateIpAddresses;
+use App\Domain\Servers\MoveOptions;
 use App\Enums\AppInstallationStatus;
 use App\Enums\ClusterType;
 use App\Enums\NetworkModel;
@@ -108,7 +110,7 @@ class ServerMoveTest extends TestCase
         $node = Node::factory()->for($cluster)->create(['name' => 'pveb1', 'cpu_cores' => 16, 'memory_bytes' => 64 * 1024 ** 3]);
         $node->forceFill(['address' => '192.0.2.21', 'api_host' => 'pve-b.example.com'])->save();
         $node->storages()->forceCreate([
-            'name' => 'ceph', 'type' => 'rbd', 'content' => ['images'], 'is_shared' => true,
+            'name' => 'thin', 'type' => 'lvmthin', 'content' => ['images'], 'is_shared' => false,
             'is_available' => true, 'use_for_servers' => true, 'total_bytes' => 500 * 1024 ** 3, 'used_bytes' => 0,
         ]);
         $node->bridges()->forceCreate(['name' => 'vmbr0', 'is_active' => true]);
@@ -188,6 +190,83 @@ class ServerMoveTest extends TestCase
         $this->assertRefused(new MoveTarget(node: $pve2), 'The server is a linked clone on local storage and cannot be moved to another node yet.');
     }
 
+    public function test_disks_go_only_to_a_storage_proxmox_can_copy_them_to()
+    {
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+        $pve2->storages()->forceCreate([
+            'name' => 'tank', 'type' => 'zfspool', 'content' => ['images'], 'is_shared' => false,
+            'is_available' => true, 'use_for_servers' => true, 'total_bytes' => 900 * 1024 ** 3, 'used_bytes' => 0,
+        ]);
+
+        // Chosen by hand: refused (a migration copies the cloud-init drive offline, lvmthin to zfspool fails).
+        $this->assertRefused(new MoveTarget(node: $pve2, storage: 'tank'), 'Proxmox cannot copy the disks from :source (:source_type) to :storage (:type): choose a storage of the same type (LVM-thin and file storages also copy into each other).');
+
+        // Automatic: the LVM-thin storage, though the ZFS one has more room; the dialog lists only that one.
+        $this->assertSame(['local-lvm'], collect(app(MoveOptions::class)->for($this->server)['nodes'])->firstWhere('label', 'pve2 ('.$pve2->cluster->name.')')['storages']->pluck('name')->all());
+
+        $pve2->storages()->where('name', 'local-lvm')->delete();
+        $this->assertRefused(new MoveTarget(node: $pve2), 'The node has no storage Proxmox can copy the disk on :storage (:type) to: it copies disks only to a storage of the same type, or between LVM-thin and file storages.');
+        $this->assertNotNull(collect(app(MoveOptions::class)->for($this->server)['nodes'])->firstWhere('label', 'pve2 ('.$pve2->cluster->name.')')['refusal']);
+    }
+
+    public function test_a_disk_on_shared_storage_the_node_has_too_stays_where_it_is()
+    {
+        $pve1 = $this->server->node;
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+
+        foreach ([$pve1, $pve2] as $node) {
+            $node->storages()->forceCreate([
+                'name' => 'nfs', 'type' => 'nfs', 'content' => ['images'], 'is_shared' => true,
+                'is_available' => true, 'use_for_servers' => false, 'total_bytes' => 900 * 1024 ** 3, 'used_bytes' => 0,
+            ]);
+            $node->storages()->forceCreate([
+                'name' => 'files', 'type' => 'dir', 'content' => ['images'], 'is_shared' => false,
+                'is_available' => true, 'use_for_servers' => true, 'total_bytes' => 900 * 1024 ** 3, 'used_bytes' => 0,
+            ]);
+        }
+
+        $this->server->forceFill(['storage_id' => $pve1->storages()->where('name', 'nfs')->value('id')])->save();
+        $this->server->refresh();
+
+        // Proxmox's migrate copies local disks only: the dialog offers just the shared storage, and another is refused.
+        $this->assertSame(['nfs'], collect(app(MoveOptions::class)->for($this->server)['nodes'])->firstWhere('label', 'pve2 ('.$pve2->cluster->name.')')['storages']->pluck('name')->all());
+        $this->assertRefused(new MoveTarget(node: $pve2, storage: 'files'), 'The disk stays on the shared storage :storage, which the chosen node has too: within a cluster Proxmox moves only disks on local storage.');
+
+        $move = $this->move(new MoveTarget(node: $pve2));
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->status);
+        $this->assertSame('nfs', $this->server->refresh()->storage?->name);
+    }
+
+    public function test_a_vm_managed_by_proxmox_ha_is_not_moved()
+    {
+        // Proxmox hands such a migration to the HA manager and ends the task at once (PVE 9.3.1).
+        $this->proxmox->stats[(int) $this->server->vmid]['ha'] = ['managed' => 1, 'state' => 'started'];
+
+        $this->assertRefused(new MoveTarget(node: Node::query()->where('name', 'pve2')->sole()), 'Proxmox HA manages this VM and would move it on its own, ignoring the chosen storage: remove it from HA before moving the server.');
+    }
+
+    public function test_a_qcow2_disk_goes_to_lvm_thin_only_live()
+    {
+        $pve1 = $this->server->node;
+        $files = $pve1->storages()->forceCreate([
+            'name' => 'files', 'type' => 'dir', 'content' => ['images'], 'is_shared' => false,
+            'is_available' => true, 'use_for_servers' => true, 'total_bytes' => 900 * 1024 ** 3, 'used_bytes' => 0,
+        ]);
+        $this->server->forceFill(['storage_id' => $files->id])->save();
+        $this->server->refresh();
+        $vmid = (int) $this->server->vmid;
+        $this->proxmox->vms[$vmid]['config']['scsi0'] = "files:{$vmid}/vm-{$vmid}-disk-0.qcow2,discard=on,size=30G";
+        $this->proxmox->vms[$vmid]['status'] = 'stopped';
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+
+        // PVE 9.3.1: "unsupported format 'qcow2' for storage type lvmthin" offline; a live migration converts it.
+        $this->assertRefused(new MoveTarget(node: $pve2, storage: 'local-lvm'), 'The server has a :format disk image, which Proxmox copies offline only to file storages: choose a file storage, or move the running server within its location so its disks are copied live.');
+
+        $this->proxmox->vms[$vmid]['status'] = 'running';
+        $move = $this->move(new MoveTarget(node: $pve2, storage: 'local-lvm'));
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->status);
+    }
+
     public function test_a_running_app_script_or_routed_addresses_hold_a_move_back()
     {
         $pve2 = Node::query()->where('name', 'pve2')->sole();
@@ -221,7 +300,7 @@ class ServerMoveTest extends TestCase
         $request = $this->proxmox->remoteMigrations[0];
         $this->assertSame('apitoken=PVEAPIToken=incoming@pve!moves=incoming-secret-value,host=pve-b.example.com,port=8006', $request['target-endpoint']);
         $this->assertSame(['vmid', 'target-endpoint', 'target-vmid', 'target-storage', 'target-bridge', 'online', 'delete'], array_keys($request));
-        $this->assertSame(['ceph', 'vmbr0', '1', '1'], [$request['target-storage'], $request['target-bridge'], $request['online'], $request['delete']]);
+        $this->assertSame(['thin', 'vmbr0', '1', '1'], [$request['target-storage'], $request['target-bridge'], $request['online'], $request['delete']]);
 
         // The source copy is gone; the moved VM is in the target's pool, running, with its MAC and addresses.
         $this->assertArrayNotHasKey($vmid, $this->proxmox->vms);
@@ -252,6 +331,24 @@ class ServerMoveTest extends TestCase
         $this->assertNotSame($this->server->vmid, $move->target_vmid);
         $this->assertSame($move->target_vmid, $this->server->refresh()->vmid);
         $this->assertSame('somebody-else', $this->other->vms[$move->source_vmid]['config']['name']);
+    }
+
+    public function test_the_incoming_token_needs_the_vm_config_privileges_on_vms()
+    {
+        // A real move with only VM.Allocate on /vms was refused after the copy (PVE 9.3.1, 2026-12-06).
+        $cluster = $this->otherCluster()->cluster;
+        $this->other->permissions['/vms'] = ['VM.Allocate'];
+
+        $vms = collect(app(PermissionChecker::class)->checkIncoming($cluster))->firstWhere('path', '/vms');
+
+        $this->assertSame(['VM.Config.CPU', 'VM.Config.Memory', 'VM.Config.HWType', 'VM.Config.Options', 'VM.Config.Disk', 'VM.Config.CDROM', 'VM.Config.Network', 'VM.Config.Cloudinit'], $vms['missing']);
+
+        $this->other->permissions['/vms'] = ['VM.Allocate', 'VM.Config.CPU', 'VM.Config.Memory', 'VM.Config.HWType', 'VM.Config.Options', 'VM.Config.Disk', 'VM.Config.CDROM', 'VM.Config.Network', 'VM.Config.Cloudinit', 'VM.PowerMgmt'];
+
+        $vms = collect(app(PermissionChecker::class)->checkIncoming($cluster))->firstWhere('path', '/vms');
+
+        $this->assertSame([], $vms['missing']);
+        $this->assertSame(['VM.PowerMgmt'], $vms['excess']);
     }
 
     public function test_moves_to_other_clusters_need_the_switch_and_an_incoming_token()
@@ -355,6 +452,8 @@ class ServerMoveTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('moveOptions.refusal', null)
                 ->where('moveOptions.cross_cluster', true)
+                ->where('moveOptions.location', $this->location->uuid)
+                ->where('moveOptions.cluster', $this->cluster->uuid)
                 ->where('moveOptions.nodes', fn ($nodes) => collect($nodes)->pluck('label')->sort()->values()->all() === ['pve2 ('.$this->cluster->name.')', 'pveb1 ('.$pveb1->cluster->name.')'])
                 ->has('moveOptions.moves', 0));
 

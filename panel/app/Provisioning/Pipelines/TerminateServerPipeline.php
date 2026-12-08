@@ -16,6 +16,7 @@ use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\IpAllocator;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\LxcResource;
+use Illuminate\Support\Sleep;
 
 /**
  * Stops and deletes the VM with its disks and backups, then frees its IP addresses.
@@ -81,6 +82,12 @@ final readonly class TerminateServerPipeline
 
             if ($guest->status($server->vmid)['status'] === 'running') {
                 $client->taskWaiter()->wait($guest->power($server->vmid, 'stop'), timeoutSeconds: 120);
+
+                // For a VM Proxmox HA manages the stop only asks the HA manager, which stops it
+                // a few seconds later (PVE 9.3.1, 2026-12-07); the VM is destroyed once it is off.
+                for ($waited = 0; $waited < 120 && $guest->status($server->vmid)['status'] === 'running'; $waited += 2) {
+                    Sleep::for(2)->seconds();
+                }
             }
 
             $task->completeStep('stop');

@@ -112,6 +112,13 @@ const kindNotes: Record<ServerMoveKind, string> = {
         'To another location: the server is shut down, copied and started there with new IP addresses from that location. Its old addresses and the old VM are deleted. Its hostname stays.',
 };
 
+// Only a move inside the cluster can leave a disk on shared storage; other moves copy every disk.
+const storageHint = computed(() =>
+    kind.value === 'node'
+        ? 'A disk on shared storage the node has too stays where it is.'
+        : 'Every disk is copied to this storage of the target node.',
+);
+
 const storageOptions = computed(() => [
     { value: '', label: trans('Automatic') },
     ...(selectedNode.value?.storages ?? []).map((storage) => ({
@@ -224,7 +231,7 @@ const errors = computed(
                 v-if="selectedNode"
                 label="Storage"
                 for="move_storage"
-                hint="A disk on shared storage the node has too stays where it is."
+                :hint="storageHint"
                 :error="errors.storage"
             >
                 <NativeSelect

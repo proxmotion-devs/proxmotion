@@ -12,7 +12,7 @@ use Illuminate\Http\Client\Response;
 /**
  * PowerDNS Authoritative HTTP API (/api/v1, X-API-Key). PTRs are replaced or
  * deleted as one rrset each in the pool's reverse zone, which must already
- * exist on the server. Not yet verified against a real PowerDNS server.
+ * exist on the server. Verified against PowerDNS Authoritative 4.9 (2026-12-08).
  */
 final readonly class PowerDnsDriver implements ReverseDnsDriver
 {

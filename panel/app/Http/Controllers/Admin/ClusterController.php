@@ -8,6 +8,7 @@ use App\Domain\Infrastructure\PermissionChecker;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ClusterRequest;
 use App\Http\Requests\Admin\IncomingMovesRequest;
+use App\Http\Requests\Admin\OvercommitRequest;
 use App\Jobs\SyncCluster;
 use App\Models\AuditLog;
 use App\Models\Cluster;
@@ -15,7 +16,10 @@ use App\Models\Location;
 use App\Models\NetworkBridge;
 use App\Models\Node;
 use App\Models\NodeDisk;
+use App\Models\ProxmoxTemplate;
 use App\Models\Storage;
+use App\Models\TemplateCopy;
+use App\Provisioning\Placement\NodePlacer;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\Exceptions\ProxmoxTlsVerificationFailed;
@@ -23,6 +27,7 @@ use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\ProxmoxConnection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -57,7 +62,7 @@ class ClusterController extends Controller
         return to_route('admin.clusters.show', $cluster);
     }
 
-    public function show(Cluster $cluster): Response
+    public function show(Cluster $cluster, NodePlacer $placer): Response
     {
         $cluster->load([
             'location:id,uuid,name',
@@ -65,8 +70,11 @@ class ClusterController extends Controller
             'nodes.storages' => fn ($query) => $query->orderBy('name'),
             'nodes.disks' => fn ($query) => $query->orderBy('devpath'),
             'nodes.bridges' => fn ($query) => $query->orderBy('name'),
-            'proxmoxTemplates' => fn ($query) => $query->with('node:id,name')->orderBy('vmid'),
+            'proxmoxTemplates' => fn ($query) => $query->with('node:id,uuid,name')->orderBy('vmid'),
         ]);
+
+        $capacities = $placer->preloadNodeCapacities($cluster->nodes);
+        $storageFree = $placer->preloadStorageFreeMib($cluster->nodes);
 
         return Inertia::render('admin/clusters/Show', [
             'cluster' => $this->clusterProps($cluster),
@@ -83,6 +91,8 @@ class ClusterController extends Controller
                 'cpu_overcommit' => (float) $node->cpu_overcommit,
                 'memory_overcommit' => (float) $node->memory_overcommit,
                 'disk_overcommit' => (float) $node->disk_overcommit,
+                // What placement counts as booked now, for the over-commit preview.
+                'booked' => self::booked($node, $capacities[$node->id] ?? null),
                 'max_servers' => $node->max_servers,
                 'lxc_provisioning_enabled' => $node->lxc_provisioning_enabled,
                 'address' => $node->address,
@@ -107,6 +117,10 @@ class ClusterController extends Controller
                     'pool_state' => $storage->pool_state,
                     'metadata_used_bytes' => $storage->metadata_used_bytes,
                     'metadata_total_bytes' => $storage->metadata_total_bytes,
+                    // Disks booked on it, as placement counts them (over-commit preview).
+                    'booked_mib' => $storage->total_bytes === null || ! array_key_exists($storage->id, $storageFree)
+                        ? null
+                        : (int) round(intdiv($storage->total_bytes, 1024 ** 2) * (float) $node->disk_overcommit - $storageFree[$storage->id]),
                 ]),
                 'disks' => $node->disks->map(fn (NodeDisk $disk) => [
                     'id' => $disk->id,
@@ -132,10 +146,35 @@ class ClusterController extends Controller
                 ]),
             ]),
             'templates' => $cluster->proxmoxTemplates->map(fn ($template) => [
+                'id' => $template->id,
                 'vmid' => $template->vmid,
                 'name' => $template->name,
                 'node' => $template->node->name,
+                'node_uuid' => $template->node->uuid,
+                // "<node uuid>/<storage>": local storages a copy may go to (docs/adr/0058).
+                'copy_storages' => $this->copyStorages($cluster, $template),
             ]),
+            // Copies of templates to other nodes, the latest first.
+            'templateCopies' => TemplateCopy::query()
+                ->where('cluster_id', $cluster->id)
+                ->with(['sourceNode:id,name', 'targetNode:id,name'])
+                ->latest('id')
+                ->limit(10)
+                ->get()
+                ->map(fn (TemplateCopy $copy) => [
+                    'uuid' => $copy->uuid,
+                    'name' => $copy->name,
+                    'source_vmid' => $copy->source_vmid,
+                    'vmid' => $copy->vmid,
+                    'from' => $copy->sourceNode->name,
+                    'to' => $copy->targetNode->name,
+                    'storage' => $copy->target_storage,
+                    'status' => $copy->status->value,
+                    'stage' => $copy->stage,
+                    'error' => $copy->error,
+                    'created_at' => $copy->created_at?->toIso8601String(),
+                    'finished_at' => $copy->finished_at?->toIso8601String(),
+                ]),
             'permissionCheck' => session('permission_check'),
             'incomingPermissionCheck' => session('incoming_permission_check'),
         ]);
@@ -214,6 +253,28 @@ class ClusterController extends Controller
         AuditLog::record('cluster.incoming_token_saved', $request->user(), $cluster, ['cluster' => $cluster->name, 'token_id' => $tokenId], $request->ip());
 
         $this->toast('success', 'Incoming move token saved.');
+
+        return back();
+    }
+
+    /**
+     * The over-commit of the cluster's new nodes and, when asked, of its nodes now.
+     */
+    public function updateOvercommit(OvercommitRequest $request, Cluster $cluster): RedirectResponse
+    {
+        $ratios = array_map(fn (mixed $value) => round((float) $value, 2), $request->safe()->only(['cpu_overcommit', 'memory_overcommit', 'disk_overcommit']));
+        $applied = $request->boolean('apply_to_nodes');
+
+        DB::transaction(function () use ($cluster, $ratios, $applied) {
+            $cluster->forceFill($ratios)->save();
+
+            if ($applied) {
+                $cluster->nodes()->update($ratios);
+            }
+        });
+
+        AuditLog::record('cluster.overcommit_changed', $request->user(), $cluster, ['cluster' => $cluster->name, ...$ratios, 'applied_to_nodes' => $applied], $request->ip());
+        $this->toast('success', $applied ? 'Over-commit saved and set on every node of the cluster.' : 'Over-commit saved for new nodes.');
 
         return back();
     }
@@ -301,6 +362,23 @@ class ClusterController extends Controller
     }
 
     /**
+     * vCPU cores and memory booked on a node: what over-commit offers minus
+     * what placement still finds free; null while its size is not known.
+     *
+     * @param  array{cpu_cores: float|null, memory_mib: float|null, servers: int|null}|null  $free
+     * @return array{cpu_cores: int|null, memory_mib: int|null}
+     */
+    private static function booked(Node $node, ?array $free): array
+    {
+        return [
+            'cpu_cores' => $node->cpu_cores === null || $free === null || $free['cpu_cores'] === null ? null
+                : (int) round($node->cpu_cores * (float) $node->cpu_overcommit - $free['cpu_cores']),
+            'memory_mib' => $node->memory_bytes === null || $free === null || $free['memory_mib'] === null ? null
+                : (int) round(intdiv($node->memory_bytes, 1024 ** 2) * (float) $node->memory_overcommit - $free['memory_mib']),
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function clusterProps(Cluster $cluster): array
@@ -330,7 +408,33 @@ class ClusterController extends Controller
             'storage_health' => $cluster->storageHealth(),
             'ceph_health' => $cluster->ceph_health,
             'ceph_checks' => $cluster->ceph_checks ?? [],
+            'cpu_overcommit' => (float) $cluster->cpu_overcommit,
+            'memory_overcommit' => (float) $cluster->memory_overcommit,
+            'disk_overcommit' => (float) $cluster->disk_overcommit,
         ];
+    }
+
+    /**
+     * The local storages of the cluster's other nodes a copy of $template may
+     * go to, as "<node uuid>/<storage>": those Proxmox can copy its disks to.
+     *
+     * @return list<string>
+     */
+    private function copyStorages(Cluster $cluster, ProxmoxTemplate $template): array
+    {
+        // The template's node with its storages, as loaded for the page.
+        $source = $cluster->nodes->firstWhere('id', $template->node_id);
+
+        if ($source !== null) {
+            $template->setRelation('node', $source);
+        }
+
+        return array_values($cluster->nodes
+            ->reject(fn (Node $node) => $node->id === $template->node_id)
+            ->flatMap(fn (Node $node) => $node->storages
+                ->filter(fn (Storage $storage) => $storage->supportsVmDisks() && $storage->is_available && ! $storage->is_shared && $template->copiesTo($storage))
+                ->map(fn (Storage $storage) => "{$node->uuid}/{$storage->name}"))
+            ->all());
     }
 
     /**

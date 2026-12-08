@@ -8,6 +8,7 @@ use App\Domain\Apps\AppStarter;
 use App\Domain\Firewall\ServerFirewalls;
 use App\Domain\Servers\GuestScripts;
 use App\Domain\Servers\PasswordGenerator;
+use App\Domain\Servers\ServerReinstaller;
 use App\Domain\Servers\ServerVerifier;
 use App\Enums\CloneMode;
 use App\Enums\GuestScriptEvent;
@@ -15,9 +16,11 @@ use App\Enums\OsPlatform;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
 use App\Enums\TaskType;
+use App\Models\ProxmoxTemplate;
 use App\Models\Server;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\LinkedClones;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
@@ -101,12 +104,17 @@ final readonly class CreateServerPipeline implements StagedPipeline
      *
      * @throws ForeignVm
      */
-    private function discard(Task $task, Server $server): null
+    private function discard(Task $task, Server $server): ?int
     {
         $config = $this->clients->forCluster($server->cluster)->qemu($server->node->name)->config($server->vmid);
 
         if (! self::isOwnedConfig($config, $server)) {
             throw ForeignVm::at($server->vmid);
+        }
+
+        // Before anything is deleted: a server moved away from its template's node cannot be cloned again there.
+        if ($server->osTemplate !== null && ! $server->osTemplate->clonableOnto($server)) {
+            throw new ProvisioningException(ServerReinstaller::REMOTE_TEMPLATE);
         }
 
         return $this->stopOldVm($task, $server);
@@ -117,7 +125,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
      * address the new VM keeps (task input previous_net0). Reinstalling and
      * rebuilding from scratch run this before destroyOldVm().
      */
-    public function stopOldVm(Task $task, Server $server): null
+    public function stopOldVm(Task $task, Server $server): ?int
     {
         $client = $this->clients->forCluster($server->cluster);
         $qemu = $client->qemu($server->node->name);
@@ -130,14 +138,20 @@ final readonly class CreateServerPipeline implements StagedPipeline
         $task->rememberInput('previous_net0', is_string($config['net0'] ?? null) ? $config['net0'] : null);
         $client->taskWaiter()->waitForVm($server->node->name, $server->vmid);
 
-        if ($qemu->status($server->vmid)['status'] === 'running') {
+        if ($task->stageValue('stop_sent') !== true && $qemu->status($server->vmid)['status'] === 'running') {
             // The disks are deleted next, so a clean shutdown gains nothing.
             $client->taskWaiter()->wait($qemu->power($server->vmid, 'stop'), timeoutSeconds: 120);
+            $task->rememberForStage(['stop_sent' => true]);
         }
 
-        $task->completeStep('stop');
+        // Proxmox HA stops a VM it manages a few seconds after the task.
+        $delay = $this->stages->until($task, fn () => $qemu->status($server->vmid)['status'] !== 'running', 120, 'The server was still running :seconds seconds after it was stopped.');
 
-        return null;
+        if ($delay === null) {
+            $task->completeStep('stop');
+        }
+
+        return $delay;
     }
 
     /**
@@ -261,11 +275,17 @@ final readonly class CreateServerPipeline implements StagedPipeline
     private function startClone(Task $task, Server $server): Upid
     {
         $client = $this->clients->forCluster($server->cluster);
-        $template = $server->osTemplate?->proxmoxTemplates()
+        // The template on the server's node, else one Proxmox clones to it (on shared storage, ProxmoxTemplate::clonableTo()).
+        $osTemplate = $server->osTemplate ?? throw new RuntimeException('The server has no OS template.');
+        $templates = $osTemplate->proxmoxTemplates()
             ->where('cluster_id', $server->cluster_id)
-            ->orderByRaw('node_id = ? desc', [$server->node_id])
-            ->with('node')
-            ->first() ?? throw new RuntimeException('The OS template has no Proxmox template on this cluster.');
+            ->with('node.storages')
+            ->get();
+        $storage = $server->storage()->first();
+        $template = $templates->firstWhere('node_id', $server->node_id)
+            ?? ($storage === null ? null : $templates->first(fn (ProxmoxTemplate $candidate) => $candidate->clonableTo($server->node, $storage)))
+            ?? $templates->first()
+            ?? throw new RuntimeException('The OS template has no Proxmox template on this cluster.');
 
         $source = $client->qemu($template->node->name);
         $clone = fn (bool $full) => $source->clone(
@@ -281,7 +301,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
         $message = null;
         $upid = null;
 
-        if ($server->osTemplate->clone_mode === CloneMode::Linked) {
+        if ($osTemplate->clone_mode === CloneMode::Linked) {
             $reason = $this->linkedClones->unavailableReason($server, $template, $source->config($template->vmid) ?? []);
 
             if ($reason === null) {

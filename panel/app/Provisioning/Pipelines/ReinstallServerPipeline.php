@@ -47,7 +47,7 @@ final readonly class ReinstallServerPipeline implements StagedPipeline
         };
     }
 
-    private function prepare(Task $task, Server $server): null
+    private function prepare(Task $task, Server $server): ?int
     {
         $server->forceFill(['status' => ServerStatus::Reinstalling])->save();
 

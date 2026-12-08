@@ -17,11 +17,13 @@ const props = withDefaults(
     defineProps<{
         action: RouteDefinition<'post'>;
         takeOver?: boolean;
+        /** The panel's suspend mode pauses servers instead of shutting them down (docs/adr/0058). */
+        paused?: boolean;
         disabled?: boolean;
         /** Without its own button: opened from elsewhere (the power menu) through v-model:open. */
         trigger?: boolean;
     }>(),
-    { takeOver: false, disabled: false, trigger: true },
+    { takeOver: false, paused: false, disabled: false, trigger: true },
 );
 
 const open = defineModel<boolean>('open', { default: false });
@@ -48,7 +50,9 @@ const submit = () =>
 const description = computed(() =>
     props.takeOver
         ? 'The panel suspended this server itself. It then stays suspended until you or the billing system unsuspend it.'
-        : 'The server is shut down and stays off until it is unsuspended. Its disks and IP addresses are kept.',
+        : props.paused
+          ? 'The server is paused with its memory kept and continues where it stopped when it is unsuspended. Its disks and IP addresses are kept.'
+          : 'The server is shut down (cleanly first, its power cut after the shutdown timeout) and stays off until it is unsuspended. Its disks and IP addresses are kept.',
 );
 </script>
 

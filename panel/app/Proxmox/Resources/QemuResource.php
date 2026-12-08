@@ -101,16 +101,24 @@ final readonly class QemuResource
     }
 
     /**
-     * @return array{status: string, uptime: int|null}
+     * A paused VM is `running` with `paused` true (QEMU's status, qmpstatus).
+     * `ha_managed`: Proxmox HA manages the VM (`ha.managed`).
+     *
+     * @return array{status: string, uptime: int|null, paused: bool, ha_managed: bool}
+     *
+     * @phpstan-impure
      */
     public function status(int $vmid): array
     {
         $data = $this->client->get($this->path($vmid, 'status/current'));
         $data = is_array($data) ? $data : [];
+        $ha = is_array($data['ha'] ?? null) ? $data['ha'] : [];
 
         return [
             'status' => is_string($data['status'] ?? null) ? $data['status'] : 'unknown',
             'uptime' => is_numeric($data['uptime'] ?? null) ? (int) $data['uptime'] : null,
+            'paused' => ($data['qmpstatus'] ?? null) === 'paused',
+            'ha_managed' => (int) ($ha['managed'] ?? 0) === 1,
         ];
     }
 
@@ -144,15 +152,17 @@ final readonly class QemuResource
     }
 
     /**
-     * A shutdown is forced (hard stop) after 60 seconds unless $forceStop is
-     * false; then it waits up to 120 seconds and fails if the guest is still on.
+     * A shutdown is forced (hard stop) after $timeout seconds (60 by default)
+     * unless $forceStop is false; then it waits up to $timeout seconds (120 by
+     * default) and fails if the guest is still on. `suspend` pauses the VM with
+     * its memory kept, `resume` lets a paused VM carry on (docs/adr/0058).
      *
-     * @param  'start'|'stop'|'shutdown'|'reboot'  $action
+     * @param  'start'|'stop'|'shutdown'|'reboot'|'suspend'|'resume'  $action
      */
-    public function power(int $vmid, string $action, bool $forceStop = true): Upid
+    public function power(int $vmid, string $action, bool $forceStop = true, ?int $timeout = null): Upid
     {
         $params = match ($action) {
-            'shutdown' => $forceStop ? ['forceStop' => 1, 'timeout' => 60] : ['timeout' => 120],
+            'shutdown' => $forceStop ? ['forceStop' => 1, 'timeout' => $timeout ?? 60] : ['timeout' => $timeout ?? 120],
             'reboot' => ['timeout' => 120],
             default => [],
         };
@@ -301,6 +311,17 @@ final readonly class QemuResource
     /**
      * Delete the VM and all of its disks.
      */
+    /**
+     * Turn a stopped VM into a template. Newer Proxmox versions run it as a
+     * task (a UPID); older ones answer when it is done (null).
+     */
+    public function convertToTemplate(int $vmid): ?Upid
+    {
+        $result = $this->client->post($this->path($vmid, 'template'));
+
+        return is_string($result) && str_starts_with($result, 'UPID:') ? Upid::parse($result) : null;
+    }
+
     public function destroy(int $vmid): Upid
     {
         return $this->upid($this->client->delete($this->path($vmid), [

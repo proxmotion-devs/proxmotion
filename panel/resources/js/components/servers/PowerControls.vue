@@ -66,7 +66,7 @@ const actions: {
         label: 'Shut down',
         question: 'Shut down the server?',
         description:
-            'The operating system is asked to shut down cleanly. If it does not respond within two minutes, the server stays on; use Stop instead.',
+            'The operating system is asked to shut down cleanly. If it is still running after the shutdown timeout of Panel settings, its power is cut.',
         icon: Power,
         when: 'running',
     },

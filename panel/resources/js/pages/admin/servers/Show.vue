@@ -151,6 +151,8 @@ const props = withDefaults(
             /** Drafts of apps may be tried on it (docs/adr/0018 §7). */
             is_test: boolean;
             suspension_reason: string | null;
+            /** A suspension pauses it instead of shutting it down (docs/adr/0058). */
+            suspends_paused?: boolean;
             /** Set when the panel suspended it itself (docs/adr/0039). */
             suspension_cause: 'traffic' | 'usage' | null;
             usage_exempt: boolean;
@@ -677,7 +679,7 @@ const everydayBlocked = computed((): string | null => {
     }
 
     if (props.reinstallOptions.osTemplates.length === 0) {
-        return 'No OS template can be used for this server, so it cannot be reinstalled. Its package may limit the templates, or none is active.';
+        return 'No OS template can be used for this server, so it cannot be reinstalled. Its package may limit the templates, none may be active, or the templates are on another node while its disk is on local storage.';
     }
 
     if (vmStopped.value) {
@@ -786,6 +788,7 @@ const restartForChanges = () =>
                 v-if="active"
                 v-model:open="suspending"
                 :trigger="false"
+                :paused="server.suspends_paused"
                 :action="suspend(server.uuid)"
             />
         </div>
@@ -1507,6 +1510,7 @@ const restartForChanges = () =>
                     <div class="flex flex-wrap gap-2">
                         <SuspendDialog
                             v-if="active"
+                            :paused="server.suspends_paused"
                             :action="suspend(server.uuid)"
                             :disabled="vmBlocked"
                         />

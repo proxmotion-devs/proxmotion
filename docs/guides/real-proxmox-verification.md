@@ -19,8 +19,7 @@ test node, step by step, and describes the integration tests that keep it verifi
 
 ## 1. What you need
 
-- A test Proxmox VE **9.x** node (ideally also an **8.x** node, for the `VM.Monitor` path),
-  not used for customers. A two-node cluster with local storage is a bonus for the
+- A test Proxmox VE **9.x** node (8.x is not supported), not used for customers. A two-node cluster with local storage is a bonus for the
   "migrated VM" drift check.
 - A few spare public IPv4 addresses (and an IPv6 range if you want to test IPv6) on the
   node's bridge, or a private test range if the VMs only need to reach each other. Routed
@@ -65,8 +64,6 @@ Role for managing servers in the pool. **Proxmox VE 9.x:**
 ```bash
 pveum role add ProxmotionServers --privs "VM.Audit,VM.Allocate,VM.Clone,VM.PowerMgmt,VM.Console,VM.Config.CPU,VM.Config.Memory,VM.Config.Disk,VM.Config.Network,VM.Config.Cloudinit,VM.Config.Options,VM.Snapshot,VM.Snapshot.Rollback,VM.Backup,VM.GuestAgent.Unrestricted,Pool.Allocate"
 ```
-
-**Proxmox VE 8.x:** the same, with `VM.Monitor` instead of `VM.GuestAgent.Unrestricted`.
 
 Role for allocating disks:
 
@@ -125,7 +122,7 @@ The numbers match the groups of the list in AGENTS.md.
 
 | # | Steps | Expected |
 |---|---|---|
-| A1 | Permission check after section 3 | Nothing missing, nothing excess; on 8.x it asks for `VM.Monitor` |
+| A1 | Permission check after section 3 | Nothing missing, nothing excess |
 | A2 | Remove `VM.Console` from the role, check again, open a console | Check lists it as missing; console shows a readable error |
 | A3 | Sync with a non-template VM in the pool | Adoption wizard lists it with cores, memory and disk matching the Proxmox UI (`maxdisk` = boot disk?) |
 | A4 | Start a backup or shutdown of a server in the Proxmox UI, then suspend it in the panel | Suspend waits for the running task instead of failing with "can't lock file" |
@@ -147,7 +144,9 @@ The numbers match the groups of the list in AGENTS.md.
 | # | Steps | Expected |
 |---|---|---|
 | C1 | Open the console from the server page | Screen appears through `/console-ws`; one session per server; suspending the server closes it within ~15 s |
-| C2 | Power: shutdown, start, reboot, stop | States change; a shutdown of a VM that ignores ACPI fails after 2 minutes and Stop works |
+| C2 | Power: shutdown, start, reboot, stop | States change; a VM that ignores ACPI is powered off after the shutdown timeout of *Panel settings* (120 s by default), and Stop works at once |
+| C2a | Set *Suspend mode* to *Pause* on *Panel settings*, suspend a running server, unsuspend it | Proxmox shows it paused (`qmpstatus: paused`), no drift is reported; it resumes with the same uptime |
+| C2b | On the cluster page, *Copy to a node* for a template on local storage, to another node's LVM-thin storage; then create a server of that OS template on the target node | The copy goes through clone, move, template; the new template appears under the target node; the server clones from it |
 | C3 | Server page "Guest agent" | *Reachable* on agent templates, *Not reachable* on a template without agent |
 | C4 | Reset root password, show it once, log in | New password works; old one does not; second "show" is refused |
 | C5 | Reinstall with another template and one saved key | Same VMID, IPs and MAC; disks new; ipset present; agent step done; new password and the key work |
@@ -220,7 +219,73 @@ The numbers match the groups of the list in AGENTS.md.
     `vncproxy` task and failed without restarting. `TasksResource::activeForVm()` now
     leaves out console tasks (`vncproxy`, `termproxy`, `spiceproxy`), which lock nothing;
     `TaskWaiter::waitForVm()` and the backup pipelines use it.
-  - Not tested after the fix: the Docker uninstall on the real server.
+  - The guest agent problem was upstream already: Proxmox bug 6609 (reported against
+    PVE 8.4 and 9.x; the API client writes the JSON request with its length in
+    characters instead of bytes, so the end of a request with multi-byte characters is
+    never sent), and bug 8445 for this run.
+- **2026-12-06, release 0.1.6, a fresh panel database, same node and Debian 13
+  template:** an existing VM adopted without any Proxmox task or change to its
+  configuration (it showed up only once the cluster's resource pool was the pool the
+  token works in), then terminated from the panel in about 9 s; a new server created in
+  about 60 s; the Docker recipe installed and uninstalled (about 45 s, the guest agent
+  answering afterwards: the 0.1.6 fix holds); an installing Docker cancelled (the unit
+  and its processes stopped, the agent answering); WireGuard installed, a client added,
+  listed and removed, and uninstalled; SSH keys added and one deleted (a line of the
+  administrator's own kept, the deleted key refused by sshd, the other accepted);
+  firewall policy `drop` with tcp 22, a `dport` range and icmp from one source (checked
+  from a host in the same /24: blocked and allowed as set, about 10 s after the task,
+  pve-firewall's own interval); memory and disk raised with port speed (disk grown live
+  to 50 GiB, memory after a restart started while the admin console was open, which
+  now takes about 9 s); two reinstalls (the SSH key sent with the second reached the
+  new system); shutdown and start; address edits (an additional address added, the
+  primary replaced by another address with the old one removed from the IP set and
+  inside the guest, the new primary the source of outgoing traffic and kept across a
+  restart, *Apply again* restoring an address deleted inside the guest). Finding:
+  - A retry after a cancelled Docker install failed: `dpkg was interrupted, you must
+    manually run 'dpkg --configure -a'`. The apt helpers of `recipes/_lib/proxmotion.sh`
+    now run `dpkg --configure -a` first when `/var/lib/dpkg/updates` is not empty
+    (`pm_dpkg_recover`, after waiting for other package runs); the retry then installed
+    Docker. Recipes calling `apt-get` themselves do not get this.
+- **2026-12-06, a second nested PVE 9.3.1 node added as its own standalone cluster
+  in the same location:** the Debian 13 server moved there while running
+  (`remote_migrate`, about 95 s): VMID, addresses, MAC and SSH host keys kept, no
+  restart, the VM in the target's resource pool, the firewall written again with the
+  new node in `pm-protected`, every check from inside passed, the source's volumes
+  deleted, the incoming token's secret nowhere in the source's task log; then moved
+  back the same way (about 150 s), still without a restart. Findings:
+  - The move dialog called every target "another location" and asked for a new
+    address pool, also for a node of the same cluster: the server page sent the
+    server's location without its UUID. Fixed.
+  - The move answered 429: every `throttle:N,M` of the panel shared one counter per
+    user, which the server page's polling of live figures used up. Each route now
+    has its own (`ThrottleRequestsPerRoute`).
+  - With the incoming token of ADR 0037 §5 (only `VM.Allocate` on `/vms`) the target
+    refused the copied configuration after the disks were copied
+    (`403 Permission check failed (/vms/100, VM.Config.CPU)`); Proxmox rolled the move
+    back and left nothing behind. The token needs `VM.Config.CPU`, `Memory`,
+    `HWType`, `Options`, `Disk`, `CDROM`, `Network` and `Cloudinit` on `/vms` too
+    (ADR revised, the permission check asks for them).
+  - Adding the node made the firewall drift of every server of the location
+    (`isolation_sets_differ`): `pm-protected` holds the location's node addresses and
+    nothing rewrites it on its own (ADR 0034). *Enable anti-spoofing* per server, or a
+    move, writes it.
+- **2026-12-06, the same two nodes joined into one cluster** (`pvecm create` on the
+  first, `pvecm add` on the emptied second): the sync turned the cluster's type into
+  *Cluster* and added the node with its storages and bridge. The Debian 13 server
+  moved to the new node while running (`migrate` with local disks onto its LVM-thin:
+  the 50 GiB disk mirrored, then 402 MiB of memory, 61 ms downtime, about 2.5
+  minutes): VMID, addresses, MAC and SSH host keys kept, no restart, the source's
+  volumes gone. Findings:
+  - The move was refused with "Proxmox does not allow moving the VM": PVE 9.3.1 lists
+    an allowed node in `allowed_nodes` and again, without reasons, in
+    `not_allowed_nodes`, which the panel read as a refusal. `allowed_nodes` now
+    decides (`MigrationPreconditions`), and the refusals are translated.
+  - A server created on the new node failed at once with
+    `can't clone to non-shared storage 'local-lvm'`: the only template was on the
+    first node's local storage, and Proxmox clones to another node only onto shared
+    storage. Placement now uses a node without the template only with shared
+    storage, and a reinstall no longer offers such a template (it would have
+    deleted the old VM before the clone failed).
 
 ## 6. Integration tests to write
 

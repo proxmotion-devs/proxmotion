@@ -251,7 +251,7 @@ final readonly class UsageLimits
 
         try {
             $task = DB::transaction(function () use ($server, $violation, $suspend) {
-                $task = $this->tasks->start($server, $suspend ? TaskType::Suspend : PowerAction::Stop->taskType());
+                $task = $this->tasks->start($server, $suspend ? TaskType::Suspend : PowerAction::Shutdown->taskType());
                 $violation->forceFill(['acted_at' => now(), 'task_id' => $task->id])->save();
 
                 return $task;

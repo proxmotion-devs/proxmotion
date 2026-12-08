@@ -12,6 +12,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireApiScope;
 use App\Http\Middleware\ScopeToBillingSystem;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\ThrottleRequestsPerRoute;
 use App\Http\Middleware\TrustProxies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -74,6 +75,8 @@ return Application::configure(basePath: dirname(__DIR__))
             '2fa' => EnsureTwoFactorIsEnabled::class,
             'api.scope' => RequireApiScope::class,
             'api.idempotent' => HandleIdempotency::class,
+            // One counter per route for `throttle:N,M`, not one per user for all of them.
+            'throttle' => ThrottleRequestsPerRoute::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

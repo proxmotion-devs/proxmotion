@@ -107,6 +107,24 @@ class ProxmoxClientTest extends TestCase
         Sleep::assertSleptTimes(1);
     }
 
+    public function test_a_connect_timeout_worded_by_curl_8_is_tried_again_once()
+    {
+        Sleep::fake();
+        $attempts = 0;
+        Http::preventStrayRequests()->fake([
+            '*' => function () use (&$attempts) {
+                if (++$attempts === 1) {
+                    throw new ConnectionException('cURL error 28: Failed to connect to 192.0.2.10 port 8006 after 5002 ms: Timeout was reached (see https://curl.se/libcurl/c/libcurl-errors.html)');
+                }
+
+                return $this->proxmoxFixture('version');
+            },
+        ]);
+
+        $this->assertSame('8.4.1', $this->client()->post('/version')['version'] ?? null);
+        $this->assertSame(2, $attempts);
+    }
+
     public function test_a_timeout_after_the_request_was_sent_is_not_repeated()
     {
         $attempts = 0;

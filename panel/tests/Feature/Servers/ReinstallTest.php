@@ -15,6 +15,7 @@ use App\Models\BillingSystem;
 use App\Models\OsTemplate;
 use App\Models\ProxmoxTemplate;
 use App\Models\Server;
+use App\Models\Storage;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\ServerCreator;
@@ -174,6 +175,31 @@ class ReinstallTest extends TestCase
         $elsewhere = OsTemplate::factory()->create(['name' => 'Not here']);
 
         $this->reinstall(['os_template' => $elsewhere->uuid])->assertSessionHasErrors('os_template');
+    }
+
+    public function test_a_template_on_another_node_is_not_offered_for_a_disk_on_local_storage()
+    {
+        // Proxmox refuses a clone to another node's local storage (PVE 9.3.1), and the reinstall deletes the old VM first.
+        $other = $this->addNode('pve2');
+        ProxmoxTemplate::query()->where('vmid', 9001)->update(['node_id' => $other->id]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.servers.show', $this->server))
+            ->assertInertia(fn (Assert $page) => $page->has('reinstallOptions.osTemplates', 1));
+        $this->reinstall()->assertSessionHasErrors('os_template');
+        $this->assertNull(Task::query()->where('type', TaskType::Reinstall)->first());
+        $this->assertSame(ServerStatus::Active, $this->server->refresh()->status);
+    }
+
+    public function test_a_template_on_another_node_is_offered_for_a_disk_on_shared_storage()
+    {
+        $other = $this->addNode('pve2');
+        ProxmoxTemplate::query()->where('vmid', 9001)->update(['node_id' => $other->id]);
+        Storage::query()->update(['type' => 'rbd', 'is_shared' => true]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.servers.show', $this->server))
+            ->assertInertia(fn (Assert $page) => $page->has('reinstallOptions.osTemplates', 2));
     }
 
     public function test_suspended_servers_cannot_be_reinstalled()

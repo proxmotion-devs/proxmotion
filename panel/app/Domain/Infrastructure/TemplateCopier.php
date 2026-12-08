@@ -1,0 +1,313 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Infrastructure;
+
+use App\Domain\Settings\PanelSettings;
+use App\Enums\NodeStatus;
+use App\Enums\TemplateCopyStatus;
+use App\Jobs\CopyTemplate;
+use App\Models\AuditLog;
+use App\Models\Node;
+use App\Models\ProxmoxTemplate;
+use App\Models\Storage;
+use App\Models\TemplateCopy;
+use App\Models\User;
+use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\VmidAllocator;
+use App\Proxmox\Data\Upid;
+use App\Proxmox\ProxmoxClient;
+use App\Proxmox\ProxmoxClientFactory;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Copies a VM template to another node of its cluster. Proxmox clones a
+ * template to another node only onto shared storage ("can't clone to
+ * non-shared storage", PVE 9.3.1), so the copy is a full clone on the
+ * template's own node, moved offline to the target node's storage and turned
+ * into a template there. The new template serves the same OS templates.
+ *
+ * Each run of CopyTemplate advances the copy as far as it can and returns how
+ * long to wait for the running Proxmox task, so no worker waits on a disk copy.
+ */
+final readonly class TemplateCopier
+{
+    /** The stages, in order. */
+    public const array STAGES = ['clone', 'migrate', 'convert', 'record'];
+
+    public function __construct(
+        private ProxmoxClientFactory $clients,
+        private VmidAllocator $vmids,
+    ) {}
+
+    /**
+     * Why $template cannot be copied to $node's $storage, or null.
+     *
+     * @return array{0: string, 1: array<string, string>}|null
+     */
+    public static function refusal(ProxmoxTemplate $template, Node $node, ?Storage $storage): ?array
+    {
+        if ($node->cluster_id !== $template->cluster_id) {
+            return ['A template can only be copied to a node of its own cluster.', []];
+        }
+
+        if ($node->id === $template->node_id) {
+            return ['The template is on this node already.', []];
+        }
+
+        if ($node->status !== NodeStatus::Online || $template->node->status !== NodeStatus::Online) {
+            return ['Both nodes must be online.', []];
+        }
+
+        if ($storage === null || $storage->node_id !== $node->id || ! $storage->is_available || ! $storage->supportsVmDisks()) {
+            return ['Choose a storage of the node that takes VM disks.', []];
+        }
+
+        if ($storage->is_shared) {
+            return ['On shared storage the template needs no copy: servers on every node of the cluster can be cloned from it.', []];
+        }
+
+        $busy = TemplateCopy::query()->busy()
+            ->where('source_template_id', $template->id)
+            ->where('target_node_id', $node->id)
+            ->exists();
+
+        return $busy ? ['This template is already being copied to :node.', ['node' => $node->name]] : null;
+    }
+
+    /**
+     * @throws ProvisioningException
+     */
+    public function start(ProxmoxTemplate $template, Node $node, Storage $storage, User $admin, ?string $ip = null): TemplateCopy
+    {
+        $refusal = self::refusal($template, $node, $storage);
+
+        if ($refusal !== null) {
+            throw new ProvisioningException(...$refusal);
+        }
+
+        $this->checkStorageTypes($template, $storage);
+
+        $cluster = $template->cluster;
+
+        // The lock new servers take their VMIDs under: no server gets the copy's.
+        $copy = Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($template, $node, $storage, $admin, $cluster) {
+            $copy = new TemplateCopy;
+            $copy->forceFill([
+                'cluster_id' => $cluster->id,
+                'source_template_id' => $template->id,
+                'source_node_id' => $template->node_id,
+                'source_vmid' => $template->vmid,
+                'target_node_id' => $node->id,
+                'target_storage' => $storage->name,
+                'name' => $template->name,
+                'vmid' => $this->vmids->firstFree($cluster, $template->vmid + 1),
+                'status' => TemplateCopyStatus::Queued,
+                'stage' => self::STAGES[0],
+                'user_id' => $admin->id,
+                'deadline_at' => now()->addMinutes((int) PanelSettings::get('move_deadline_minutes')),
+            ])->save();
+
+            return $copy;
+        });
+
+        AuditLog::record('template.copy_started', $admin, $copy, [
+            'template' => $template->name,
+            'vmid' => $template->vmid,
+            'from' => $template->node->name,
+            'to' => $node->name,
+            'storage' => $storage->name,
+            'new_vmid' => $copy->vmid,
+        ], $ip);
+
+        CopyTemplate::dispatch($copy->id);
+
+        return $copy;
+    }
+
+    /**
+     * Refuse a target storage Proxmox cannot copy the template's disks to
+     * (Storage::copiesTo()): the offline migration would fail after the clone.
+     * The configuration is read again (the sync's record may be old). Disks on
+     * storages the panel does not know are left to Proxmox.
+     *
+     * @throws ProvisioningException
+     */
+    private function checkStorageTypes(ProxmoxTemplate $template, Storage $target): void
+    {
+        $config = $this->clients->forCluster($template->cluster)->qemu($template->node->name)->config($template->vmid) ?? [];
+
+        foreach (ProxmoxTemplate::diskStoragesOf($config) as $name) {
+            $source = $template->node->storages->firstWhere('name', $name);
+
+            if ($source instanceof Storage && ! $source->copiesTo($target)) {
+                throw new ProvisioningException('Proxmox cannot copy the disks from :source (:source_type) to :storage (:type): choose a storage of the same type (LVM-thin and file storages also copy into each other).', [
+                    'source' => $source->name,
+                    'source_type' => $source->type,
+                    'storage' => $target->name,
+                    'type' => $target->type,
+                ]);
+            }
+        }
+
+        // The copy is an offline migration: images other than raw go only to file storages.
+        $formats = ProxmoxTemplate::imageFormatsOf($config);
+
+        if (! $target->takesImagesOffline($formats)) {
+            throw new ProvisioningException('The template has a :format disk image, which Proxmox copies only to file storages: choose a file storage.', [
+                'format' => implode(', ', array_diff($formats, ['raw'])),
+            ]);
+        }
+    }
+
+    /**
+     * Advance the copy: null once it has finished (or failed), else the
+     * seconds to wait before looking at it again.
+     */
+    public function advance(TemplateCopy $copy): ?int
+    {
+        if (! $copy->status->isBusy()) {
+            return null;
+        }
+
+        if ($copy->deadline_at !== null && $copy->deadline_at->isPast()) {
+            $this->fail($copy, 'The copy did not finish in time.');
+
+            return null;
+        }
+
+        $copy->forceFill(['status' => TemplateCopyStatus::Running])->save();
+
+        try {
+            $client = $this->clients->forCluster($copy->cluster);
+
+            while ($copy->stage !== null) {
+                // A stage's Proxmox task: look once, come back while it runs.
+                if ($copy->upid !== null) {
+                    if (! $client->taskWaiter()->check(Upid::parse($copy->upid))) {
+                        return 10;
+                    }
+
+                    $this->next($copy);
+
+                    continue;
+                }
+
+                $upid = $this->begin($copy, $client);
+
+                if ($upid === null) {
+                    $this->next($copy);
+                } else {
+                    $copy->forceFill(['upid' => $upid->value])->save();
+                }
+            }
+        } catch (Throwable $e) {
+            report($e);
+            $this->fail($copy, $e->getMessage());
+
+            return null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Start the copy's stage: the Proxmox task to wait for, or null when it is done.
+     */
+    private function begin(TemplateCopy $copy, ProxmoxClient $client): ?Upid
+    {
+        $source = $copy->sourceNode->name;
+        $target = $copy->targetNode->name;
+
+        return match ($copy->stage) {
+            // A full clone on the template's own node, into the panel's resource pool.
+            'clone' => $client->qemu($source)->clone($copy->source_vmid, $copy->vmid, (string) ($copy->name ?: "template-{$copy->source_vmid}"), null, $copy->cluster->resource_pool),
+            // Stopped, so offline: its disks are copied to the target node's storage.
+            'migrate' => $client->qemu($source)->migrate(
+                $copy->vmid,
+                $target,
+                online: false,
+                targetStorage: $copy->target_storage,
+                bwlimitKib: ($limit = PanelSettings::get('move_bwlimit_kib')) === null ? null : (int) $limit,
+            ),
+            'convert' => $client->qemu($target)->convertToTemplate($copy->vmid),
+            'record' => $this->record($copy),
+            default => throw new \LogicException("Unknown template copy stage {$copy->stage}."),
+        };
+    }
+
+    private function next(TemplateCopy $copy): void
+    {
+        $index = array_search($copy->stage, self::STAGES, true);
+        $stage = self::STAGES[$index + 1] ?? null;
+
+        $copy->forceFill(['stage' => $stage, 'upid' => null])->save();
+    }
+
+    /**
+     * The new template, serving the OS templates of its source; the sync would find it too.
+     */
+    private function record(TemplateCopy $copy): null
+    {
+        DB::transaction(function () use ($copy) {
+            $template = ProxmoxTemplate::query()->where('cluster_id', $copy->cluster_id)->where('vmid', $copy->vmid)->first() ?? new ProxmoxTemplate;
+            $template->forceFill([
+                'cluster_id' => $copy->cluster_id,
+                'vmid' => $copy->vmid,
+                'node_id' => $copy->target_node_id,
+                'name' => $copy->name,
+            ])->save();
+
+            $osTemplates = $copy->sourceTemplate?->osTemplates()->pluck('os_templates.id')->all() ?? [];
+            $template->osTemplates()->syncWithoutDetaching($osTemplates);
+
+            $copy->forceFill([
+                'status' => TemplateCopyStatus::Succeeded,
+                'finished_at' => now(),
+            ])->save();
+        });
+
+        return null;
+    }
+
+    /**
+     * Fail the copy and delete the half-made VM, which is the panel's own
+     * (never a template yet, or the source would be at risk).
+     */
+    public function fail(TemplateCopy $copy, string $error): void
+    {
+        $copy->forceFill([
+            'status' => TemplateCopyStatus::Failed,
+            'error' => mb_substr($error, 0, 2000),
+            'upid' => null,
+            'finished_at' => now(),
+        ])->save();
+
+        if ($copy->stage === 'record' || $copy->vmid === $copy->source_vmid) {
+            return;
+        }
+
+        try {
+            $client = $this->clients->forCluster($copy->cluster);
+
+            foreach ([$copy->targetNode->name, $copy->sourceNode->name] as $node) {
+                $qemu = $client->qemu($node);
+                $config = $qemu->config($copy->vmid);
+
+                // Only the copy this run cloned: named after the template, not a template.
+                if ($config !== null && ($config['template'] ?? 0) != 1) {
+                    $client->taskWaiter()->waitForVm($node, $copy->vmid);
+                    $client->taskWaiter()->wait($qemu->destroy($copy->vmid), timeoutSeconds: 600);
+
+                    return;
+                }
+            }
+        } catch (Throwable $e) {
+            Log::warning('Could not delete the VM of a failed template copy.', ['copy' => $copy->uuid, 'vmid' => $copy->vmid, 'error' => $e->getMessage()]);
+        }
+    }
+}

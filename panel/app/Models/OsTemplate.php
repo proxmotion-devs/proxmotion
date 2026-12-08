@@ -121,6 +121,27 @@ class OsTemplate extends Model
     }
 
     /**
+     * Whether $server's VM can be cloned again from this template where it
+     * is: a template on another node only reaches shared storage. Checked
+     * before a reinstall or a rebuild deletes the old VM.
+     */
+    public function clonableOnto(Server $server): bool
+    {
+        // Read whole: pages load the server's node and storage with a few columns only.
+        $node = $server->node()->first();
+        $storage = $server->storage()->first();
+
+        if ($node === null || $storage === null) {
+            return true;
+        }
+
+        return $this->proxmoxTemplates()
+            ->where('cluster_id', $server->cluster_id)
+            ->get()
+            ->contains(fn (ProxmoxTemplate $template) => $template->clonableTo($node, $storage));
+    }
+
+    /**
      * Scripts replacing the defaults for some events (docs/adr/0010).
      *
      * @return HasMany<GuestScript, $this>

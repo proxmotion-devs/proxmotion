@@ -25,6 +25,13 @@ trait FakesProxmox
             '*/api2/json/cluster/resources?type=vm' => $this->proxmoxFixture('cluster-resources-vm'),
             '*/api2/json/nodes/*/network?type=any_bridge' => $this->proxmoxFixture('node-network-bridges'),
             '*/api2/json/cluster/firewall/options' => $this->proxmoxFixture('cluster-firewall-options'),
+            // Where templates' disks are (docs/adr/0058).
+            '*/api2/json/nodes/*/qemu/*/config' => Http::response(['data' => [
+                'scsi0' => 'local-lvm:base-9000-disk-0,size=10G',
+                'ide2' => 'local-lvm:vm-9000-cloudinit,media=cdrom',
+                'ide0' => 'local:iso/installer.iso,media=cdrom',
+                'template' => 1,
+            ]]),
             '*/api2/json/cluster/ha/status/current' => Http::response(['data' => []]),
             '*/api2/json/cluster/ha/resources' => Http::response(['data' => []]),
             // Storage health (docs/adr/0047).

@@ -102,7 +102,7 @@ const checkPermissions = () =>
         <FormDialog
             v-model:open="open"
             title="Incoming move token"
-            description="Create a separate user and token in Proxmox with Sys.Incoming and Sys.Audit on /, VM.Allocate on /vms, Datastore.AllocateSpace on /storage, SDN.Use on the bridges and Pool.Allocate on the resource pool. Leave the token ID empty to remove it."
+            description="Create a separate user and token in Proxmox with Sys.Incoming and Sys.Audit on /, VM.Allocate and VM.Config.CPU, Memory, HWType, Options, Disk, CDROM, Network and Cloudinit on /vms, Datastore.AllocateSpace on /storage, SDN.Use on the bridges and Pool.Allocate on the resource pool. Leave the token ID empty to remove it."
             :processing="form.processing"
             @submit="submit"
         >

@@ -23,6 +23,8 @@ final class PanelSettings
      * Each setting and the config/proxmotion.php key it overrides.
      */
     public const array KEYS = [
+        'suspend_mode' => 'power.suspend_mode',
+        'shutdown_timeout_seconds' => 'power.shutdown_timeout_seconds',
         'cross_cluster_moves' => 'moves.cross_cluster',
         'move_deadline_minutes' => 'moves.deadline_minutes',
         'move_bwlimit_kib' => 'moves.bwlimit_kib',
@@ -80,6 +82,8 @@ final class PanelSettings
      */
     public const array CATEGORIES = [
         'servers' => [
+            'suspend_mode',
+            'shutdown_timeout_seconds',
             'min_vmid',
             'provisioning_deadline_minutes',
             'verify_dns_name',

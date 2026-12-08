@@ -76,7 +76,7 @@ Adımlar her sürüm için aynıdır; bu tablo farklı olanları toplar. Aşağ�
 | Microsoft hesabı olmadan kurulum | evet | evet | evet | evet | evet (çevrimdışı hesap) | Enterprise, Education, IoT LTSC; Pro ve Home yalnızca audit modu veya cevap dosyasıyla |
 | Uzak Masaüstü sunucusu | evet | evet | evet | evet | Pro, Enterprise, Education (**Home değil**) | Pro, Enterprise, Education (**Home değil**) |
 | Yol A (Sysprep) | evet | evet | evet | evet | evet, audit modundan | evet, audit modundan |
-| Yol B (Sysprep'siz) | olur | olur | olur | **hayır** (ortak SID kimlik doğrulamayı bozar) | olur | **hayır** (ortak SID kimlik doğrulamayı bozar) |
+| Yol B (Sysprep'siz) | olur | olur | olur | olur, tek başına çalışan sunucular için (ortak SID aralarındaki kimlik doğrulamayı bozar) | olur | olur, tek başına çalışan sunucular için (ortak SID aralarındaki kimlik doğrulamayı bozar) |
 | Microsoft desteğinin sonu | Ocak 2027 | Ocak 2029 | Ekim 2031 | Kasım 2034 | **Ekim 2025'te bitti** (yalnızca ESU) | sürüme göre (24 veya 36 ay) |
 
 Tablo Windows'un kendi varsayılanlarını kullanır; tarihler Microsoft'un yayımladığı yaşam döngüsü
@@ -115,9 +115,12 @@ SID'e sahip makineler arasında NTLM ve Kerberos kimlik doğrulamasında başar�
 müşterinin iki sunucusu arasındaki dosya paylaşımı) ve bu tasarım gereği. Domain controller'lar ve
 bazı yönetim yazılımları aynı SID'i hiçbir zaman kabul etmedi.
 
-**Hangisi seçilmeli.** Geniş çapta sattığınız her şey için ve Windows Server 2025 ile Windows 11 için
-her zaman Yol A. Yol B yalnızca Server 2016, 2019, 2022 ve Windows 10 için; ilk açılış süresi
+**Hangisi seçilmeli.** Geniş çapta sattığınız her şey için Yol A. Yol B, ilk açılış süresi
 destekten daha önemliyse ve bir şablondan oluşan sunucuların SID'i paylaşmasını kabul ediyorsanız.
+Windows Server 2025 ve Windows 11'de bu, sunucuların birbirine kimlik doğrulaması yapamaması demektir:
+tek başına çalışan bir VPS için sorun değil, birkaç sunucuyu birlikte çalıştıran müşteriler için
+(dosya paylaşımı, domain) uygun değil; onlar için Yol A'yı kullanın. Panelin kendi adımları (parola,
+adresler, hostname, disk) iki yolda da aynı çalışır.
 
 Panel iki yolda da aynı çalışır; bunun için bir ayar gerekmez.
 
@@ -438,7 +441,8 @@ genelleştirilmiş olmaz. [VM'i şablona çevirin](#vmi-şablona-çevirin) ile d
 
 ## Yol B: Sysprep'siz
 
-Windows Server 2025 ve Windows 11 için değil (bkz. [karşılaştırma](#klonları-benzersiz-yapmak-sysprepli-veya-sysprepsiz)).
+Windows Server 2025 ve Windows 11'de yalnızca tek başına çalışan sunucular için: bir şablonun
+klonları birbirine kimlik doğrulaması yapamaz (bkz. [karşılaştırma](#klonları-benzersiz-yapmak-sysprepli-veya-sysprepsiz)).
 
 ### B1. Cloudbase-Init'i ayarlayın
 

@@ -16,6 +16,8 @@ class PanelSettingsTest extends AdminTestCase
     private function valid(array $overrides = []): array
     {
         return [
+            'suspend_mode' => 'pause',
+            'shutdown_timeout_seconds' => 90,
             'cross_cluster_moves' => true,
             'move_deadline_minutes' => 600,
             'move_bwlimit_kib' => 51200,

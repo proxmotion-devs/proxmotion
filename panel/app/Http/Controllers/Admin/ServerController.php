@@ -30,6 +30,7 @@ use App\Domain\Servers\ServerPasswords;
 use App\Domain\Servers\ServerPower;
 use App\Domain\Servers\ServerReinstaller;
 use App\Domain\Servers\ServerSshKeys;
+use App\Domain\Settings\PanelSettings;
 use App\Domain\Usage\TrafficPeriods;
 use App\Enums\AppInstallationStatus;
 use App\Enums\AppRunKind;
@@ -295,7 +296,7 @@ class ServerController extends Controller
             return $this->showContainer($server, $state, $failer, $plan, $estimates);
         }
 
-        $server->load(['node:id,uuid,name', 'cluster:id,uuid,name', 'location:id,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform', 'storage:id,name', 'ipAddresses.pool:id,uuid,name,version,bridge,vlan_tag']);
+        $server->load(['node:id,uuid,name', 'cluster:id,uuid,name', 'location:id,uuid,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform', 'storage:id,name,type,is_shared', 'ipAddresses.pool:id,uuid,name,version,bridge,vlan_tag']);
 
         // The page's refreshes while an app script runs ask the guest, so step and progress show live (docs/adr/0021).
         if (in_array('apps', explode(',', (string) $request->header('X-Inertia-Partial-Data')), true)) {
@@ -354,6 +355,8 @@ class ServerController extends Controller
                 // Why it is suspended, and whether the panel did it itself (docs/adr/0039).
                 'suspension_reason' => $server->suspension_reason,
                 'suspension_cause' => $server->suspension_cause,
+                // A suspension pauses it instead of shutting it down (docs/adr/0058); containers are always shut down.
+                'suspends_paused' => $server->guest_type !== GuestType::Lxc && PanelSettings::get('suspend_mode') === 'pause',
                 'usage_exempt' => $server->usage_exempt,
                 'billing_system' => $server->billingSystem?->name,
                 'external_id' => $server->external_id,
@@ -733,6 +736,12 @@ class ServerController extends Controller
      */
     public function rebuild(RebuildRequest $request, Server $server, #[CurrentUser] User $admin): RedirectResponse
     {
+        if ($server->osTemplate !== null && ! $server->osTemplate->clonableOnto($server)) {
+            $this->toast('error', ServerReinstaller::REMOTE_TEMPLATE);
+
+            return back();
+        }
+
         try {
             DB::transaction(function () use ($request, $server, $admin) {
                 $this->tasks->start($server, TaskType::Create, $admin, input: ['fresh' => true]);

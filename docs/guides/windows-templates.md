@@ -77,7 +77,7 @@ below.
 | Setup without a Microsoft account | yes | yes | yes | yes | yes (offline account) | Enterprise, Education, IoT LTSC; Pro and Home only through audit mode or an answer file |
 | Remote Desktop host | yes | yes | yes | yes | Pro, Enterprise, Education (**not Home**) | Pro, Enterprise, Education (**not Home**) |
 | Way A (Sysprep) | yes | yes | yes | yes | yes, from audit mode | yes, from audit mode |
-| Way B (no Sysprep) | possible | possible | possible | **no** (shared SID breaks authentication) | possible | **no** (shared SID breaks authentication) |
+| Way B (no Sysprep) | possible | possible | possible | possible, for servers that work alone (shared SID breaks authentication between them) | possible | possible, for servers that work alone (shared SID breaks authentication between them) |
 | Microsoft support ends | January 2027 | January 2029 | October 2031 | November 2034 | **ended October 2025** (ESU only) | per release (24 or 36 months) |
 
 The table uses Windows' own defaults; the dates are Microsoft's published lifecycle dates. Older
@@ -116,9 +116,12 @@ Windows Server 2025 fail NTLM and Kerberos authentication between machines with 
 example a file share between two of a customer's servers), and that this is by design. Domain
 controllers and some management software never accepted duplicate SIDs.
 
-**Which to choose.** Way A for anything you sell broadly, and always for Windows Server 2025 and
-Windows 11. Way B only for Server 2016, 2019, 2022 and Windows 10, when first-boot time matters more
-than support, and when you accept that servers built from one template share their SID.
+**Which to choose.** Way A for anything you sell broadly. Way B when first-boot time matters more
+than support, and when you accept that servers built from one template share their SID. On Windows
+Server 2025 and Windows 11 that means they cannot authenticate to each other: fine for a VPS that
+works on its own, not for customers who run several servers together (file shares, a domain) — use
+Way A for those. The panel's own steps (password, addresses, hostname, disk) work the same either
+way.
 
 The panel works the same way with both; it needs no setting for it.
 
@@ -437,7 +440,8 @@ would no longer be generalized. Continue with [Turn the VM into a template](#tur
 
 ## Way B: without Sysprep
 
-Not for Windows Server 2025 or Windows 11 (see [the comparison](#making-clones-unique-with-or-without-sysprep)).
+On Windows Server 2025 and Windows 11 only for servers that work alone: clones of one template cannot
+authenticate to each other (see [the comparison](#making-clones-unique-with-or-without-sysprep)).
 
 ### B1. Configure Cloudbase-Init
 

@@ -51,6 +51,9 @@ use Illuminate\Support\Carbon;
  * @property bool|null $firewall_ebtables the datacenter firewall's `ebtables` option (ARP filtering) at the last sync
  * @property string|null $ceph_health HEALTH_OK, HEALTH_WARN or HEALTH_ERR of the Ceph cluster Proxmox manages; null without one (docs/adr/0047)
  * @property list<array{severity: string, message: string}>|null $ceph_checks Ceph's health checks, in Ceph's own English
+ * @property string $cpu_overcommit over-commit its new nodes start with
+ * @property string $memory_overcommit
+ * @property string $disk_overcommit
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Location $location
@@ -80,6 +83,9 @@ class Cluster extends Model
             'firewall_enabled' => 'boolean',
             'firewall_ebtables' => 'boolean',
             'ceph_checks' => 'array',
+            'cpu_overcommit' => 'decimal:2',
+            'memory_overcommit' => 'decimal:2',
+            'disk_overcommit' => 'decimal:2',
         ];
     }
 

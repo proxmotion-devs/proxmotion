@@ -29,6 +29,8 @@ use SensitiveParameter;
  */
 final readonly class ServerReinstaller
 {
+    public const string REMOTE_TEMPLATE = 'The OS template is on another node of the cluster, and Proxmox clones it to the server\'s node only when the template and the server\'s disk are both on shared storage: copy the template to the server\'s node, or move the server to the template\'s node first.';
+
     public function __construct(
         private TaskRunner $tasks,
         private AppInstaller $apps,
@@ -59,7 +61,10 @@ final readonly class ServerReinstaller
             ->orderByDesc('is_active')
             ->orderBy('sort_order')
             ->orderBy('name')
-            ->get();
+            ->get()
+            // Checked before anything is deleted, since the reinstall removes the old VM first.
+            ->filter(fn (OsTemplate $osTemplate) => $osTemplate->clonableOnto($server))
+            ->values();
     }
 
     /**
@@ -91,6 +96,10 @@ final readonly class ServerReinstaller
 
         if ($server->package !== null && ! $server->package->allowsOsTemplate($osTemplate)) {
             throw ProvisioningException::templateNotAllowed();
+        }
+
+        if (! $osTemplate->clonableOnto($server)) {
+            throw new ProvisioningException(self::REMOTE_TEMPLATE);
         }
 
         return DB::transaction(function () use ($server, $osTemplate, $sshKeys, $actor, $ipAddress, $app, $appValues) {

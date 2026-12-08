@@ -79,7 +79,11 @@ class NotificationSettingsTest extends AdminTestCase
             $this->post(route('admin.settings.test-email'))->assertRedirect();
         }
 
-        $this->post(route('admin.settings.test-email'))->assertTooManyRequests();
+        // A refused request goes back with a toast (ErrorPages), so no mail is sent.
+        $this->post(route('admin.settings.test-email'))
+            ->assertRedirect()
+            ->assertSessionHas('inertia.flash_data.toast.type', 'error');
+        Notification::assertCount(3);
     }
 
     public function test_an_administrator_sees_the_default_events_until_choosing()

@@ -13,7 +13,7 @@ enum UsageAction: string
     /** Only recorded and shown (and sent as server.usage_exceeded). */
     case None = 'none';
 
-    /** Forced power-off; the customer may start the server again. */
+    /** Shut down from inside, the power cut after the shutdown timeout (docs/adr/0058); the customer may start the server again. */
     case Stop = 'stop';
 
     case Suspend = 'suspend';

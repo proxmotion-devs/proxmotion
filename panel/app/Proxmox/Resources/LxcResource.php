@@ -54,7 +54,11 @@ final class LxcResource
         }
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     *
+     * @phpstan-impure
+     */
     public function status(int $vmid): array
     {
         return $this->read($vmid, 'status/current');
@@ -67,13 +71,18 @@ final class LxcResource
         return TerminalProxyTicket::fromApi(is_array($result) ? $result : []);
     }
 
-    public function power(int $vmid, string $action): Upid
+    /**
+     * With $forceTimeout, a shutdown stops the container once that many seconds have passed (docs/adr/0058).
+     */
+    public function power(int $vmid, string $action, ?int $forceTimeout = null): Upid
     {
         if (! in_array($action, ['start', 'shutdown', 'stop', 'reboot'], true)) {
             throw new InvalidArgumentException('Unsupported LXC power action.');
         }
 
-        return $this->upid($this->client->post($this->path($vmid, "status/{$action}")));
+        $params = $action === 'shutdown' && $forceTimeout !== null ? ['forceStop' => 1, 'timeout' => $forceTimeout] : [];
+
+        return $this->upid($this->client->post($this->path($vmid, "status/{$action}"), $params));
     }
 
     public function destroy(int $vmid): Upid

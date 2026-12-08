@@ -18,7 +18,8 @@ use Throwable;
  * plain HTML (which Inertia shows in an overlay): forbidden, not found,
  * server error and maintenance. A server error keeps Laravel's page with its
  * stack trace while debugging; API requests and files keep their responses.
- * An expired page (CSRF token, 419) goes back with a toast instead.
+ * An expired page (CSRF token, 419) and too many requests (429) go back with
+ * a toast instead, so a form in a dialog is not replaced by a page.
  */
 final class ErrorPages
 {
@@ -37,6 +38,15 @@ final class ErrorPages
 
         if ($status === 419) {
             Inertia::flash('toast', ['type' => 'error', 'message' => __('The page expired. Please try again.')]);
+
+            return back();
+        }
+
+        if ($status === 429) {
+            $seconds = (int) $response->headers->get('Retry-After', '0');
+            Inertia::flash('toast', ['type' => 'error', 'message' => $seconds > 0
+                ? __('Too many requests. Try again in :seconds seconds.', ['seconds' => (string) $seconds])
+                : __('Too many requests. Wait a moment and try again.')]);
 
             return back();
         }

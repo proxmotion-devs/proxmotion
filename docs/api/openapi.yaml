@@ -255,7 +255,9 @@ paths:
       tags: [Servers]
       summary: Suspend an active server
       description: |
-        Scope: `servers:write`. Shuts the VM down and keeps it stopped.
+        Scope: `servers:write`. Shuts the VM down (asking the guest, the power cut after the
+        panel's shutdown timeout) and keeps it stopped, or pauses it with its memory kept, as the
+        panel's *Panel settings* choose (docs/adr/0058). Unsuspending starts or resumes it.
 
         A server Proxmotion suspended itself over its traffic quota or a usage limit
         (`suspension_cause` set, docs/adr/0039) answers `200` with the server instead: no task runs,
@@ -310,8 +312,8 @@ paths:
       tags: [Servers]
       summary: Power action
       description: |
-        Scope: `servers:write`. Active servers only. `shutdown` asks the guest and is never
-        forced (the task fails after 3 minutes if the guest ignores it; use `stop`). `reboot`
+        Scope: `servers:write`. Active servers only. `shutdown` asks the guest and cuts the
+        power once the panel's shutdown timeout (120 s by default) has passed (docs/adr/0058). `reboot`
         of a stopped VM starts it. Actions that match the current state do nothing.
       operationId: powerServer
       parameters:

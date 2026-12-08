@@ -138,12 +138,23 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         $client = $this->source($move);
         $qemu = $client->qemu($move->sourceNode->name);
 
-        $delay = $this->stages->proxmoxTask(
-            $task,
-            $client,
-            fn () => $qemu->status($move->source_vmid)['status'] === 'running' ? $qemu->power($move->source_vmid, 'shutdown', forceStop: false) : null,
-            timeoutSeconds: 300,
-        );
+        if ($task->stageValue('shutdown_sent') !== true) {
+            $delay = $this->stages->proxmoxTask(
+                $task,
+                $client,
+                fn () => $qemu->status($move->source_vmid)['status'] === 'running' ? $qemu->power($move->source_vmid, 'shutdown', forceStop: false) : null,
+                timeoutSeconds: 300,
+            );
+
+            if ($delay !== null) {
+                return $delay;
+            }
+
+            $task->rememberForStage(['shutdown_sent' => true]);
+        }
+
+        // Proxmox HA shuts down a VM it manages after the task.
+        $delay = $this->stages->until($task, fn () => $qemu->status($move->source_vmid)['status'] !== 'running', 300, 'The server was still running :seconds seconds after it was shut down.');
 
         if ($delay === null) {
             $task->completeStep('shutdown');

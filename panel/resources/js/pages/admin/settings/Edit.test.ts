@@ -55,6 +55,8 @@ vi.mock('@inertiajs/vue3', async () => {
 });
 
 const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
+    suspend_mode: 'shutdown',
+    shutdown_timeout_seconds: 120,
     cross_cluster_moves: false,
     move_deadline_minutes: 720,
     move_bwlimit_kib: null,

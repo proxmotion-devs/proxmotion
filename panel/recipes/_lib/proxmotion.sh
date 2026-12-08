@@ -142,18 +142,37 @@ pm_wait_for_boot() {
     return 0
 }
 
+# pm_dpkg_recover: finish a dpkg run that was interrupted (a cancelled or timed
+# out script is stopped mid-install, docs/adr/0030), which apt otherwise refuses
+# with "dpkg was interrupted, you must manually run 'dpkg --configure -a'".
+# dpkg has no lock timeout, so it waits for other package runs first.
+pm_dpkg_recover() {
+    local deadline=$(($(date +%s) + 600))
+
+    [ -n "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ] || return 0
+
+    while pm_package_lock_held && [ "$(date +%s)" -lt "$deadline" ]; do
+        sleep 5
+    done
+
+    DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a
+}
+
 # pm_apt_update / pm_apt_install PACKAGE...: apt without prompts, waiting for other apt runs.
 pm_apt_update() {
+    pm_dpkg_recover
     apt-get -o DPkg::Lock::Timeout=600 update -q
 }
 
 pm_apt_install() {
+    pm_dpkg_recover
     DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -q --no-install-recommends "$@"
 }
 
 # pm_apt_upgrade PACKAGE...: upgrade installed packages only (an upgrade script,
 # docs/adr/0016 §4), keeping configuration files that were changed.
 pm_apt_upgrade() {
+    pm_dpkg_recover
     DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 \
         -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
         install -y -q --only-upgrade "$@"

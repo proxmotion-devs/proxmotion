@@ -105,19 +105,19 @@ class LinkedCloneTest extends TestCase
         $this->assertSame('Linked clone of template 9000.', $this->cloneStep($server)['message']);
     }
 
-    public function test_a_template_on_another_node_with_local_storage_falls_back_to_a_full_clone()
+    public function test_with_local_storage_only_the_templates_own_node_is_used()
     {
+        // Proxmox refuses a clone to another node's local storage ("can't clone
+        // to non-shared storage", PVE 9.3.1), so the less used pve1 is skipped.
         $this->osTemplate->update(['clone_mode' => CloneMode::Linked]);
         $this->moveTemplateToNewNode();
 
         $server = app(ServerCreator::class)->create($this->order());
 
-        $this->assertSame('pve1', $server->node->name);
+        $this->assertSame('pve2', $server->node->name);
         $this->assertSame('POST /nodes/pve2/qemu/9000/clone', $this->proxmox->writePaths()[0]);
-        $clone = $this->cloneRequest();
-        $this->assertSame('1', (string) $clone['full']);
-        $this->assertSame('pve1', $clone['target']);
-        $this->assertSame('Full clone: Template 9000 is on node pve2 and its storage local-lvm is not shared.', $this->cloneStep($server)['message']);
+        $this->assertArrayNotHasKey('target', $this->cloneRequest());
+        $this->assertSame('Linked clone of template 9000.', $this->cloneStep($server)['message']);
     }
 
     public function test_a_template_on_another_node_with_shared_storage_is_linked_across_nodes()

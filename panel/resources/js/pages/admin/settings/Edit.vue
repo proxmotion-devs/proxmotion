@@ -68,6 +68,8 @@ setLayoutProps({
 });
 
 const form = useForm({
+    suspend_mode: props.settings.suspend_mode,
+    shutdown_timeout_seconds: props.settings.shutdown_timeout_seconds,
     cross_cluster_moves: props.settings.cross_cluster_moves,
     move_deadline_minutes: props.settings.move_deadline_minutes,
     move_bwlimit_kib: (props.settings.move_bwlimit_kib ?? '') as OptionalNumber,
@@ -162,9 +164,22 @@ const trafficActionOptions = computed(() => [
     { value: 'suspend', label: trans('Suspend the server') },
 ]);
 
+const suspendModeOptions = computed(() => [
+    {
+        value: 'shutdown',
+        label: trans(
+            'Shut down (from inside, the power cut after the timeout)',
+        ),
+    },
+    {
+        value: 'pause',
+        label: trans('Pause (memory kept, carries on where it was)'),
+    },
+]);
+
 const usageActionOptions = computed(() => [
     { value: 'none', label: trans('Only record it') },
-    { value: 'stop', label: trans('Stop the server') },
+    { value: 'stop', label: trans('Shut the server down') },
     { value: 'suspend', label: trans('Suspend the server') },
 ]);
 
@@ -238,6 +253,46 @@ const sectionClass = 'flex flex-col gap-4 rounded-xl border p-4';
         </p>
 
         <template v-if="category === 'servers'">
+            <section :class="sectionClass" data-test="settings-power">
+                <Heading
+                    variant="small"
+                    title="Suspending and shutting down"
+                    description="A suspension by a billing system, an administrator or a usage limit, and the Shutdown button."
+                />
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <FormField
+                        label="Suspended servers are"
+                        for="suspend_mode"
+                        :error="form.errors.suspend_mode"
+                        :hint="
+                            form.suspend_mode === 'pause'
+                                ? 'A paused server keeps its memory on the node while it is suspended, and must be unsuspended before it can be moved. Containers are always shut down.'
+                                : 'Unsuspending starts the server again.'
+                        "
+                    >
+                        <NativeSelect
+                            id="suspend_mode"
+                            v-model="form.suspend_mode"
+                            :options="suspendModeOptions"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Shutdown timeout (seconds)"
+                        for="shutdown_timeout_seconds"
+                        :error="form.errors.shutdown_timeout_seconds"
+                        hint="A shutdown asks the operating system first; when it is still running after this time, its power is cut."
+                    >
+                        <Input
+                            id="shutdown_timeout_seconds"
+                            v-model.number="form.shutdown_timeout_seconds"
+                            type="number"
+                            min="10"
+                            max="3600"
+                        />
+                    </FormField>
+                </div>
+            </section>
+
             <section :class="sectionClass" data-test="settings-provisioning">
                 <Heading
                     variant="small"
