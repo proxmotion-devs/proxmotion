@@ -61,6 +61,9 @@ class FakeProxmoxCluster
     /** @var list<string> UPIDs stopped through DELETE /nodes/{node}/tasks/{upid} */
     public array $stoppedTasks = [];
 
+    /** @var array<int, array{0: array<string, mixed>, 1: self, 2: int}> remote migrations a stop undoes, by source VMID */
+    private array $migrationUndo = [];
+
     /**
      * Requests that time out instead of answering, as a lost connection
      * would: "METHOD path pattern" (a regular expression for the path) to
@@ -714,6 +717,11 @@ class FakeProxmoxCluster
         $this->polledTasks[] = $upid;
         $type = explode(':', $upid)[5] ?? '';
 
+        // A stopped task ends at once, as Proxmox reports a task it killed.
+        if (in_array($upid, $this->stoppedTasks, true)) {
+            return $this->ok(['status' => 'stopped', 'exitstatus' => 'interrupted by signal']);
+        }
+
         if (($this->runningPolls[$type] ?? 0) > 0) {
             $this->runningPolls[$type]--;
 
@@ -923,6 +931,8 @@ class FakeProxmoxCluster
 
         $newId = (int) ($data['target-vmid'] ?? $vmid);
         $vm = $this->vms[$vmid];
+        // Stopping the migration puts things back as they were (stopTask()).
+        $this->migrationUndo[$vmid] = [$vm, $target, $newId];
         $vm['node'] = $target->hostNodes[$host[1]] ?? $target->nodes[0];
         $vm['pool'] = null;
         $vm['status'] = ($data['online'] ?? '0') === '1' && $vm['status'] === 'running' ? 'running' : 'stopped';
@@ -1032,6 +1042,14 @@ class FakeProxmoxCluster
     private function stopTask(string $upid): PromiseInterface
     {
         $this->stoppedTasks[] = $upid;
+        $parts = explode(':', $upid);
+
+        // A stopped remote migration never moved the VM: Proxmox cleans up the copy.
+        if (($parts[5] ?? null) === 'qmigrate' && isset($this->migrationUndo[(int) ($parts[6] ?? 0)])) {
+            [$vm, $target, $newId] = $this->migrationUndo[(int) $parts[6]];
+            unset($target->vms[$newId], $this->migrationUndo[(int) $parts[6]]);
+            $this->vms[(int) $parts[6]] = $vm;
+        }
 
         return $this->ok(null);
     }

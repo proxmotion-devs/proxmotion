@@ -49,6 +49,9 @@ use RuntimeException;
  */
 final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadline, StagedPipeline
 {
+    /** How long a stopped migration may take to clean up and release the VM's lock. */
+    private const int STOP_SECONDS = 300;
+
     public function __construct(
         private ProxmoxClientFactory $clients,
         private StageRunner $stages,
@@ -203,28 +206,33 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
     }
 
     /**
-     * A move to another location that ran out of time before Proxmox copied
-     * the VM: start the stopped source VM again once Proxmox's copy is no
-     * longer running (it still holds the VM's lock until then). A copy that
-     * succeeded after all is recorded instead, so *Finish the move* finishes
-     * it; the source VM is gone then and must not be started.
+     * A move that ran out of time before Proxmox copied the VM. A migration
+     * still running is stopped and waited for, so the VM never moves after
+     * the panel gave up on the move (the target VMID it held is released and
+     * the panel keeps the server where it was). A copy that succeeded after
+     * all is recorded instead, so *Finish the move* finishes it; the source
+     * VM is gone then and must not be started. A move to another location
+     * shut its server down: once the copy is over, the source VM is started
+     * again.
      */
     public function deadlineExceeded(Task $task, string $stage): void
     {
         $move = $task->move;
 
-        if ($stage !== 'migrate' || $move === null || $move->migrated_at !== null
-            || $move->kind !== ServerMoveKind::Location || $move->was_running !== true) {
+        if ($stage !== 'migrate' || $move === null || $move->migrated_at !== null) {
             return;
         }
 
         $client = $this->source($move);
         $upid = $task->stageValue('upid');
+        $upid = is_string($upid) ? Upid::parse($upid) : null;
 
-        try {
-            if (is_string($upid)) {
-                if (! $client->taskWaiter()->check(Upid::parse($upid))) {
-                    return;
+        if ($upid !== null) {
+            try {
+                if (! $client->taskWaiter()->check($upid)) {
+                    $client->tasks()->stop($upid);
+                    // It holds the VM's lock until Proxmox has cleaned up the copy.
+                    $client->taskWaiter()->wait($upid, timeoutSeconds: self::STOP_SECONDS);
                 }
 
                 $move->forceFill(['migrated_at' => now()])->save();
@@ -232,15 +240,24 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
                 $task->completeStep('migrate', "VM {$move->target_vmid} on {$move->targetNode->name} ({$move->targetCluster->name}).");
 
                 return;
+            } catch (ProxmoxUnreachable) {
+                // Whether the copy finished is not known: leave the source VM alone.
+                return;
+            } catch (ProxmoxException) {
+                // A failed or stopped copy is over, unless it is still running after the stop.
+                try {
+                    if ($client->tasks()->status($upid)['running']) {
+                        return;
+                    }
+                } catch (ProxmoxException) {
+                    return;
+                }
             }
-        } catch (ProxmoxUnreachable) {
-            // Whether the copy finished is not known: leave the source VM alone.
-            return;
-        } catch (ProxmoxException) {
-            // A failed copy is over too.
         }
 
-        $this->startAgain($client, $move);
+        if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
+            $this->startAgain($client, $move);
+        }
     }
 
     private function startMigration(ServerMove $move): Upid

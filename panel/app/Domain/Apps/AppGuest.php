@@ -74,7 +74,11 @@ final class AppGuest
     {
         if ($platform === OsPlatform::Linux) {
             return [
-                'systemd-run', '--unit='.$name, '--collect', '--quiet',
+                // KillMode=process: daemons an installer starts itself (aaPanel's
+                // /etc/init.d/bt) outlive the runner, where systemd would kill every
+                // process of the unit once run.sh exits (verified 2026-12-09). A stop
+                // while the runner runs still reaches them all (stop.sh, systemctl kill).
+                'systemd-run', '--unit='.$name, '--collect', '--quiet', '--property=KillMode=process',
                 // One argument: the install script (a recipe may name its own), still an install.
                 '/bin/bash', $appDirectory.'/run.sh', $script, ...($runDirectory === null ? [] : [$runDirectory]),
             ];

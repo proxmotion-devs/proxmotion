@@ -144,7 +144,7 @@ class AppUpgradeTest extends TestCase
         $this->assertStringContainsString('echo upgraded', $files[$app.'/upgrade.sh']);
         $this->assertStringContainsString('echo new install', $files[$app.'/install.sh'], 'The new version\'s scripts are written.');
         $this->assertSame(['port' => 51000], json_decode($files[$app.'/inputs.json'], true));
-        $this->assertSame(['/bin/bash', $app.'/run.sh', 'upgrade.sh', $run->guestDirectory()], array_slice(collect($this->proxmox->guestCommands)->last()['command'], 4));
+        $this->assertSame(['/bin/bash', $app.'/run.sh', 'upgrade.sh', $run->guestDirectory()], array_slice(collect($this->proxmox->guestCommands)->last()['command'], 5));
 
         $log = AuditLog::query()->where('action', 'app.upgrade_requested')->sole();
         $this->assertSame(['from' => '1.3.1', 'to' => '1.4.0'], array_intersect_key($log->properties ?? [], ['from' => 1, 'to' => 1]));

@@ -104,8 +104,11 @@ create_template() {
   local pool_args=()
   [[ -n "$POOL" ]] && pool_args=(--pool "$POOL")
 
+  # The CPU type the web interface proposes: without --cpu, qm create gives
+  # kvm64, on which distributions built for x86-64-v2 (RHEL 9 and its
+  # rebuilds) do not boot (seen 2026-12-09, PVE 9.3.1).
   qm create "$vmid" --name "$name" "${pool_args[@]}" \
-    --ostype l26 --cores 1 --memory 1024 \
+    --ostype l26 --cpu x86-64-v2-AES --cores 1 --memory 1024 \
     --scsihw virtio-scsi-single \
     --net0 "virtio,bridge=$BRIDGE" \
     --agent enabled=1 \

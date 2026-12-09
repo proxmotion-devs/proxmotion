@@ -631,4 +631,19 @@ class ServerMoveTest extends TestCase
         $this->assertSame(ServerMoveStatus::Succeeded, $move->refresh()->status, (string) $move->error);
         $this->assertCount(1, $this->proxmox->remoteMigrations, 'Proxmox moves the VM only once.');
     }
+
+    public function test_a_migration_still_running_at_the_deadline_is_stopped_and_the_source_started_again()
+    {
+        $move = $this->locationMovePastItsDeadline(runningPolls: 10);
+
+        $task = $move->tasks()->sole();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame(ServerMoveStatus::Failed, $move->status);
+        $this->assertNull($move->migrated_at, 'Proxmox never finished the copy.');
+        $this->assertFalse($move->canFinish());
+        $migration = collect($this->proxmox->polledTasks)->first(fn (string $upid) => str_contains($upid, ':qmigrate:'));
+        $this->assertSame([$migration], $this->proxmox->stoppedTasks, 'The migration is stopped, so the VM never moves after the panel gave up on it.');
+        $starts = array_filter($this->proxmox->writePaths(), fn (string $path) => $path === "POST /nodes/pve1/qemu/{$move->source_vmid}/status/start");
+        $this->assertCount(2, $starts, 'The source VM it shut down is started again.');
+    }
 }

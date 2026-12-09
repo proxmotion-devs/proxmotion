@@ -71,6 +71,7 @@ class CreateContainerTest extends TestCase
             }
             if (str_ends_with($path, '/lxc') && $request->method() === 'POST') {
                 $this->assertSame('1', (string) $request['unprivileged']);
+                $this->assertSame('nesting=1', $request['features']);
                 $this->assertSame('0', (string) $request['start']);
                 $this->assertSame($expectedArchive, $request['ostemplate']);
                 $this->assertSame('local-lvm:8', $request['rootfs']);
