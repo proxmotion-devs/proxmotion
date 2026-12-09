@@ -129,8 +129,9 @@ class ClusterSynchronizerTest extends TestCase
         $this->assertSame([$local => 'unverified', $secondary => 'missing'], ContainerArchive::query()->orderBy('volume')->pluck('status', 'volume')->all());
         $this->assertNull($cluster->fresh()->last_sync_error);
 
+        // A storage Proxmox cannot list leaves a missing archive missing.
         $sync->sync($cluster);
-        $this->assertSame([$local => 'available', $secondary => 'unverified'], ContainerArchive::query()->orderBy('volume')->pluck('status', 'volume')->all());
+        $this->assertSame([$local => 'available', $secondary => 'missing'], ContainerArchive::query()->orderBy('volume')->pluck('status', 'volume')->all());
     }
 
     public function test_it_records_that_the_datacenter_firewall_cannot_stop_spoofing()

@@ -46,18 +46,22 @@ final readonly class StageRunner
         $task->forceFill(['stage' => $stage, 'deadline_at' => $deadline])->save();
 
         while (true) {
-            if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
-                if ($pipeline instanceof HandlesDeadline) {
-                    $pipeline->deadlineExceeded($task, $stage);
-                }
-
-                throw TaskDeadlineExceeded::after($minutes);
-            }
-
+            // Past the deadline a stage still gets its run, so work that
+            // finished in the meantime (a migration that ended between two
+            // checks) is recorded; only a stage that would have to wait again
+            // ends the task.
             $delay = $pipeline->runStage($task, $stage);
             $task->forceFill(['heartbeat_at' => Carbon::now()])->save();
 
             if ($delay !== null) {
+                if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
+                    if ($pipeline instanceof HandlesDeadline) {
+                        $pipeline->deadlineExceeded($task, $stage);
+                    }
+
+                    throw TaskDeadlineExceeded::after($minutes);
+                }
+
                 return max(0, $delay);
             }
 

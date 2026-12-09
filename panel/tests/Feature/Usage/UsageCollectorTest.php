@@ -7,8 +7,12 @@ use App\Enums\ServerStatus;
 use App\Models\Server;
 use App\Models\TrafficPeriod;
 use App\Models\UsageSample;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
 use Tests\TestCase;
@@ -70,6 +74,40 @@ class UsageCollectorTest extends TestCase
         $this->assertNull($sample->net_in_rate, 'What came before the first collection is unknown.');
         $this->assertNull($this->period());
         $this->assertSame(1_000_000, $this->server->refresh()->usage_counters['net_in'] ?? null);
+    }
+
+    public function test_each_server_is_counted_in_a_short_transaction_of_its_own()
+    {
+        $this->proxmox->addVm(101, 'web2.example.com');
+        $this->proxmox->stats[101] = $this->proxmox->stats[100];
+        $second = Server::factory()->for($this->node)->create(['vmid' => 101]);
+        $this->collect();
+        $this->travel(5)->minutes();
+        $this->counters(netin: 4_000_000, netout: 2_000_000, uptime: 3900);
+        $this->proxmox->stats[101] = $this->proxmox->stats[100];
+
+        $base = DB::transactionLevel();
+        $transactions = 0;
+        $levels = [];
+        Event::listen(TransactionBeginning::class, function () use (&$transactions): void {
+            $transactions++;
+        });
+        DB::listen(function (QueryExecuted $query) use (&$levels, $base): void {
+            foreach (['usage_samples', 'traffic_periods', 'servers'] as $table) {
+                if (preg_match('/^(insert|update)\b.*\b'.$table.'\b/i', $query->sql) === 1) {
+                    $levels[$table][] = $query->connection->transactionLevel() - $base;
+                }
+            }
+        });
+
+        $this->collect();
+
+        $this->assertSame(2, $transactions, 'One transaction per server.');
+        $this->assertSame([0], $levels['usage_samples'], 'The samples are written once, after the transactions.');
+        $this->assertSame([1, 1, 1, 1], $levels['traffic_periods']);
+        $this->assertSame([1, 1], $levels['servers']);
+        $this->assertSame(3_000_000, TrafficPeriod::query()->where('server_id', $second->id)->value('in_bytes'));
+        $this->assertSame(4, UsageSample::query()->count());
     }
 
     public function test_later_collections_add_the_traffic_since_the_previous_one()

@@ -13,6 +13,7 @@ use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Enums\WebhookEvent;
+use App\Jobs\RunServerTask;
 use App\Models\AppInstallation;
 use App\Models\AuditLog;
 use App\Models\Cluster;
@@ -22,6 +23,7 @@ use App\Models\Location;
 use App\Models\Node;
 use App\Models\Server;
 use App\Models\ServerMove;
+use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Moves\MoveTarget;
@@ -30,6 +32,8 @@ use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskPlan;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
@@ -556,5 +560,75 @@ class ServerMoveTest extends TestCase
         } catch (ProvisioningException $e) {
             $this->assertSame('The server was moved but the move is not finished. Finish the move first.', $e->getMessage());
         }
+    }
+
+    /**
+     * A location move whose first run left the migration running; the next
+     * run comes after the move's deadline.
+     */
+    private function locationMovePastItsDeadline(int $runningPolls): ServerMove
+    {
+        config(['proxmotion.moves.cross_cluster' => true, 'proxmotion.moves.deadline_minutes' => 30]);
+        $fra = Location::factory()->create(['code' => 'fra1']);
+        app(GenerateIpAddresses::class)->handle(IpPool::factory()->for($fra)->create(['network' => '198.51.100.0/29', 'gateway' => '198.51.100.1']));
+        $pvec1 = $this->otherCluster($fra);
+        $this->proxmox->runningPolls['qmigrate'] = $runningPolls;
+        Queue::fake([RunServerTask::class]);
+
+        $move = $this->move(new MoveTarget(node: $pvec1));
+        $this->work(0);
+
+        $task = $move->tasks()->sole();
+        $this->assertSame('migrate', $task->stage);
+        $this->assertNull($move->refresh()->migrated_at);
+
+        Carbon::setTestNow(Carbon::now()->addMinutes(31));
+        $this->work(1);
+
+        return $move->refresh();
+    }
+
+    /**
+     * Run the queued run of a task like a worker (the latest task when none is given).
+     */
+    private function work(int $dispatch, ?Task $task = null): void
+    {
+        $task ??= Task::query()->latest('id')->firstOrFail();
+        $job = Queue::pushed(RunServerTask::class, fn (RunServerTask $job) => $job->task->is($task) && $job->dispatch === $dispatch)->sole();
+        $job = unserialize(serialize($job));
+        $job->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+    }
+
+    public function test_a_migration_that_finished_by_the_deadline_completes_the_move()
+    {
+        $move = $this->locationMovePastItsDeadline(runningPolls: 1);
+
+        $task = $move->tasks()->sole();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->status);
+        $this->assertNotNull($move->migrated_at);
+        $this->assertSame('running', $this->other->vms[$move->target_vmid]['status']);
+    }
+
+    public function test_a_migration_that_ends_as_the_deadline_passes_is_recorded_and_the_source_left_alone()
+    {
+        // The stage's own check still sees it running; the check after the deadline sees it done.
+        $move = $this->locationMovePastItsDeadline(runningPolls: 2);
+
+        $task = $move->tasks()->sole();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame('The task did not finish within 30 minutes.', $task->error);
+        $this->assertNotNull($move->migrated_at, 'Proxmox copied the VM: Finish the move continues from here.');
+        $this->assertTrue($move->canFinish());
+        $this->assertSame('done', collect($task->steps)->firstWhere('key', 'migrate')['status']);
+        $starts = array_filter($this->proxmox->writePaths(), fn (string $path) => $path === "POST /nodes/pve1/qemu/{$move->source_vmid}/status/start");
+        $this->assertCount(1, $starts, 'Only its first start when it was created: the source VM is not started again.');
+
+        app(ServerMover::class)->finish($move, $this->admin, '127.0.0.1');
+        $this->work(0);
+
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->refresh()->status, (string) $move->error);
+        $this->assertCount(1, $this->proxmox->remoteMigrations, 'Proxmox moves the VM only once.');
     }
 }

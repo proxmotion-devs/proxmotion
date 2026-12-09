@@ -16,8 +16,10 @@ use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\GuestRefresh;
 use App\Provisioning\Network\LxcBootGuard;
 use App\Proxmox\ProxmoxClientFactory;
+use App\Proxmox\Resources\LxcResource;
 use App\Proxmox\Resources\QemuResource;
 use App\Proxmox\TaskWaiter;
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Sleep;
 
@@ -105,9 +107,13 @@ final readonly class PowerPipeline
             $this->stopped($qemu, $server->vmid, 120);
         } elseif ($action === PowerAction::Reboot) {
             // Rebooting a stopped VM starts it.
+            $started = Carbon::now();
             $waiter->wait($qemu->power($server->vmid, $running ? 'reboot' : 'start'), timeoutSeconds: 300);
+            $back = $running
+                ? $this->waitForRestart($qemu, $server->vmid, $status, $started, self::REBOOT_START_SECONDS)
+                : $this->waitForState($qemu, $server->vmid, true, self::REBOOT_START_SECONDS);
 
-            if (! $this->waitForState($qemu, $server->vmid, true, self::REBOOT_START_SECONDS)) {
+            if (! $back) {
                 $task->completeStep($action->value, 'The server was shut down but had not started again after '.self::REBOOT_START_SECONDS.' seconds.');
 
                 return;
@@ -151,9 +157,25 @@ final readonly class PowerPipeline
      */
     private function waitForState(QemuResource $qemu, int $vmid, bool $running, int $seconds): bool
     {
+        return $this->waitFor(fn () => ($qemu->status($vmid)['status'] === 'running') === $running, $seconds);
+    }
+
+    /** @phpstan-impure asks Proxmox each time */
+    private function containerRunning(LxcResource $container, int $vmid): bool
+    {
+        return ($container->status($vmid)['status'] ?? null) === 'running';
+    }
+
+    /**
+     * Check $reached every 2 seconds for at most $seconds.
+     *
+     * @param  Closure(): bool  $reached
+     */
+    private function waitFor(Closure $reached, int $seconds): bool
+    {
         $deadline = Carbon::now()->addSeconds($seconds);
 
-        while (($qemu->status($vmid)['status'] === 'running') !== $running) {
+        while (! $reached()) {
             if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
                 return false;
             }
@@ -162,6 +184,41 @@ final readonly class PowerPipeline
         }
 
         return true;
+    }
+
+    /**
+     * Wait until the VM that ran as $before runs again in a new QEMU process.
+     * Running alone proves nothing: for a VM Proxmox HA manages the reboot
+     * task only hands the request to the HA manager, and the VM is still the
+     * old one for a few seconds. A new process id says it restarted; without
+     * one, an uptime shorter than the time since the reboot was asked for.
+     *
+     * @param  array{status: string, uptime: int|null, paused: bool, ha_managed: bool, pid: int|null}  $before
+     */
+    private function waitForRestart(QemuResource $qemu, int $vmid, array $before, Carbon $asked, int $seconds): bool
+    {
+        $deadline = Carbon::now()->addSeconds($seconds);
+
+        while (true) {
+            $now = $qemu->status($vmid);
+
+            if ($now['status'] === 'running') {
+                if ($before['pid'] !== null && $now['pid'] !== null) {
+                    if ($now['pid'] !== $before['pid']) {
+                        return true;
+                    }
+                } elseif ($before['uptime'] === null || $now['uptime'] === null
+                    || $now['uptime'] < $before['uptime'] + (int) $asked->diffInSeconds(Carbon::now()) - 2) {
+                    return true;
+                }
+            }
+
+            if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
+                return false;
+            }
+
+            Sleep::for(2)->seconds();
+        }
     }
 
     public function suspend(Task $task): void
@@ -176,8 +233,13 @@ final readonly class PowerPipeline
             $container = $client->lxc($server->node->name);
             $timeout = self::shutdownTimeout();
 
-            if (($container->status($server->vmid)['status'] ?? null) === 'running') {
+            if ($this->containerRunning($container, $server->vmid)) {
                 $waiter->wait($container->power($server->vmid, 'shutdown', $timeout), timeoutSeconds: $timeout + 60);
+
+                // As for VMs: the task can end before Proxmox reports the container stopped.
+                if (! $this->waitFor(fn () => ! $this->containerRunning($container, $server->vmid), 60)) {
+                    throw new ProvisioningException('The server was still running :seconds seconds after it was stopped.', ['seconds' => '60']);
+                }
             }
 
             $this->markSuspended($task, $server, SuspendMode::Shutdown);

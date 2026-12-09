@@ -27,6 +27,7 @@ use App\Provisioning\VmLabels;
 use App\Proxmox\Data\RemoteEndpoint;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Support\Facades\Cache;
@@ -182,7 +183,9 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         }
 
         try {
-            $delay = $this->stages->proxmoxTask($task, $client, fn () => $this->startMigration($move), timeoutSeconds: $this->deadlineMinutes() * 60);
+            // The move's deadline ends a migration that takes too long (deadlineExceeded()),
+            // so its own wait is longer and never fires first.
+            $delay = $this->stages->proxmoxTask($task, $client, fn () => $this->startMigration($move), timeoutSeconds: ($this->deadlineMinutes() + 60) * 60);
         } catch (ProxmoxException $e) {
             if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
                 $this->startAgain($client, $move);
@@ -202,7 +205,9 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
     /**
      * A move to another location that ran out of time before Proxmox copied
      * the VM: start the stopped source VM again once Proxmox's copy is no
-     * longer running (it still holds the VM's lock until then).
+     * longer running (it still holds the VM's lock until then). A copy that
+     * succeeded after all is recorded instead, so *Finish the move* finishes
+     * it; the source VM is gone then and must not be started.
      */
     public function deadlineExceeded(Task $task, string $stage): void
     {
@@ -217,9 +222,20 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         $upid = $task->stageValue('upid');
 
         try {
-            if (is_string($upid) && ! $client->taskWaiter()->check(Upid::parse($upid))) {
+            if (is_string($upid)) {
+                if (! $client->taskWaiter()->check(Upid::parse($upid))) {
+                    return;
+                }
+
+                $move->forceFill(['migrated_at' => now()])->save();
+                $task->rememberForStage(['upid' => null, 'upid_deadline' => null]);
+                $task->completeStep('migrate', "VM {$move->target_vmid} on {$move->targetNode->name} ({$move->targetCluster->name}).");
+
                 return;
             }
+        } catch (ProxmoxUnreachable) {
+            // Whether the copy finished is not known: leave the source VM alone.
+            return;
         } catch (ProxmoxException) {
             // A failed copy is over too.
         }

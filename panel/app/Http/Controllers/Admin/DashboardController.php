@@ -116,7 +116,7 @@ class DashboardController extends Controller
     private function storageProblems(): int
     {
         $unhealthy = [StorageHealth::Warning, StorageHealth::Critical];
-        $online = fn ($query) => $query->where('status', NodeStatus::Online);
+        $online = fn ($query) => $query->withoutTrashed()->where('status', NodeStatus::Online);
 
         $storages = Storage::query()
             ->whereIn('health', $unhealthy)

@@ -59,7 +59,8 @@ final class NodePlacer
 
         $templates = $osTemplate->proxmoxTemplates()
             ->whereHas('cluster', fn ($query) => $query->where('location_id', $location->id)->where('is_active', true))
-            ->with('cluster')
+            // onSharedStorage() reads the storages of each template's node.
+            ->with(['cluster', 'node.storages'])
             ->get();
 
         if ($templates->isEmpty()) {
@@ -152,7 +153,7 @@ final class NodePlacer
         }
 
         $container = $osTemplate === null;
-        $templates = $osTemplate?->proxmoxTemplates()->where('proxmox_templates.cluster_id', $node->cluster_id)->get();
+        $templates = $osTemplate?->proxmoxTemplates()->where('proxmox_templates.cluster_id', $node->cluster_id)->with('node.storages')->get();
 
         if ($templates?->isEmpty()) {
             throw new ProvisioningException('This OS template is not available on the cluster of the chosen node.');

@@ -146,6 +146,8 @@ export function createConsoleProxy({
         // Don't leave the Proxmox connection open if the browser went away meanwhile.
         const { upstream, flushTerminal } = connected;
         if (clientClosed || socket.destroyed) {
+            // Stop buffering terminal output nobody will read.
+            flushTerminal?.(null);
             closeQuietly(upstream, 1000, '');
             return;
         }

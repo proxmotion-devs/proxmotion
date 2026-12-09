@@ -9,6 +9,7 @@ use App\Proxmox\Data\BootDisk;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response as Psr7Response;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -58,6 +59,22 @@ class FakeProxmoxCluster
 
     /** @var list<string> UPIDs stopped through DELETE /nodes/{node}/tasks/{upid} */
     public array $stoppedTasks = [];
+
+    /**
+     * Requests that time out instead of answering, as a lost connection
+     * would: "METHOD path pattern" (a regular expression for the path) to
+     * how many of them do. Nothing is done for them.
+     *
+     * @var array<string, int>
+     */
+    public array $timeouts = [];
+
+    /**
+     * Called with the method and path of every request before it is answered.
+     *
+     * @var (callable(string, string): void)|null
+     */
+    public $onRequest = null;
 
     /**
      * Called when a vzdump request arrives, before it answers (to cancel its task meanwhile).
@@ -127,6 +144,12 @@ class FakeProxmoxCluster
 
     /** @var array<int, int> per VMID managed by HA: status checks a stop or shutdown takes before the VM is off */
     public array $haStops = [];
+
+    /** @var array<int, int> per VMID managed by HA: status checks a reboot takes before the VM runs again in a new process */
+    public array $haReboots = [];
+
+    /** The process id the next started VM gets (status/current's pid). */
+    private int $nextPid = 4000;
 
     /** @var list<int> VMIDs deleted while they were running (Proxmox refuses that) */
     public array $destroyedRunning = [];
@@ -287,6 +310,20 @@ class FakeProxmoxCluster
         parse_str($url['query'] ?? '', $query);
         $data = $method === 'GET' || $method === 'DELETE' ? $query : $this->formData($request->body());
 
+        if ($this->onRequest !== null) {
+            ($this->onRequest)($method, $path);
+        }
+
+        foreach ($this->timeouts as $key => $count) {
+            [$timeoutMethod, $pattern] = explode(' ', $key, 2);
+
+            if ($count > 0 && $timeoutMethod === $method && preg_match($pattern, $path) === 1) {
+                $this->timeouts[$key]--;
+
+                throw new ConnectionException('cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received');
+            }
+        }
+
         if ($method !== 'GET') {
             $this->writes[] = ['method' => $method, 'path' => $path, 'data' => $data];
         }
@@ -406,9 +443,10 @@ class FakeProxmoxCluster
             $suffix === '/config' && $method === 'PUT' => $this->updateConfig($vmid, $data),
             $suffix === '/pending' && $method === 'GET' => $this->pendingOf($vmid),
             $suffix === '/resize' && $method === 'PUT' => $this->resize($vmid, $data),
-            $suffix === '/status/current' => $this->haStopCheck($vmid) ?? $this->ok([
+            $suffix === '/status/current' => $this->haStopCheck($vmid) ?? $this->haRebootCheck($vmid) ?? $this->ok([
                 ...($this->stats[$vmid] ?? []),
-                'status' => $vm['status'],
+                'status' => $this->vms[$vmid]['status'],
+                'pid' => $this->vms[$vmid]['pid'] ?? null,
                 'qmpstatus' => ($vm['paused'] ?? false) ? 'paused' : $vm['status'],
             ]),
             $suffix === '/rrddata' => $this->ok($this->rrd[$vmid] ?? []),
@@ -737,14 +775,45 @@ class FakeProxmoxCluster
     {
         if (isset($this->haStops[$vmid]) && ($this->vms[$vmid]['status'] ?? null) === 'running' && --$this->haStops[$vmid] <= 0) {
             $this->vms[$vmid]['status'] = 'stopped';
+            $this->vms[$vmid]['pid'] = null;
             unset($this->haStops[$vmid]);
         }
 
         return null;
     }
 
+    private function haRebootCheck(int $vmid): ?PromiseInterface
+    {
+        if (isset($this->haReboots[$vmid]) && --$this->haReboots[$vmid] <= 0) {
+            unset($this->haReboots[$vmid]);
+            $this->restart($vmid);
+        }
+
+        return null;
+    }
+
+    /**
+     * The VM runs again in a new QEMU process, with the changes Proxmox kept pending.
+     */
+    private function restart(int $vmid): void
+    {
+        foreach ($this->pending[$vmid] ?? [] as $key => $value) {
+            $this->vms[$vmid]['config'][$key] = $value;
+        }
+
+        unset($this->pending[$vmid]);
+        $this->vms[$vmid]['status'] = 'running';
+        $this->vms[$vmid]['paused'] = false;
+        $this->vms[$vmid]['pid'] = $this->nextPid++;
+    }
+
     private function power(string $node, int $vmid, string $action): PromiseInterface
     {
+        // Proxmox HA only takes the request: the VM restarts after some status checks.
+        if ($action === 'reboot' && isset($this->haReboots[$vmid])) {
+            return $this->upid($node, 'hareboot', $vmid);
+        }
+
         if (in_array($action, ['start', 'reboot'], true)) {
             // A (re)start applies pending changes.
             foreach ($this->pending[$vmid] ?? [] as $key => $value) {
@@ -768,6 +837,7 @@ class FakeProxmoxCluster
 
         $this->vms[$vmid]['status'] = in_array($action, ['start', 'reboot'], true) ? 'running' : 'stopped';
         $this->vms[$vmid]['paused'] = false;
+        $this->vms[$vmid]['pid'] = $this->vms[$vmid]['status'] === 'running' ? $this->nextPid++ : null;
 
         return $this->upid($node, "qm{$action}", $vmid);
     }

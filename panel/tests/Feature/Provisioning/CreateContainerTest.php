@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\TestCase;
@@ -23,6 +24,7 @@ class CreateContainerTest extends TestCase
 
     public function test_admin_can_queue_and_provision_an_lxc_container_with_firewall_before_start(): void
     {
+        Sleep::fake();
         $this->buildInfrastructure();
         $this->node->update(['lxc_provisioning_enabled' => true]);
         $source = $this->node->storages()->forceCreate([
@@ -51,9 +53,12 @@ class CreateContainerTest extends TestCase
         $firewall = ['options' => [], 'rules' => [], 'sets' => []];
         $starts = 0;
         $destroyed = 0;
+        // Status reads that still say running after a stop task ended.
+        $stopLag = 0;
+        $lagging = 0;
         $upid = 'UPID:pve1:0001A2B3:0C4D5E6F:6512ABCD:vzcreate:11000:proxmotion@pve!panel:';
 
-        Http::preventStrayRequests()->fake(function (Request $request) use ($upid, &$volumes, &$expectedArchive, &$config, &$firewall, &$starts, &$running, &$destroyed) {
+        Http::preventStrayRequests()->fake(function (Request $request) use ($upid, &$volumes, &$expectedArchive, &$config, &$firewall, &$starts, &$running, &$destroyed, &$stopLag, &$lagging) {
             $path = (string) parse_url($request->url(), PHP_URL_PATH);
             if (str_ends_with($path, '/storage/local/content')) {
                 return Http::response(['data' => array_map(fn (string $volume) => ['volid' => $volume], $volumes)]);
@@ -116,6 +121,12 @@ class CreateContainerTest extends TestCase
                 return Http::response(['data' => $firewall['sets'][$name] ?? []]);
             }
             if (str_ends_with($path, '/status/current')) {
+                if ($lagging > 0) {
+                    $lagging--;
+
+                    return Http::response(['data' => ['status' => 'running']]);
+                }
+
                 return Http::response(['data' => ['status' => $running ? 'running' : 'stopped']]);
             }
             if (str_ends_with($path, '/status/start')) {
@@ -127,6 +138,7 @@ class CreateContainerTest extends TestCase
             }
             if (str_ends_with($path, '/status/stop')) {
                 $running = false;
+                $lagging = $stopLag;
 
                 return Http::response(['data' => $upid]);
             }
@@ -191,6 +203,7 @@ class CreateContainerTest extends TestCase
         $this->get($details)->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('admin/servers/ShowContainer')
             ->where('server.archive', $archive)
+            ->where('server.billing_system', null)
             ->where('containerTemplates.0.value', $template->uuid)
             ->missing('agent')
             ->missing('moveOptions')
@@ -214,7 +227,10 @@ class CreateContainerTest extends TestCase
         $this->assertSame($archive, $reinstall->input['lxc_archive']);
         // Older tasks pinned the target directly on the server.
         $reinstall->forceFill(['input' => ['lxc_reinstall' => $reinstall->input['lxc_reinstall']]])->save();
+        // Proxmox still reports it running for a moment after the stop task.
+        $stopLag = 2;
         app()->call([new RunServerTask($reinstall), 'handle']);
+        $stopLag = 0;
         $this->assertSame(ServerStatus::Active, $server->refresh()->status, $reinstall->refresh()->error ?? '');
         $this->assertSame(1, $destroyed);
         $this->assertSame($addresses, $server->ipAddresses()->pluck('address')->all());

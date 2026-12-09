@@ -8,8 +8,8 @@ use App\Models\Task;
 
 /**
  * A staged pipeline that has something to put back when its task runs past
- * the deadline (StageRunner throws TaskDeadlineExceeded before the stage
- * runs again, so the stage itself never sees it).
+ * the deadline (StageRunner calls it, then throws TaskDeadlineExceeded, when
+ * a stage that ran past the deadline still has to wait).
  */
 interface HandlesDeadline
 {

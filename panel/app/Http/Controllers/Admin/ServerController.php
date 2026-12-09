@@ -215,7 +215,7 @@ class ServerController extends Controller
                     'addresses' => $summaries[$pool->id]['addresses'] ?? [],
                 ]);
             },
-            'placementGroups' => PlacementGroup::query()->with(['location:id,uuid', 'storages:id,name,node_id', 'storages.node:id,uuid'])->orderBy('name')->get()
+            'placementGroups' => PlacementGroup::query()->with(['location:id,uuid', 'storages:id,name,node_id', 'storages.node' => fn ($node) => $node->withoutTrashed()->select(['id', 'uuid'])])->orderBy('name')->get()
                 ->map(fn (PlacementGroup $group) => [
                     'value' => $group->uuid,
                     'label' => $group->name,
@@ -574,6 +574,7 @@ class ServerController extends Controller
                 'has_password' => $server->root_password !== null,
                 'can_terminate' => in_array($server->status, ServerStatus::terminatable(), true),
                 'archive' => $server->lxc_archive,
+                'billing_system' => $server->billingSystem?->name,
                 'cluster' => $server->cluster->name,
                 'node' => $server->node->name,
                 'location' => $server->location->name,

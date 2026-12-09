@@ -44,6 +44,7 @@ const props = defineProps<{
         can_terminate: boolean;
         has_password: boolean;
         archive: string | null;
+        billing_system: string | null;
         cluster: string;
         node: string;
         location: string;
@@ -249,7 +250,7 @@ async function revealPassword() {
                             {{ $t('Recovery console') }}
                         </Button>
                         <ReinstallContainerDialog
-                            v-if="server.archive"
+                            v-if="server.archive && !server.billing_system"
                             :server="server.uuid"
                             :hostname="server.hostname"
                             :templates="containerTemplates"

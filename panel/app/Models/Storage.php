@@ -139,10 +139,14 @@ class Storage extends Model
     }
 
     /**
+     * Also a node administrators removed (docs/adr/0057), whose storages are
+     * kept, unavailable. Queries that want only present nodes say so
+     * (withoutTrashed()).
+     *
      * @return BelongsTo<Node, $this>
      */
     public function node(): BelongsTo
     {
-        return $this->belongsTo(Node::class);
+        return $this->belongsTo(Node::class)->withTrashed();
     }
 }

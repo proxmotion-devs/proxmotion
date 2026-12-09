@@ -35,7 +35,8 @@ final class ContainerArchiveDiscovery
             try {
                 $volumes = $client->nodes()->containerArchives($node->name, $storage->name);
             } catch (ProxmoxException $e) {
-                $archives->update(['status' => ContainerArchive::UNVERIFIED]);
+                // Only what was found before is unverified now; missing archives stay missing.
+                (clone $archives)->where('status', ContainerArchive::AVAILABLE)->update(['status' => ContainerArchive::UNVERIFIED]);
                 Log::warning('Could not discover LXC archives.', ['node' => $node->name, 'storage' => $storage->name, 'error' => $e->getMessage()]);
 
                 continue;

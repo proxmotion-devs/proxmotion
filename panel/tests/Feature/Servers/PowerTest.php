@@ -17,6 +17,7 @@ use App\Models\User;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
@@ -104,6 +105,39 @@ class PowerTest extends TestCase
 
         $this->assertContains('POST /nodes/pve1/qemu/100/status/start', $this->proxmox->writePaths());
         $this->assertSame('running', $this->proxmox->vms[100]['status']);
+    }
+
+    public function test_a_reboot_of_a_vm_managed_by_proxmox_ha_waits_for_the_new_process()
+    {
+        Sleep::fake();
+        $this->proxmox->vms[100]['pid'] = 1234;
+        $this->proxmox->pending[100] = ['cores' => 4];
+        $this->server->forceFill(['reboot_required' => true])->save();
+        // The reboot task only hands the request to the HA manager: the old VM still runs for a while.
+        $this->proxmox->haReboots[100] = 3;
+
+        $this->power('reboot');
+
+        $task = Task::query()->sole();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertNull(collect($task->steps)->firstWhere('key', 'reboot')['message'] ?? null);
+        $this->assertNotSame(1234, $this->proxmox->vms[100]['pid']);
+        $this->assertSame(4, $this->proxmox->vms[100]['config']['cores']);
+        $this->assertFalse($this->server->refresh()->reboot_required, 'Cleared only once the VM really restarted.');
+    }
+
+    public function test_a_reboot_that_never_restarts_the_vm_says_so()
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $this->proxmox->vms[100]['pid'] = 1234;
+        $this->proxmox->haReboots[100] = 1000;
+
+        $this->power('reboot');
+
+        $task = Task::query()->sole();
+        $this->assertSame(TaskStatus::Succeeded, $task->status);
+        $this->assertSame('The server was shut down but had not started again after 60 seconds.', collect($task->steps)->firstWhere('key', 'reboot')['message'] ?? null);
+        $this->assertSame(1234, $this->proxmox->vms[100]['pid']);
     }
 
     public function test_power_actions_are_audited()

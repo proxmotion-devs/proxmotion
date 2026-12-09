@@ -298,6 +298,8 @@ write_environment() {
 CREATE DATABASE IF NOT EXISTS proxmotion CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS 'proxmotion'@'localhost' IDENTIFIED BY '$db_password';
 ALTER USER 'proxmotion'@'localhost' IDENTIFIED BY '$db_password';
+CREATE USER IF NOT EXISTS 'proxmotion'@'127.0.0.1' IDENTIFIED BY '$db_password';
+ALTER USER 'proxmotion'@'127.0.0.1' IDENTIFIED BY '$db_password';
 SQL
 
     if [ "$letsencrypt" = 1 ]; then
@@ -378,14 +380,40 @@ ENV
 # or views, or read files. Applied on every run, so older installs lose the rest too.
 readonly DB_PRIVILEGES="SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES"
 
+db_user_exists() {
+    [ "$(mariadb -N -B -e "SELECT COUNT(*) FROM mysql.user WHERE User = 'proxmotion' AND Host = '$1'")" = 1 ]
+}
+
 grant_database_privileges() {
     # Only the user this installer created; a panel moved to another database keeps its grants.
-    [ "$(mariadb -N -B -e "SELECT COUNT(*) FROM mysql.user WHERE User = 'proxmotion' AND Host = 'localhost'")" = 1 ] || return 0
+    db_user_exists localhost || return 0
 
-    mariadb <<SQL
-REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'proxmotion'@'localhost';
-GRANT $DB_PRIVILEGES ON proxmotion.* TO 'proxmotion'@'localhost';
+    # The panel connects to 127.0.0.1 (DB_HOST), which matches 'localhost' only while
+    # MariaDB resolves names: with skip-name-resolve it needs a user of its own. Older
+    # installs get it here, with the password the panel uses.
+    if ! db_user_exists 127.0.0.1; then
+        local password
+        password="$(sed -n 's/^DB_PASSWORD=//p' "$PREFIX/shared/.env" | tail -n 1)"
+
+        case "$password" in
+            '' | *[!A-Za-z0-9]*)
+                log "Not adding the database user proxmotion@127.0.0.1: DB_PASSWORD in $PREFIX/shared/.env is not one install.sh can use"
+                ;;
+            *)
+                mariadb -e "CREATE USER 'proxmotion'@'127.0.0.1' IDENTIFIED BY '$password'"
+                ;;
+        esac
+    fi
+
+    local host
+    for host in localhost 127.0.0.1; do
+        db_user_exists "$host" || continue
+
+        mariadb <<SQL
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'proxmotion'@'$host';
+GRANT $DB_PRIVILEGES ON proxmotion.* TO 'proxmotion'@'$host';
 SQL
+    done
 }
 
 save_options() {

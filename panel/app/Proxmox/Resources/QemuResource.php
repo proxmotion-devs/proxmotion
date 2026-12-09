@@ -106,9 +106,10 @@ final readonly class QemuResource
 
     /**
      * A paused VM is `running` with `paused` true (QEMU's status, qmpstatus).
-     * `ha_managed`: Proxmox HA manages the VM (`ha.managed`).
+     * `ha_managed`: Proxmox HA manages the VM (`ha.managed`). `pid`: its QEMU
+     * process, new after every restart (null while stopped).
      *
-     * @return array{status: string, uptime: int|null, paused: bool, ha_managed: bool}
+     * @return array{status: string, uptime: int|null, paused: bool, ha_managed: bool, pid: int|null}
      *
      * @phpstan-impure
      */
@@ -123,6 +124,7 @@ final readonly class QemuResource
             'uptime' => is_numeric($data['uptime'] ?? null) ? (int) $data['uptime'] : null,
             'paused' => ($data['qmpstatus'] ?? null) === 'paused',
             'ha_managed' => (int) ($ha['managed'] ?? 0) === 1,
+            'pid' => is_numeric($data['pid'] ?? null) ? (int) $data['pid'] : null,
         ];
     }
 
