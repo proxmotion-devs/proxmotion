@@ -16,6 +16,7 @@ use App\Models\Task;
 use App\Models\User;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
@@ -138,6 +139,59 @@ class PowerTest extends TestCase
         $this->assertSame(TaskStatus::Succeeded, $task->status);
         $this->assertSame('The server was shut down but had not started again after 60 seconds.', collect($task->steps)->firstWhere('key', 'reboot')['message'] ?? null);
         $this->assertSame(1234, $this->proxmox->vms[100]['pid']);
+    }
+
+    /**
+     * Without process ids only the uptime tells a restart; from an uptime of 0
+     * a VM that restarted at once and one that did not grow alike, so the stop
+     * the HA manager makes in between tells it.
+     */
+    public function test_a_fast_reboot_from_an_uptime_of_zero_is_seen_without_process_ids()
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $this->proxmox->reportsPid = false;
+        $this->proxmox->tracksUptime = true;
+        $this->proxmox->vms[100]['booted_at'] = Carbon::now()->getTimestamp();
+        $this->proxmox->pending[100] = ['cores' => 4];
+        $this->server->forceFill(['reboot_required' => true])->save();
+        $this->proxmox->haReboots[100] = 1;
+        $this->proxmox->haRebootDowntime[100] = 1;
+
+        $this->power('reboot');
+
+        $task = Task::query()->sole();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertNull(collect($task->steps)->firstWhere('key', 'reboot')['message'] ?? null);
+        $this->assertSame(4, $this->proxmox->vms[100]['config']['cores']);
+        $this->assertFalse($this->server->refresh()->reboot_required);
+    }
+
+    public function test_a_vm_whose_uptime_fell_has_restarted()
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $this->proxmox->reportsPid = false;
+        $this->proxmox->tracksUptime = true;
+        $this->proxmox->vms[100]['booted_at'] = Carbon::now()->getTimestamp() - 500;
+        $this->proxmox->haReboots[100] = 1;
+
+        $this->power('reboot');
+
+        $this->assertNull(collect(Task::query()->sole()->steps)->firstWhere('key', 'reboot')['message'] ?? null);
+    }
+
+    public function test_a_vm_without_process_ids_that_keeps_running_is_not_taken_for_restarted()
+    {
+        Sleep::fake(syncWithCarbon: true);
+        $this->proxmox->reportsPid = false;
+        $this->proxmox->tracksUptime = true;
+        $this->proxmox->vms[100]['booted_at'] = Carbon::now()->getTimestamp();
+        $this->server->forceFill(['reboot_required' => true])->save();
+        $this->proxmox->haReboots[100] = 1000;
+
+        $this->power('reboot');
+
+        $this->assertSame('The server was shut down but had not started again after 60 seconds.', collect(Task::query()->sole()->steps)->firstWhere('key', 'reboot')['message'] ?? null);
+        $this->assertTrue($this->server->refresh()->reboot_required);
     }
 
     public function test_power_actions_are_audited()

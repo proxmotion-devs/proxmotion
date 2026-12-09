@@ -11,6 +11,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -147,6 +148,18 @@ class FakeProxmoxCluster
 
     /** @var array<int, int> per VMID managed by HA: status checks a reboot takes before the VM runs again in a new process */
     public array $haReboots = [];
+
+    /** @var array<int, int> per VMID: status checks left of a reboot the HA manager took (counted from haReboots) */
+    private array $haRebooting = [];
+
+    /** @var array<int, int> per VMID also in haReboots: status checks it is stopped for before it runs again */
+    public array $haRebootDowntime = [];
+
+    /** Whether status/current reports the QEMU process id (null otherwise, as for an unknown pid). */
+    public bool $reportsPid = true;
+
+    /** Whether status/current reports uptime from when each VM last started (its `booted_at`) rather than $stats. */
+    public bool $tracksUptime = false;
 
     /** The process id the next started VM gets (status/current's pid). */
     private int $nextPid = 4000;
@@ -446,7 +459,8 @@ class FakeProxmoxCluster
             $suffix === '/status/current' => $this->haStopCheck($vmid) ?? $this->haRebootCheck($vmid) ?? $this->ok([
                 ...($this->stats[$vmid] ?? []),
                 'status' => $this->vms[$vmid]['status'],
-                'pid' => $this->vms[$vmid]['pid'] ?? null,
+                'pid' => $this->reportsPid ? ($this->vms[$vmid]['pid'] ?? null) : null,
+                ...($this->tracksUptime ? ['uptime' => $this->vms[$vmid]['status'] === 'running' ? Carbon::now()->getTimestamp() - (int) ($this->vms[$vmid]['booted_at'] ?? Carbon::now()->getTimestamp()) : 0] : []),
                 'qmpstatus' => ($vm['paused'] ?? false) ? 'paused' : $vm['status'],
             ]),
             $suffix === '/rrddata' => $this->ok($this->rrd[$vmid] ?? []),
@@ -784,8 +798,17 @@ class FakeProxmoxCluster
 
     private function haRebootCheck(int $vmid): ?PromiseInterface
     {
-        if (isset($this->haReboots[$vmid]) && --$this->haReboots[$vmid] <= 0) {
-            unset($this->haReboots[$vmid]);
+        if (isset($this->haRebooting[$vmid]) && --$this->haRebooting[$vmid] <= 0) {
+            // The HA manager stops the VM, then starts it again.
+            if (($this->haRebootDowntime[$vmid] ?? 0) > 0) {
+                $this->haRebootDowntime[$vmid]--;
+                $this->vms[$vmid]['status'] = 'stopped';
+                $this->vms[$vmid]['pid'] = null;
+
+                return null;
+            }
+
+            unset($this->haRebooting[$vmid], $this->haRebootDowntime[$vmid]);
             $this->restart($vmid);
         }
 
@@ -805,12 +828,16 @@ class FakeProxmoxCluster
         $this->vms[$vmid]['status'] = 'running';
         $this->vms[$vmid]['paused'] = false;
         $this->vms[$vmid]['pid'] = $this->nextPid++;
+        $this->vms[$vmid]['booted_at'] = Carbon::now()->getTimestamp();
     }
 
     private function power(string $node, int $vmid, string $action): PromiseInterface
     {
         // Proxmox HA only takes the request: the VM restarts after some status checks.
         if ($action === 'reboot' && isset($this->haReboots[$vmid])) {
+            // Counted from the request on.
+            $this->haRebooting[$vmid] = $this->haReboots[$vmid];
+
             return $this->upid($node, 'hareboot', $vmid);
         }
 
@@ -838,6 +865,7 @@ class FakeProxmoxCluster
         $this->vms[$vmid]['status'] = in_array($action, ['start', 'reboot'], true) ? 'running' : 'stopped';
         $this->vms[$vmid]['paused'] = false;
         $this->vms[$vmid]['pid'] = $this->vms[$vmid]['status'] === 'running' ? $this->nextPid++ : null;
+        $this->vms[$vmid]['booted_at'] = Carbon::now()->getTimestamp();
 
         return $this->upid($node, "qm{$action}", $vmid);
     }

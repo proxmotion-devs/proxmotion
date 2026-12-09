@@ -190,27 +190,23 @@ final readonly class PowerPipeline
      * Wait until the VM that ran as $before runs again in a new QEMU process.
      * Running alone proves nothing: for a VM Proxmox HA manages the reboot
      * task only hands the request to the HA manager, and the VM is still the
-     * old one for a few seconds. A new process id says it restarted; without
-     * one, an uptime shorter than the time since the reboot was asked for.
+     * old one for a few seconds. It restarted once it was seen stopped and
+     * runs again, or runs in a new process (restarted()).
      *
      * @param  array{status: string, uptime: int|null, paused: bool, ha_managed: bool, pid: int|null}  $before
      */
     private function waitForRestart(QemuResource $qemu, int $vmid, array $before, Carbon $asked, int $seconds): bool
     {
         $deadline = Carbon::now()->addSeconds($seconds);
+        $wasDown = false;
 
         while (true) {
             $now = $qemu->status($vmid);
 
-            if ($now['status'] === 'running') {
-                if ($before['pid'] !== null && $now['pid'] !== null) {
-                    if ($now['pid'] !== $before['pid']) {
-                        return true;
-                    }
-                } elseif ($before['uptime'] === null || $now['uptime'] === null
-                    || $now['uptime'] < $before['uptime'] + (int) $asked->diffInSeconds(Carbon::now()) - 2) {
-                    return true;
-                }
+            if ($now['status'] !== 'running') {
+                $wasDown = true;
+            } elseif ($wasDown || self::restarted($before, $now, (int) $asked->diffInSeconds(Carbon::now()))) {
+                return true;
             }
 
             if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
@@ -219,6 +215,31 @@ final readonly class PowerPipeline
 
             Sleep::for(2)->seconds();
         }
+    }
+
+    /**
+     * Whether the running VM $now is another QEMU process than $before,
+     * $elapsed seconds after the reboot was asked for. A new process id says
+     * so. Without one, the uptime: one that fell, or one that grew less than
+     * the time since (Proxmox reports whole seconds, hence 2 seconds of slack;
+     * a VM that did not restart has grown by at least that time). A restart
+     * within those 2 seconds looks like no restart and is seen only when the
+     * VM was seen stopped meanwhile.
+     *
+     * @param  array{status: string, uptime: int|null, paused: bool, ha_managed: bool, pid: int|null}  $before
+     * @param  array{status: string, uptime: int|null, paused: bool, ha_managed: bool, pid: int|null}  $now
+     */
+    private static function restarted(array $before, array $now, int $elapsed): bool
+    {
+        if ($before['pid'] !== null && $now['pid'] !== null) {
+            return $now['pid'] !== $before['pid'];
+        }
+
+        if ($before['uptime'] === null || $now['uptime'] === null) {
+            return true;
+        }
+
+        return $now['uptime'] < $before['uptime'] || $now['uptime'] + 2 < $before['uptime'] + $elapsed;
     }
 
     public function suspend(Task $task): void

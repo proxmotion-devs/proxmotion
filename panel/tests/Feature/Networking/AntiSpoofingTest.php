@@ -15,6 +15,7 @@ use App\Models\Server;
 use App\Models\ServerDrift;
 use App\Models\User;
 use App\Provisioning\AddressChanger;
+use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\ServerCreator;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\QemuResource;
@@ -110,6 +111,38 @@ class AntiSpoofingTest extends TestCase
 
         $this->assertNull($this->firewallDrift());
         $this->assertNotNull($this->server->refresh()->firewall_checked_at);
+    }
+
+    public function test_the_link_local_address_of_the_servers_mac_is_expected_but_never_missing()
+    {
+        $vmid = $this->server->refresh()->vmid;
+        $linkLocal = NetworkConfig::linkLocalAddress($this->server->mac_address);
+        $this->assertNotNull($linkLocal);
+
+        // Its own link-local address in the set.
+        $this->assertContains($linkLocal, $this->proxmox->vms[$vmid]['ipset']);
+        $this->sync();
+        $this->assertNull($this->firewallDrift());
+
+        // A server set up before the address was added lacks it.
+        $this->proxmox->vms[$vmid]['ipset'] = self::withoutLinkLocal($this->proxmox->vms[$vmid]['ipset']);
+        $this->sync();
+        $this->assertNull($this->firewallDrift());
+    }
+
+    public function test_another_link_local_entry_is_reported_as_an_extra_address()
+    {
+        $vmid = $this->server->refresh()->vmid;
+        // Left behind by an earlier MAC, or added by hand.
+        $this->proxmox->vms[$vmid]['ipset'][] = 'fe80::1234';
+
+        $this->sync();
+
+        $drift = $this->firewallDrift();
+        $this->assertNotNull($drift);
+        $this->assertSame(['addresses_differ'], $drift->actual['problems']);
+        $this->assertSame(['fe80::1234'], $drift->actual['extra']);
+        $this->assertSame([], $drift->actual['missing']);
     }
 
     public function test_a_firewall_changed_in_proxmox_is_reported_and_restored()
