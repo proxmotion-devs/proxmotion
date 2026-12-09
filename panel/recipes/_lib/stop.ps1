@@ -35,7 +35,6 @@ $tasks = @(Get-ScheduledTask -TaskPath '\Proxmotion\' -ErrorAction SilentlyConti
 # No start-up task may resume the script after this.
 foreach ($task in $tasks) {
     Disable-ScheduledTask -InputObject $task -ErrorAction SilentlyContinue | Out-Null
-    Stop-ScheduledTask -InputObject $task -ErrorAction SilentlyContinue
 }
 
 # run.ps1 and its child carry "-Task NAME" on their command line; everything
@@ -76,6 +75,13 @@ while ($queue.Count -gt 0) {
         $found[[int] $process.ProcessId] = $process
         $queue.Enqueue($process)
     }
+}
+
+# Stopped only now: the tree is collected while run.ps1 still runs, or what
+# its script started outlives it with no parent to find it by (PVE 9.3.1,
+# Windows 10, 2026-12-09).
+foreach ($task in $tasks) {
+    Stop-ScheduledTask -InputObject $task -ErrorAction SilentlyContinue
 }
 
 foreach ($id in $found.Keys) {

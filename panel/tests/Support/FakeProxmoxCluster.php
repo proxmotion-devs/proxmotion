@@ -50,6 +50,12 @@ class FakeProxmoxCluster
     /** When set, backups, restores and deletes of backups fail with this exit status. */
     public ?string $failBackup = null;
 
+    /** When set, a restore over an existing VM fails as Proxmox 9 refuses a backup of another VM identity, unless allow-identity-mismatch is sent. */
+    public bool $restoreIdentityMismatch = false;
+
+    /** @var list<array<string, mixed>> the parameters of every restore */
+    public array $restores = [];
+
     /** @var list<string> UPIDs stopped through DELETE /nodes/{node}/tasks/{upid} */
     public array $stoppedTasks = [];
 
@@ -669,6 +675,7 @@ class FakeProxmoxCluster
         $failure = match (true) {
             str_contains($upid, ':qmigrate-fail:') => $this->failMigration,
             (bool) preg_match('/:qm(snapshot|rollback|delsnapshot)-fail:/', $upid) => $this->failSnapshot,
+            str_contains($upid, ':qmrestoreid-fail:') => "backup belongs to another guest: its uid 'aaaa' differs from uid 'bbbb' of the existing VM - use 'allow-identity-mismatch' to overwrite the VM anyway",
             (bool) preg_match('/:(vzdump|qmrestore|imgdel)-fail:/', $upid) => $this->failBackup,
             default => $this->failClone,
         };
@@ -1009,6 +1016,12 @@ class FakeProxmoxCluster
 
         if (isset($this->vms[$vmid]) && ($this->vms[$vmid]['status'] === 'running' || (string) ($data['force'] ?? '0') !== '1')) {
             return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "unable to restore VM {$vmid} - VM is running or exists"));
+        }
+
+        $this->restores[] = $data;
+
+        if ($this->restoreIdentityMismatch && isset($this->vms[$vmid]) && (string) ($data['allow-identity-mismatch'] ?? '0') !== '1') {
+            return $this->upid($node, 'qmrestoreid-fail', $vmid);
         }
 
         if ($this->failBackup === null) {

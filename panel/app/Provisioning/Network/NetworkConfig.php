@@ -86,6 +86,40 @@ final class NetworkConfig
         return $addresses;
     }
 
+    /**
+     * The entries of the anti-spoofing IP set: the server's addresses and the
+     * IPv6 link-local address of its MAC. Proxmox's iptables firewall allows
+     * that link-local address by itself; its nftables firewall
+     * (proxmox-firewall) does not, and drops everything but NDP the guest
+     * sends from it (PVE 9.3.1, 2026-12-09).
+     *
+     * @return list<string>
+     */
+    public function antiSpoofingAddresses(Server $server): array
+    {
+        $linkLocal = self::linkLocalAddress($server->mac_address);
+
+        return $linkLocal === null ? $this->allowedAddresses($server) : [...$this->allowedAddresses($server), $linkLocal];
+    }
+
+    /**
+     * The IPv6 link-local address (EUI-64) of a MAC, e.g. "bc:24:11:f4:c9:b0"
+     * gives "fe80::be24:11ff:fef4:c9b0"; null for anything else.
+     */
+    public static function linkLocalAddress(?string $mac): ?string
+    {
+        if ($mac === null || preg_match('/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i', $mac) !== 1) {
+            return null;
+        }
+
+        $bytes = array_map('hexdec', explode(':', strtolower($mac)));
+        $bytes[0] ^= 0x02;
+        $eui = [$bytes[0], $bytes[1], $bytes[2], 0xFF, 0xFE, $bytes[3], $bytes[4], $bytes[5]];
+        $packed = pack('C*', 0xFE, 0x80, 0, 0, 0, 0, 0, 0, ...$eui);
+
+        return (string) inet_ntop($packed);
+    }
+
     private function net0(Server $server, IpAddress $primary, ?string $currentMac): string
     {
         // A provider-issued virtual MAC (failover IPs) wins; otherwise keep the

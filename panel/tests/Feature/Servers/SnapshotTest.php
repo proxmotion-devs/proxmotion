@@ -219,9 +219,25 @@ class SnapshotTest extends TestCase
         $this->assertSame(0, Snapshot::query()->count());
     }
 
+    public function test_the_disk_grows_with_snapshots_on_storages_where_that_was_verified()
+    {
+        $this->take();
+        $bigger = new ServerSpec(cpuCores: 2, memoryMib: 4096, diskMib: 81920, ipv4Count: 1, ipv6Count: 0, portSpeedMbps: 1000);
+
+        // LVM-thin (the test storage), like ZFS and qcow2 files (PVE 9.3.1, 2026-12-09).
+        $task = app(ResourceChanger::class)->request($this->server, new ResourceChange(spec: $bigger), $this->admin, null);
+
+        $this->assertSame(TaskStatus::Succeeded, $task->refresh()->status, (string) $task->error);
+        $this->assertSame(81920, $this->server->refresh()->disk_mib);
+        $this->assertSame(1, Snapshot::query()->count(), 'The snapshot stays.');
+    }
+
     public function test_the_disk_cannot_grow_while_there_are_snapshots()
     {
         $this->take();
+        // Growing a disk with snapshots is not verified on Ceph RBD.
+        $this->server->storage?->forceFill(['type' => 'rbd'])->save();
+        $this->server->refresh();
         $bigger = new ServerSpec(cpuCores: 2, memoryMib: 4096, diskMib: 81920, ipv4Count: 1, ipv6Count: 0, portSpeedMbps: 1000);
 
         try {

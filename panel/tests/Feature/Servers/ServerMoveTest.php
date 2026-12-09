@@ -307,7 +307,7 @@ class ServerMoveTest extends TestCase
         $vm = $this->other->vms[$vmid];
         $this->assertSame(['pveb1', 'proxmotion', 'running'], [$vm['node'], $vm['pool'], $vm['status']]);
         $this->assertStringContainsString(strtoupper((string) $mac), strtoupper((string) $vm['config']['net0']));
-        $this->assertSame([$address], $vm['ipset']);
+        $this->assertSame([$address], self::withoutLinkLocal($vm['ipset']));
         $this->assertContains('PUT /pools/proxmotion', $this->other->writePaths());
         // The copied firewall is written again on the target.
         $this->assertContains("PUT /nodes/pveb1/qemu/{$vmid}/firewall/options", $this->other->writePaths());
@@ -416,7 +416,7 @@ class ServerMoveTest extends TestCase
 
         $vm = $this->other->vms[$vmid];
         $this->assertSame('running', $vm['status']);
-        $this->assertSame([$new->address], $vm['ipset']);
+        $this->assertSame([$new->address], self::withoutLinkLocal($vm['ipset']));
         $this->assertSame('192.0.2.54', $vm['config']['nameserver']);
         $this->assertSame($ipconfig, $vm['config']['ipconfig0'], 'ipconfig0 never changes (docs/adr/0011).');
         $this->assertStringContainsString($new->address, (string) $vm['config']['description']);

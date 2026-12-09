@@ -234,7 +234,7 @@ class AntiSpoofingTest extends TestCase
         $this->assertArrayNotHasKey('policy_out', $firewall);
         $this->assertEquals(1, $firewall['ipfilter']);
         $this->assertCount(3 + count(QemuResource::ISOLATION_RULES), $this->vm()['rules'], 'Its own rule stays.');
-        $this->assertEqualsCanonicalizing($this->server->ipAddresses()->pluck('address')->all(), $this->vm()['ipset']);
+        $this->assertEqualsCanonicalizing($this->server->ipAddresses()->pluck('address')->all(), self::withoutLinkLocal($this->vm()['ipset']));
         $this->assertNotNull($this->server->refresh()->firewall_checked_at, 'Checked: the page no longer offers the button.');
     }
 

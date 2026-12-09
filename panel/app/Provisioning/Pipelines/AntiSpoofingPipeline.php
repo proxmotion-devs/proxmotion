@@ -31,7 +31,7 @@ final readonly class AntiSpoofingPipeline
     {
         $server = $task->server;
         $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
-        $addresses = $this->network->allowedAddresses($server);
+        $addresses = $this->network->antiSpoofingAddresses($server);
 
         $qemu->enableAntiSpoofing($server->vmid, $addresses);
         $qemu->pruneAntiSpoofing($server->vmid, $addresses);

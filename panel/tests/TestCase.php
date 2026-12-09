@@ -69,4 +69,16 @@ abstract class TestCase extends BaseTestCase
 
         return $result;
     }
+
+    /**
+     * An anti-spoofing IP set without the link-local address of the server's
+     * MAC, which NetworkConfig::antiSpoofingAddresses() adds to its addresses.
+     *
+     * @param  list<string>|null  $entries
+     * @return list<string>
+     */
+    protected static function withoutLinkLocal(?array $entries): array
+    {
+        return array_values(array_filter($entries ?? [], fn (string $entry): bool => ! str_starts_with(strtolower($entry), 'fe80:')));
+    }
 }

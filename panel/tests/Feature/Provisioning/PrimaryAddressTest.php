@@ -87,7 +87,7 @@ class PrimaryAddressTest extends TestCase
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
         $this->assertSame(TaskType::ChangePrimaryAddress, $task->type);
         $this->assertSame([$second, $first], $this->addresses($server), 'Swapped; the count stays.');
-        $this->assertEqualsCanonicalizing([$first, $second], $this->proxmox->vms[$server->vmid]['ipset']);
+        $this->assertEqualsCanonicalizing([$first, $second], self::withoutLinkLocal($this->proxmox->vms[$server->vmid]['ipset']));
         $this->assertSame($ipconfig, $this->proxmox->vms[$server->vmid]['config']['ipconfig0'], 'cloud-init settings are never changed (ADR 0011).');
 
         $inputs = $this->guestInputs($server);
@@ -127,7 +127,7 @@ class PrimaryAddressTest extends TestCase
         [$new] = $this->addresses($server);
         $this->assertNotSame($old, $new);
         $this->assertCount(1, $this->addresses($server), 'The count stays.');
-        $this->assertSame([$new], $this->proxmox->vms[$server->vmid]['ipset']);
+        $this->assertSame([$new], self::withoutLinkLocal($this->proxmox->vms[$server->vmid]['ipset']));
 
         $released = IpAddress::query()->where('address', $old)->sole();
         $this->assertNull($released->server_id);

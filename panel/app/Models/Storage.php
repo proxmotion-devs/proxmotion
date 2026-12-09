@@ -66,6 +66,27 @@ class Storage extends Model
     /** File storages: their disk images are files Proxmox can copy between them. */
     private const array FILE_TYPES = ['dir', 'nfs', 'cifs', 'glusterfs', 'cephfs'];
 
+    /**
+     * Whether its disk images are files (a directory, NFS, CIFS…), whose
+     * format Proxmox lets us choose: only qcow2 files take snapshots.
+     */
+    public function storesImageFiles(): bool
+    {
+        return in_array($this->type, self::FILE_TYPES, true);
+    }
+
+    /**
+     * Whether a disk on it may grow while the VM has snapshots. Proxmox grew
+     * disks with snapshots on LVM-thin, ZFS and qcow2 files of a directory
+     * storage, and a rollback took the volume and its configuration back to
+     * the snapshot's size together (PVE 9.3.1, 2026-12-09). File storages
+     * hold snapshots only in qcow2 files. Other types are not verified.
+     */
+    public function growsWithSnapshots(): bool
+    {
+        return in_array($this->type, ['lvmthin', 'zfspool', ...self::FILE_TYPES], true);
+    }
+
     /** Raw storages: LVM-thin volumes and the raw images of file storages copy into each other. */
     private const array RAW_TYPES = ['lvmthin', ...self::FILE_TYPES];
 

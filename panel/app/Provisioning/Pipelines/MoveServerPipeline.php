@@ -392,7 +392,7 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
     {
         $server = $this->server($move);
         $qemu = $this->target($move)->qemu($move->targetNode->name);
-        $addresses = $this->network->allowedAddresses($server);
+        $addresses = $this->network->antiSpoofingAddresses($server);
 
         $qemu->enableAntiSpoofing($server->vmid, $addresses);
         $qemu->pruneAntiSpoofing($server->vmid, $addresses);

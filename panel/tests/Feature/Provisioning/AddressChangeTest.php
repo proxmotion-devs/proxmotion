@@ -109,7 +109,7 @@ class AddressChangeTest extends TestCase
         $this->assertCount(3, $addresses);
         $this->assertSame($primary, $addresses[0], 'The primary stays.');
         $this->assertContains('203.0.113.6', $addresses);
-        $this->assertEqualsCanonicalizing($addresses, $this->proxmox->vms[$server->vmid]['ipset']);
+        $this->assertEqualsCanonicalizing($addresses, self::withoutLinkLocal($this->proxmox->vms[$server->vmid]['ipset']));
         $this->assertSame($ipconfig, $this->proxmox->vms[$server->vmid]['config']['ipconfig0'], 'cloud-init settings are never changed.');
 
         $inputs = $this->guestInputs($server);
@@ -133,7 +133,7 @@ class AddressChangeTest extends TestCase
 
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
         $this->assertSame([$primary, $third], $this->addresses($server), 'Not the newest one: the chosen one.');
-        $this->assertEqualsCanonicalizing([$primary, $third], $this->proxmox->vms[$server->vmid]['ipset']);
+        $this->assertEqualsCanonicalizing([$primary, $third], self::withoutLinkLocal($this->proxmox->vms[$server->vmid]['ipset']));
 
         $released = IpAddress::query()->where('address', $second)->sole();
         $this->assertNull($released->server_id);
@@ -193,7 +193,7 @@ class AddressChangeTest extends TestCase
         $this->assertNotSame($old, $new);
         $this->assertCount(1, $this->addresses($server));
         $this->assertTrue(IpAddress::query()->where('address', $new)->sole()->is_primary);
-        $this->assertSame([$new], $this->proxmox->vms[$server->vmid]['ipset']);
+        $this->assertSame([$new], self::withoutLinkLocal($this->proxmox->vms[$server->vmid]['ipset']));
         $this->assertSame("{$new}/29", $this->guestInputs($server)['primary_ipv4']);
     }
 
@@ -308,7 +308,7 @@ class AddressChangeTest extends TestCase
 
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
         $this->assertSame($addresses, $this->addresses($server), 'Nothing changes in the panel.');
-        $this->assertEqualsCanonicalizing($addresses, $this->proxmox->vms[$server->vmid]['ipset'], 'Exactly the server\'s addresses.');
+        $this->assertEqualsCanonicalizing($addresses, self::withoutLinkLocal($this->proxmox->vms[$server->vmid]['ipset']), 'Exactly the server\'s addresses.');
         $this->assertSame(["{$addresses[1]}/29"], $this->guestInputs($server)['addresses'], 'The guest script ran again.');
         $this->assertSame($addresses, AuditLog::query()->where('action', 'server.addresses_reapplied')->sole()->properties['addresses']);
     }
@@ -322,7 +322,7 @@ class AddressChangeTest extends TestCase
         app(AddressesPipeline::class)->run($task);
 
         $this->assertSame([$primary, $third], $this->addresses($server));
-        $this->assertEqualsCanonicalizing([$primary, $third], $this->proxmox->vms[$server->vmid]['ipset']);
+        $this->assertEqualsCanonicalizing([$primary, $third], self::withoutLinkLocal($this->proxmox->vms[$server->vmid]['ipset']));
     }
 
     public function test_admins_edit_the_addresses_from_the_server_page()

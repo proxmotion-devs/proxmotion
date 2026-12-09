@@ -227,7 +227,13 @@ final readonly class FirewallChecker
         }
 
         $expected = array_map(self::normalize(...), $this->network->allowedAddresses($server));
-        $actual = array_map(self::normalize(...), in_array('ipfilter-net0', $sets, true) ? $guest->antiSpoofingAddresses($server->vmid) : []);
+        // The set also holds the MAC's IPv6 link-local address
+        // (NetworkConfig::antiSpoofingAddresses()); servers set up before
+        // it was added lack it, so link-local entries are not compared.
+        $actual = array_values(array_filter(
+            array_map(self::normalize(...), in_array('ipfilter-net0', $sets, true) ? $guest->antiSpoofingAddresses($server->vmid) : []),
+            fn (string $address) => ! str_starts_with(strtolower($address), 'fe80:'),
+        ));
         $missing = array_values(array_diff($expected, $actual));
         $extra = array_values(array_diff($actual, $expected));
 

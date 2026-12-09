@@ -21,6 +21,7 @@ use App\Provisioning\VmLabels;
 use App\Provisioning\VmState;
 use App\Proxmox\Data\BootDisk;
 use App\Proxmox\Data\Upid;
+use App\Proxmox\Exceptions\ProxmoxTaskFailed;
 use App\Proxmox\ProxmoxClientFactory;
 use RuntimeException;
 
@@ -138,14 +139,38 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
         $client = $this->clients->forCluster($server->cluster);
         $qemu = $client->qemu($server->node->name);
 
-        $delay = $this->stages->proxmoxTask(
-            $task,
-            $client,
-            // A VM restored from scratch joins the resource pool again (its pool privileges no longer reach it otherwise).
-            fn () => $qemu->restore($server->vmid, $backup->volume, $server->storage?->name, ($task->input['vm_missing'] ?? false) === true ? $server->cluster->resource_pool : null),
-            timeoutSeconds: $this->deadlineMinutes() * 60,
-            pollSeconds: 15,
-        );
+        $mismatchAllowed = ($task->input['allow_identity_mismatch'] ?? false) === true;
+
+        try {
+            $delay = $this->stages->proxmoxTask(
+                $task,
+                $client,
+                // A VM restored from scratch joins the resource pool again (its pool privileges no longer reach it otherwise).
+                fn () => $qemu->restore(
+                    $server->vmid,
+                    $backup->volume,
+                    $server->storage?->name,
+                    ($task->input['vm_missing'] ?? false) === true ? $server->cluster->resource_pool : null,
+                    allowIdentityMismatch: $mismatchAllowed,
+                ),
+                timeoutSeconds: $this->deadlineMinutes() * 60,
+                pollSeconds: 15,
+            );
+        } catch (ProxmoxTaskFailed $e) {
+            // A reinstall clones a new VM, and Proxmox 9 refuses a backup of
+            // the VM it replaced ("backup belongs to another guest … use
+            // 'allow-identity-mismatch'", PVE 9.3.1, 2026-12-09). The backup is
+            // this server's, so the restore runs again with that flag, sent only
+            // then because older versions do not know it.
+            if ($mismatchAllowed || ! str_contains($e->getMessage(), 'allow-identity-mismatch')) {
+                throw $e;
+            }
+
+            $task->rememberInput('allow_identity_mismatch', true);
+            $task->rememberForStage(['upid' => null, 'upid_deadline' => null]);
+
+            return 1;
+        }
 
         if ($delay !== null) {
             return $delay;

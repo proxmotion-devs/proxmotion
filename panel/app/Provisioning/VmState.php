@@ -83,7 +83,7 @@ final readonly class VmState
      */
     public function firewall(Server $server, QemuResource $qemu): void
     {
-        $keep = $this->network->allowedAddresses($server);
+        $keep = $this->network->antiSpoofingAddresses($server);
         $qemu->enableAntiSpoofing($server->vmid, $keep);
         $qemu->pruneAntiSpoofing($server->vmid, $keep);
         $this->firewallRules->apply($qemu, $server, always: true);

@@ -99,7 +99,7 @@ final readonly class ChangeResourcesPipeline
         $releaseIds = array_map('intval', (array) ($task->input['release_address_ids'] ?? []));
         $releasing = IpAddress::query()->whereIn('id', $releaseIds)->where('server_id', $server->id)->get();
         $released = array_values($releasing->map(fn (IpAddress $address) => $address->address)->all());
-        $keep = array_values(array_diff($this->network->allowedAddresses($server), $released));
+        $keep = array_values(array_diff($this->network->antiSpoofingAddresses($server), $released));
 
         $qemu->enableAntiSpoofing($server->vmid, $keep);
         $qemu->removeFromAntiSpoofing($server->vmid, $released);
