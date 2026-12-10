@@ -225,7 +225,7 @@ For IPv4 pools the panel **generates the addresses** of the range. Each address 
 | Model | How it works | State |
 |---|---|---|
 | **Bridged public IP** | The VPS gets a public IPv4 directly on a bridge (optional VLAN), shared subnet gateway | Built |
-| **Routed / failover IP** | Extra IPs routed to the host (OVH/Hetzner style): `/32` with an on-link gateway route, or a provider virtual MAC stored on the address | Built; needs real-world verification |
+| **Routed / failover IP** | Extra IPs routed to the host (OVH/Hetzner style): `/32` with an on-link gateway route, or a provider virtual MAC stored on the address | Built; the guest side checked on 10 December 2026, the provider side not |
 | **IPv6** | Per-VPS addresses from a pool; combinable with any IPv4 model | Built (address mode) |
 | **NAT VPS** | Private IP behind a per-node NAT gateway VM with a port range per customer | **(planned, Phase 9)** |
 
@@ -289,6 +289,7 @@ The change is applied inside the guest (new default route; the new primary becom
 - **Edit IP addresses**: in one change, add the next free or a specific address of a pool on the server's bridge and VLAN, remove chosen addresses, and choose the primary of each IP version. The server keeps at least one address of each version it has; a removed primary needs a new one in the same change.
 - **Remove** next to each additional address.
 - **Apply again**: sets the firewall IP set to exactly the server's addresses and configures them inside the guest again, changing nothing in the panel (for a guest that lost an address).
+- Additional addresses survive the guest's own network service setting the interface up again: on systemd-networkd (netplan) they are written into a drop-in next to the interface's network file, on NetworkManager a dispatcher hook and on ifupdown an `if-up.d` hook add them again. cloud-init's own files are never changed, so after `netplan apply` a server whose primary was changed sends from cloud-init's address again until **Apply again** or a restart.
 
 The server's address counts follow the change; the package keeps its own. This is admin-only: billing systems change the number of addresses through *Change resources*.
 
@@ -756,7 +757,15 @@ Later the same day: the server firewall under a *drop* policy (NDP, ping6, rules
 
 **Checked on 10 December 2026** (same cluster, a clean start: every VM and template removed, templates rebuilt from cloud images): Debian 12 and 13, Ubuntu 22.04 and 24.04, AlmaLinux 9 and Rocky Linux 9 templates (cloud-init waited for, every check from inside passed); on them WireGuard, OpenVPN, Docker, WordPress, Node.js with PM2, Portainer, LAMP, Coolify, Pterodactyl, aaPanel, HestiaCP, CyberPanel, cPanel and Plesk; on AlmaLinux 9 the XFS root grown, an address kept across a restart, SSH keys under SELinux, hostname changes (a fix for RHEL's hosts lines and for names installers add to the localhost line), a 5 MB script log; storage health with a pool-limited token; the native installer upgraded from the published 0.1.7 to 0.1.8-rc.1.
 
-**Not yet checked on real systems** (among others): Proxmox Backup Server, routed `/32` and IPv6 inside the guest, the console relayed to Proxmox through a TLS proxy, Let's Encrypt in the native installer, certbot inside the bundled apps, Windows Server guests, the WHMCS module, most of the WISECP module, and the published Docker images.
+Later on 10 December 2026: backups to a Proxmox Backup Server (take, restore, delete); a routed `/32` address inside a Debian 13 guest (only the guest side); a FreeBSD 14.4 template from the official cloud image (create, checks from inside, hostname, additional address, disk growth, password, SSH keys); a Windows Server 2022 template (create, disk growth, password reset, hostname change with a restart). Problems found and fixed: FreeBSD's guest agent stopped on writes longer than its terminal buffer (the panel now writes to FreeBSD in 1 KiB pieces), and the guest agent created the panel's guest scripts world-writable on Linux and FreeBSD, so a local user could have had them run as root (scripts are now staged in a private directory and installed with 0700, and the Windows folder is limited to SYSTEM and Administrators).
+
+In the evening of 10 December 2026: a linked clone of the Windows Server 2022 template (with its EFI disk), FreeBSD 15.1 (also stopping a hanging script), cloud-init waited for on AlmaLinux 8, hostname changes and disk growth on openSUSE Leap 16 and Arch Linux, and the log of a 27-minute cPanel install copied while it ran. Fixed: checks from inside a Windows server right after its setup now get 180 seconds, and the hostname check also works without a `hostname` command (Arch).
+
+Later the same night: additional and primary addresses through `netplan apply` (Ubuntu 24.04) and NetworkManager reapplies (AlmaLinux 9), SSH keys with mawk and a symlinked `authorized_keys`, an app ordered while apt was locked, a WireGuard client after an upgrade, CyberPanel on AlmaLinux 8, aaPanel on Debian 12, a Pterodactyl Wings node, an LVM root (Rocky Linux 9), and Ubuntu, AlmaLinux and Alpine containers with spoofing from a container dropped. Fixed: the network services dropped additional addresses when they set the interface up again, and a new server on an LVM root kept the template's root size.
+
+On 11 December: the console through a TLS proxy to Proxmox, additional addresses with ifupdown (Debian 12, fixed: `ifup` dropped them), an OpenVPN client after an upgrade, a cancelled installer ending the daemon it started, a hanging Windows script stopped with its child processes, a cancelled Windows app leaving no scheduled task, a long Windows app log with UTF-8 text, a long job never handed to a second worker, a Windows server named from its address with a password Cloudbase-Init cannot take, IIS with ASP.NET Core and SQL Server Express on Windows Server 2022, a native install of 0.1.8-rc.4 with the database grants checked, a routed `/32` primary replaced, and a snapshot rollback after the panel had changed the server.
+
+**Not yet checked on real systems** (among others): IPv6 inside the guest, the provider side of routed addresses, the console relayed to Proxmox through a TLS proxy, Let's Encrypt in the native installer, certbot inside the bundled apps, the WHMCS module, most of the WISECP module, and the published Docker images.
 
 ---
 
@@ -827,7 +836,7 @@ See `panel/.env.example` for the full list (database, Redis, mail, …).
 | 4 | Billing API, WHMCS and WISECP modules, webhooks | Done |
 | 5 | App Marketplace: install, order-time apps, paid apps, uninstall/upgrade/actions, logs, editor, trials, import/export, 16 recipes | Mostly done; catalogs and signing (ADR 0017) open |
 | 6 | Usage and quotas: traffic collection, graphs, throttle/suspend, `UsageUpdate` | Resource changes, guest scripts, primary address and hostname changes done early; traffic collection, quotas and usage limits with suspend/stop, WHMCS `UsageUpdate` and traffic in the billing modules done (ADR 0039); usage history with graphs in the admin panel, the API and the WHMCS client area done (ADR 0050); throttling not started |
-| 7 | Snapshots and backups, Proxmox Backup Server | Snapshots, manual backups and restore, schedules and retention done (ADR 0051, phases 1–3); Proxmox Backup Server unverified |
+| 7 | Snapshots and backups, Proxmox Backup Server | Snapshots, manual backups and restore, schedules and retention done (ADR 0051, phases 1–3); Proxmox Backup Server checked on 10 December 2026 |
 | 8 | Virtualizor import, native installer, production images, branding | Install and upgrade commands (ADR 0052), branding (ADR 0053), production images (ADR 0054) and the native installer (ADR 0055) done; the Virtualizor import on hold |
 | 9 | NAT VPS, LXC, ISO mount, rescue mode, customer firewall, moving servers (pulled forward, see 9.4), reseller system, more billing modules | Planned |
 

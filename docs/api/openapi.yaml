@@ -1929,7 +1929,7 @@ components:
             type: object
             properties:
               key: { type: string }
-              status: { type: string, description: 'done, or running while a slow step (e.g. inside the guest) is in progress' }
+              status: { type: string, description: 'done, running while a slow step (e.g. inside the guest) is in progress, or failed for a step that was running when the task failed or was cancelled' }
               message: { type: [string, 'null'] }
         error: { type: [string, 'null'] }
         created_at: { type: [string, 'null'], format: date-time }

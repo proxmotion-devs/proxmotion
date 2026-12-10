@@ -82,11 +82,13 @@ const stepState = (
 ): string =>
     row.step?.status === 'done'
         ? 'Done'
-        : row.active
-          ? 'Running'
-          : task.status === 'failed'
-            ? 'Not run'
-            : 'Still to come';
+        : row.step?.status === 'failed'
+          ? 'Failed'
+          : row.active
+            ? 'Running'
+            : task.status === 'failed'
+              ? 'Not run'
+              : 'Still to come';
 const stepLabels: Record<string, string> = {
     clone: 'Clone template',
     create_container: 'Create container',
@@ -288,6 +290,11 @@ const stepRows = (task: TaskProgress) => {
                         class="h-4 w-4 text-status-success-foreground"
                         aria-hidden="true"
                     />
+                    <CircleX
+                        v-else-if="row.step?.status === 'failed'"
+                        class="h-4 w-4 text-status-danger-foreground"
+                        aria-hidden="true"
+                    />
                     <LoaderCircle
                         v-else-if="row.active"
                         class="h-4 w-4 animate-spin text-muted-foreground"
@@ -309,7 +316,9 @@ const stepRows = (task: TaskProgress) => {
                     <span
                         :class="{
                             'text-muted-foreground':
-                                row.step?.status !== 'done' && !row.active,
+                                row.step?.status !== 'done' &&
+                                row.step?.status !== 'failed' &&
+                                !row.active,
                         }"
                     >
                         {{ stepLabel(row.key) }}

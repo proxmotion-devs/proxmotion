@@ -12,9 +12,11 @@ Set the operating system's kernel family to **FreeBSD** to use the FreeBSD defau
 addresses, disk growth and hostname changes. The panel's checks use commands available in FreeBSD.
 [FreeBSD architecture decision](../adr/0048-freebsd-templates.md)
 
-> **Status:** this follows the documented behaviour and the source of FreeBSD, cloud-init, the
-> QEMU guest agent and Proxmox VE. It has not been tried on a real Proxmox VE yet. Please report
-> problems.
+> **Status:** tried on Proxmox VE 9.3.1 with FreeBSD 14.4 and 15.1 (2026-12-10), starting from the
+> official cloud image (see [the cloud image](#starting-from-the-official-cloud-image)): creating,
+> the checks from inside, hostname changes, additional addresses, disk growth, password resets, SSH
+> keys, stopping a script and a restart. Not tried yet: an installation from the ISO as in step 2,
+> IPv6. Please report problems.
 
 **Contents**
 
@@ -109,6 +111,29 @@ swapinfo            # lists no swap device
 ZFS works with growfs as well (`zpool online -e`), but needs more memory per server and the guided
 ZFS layout keeps a swap partition in front of the pool, so this guide uses UFS.
 
+### Starting from the official cloud image
+
+Instead of installing from the ISO you can import
+`FreeBSD-<version>-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz` from `download.freebsd.org`
+(`releases/VM-IMAGES/<version>-RELEASE/amd64/Latest/`, checked against the `CHECKSUM.SHA512` file
+next to it) as the VM's disk. Its UFS root is already the last partition; its 1 GiB swap partition
+lies before it and can stay. The image differs from an installation in two ways, which steps 3
+and 4 undo:
+
+- It starts **nuageinit**, FreeBSD's own small cloud-init, instead of `net/cloud-init`. nuageinit
+  runs only at the first boot and does not configure the network from Proxmox's drive, so the
+  build needs a console login and an address set by hand (`ifconfig vtnet0 inet <address>/<prefix>`,
+  `route add default <gateway>`).
+- `/etc/rc.conf` has `ifconfig_DEFAULT`, `firstboot_freebsd_update_enable` (on FreeBSD 15, built
+  with pkgbase, `firstboot_pkg_upgrade_enable` and `firstboot_pkg_upgrade_repos`) and `hostname`, which
+  would fight with cloud-init on every clone.
+
+Remove them together with the lines of step 4:
+
+```sh
+sysrc -ix nuageinit_enable ifconfig_DEFAULT firstboot_freebsd_update_enable \n  firstboot_pkg_upgrade_enable firstboot_pkg_upgrade_repos hostname
+```
+
 ## Step 3: updates, cloud-init and the guest agent
 
 Log in on the console as root. Install the updates first and restart once: after cloud-init is
@@ -149,6 +174,11 @@ cat > /usr/local/etc/cloud/cloud.cfg.d/99-proxmotion.cfg <<'EOF'
 datasource_list: [NoCloud, None]
 disable_root: false
 ssh_pwauth: true
+resize_rootfs: false
+system_info:
+  default_user:
+    name: root
+    doas: []
 EOF
 ```
 
@@ -156,13 +186,18 @@ With a single data source (plus `None`) in the list, `ds-identify` uses it witho
 recognise the CD itself. `disable_root` and `ssh_pwauth` belong to step 6. FreeBSD's cloud-init
 already keeps root enabled; the line documents it.
 
+| Setting | Why |
+|---|---|
+| `resize_rootfs: false` | cloud-init's `growpart` grows UFS by running the growfs service, partition and file system at once; its `resizefs` then runs `growfs -N`, which fails with *not enough new space*, and `cloud-init status` reports `error` (FreeBSD 14.4, cloud-init 25.2) |
+| `default_user` | Proxmox makes `root` cloud-init's default user, which then inherits the FreeBSD default user's `doas` rule `permit nopass freebsd`; cloud-init refuses it and logs an error |
+
 ## Step 4: hand the network to cloud-init
 
 As on Linux, the installer's settings would fight with the ones cloud-init writes on each clone.
 On FreeBSD they are lines in `/etc/rc.conf` and the file `/etc/resolv.conf`. cloud-init's FreeBSD
 renderer writes its own `ifconfig_*` lines and `defaultrouter` but never removes others, and it
 adds its name servers to an existing `resolv.conf`, so the build network's would stay. Remove the
-`rc.conf` lines now (the network keeps working until the next boot); step 7 removes `resolv.conf`.
+`rc.conf` lines now (the network keeps working until the next boot); step 7 empties `resolv.conf`.
 
 ```sh
 sysrc -ix ifconfig_vtnet0 ifconfig_vtnet0_ipv6 defaultrouter ipv6_defaultrouter rtsold_enable
@@ -216,7 +251,8 @@ pw usershow freebsd > /dev/null 2>&1 && pw userdel -n freebsd -r
 pw usermod root -w no             # cloud-init sets the real password
 cloud-init clean --logs --seed
 rm -f /etc/hostid /etc/machine-id /etc/ssh/ssh_host_*
-rm -f /etc/resolv.conf /var/db/dhclient.leases.*
+: > /etc/resolv.conf               # emptied: cloud-init warns about a missing one
+rm -f /var/db/dhclient.leases.*
 rm -rf /tmp/* /var/tmp/*
 find /var/log -type f -exec truncate -s 0 {} +
 pkg clean -ay
@@ -231,7 +267,7 @@ poweroff
 | cloud-init state | otherwise cloud-init takes the clone for the same instance and skips its work |
 | `/etc/hostid`, `/etc/machine-id` | the host's identity; `/etc/rc.d/hostid` creates both again at boot, from the SMBIOS UUID Proxmox gives each clone |
 | SSH host keys | sshd's rc.d script and cloud-init create new ones |
-| `resolv.conf`, DHCP leases | the build network's (step 4) |
+| `resolv.conf`, DHCP leases | the build network's (step 4); `resolv.conf` is emptied, not deleted, because cloud-init warns about a missing one and then reports `degraded done` |
 | logs, temporary files, the package cache, shell history | they only make every clone larger |
 
 Do not start the VM again afterwards: its first boot would give it an identity again. If you must,
@@ -289,3 +325,5 @@ Moving to a new release (14 → 15) is better done as a new template from the ne
 | *Additional IP addresses* notes *No network interface with MAC address* | The VM's `net0` MAC differs from the interface's; `ifconfig` |
 | The root password is refused over SSH but works on the console | `PermitRootLogin` (step 6): `sshd -T` |
 | A user `freebsd` exists on servers | The template booted with cloud-init enabled and step 7 was skipped |
+| The task says *cloud-init finished with status error* | `cloud-init status --long` inside the server; `resize_rootfs` or `default_user` missing in `99-proxmotion.cfg` (step 3) |
+| The guest agent stops answering (*QEMU guest agent is not running*) during a script, until `service qemu-guest-agent restart` | The agent reads its channel as a terminal whose input holds 1920 bytes, and a longer message stops it. The panel writes to FreeBSD servers in pieces of 1 KiB since 0.1.8-rc.3, but only when the system's kernel family is **FreeBSD** (step 9) |

@@ -6,6 +6,7 @@ use App\Domain\Apps\AppLogs;
 use App\Domain\Servers\GuestScripts;
 use App\Domain\Servers\ServerVerifier;
 use App\Proxmox\Data\BootDisk;
+use App\Proxmox\Resources\GuestAgentResource;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response as Psr7Response;
@@ -181,6 +182,9 @@ class FakeProxmoxCluster
 
     /** @var array<int, array<string, string>> files inside each guest, by path */
     public array $guestFiles = [];
+
+    /** @var list<array{vmid: int, file: string, bytes: int}> every file-write, in order */
+    public array $guestWrites = [];
 
     /** @var array<int, array<string, string>> passwords set through the agent, by user */
     public array $guestPasswords = [];
@@ -526,6 +530,7 @@ class FakeProxmoxCluster
             case 'file-write':
                 $content = (string) $data['content'];
                 $this->guestFiles[$vmid][(string) $data['file']] = ($data['encode'] ?? '1') === '0' ? (string) base64_decode($content, true) : $content;
+                $this->guestWrites[] = ['vmid' => $vmid, 'file' => (string) $data['file'], 'bytes' => strlen($this->guestFiles[$vmid][(string) $data['file']])];
 
                 return $this->ok(null);
             case 'file-read':
@@ -542,6 +547,7 @@ class FakeProxmoxCluster
                 $input = isset($data['input-data']) ? (string) $data['input-data'] : null;
 
                 // Reading an app log (AppGuest::readCommand(), Linux and Windows): a byte range of a guest file, base64-encoded.
+                $internal = false;
                 $read = match (true) {
                     ($commandLine[2] ?? null) === AppLogs::READ_SCRIPT => 4,
                     str_ends_with($commandLine[6] ?? '', '/read-log.ps1') => 7,
@@ -557,6 +563,17 @@ class FakeProxmoxCluster
                     $answers = $this->cloudInitStatus[$vmid] ?? ['status: done'];
                     [$exitCode, $out, $err] = [0, $answers[min($this->cloudInitChecks[$vmid] ?? 0, count($answers) - 1)]."\n", ''];
                     $this->cloudInitChecks[$vmid] = ($this->cloudInitChecks[$vmid] ?? 0) + 1;
+                } elseif ($commandLine[0] === 'sh' && in_array($commandLine[2] ?? null, [GuestScripts::LINUX_STAGE_SCRIPT, GuestScripts::LINUX_INSTALL_SCRIPT, GuestAgentResource::APPEND_SCRIPT], true)) {
+                    // Staging and moving guest script files, appending the pieces of a write (kept out of guestCommands).
+                    [$exitCode, $out, $err] = [$this->moveGuestFiles($vmid, $commandLine) ? 0 : 1, '', ''];
+                    $internal = true;
+                } elseif (array_slice($commandLine, 0, 5) === ['cmd.exe', '/c', 'del', '/f', '/q']) {
+                    // Deleting guest script files before they are written again (kept out of guestCommands).
+                    foreach (array_slice($commandLine, 5) as $path) {
+                        unset($this->guestFiles[$vmid][$path]);
+                    }
+                    [$exitCode, $out, $err] = [0, '', ''];
+                    $internal = true;
                 } elseif ($read !== null) {
                     $this->guestLogReads++;
                     $file = $this->guestFiles[$vmid][$commandLine[$read]] ?? null;
@@ -572,7 +589,7 @@ class FakeProxmoxCluster
                 $pid = 1000 + count($this->processes);
                 $this->processes[$pid] = ['exitcode' => $exitCode, 'out' => $out, 'err' => $err, 'polls' => 0];
 
-                if ($read === null && $this->hangs !== null && ($this->hangs)($commandLine)) {
+                if ($read === null && ! $internal && $this->hangs !== null && ($this->hangs)($commandLine)) {
                     $marker = $commandLine[0] === 'env' && str_starts_with($commandLine[1] ?? '', 'PROXMOTION_SCRIPT_RUN=') ? substr($commandLine[1], 22) : null;
                     $this->processes[$pid] += ['hanging' => true, 'marker' => $marker];
                 }
@@ -614,6 +631,49 @@ class FakeProxmoxCluster
             default:
                 return Http::response(['data' => null], 501);
         }
+    }
+
+    /**
+     * What the staging, install and append commands do to the guest's files.
+     *
+     * @param  list<string>  $command
+     */
+    private function moveGuestFiles(int $vmid, array $command): bool
+    {
+        $files = &$this->guestFiles[$vmid];
+        $files ??= [];
+
+        if ($command[2] === GuestAgentResource::APPEND_SCRIPT) {
+            if (! isset($files[$command[4].'.part'], $files[$command[4]])) {
+                return false;
+            }
+
+            $files[$command[4]] .= $files[$command[4].'.part'];
+            unset($files[$command[4].'.part']);
+
+            return true;
+        }
+
+        $stage = $command[4].'/.incoming/';
+
+        if ($command[2] === GuestScripts::LINUX_STAGE_SCRIPT) {
+            $files = array_filter($files, fn (string $path) => ! str_starts_with($path, $stage), ARRAY_FILTER_USE_KEY);
+
+            return true;
+        }
+
+        $moves = [$command[5].'.json' => $command[4].'/'.$command[5].'.json', $command[5].'.vars' => $command[4].'/'.$command[5].'.vars', 'script' => $command[6]];
+
+        foreach ($moves as $from => $to) {
+            if (! isset($files[$stage.$from])) {
+                return false;
+            }
+
+            $files[$to] = $files[$stage.$from];
+            unset($files[$stage.$from]);
+        }
+
+        return true;
     }
 
     /**

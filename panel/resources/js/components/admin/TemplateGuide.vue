@@ -376,6 +376,11 @@ sysrc -f /boot/loader.conf virtio_console_load=YES virtio_random_load=YES`,
 datasource_list: [NoCloud, None]
 disable_root: false
 ssh_pwauth: true
+resize_rootfs: false
+system_info:
+  default_user:
+    name: root
+    doas: []
 EOF`,
     freebsdNetwork: `sysrc -ix ifconfig_vtnet0 ifconfig_vtnet0_ipv6 defaultrouter ipv6_defaultrouter rtsold_enable
 grep -E '^(ifconfig_|defaultrouter|ipv6_defaultrouter|rtsold)' /etc/rc.conf    # prints nothing`,
@@ -394,7 +399,8 @@ sysrc sshd_enable=YES`,
 pw usermod root -w no             # cloud-init sets the real password
 cloud-init clean --logs --seed
 rm -f /etc/hostid /etc/machine-id /etc/ssh/ssh_host_*
-rm -f /etc/resolv.conf /var/db/dhclient.leases.*
+: > /etc/resolv.conf
+rm -f /var/db/dhclient.leases.*
 rm -rf /tmp/* /var/tmp/*
 find /var/log -type f -exec truncate -s 0 {} +
 pkg clean -ay
@@ -1736,6 +1742,13 @@ const cloudbaseUrl = 'https://cloudbase.it/cloudbase-init/';
                         }}
                     </p>
                     <pre>{{ commands.freebsdCloudConfig }}</pre>
+                    <p>
+                        {{
+                            $t(
+                                "resize_rootfs: false, because cloud-init grows UFS with the growfs service and its resizefs step then fails with not enough new space, which makes cloud-init report an error. default_user, because root, the user Proxmox passes, would otherwise inherit the doas rule of FreeBSD's default user, which cloud-init refuses with an error.",
+                            )
+                        }}
+                    </p>
                 </section>
 
                 <section>
@@ -1743,7 +1756,7 @@ const cloudbaseUrl = 'https://cloudbase.it/cloudbase-init/';
                     <p>
                         {{
                             $t(
-                                "Why: as on Linux, the installer's settings would fight with the ones cloud-init writes on each clone. They are lines in /etc/rc.conf, and /etc/resolv.conf, which step 7 removes because cloud-init only adds to it. Remove the lines now; the network keeps working until the next boot:",
+                                "Why: as on Linux, the installer's settings would fight with the ones cloud-init writes on each clone. They are lines in /etc/rc.conf, and /etc/resolv.conf, which step 7 empties because cloud-init only adds to it. Remove the lines now; the network keeps working until the next boot:",
                             )
                         }}
                     </p>

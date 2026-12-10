@@ -32,7 +32,7 @@ final class AppGuest
     public const array STOP_FILES = ['linux' => 'stop.sh', 'windows' => 'stop.ps1'];
 
     /** Full control for SYSTEM and Administrators only, by SID (names are localized). */
-    private const array WINDOWS_ACL = ['/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q'];
+    public const array WINDOWS_ACL = ['/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q'];
 
     private const array POWERSHELL = ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File'];
 

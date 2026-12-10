@@ -32,6 +32,18 @@ final readonly class GuestAgentResource
     /** exec accepts at most 65536 characters of input-data. */
     public const MAX_INPUT_BYTES = 65536;
 
+    /**
+     * The most a FreeBSD guest takes in one write: its qemu-ga reads the
+     * virtio console as a terminal at 9600 baud, whose input queue holds 1920
+     * bytes, and a longer message is cut, after which the agent answers
+     * nothing until it is restarted (FreeBSD 14.4, qemu-ga 11.1, 2026-12-10).
+     * 1024 bytes are 1368 base64 characters, with room for the path.
+     */
+    public const FREEBSD_WRITE_BYTES = 1024;
+
+    /** Appends $1.part to $1 and removes it: the later pieces of a write. */
+    public const APPEND_SCRIPT = 'cat "$1.part" >> "$1" && rm -f "$1.part"';
+
     public function __construct(
         private ProxmoxClient $client,
         private string $node,
@@ -54,21 +66,33 @@ final readonly class GuestAgentResource
 
     /**
      * Create or overwrite a file. The content is base64-encoded here so binary
-     * data survives the trip.
+     * data survives the trip. Content longer than $chunkBytes is written in
+     * pieces (FREEBSD_WRITE_BYTES for FreeBSD guests).
      *
      * @throws GuestAgentException when the content is larger than one write allows
      */
-    public function writeFile(int $vmid, string $file, string $content): void
+    public function writeFile(int $vmid, string $file, string $content, int $chunkBytes = self::MAX_WRITE_BYTES): void
     {
         if (strlen($content) > self::MAX_WRITE_BYTES) {
             throw GuestAgentException::fileTooLarge($file, strlen($content), self::MAX_WRITE_BYTES);
         }
 
-        $this->post($vmid, 'file-write', [
-            'file' => $file,
-            'content' => base64_encode($content),
-            'encode' => 0,
-        ]);
+        $chunkBytes = max(1, min($chunkBytes, self::MAX_WRITE_BYTES));
+        $chunks = $content === '' ? [''] : str_split($content, $chunkBytes);
+
+        // Later chunks go to a file of their own and are appended in the guest
+        // with a POSIX shell (only guests with small writes get several).
+        foreach ($chunks as $index => $chunk) {
+            $this->post($vmid, 'file-write', [
+                'file' => $index === 0 ? $file : $file.'.part',
+                'content' => base64_encode($chunk),
+                'encode' => 0,
+            ]);
+
+            if ($index > 0) {
+                $this->runOrFail($vmid, ['sh', '-c', self::APPEND_SCRIPT, 'proxmotion-append', $file]);
+            }
+        }
     }
 
     /**

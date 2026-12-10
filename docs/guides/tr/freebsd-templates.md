@@ -13,9 +13,11 @@ betiklerini kullanmak üzere işletim sisteminin çekirdek ailesini **FreeBSD** 
 yaptığı kontroller FreeBSD’de bulunan komutları kullanır.
 [FreeBSD mimari kararı](../../adr/0048-freebsd-templates.md)
 
-> **Durum:** bu rehber FreeBSD'nin, cloud-init'in, QEMU guest agent'ın ve Proxmox VE'nin
-> belgelenmiş davranışını ve kaynak kodunu izler. Henüz gerçek bir Proxmox VE'de denenmedi.
-> Lütfen sorunları bildirin.
+> **Durum:** Proxmox VE 9.3.1 üzerinde FreeBSD 14.4 ve 15.1 ile denendi (2026-12-10), resmi bulut
+> imajından başlanarak (bkz. [resmi bulut imajı](#resmi-bulut-imajından-başlamak)): oluşturma,
+> içeriden kontroller, hostname değişikliği, ek adresler, disk büyütme, parola sıfırlama, SSH
+> anahtarları, bir script'i durdurma ve yeniden başlatma. Henüz denenmedi: adım 2'deki gibi ISO'dan
+> kurulum, IPv6. Lütfen sorunları bildirin.
 
 **İçindekiler**
 
@@ -112,6 +114,29 @@ swapinfo            # lists no swap device
 ZFS de growfs ile çalışır (`zpool online -e`), ancak sunucu başına daha fazla bellek ister ve
 rehberli ZFS düzeni pool'un önünde bir swap partition'ı bırakır; bu yüzden bu rehber UFS kullanır.
 
+### Resmi bulut imajından başlamak
+
+ISO'dan kurmak yerine `download.freebsd.org` adresindeki
+`FreeBSD-<sürüm>-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz` dosyasını
+(`releases/VM-IMAGES/<sürüm>-RELEASE/amd64/Latest/`, yanındaki `CHECKSUM.SHA512` dosyasıyla
+doğrulanmış) VM'in diski olarak içe aktarabilirsiniz. UFS root zaten son partition'dır; 1 GiB'lık
+swap partition'ı ondan öncedir ve kalabilir. İmaj bir kurulumdan iki noktada ayrılır; adım 3 ve 4
+bunları geri alır:
+
+- `net/cloud-init` yerine FreeBSD'nin kendi küçük cloud-init'i olan **nuageinit**'i başlatır.
+  nuageinit yalnızca ilk açılışta çalışır ve ağı Proxmox'un sürücüsünden yapılandırmaz; bu yüzden
+  hazırlık için konsoldan giriş ve elle verilmiş bir adres gerekir
+  (`ifconfig vtnet0 inet <adres>/<önek>`, `route add default <ağ geçidi>`).
+- `/etc/rc.conf` içinde `ifconfig_DEFAULT`, `firstboot_freebsd_update_enable` (pkgbase ile gelen
+  FreeBSD 15'te `firstboot_pkg_upgrade_enable` ve `firstboot_pkg_upgrade_repos`) ve `hostname` vardır;
+  bunlar her klonda cloud-init ile çakışır.
+
+Bunları adım 4'teki satırlarla birlikte kaldırın:
+
+```sh
+sysrc -ix nuageinit_enable ifconfig_DEFAULT firstboot_freebsd_update_enable \n  firstboot_pkg_upgrade_enable firstboot_pkg_upgrade_repos hostname
+```
+
 ## Adım 3: güncellemeler, cloud-init ve guest agent
 
 Konsolda root olarak girin. Önce güncellemeleri kurun ve bir kez yeniden başlatın: cloud-init
@@ -153,12 +178,22 @@ cat > /usr/local/etc/cloud/cloud.cfg.d/99-proxmotion.cfg <<'EOF'
 datasource_list: [NoCloud, None]
 disable_root: false
 ssh_pwauth: true
+resize_rootfs: false
+system_info:
+  default_user:
+    name: root
+    doas: []
 EOF
 ```
 
 Listede tek bir veri kaynağı (artı `None`) olduğunda `ds-identify` CD'yi kendisi tanımak zorunda
 kalmadan onu kullanır. `disable_root` ve `ssh_pwauth` adım 6'ya aittir. FreeBSD'nin cloud-init'i
 root'u zaten açık tutar; satır bunu belgeler.
+
+| Ayar | Neden |
+|---|---|
+| `resize_rootfs: false` | cloud-init'in `growpart`'ı UFS'yi growfs servisiyle, partition'ı ve dosya sistemini birlikte büyütür; ardından `resizefs` `growfs -N` çalıştırır, bu *not enough new space* ile başarısız olur ve `cloud-init status` `error` bildirir (FreeBSD 14.4, cloud-init 25.2) |
+| `default_user` | Proxmox `root`'u cloud-init'in varsayılan kullanıcısı yapar; o da FreeBSD varsayılan kullanıcısının `doas` kuralını (`permit nopass freebsd`) devralır, cloud-init bunu reddeder ve bir hata kaydeder |
 
 ## Adım 4: ağı cloud-init'e bırakın
 
@@ -167,7 +202,7 @@ FreeBSD'de bunlar `/etc/rc.conf`'taki satırlar ve `/etc/resolv.conf` dosyasıd�
 FreeBSD renderer'ı kendi `ifconfig_*` satırlarını ve `defaultrouter`'ı yazar ama başkalarını asla
 silmez; name server'larını da var olan bir `resolv.conf`'a ekler, böylece kurulum ağınınkiler
 kalırdı. `rc.conf` satırlarını şimdi kaldırın (ağ bir sonraki açılışa kadar çalışmaya devam eder);
-`resolv.conf`'u adım 7 siler.
+`resolv.conf`'u adım 7 boşaltır.
 
 ```sh
 sysrc -ix ifconfig_vtnet0 ifconfig_vtnet0_ipv6 defaultrouter ipv6_defaultrouter rtsold_enable
@@ -222,7 +257,8 @@ pw usershow freebsd > /dev/null 2>&1 && pw userdel -n freebsd -r
 pw usermod root -w no             # cloud-init sets the real password
 cloud-init clean --logs --seed
 rm -f /etc/hostid /etc/machine-id /etc/ssh/ssh_host_*
-rm -f /etc/resolv.conf /var/db/dhclient.leases.*
+: > /etc/resolv.conf               # emptied: cloud-init warns about a missing one
+rm -f /var/db/dhclient.leases.*
 rm -rf /tmp/* /var/tmp/*
 find /var/log -type f -exec truncate -s 0 {} +
 pkg clean -ay
@@ -237,7 +273,7 @@ poweroff
 | cloud-init durumu | yoksa cloud-init klonu aynı instance sanar ve işini atlar |
 | `/etc/hostid`, `/etc/machine-id` | host'un kimliği; `/etc/rc.d/hostid` ikisini de açılışta, Proxmox'un her klona verdiği SMBIOS UUID'sinden yeniden oluşturur |
 | SSH host anahtarları | sshd'nin rc.d script'i ve cloud-init yenilerini oluşturur |
-| `resolv.conf`, DHCP kiraları | kurulum ağınınkiler (adım 4) |
+| `resolv.conf`, DHCP kiraları | kurulum ağınınkiler (adım 4); `resolv.conf` silinmez, boşaltılır, çünkü cloud-init eksik dosya için uyarır ve ardından `degraded done` bildirir |
 | log'lar, geçici dosyalar, paket önbelleği, kabuk geçmişi | yalnızca her klonu büyütür |
 
 Bundan sonra VM'i bir daha başlatmayın: ilk açılışı ona yeniden bir kimlik verir. Gerekirse bu adımı
@@ -295,3 +331,5 @@ Yeni bir sürüme geçmek (14 → 15) için yeni ISO'dan yeni bir şablon hazır
 | *Ek IP adresleri* adımı *No network interface with MAC address* not ediyor | VM'in `net0` MAC'i arayüzünkinden farklı; `ifconfig` |
 | Root parolası SSH'ta reddediliyor ama konsolda çalışıyor | `PermitRootLogin` (adım 6): `sshd -T` |
 | Sunucularda bir `freebsd` kullanıcısı var | Şablon cloud-init açıkken açılmış ve adım 7 atlanmış |
+| Görev *cloud-init finished with status error* diyor | Sunucunun içinde `cloud-init status --long`; `99-proxmotion.cfg` içinde `resize_rootfs` veya `default_user` eksik (adım 3) |
+| Guest agent bir script sırasında yanıt vermeyi bırakıyor (*QEMU guest agent is not running*), ta ki `service qemu-guest-agent restart` yapılana dek | Agent kanalını girişi 1920 bayt tutan bir terminal olarak okur ve daha uzun bir mesaj onu durdurur. Panel 0.1.8-rc.3'ten beri FreeBSD sunucularına 1 KiB'lık parçalarla yazar, ama yalnızca sistemin çekirdek ailesi **FreeBSD** ise (adım 9) |

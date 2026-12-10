@@ -19,5 +19,21 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 RUN groupmod -o -g "${GID}" www-data && usermod -o -u "${UID}" www-data
 
+# vendor/ and node_modules/ are volumes (compose.yml): created here so new volumes
+# belong to www-data, and npm gets a cache it can write. OPcache also for the CLI
+# (artisan, queue:work, the scheduler) with a file cache shared between processes,
+# and a larger realpath cache, so that fewer files are read through the shared
+# panel/ folder. Timestamps are still checked, so edits show up at once.
+RUN mkdir -p /var/www/panel/vendor /var/www/panel/node_modules /tmp/opcache /var/www/.npm \
+    && chown -R www-data:www-data /var/www/panel /tmp/opcache /var/www/.npm \
+    && printf '%s\n' \
+        'opcache.enable_cli=1' \
+        'opcache.file_cache=/tmp/opcache' \
+        'opcache.memory_consumption=256' \
+        'opcache.max_accelerated_files=30000' \
+        'realpath_cache_size=4096K' \
+        'realpath_cache_ttl=600' \
+        > /usr/local/etc/php/conf.d/zz-development.ini
+
 WORKDIR /var/www/panel
 USER www-data

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Domain\Infrastructure\Distributions;
 use App\Enums\KernelFamily;
 use App\Models\OperatingSystem;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -37,6 +38,13 @@ class OperatingSystemRequest extends FormRequest
     {
         return [function (Validator $validator) {
             $current = $this->route('operatingSystem');
+
+            // FreeBSD guests need the FreeBSD scripts and small agent writes (GuestScripts).
+            if ($validator->errors()->isEmpty()
+                && Distributions::idForName((string) $this->input('name')) === Distributions::FREEBSD
+                && $this->input('kernel_family') !== KernelFamily::FreeBsd->value) {
+                $validator->errors()->add('kernel_family', __('FreeBSD needs the FreeBSD kernel family.'));
+            }
 
             if ($validator->errors()->isEmpty()
                 && $current instanceof OperatingSystem

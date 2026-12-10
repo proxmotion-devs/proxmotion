@@ -49,6 +49,13 @@ class OperatingSystemManagementTest extends AdminTestCase
         $this->assertSame(['rocky', OsFamily::Rhel], [$template->distribution, $template->family]);
     }
 
+    public function test_freebsd_needs_the_freebsd_kernel_family()
+    {
+        $this->post(route('admin.operating-systems.store'), ['name' => 'FreeBSD', 'kernel_family' => 'linux'])->assertSessionHasErrors('kernel_family');
+        $this->post(route('admin.operating-systems.store'), ['name' => 'FreeBSD', 'kernel_family' => 'freebsd'])->assertSessionHasNoErrors();
+        $this->assertSame('freebsd', OperatingSystem::query()->sole()->slug);
+    }
+
     public function test_systems_and_versions_in_use_stay()
     {
         $template = OsTemplate::factory()->create(['distribution' => 'ubuntu', 'version' => '24.04']);
