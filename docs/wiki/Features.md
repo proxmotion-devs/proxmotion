@@ -289,7 +289,7 @@ The change is applied inside the guest (new default route; the new primary becom
 - **Edit IP addresses**: in one change, add the next free or a specific address of a pool on the server's bridge and VLAN, remove chosen addresses, and choose the primary of each IP version. The server keeps at least one address of each version it has; a removed primary needs a new one in the same change.
 - **Remove** next to each additional address.
 - **Apply again**: sets the firewall IP set to exactly the server's addresses and configures them inside the guest again, changing nothing in the panel (for a guest that lost an address).
-- Additional addresses survive the guest's own network service setting the interface up again: on systemd-networkd (netplan) they are written into a drop-in next to the interface's network file, on NetworkManager a dispatcher hook adds them again. cloud-init's own files are never changed, so after `netplan apply` a server whose primary was changed sends from cloud-init's address again until **Apply again** or a restart.
+- Additional addresses survive the guest's own network service setting the interface up again: on systemd-networkd (netplan) they are written into a drop-in next to the interface's network file, on NetworkManager a dispatcher hook and on ifupdown an `if-up.d` hook add them again. cloud-init's own files are never changed, so after `netplan apply` a server whose primary was changed sends from cloud-init's address again until **Apply again** or a restart.
 
 The server's address counts follow the change; the package keeps its own. This is admin-only: billing systems change the number of addresses through *Change resources*.
 
@@ -762,6 +762,8 @@ Later on 10 December 2026: backups to a Proxmox Backup Server (take, restore, de
 In the evening of 10 December 2026: a linked clone of the Windows Server 2022 template (with its EFI disk), FreeBSD 15.1 (also stopping a hanging script), cloud-init waited for on AlmaLinux 8, hostname changes and disk growth on openSUSE Leap 16 and Arch Linux, and the log of a 27-minute cPanel install copied while it ran. Fixed: checks from inside a Windows server right after its setup now get 180 seconds, and the hostname check also works without a `hostname` command (Arch).
 
 Later the same night: additional and primary addresses through `netplan apply` (Ubuntu 24.04) and NetworkManager reapplies (AlmaLinux 9), SSH keys with mawk and a symlinked `authorized_keys`, an app ordered while apt was locked, a WireGuard client after an upgrade, CyberPanel on AlmaLinux 8, aaPanel on Debian 12, a Pterodactyl Wings node, an LVM root (Rocky Linux 9), and Ubuntu, AlmaLinux and Alpine containers with spoofing from a container dropped. Fixed: the network services dropped additional addresses when they set the interface up again, and a new server on an LVM root kept the template's root size.
+
+On 11 December: the console through a TLS proxy to Proxmox, additional addresses with ifupdown (Debian 12, fixed: `ifup` dropped them), an OpenVPN client after an upgrade, a cancelled installer ending the daemon it started, a hanging Windows script stopped with its child processes, a long Windows app log with UTF-8 text, and a long job never handed to a second worker.
 
 **Not yet checked on real systems** (among others): IPv6 inside the guest, the provider side of routed addresses, the console relayed to Proxmox through a TLS proxy, Let's Encrypt in the native installer, certbot inside the bundled apps, the WHMCS module, most of the WISECP module, and the published Docker images.
 

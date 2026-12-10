@@ -206,10 +206,11 @@ apply_primary 6
 
 # The network services drop addresses they did not configure themselves when
 # they set the interface up again (`netplan apply` on Ubuntu 24.04, `nmcli
-# device reapply` and `nmcli connection up` on AlmaLinux 9; verified
-# 2026-12-10). systemd-networkd gets the addresses in a drop-in next to the
-# interface's network file, so they become its own; NetworkManager runs this
-# script again from a dispatcher hook. cloud-init's own files stay untouched.
+# device reapply` and `nmcli connection up` on AlmaLinux 9, `ifdown`/`ifup` and
+# `systemctl restart networking` with ifupdown on Debian 12; verified
+# 2026-12-10/11). systemd-networkd gets the addresses in a drop-in next to the
+# interface's network file, so they become its own; NetworkManager and ifupdown
+# run this script again from a hook. cloud-init's own files stay untouched.
 keep_with_networkd() {
     command -v networkctl > /dev/null 2>&1 || return 0
     file=$(networkctl status "$iface" 2> /dev/null | sed -n 's/^ *Network File: //p' | head -n 1)
@@ -264,8 +265,28 @@ EOF
     fi
 }
 
+keep_with_ifupdown() {
+    hooks=/etc/network/if-up.d
+    # run-parts only runs names of letters, digits, - and _.
+    hook="$hooks/proxmotion-addresses"
+    [ -d "$hooks" ] || return 0
+    [ -f "$hook" ] && return 0
+    cat > "$hook" << EOF
+#!/bin/sh
+# Proxmotion: adds the server's addresses again after ifupdown set an
+# interface up; written by $SELF.
+case "\$IFACE" in
+    lo | --all) exit 0 ;;
+esac
+[ -f $SELF ] && exec /bin/sh $SELF > /dev/null 2>&1
+exit 0
+EOF
+    chmod 0755 "$hook"
+}
+
 keep_with_networkd
 keep_with_networkmanager
+keep_with_ifupdown
 
 if command -v systemctl > /dev/null 2>&1 && [ ! -f "$UNIT" ]; then
     cat > "$UNIT" << EOF
