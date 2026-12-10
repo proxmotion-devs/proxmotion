@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Infrastructure\Distributions;
 use App\Enums\KernelFamily;
 use App\Enums\OsPlatform;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -66,10 +67,14 @@ class OperatingSystem extends Model
         return $this->kernel_family === KernelFamily::Linux;
     }
 
-    /** "Ubuntu" → ubuntu, "Rocky Linux" → rocky-linux; a number is added when it is taken. */
+    /**
+     * "Ubuntu" → ubuntu; a well-known distribution gets its os-release ID
+     * ("Rocky Linux" → rocky), so templates copy the family it has, other names
+     * a slug ("My OS" → my-os). A number is added when it is taken.
+     */
     public static function freeSlug(string $name): string
     {
-        $base = Str::limit(Str::slug($name), 28, '') ?: 'os';
+        $base = Distributions::idForName($name) ?? (Str::limit(Str::slug($name), 28, '') ?: 'os');
         $slug = $base;
 
         for ($n = 2; self::query()->where('slug', $slug)->exists(); $n++) {
