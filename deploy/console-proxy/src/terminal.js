@@ -1,6 +1,8 @@
 /**
  * Authenticate the Proxmox termproxy stream before attaching the browser.
  * The first two response bytes are the acknowledgement, followed by raw PTY output.
+ * Resolves with a function that stops buffering and sends what arrived meanwhile
+ * to the browser's socket, or drops it when there is none (the browser left).
  */
 export function authenticateTerminal(socket, { user, ticket }, timeoutMs) {
     return new Promise((resolve, reject) => {
@@ -40,9 +42,10 @@ export function authenticateTerminal(socket, { user, ticket }, timeoutMs) {
                 data = data.subarray(2);
                 resolve((client) => {
                     cleanup();
-                    for (const [chunk, binary] of pending) {
+                    for (const [chunk, binary] of client ? pending : []) {
                         client.send(chunk, { binary });
                     }
+                    pending.length = 0;
                 });
             }
 

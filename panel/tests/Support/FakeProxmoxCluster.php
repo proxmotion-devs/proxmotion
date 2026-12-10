@@ -9,7 +9,9 @@ use App\Proxmox\Data\BootDisk;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response as Psr7Response;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -50,8 +52,33 @@ class FakeProxmoxCluster
     /** When set, backups, restores and deletes of backups fail with this exit status. */
     public ?string $failBackup = null;
 
+    /** When set, a restore over an existing VM fails as Proxmox 9 refuses a backup of another VM identity, unless allow-identity-mismatch is sent. */
+    public bool $restoreIdentityMismatch = false;
+
+    /** @var list<array<string, mixed>> the parameters of every restore */
+    public array $restores = [];
+
     /** @var list<string> UPIDs stopped through DELETE /nodes/{node}/tasks/{upid} */
     public array $stoppedTasks = [];
+
+    /** @var array<int, array{0: array<string, mixed>, 1: self, 2: int}> remote migrations a stop undoes, by source VMID */
+    private array $migrationUndo = [];
+
+    /**
+     * Requests that time out instead of answering, as a lost connection
+     * would: "METHOD path pattern" (a regular expression for the path) to
+     * how many of them do. Nothing is done for them.
+     *
+     * @var array<string, int>
+     */
+    public array $timeouts = [];
+
+    /**
+     * Called with the method and path of every request before it is answered.
+     *
+     * @var (callable(string, string): void)|null
+     */
+    public $onRequest = null;
 
     /**
      * Called when a vzdump request arrives, before it answers (to cancel its task meanwhile).
@@ -121,6 +148,24 @@ class FakeProxmoxCluster
 
     /** @var array<int, int> per VMID managed by HA: status checks a stop or shutdown takes before the VM is off */
     public array $haStops = [];
+
+    /** @var array<int, int> per VMID managed by HA: status checks a reboot takes before the VM runs again in a new process */
+    public array $haReboots = [];
+
+    /** @var array<int, int> per VMID: status checks left of a reboot the HA manager took (counted from haReboots) */
+    private array $haRebooting = [];
+
+    /** @var array<int, int> per VMID also in haReboots: status checks it is stopped for before it runs again */
+    public array $haRebootDowntime = [];
+
+    /** Whether status/current reports the QEMU process id (null otherwise, as for an unknown pid). */
+    public bool $reportsPid = true;
+
+    /** Whether status/current reports uptime from when each VM last started (its `booted_at`) rather than $stats. */
+    public bool $tracksUptime = false;
+
+    /** The process id the next started VM gets (status/current's pid). */
+    private int $nextPid = 4000;
 
     /** @var list<int> VMIDs deleted while they were running (Proxmox refuses that) */
     public array $destroyedRunning = [];
@@ -281,6 +326,20 @@ class FakeProxmoxCluster
         parse_str($url['query'] ?? '', $query);
         $data = $method === 'GET' || $method === 'DELETE' ? $query : $this->formData($request->body());
 
+        if ($this->onRequest !== null) {
+            ($this->onRequest)($method, $path);
+        }
+
+        foreach ($this->timeouts as $key => $count) {
+            [$timeoutMethod, $pattern] = explode(' ', $key, 2);
+
+            if ($count > 0 && $timeoutMethod === $method && preg_match($pattern, $path) === 1) {
+                $this->timeouts[$key]--;
+
+                throw new ConnectionException('cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received');
+            }
+        }
+
         if ($method !== 'GET') {
             $this->writes[] = ['method' => $method, 'path' => $path, 'data' => $data];
         }
@@ -400,9 +459,11 @@ class FakeProxmoxCluster
             $suffix === '/config' && $method === 'PUT' => $this->updateConfig($vmid, $data),
             $suffix === '/pending' && $method === 'GET' => $this->pendingOf($vmid),
             $suffix === '/resize' && $method === 'PUT' => $this->resize($vmid, $data),
-            $suffix === '/status/current' => $this->haStopCheck($vmid) ?? $this->ok([
+            $suffix === '/status/current' => $this->haStopCheck($vmid) ?? $this->haRebootCheck($vmid) ?? $this->ok([
                 ...($this->stats[$vmid] ?? []),
-                'status' => $vm['status'],
+                'status' => $this->vms[$vmid]['status'],
+                'pid' => $this->reportsPid ? ($this->vms[$vmid]['pid'] ?? null) : null,
+                ...($this->tracksUptime ? ['uptime' => $this->vms[$vmid]['status'] === 'running' ? Carbon::now()->getTimestamp() - (int) ($this->vms[$vmid]['booted_at'] ?? Carbon::now()->getTimestamp()) : 0] : []),
                 'qmpstatus' => ($vm['paused'] ?? false) ? 'paused' : $vm['status'],
             ]),
             $suffix === '/rrddata' => $this->ok($this->rrd[$vmid] ?? []),
@@ -656,6 +717,11 @@ class FakeProxmoxCluster
         $this->polledTasks[] = $upid;
         $type = explode(':', $upid)[5] ?? '';
 
+        // A stopped task ends at once, as Proxmox reports a task it killed.
+        if (in_array($upid, $this->stoppedTasks, true)) {
+            return $this->ok(['status' => 'stopped', 'exitstatus' => 'interrupted by signal']);
+        }
+
         if (($this->runningPolls[$type] ?? 0) > 0) {
             $this->runningPolls[$type]--;
 
@@ -669,6 +735,7 @@ class FakeProxmoxCluster
         $failure = match (true) {
             str_contains($upid, ':qmigrate-fail:') => $this->failMigration,
             (bool) preg_match('/:qm(snapshot|rollback|delsnapshot)-fail:/', $upid) => $this->failSnapshot,
+            str_contains($upid, ':qmrestoreid-fail:') => "backup belongs to another guest: its uid 'aaaa' differs from uid 'bbbb' of the existing VM - use 'allow-identity-mismatch' to overwrite the VM anyway",
             (bool) preg_match('/:(vzdump|qmrestore|imgdel)-fail:/', $upid) => $this->failBackup,
             default => $this->failClone,
         };
@@ -730,14 +797,58 @@ class FakeProxmoxCluster
     {
         if (isset($this->haStops[$vmid]) && ($this->vms[$vmid]['status'] ?? null) === 'running' && --$this->haStops[$vmid] <= 0) {
             $this->vms[$vmid]['status'] = 'stopped';
+            $this->vms[$vmid]['pid'] = null;
             unset($this->haStops[$vmid]);
         }
 
         return null;
     }
 
+    private function haRebootCheck(int $vmid): ?PromiseInterface
+    {
+        if (isset($this->haRebooting[$vmid]) && --$this->haRebooting[$vmid] <= 0) {
+            // The HA manager stops the VM, then starts it again.
+            if (($this->haRebootDowntime[$vmid] ?? 0) > 0) {
+                $this->haRebootDowntime[$vmid]--;
+                $this->vms[$vmid]['status'] = 'stopped';
+                $this->vms[$vmid]['pid'] = null;
+
+                return null;
+            }
+
+            unset($this->haRebooting[$vmid], $this->haRebootDowntime[$vmid]);
+            $this->restart($vmid);
+        }
+
+        return null;
+    }
+
+    /**
+     * The VM runs again in a new QEMU process, with the changes Proxmox kept pending.
+     */
+    private function restart(int $vmid): void
+    {
+        foreach ($this->pending[$vmid] ?? [] as $key => $value) {
+            $this->vms[$vmid]['config'][$key] = $value;
+        }
+
+        unset($this->pending[$vmid]);
+        $this->vms[$vmid]['status'] = 'running';
+        $this->vms[$vmid]['paused'] = false;
+        $this->vms[$vmid]['pid'] = $this->nextPid++;
+        $this->vms[$vmid]['booted_at'] = Carbon::now()->getTimestamp();
+    }
+
     private function power(string $node, int $vmid, string $action): PromiseInterface
     {
+        // Proxmox HA only takes the request: the VM restarts after some status checks.
+        if ($action === 'reboot' && isset($this->haReboots[$vmid])) {
+            // Counted from the request on.
+            $this->haRebooting[$vmid] = $this->haReboots[$vmid];
+
+            return $this->upid($node, 'hareboot', $vmid);
+        }
+
         if (in_array($action, ['start', 'reboot'], true)) {
             // A (re)start applies pending changes.
             foreach ($this->pending[$vmid] ?? [] as $key => $value) {
@@ -761,6 +872,8 @@ class FakeProxmoxCluster
 
         $this->vms[$vmid]['status'] = in_array($action, ['start', 'reboot'], true) ? 'running' : 'stopped';
         $this->vms[$vmid]['paused'] = false;
+        $this->vms[$vmid]['pid'] = $this->vms[$vmid]['status'] === 'running' ? $this->nextPid++ : null;
+        $this->vms[$vmid]['booted_at'] = Carbon::now()->getTimestamp();
 
         return $this->upid($node, "qm{$action}", $vmid);
     }
@@ -818,6 +931,8 @@ class FakeProxmoxCluster
 
         $newId = (int) ($data['target-vmid'] ?? $vmid);
         $vm = $this->vms[$vmid];
+        // Stopping the migration puts things back as they were (stopTask()).
+        $this->migrationUndo[$vmid] = [$vm, $target, $newId];
         $vm['node'] = $target->hostNodes[$host[1]] ?? $target->nodes[0];
         $vm['pool'] = null;
         $vm['status'] = ($data['online'] ?? '0') === '1' && $vm['status'] === 'running' ? 'running' : 'stopped';
@@ -927,6 +1042,14 @@ class FakeProxmoxCluster
     private function stopTask(string $upid): PromiseInterface
     {
         $this->stoppedTasks[] = $upid;
+        $parts = explode(':', $upid);
+
+        // A stopped remote migration never moved the VM: Proxmox cleans up the copy.
+        if (($parts[5] ?? null) === 'qmigrate' && isset($this->migrationUndo[(int) ($parts[6] ?? 0)])) {
+            [$vm, $target, $newId] = $this->migrationUndo[(int) $parts[6]];
+            unset($target->vms[$newId], $this->migrationUndo[(int) $parts[6]]);
+            $this->vms[(int) $parts[6]] = $vm;
+        }
 
         return $this->ok(null);
     }
@@ -1009,6 +1132,12 @@ class FakeProxmoxCluster
 
         if (isset($this->vms[$vmid]) && ($this->vms[$vmid]['status'] === 'running' || (string) ($data['force'] ?? '0') !== '1')) {
             return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "unable to restore VM {$vmid} - VM is running or exists"));
+        }
+
+        $this->restores[] = $data;
+
+        if ($this->restoreIdentityMismatch && isset($this->vms[$vmid]) && (string) ($data['allow-identity-mismatch'] ?? '0') !== '1') {
+            return $this->upid($node, 'qmrestoreid-fail', $vmid);
         }
 
         if ($this->failBackup === null) {

@@ -143,7 +143,7 @@ final readonly class CreateContainerPipeline implements StagedPipeline
             throw new RuntimeException('The LXC network interface firewall is disabled.');
         }
 
-        $allowed = $this->network->allowedAddresses($server);
+        $allowed = $this->network->antiSpoofingAddresses($server);
         $container->enableAntiSpoofing($server->vmid, $allowed);
         $container->pruneAntiSpoofing($server->vmid, $allowed);
         $this->firewall->apply($container, $server);

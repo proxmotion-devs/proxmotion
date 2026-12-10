@@ -111,7 +111,7 @@ Her ayarın bir nedeni var:
 | Disk boyutu | küçük, ör. 10 GiB | Her full clone'da kullanılan her blok kopyalanır; panel diski zaten büyütür |
 | Discard, SSD emulation | açık | `fstrim` boşalan blokları storage'a geri verebilir, şablon küçülür |
 | QEMU Agent | açık | Bu olmadan VM'de agent için kanal olmaz (koşul 4) |
-| CPU türü | varsayılan (`x86-64-v2-AES`), `host` değil | `host` şablonu tek bir CPU modeline bağlar; klonlar başka node'larda başlamayabilir |
+| CPU türü | web arayüzünün varsayılanı (`x86-64-v2-AES`), `host` değil | `host` şablonu tek bir CPU modeline bağlar; klonlar başka node'larda başlamayabilir; `qm create` ve API `--cpu` verilmezse `kvm64` kullanır, RHEL 9 ve türevleri bununla açılmaz |
 | Bellek | kurulum programına yetecek kadar (2 GiB) | Panel her sunucunun kendi değerini ayarlar |
 | Ağ | VirtIO, internete çıkan bir bridge | Kurulum ve güncellemeler ister; bu yapılandırma 4. adımda kaldırılır |
 

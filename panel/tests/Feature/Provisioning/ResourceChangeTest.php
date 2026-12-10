@@ -142,7 +142,7 @@ class ResourceChangeTest extends TestCase
 
         $addresses = $this->server->ipAddresses()->orderBy('id')->pluck('address')->all();
         $this->assertCount(3, $addresses);
-        $this->assertSame($addresses, $this->vm()['ipset']);
+        $this->assertSame($addresses, self::withoutLinkLocal($this->vm()['ipset']));
     }
 
     public function test_fewer_addresses_release_the_newest_ones_and_never_the_primary()
@@ -154,7 +154,7 @@ class ResourceChangeTest extends TestCase
         $this->change(ipv4: 1);
 
         $this->assertSame([$primary->address], $this->server->ipAddresses()->pluck('address')->all());
-        $this->assertSame([$primary->address], $this->vm()['ipset']);
+        $this->assertSame([$primary->address], self::withoutLinkLocal($this->vm()['ipset']));
         $this->assertNull($second->refresh()->server_id);
         $this->assertNull($third->refresh()->server_id);
         $this->assertNull($third->ptr, 'The PTR of a released address is removed.');

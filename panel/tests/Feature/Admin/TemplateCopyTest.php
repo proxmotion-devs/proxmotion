@@ -9,6 +9,7 @@ use App\Models\Node;
 use App\Models\ProxmoxTemplate;
 use App\Models\TemplateCopy;
 use App\Models\User;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\VmidAllocator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Sleep;
@@ -76,6 +77,8 @@ class TemplateCopyTest extends TestCase
 
         $new = ProxmoxTemplate::query()->where('vmid', $copy->vmid)->sole();
         $this->assertSame($this->target->id, $new->node_id);
+        $this->assertSame(['local-lvm'], $new->disk_storages, 'Known before the next sync, so it is not taken for a template on shared storage.');
+        $this->assertFalse($new->onSharedStorage());
         $this->assertSame([$this->osTemplate->id], $new->osTemplates()->pluck('os_templates.id')->all());
         $this->assertTrue(AuditLog::query()->where('action', 'template.copy_started')->exists());
     }
@@ -165,6 +168,51 @@ class TemplateCopyTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('templates.0.vmid', 9000)
                 ->where('templates.0.copy_storages', ["{$this->target->uuid}/local-lvm"]));
+    }
+
+    public function test_a_lost_connection_while_looking_at_a_running_copy_is_tried_again(): void
+    {
+        $this->proxmox->runningPolls['qmigrate'] = 1;
+        $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#'] = 3;
+
+        $this->copy()->assertSessionHasNoErrors();
+
+        $copy = TemplateCopy::query()->sole();
+        $this->assertSame(TemplateCopyStatus::Succeeded, $copy->status, (string) $copy->error);
+        $this->assertSame(0, $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#']);
+        $this->assertTrue($this->proxmox->vms[$copy->vmid]['template']);
+    }
+
+    public function test_a_start_that_may_have_reached_proxmox_fails_the_copy(): void
+    {
+        $this->proxmox->timeouts['POST #^/nodes/[^/]+/qemu/\d+/migrate$#'] = 1;
+
+        $this->copy()->assertSessionHasNoErrors();
+
+        $copy = TemplateCopy::query()->sole();
+        $this->assertSame(TemplateCopyStatus::Failed, $copy->status);
+        $this->assertStringContainsString('the request may have been received', (string) $copy->error);
+        $this->assertArrayNotHasKey($copy->vmid, $this->proxmox->vms, 'The clone is deleted.');
+    }
+
+    public function test_a_copy_that_started_meanwhile_is_found_again_under_the_lock(): void
+    {
+        // Another request starts the same copy between the first check and the lock.
+        $this->proxmox->onRequest = function (string $method, string $path): void {
+            if ($method === 'GET' && $path === '/nodes/pve1/qemu/9000/config' && TemplateCopy::query()->doesntExist()) {
+                $this->busyCopy(9100);
+            }
+        };
+
+        try {
+            app(TemplateCopier::class)->start($this->template, $this->target, $this->target->storages()->where('name', 'local-lvm')->sole(), $this->admin);
+            $this->fail('The second copy was not refused.');
+        } catch (ProvisioningException $e) {
+            $this->assertSame('This template is already being copied to :node.', $e->getMessage());
+        }
+
+        $this->assertSame(1, TemplateCopy::query()->count());
+        $this->assertSame([9000], array_keys($this->proxmox->vms));
     }
 
     private function busyCopy(int $vmid): void

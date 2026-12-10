@@ -34,7 +34,9 @@ final readonly class ReinstallContainerPipeline implements StagedPipeline
         $server = $task->server;
         $client = $this->clients->forCluster($server->cluster);
         $container = $client->lxc($server->node->name);
-        $delay = $this->stages->proxmoxTask($task, $client, function () use ($task, $stage, $server, $client, $container) {
+        // A stop already sent and finished is only waited for: sending it again would start over.
+        $stopped = $stage === 'stop' && $task->stageValue('stopping') === true && ! is_string($task->stageValue('upid'));
+        $delay = $stopped ? null : $this->stages->proxmoxTask($task, $client, function () use ($task, $stage, $server, $client, $container) {
             $config = CreateContainerPipeline::ownedConfig($container, $server);
             if ($config === null) {
                 if (! $client->cluster()->isVmidFree($server->vmid)) {
@@ -64,7 +66,13 @@ final readonly class ReinstallContainerPipeline implements StagedPipeline
 
             $running = ($container->status($server->vmid)['status'] ?? null) === 'running';
             if ($stage === 'stop') {
-                return $running ? $container->power($server->vmid, 'stop') : null;
+                if (! $running) {
+                    return null;
+                }
+
+                $task->rememberForStage(['stopping' => true]);
+
+                return $container->power($server->vmid, 'stop');
             }
             if ($running) {
                 throw new ProvisioningException('The LXC container is still running.');
@@ -72,6 +80,12 @@ final readonly class ReinstallContainerPipeline implements StagedPipeline
 
             return $container->destroy($server->vmid);
         }, timeoutSeconds: 600);
+
+        // The stop task can end a moment before Proxmox reports the container
+        // stopped; the destroy refuses a running one.
+        if ($delay === null && $stage === 'stop' && $task->stageValue('stopping') === true) {
+            $delay = $this->stages->until($task, fn () => ($container->status($server->vmid)['status'] ?? null) !== 'running', 60, 'The LXC container was still running :seconds seconds after it was stopped.');
+        }
 
         if ($delay === null) {
             $task->completeStep($stage);

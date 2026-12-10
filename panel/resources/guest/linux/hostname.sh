@@ -51,6 +51,28 @@ else
     echo "$line" >> /etc/hosts
 fi
 
+# cloud-init's RHEL and SUSE templates put the name on their own 127.0.0.1 and ::1
+# lines instead: point those at the new name too, or the old one stays the
+# server's own (seen on AlmaLinux 9, 2026-12-10). Lines with localhost are kept.
+sed -i -e "/^127\.0\.0\.1[[:space:]]/{/localhost/!s/^127\.0\.0\.1[[:space:]].*/127.0.0.1 $name $short/}" \
+    -e "/^::1[[:space:]]/{/localhost/!s/^::1[[:space:]].*/::1 $name $short/}" /etc/hosts
+
+# Installers add the name to the localhost lines too (CyberPanel's
+# "127.0.0.1 localhost web", seen on Ubuntu 22.04, 2026-12-10): the previous
+# name and its short form are removed from those lines.
+previous=$(sed -n 's/^previous_hostname=//p' "$VARS" | head -n 1)
+case "$previous" in
+    -* | *[!a-zA-Z0-9.-]*) previous= ;;
+esac
+for old in "$previous" "${previous%%.*}"; do
+    if [ -z "$old" ] || [ "$old" = "$name" ] || [ "$old" = "$short" ]; then
+        continue
+    fi
+    pattern=$(printf '%s' "$old" | sed 's/\./\\./g')
+    sed -i -e "/^127\.0\.0\.1[[:space:]]/{s/[[:space:]]${pattern}[[:space:]]/ /g;s/[[:space:]]$pattern\$//;}" \
+        -e "/^::1[[:space:]]/{s/[[:space:]]${pattern}[[:space:]]/ /g;s/[[:space:]]$pattern\$//;}" /etc/hosts
+done
+
 if command -v systemctl > /dev/null 2>&1 && [ ! -f "$UNIT" ]; then
     cat > "$UNIT" << EOF
 [Unit]

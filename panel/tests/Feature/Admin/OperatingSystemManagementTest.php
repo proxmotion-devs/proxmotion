@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\OsFamily;
 use App\Enums\OsPlatform;
 use App\Models\AppRecipe;
 use App\Models\AuditLog;
@@ -33,6 +34,19 @@ class OperatingSystemManagementTest extends AdminTestCase
             ->where('section', 'systems')
             ->where('systems.0.versions.0.version', '26.04')
             ->has('containerTemplates', 0));
+    }
+
+    public function test_a_well_known_distribution_gets_its_os_release_id_and_family()
+    {
+        foreach (['Rocky Linux', ' oracle  linux ', 'My Rocky Linux'] as $name) {
+            $this->post(route('admin.operating-systems.store'), ['name' => $name, 'kernel_family' => 'linux'])->assertSessionHasNoErrors();
+        }
+
+        $this->assertSame(['rocky', 'ol', 'my-rocky-linux'], OperatingSystem::query()->orderBy('id')->pluck('slug')->all());
+
+        $rocky = OperatingSystem::query()->where('slug', 'rocky')->sole();
+        $template = OsTemplate::factory()->create(['operating_system_version_id' => $rocky->versions()->create(['version' => '9'])->id]);
+        $this->assertSame(['rocky', OsFamily::Rhel], [$template->distribution, $template->family]);
     }
 
     public function test_systems_and_versions_in_use_stay()

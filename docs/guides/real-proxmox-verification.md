@@ -62,7 +62,7 @@ pveum user add proxmotion@pve --comment "Proxmotion panel"
 Role for managing servers in the pool. **Proxmox VE 9.x:**
 
 ```bash
-pveum role add ProxmotionServers --privs "VM.Audit,VM.Allocate,VM.Clone,VM.PowerMgmt,VM.Console,VM.Config.CPU,VM.Config.Memory,VM.Config.Disk,VM.Config.Network,VM.Config.Cloudinit,VM.Config.Options,VM.Snapshot,VM.Snapshot.Rollback,VM.Backup,VM.GuestAgent.Unrestricted,Pool.Allocate"
+pveum role add ProxmotionServers --privs "VM.Audit,VM.Allocate,VM.Clone,VM.PowerMgmt,VM.Console,VM.Config.CPU,VM.Config.Memory,VM.Config.Disk,VM.Config.Network,VM.Config.Cloudinit,VM.Config.Options,VM.Migrate,VM.Snapshot,VM.Snapshot.Rollback,VM.Backup,VM.GuestAgent.Unrestricted,Pool.Allocate,Pool.Audit"
 ```
 
 Role for allocating disks:

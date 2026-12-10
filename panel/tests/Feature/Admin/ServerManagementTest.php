@@ -864,7 +864,7 @@ class ServerManagementTest extends AdminTestCase
         $this->get(route('admin.clusters.show', $this->cluster))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('permissionCheck.0.missing', [])
-                ->where('permissionCheck.1.missing', ['Pool.Allocate'])
+                ->where('permissionCheck.1.missing', ['Pool.Allocate', 'Pool.Audit'])
                 ->where('permissionCheck.3.path', '/sdn/zones/localnetwork')
                 ->where('permissionCheck.3.missing', ['SDN.Use'])
                 ->where('permissionCheck.4.path', '/vms')

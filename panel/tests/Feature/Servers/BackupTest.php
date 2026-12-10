@@ -331,9 +331,13 @@ class BackupTest extends TestCase
         $this->assertSame(TaskStatus::Succeeded, $reinstall->status, (string) $reinstall->error);
         $this->assertSame(1, Backup::query()->count());
 
-        // A backup taken before the reinstall can be restored after it.
+        // A backup taken before the reinstall can be restored after it, although
+        // Proxmox 9 refuses it at first: the reinstall cloned a new VM.
+        $this->proxmox->restoreIdentityMismatch = true;
         $restore = $this->backups()->restore($this->server->refresh(), Backup::query()->sole(), $this->admin, null)->refresh();
         $this->assertSame(TaskStatus::Succeeded, $restore->status, (string) $restore->error);
+        $this->assertSame([null, '1'], array_map(fn (array $restore) => isset($restore['allow-identity-mismatch']) ? (string) $restore['allow-identity-mismatch'] : null, $this->proxmox->restores), 'Sent only when Proxmox asked for it.');
+        $this->assertTrue($restore->input['allow_identity_mismatch']);
 
         $terminate = app(TaskRunner::class)->start($this->server->refresh(), TaskType::Terminate, $this->admin)->refresh();
         $this->assertSame(TaskStatus::Succeeded, $terminate->status, (string) $terminate->error);

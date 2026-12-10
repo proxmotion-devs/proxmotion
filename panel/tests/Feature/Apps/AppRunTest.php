@@ -110,7 +110,7 @@ class AppRunTest extends TestCase
         $this->assertSame('installing', json_decode($files[$directory.'/status.json'], true)['status']);
 
         $start = collect($this->proxmox->guestCommands)->last();
-        $this->assertSame(['systemd-run', '--unit=proxmotion-app-run-'.$run->uuid, '--collect', '--quiet', '/bin/bash', $app.'/run.sh', 'uninstall.sh', $directory], $start['command']);
+        $this->assertSame(['systemd-run', '--unit=proxmotion-app-run-'.$run->uuid, '--collect', '--quiet', '--property=KillMode=process', '/bin/bash', $app.'/run.sh', 'uninstall.sh', $directory], $start['command']);
         $this->assertSame(1, AuditLog::query()->where('action', 'app.uninstall_requested')->count());
     }
 
@@ -177,7 +177,7 @@ class AppRunTest extends TestCase
         $directory = $run->guestDirectory();
 
         $this->assertSame(['name' => 'laptop'], json_decode($this->proxmox->guestFiles[$this->server->vmid][$directory.'/inputs.json'], true));
-        $this->assertSame('actions/add-client.sh', collect($this->proxmox->guestCommands)->last()['command'][6]);
+        $this->assertSame('actions/add-client.sh', collect($this->proxmox->guestCommands)->last()['command'][7]);
         $this->assertSame(AppInstallationStatus::Installed, $installation->refresh()->status, 'Actions leave the installation alone.');
 
         $this->write($directory.'/outputs/client.conf', "[Interface]\nPrivateKey = laptop-secret\n");

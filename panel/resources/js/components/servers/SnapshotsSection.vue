@@ -117,7 +117,7 @@ const rollback = () => {
         <p class="text-sm text-muted-foreground">
             {{
                 $t(
-                    "Snapshots keep the server's disk and settings, not its memory, on the server's own storage. A reinstall deletes them, and the disk cannot grow while there are any. Rolling back takes the disk to that moment; the panel then puts back the current resources, firewall, addresses, hostname and SSH keys.",
+                    "Snapshots keep the server's disk and settings, not its memory, on the server's own storage. A reinstall deletes them, and on storages other than LVM-thin, ZFS and qcow2 files the disk cannot grow while there are any. Rolling back takes the disk to that moment; the panel then puts back the current resources, firewall, addresses, hostname and SSH keys.",
                 )
             }}
         </p>

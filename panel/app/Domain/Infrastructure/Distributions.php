@@ -69,6 +69,23 @@ final class Distributions
         return self::KNOWN[$distribution]['name'] ?? ucfirst($distribution);
     }
 
+    /**
+     * The os-release ID of a well-known distribution named exactly so ("Rocky
+     * Linux" → rocky), case and spaces ignored; null for any other name.
+     */
+    public static function idForName(string $name): ?string
+    {
+        $wanted = strtolower((string) preg_replace('/\s+/', ' ', trim($name)));
+
+        foreach (self::KNOWN as $id => $known) {
+            if (strtolower($known['name']) === $wanted) {
+                return $id;
+            }
+        }
+
+        return null;
+    }
+
     /** A distribution name from before docs/adr/0024 (archlinux) as its os-release ID (arch). */
     public static function fromOldName(string $name): string
     {

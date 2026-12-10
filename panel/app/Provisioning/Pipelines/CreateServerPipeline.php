@@ -296,6 +296,9 @@ final readonly class CreateServerPipeline implements StagedPipeline
             pool: $server->cluster->resource_pool,
             targetNode: $server->node->name,
             full: $full,
+            // A full clone onto a file storage keeps the template's raw format, and Proxmox
+            // snapshots no raw file ("snapshot feature is not available", PVE 9.3.1, 2026-12-09).
+            format: $storage?->storesImageFiles() === true ? 'qcow2' : null,
         );
 
         $message = null;
@@ -431,14 +434,34 @@ final readonly class CreateServerPipeline implements StagedPipeline
         $client = $this->clients->forCluster($server->cluster);
         $qemu = $client->qemu($server->node->name);
 
-        $delay = $this->stages->proxmoxTask($task, $client, function () use ($server, $qemu): ?Upid {
+        $larger = null;
+
+        $delay = $this->stages->proxmoxTask($task, $client, function () use ($server, $qemu, &$larger): ?Upid {
             $disk = BootDisk::fromConfig($qemu->config($server->vmid) ?? []) ?? throw new RuntimeException('Could not find the boot disk of the VM.');
+
+            if ($disk->sizeMib > $server->disk_mib) {
+                $larger = $disk->sizeMib;
+            }
 
             return $disk->sizeMib < $server->disk_mib ? $qemu->resize($server->vmid, $disk->key, $server->disk_mib) : null;
         }, timeoutSeconds: 600);
 
         if ($delay === null) {
-            $task->completeStep('resize');
+            // Proxmox never shrinks a disk: a template's disk larger than the
+            // server's stays so, and the server records it (like a smaller
+            // package keeps a disk's size), or every sync reports a drift.
+            if ($larger !== null) {
+                $ordered = $server->disk_mib;
+                $server->forceFill(['disk_mib' => $larger])->save();
+                $task->completeStep('resize', sprintf(
+                    "The template's disk (%s GiB) is larger than the %s GiB ordered: the server keeps %s GiB.",
+                    round($larger / 1024, 1),
+                    round($ordered / 1024, 1),
+                    round($larger / 1024, 1),
+                ));
+            } else {
+                $task->completeStep('resize');
+            }
         }
 
         return $delay;
@@ -447,7 +470,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
     private function firewall(Task $task, Server $server): null
     {
         $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
-        $qemu->enableAntiSpoofing($server->vmid, $this->network->allowedAddresses($server));
+        $qemu->enableAntiSpoofing($server->vmid, $this->network->antiSpoofingAddresses($server));
         // A reinstall onto the other platform: SSH ⇄ RDP (docs/adr/0035 §3).
         $note = $task->type === TaskType::Reinstall ? ServerFirewalls::followPlatform($server) : null;
 

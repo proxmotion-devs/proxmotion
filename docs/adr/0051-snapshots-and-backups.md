@@ -63,7 +63,7 @@ Each phase is usable on its own and gets its own entry in `AGENTS.md`.
 - **Interactions:**
   - **Reinstall and terminate** delete the VM and its snapshots with it. The confirmation says so, and the rows are removed.
   - **Moves** stay refused while snapshots exist (ADR 0037). The dialog offers to delete them first.
-  - **Disk growth** (upgrades, `ResourceChanger`) is refused with `409` `snapshots_exist` while snapshots exist, until resizing a disk with snapshots is verified per storage type. CPU and memory changes are allowed.
+  - **Disk growth** (upgrades, `ResourceChanger`) is refused with `409` `snapshots_exist` while snapshots exist, until resizing a disk with snapshots is verified per storage type. CPU and memory changes are allowed. Verified on 2026-12-09 (PVE 9.3.1) for LVM-thin, ZFS and qcow2 files: the disk grows, and a rollback brings back the smaller size in the configuration and the volume, which the rollback then grows to the server's size again (`VmState`). On those storage types (`Storage::growsWithSnapshots()`) disks grow with snapshots; elsewhere they are still refused.
   - **Test servers:** *Reset after trial* rolls back to a snapshot labelled `trial base` when the server has one, otherwise reinstalls as today.
 
 ### 4. Backups
@@ -158,7 +158,7 @@ A restore over an existing VM may need more (`VM.Allocate` on the VMID, or on `/
 **To verify on a real Proxmox** (PVE 8.x and 9.x, pool-limited token) before each phase:
 
 - Snapshots on each storage type, with guest agent freeze. The VM's state after a rollback without RAM.
-- `PUT …/resize` of a disk with snapshots per storage type.
+- `PUT …/resize` of a disk with snapshots per storage type (LVM-thin, ZFS and qcow2 files verified 2026-12-09).
 - `vzdump` with `mode=snapshot` and the agent, and the volume id found through the storage content.
 - A restore with `force=1` and `unique=0` keeping the MAC; the privileges it needs.
 - Whether vzdump includes the VM's firewall file and the cloud-init drive.

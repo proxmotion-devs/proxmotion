@@ -43,6 +43,23 @@ class LinkedCloneTest extends TestCase
         $this->assertSame('local-lvm:vm-100-disk-0,discard=on,size=40960M', $this->proxmox->vms[100]['config']['scsi0']);
     }
 
+    public function test_a_full_clone_onto_a_file_storage_is_qcow2_so_it_takes_snapshots()
+    {
+        app(ServerCreator::class)->create($this->order());
+        $this->assertArrayNotHasKey('format', $this->cloneRequest(), 'LVM-thin has no formats to choose.');
+
+        foreach (['dir', 'nfs'] as $type) {
+            $this->storage->forceFill(['type' => $type])->save();
+            $this->proxmox->writes = [];
+
+            app(ServerCreator::class)->create($this->order(['hostname' => "{$type}.example.com"]));
+
+            $clone = $this->cloneRequest();
+            $this->assertSame('1', (string) $clone['full']);
+            $this->assertSame('qcow2', $clone['format'], $type);
+        }
+    }
+
     public function test_linked_mode_makes_a_linked_clone_on_the_templates_storage()
     {
         $this->osTemplate->update(['clone_mode' => CloneMode::Linked]);

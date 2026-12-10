@@ -58,7 +58,9 @@ final readonly class GuestScripts
      * active_name= (the computer name after the next restart and the one in
      * use), and with a cloudbase-init service service= (its state), restart=
      * (1 when Cloudbase-Init asked for a restart since the last boot: an event
-     * 1074 of its process in the System log; others are left out, as the
+     * 1074 of its process in the System log, or of wmiprvse.exe, through
+     * which it restarts Windows (PVE 9.3.1, Windows 10, 2026-12-09); others
+     * are left out, as the
      * "power off" of Fast Startup on Windows 10/11, after which the boot time
      * stays the same), plugins= and unattend= (the plugins its
      * configuration file and cloudbase-init-unattend.conf beside it list),
@@ -84,7 +86,7 @@ final readonly class GuestScripts
         if ($service) {
             Write-Output ('service=' + $service.Status)
             $boot = (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime
-            $restart = if ($boot) { Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074; StartTime = $boot } | Where-Object { [string]$_.Properties[0].Value -match 'cloudbase' } | Select-Object -First 1 } else { $null }
+            $restart = if ($boot) { Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074; StartTime = $boot } | Where-Object { [string]$_.Properties[0].Value -match 'cloudbase|\\wmiprvse\.exe' } | Select-Object -First 1 } else { $null }
             Write-Output ('restart=' + [int][bool]$restart)
             $conf = Join-Path $env:ProgramFiles 'Cloudbase Solutions\Cloudbase-Init\conf\cloudbase-init.conf'
             if ((Get-CimInstance -ClassName Win32_Service -Filter 'Name=''cloudbase-init''').PathName -match '--config-file\s+\W?([a-z]:\\.+?\.conf)') { $conf = $Matches[1] }

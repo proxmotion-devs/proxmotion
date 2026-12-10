@@ -30,13 +30,17 @@ final readonly class QemuResource
      * `full: false` a linked clone on the template's own storage (Proxmox
      * takes `storage` for full clones only, docs/adr/0027).
      */
-    public function clone(int $templateVmid, int $newVmid, string $name, ?string $storage, ?string $pool, ?string $targetNode = null, bool $full = true): Upid
+    /**
+     * @param  string|null  $format  of a full clone's disks on a file storage (raw, qcow2); null keeps Proxmox's choice
+     */
+    public function clone(int $templateVmid, int $newVmid, string $name, ?string $storage, ?string $pool, ?string $targetNode = null, bool $full = true, ?string $format = null): Upid
     {
         $params = array_filter([
             'newid' => $newVmid,
             'name' => $name,
             'full' => $full ? 1 : 0,
             'storage' => $full ? $storage : null,
+            'format' => $full && $storage !== null ? $format : null,
             'pool' => $pool,
             'target' => $targetNode !== $this->node ? $targetNode : null,
         ], fn ($value) => $value !== null);
@@ -102,9 +106,10 @@ final readonly class QemuResource
 
     /**
      * A paused VM is `running` with `paused` true (QEMU's status, qmpstatus).
-     * `ha_managed`: Proxmox HA manages the VM (`ha.managed`).
+     * `ha_managed`: Proxmox HA manages the VM (`ha.managed`). `pid`: its QEMU
+     * process, new after every restart (null while stopped).
      *
-     * @return array{status: string, uptime: int|null, paused: bool, ha_managed: bool}
+     * @return array{status: string, uptime: int|null, paused: bool, ha_managed: bool, pid: int|null}
      *
      * @phpstan-impure
      */
@@ -119,6 +124,7 @@ final readonly class QemuResource
             'uptime' => is_numeric($data['uptime'] ?? null) ? (int) $data['uptime'] : null,
             'paused' => ($data['qmpstatus'] ?? null) === 'paused',
             'ha_managed' => (int) ($ha['managed'] ?? 0) === 1,
+            'pid' => is_numeric($data['pid'] ?? null) ? (int) $data['pid'] : null,
         ];
     }
 
@@ -293,9 +299,14 @@ final readonly class QemuResource
      * (unique=0). Without a storage, the disks go where they were. A pool
      * only for a VM without configuration, which is created again.
      */
-    public function restore(int $vmid, string $archive, ?string $storage, ?string $pool = null): Upid
+    public function restore(int $vmid, string $archive, ?string $storage, ?string $pool = null, bool $allowIdentityMismatch = false): Upid
     {
         $params = ['vmid' => $vmid, 'archive' => $archive, 'force' => 1, 'unique' => 0];
+
+        if ($allowIdentityMismatch) {
+            // Proxmox 9 refuses a backup of another VM identity (a VM cloned again by a reinstall) without it.
+            $params['allow-identity-mismatch'] = 1;
+        }
 
         if ($storage !== null) {
             $params['storage'] = $storage;

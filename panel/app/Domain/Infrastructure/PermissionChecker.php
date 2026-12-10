@@ -133,7 +133,10 @@ final readonly class PermissionChecker
         $pool = $cluster->resource_pool;
         $vmPath = $pool !== null ? "/pool/{$pool}" : '/vms';
         $vmPrivileges = [...self::VM_PRIVILEGES, self::guestAgentPrivilege($cluster->pve_version)];
-        $vmPrivileges = $pool !== null ? [...$vmPrivileges, 'Pool.Allocate'] : $vmPrivileges;
+        // Pool.Audit: without it Proxmox leaves `pool` out of /cluster/resources, so the
+        // panel sees no VM in the pool (adoption, unmanaged VMs in drift reports;
+        // verified 2026-12-09, PVE 9.3.1). An ACL on the pool replaces PVEAuditor from /.
+        $vmPrivileges = $pool !== null ? [...$vmPrivileges, 'Pool.Allocate', 'Pool.Audit'] : $vmPrivileges;
 
         $requirements = [
             ['/', 'Read nodes, storages and networks', ['Sys.Audit', 'Datastore.Audit', 'VM.Audit'], self::DANGEROUS_PRIVILEGES],

@@ -57,8 +57,8 @@ final readonly class ResourceChanger
 
                 $growsDisk = $target->diskMib > $server->disk_mib;
 
-                // Resizing a disk with snapshots is not verified per storage type (docs/adr/0051 §3).
-                if ($growsDisk && $server->snapshots()->exists()) {
+                // Resizing a disk with snapshots is verified only on some storage types (docs/adr/0051 §3).
+                if ($growsDisk && $server->storage?->growsWithSnapshots() !== true && $server->snapshots()->exists()) {
                     throw new ProvisioningException('The disk cannot grow while the server has snapshots. Delete them first.');
                 }
 

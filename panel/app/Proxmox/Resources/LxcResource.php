@@ -24,7 +24,11 @@ final class LxcResource
 
     /**
      * Create a stopped, unprivileged container so the caller can install its
-     * firewall before the first boot.
+     * firewall before the first boot. Nesting is on, as Proxmox sets it for new
+     * unprivileged containers: without it systemd 257 and newer (Debian 13)
+     * fail to mount /tmp, /run/lock and /dev/mqueue and the system boots
+     * degraded (verified 2026-12-09, PVE 9.3.1). Tokens of other users than
+     * root@pam may set it; other feature flags they may not.
      *
      * @param  array{vmid: int, ostemplate: string, rootfs: string, hostname: string, cores: int, memory: int, net0: string, pool?: string, description?: string, nameserver?: string, password?: string, 'ssh-public-keys'?: string}  $config
      */
@@ -33,6 +37,7 @@ final class LxcResource
         $result = $this->client->post($this->base, [
             ...$config,
             'unprivileged' => 1,
+            'features' => 'nesting=1',
             'start' => 0,
             'onboot' => 0,
         ]);

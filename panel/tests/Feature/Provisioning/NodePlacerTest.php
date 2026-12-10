@@ -17,7 +17,9 @@ use App\Provisioning\Placement\Placement;
 use App\Provisioning\Placement\PlacementRules;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\ServerSpec;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
 use Tests\TestCase;
@@ -108,6 +110,28 @@ class NodePlacerTest extends TestCase
         $this->osTemplate->proxmoxTemplates()->attach(ProxmoxTemplate::query()->forceCreate([
             'cluster_id' => $node->cluster_id, 'node_id' => $node->id, 'vmid' => $vmid, 'name' => 'debian-12',
         ]));
+    }
+
+    public function test_the_storages_of_the_templates_nodes_are_read_in_one_query()
+    {
+        foreach (['pve2' => 9001, 'pve3' => 9002, 'pve4' => 9003] as $name => $vmid) {
+            $this->addTemplateOn($this->addNode($name), $vmid);
+        }
+
+        // Nodes without a template ask each template whether it is on shared storage.
+        $this->addNode('pve5');
+        $this->addNode('pve6');
+        ProxmoxTemplate::query()->update(['disk_storages' => json_encode(['local-lvm'])]);
+        $lazy = 0;
+        DB::listen(function (QueryExecuted $query) use (&$lazy): void {
+            if (preg_match('/from "storages" where "storages"\."node_id" = \?/', $query->sql) === 1) {
+                $lazy++;
+            }
+        });
+
+        $this->place();
+
+        $this->assertSame(0, $lazy, 'No storage query per template.');
     }
 
     public function test_the_template_on_the_same_node_is_preferred()

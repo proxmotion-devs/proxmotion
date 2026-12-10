@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\VmidAllocator;
 use App\Proxmox\Data\Upid;
+use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Support\Facades\Cache;
@@ -96,6 +97,16 @@ final readonly class TemplateCopier
 
         // The lock new servers take their VMIDs under: no server gets the copy's.
         $copy = Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($template, $node, $storage, $admin, $cluster) {
+            // Checked again under the lock: two requests at once copy it only once.
+            $busy = TemplateCopy::query()->busy()
+                ->where('source_template_id', $template->id)
+                ->where('target_node_id', $node->id)
+                ->exists();
+
+            if ($busy) {
+                throw new ProvisioningException('This template is already being copied to :node.', ['node' => $node->name]);
+            }
+
             $copy = new TemplateCopy;
             $copy->forceFill([
                 'cluster_id' => $cluster->id,
@@ -205,6 +216,20 @@ final readonly class TemplateCopier
                     $copy->forceFill(['upid' => $upid->value])->save();
                 }
             }
+        } catch (ProxmoxUnreachable $e) {
+            report($e);
+
+            // A lost connection while looking at a running task, or before a
+            // request reached Proxmox, is tried again; the deadline ends a copy
+            // that stays unreachable. A start that may have reached Proxmox
+            // cannot be repeated safely.
+            if ($copy->upid !== null || ! $e->maybeSent) {
+                return 10;
+            }
+
+            $this->fail($copy, $e->getMessage());
+
+            return null;
         } catch (Throwable $e) {
             report($e);
             $this->fail($copy, $e->getMessage());
@@ -260,6 +285,8 @@ final readonly class TemplateCopier
                 'vmid' => $copy->vmid,
                 'node_id' => $copy->target_node_id,
                 'name' => $copy->name,
+                // The offline migration put every disk there; unknown storages would count as shared.
+                'disk_storages' => [$copy->target_storage],
             ])->save();
 
             $osTemplates = $copy->sourceTemplate?->osTemplates()->pluck('os_templates.id')->all() ?? [];

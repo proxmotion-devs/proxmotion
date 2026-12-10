@@ -56,17 +56,18 @@ final readonly class UsageCollector
         $samples = [];
         $sampled = new Collection;
 
-        DB::transaction(function () use ($servers, $guests, $now, $period, &$samples, $sampled): void {
-            foreach ($servers as $server) {
-                $guest = $guests->get($server->vmid);
+        foreach ($servers as $server) {
+            $guest = $guests->get($server->vmid);
 
-                if (! $guest instanceof VmResource) {
-                    continue;
-                }
+            if (! $guest instanceof VmResource) {
+                continue;
+            }
 
-                [$sample, $traffic, $counters] = $this->measure($server, $guest, $now->getTimestamp());
-                $samples[] = ['server_id' => $server->id, 'sampled_at' => $now, ...$sample];
+            [$sample, $traffic, $counters] = $this->measure($server, $guest, $now->getTimestamp());
 
+            // One short transaction per server: its traffic and the counters it was
+            // counted from change together, and no lock is held across the cluster.
+            DB::transaction(function () use ($server, $traffic, $counters, $period): void {
                 if ($traffic['in'] > 0 || $traffic['out'] > 0) {
                     TrafficPeriod::query()->insertOrIgnore([
                         'server_id' => $server->id,
@@ -85,15 +86,16 @@ final readonly class UsageCollector
 
                 // Without touching updated_at: this is not a change of the server.
                 Server::query()->whereKey($server->id)->update(['usage_counters' => json_encode($counters, JSON_THROW_ON_ERROR)]);
+            });
 
-                $server->usage_counters = $counters;
-                $sampled->push($server);
-            }
+            $samples[] = ['server_id' => $server->id, 'sampled_at' => $now, ...$sample];
+            $server->usage_counters = $counters;
+            $sampled->push($server);
+        }
 
-            foreach (array_chunk($samples, 200) as $chunk) {
-                UsageSample::query()->insert($chunk);
-            }
-        });
+        foreach (array_chunk($samples, 200) as $chunk) {
+            UsageSample::query()->insert($chunk);
+        }
 
         return $sampled;
     }

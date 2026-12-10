@@ -13,6 +13,7 @@ use App\Models\IpAddress;
 use App\Models\Server;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,12 +64,28 @@ class ServerProvisioningTest extends TestCase
         $this->assertSame('192.0.2.53', $vm['config']['nameserver']);
         $this->assertStringContainsString('bridge=vmbr0,firewall=1,rate=125', $vm['config']['net0']);
         $this->assertStringContainsString('size=40960M', $vm['config']['scsi0']);
-        $this->assertSame(['203.0.113.2'], $vm['ipset']);
+        $this->assertSame(['203.0.113.2'], self::withoutLinkLocal($vm['ipset']));
+        $this->assertSame(['203.0.113.2', NetworkConfig::linkLocalAddress($server->mac_address)], $vm['ipset'], 'Also the link-local address of its MAC, which the nftables firewall does not allow by itself.');
         $this->assertEquals(1, $vm['firewall']['ipfilter']);
 
         $task = $server->tasks()->sole();
         $this->assertSame(TaskStatus::Succeeded, $task->status);
         $this->assertSame(['clone', 'configure', 'resize', 'firewall', 'start', 'wait_agent', 'verify'], array_column($task->steps, 'key'));
+    }
+
+    public function test_a_template_disk_larger_than_ordered_is_kept_and_recorded()
+    {
+        // A 60 GiB template disk for a package of 40 GiB: Proxmox cannot shrink it.
+        $this->proxmox->vms[9000]['config']['scsi0'] = 'local-lvm:base-9000-disk-0,discard=on,size=61440M';
+
+        $server = app(ServerCreator::class)->create($this->order())->refresh();
+
+        $this->assertSame(ServerStatus::Active, $server->status);
+        $this->assertSame(61440, $server->disk_mib, 'The panel records the disk the server has, so no drift is reported.');
+        $this->assertStringContainsString('size=61440M', $this->proxmox->vms[100]['config']['scsi0']);
+        $resize = collect($server->tasks()->sole()->steps)->firstWhere('key', 'resize');
+        $this->assertSame('done', $resize['status']);
+        $this->assertSame("The template's disk (60 GiB) is larger than the 40 GiB ordered: the server keeps 60 GiB.", $resize['message']);
     }
 
     public function test_a_server_becomes_active_only_once_its_guest_agent_answers()
