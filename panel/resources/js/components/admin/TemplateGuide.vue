@@ -376,6 +376,11 @@ sysrc -f /boot/loader.conf virtio_console_load=YES virtio_random_load=YES`,
 datasource_list: [NoCloud, None]
 disable_root: false
 ssh_pwauth: true
+resize_rootfs: false
+system_info:
+  default_user:
+    name: root
+    doas: []
 EOF`,
     freebsdNetwork: `sysrc -ix ifconfig_vtnet0 ifconfig_vtnet0_ipv6 defaultrouter ipv6_defaultrouter rtsold_enable
 grep -E '^(ifconfig_|defaultrouter|ipv6_defaultrouter|rtsold)' /etc/rc.conf    # prints nothing`,
@@ -1736,6 +1741,13 @@ const cloudbaseUrl = 'https://cloudbase.it/cloudbase-init/';
                         }}
                     </p>
                     <pre>{{ commands.freebsdCloudConfig }}</pre>
+                    <p>
+                        {{
+                            $t(
+                                "resize_rootfs: false, because cloud-init grows UFS with the growfs service and its resizefs step then fails with not enough new space, which makes cloud-init report an error. default_user, because root, the user Proxmox passes, would otherwise inherit the doas rule of FreeBSD's default user, which cloud-init refuses with an error.",
+                            )
+                        }}
+                    </p>
                 </section>
 
                 <section>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Servers;
 
+use App\Domain\Apps\AppGuest;
 use App\Enums\GuestScriptEvent;
 use App\Enums\KernelFamily;
 use App\Enums\OsPlatform;
@@ -153,6 +154,20 @@ final readonly class GuestScripts
     public const MAX_SCRIPT_BYTES = GuestAgentResource::MAX_WRITE_BYTES;
 
     private const LINUX_CONFIG_DIR = '/etc/proxmotion';
+
+    /**
+     * qemu-ga creates files writable by every user (0666 on Debian 12 and
+     * FreeBSD 14, 2026-12-10), so a script that runs as root is written into
+     * a fresh directory only root can enter ($1/.incoming, $1 = the config
+     * directory, locked to root as well) and moved into place from there: the
+     * files in place are new ones, never an inode another user could have
+     * opened while it was writable. Scripts written before this was done lose
+     * the write access of others here, until they are written again.
+     */
+    public const LINUX_STAGE_SCRIPT = 'umask 077; mkdir -p "$1" /usr/local/sbin && chmod 700 "$1" && rm -rf "$1/.incoming" && mkdir "$1/.incoming" || exit 1; chmod go-w /usr/local/sbin/proxmotion-* 2> /dev/null; exit 0';
+
+    /** Moves the staged inputs ($2.json, $2.vars) and script (to $3) into place. */
+    public const LINUX_INSTALL_SCRIPT = 'set -e; cd "$1/.incoming"; chmod 600 "$2.json" "$2.vars"; chmod 700 script; for f in "$2.json" "$2.vars"; do rm -f "$1/$f"; mv "$f" "$1/$f"; done; rm -f "$3"; mv script "$3"; cd /; rmdir "$1/.incoming"';
 
     private const WINDOWS_DIR = 'C:\\ProgramData\\Proxmotion';
 
@@ -422,7 +437,7 @@ final readonly class GuestScripts
             try {
                 $result = $platform === OsPlatform::Windows
                     ? $this->runOnWindows($agent, $server->vmid, $slot, $name, $script, $inputs, $input, $cancelled)
-                    : $this->runOnLinux($agent, $server->vmid, $slot, $name, $script, $inputs, $input, $trace, $cancelled, $log->id);
+                    : $this->runOnLinux($agent, $server->vmid, $slot, $name, $script, $inputs, $input, $trace, $cancelled, $log->id, $family === KernelFamily::FreeBsd ? GuestAgentResource::FREEBSD_WRITE_BYTES : GuestAgentResource::MAX_WRITE_BYTES);
 
                 break;
             } catch (GuestCommandCancelled $e) {
@@ -893,18 +908,20 @@ final readonly class GuestScripts
      * @param  array<string, string|int|list<string>|null>  $inputs
      * @param  (Closure(): bool)|null  $cancelled
      * @param  int|null  $run  the log id of a run that can be cancelled, set as RUN_MARKER
+     * @param  int  $chunkBytes  the most one file write carries (small for FreeBSD)
      */
-    private function runOnLinux(GuestAgentResource $agent, int $vmid, ScriptSlot $slot, string $name, string $script, array $inputs, ?string $input, bool $trace, ?Closure $cancelled = null, ?int $run = null): GuestExecStatus
+    private function runOnLinux(GuestAgentResource $agent, int $vmid, ScriptSlot $slot, string $name, string $script, array $inputs, ?string $input, bool $trace, ?Closure $cancelled = null, ?int $run = null, int $chunkBytes = GuestAgentResource::MAX_WRITE_BYTES): GuestExecStatus
     {
         // A draft has its own path ($name ends in -draft), so boot units that
         // run the published script never pick it up; the inputs are the same.
         $path = '/usr/local/sbin/proxmotion-'.$name;
-        $config = self::LINUX_CONFIG_DIR.'/'.$slot->file;
+        $stage = self::LINUX_CONFIG_DIR.'/.incoming/';
 
-        $agent->runOrFail($vmid, ['mkdir', '-p', self::LINUX_CONFIG_DIR, '/usr/local/sbin']);
-        $agent->writeFile($vmid, $config.'.json', self::json($inputs));
-        $agent->writeFile($vmid, $config.'.vars', self::vars($inputs));
-        $agent->writeFile($vmid, $path, $script);
+        $agent->runOrFail($vmid, ['sh', '-c', self::LINUX_STAGE_SCRIPT, 'proxmotion-stage', self::LINUX_CONFIG_DIR]);
+        $agent->writeFile($vmid, $stage.$slot->file.'.json', self::json($inputs), $chunkBytes);
+        $agent->writeFile($vmid, $stage.$slot->file.'.vars', self::vars($inputs), $chunkBytes);
+        $agent->writeFile($vmid, $stage.'script', $script, $chunkBytes);
+        $agent->runOrFail($vmid, ['sh', '-c', self::LINUX_INSTALL_SCRIPT, 'proxmotion-install', self::LINUX_CONFIG_DIR, $slot->file, $path]);
 
         $command = $trace ? ['sh', '-x', $path] : ['sh', $path];
 
@@ -922,10 +939,16 @@ final readonly class GuestScripts
     private function runOnWindows(GuestAgentResource $agent, int $vmid, ScriptSlot $slot, string $name, string $script, array $inputs, ?string $input, ?Closure $cancelled = null): GuestExecStatus
     {
         $path = self::WINDOWS_DIR.'\\'.$name.'.ps1';
+        $config = self::WINDOWS_DIR.'\\'.$slot->file.'.json';
 
         // cmd starts much faster than PowerShell; "already exists" fails harmlessly.
+        // Users may create files in a folder of C:\ProgramData: the folder is
+        // locked to SYSTEM and Administrators like the apps folder, and the files
+        // are deleted first, so none is one a user created and still owns.
         $agent->run($vmid, ['cmd.exe', '/c', 'mkdir', self::WINDOWS_DIR]);
-        $agent->writeFile($vmid, self::WINDOWS_DIR.'\\'.$slot->file.'.json', self::json($inputs));
+        $agent->runOrFail($vmid, ['icacls', self::WINDOWS_DIR, ...AppGuest::WINDOWS_ACL]);
+        $agent->run($vmid, ['cmd.exe', '/c', 'del', '/f', '/q', $config, $path]);
+        $agent->writeFile($vmid, $config, self::json($inputs));
         $agent->writeFile($vmid, $path, $script);
 
         return $agent->run($vmid, ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $path], $input, timeoutSeconds: $slot->timeoutSeconds(), cancelled: $cancelled);

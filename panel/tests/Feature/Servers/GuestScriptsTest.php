@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Servers;
 
+use App\Domain\Apps\AppGuest;
 use App\Domain\Servers\HostnameChanger;
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\GuestScriptEvent;
@@ -20,6 +21,7 @@ use App\Provisioning\ResourceChanger;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\ServerSpec;
 use App\Provisioning\TaskRunner;
+use App\Proxmox\Resources\GuestAgentResource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -89,6 +91,12 @@ class GuestScriptsTest extends TestCase
         $this->assertContains(['sh', '/usr/local/sbin/proxmotion-disk'], $this->commands());
         $this->assertNotNull($step = $this->step($task, 'guest_disk'), 'The disk step did not run.');
         $this->assertNull($step['message']);
+
+        // qemu-ga leaves the files writable by everyone: written where only root
+        // can go and moved into place, so the script running as root is a new file.
+        $written = collect($this->proxmox->guestWrites)->where('vmid', $vmid)->pluck('file')->unique()->values()->all();
+        $this->assertSame(['/etc/proxmotion/.incoming/disk.json', '/etc/proxmotion/.incoming/disk.vars', '/etc/proxmotion/.incoming/script'], array_values(array_filter($written, fn (string $file) => str_contains($file, 'disk') || str_ends_with($file, '/script'))));
+        $this->assertSame([], array_filter(array_keys($this->proxmox->guestFiles[$vmid]), fn (string $path) => str_contains($path, '/.incoming/')));
     }
 
     public function test_a_disk_only_upgrade_of_a_server_without_additional_addresses_leaves_them_alone()
@@ -168,6 +176,7 @@ class GuestScriptsTest extends TestCase
         $this->assertCount(1, json_decode($files['C:\\ProgramData\\Proxmotion\\addresses.json'], true)['addresses']);
         $this->assertArrayNotHasKey('/etc/proxmotion/addresses.vars', $files);
         $this->assertContains(['cmd.exe', '/c', 'mkdir', 'C:\\ProgramData\\Proxmotion'], $this->commands(), 'cmd starts faster than PowerShell.');
+        $this->assertContains(['icacls', 'C:\\ProgramData\\Proxmotion', ...AppGuest::WINDOWS_ACL], $this->commands(), 'Only SYSTEM and Administrators reach the scripts.');
         $this->assertContains(
             ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'C:\\ProgramData\\Proxmotion\\disk.ps1'],
             $this->commands(),
@@ -188,6 +197,12 @@ class GuestScriptsTest extends TestCase
         $this->assertSame(file_get_contents(resource_path('guest/freebsd/addresses.sh')), $files['/usr/local/sbin/proxmotion-addresses']);
         $this->assertStringContainsString("disk_mib=61440\n", $files['/etc/proxmotion/disk.vars']);
         $this->assertContains(['sh', '/usr/local/sbin/proxmotion-disk'], $this->commands());
+
+        // FreeBSD's agent takes small writes only: the scripts go in pieces.
+        $writes = collect($this->proxmox->guestWrites)->where('vmid', $this->server->vmid);
+        $this->assertGreaterThan(GuestAgentResource::FREEBSD_WRITE_BYTES, strlen($files['/usr/local/sbin/proxmotion-addresses']));
+        $this->assertLessThanOrEqual(GuestAgentResource::FREEBSD_WRITE_BYTES, $writes->max('bytes'));
+        $this->assertSame([], array_filter(array_keys($files), fn (string $path) => str_ends_with($path, '.part')));
 
         $rename = app(HostnameChanger::class)->request($this->server->refresh(), 'storage.example.com', false, $this->admin, '127.0.0.1')->refresh();
         $this->assertSame(TaskStatus::Succeeded, $rename->status, (string) $rename->error);
