@@ -2,9 +2,14 @@
 # Usage (from the repository root):
 #   docker compose -f deploy/docker/compose.yml up -d
 #   docker compose -f deploy/docker/compose.yml exec app composer install
+#   docker compose -f deploy/docker/compose.yml exec app npm ci
 #   docker compose -f deploy/docker/compose.yml exec app php artisan migrate --seed
 # Ports are published on 127.0.0.1 only: MariaDB (root/root) and Redis (no password) are
 # not safe on a public address. On a remote machine, use an SSH tunnel.
+# vendor/ and node_modules/ live in volumes of their own, not in the shared panel/ folder:
+# on Docker Desktop (Windows, macOS) reading the ~11,000 files of vendor/ through the
+# shared folder made every artisan command take 20 s or more. Install them inside the
+# container (above); the host keeps its own copies for tools run outside Docker.
 name: proxmotion-dev
 
 x-app: &app
@@ -13,6 +18,8 @@ x-app: &app
     dockerfile: Dockerfile
   volumes:
     - ../../panel:/var/www/panel
+    - vendor:/var/www/panel/vendor
+    - node-modules:/var/www/panel/node_modules
   environment:
     DB_CONNECTION: mariadb
     DB_HOST: mariadb
@@ -98,3 +105,5 @@ services:
 
 volumes:
   mariadb-data:
+  vendor:
+  node-modules:
