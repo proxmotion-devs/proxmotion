@@ -180,6 +180,22 @@ class CancelScriptTest extends TestCase
         $this->assertSame(GuestScripts::CANCELLED, $log->message);
         $this->assertSame("half done\n", $log->stdout, 'What it printed until then is kept.');
         $this->assertNotNull($log->finished_at);
+        $this->assertSame(['failed'], array_column($task->steps, 'status'), 'The step it stopped in is no longer shown as running.');
+    }
+
+    public function test_a_failed_task_closes_the_step_it_was_running()
+    {
+        Queue::fake([RunServerTask::class]);
+        $task = app(TaskRunner::class)->start($this->server, TaskType::GuestScript, $this->admin, input: ['script' => $this->script->uuid, 'manual' => true]);
+        $task->completeStep('prepare');
+        $task->startStep('script');
+
+        app(TaskFailer::class)->fail($task, 'The guest agent stopped answering.');
+
+        $steps = collect($task->refresh()->steps)->keyBy('key');
+        $this->assertSame('done', $steps['prepare']['status']);
+        $this->assertSame('failed', $steps['script']['status']);
+        $this->assertNotNull($steps['script']['finished_at']);
     }
 
     public function test_a_cancelled_windows_run_is_stopped_with_the_processes_it_started()

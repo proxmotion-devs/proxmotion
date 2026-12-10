@@ -110,6 +110,20 @@ class Task extends Model
         $this->forceFill(['steps' => $steps])->save();
     }
 
+    /**
+     * The steps with those still running marked failed, for a task that ends
+     * as failed or cancelled: they never finished, and left running they
+     * read as if they still were.
+     *
+     * @return list<array{key: string, status: string, message: string|null, started_at?: string|null, finished_at: string|null}>
+     */
+    public function stepsClosed(): array
+    {
+        return array_map(fn (array $step) => $step['status'] === 'running'
+            ? [...$step, 'status' => 'failed', 'finished_at' => now()->toIso8601String()]
+            : $step, $this->steps);
+    }
+
     public function hasCompleted(string $key): bool
     {
         foreach ($this->steps as $step) {

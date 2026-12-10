@@ -72,6 +72,28 @@ describe('TaskList', () => {
         ).toEqual([]);
     });
 
+    it('marks the step a failed task stopped in as failed, the rest as not run', () => {
+        const rows = render([
+            task({
+                status: 'failed',
+                steps: [
+                    done('configure'),
+                    { key: 'resize', status: 'failed', message: null },
+                ],
+            }),
+        ]).findAll('li');
+
+        expect(rows.map((row) => row.find('.sr-only').text())).toEqual([
+            'Done:',
+            'Failed:',
+            'Not run:',
+            'Not run:',
+        ]);
+        expect(rows[1].find('.text-status-danger-foreground').exists()).toBe(
+            true,
+        );
+    });
+
     it('lists the planned steps of the server, also those still to come', () => {
         const rows = render([
             task({

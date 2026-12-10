@@ -49,6 +49,7 @@ final class TaskFailer
         $task->forceFill([
             'status' => TaskStatus::Failed,
             'error' => $message,
+            'steps' => $task->stepsClosed(),
             ...($keepSecret ? [] : ['secret' => null]),
             'finished_at' => now(),
         ])->save();
@@ -92,6 +93,7 @@ final class TaskFailer
         }
 
         $task->refresh();
+        $task->forceFill(['steps' => $task->stepsClosed()])->save();
         $upid = $task->stageValue('upid');
 
         if ($task->type === TaskType::CreateBackup && is_string($upid)) {
