@@ -110,6 +110,35 @@ class ServerVerifierTest extends TestCase
         $this->assertSame('2 GiB', $checks['disk']['params']['actual']);
     }
 
+    public function test_a_root_file_system_cloud_init_did_not_grow_is_grown_and_checked_again()
+    {
+        // A root on LVM: cloud-init leaves it at the template's size.
+        $this->proxmox->verifyOutput[self::VMID] = "hostname=web1.example.com\ndisk=9448718336\ngateway=203.0.113.1 ok\ndns=ok\n";
+        $this->proxmox->execHandler = function (array $command) {
+            if ($command === ['sh', '/usr/local/sbin/proxmotion-disk']) {
+                unset($this->proxmox->verifyOutput[self::VMID]);
+            }
+
+            return [0, '', ''];
+        };
+
+        $server = app(ServerCreator::class)->create($this->order())->refresh();
+
+        $task = $server->tasks()->sole();
+        $this->assertSame('passed', $this->statuses($server)['disk']);
+        $this->assertNull($this->verifyStep($task)['message']);
+        $this->assertSame('done', collect($task->steps)->firstWhere('key', 'guest_disk')['status']);
+        $this->assertCount(2, $this->proxmox->verifyCommands[self::VMID]);
+    }
+
+    public function test_a_disk_that_passes_its_check_is_left_alone()
+    {
+        $server = app(ServerCreator::class)->create($this->order())->refresh();
+
+        $this->assertNull(collect($server->tasks()->sole()->steps)->firstWhere('key', 'guest_disk'));
+        $this->assertCount(1, $this->proxmox->verifyCommands[self::VMID]);
+    }
+
     public function test_an_address_missing_on_the_interface_is_named()
     {
         $server = app(ServerCreator::class)->create($this->order());

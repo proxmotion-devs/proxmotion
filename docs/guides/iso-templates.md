@@ -273,6 +273,14 @@ down and start it again after changing it), then `systemctl start qemu-guest-age
   semanage permissive -a virt_qemu_ga_t
   ```
 
+  On openSUSE Leap 16 the agent is confined the same way (every command it runs gets *Permission
+  denied*). Its minimal cloud image has almost no free space for `policycoreutils-python-utils`;
+  `semodule` of the base system loads the same rule:
+
+  ```bash
+  printf '(typepermissive virt_qemu_ga_t)\n' > /root/ga.cil && semodule -i /root/ga.cil && rm /root/ga.cil
+  ```
+
 **Check from the node** while the VM runs. These are the kinds of calls the panel makes; each must
 answer, and `exec` prints the command's `exitcode`, which must be `0`:
 

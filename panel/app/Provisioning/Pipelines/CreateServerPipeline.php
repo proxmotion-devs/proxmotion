@@ -239,7 +239,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
 
     private function verify(Task $task, Server $server): null
     {
-        $this->verifier->verifyStep($task, $server);
+        $this->verifier->verifyStep($task, $server, growDisk: true);
 
         return null;
     }

@@ -204,6 +204,69 @@ apply_primary() {
 apply_primary 4
 apply_primary 6
 
+# The network services drop addresses they did not configure themselves when
+# they set the interface up again (`netplan apply` on Ubuntu 24.04, `nmcli
+# device reapply` and `nmcli connection up` on AlmaLinux 9; verified
+# 2026-12-10). systemd-networkd gets the addresses in a drop-in next to the
+# interface's network file, so they become its own; NetworkManager runs this
+# script again from a dispatcher hook. cloud-init's own files stay untouched.
+keep_with_networkd() {
+    command -v networkctl > /dev/null 2>&1 || return 0
+    file=$(networkctl status "$iface" 2> /dev/null | sed -n 's/^ *Network File: //p' | head -n 1)
+    case "$file" in
+        /*.network) ;;
+        *) return 0 ;;
+    esac
+    dir="/etc/systemd/network/$(basename "$file").d"
+    conf="$dir/proxmotion-addresses.conf"
+    wanted=$(
+        while IFS= read -r address; do
+            if valid "$address"; then
+                echo "Address=$address"
+            fi
+        done < "$WANTED"
+        # A primary that is not cloud-init's address (that one is in its file).
+        for family in 4 6; do
+            primary=$(var "primary_ipv$family")
+            cloud=$(var "cloudinit_ipv$family")
+            if valid "$primary" && [ "${primary%/*}" != "${cloud%/*}" ] && ! grep -qxF "$primary" "$WANTED"; then
+                echo "Address=$primary"
+            fi
+        done
+    )
+
+    if [ -z "$wanted" ]; then
+        rm -f "$conf"
+        return 0
+    fi
+
+    mkdir -p "$dir"
+    printf '# Proxmotion: written by %s, changes are overwritten.\n[Network]\n%s\n' "$SELF" "$wanted" > "$conf"
+}
+
+keep_with_networkmanager() {
+    hooks=/etc/NetworkManager/dispatcher.d
+    hook="$hooks/90-proxmotion-addresses"
+    [ -d "$hooks" ] || return 0
+    [ -f "$hook" ] && return 0
+    cat > "$hook" << EOF
+#!/bin/sh
+# Proxmotion: adds the server's addresses again after NetworkManager set the
+# interface up; written by $SELF.
+case "\$2" in
+    up | reapply) [ -f $SELF ] && exec /bin/sh $SELF > /dev/null 2>&1 ;;
+esac
+exit 0
+EOF
+    chmod 0755 "$hook"
+    if command -v restorecon > /dev/null 2>&1; then
+        restorecon "$hook" 2> /dev/null || true
+    fi
+}
+
+keep_with_networkd
+keep_with_networkmanager
+
 if command -v systemctl > /dev/null 2>&1 && [ ! -f "$UNIT" ]; then
     cat > "$UNIT" << EOF
 [Unit]

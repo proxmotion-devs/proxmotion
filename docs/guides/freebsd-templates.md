@@ -12,11 +12,11 @@ Set the operating system's kernel family to **FreeBSD** to use the FreeBSD defau
 addresses, disk growth and hostname changes. The panel's checks use commands available in FreeBSD.
 [FreeBSD architecture decision](../adr/0048-freebsd-templates.md)
 
-> **Status:** tried on Proxmox VE 9.3.1 with FreeBSD 14.4 (2026-12-10), starting from the official
-> cloud image (see [the cloud image](#starting-from-the-official-cloud-image)): creating, the checks
-> from inside, hostname changes, additional addresses, disk growth, password resets, SSH keys and a
-> restart. Not tried yet: FreeBSD 15, an installation from the ISO as in step 2, IPv6. Please report
-> problems.
+> **Status:** tried on Proxmox VE 9.3.1 with FreeBSD 14.4 and 15.1 (2026-12-10), starting from the
+> official cloud image (see [the cloud image](#starting-from-the-official-cloud-image)): creating,
+> the checks from inside, hostname changes, additional addresses, disk growth, password resets, SSH
+> keys, stopping a script and a restart. Not tried yet: an installation from the ISO as in step 2,
+> IPv6. Please report problems.
 
 **Contents**
 
@@ -124,13 +124,14 @@ and 4 undo:
   runs only at the first boot and does not configure the network from Proxmox's drive, so the
   build needs a console login and an address set by hand (`ifconfig vtnet0 inet <address>/<prefix>`,
   `route add default <gateway>`).
-- `/etc/rc.conf` has `ifconfig_DEFAULT`, `firstboot_freebsd_update_enable` and `hostname`, which
+- `/etc/rc.conf` has `ifconfig_DEFAULT`, `firstboot_freebsd_update_enable` (on FreeBSD 15, built
+  with pkgbase, `firstboot_pkg_upgrade_enable` and `firstboot_pkg_upgrade_repos`) and `hostname`, which
   would fight with cloud-init on every clone.
 
 Remove them together with the lines of step 4:
 
 ```sh
-sysrc -ix nuageinit_enable ifconfig_DEFAULT firstboot_freebsd_update_enable hostname
+sysrc -ix nuageinit_enable ifconfig_DEFAULT firstboot_freebsd_update_enable \n  firstboot_pkg_upgrade_enable firstboot_pkg_upgrade_repos hostname
 ```
 
 ## Step 3: updates, cloud-init and the guest agent
@@ -196,7 +197,7 @@ As on Linux, the installer's settings would fight with the ones cloud-init write
 On FreeBSD they are lines in `/etc/rc.conf` and the file `/etc/resolv.conf`. cloud-init's FreeBSD
 renderer writes its own `ifconfig_*` lines and `defaultrouter` but never removes others, and it
 adds its name servers to an existing `resolv.conf`, so the build network's would stay. Remove the
-`rc.conf` lines now (the network keeps working until the next boot); step 7 removes `resolv.conf`.
+`rc.conf` lines now (the network keeps working until the next boot); step 7 empties `resolv.conf`.
 
 ```sh
 sysrc -ix ifconfig_vtnet0 ifconfig_vtnet0_ipv6 defaultrouter ipv6_defaultrouter rtsold_enable
@@ -250,7 +251,8 @@ pw usershow freebsd > /dev/null 2>&1 && pw userdel -n freebsd -r
 pw usermod root -w no             # cloud-init sets the real password
 cloud-init clean --logs --seed
 rm -f /etc/hostid /etc/machine-id /etc/ssh/ssh_host_*
-rm -f /etc/resolv.conf /var/db/dhclient.leases.*
+: > /etc/resolv.conf               # emptied: cloud-init warns about a missing one
+rm -f /var/db/dhclient.leases.*
 rm -rf /tmp/* /var/tmp/*
 find /var/log -type f -exec truncate -s 0 {} +
 pkg clean -ay
@@ -265,7 +267,7 @@ poweroff
 | cloud-init state | otherwise cloud-init takes the clone for the same instance and skips its work |
 | `/etc/hostid`, `/etc/machine-id` | the host's identity; `/etc/rc.d/hostid` creates both again at boot, from the SMBIOS UUID Proxmox gives each clone |
 | SSH host keys | sshd's rc.d script and cloud-init create new ones |
-| `resolv.conf`, DHCP leases | the build network's (step 4) |
+| `resolv.conf`, DHCP leases | the build network's (step 4); `resolv.conf` is emptied, not deleted, because cloud-init warns about a missing one and then reports `degraded done` |
 | logs, temporary files, the package cache, shell history | they only make every clone larger |
 
 Do not start the VM again afterwards: its first boot would give it an identity again. If you must,

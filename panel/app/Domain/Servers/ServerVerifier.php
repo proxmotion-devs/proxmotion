@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Servers;
 
 use App\Domain\Settings\PanelSettings;
+use App\Enums\GuestScriptEvent;
 use App\Enums\IpVersion;
 use App\Enums\OsPlatform;
 use App\Models\IpAddress;
@@ -40,10 +41,11 @@ final readonly class ServerVerifier
      * end: the device may contain spaces) and ping, so it also runs on
      * FreeBSD (docs/adr/0048), whose ping waits -W milliseconds, not seconds,
      * and takes no -W for IPv6. A link-local IPv6 gateway gets the interface
-     * of the default route as its zone, or ping cannot reach it.
+     * of the default route as its zone, or ping cannot reach it. Arch's cloud
+     * image has no hostname command, so the kernel's name is read instead.
      */
     public const LINUX_SCRIPT = <<<'SH'
-        echo "hostname=$(hostname 2> /dev/null)"
+        echo "hostname=$(hostname 2> /dev/null || cat /proc/sys/kernel/hostname 2> /dev/null)"
         echo "disk=$(df -P -k / 2> /dev/null | awk 'NR == 2 { printf "%.0f", $(NF - 4) * 1024 }')"
         case "$(uname -s)" in *BSD) bsd=1 ;; *) bsd=0 ;; esac
         for gateway in "$1" "$2"; do
@@ -134,14 +136,23 @@ final readonly class ServerVerifier
     }
 
     /**
-     * The verify step of a create or reinstall: never fails the operation.
+     * The verify step of a create, reinstall, move or restore: never fails
+     * the operation. With $growDisk (a new or reinstalled system), a root
+     * file system smaller than the disk is grown by the disk_resized script
+     * and checked again: cloud-init grows a plain root partition at the first
+     * boot, but not a root on LVM (Rocky Linux 9's LVM image kept 8.8 of
+     * 20 GiB, 2026-12-10). Only the fixed script, not custom ones.
      */
-    public function verifyStep(Task $task, Server $server): void
+    public function verifyStep(Task $task, Server $server, bool $growDisk = false): void
     {
         $task->startStep('verify');
 
         try {
             $checks = $this->verify($server);
+
+            if ($growDisk && self::diskFailed($checks) && $this->guestScripts->runEvent($task, $server, GuestScriptEvent::DiskResized)) {
+                $checks = $this->verify($server);
+            }
         } catch (Throwable $e) {
             if (! $e instanceof ProxmoxException) {
                 report($e);
@@ -153,6 +164,20 @@ final readonly class ServerVerifier
         }
 
         $task->completeStep('verify', self::summary($checks));
+    }
+
+    /**
+     * @param  list<array{key: string, status: string, params: array<string, string>, detail: string|null}>  $checks
+     */
+    private static function diskFailed(array $checks): bool
+    {
+        foreach ($checks as $check) {
+            if ($check['key'] === 'disk' && $check['status'] === 'failed') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -245,7 +270,9 @@ final readonly class ServerVerifier
         );
 
         try {
-            $result = $agent->run($server->vmid, $command, timeoutSeconds: 60);
+            // A Windows server right after its setup answered after more than a minute
+            // (Server 2022, a linked clone, 2026-12-10).
+            $result = $agent->run($server->vmid, $command, timeoutSeconds: $windows ? 180 : 60);
         } catch (GuestCommandDisabled) {
             return $skipped('The guest agent does not run commands.');
         } catch (ProxmoxException) {

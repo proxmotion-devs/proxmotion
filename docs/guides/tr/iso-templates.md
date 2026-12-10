@@ -275,6 +275,14 @@ yerde `systemctl enable --now qemu-guest-agent`.
   semanage permissive -a virt_qemu_ga_t
   ```
 
+  openSUSE Leap 16'da agent aynı şekilde kısıtlıdır (çalıştırdığı her komut *Permission denied*
+  alır). Minimal bulut imajında `policycoreutils-python-utils` için neredeyse boş yer yoktur; temel
+  sistemdeki `semodule` aynı kuralı yükler:
+
+  ```bash
+  printf '(typepermissive virt_qemu_ga_t)\n' > /root/ga.cil && semodule -i /root/ga.cil && rm /root/ga.cil
+  ```
+
 VM çalışırken **node'dan kontrol edin**. Bunlar panelin yaptığı türden çağrılardır; her biri cevap
 vermeli, `exec` de komutun `exitcode`'unu yazar ve bu `0` olmalıdır:
 

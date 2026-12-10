@@ -399,7 +399,8 @@ sysrc sshd_enable=YES`,
 pw usermod root -w no             # cloud-init sets the real password
 cloud-init clean --logs --seed
 rm -f /etc/hostid /etc/machine-id /etc/ssh/ssh_host_*
-rm -f /etc/resolv.conf /var/db/dhclient.leases.*
+: > /etc/resolv.conf
+rm -f /var/db/dhclient.leases.*
 rm -rf /tmp/* /var/tmp/*
 find /var/log -type f -exec truncate -s 0 {} +
 pkg clean -ay
@@ -1755,7 +1756,7 @@ const cloudbaseUrl = 'https://cloudbase.it/cloudbase-init/';
                     <p>
                         {{
                             $t(
-                                "Why: as on Linux, the installer's settings would fight with the ones cloud-init writes on each clone. They are lines in /etc/rc.conf, and /etc/resolv.conf, which step 7 removes because cloud-init only adds to it. Remove the lines now; the network keeps working until the next boot:",
+                                "Why: as on Linux, the installer's settings would fight with the ones cloud-init writes on each clone. They are lines in /etc/rc.conf, and /etc/resolv.conf, which step 7 empties because cloud-init only adds to it. Remove the lines now; the network keeps working until the next boot:",
                             )
                         }}
                     </p>
