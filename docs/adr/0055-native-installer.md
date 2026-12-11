@@ -35,7 +35,7 @@ Besides Docker Compose (ADR 0054), the panel is meant to run directly on a Debia
 5. **Services:**
    - php-fpm runs a pool `proxmotion` as that user on `/run/php/proxmotion.sock`.
    - nginx serves `current/panel/public` and passes only `index.php` to PHP, through `$realpath_root`, so a switched release takes effect at the next request. It forwards `/app/` to Reverb on `127.0.0.1:8080` and `/console-ws` to the console proxy on `127.0.0.1:8090`.
-   - The console proxy reaches the panel through a second nginx server on `127.0.0.1:8081` that answers only `/internal/`: its POST requests must not meet the HTTPS redirect.
+   - The console proxy reaches the panel through a second nginx server on `127.0.0.1:8081` that answers `/internal/` and the host updater's `/up` probe. The proxy's POST requests must not meet the HTTPS redirect.
    - systemd units run the worker (`queue:work`, stopped gracefully within 31 minutes like the Docker worker), the scheduler, Reverb and the console proxy, sandboxed (`ProtectSystem`, `PrivateTmp`, `NoNewPrivileges`).
    - Templates are written again on every run, so an upgrade can change them: local edits belong in other files.
 6. **TLS** with `--letsencrypt`: `certbot certonly --webroot` and an nginx site of the installer's own (`site-https.conf`). It is not `certbot --nginx`, which would rewrite a file the installer writes again on every run. The certificate is renewed by certbot's timer, and a deploy hook reloads nginx. Without `--letsencrypt` the panel is served over HTTP, for a TLS proxy in front (`TRUSTED_PROXIES`, ADR 0054).
@@ -52,6 +52,10 @@ Besides Docker Compose (ADR 0054), the panel is meant to run directly on a Debia
    - The panel opens again.
 
    Neither release ever serves the other's database. A maintenance mode an administrator set before stays. A failed upgrade leaves the panel in maintenance mode, says which release was current before, and warns that going back after migrations may not work.
+
+9. **Host updater:** The installer installs a root-owned copy at `/usr/local/bin/proxmotion`. `proxmotion upgrade` selects the latest stable release unless the operator pins a version. The native updater and installer lock the same directory. The updater checks the archive before maintenance, backs up the default local database and records the target before switching. It uses the target release's `proxmotion:upgrade --keep-down`, checks systemd units and probes the panel after reopening. It puts the panel back in maintenance mode if the probe fails. A retry uses the recorded target. Changes to system package requirements can use the target release's full installer.
+
+   `proxmotion upgrade --compose` runs from the Compose project directory and uses the Compose configuration to pull the target images before switching the version in `.env`. GitHub publishes the release after all three image jobs succeed. Both host modes support `--check` and refuse to downgrade.
 
 ## Consequences
 

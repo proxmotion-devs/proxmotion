@@ -16,6 +16,9 @@ readonly PHP_VERSION="8.4"
 readonly NODE_MAJOR="22"
 readonly APP_USER="proxmotion"
 readonly KEEP_RELEASES=3
+readonly UPGRADE_COMMAND="/usr/local/bin/proxmotion"
+# Use system executables when the installer is run from an arbitrary directory.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
 
 domain=""
 email=""
@@ -24,10 +27,14 @@ version=""
 archive=""
 admin_name=""
 admin_email=""
+managed_upgrade=0
+check_only=0
+compose_upgrade=0
 
 usage() {
     cat <<'USAGE'
 Usage: install.sh [options]
+       proxmotion upgrade [--check] [--version X.Y.Z] [--compose]
 
   --domain NAME        The panel's host name (empty: any name, HTTP only)
   --letsencrypt        Get a Let's Encrypt certificate for --domain and serve HTTPS
@@ -48,6 +55,126 @@ die() { printf '\nError: %s\n' "$*" >&2; exit 1; }
 
 as_app() { runuser -u "$APP_USER" -- "$@"; }
 artisan() { local release="$1"; shift; as_app "/usr/bin/php$PHP_VERSION" "$release/panel/artisan" "$@"; }
+
+version_is_valid() {
+    [[ "$1" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]] \
+        || return 1
+    local -a identifiers
+    local item
+    if [[ "$1" == *-* ]]; then
+        IFS=. read -ra identifiers <<< "${1#*-}"
+        for item in "${identifiers[@]}"; do
+            [[ ! "$item" =~ ^0[0-9]+$ ]] || return 1
+        done
+    fi
+}
+
+is_newer() {
+    local target="$1" current="$2" target_base="${1%%-*}" current_base="${2%%-*}"
+    if [ "$target_base" != "$current_base" ]; then
+        [ "$(printf '%s\n%s\n' "$target_base" "$current_base" | sort -V | tail -n 1)" = "$target_base" ]
+        return
+    fi
+    [ "$target" != "$current" ] || return 1
+    [ "$target" != "$target_base" ] || return 0
+    [ "$current" != "$current_base" ] || return 1
+
+    local -a target_parts current_parts
+    IFS=. read -ra target_parts <<< "${target#*-}"
+    IFS=. read -ra current_parts <<< "${current#*-}"
+    local LC_ALL=C index left right
+    for index in "${!target_parts[@]}"; do
+        left="${target_parts[index]}"
+        right="${current_parts[index]:-}"
+        [ -n "$right" ] || return 0
+        [ "$left" != "$right" ] || continue
+        if [[ "$left" =~ ^[0-9]+$ ]]; then
+            [[ "$right" =~ ^[0-9]+$ ]] || return 1
+            [ "$(printf '%s\n%s\n' "$left" "$right" | sort -V | tail -n 1)" = "$left" ]
+        elif [[ "$right" =~ ^[0-9]+$ ]]; then
+            return 0
+        else
+            [[ "$left" > "$right" ]]
+        fi
+        return
+    done
+    return 1
+}
+
+release_curl() {
+    curl --disable --fail --silent --show-error --location --proto '=https' \
+        --proto-redir '=https' --connect-timeout 15 "$@"
+}
+
+latest_version() {
+    local response target
+    response="$(release_curl --max-time 60 "https://api.github.com/repos/$REPOSITORY/releases/latest")" \
+        || die "Could not query GitHub for the latest release. Retry or give --version."
+    target="$(sed -n 's/.*"tag_name":[[:space:]]*"v\([^"]*\)".*/\1/p' <<< "$response")"
+    version_is_valid "$target" && [[ "$target" != *-* ]] \
+        || die "GitHub did not return a valid stable release. Give --version."
+    printf '%s\n' "$target"
+}
+
+parse_upgrade_options() {
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --check) check_only=1; shift ;;
+            --compose) compose_upgrade=1; shift ;;
+            --version)
+                version_is_valid "${2:-}" || die "--version needs a release such as 1.2.3."
+                version="$2"
+                shift 2 ;;
+            -h|--help) usage; exit 0 ;;
+            *) die "Unknown upgrade option: $1" ;;
+        esac
+    done
+}
+
+select_upgrade_target() {
+    local current="$1" pending="$2" installed="${3:-$1}"
+    version_is_valid "$current" || die "The installed version is invalid: $current"
+    if [ -f "$pending" ]; then
+        local interrupted
+        interrupted="$(cat "$pending")"
+        if ! version_is_valid "$interrupted" || { [ "$interrupted" != "$current" ] && ! is_newer "$interrupted" "$current"; }; then
+            die "Invalid pending upgrade in $pending."
+        fi
+        [ -z "$version" ] || [ "$version" = "$interrupted" ] \
+            || die "Finish the pending upgrade to $interrupted before selecting another version."
+        version="$interrupted"
+    elif [ -z "$version" ]; then
+        version="$(latest_version)"
+    fi
+
+    printf 'Installed: %s\nTarget:    %s\n' "$installed" "$version"
+    [ "$check_only" = 0 ] || exit 0
+    if [ ! -f "$pending" ]; then
+        if [ "$version" = "$current" ]; then
+            log "Proxmotion is already on $current."
+            exit 0
+        fi
+        is_newer "$version" "$current" || die "Refusing to downgrade from $current to $version."
+    fi
+}
+
+record_target() {
+    local pending="$1" temporary
+    temporary="$(mktemp "$pending.XXXXXX")"
+    printf '%s\n' "$version" > "$temporary"
+    mv -T -- "$temporary" "$pending"
+}
+
+lock_native() {
+    [ "$EUID" -eq 0 ] || die "Run as root (sudo proxmotion upgrade)."
+    [ ! -L "$PREFIX" ] || die "$PREFIX must be a real directory."
+    [ -d "$PREFIX" ] || install -d -m 0755 "$PREFIX"
+    [ -z "$(find "$PREFIX" -maxdepth 0 \( ! -user root -o -perm /022 \) -print)" ] \
+        || die "$PREFIX must be owned by root and writable only by root."
+    # Lock the root-owned directory itself. Neither command can replace the lock inode.
+    exec 9<"$PREFIX"
+    flock -n 9 || die "Another native installation or upgrade is running."
+}
 
 parse_options() {
     while [ "$#" -gt 0 ]; do
@@ -90,7 +217,7 @@ check_options() {
         [[ "$email" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "--letsencrypt needs --email with a valid address."
     fi
 
-    if [ -n "$version" ] && ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+    if [ -n "$version" ] && ! version_is_valid "$version"; then
         die "--version must look like 1.2.3."
     fi
 
@@ -191,40 +318,58 @@ create_user() {
     install -d -m 0750 -o root -g "$APP_USER" "$PREFIX/shared"
 }
 
+require_release_files() {
+    local tree="$1"
+    [ -d "$tree" ] && [ ! -L "$tree" ] && [ ! -L "$tree/panel" ] \
+        && [ -f "$tree/panel/VERSION" ] && [ ! -L "$tree/panel/VERSION" ] \
+        && [ "$(tr -d '[:space:]' < "$tree/panel/VERSION")" = "$version" ] \
+        && [ -f "$tree/panel/vendor/autoload.php" ] && [ -f "$tree/installer/install.sh" ] \
+        || die "The release at $tree is incomplete. Inspect it before retrying."
+}
+
 # The release to install: --archive, --version, or the latest one on GitHub.
 fetch_release() {
-    work="$(mktemp -d)"
+    # Keep the unpacked tree on the release filesystem for an atomic move.
+    work="$(mktemp -d "$PREFIX/releases/.download.XXXXXX")"
     trap 'rm -rf "$work"' EXIT
 
     if [ -z "$archive" ]; then
         if [ -z "$version" ]; then
-            version="$(curl -fsSL "https://api.github.com/repos/$REPOSITORY/releases/latest" | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n 1)"
-            [ -n "$version" ] || die "Could not find the latest release of $REPOSITORY; give --version."
+            version="$(latest_version)"
         fi
 
         local base="https://github.com/$REPOSITORY/releases/download/v$version/proxmotion-$version.tar.gz"
         log "Downloading Proxmotion $version"
-        curl -fsSL -o "$work/proxmotion-$version.tar.gz" "$base"
-        curl -fsSL -o "$work/proxmotion-$version.tar.gz.sha256" "$base.sha256"
-        (cd "$work" && sha256sum -c --quiet "proxmotion-$version.tar.gz.sha256") || die "The download does not match its checksum."
+        release_curl -o "$work/proxmotion-$version.tar.gz" "$base" || die "Could not download Proxmotion $version."
+        release_curl --max-time 60 -o "$work/proxmotion-$version.tar.gz.sha256" "$base.sha256" \
+            || die "Could not download the checksum for Proxmotion $version."
+        local expected actual
+        read -r expected _ < "$work/proxmotion-$version.tar.gz.sha256" || die "Invalid release checksum."
+        [[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]] || die "Invalid release checksum."
+        actual="$(sha256sum < "$work/proxmotion-$version.tar.gz")"
+        [ "${actual%% *}" = "${expected,,}" ] || die "The download does not match its checksum."
         archive="$work/proxmotion-$version.tar.gz"
     fi
 
-    tar -xzf "$archive" -C "$work"
+    tar --extract --gzip --no-same-owner --no-same-permissions --file="$archive" --directory="$work"
     local unpacked
     unpacked="$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'proxmotion-*' | head -n 1)"
-    if [ -z "$unpacked" ] || [ ! -f "$unpacked/panel/VERSION" ]; then
+    if [ -z "$unpacked" ] || [ -L "$unpacked/panel" ] || [ -L "$unpacked/panel/VERSION" ] \
+        || [ ! -f "$unpacked/panel/VERSION" ]; then
         die "$archive is not a Proxmotion release archive."
     fi
 
     local archived
     archived="$(tr -d '[:space:]' < "$unpacked/panel/VERSION")"
+    version_is_valid "$archived" || die "The archive holds an invalid version."
     [ -z "$version" ] || [ "$version" = "$archived" ] || die "The archive holds version $archived, not $version."
     version="$archived"
 
     release="$PREFIX/releases/$version"
+    require_release_files "$unpacked"
 
-    if [ -d "$release" ]; then
+    if [ -e "$release" ] || [ -L "$release" ]; then
+        require_release_files "$release"
         log "Proxmotion $version is unpacked already"
     else
         log "Unpacking Proxmotion $version"
@@ -234,7 +379,7 @@ fetch_release() {
         # its top directory at 0700, which left the panel unable to start.
         chown -R root:root "$unpacked"
         chmod -R u=rwX,go=rX "$unpacked"
-        mv "$unpacked" "$release"
+        mv -T "$unpacked" "$release"
     fi
 
     # Also repairs a release unpacked from such an archive by an earlier run.
@@ -491,6 +636,63 @@ start_units() {
     systemctl start proxmotion-worker proxmotion-reverb
 }
 
+install_upgrade_command() {
+    local temporary
+    temporary="$(mktemp "$UPGRADE_COMMAND.XXXXXX")"
+    install -m 0755 "$release/installer/install.sh" "$temporary"
+    mv -T "$temporary" "$UPGRADE_COMMAND"
+}
+
+backup_native_database() {
+    local current="$1" backup
+    # Inspect resolved configuration as the panel user. Never print its credentials
+    # or evaluate the panel's environment file as shell code.
+    # shellcheck disable=SC2016 # The dollar signs are PHP variables.
+    as_app "/usr/bin/php$PHP_VERSION" -r '
+        require $argv[1]."/vendor/autoload.php";
+        $app = require $argv[1]."/bootstrap/app.php";
+        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        $name = config("database.default");
+        $db = config("database.connections.".$name, []);
+        exit(in_array($name, ["mariadb", "mysql"], true)
+            && ($db["host"] ?? null) === "127.0.0.1" && (string) ($db["port"] ?? "") === "3306"
+            && ($db["database"] ?? null) === "proxmotion" && empty($db["url"])
+            && empty($db["unix_socket"]) && empty($db["read"]) && empty($db["write"]) ? 0 : 1);
+    ' "$PREFIX/current/panel" \
+        || die "This database is outside the native backup configuration. Back it up and use install.sh --version $version."
+
+    install -d -m 0700 "$PREFIX/backups"
+    backup="$(mktemp "$PREFIX/backups/before-$current-to-$version.XXXXXX.sql.partial")"
+    if ! mariadb-dump --protocol=socket --single-transaction --quick --databases proxmotion > "$backup"; then
+        rm -f -- "$backup"
+        die "The database backup failed. Resolve the error before retrying."
+    fi
+    mv -T "$backup" "${backup%.partial}"
+    log "Database backup saved to ${backup%.partial}"
+}
+
+finish_native_upgrade() {
+    local framework="$PREFIX/shared/storage/framework"
+    systemctl is-active --quiet "php$PHP_VERSION-fpm" || die "PHP-FPM is not active. Check systemctl status."
+    local unit
+    for unit in nginx proxmotion-worker proxmotion-scheduler proxmotion-reverb proxmotion-console-proxy; do
+        systemctl is-active --quiet "$unit" || die "$unit is not active. Check systemctl status."
+    done
+    if [ -f "$framework/down" ] && [ ! -f "$framework/proxmotion-upgrade.down" ]; then
+        log "The administrator's maintenance mode is still active."
+        return
+    fi
+
+    artisan "$release" up || die "Could not leave maintenance mode. Check the panel logs, then rerun proxmotion upgrade."
+    if [ "$(curl --disable --noproxy '*' --silent --show-error --max-time 15 --output /dev/null \
+        --write-out '%{http_code}' http://127.0.0.1:8081/up)" != 200 ]; then
+        # The upgrade marker still identifies this as our own maintenance window.
+        artisan "$release" down --retry=60 || die "The HTTP health check failed and maintenance mode could not be restored."
+        die "The HTTP health check failed. Check nginx and panel logs, then rerun proxmotion upgrade."
+    fi
+    as_app rm -f -- "$framework/proxmotion-upgrade.down"
+}
+
 first_install() {
     log "Installing Proxmotion $version"
     local options=(--no-interaction)
@@ -505,12 +707,23 @@ first_install() {
     switch_to_release
 }
 
+enter_upgrade_maintenance() {
+    local active="$1" framework="$PREFIX/shared/storage/framework"
+    [ ! -f "$framework/down" ] || return 0
+    # This path is writable by the panel user. Create the marker as that user too.
+    date +%s | as_app tee "$framework/proxmotion-upgrade.down" > /dev/null
+    if ! artisan "$active" down --retry=60; then
+        as_app rm -f -- "$framework/proxmotion-upgrade.down"
+        die "The panel could not go into maintenance mode."
+    fi
+}
+
 # Maintenance mode through the shared storage/ before the switch, so neither release
 # serves the other's database; proxmotion:upgrade then keeps it (docs/adr/0052 §4).
 upgrade() {
     local previous
     previous="$(readlink -f "$PREFIX/current")"
-    local down_file="$PREFIX/shared/storage/framework/down" closed=0
+    local closed=0
     # Marks the maintenance mode as the upgrade's own (proxmotion:upgrade reads it too), so a
     # run after a failed one reopens the panel; an administrator's own stays.
     local marker="$PREFIX/shared/storage/framework/proxmotion-upgrade.down"
@@ -521,26 +734,25 @@ upgrade() {
         log "Upgrading from $(basename "$previous") to Proxmotion $version"
     fi
 
-    if [ ! -f "$down_file" ]; then
-        artisan "$release" down --retry=60 || die "The panel could not go into maintenance mode: nothing was changed."
-        date +%s > "$marker"
-        chown "$APP_USER:$APP_USER" "$marker" 2>/dev/null || true
-        closed=1
-    elif [ -f "$marker" ]; then
-        closed=1
-    fi
+    enter_upgrade_maintenance "$previous"
+    [ ! -f "$marker" ] || closed=1
 
     switch_to_release
 
-    if ! artisan "$release" proxmotion:upgrade --no-interaction; then
-        die "The upgrade failed and the panel stays in maintenance mode. Fix the cause and run the installer again. The previous release is $previous; going back to it after migrations ran may not work."
+    local options=(--no-interaction) retry="run the installer again"
+    if [ "$managed_upgrade" = 1 ]; then
+        options+=(--keep-down)
+        retry="rerun sudo proxmotion upgrade --version $version"
+    fi
+    if ! artisan "$release" proxmotion:upgrade "${options[@]}"; then
+        die "The panel stays in maintenance mode. Fix the migration error and $retry. The previous release is $previous; restoring it alone may leave an incompatible database."
     fi
     # Again, now that the release's caches are written.
     systemctl reload "php$PHP_VERSION-fpm"
 
-    if [ "$closed" = 1 ]; then
+    if [ "$managed_upgrade" = 0 ] && [ "$closed" = 1 ]; then
         artisan "$release" up
-        rm -f "$marker"
+        as_app rm -f -- "$marker"
     fi
 }
 
@@ -549,22 +761,121 @@ prune_releases() {
     current="$(readlink -f "$PREFIX/current")"
 
     # Newest first by version; the current one always stays.
-    find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -rV | tail -n "+$((KEEP_RELEASES + 1))" |
+    find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n' | sort -rV | tail -n "+$((KEEP_RELEASES + 1))" |
         while read -r old; do
             [ "$PREFIX/releases/$old" = "$current" ] || rm -rf "${PREFIX:?}/releases/$old"
         done
 }
 
+compose_for_version() {
+    local target="$1"
+    shift
+    PROXMOTION_VERSION="$target" docker compose --env-file .env "$@"
+}
+
+write_compose_version() {
+    local temporary
+    temporary="$(mktemp .env.proxmotion.XXXXXX)"
+    if ! sed -E "s/^[[:space:]]*PROXMOTION_VERSION[[:space:]]*=.*/PROXMOTION_VERSION=$version/" .env > "$temporary" \
+        || ! chmod --reference=.env "$temporary" || ! chown --reference=.env "$temporary" \
+        || ! mv -T -- "$temporary" .env; then
+        rm -f -- "$temporary"
+        die "Could not replace the Compose .env file."
+    fi
+}
+
+lock_compose() {
+    # Use the directory as the stable lock even when .env is atomically replaced.
+    exec 9<.
+    flock -n 9 || die "Another upgrade of this Compose project is running."
+}
+
+upgrade_compose() {
+    [ -f .env ] && [ ! -L .env ] || die "Run from the Compose project directory with a regular .env file."
+    [ "$check_only" = 1 ] || lock_compose
+
+    local current installed pending=".proxmotion-upgrade.pending"
+    local -a pins
+    mapfile -t pins < <(sed -nE 's/^[[:space:]]*PROXMOTION_VERSION[[:space:]]*=[[:space:]]*(.*)$/\1/p' .env)
+    [ "${#pins[@]}" -eq 1 ] || die "Set exactly one PROXMOTION_VERSION in .env."
+    current="$(sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//' <<< "${pins[0]}")"
+    version_is_valid "$current" || die "Set exactly one unquoted PROXMOTION_VERSION in .env."
+    installed="$(compose_for_version "$current" exec -T web cat /var/www/panel/VERSION 2>/dev/null)" \
+        || installed="unavailable (configured $current)"
+    select_upgrade_target "$current" "$pending" "$installed"
+
+    log "Pulling Proxmotion $version images"
+    compose_for_version "$version" pull web nginx console-proxy \
+        || die "Could not pull every target image. The Compose version was not changed by this run."
+    [ -f "$pending" ] || record_target "$pending"
+    write_compose_version
+    compose_for_version "$version" up -d --wait \
+        || die "Compose could not apply the upgrade. Check docker compose logs migrate, then rerun the upgrade."
+    [ "$(compose_for_version "$version" exec -T web cat /var/www/panel/VERSION)" = "$version" ] \
+        || die "The running panel does not report $version. Check the Compose services, then rerun the upgrade."
+    rm -f -- "$pending"
+    log "Proxmotion $version is running."
+}
+
 main() {
-    parse_options "$@"
+    if [ "${0##*/}" = proxmotion ]; then
+        case "${1:-}" in
+            upgrade) ;;
+            ''|-h|--help) usage; return ;;
+            *) die "Use proxmotion upgrade or proxmotion --help." ;;
+        esac
+    fi
+
+    if [ "${1:-}" = upgrade ]; then
+        shift
+        managed_upgrade=1
+        parse_upgrade_options "$@"
+        if [ "$compose_upgrade" = 1 ]; then
+            upgrade_compose
+            return
+        fi
+        [ -L "$PREFIX/current" ] || die "A native Proxmotion installation was not found."
+    else
+        parse_options "$@"
+    fi
+
+    lock_native
+    local pending="$PREFIX/upgrade.pending" current
+    if [ "$managed_upgrade" = 1 ]; then
+        current="$(cat "$PREFIX/current/panel/VERSION")"
+        select_upgrade_target "$current" "$pending"
+    elif [ -f "$pending" ]; then
+        die "A managed upgrade is pending. Rerun sudo proxmotion upgrade to finish it."
+    fi
     load_saved_options
     check_options
     # The panel's user cannot read most working directories, e.g. root's home.
     cd /
     check_system
-    install_packages
-    create_user
-    fetch_release
+    if [ "$managed_upgrade" = 1 ]; then
+        release="$PREFIX/releases/$version"
+        if [ -f "$pending" ] && [ -d "$release" ]; then
+            require_release_files "$release"
+        else
+            fetch_release
+        fi
+        if [ ! -f "$pending" ]; then
+            backup_native_database "$current"
+            record_target "$pending"
+        fi
+        enter_upgrade_maintenance "$PREFIX/current"
+    else
+        if [ -L "$PREFIX/current" ] && [ -z "$version" ] && [ -z "$archive" ]; then
+            current="$(cat "$PREFIX/current/panel/VERSION")"
+            version="$(latest_version)"
+            version_is_valid "$current" || die "The installed version is invalid: $current"
+            [ "$version" = "$current" ] || is_newer "$version" "$current" \
+                || die "Latest ($version) is older than $current. Give --version to select a release for repair."
+        fi
+        install_packages
+        create_user
+        fetch_release
+    fi
     link_shared
     write_environment
     grant_database_privileges
@@ -579,6 +890,11 @@ main() {
 
     start_units
     obtain_certificate
+    install_upgrade_command
+    if [ "$managed_upgrade" = 1 ]; then
+        finish_native_upgrade
+        rm -f -- "$pending"
+    fi
     prune_releases
 
     log "Proxmotion $version is ready at $(sed -n 's/^APP_URL=//p' "$PREFIX/shared/.env" | tail -n 1)"
@@ -589,4 +905,6 @@ Logs: $PREFIX/shared/storage/logs and journalctl -u 'proxmotion-*'.
 DONE
 }
 
-main "$@"
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main "$@"
+fi

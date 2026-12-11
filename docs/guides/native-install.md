@@ -52,13 +52,22 @@ Most other settings are on *Admin → Panel settings*.
 
 ## Upgrades
 
-Read the release notes, then run the installer of the new release, or any installer with `--version`:
+Check the installed version and the latest stable release, then read the release notes before upgrading:
+
+```bash
+sudo proxmotion upgrade --check
+sudo proxmotion upgrade
+```
+
+Use `sudo proxmotion upgrade --version X.Y.Z` to select a specific release. If your installation predates this command, download `install.sh` from a release that includes it and run the installer once. It installs `/usr/local/bin/proxmotion` for future upgrades. Use that target release's installer directly when the release notes require new system packages. For a database outside the default local MariaDB configuration, make your own backup before using the installer:
 
 ```bash
 sudo bash install.sh --version 0.2.0
 ```
 
-The installer puts the panel into maintenance mode, switches to the new release, runs its migrations, restarts the services and opens the panel again. The billing systems get `503` for those seconds and try again. When a migration fails, the panel stays in maintenance mode and the installer says why. Fix the cause, then run the installer again.
+The host command downloads and checks the archive, takes a local database snapshot, puts the panel into maintenance mode, switches to the new release and runs its migrations. It checks the units and the local HTTP endpoint. An administrator's pre-existing maintenance mode stays in place. The billing systems get `503` during maintenance and retry.
+
+If a migration or health check fails, check the panel logs and run `sudo proxmotion upgrade` again. The updater remembers the interrupted target and reuses the backup. If recovery requires restoring the earlier version after migrations ran, restore its database backup and matching release together. Keep copies of the shared `.env` and storage with your regular backups.
 
 ## What goes where
 
@@ -68,6 +77,8 @@ The installer puts the panel into maintenance mode, switches to the new release,
 | `/opt/proxmotion/releases/` | The last three releases |
 | `/opt/proxmotion/shared/.env` | Settings |
 | `/opt/proxmotion/shared/storage/` | Uploaded logos, logs, sessions |
+| `/opt/proxmotion/backups/` | Root-only database snapshots from the host upgrade command |
+| `/usr/local/bin/proxmotion` | The host upgrade command, installed by `install.sh` |
 | `/etc/nginx/sites-available/proxmotion`, `/etc/nginx/snippets/proxmotion-panel.conf` | nginx, written again on every run |
 | `/etc/php/8.4/fpm/pool.d/proxmotion.conf` | The php-fpm pool, written again on every run |
 | `/etc/systemd/system/proxmotion-*.service` | Worker, scheduler, Reverb, console proxy |

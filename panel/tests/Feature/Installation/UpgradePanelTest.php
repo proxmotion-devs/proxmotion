@@ -107,6 +107,18 @@ class UpgradePanelTest extends TestCase
         $this->assertNull(Cache::get('illuminate:queue:restart'));
     }
 
+    public function test_the_native_updater_can_keep_the_panel_down_after_migrations()
+    {
+        $migrationsRan = $this->migrationsRan();
+
+        $this->artisan('proxmotion:upgrade', ['--keep-down' => true])->assertSuccessful();
+
+        $this->assertTrue($migrationsRan());
+        $this->assertTrue(app()->isDownForMaintenance());
+        $this->assertFileExists(UpgradePanel::upgradeMarker(storage_path()));
+        $this->assertNotNull(Cache::get('illuminate:queue:restart'));
+    }
+
     public function test_a_run_after_a_failed_upgrade_opens_the_panel_again()
     {
         $this->replaceCommand('queue:restart', fn () => 1);
@@ -145,10 +157,11 @@ class UpgradePanelTest extends TestCase
         Process::fake();
         $migrationsRan = $this->migrationsRan();
 
-        $this->artisan('proxmotion:upgrade')->assertSuccessful();
+        $this->artisan('proxmotion:upgrade', ['--keep-down' => true])->assertSuccessful();
 
         $this->assertFileDoesNotExist(base_path($this->cachedConfig));
         Process::assertRan(fn ($process) => in_array('proxmotion:upgrade', (array) $process->command, true)
+            && in_array('--keep-down', (array) $process->command, true)
             && in_array('--no-interaction', (array) $process->command, true) === false);
         $this->assertFalse($migrationsRan());
         $this->assertFalse(app()->isDownForMaintenance());
