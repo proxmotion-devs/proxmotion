@@ -2,6 +2,9 @@ import http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { authenticateTerminal } from './terminal.js';
 
+/** The panel issues tickets of 64 letters and digits (Str::random(64)). */
+const TICKET = /^[A-Za-z0-9]{64}$/;
+
 /**
  * The console proxy (docs/adr/0002-console-websocket-proxy.md).
  *
@@ -92,8 +95,21 @@ export function createConsoleProxy({
             return;
         }
 
-        if ((request.headers.upgrade ?? '').toLowerCase() !== 'websocket' || !request.headers['sec-websocket-key']) {
+        if (
+            request.method !== 'GET' ||
+            (request.headers.upgrade ?? '').toLowerCase() !== 'websocket' ||
+            !request.headers['sec-websocket-key'] ||
+            request.headers['sec-websocket-version'] !== '13'
+        ) {
             reject(socket, 400, 'Bad Request');
+
+            return;
+        }
+
+        // Only something shaped like a panel ticket (64 letters and digits, ConsoleSessions)
+        // is sent to the panel: guesses and junk never cost it a request.
+        if (!TICKET.test(ticket)) {
+            reject(socket, 401, 'Unauthorized');
 
             return;
         }

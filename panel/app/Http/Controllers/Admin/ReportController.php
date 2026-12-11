@@ -61,7 +61,7 @@ class ReportController extends Controller
             }
 
             fclose($out);
-        }, "{$report}-{$table}-".now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
+        }, "{$report}-{$table}-".now()->format('Y-m-d').'.csv', ReportTable::CSV_HEADERS);
     }
 
     /**

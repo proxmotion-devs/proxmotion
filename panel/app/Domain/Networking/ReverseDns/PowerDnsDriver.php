@@ -73,7 +73,9 @@ final readonly class PowerDnsDriver implements ReverseDnsDriver
             ->acceptJson()
             ->asJson()
             ->connectTimeout(5)
-            ->timeout(15);
+            ->timeout(15)
+            // The API key goes only to the address administrators entered, never to one a redirect names.
+            ->withoutRedirecting();
 
         try {
             $response = $call($request);
@@ -81,7 +83,8 @@ final readonly class PowerDnsDriver implements ReverseDnsDriver
             throw new ReverseDnsFailed('The PowerDNS API could not be reached.');
         }
 
-        if ($response->failed()) {
+        // A redirect is no success either: it is not followed.
+        if (! $response->successful()) {
             $error = $response->json('error');
             $detail = is_string($error) && $error !== '' ? ": {$error}" : '';
 

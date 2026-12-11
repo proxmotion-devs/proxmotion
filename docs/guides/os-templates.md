@@ -38,7 +38,7 @@ file to `./proxmotion-images/`.
 `tpl-<key>-<YYYYMMDD>` with a cloud-init drive and the guest agent enabled.
 
 The available keys are listed in `TEMPLATES` at the top of `prepare-images.sh`
-(`ubuntu-24.04`, `ubuntu-22.04`, `debian-13`, `debian-12`). Use `ONLY="…"` with either script to
+(`ubuntu-26.04`, `ubuntu-24.04`, `ubuntu-22.04`, `debian-13`, `debian-12`). Use `ONLY="…"` with either script to
 handle only some of them.
 
 Plan for about **1 GB of disk space per template** on your computer (downloads plus prepared
@@ -229,6 +229,7 @@ STORAGE=local-lvm POOL=proxmotion ./build-templates.sh
 | `ONLY` | all prepared images | Space-separated keys; a missing image is then an error |
 | `WORKDIR` | `/root/proxmotion-templates` | Where the images are |
 | `REFRESH` | `0` | `1` = build a new dated template even if one exists (see step 5) |
+| `CPU` | `x86-64-v2-AES` | CPU type of the templates. Keep the default unless an app needs more: HestiaCP on Ubuntu 26.04 needs `x86-64-v3` (`CPU=x86-64-v3 ONLY="ubuntu-26.04"`), because nginx.org's packages for 26.04 need AVX2. Servers of such a template start only on nodes with AVX2; the script refuses when this node has none, but cannot check the other nodes of the cluster |
 
 What to expect:
 

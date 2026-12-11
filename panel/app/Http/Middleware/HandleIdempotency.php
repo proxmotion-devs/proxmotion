@@ -37,7 +37,8 @@ class HandleIdempotency
             return response()->json(['message' => 'The Idempotency-Key header must be 1 to 255 visible ASCII characters.'], 422);
         }
 
-        $hash = hash('sha256', $request->method()."\n".$request->path()."\n".$request->getContent());
+        // The query string too: the same key with other query parameters is another request.
+        $hash = hash('sha256', $request->method()."\n".$request->path()."\n".($request->getQueryString() ?? '')."\n".$request->getContent());
         $record = $this->claim($token, $key, $hash);
 
         if ($record === null) {

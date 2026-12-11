@@ -16,6 +16,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Sends one webhook delivery (docs/adr/0013). Only a 2xx answer counts as
@@ -79,6 +80,30 @@ class DeliverWebhook implements ShouldQueue
             return;
         }
 
+        $this->recordFailure($delivery, $endpoint, $attempts, $responseStatus, $error);
+    }
+
+    /**
+     * The job itself failed (it ran past its timeout, or threw): the delivery
+     * would stay pending for good. It counts as a failed attempt, retried or
+     * given up like any other.
+     */
+    public function failed(?Throwable $e): void
+    {
+        $delivery = $this->delivery->fresh();
+
+        if ($delivery === null || $delivery->status !== WebhookDeliveryStatus::Pending) {
+            return;
+        }
+
+        /** @var WebhookEndpoint $endpoint */
+        $endpoint = $delivery->endpoint;
+
+        $this->recordFailure($delivery, $endpoint, $delivery->attempts + 1, null, 'The delivery job failed ('.($e === null ? 'unknown error' : class_basename($e)).').');
+    }
+
+    private function recordFailure(WebhookDelivery $delivery, WebhookEndpoint $endpoint, int $attempts, ?int $responseStatus, string $error): void
+    {
         $retryAt = $this->retry && $attempts < self::MAX_ATTEMPTS
             ? now()->addSeconds(self::DELAYS[min($attempts, count(self::DELAYS)) - 1])
             : null;
@@ -138,8 +163,9 @@ class DeliverWebhook implements ShouldQueue
     }
 
     /**
-     * Refuse loopback, unspecified and link-local targets, and the IPv6 address of
-     * the AWS instance metadata service.
+     * Refuse loopback, unspecified, link-local and IPv6 multicast targets, NAT64
+     * addresses (which reach any IPv4 address through a NAT64 gateway), and the
+     * instance metadata services of AWS (IPv6) and Alibaba Cloud.
      * Private LAN addresses (e.g. 10.0.0.0/8) remain allowed for internal billing servers.
      */
     private function connectionTarget(string $url): ?string
@@ -189,7 +215,7 @@ class DeliverWebhook implements ShouldQueue
             $ip = (string) inet_ntop(substr($packed, 12));
         }
 
-        foreach (['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '::/128', '::1/128', 'fe80::/10', 'fd00:ec2::254/128'] as $range) {
+        foreach (['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '100.100.100.200/32', '::/128', '::1/128', 'fe80::/10', 'fd00:ec2::254/128', '64:ff9b::/96', 'ff00::/8'] as $range) {
             if (Cidr::parse($range)->contains($ip)) {
                 return true;
             }

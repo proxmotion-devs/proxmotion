@@ -113,6 +113,18 @@ class RecipeLoaderTest extends TestCase
         $this->assertContains('slug must be the directory name (openvpn).', $this->errors());
     }
 
+    public function test_only_slugs_become_paths()
+    {
+        foreach (['../openvpn', 'openvpn/../openvpn', '/etc', 'OpenVPN', '-x'] as $slug) {
+            try {
+                $this->loader()->load($slug);
+                $this->fail("{$slug} was read.");
+            } catch (RecipeInvalid $e) {
+                $this->assertSame(['The recipe directory name is not a valid slug.'], $e->errors);
+            }
+        }
+    }
+
     public function test_install_sh_must_exist()
     {
         unlink($this->directory.'/openvpn/install.sh');

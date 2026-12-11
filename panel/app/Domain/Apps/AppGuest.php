@@ -42,6 +42,37 @@ final class AppGuest
     }
 
     /**
+     * Make a directory of C:\ProgramData that only SYSTEM and Administrators
+     * may change. Any user may create directories there, so one may exist
+     * already: a link (junction or symbolic link) a user made is removed (only
+     * the link, never what it points to) and made again as a directory, and the
+     * owner of the directory and everything in it becomes SYSTEM and their
+     * explicit entries are dropped before the ACL is set, since a user who owns
+     * a file keeps the right to change its ACL. fsutil answers 0 and prints
+     * the reparse data only for a link; mkdir fails harmlessly for a directory
+     * that exists.
+     *
+     * @throws ProxmoxException
+     */
+    public static function lockWindowsDirectory(GuestAgentResource $agent, int $vmid, string $path): void
+    {
+        $link = $agent->run($vmid, ['fsutil', 'reparsepoint', 'query', $path]);
+
+        if ($link->exitCode === 0 && trim($link->stdout) !== '') {
+            $agent->runOrFail($vmid, ['cmd.exe', '/c', 'rmdir', $path]);
+        }
+
+        $agent->run($vmid, ['cmd.exe', '/c', 'mkdir', $path]);
+        // /T with /L reaches files and folders a user left inside, never what a
+        // link inside points to (verified 2026-12-11, Windows Server 2022);
+        // /reset drops the explicit entries such a user added, which /grant:r
+        // keeps, so they inherit the ACL set last.
+        $agent->runOrFail($vmid, ['icacls', $path, '/setowner', '*S-1-5-18', '/T', '/C', '/L', '/Q']);
+        $agent->runOrFail($vmid, ['icacls', $path, '/reset', '/T', '/C', '/L', '/Q']);
+        $agent->runOrFail($vmid, ['icacls', $path, ...self::WINDOWS_ACL]);
+    }
+
+    /**
      * Create directories only SYSTEM/root can read: inputs may hold passwords.
      *
      * @param  list<string>  $directories
@@ -59,8 +90,7 @@ final class AppGuest
         // C:\ProgramData is readable by every user: lock the apps directory first.
         // mkdir fails harmlessly for a directory that exists; a write into one that
         // could not be made fails afterwards.
-        $agent->run($vmid, ['cmd.exe', '/c', 'mkdir', self::windowsPath(self::WINDOWS_ROOT)]);
-        $agent->runOrFail($vmid, ['icacls', self::windowsPath(self::WINDOWS_ROOT), ...self::WINDOWS_ACL]);
+        self::lockWindowsDirectory($agent, $vmid, self::windowsPath(self::WINDOWS_ROOT));
         $agent->run($vmid, ['cmd.exe', '/c', 'mkdir', ...array_map(self::windowsPath(...), $directories)]);
     }
 

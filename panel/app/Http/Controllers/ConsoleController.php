@@ -11,7 +11,7 @@ use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The console page of the admin panel. Customers reach the console through a

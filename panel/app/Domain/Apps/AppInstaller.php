@@ -106,7 +106,7 @@ final readonly class AppInstaller
     private function queue(Server $server, AppRecipe $app, AppRecipeVersion $version, array $values, User|ApiToken $actor, bool $trial): AppInstallation
     {
         $this->ensureNothingRunning($server);
-        $this->ensureNotInstalled($server, $app);
+        $this->ensureNotInstalled($server, $app->id);
 
         return DB::transaction(function () use ($server, $app, $version, $values, $actor, $trial) {
             $installation = new AppInstallation;
@@ -224,7 +224,7 @@ final readonly class AppInstaller
 
         $this->ensureNothingRunning($server);
         // Another installation of the app may have succeeded since this one failed.
-        $this->ensureNotInstalled($server, $installation->recipe);
+        $this->ensureNotInstalled($server, $installation->app_recipe_id);
 
         $installation = DB::transaction(function () use ($installation, $actor) {
             $installation->forceFill([
@@ -245,8 +245,20 @@ final readonly class AppInstaller
 
     private function start(AppInstallation $installation, User|ApiToken $actor): AppInstallation
     {
-        // Refuses while another task runs, which rolls the installation back.
-        $task = $this->tasks->start($installation->server, TaskType::InstallApp, $actor, input: ['installation' => $installation->uuid]);
+        // Refuses while another task runs or the server is no longer active, which rolls
+        // the installation back. The checks made before are made again under the
+        // server's lock, so two requests at once never both start an installer.
+        $task = $this->tasks->start(
+            $installation->server,
+            TaskType::InstallApp,
+            $actor,
+            input: ['installation' => $installation->uuid],
+            allowedFrom: [ServerStatus::Active],
+            guard: function (Server $current) use ($installation): void {
+                $this->ensureNothingRunning($current, except: $installation);
+                $this->ensureNotInstalled($current, $installation->app_recipe_id, except: $installation);
+            },
+        );
         $installation->forceFill(['task_id' => $task->id])->save();
 
         return $installation;
@@ -266,10 +278,11 @@ final readonly class AppInstaller
         }
     }
 
-    private function ensureNothingRunning(Server $server): void
+    private function ensureNothingRunning(Server $server, ?AppInstallation $except = null): void
     {
         $busy = $server->appInstallations()
             ->whereIn('status', AppInstallationStatus::busy())
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except?->id))
             ->exists();
 
         if ($busy) {
@@ -280,9 +293,15 @@ final readonly class AppInstaller
     /**
      * @throws AppInstallConflict
      */
-    private function ensureNotInstalled(Server $server, AppRecipe $app): void
+    private function ensureNotInstalled(Server $server, int $appRecipeId, ?AppInstallation $except = null): void
     {
-        if ($server->appInstallations()->where('app_recipe_id', $app->id)->whereIn('status', AppInstallationStatus::onServer())->exists()) {
+        $installed = $server->appInstallations()
+            ->where('app_recipe_id', $appRecipeId)
+            ->whereIn('status', AppInstallationStatus::onServer())
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except?->id))
+            ->exists();
+
+        if ($installed) {
             throw new AppInstallConflict('This app is already installed on the server.');
         }
     }

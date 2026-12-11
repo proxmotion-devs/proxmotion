@@ -85,6 +85,11 @@ final class RecipeLoader
      */
     public function load(string $slug): array
     {
+        // Only a slug the schema allows becomes part of a path (never ".." or "/").
+        if (preg_match('/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/', $slug) !== 1) {
+            throw new RecipeInvalid($slug, ['The recipe directory name is not a valid slug.']);
+        }
+
         $path = $this->directory().'/'.$slug;
         $yaml = $path.'/recipe.yaml';
 

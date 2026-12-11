@@ -10,9 +10,11 @@ use App\Domain\Servers\ServerPower;
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\AppInstallationStatus;
 use App\Enums\PowerAction;
+use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AppInstallation;
+use App\Models\AppRecipe;
 use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\Snapshot;
@@ -203,6 +205,21 @@ class SnapshotTest extends TestCase
         $this->assertNotContains('guest_addresses', array_column($this->server->tasks()->latest('id')->firstOrFail()->steps, 'key'));
     }
 
+    public function test_a_start_whose_guest_agent_refuses_the_ssh_keys_still_succeeds_and_tries_again_later()
+    {
+        $this->take();
+        $this->proxmox->vms[$this->server->vmid]['status'] = 'stopped';
+        $this->snapshots()->rollback($this->server, Snapshot::query()->sole(), $this->admin, null);
+        $this->assertTrue($this->server->refresh()->guest_refresh_pending);
+        $this->proxmox->agentBlocked[$this->server->vmid] = ['exec', 'file-write'];
+
+        $start = app(ServerPower::class)->request($this->server, PowerAction::Start, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $start->status, (string) $start->error);
+        $this->assertSame('running', $this->vm()['status']);
+        $this->assertTrue($this->server->refresh()->guest_refresh_pending, 'The next start tries again.');
+    }
+
     public function test_a_snapshot_is_deleted_also_when_proxmox_no_longer_has_it()
     {
         $this->take('one');
@@ -302,5 +319,44 @@ class SnapshotTest extends TestCase
 
         $this->assertSame(TaskType::RollbackSnapshot, $task->type);
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+    }
+
+    public function test_a_snapshot_for_a_server_suspended_meanwhile_is_refused()
+    {
+        Server::query()->whereKey($this->server->id)->update(['status' => ServerStatus::Suspended->value]);
+
+        try {
+            $this->snapshots()->take($this->server, 'late', $this->admin, null);
+            $this->fail('The snapshot was not refused.');
+        } catch (ProvisioningException) {
+        }
+
+        $this->assertSame(0, $this->server->tasks()->where('type', TaskType::CreateSnapshot)->count());
+    }
+
+    public function test_a_rollback_is_refused_when_an_app_script_was_queued_meanwhile()
+    {
+        $this->take();
+        $snapshot = Snapshot::query()->sole();
+        $recipe = AppRecipe::factory()->create();
+        $queued = false;
+
+        // Another request queues an app script after the first check, as TaskRunner locks the server.
+        Server::retrieved(function (Server $server) use ($recipe, &$queued): void {
+            if (! $queued && $server->is($this->server)) {
+                $queued = true;
+                AppInstallation::factory()->for($server)->for($recipe, 'recipe')->create(['status' => AppInstallationStatus::Queued]);
+            }
+        });
+
+        try {
+            $this->snapshots()->rollback($this->server, $snapshot, $this->admin, null);
+            $this->fail('The rollback was not refused.');
+        } catch (ProvisioningException $e) {
+            $this->assertSame('An app script is running on this server: wait until it has finished, or cancel it.', $e->getMessage());
+        }
+
+        $this->assertTrue($queued);
+        $this->assertSame(0, $this->server->tasks()->where('type', TaskType::RollbackSnapshot)->count());
     }
 }

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Usage;
 
+use App\Enums\ServerMoveKind;
+use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Enums\SuspensionCause;
 use App\Enums\TaskStatus;
@@ -12,6 +14,7 @@ use App\Jobs\DeliverWebhook;
 use App\Models\AuditLog;
 use App\Models\BillingSystem;
 use App\Models\Server;
+use App\Models\ServerMove;
 use App\Models\Task;
 use App\Models\UsageViolation;
 use App\Models\User;
@@ -193,6 +196,54 @@ class UsageLimitsTest extends TestCase
         $this->collect();
 
         $this->assertSame(ServerStatus::Suspended, $this->server->refresh()->status);
+    }
+
+    public function test_a_server_the_panel_may_not_suspend_keeps_no_cause_and_stops_nothing_else()
+    {
+        config(['proxmotion.usage.traffic_action' => 'suspend']);
+        // An unfinished move: TaskRunner refuses every task but the move itself.
+        (new ServerMove)->forceFill([
+            'server_id' => $this->server->id,
+            'kind' => ServerMoveKind::Node,
+            'status' => ServerMoveStatus::Failed,
+            'source_location_id' => $this->server->location_id,
+            'source_cluster_id' => $this->server->cluster_id,
+            'source_node_id' => $this->server->node_id,
+            'source_vmid' => 100,
+            'target_location_id' => $this->server->location_id,
+            'target_cluster_id' => $this->server->cluster_id,
+            'target_node_id' => $this->server->node_id,
+            'target_vmid' => 100,
+            'migrated_at' => now(),
+        ])->save();
+
+        $this->collect();
+        $this->collect(11 * 1000 ** 3);
+
+        $this->server->refresh();
+        $this->assertSame(ServerStatus::Active, $this->server->status);
+        $this->assertNull($this->server->suspension_cause, 'No cause left on a server that was not suspended.');
+        $this->assertNull($this->server->suspension_reason);
+        $this->assertNull($this->violation()?->acted_at, 'Tried again at the next collection.');
+    }
+
+    public function test_a_server_suspended_meanwhile_keeps_its_own_cause()
+    {
+        config(['proxmotion.usage.traffic_action' => 'suspend']);
+        $this->collect();
+
+        // The billing system suspends it while the collection runs (after it read the server).
+        $this->proxmox->onRequest = function (string $method, string $path): void {
+            if ($method === 'GET' && str_starts_with($path, '/cluster/resources')) {
+                Server::query()->whereKey($this->server->id)->update(['status' => ServerStatus::Suspended->value, 'suspension_reason' => 'Unpaid invoice']);
+            }
+        };
+        $this->collect(11 * 1000 ** 3);
+
+        $this->server->refresh();
+        $this->assertSame('Unpaid invoice', $this->server->suspension_reason);
+        $this->assertNull($this->server->suspension_cause);
+        $this->assertSame(0, Task::query()->count());
     }
 
     public function test_a_server_busy_for_a_whole_window_is_stopped()

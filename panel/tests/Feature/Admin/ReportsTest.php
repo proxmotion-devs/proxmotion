@@ -237,7 +237,10 @@ class ReportsTest extends AdminTestCase
 
         $response = $this->get(route('admin.reports.csv', ['operations', 'failed_tasks', 'days' => 7]))
             ->assertOk()
-            ->assertDownload('operations-failed_tasks-2026-10-15.csv');
+            ->assertDownload('operations-failed_tasks-2026-10-15.csv')
+            ->assertHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Cache-Control', 'no-store, private');
 
         $lines = array_map('str_getcsv', explode("\n", trim($response->streamedContent())));
         $this->assertSame(['finished_at', 'server', 'type', 'started_by', 'error'], $lines[0]);
@@ -249,6 +252,19 @@ class ReportsTest extends AdminTestCase
         $this->get(route('admin.reports.csv', ['capacity', 'nodes']))->assertOk();
         $this->get(route('admin.reports.csv', ['capacity', 'unknown']))->assertNotFound();
         $this->get(route('admin.reports.csv', ['operations', 'apps', 'days' => 5]))->assertSessionHasErrors('days');
+    }
+
+    public function test_text_a_spreadsheet_would_read_as_a_formula_is_escaped_in_csv()
+    {
+        $cells = [' =1+1', "\t=1+1", "\n=1+1", '  @SUM(A1)', '-2+3', '+cmd', "\r", 'web.example.com', 'a=b', ''];
+        $table = new ReportTable('t', 'T', null, [new ReportColumn('v', 'V', 'text')], array_map(fn (string $v) => ['v' => $v], $cells));
+
+        $lines = iterator_to_array($table->csvLines(), false);
+
+        $this->assertSame(
+            ["' =1+1", "'\t=1+1", "'\n=1+1", "'  @SUM(A1)", "'-2+3", "'+cmd", "'\r", 'web.example.com', 'a=b', ''],
+            array_map(fn (array $line) => $line[0], array_slice($lines, 1)),
+        );
     }
 
     public function test_pages_show_at_most_a_page_of_rows()

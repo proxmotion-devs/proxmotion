@@ -13,6 +13,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -255,7 +256,7 @@ class WebhookDeliveryTest extends TestCase
     {
         Http::preventStrayRequests()->fake();
 
-        foreach (['http://127.0.0.1/hook', 'http://localhost:8081/internal/console/redeem', 'http://169.254.169.254/latest/meta-data/'] as $url) {
+        foreach (['http://127.0.0.1/hook', 'http://localhost:8081/internal/console/redeem', 'http://169.254.169.254/latest/meta-data/', 'http://100.100.100.200/latest/meta-data/', 'http://[64:ff9b::a9fe:a9fe]/latest/', 'http://[ff02::1]/hook'] as $url) {
             $endpoint = WebhookEndpoint::factory()->create(['url' => $url]);
             $delivery = new WebhookDelivery;
             $delivery->forceFill([
@@ -274,5 +275,44 @@ class WebhookDeliveryTest extends TestCase
         }
 
         Http::assertNothingSent();
+    }
+
+    public function test_a_delivery_whose_job_failed_is_retried_later()
+    {
+        $delivery = $this->delivery(['attempts' => 1]);
+
+        (new DeliverWebhook($delivery))->failed(new \RuntimeException('timed out'));
+
+        $delivery->refresh();
+        $this->assertSame(WebhookDeliveryStatus::Pending, $delivery->status);
+        $this->assertSame(2, $delivery->attempts);
+        $this->assertSame('The delivery job failed (RuntimeException).', $delivery->error);
+        $this->assertNotNull($delivery->next_attempt_at);
+        Queue::assertPushed(DeliverWebhook::class, fn (DeliverWebhook $job) => $job->delivery->is($delivery));
+    }
+
+    public function test_a_delivery_whose_last_job_failed_is_marked_failed_and_counted()
+    {
+        Notification::fake();
+        $delivery = $this->delivery(['attempts' => DeliverWebhook::MAX_ATTEMPTS - 1]);
+
+        (new DeliverWebhook($delivery))->failed(null);
+
+        $delivery->refresh();
+        $this->assertSame(WebhookDeliveryStatus::Failed, $delivery->status);
+        $this->assertSame(DeliverWebhook::MAX_ATTEMPTS, $delivery->attempts);
+        $this->assertNull($delivery->next_attempt_at);
+        $this->assertSame(1, $this->endpoint->refresh()->failure_count);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_a_failed_job_leaves_a_finished_delivery_alone()
+    {
+        $delivery = $this->delivery(['status' => WebhookDeliveryStatus::Succeeded, 'attempts' => 1]);
+
+        (new DeliverWebhook($delivery))->failed(new \RuntimeException('late'));
+
+        $this->assertSame(WebhookDeliveryStatus::Succeeded, $delivery->refresh()->status);
+        $this->assertSame(1, $delivery->attempts);
     }
 }

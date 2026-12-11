@@ -17,6 +17,8 @@ test node, step by step, and describes the integration tests that keep it verifi
 5. [Recording results](#5-recording-results)
 6. [Integration tests to write](#6-integration-tests-to-write)
 
+The remaining checks for the next round, the recommended test lab and a production readiness estimate are in [remaining-verification.md](remaining-verification.md).
+
 ## 1. What you need
 
 - A test Proxmox VE **9.x** node (8.x is not supported), not used for customers. A two-node cluster with local storage is a bonus for the

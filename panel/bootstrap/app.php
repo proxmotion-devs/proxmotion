@@ -11,6 +11,7 @@ use App\Http\Middleware\HandleIdempotency;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireApiScope;
 use App\Http\Middleware\ScopeToBillingSystem;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\ThrottleRequestsPerRoute;
 use App\Http\Middleware\TrustProxies;
@@ -58,6 +59,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
         // Guest scripts (admin OS template page) are stored exactly as typed.
         $middleware->trimStrings(except: ['script']);
+
+        // Every response, error pages and the API included (no route, no web group).
+        $middleware->append(SecurityHeaders::class);
 
         $middleware->web(append: [
             SetLocale::class,

@@ -135,6 +135,9 @@ class WindowsAppTest extends TestCase
 
         $commands = $this->commands();
         $this->assertContains(['cmd.exe', '/c', 'mkdir', 'C:\\ProgramData\\Proxmotion\\apps'], $commands);
+        $this->assertContains(['fsutil', 'reparsepoint', 'query', 'C:\\ProgramData\\Proxmotion\\apps'], $commands);
+        $this->assertContains(['icacls', 'C:\\ProgramData\\Proxmotion\\apps', '/setowner', '*S-1-5-18', '/T', '/C', '/L', '/Q'], $commands);
+        $this->assertContains(['icacls', 'C:\\ProgramData\\Proxmotion\\apps', '/reset', '/T', '/C', '/L', '/Q'], $commands);
         $this->assertContains(['icacls', 'C:\\ProgramData\\Proxmotion\\apps', '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q'], $commands);
         $this->assertContains(['cmd.exe', '/c', 'mkdir', 'C:\\ProgramData\\Proxmotion\\apps\\'.$installation->uuid, 'C:\\ProgramData\\Proxmotion\\apps\\'.$installation->uuid.'\\actions'], $commands);
         $this->assertSame([

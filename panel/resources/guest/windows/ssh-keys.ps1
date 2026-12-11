@@ -83,7 +83,68 @@ function Write-Lines([string] $path, $lines) {
 
 $sshDir = Join-Path $env:ProgramData 'ssh'
 $adminFile = Join-Path $sshDir 'administrators_authorized_keys'
+
+function Test-Link([string] $path) {
+    $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+
+    return ($null -ne $item) -and (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+}
+
+# Any user may create folders in C:\ProgramData. This script runs as SYSTEM, so
+# it never writes through a link a user made there, and the folder is owned by
+# SYSTEM before anything is written: its owner may always change its ACL.
+if (Test-Link $sshDir) {
+    [Console]::Error.WriteLine("$sshDir is a link (junction or symbolic link): refusing to write through it.")
+    exit 1
+}
+
 New-Item -ItemType Directory -Force -Path $sshDir | Out-Null
+
+# SYSTEM and Administrators may change it; other users may read it, as OpenSSH's
+# own installer leaves it (ssh.exe reads ssh_config there). /reset (the folder
+# only: the host keys keep their own ACLs) drops explicit entries a user who made
+# the folder may have added, which /grant:r would keep (verified 2026-12-11).
+foreach ($arguments in @(
+        @('/setowner', '*S-1-5-18', '/Q'),
+        @('/reset', '/Q'),
+        @('/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-11:(OI)(CI)RX', '/Q')
+    )) {
+    & icacls.exe $sshDir @arguments | Out-Null
+
+    if ($LASTEXITCODE -ne 0) {
+        [Console]::Error.WriteLine("icacls $($arguments[0]) of $sshDir failed with exit code $LASTEXITCODE.")
+        exit 1
+    }
+}
+
+# A link in place of the file is removed (not what it points to); the file is written anew.
+if (Test-Link $adminFile) {
+    Remove-Item -LiteralPath $adminFile -Force
+}
+
+# Administrators (S-1-5-32-544) and SYSTEM (S-1-5-18) only, by SID so that
+# localized group names do not matter. The owner becomes SYSTEM (an owner may
+# always change the ACL) and /reset drops explicit entries (e.g. Users) that
+# /inheritance:r would keep and sshd would refuse. A file that exists is locked
+# before it is read, so no user can change it while it is rewritten.
+function Lock-AdminFile {
+    foreach ($arguments in @(
+            @('/setowner', '*S-1-5-18', '/Q'),
+            @('/reset', '/Q'),
+            @('/inheritance:r', '/grant:r', '*S-1-5-32-544:F', '/grant:r', '*S-1-5-18:F', '/Q')
+        )) {
+        & icacls.exe $adminFile @arguments | Out-Null
+
+        if ($LASTEXITCODE -ne 0) {
+            [Console]::Error.WriteLine("icacls $($arguments[0]) of $adminFile failed with exit code $LASTEXITCODE.")
+            exit 1
+        }
+    }
+}
+
+if (Test-Path -LiteralPath $adminFile) {
+    Lock-AdminFile
+}
 
 $present = New-Object 'System.Collections.Generic.HashSet[string]'
 $lines = Get-KeptLines $adminFile $present
@@ -95,21 +156,7 @@ foreach ($blob in $order) {
 }
 
 Write-Lines $adminFile $lines
-
-# Administrators (S-1-5-32-544) and SYSTEM (S-1-5-18) only, by SID so that
-# localized group names do not matter. /reset first drops explicit entries
-# (e.g. Users) that /inheritance:r would keep and sshd would refuse.
-foreach ($arguments in @(
-        @('/reset'),
-        @('/inheritance:r', '/grant:r', '*S-1-5-32-544:F', '/grant:r', '*S-1-5-18:F')
-    )) {
-    & icacls.exe $adminFile @arguments | Out-Null
-
-    if ($LASTEXITCODE -ne 0) {
-        [Console]::Error.WriteLine("icacls $($arguments[0]) failed with exit code $LASTEXITCODE.")
-        exit 1
-    }
-}
+Lock-AdminFile
 
 $userFile = Join-Path "$env:SystemDrive\" "Users\$user\.ssh\authorized_keys"
 

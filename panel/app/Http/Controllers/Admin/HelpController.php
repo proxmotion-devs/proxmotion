@@ -20,7 +20,18 @@ class HelpController extends Controller
     {
         return Inertia::render('admin/Help', [
             'setup' => $setup->steps(),
-            'docsUrl' => PanelSettings::get('docs_url'),
+            'docsUrl' => self::docsUrl(PanelSettings::get('docs_url')),
         ]);
+    }
+
+    /**
+     * The documentation address as a link: only https (PROXMOTION_DOCS_URL of .env
+     * is not checked like the settings form, and a javascript: link would run here).
+     */
+    public static function docsUrl(mixed $url): ?string
+    {
+        return is_string($url) && strlen($url) <= 2048 && filter_var($url, FILTER_VALIDATE_URL) !== false && str_starts_with(strtolower($url), 'https://')
+            ? $url
+            : null;
     }
 }

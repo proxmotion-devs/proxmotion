@@ -24,7 +24,7 @@ class ServerPasswordController extends ApiController
      */
     public function reset(Request $request, Server $server, ServerPasswords $passwords): JsonResponse
     {
-        $chosen = $request->validate(['root_password' => ['nullable', 'string', 'min:12', 'max:128']])['root_password'] ?? null;
+        $chosen = $request->validate(['root_password' => ['nullable', 'string', 'min:12', 'max:128', 'regex:/^[^\p{C}]+$/u']])['root_password'] ?? null;
 
         if ($server->status !== ServerStatus::Active) {
             return $this->notPossible($server);
@@ -55,6 +55,8 @@ class ServerPasswordController extends ApiController
 
         AuditLog::record('server.password_fetched', $this->token($request), $server, ['hostname' => $server->hostname], $request->ip());
 
-        return response()->json(['data' => ['root_password' => $server->refresh()->root_password]]);
+        // Never kept by a cache between the panel and the billing system.
+        return response()->json(['data' => ['root_password' => $server->refresh()->root_password]])
+            ->header('Cache-Control', 'no-store, private');
     }
 }
