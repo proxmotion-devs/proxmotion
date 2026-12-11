@@ -711,7 +711,7 @@ enter_upgrade_maintenance() {
     local active="$1" framework="$PREFIX/shared/storage/framework"
     [ ! -f "$framework/down" ] || return 0
     # This path is writable by the panel user. Create the marker as that user too.
-    as_app sh -c 'date +%s > "$1"' sh "$framework/proxmotion-upgrade.down"
+    date +%s | as_app tee "$framework/proxmotion-upgrade.down" > /dev/null
     if ! artisan "$active" down --retry=60; then
         as_app rm -f -- "$framework/proxmotion-upgrade.down"
         die "The panel could not go into maintenance mode."
