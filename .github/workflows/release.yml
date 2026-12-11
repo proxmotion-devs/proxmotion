@@ -38,7 +38,7 @@ jobs:
   # installer, attached to the GitHub release.
   archive:
     name: Release archive
-    needs: version
+    needs: [version, images]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -80,13 +80,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          prerelease=()
-          case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
+          latest=(--latest)
+          case "$VERSION" in *-*) latest=(--prerelease --latest=false) ;; esac
           notes=()
           if [[ -f "../docs/releases/$VERSION.md" ]]; then
             notes=(--notes-file "../docs/releases/$VERSION.md")
           fi
-          gh release create "$TAG" --verify-tag --title "Proxmotion $VERSION" --generate-notes "${notes[@]}" "${prerelease[@]}" \
+          gh release create "$TAG" --verify-tag --title "Proxmotion $VERSION" --generate-notes "${notes[@]}" "${latest[@]}" \
             "proxmotion-$VERSION.tar.gz" "proxmotion-$VERSION.tar.gz.sha256" install.sh
 
   images:

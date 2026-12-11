@@ -58,7 +58,16 @@ Sign in at `APP_URL` and set up two-factor authentication. Continue with *Admin 
 
 Read the release notes and apply any Compose changes before starting the new images. For the upgrade from 0.1.2 to 0.1.6, update your local `compose.yml` to the [0.1.6 production Compose file](https://github.com/proxmotion-devs/proxmotion/blob/v0.1.6/deploy/docker/production/compose.yml). If you maintain a customized file, set the `console-proxy` service's `PANEL_URL` to `http://nginx:8081`. The new nginx image serves the console's internal requests on that port.
 
-Set the new `PROXMOTION_VERSION` in `.env`, then:
+From the Compose project directory, use the host command with Docker access. Download `install.sh` from a release that includes the updater, then run:
+
+```bash
+bash install.sh upgrade --compose --check
+bash install.sh upgrade --compose
+```
+
+If the host already has the `proxmotion` command, use `proxmotion upgrade --compose`. The default target is the latest stable release. Use `--version X.Y.Z` to pin a target. The updater pulls the panel, nginx and console proxy images before writing `PROXMOTION_VERSION` to the project `.env`. For a failed apply, check the logs and rerun the command in the same directory to complete the same target.
+
+For a manual update, set the new `PROXMOTION_VERSION` in `.env`, then:
 
 ```bash
 docker compose pull

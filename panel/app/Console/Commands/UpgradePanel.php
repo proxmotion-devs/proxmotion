@@ -12,7 +12,8 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Migrations\Migrator;
 
 #[Signature('proxmotion:upgrade
-    {--when-needed : Only when migrations are pending: otherwise check the requirements and change nothing (the migrate role of the Docker images, docs/adr/0054)}')]
+    {--when-needed : Only when migrations are pending: otherwise check the requirements and change nothing (the migrate role of the Docker images, docs/adr/0054)}
+    {--keep-down : Keep maintenance mode active for the native updater to verify the release}')]
 #[Description('Upgrade the panel after its code changed: maintenance mode, migrate, cache, restart workers (docs/adr/0052)')]
 class UpgradePanel extends Command
 {
@@ -25,7 +26,12 @@ class UpgradePanel extends Command
 
     public function handle(Requirements $requirements): int
     {
-        return $this->prepare($this->option('when-needed') ? ['--when-needed'] : [], fn () => $this->upgrade($requirements));
+        $options = array_values(array_filter(
+            ['--when-needed', '--keep-down'],
+            fn (string $flag): bool => (bool) $this->option(substr($flag, 2)),
+        ));
+
+        return $this->prepare($options, fn () => $this->upgrade($requirements));
     }
 
     private function upgrade(Requirements $requirements): int
@@ -79,7 +85,7 @@ class UpgradePanel extends Command
             return self::FAILURE;
         }
 
-        if (! $wasDown) {
+        if (! $wasDown && ! $this->option('keep-down')) {
             if ($this->call('up') !== self::SUCCESS) {
                 $this->components->error('The panel is upgraded but could not leave maintenance mode: run php artisan up.');
 
