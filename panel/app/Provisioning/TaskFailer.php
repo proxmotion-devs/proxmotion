@@ -20,6 +20,7 @@ use App\Jobs\StopProxmoxTask;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Task;
+use App\Proxmox\Data\Upid;
 use Throwable;
 
 /**
@@ -75,6 +76,7 @@ final class TaskFailer
         }
 
         $this->failQueuedApp($task, $message);
+        $this->stopBackup($task);
         $this->notify($task);
 
         if ($task->type === TaskType::CreateBackup && ($task->input['kind'] ?? null) === BackupKind::Scheduled->value) {
@@ -110,15 +112,33 @@ final class TaskFailer
 
         $task->refresh();
         $task->forceFill(['steps' => $task->stepsClosed()])->save();
-        $upid = $task->stageValue('upid');
-
-        if ($task->type === TaskType::CreateBackup && is_string($upid)) {
-            StopProxmoxTask::dispatch($task->server->cluster_id, $upid);
-        }
-
+        $this->stopBackup($task);
         $this->notify($task);
 
         return true;
+    }
+
+    /**
+     * Stop the vzdump of a backup task that ended (cancelled, failed, past
+     * its deadline) and delete an archive it wrote that no backup records
+     * (StopProxmoxTask). The record stage never runs once the task has
+     * ended (StageRunner), so such an archive would stay on the storage
+     * unknown to the panel.
+     */
+    private function stopBackup(Task $task): void
+    {
+        $upid = $task->stageValue('upid');
+
+        if ($task->type !== TaskType::CreateBackup || ! is_string($upid)) {
+            return;
+        }
+
+        StopProxmoxTask::dispatch($task->server->cluster_id, $upid, [
+            'node' => Upid::parse($upid)->node,
+            'storage' => (string) ($task->input['storage'] ?? ''),
+            'vmid' => (int) $task->server->vmid,
+            'uuid' => (string) ($task->input['backup'] ?? ''),
+        ]);
     }
 
     /**

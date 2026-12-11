@@ -150,9 +150,12 @@ local Docker panel); repeat them on the new lab anyway:
   second suspension were refused~~.
 - ~~G9: a running backup cancelled from the task list: vzdump ended *interrupted by signal*, no
   archive and no row, no VM lock. A backup whose task was ended while vzdump went on to
-  finish (`OK`) was neither recorded nor pruned~~. Finding: that archive stays on the storage,
-  unknown to the panel (the cancel's `StopProxmoxTask` comes too late when vzdump has just
-  ended); it has to be deleted by hand.
+  finish (`OK`) was neither recorded nor pruned~~. Finding: that archive stayed on the storage,
+  unknown to the panel (the cancel's `StopProxmoxTask` came too late when vzdump had just
+  ended). `StopProxmoxTask` now waits for vzdump to end and deletes an archive whose notes
+  carry the backup's uuid while no backup records it, also after a backup task failed or
+  passed its deadline; ~~a cancel landing 0.25 s after vzdump ended `OK` left no archive, and a
+  normal backup afterwards was recorded as before~~ (verified the same day).
 - ~~G10: three moves of one running server requested at the same moment: one live move to the
   other node ran and succeeded, two were refused; a move requested while the previous one was
   marked migrated but not recorded was refused (*Finish the move first*)~~ (that state was

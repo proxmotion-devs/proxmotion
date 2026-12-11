@@ -4,29 +4,45 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Models\Backup;
 use App\Models\Cluster;
+use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Stops a Proxmox task an administrator cancelled, such as a running backup
  * (docs/adr/0051 §4). It holds the VM's lock until it ends, so the server's
  * next operation waits for it otherwise.
+ *
+ * For a backup task that ended without recording its backup, it also
+ * deletes the archive vzdump wrote anyway: a cancel that lands just as
+ * vzdump finishes (verified 2026-12-11, PVE 9.3.1) would otherwise leave an
+ * archive on the storage that the panel never lists. The archive is found
+ * by the backup's uuid in its notes, and only while no backup records it.
  */
 class StopProxmoxTask implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 3;
+    public int $tries = 12;
 
-    public int $timeout = 60;
+    public int $timeout = 300;
 
     private const int RETRY_SECONDS = 30;
 
-    public function __construct(public int $clusterId, public string $upid) {}
+    /** How long a delete of the archive is waited for. */
+    private const int DELETE_SECONDS = 120;
+
+    /**
+     * @param  array{node: string, storage: string, vmid: int, uuid: string}|null  $backup  the backup whose archive to delete once vzdump has ended
+     */
+    public function __construct(public int $clusterId, public string $upid, public ?array $backup = null) {}
 
     public function handle(ProxmoxClientFactory $clients): void
     {
@@ -36,13 +52,70 @@ class StopProxmoxTask implements ShouldQueue
             return;
         }
 
+        $client = $clients->forCluster($cluster);
+        $upid = Upid::parse($this->upid);
+
         try {
-            $clients->forCluster($cluster)->tasks()->stop(Upid::parse($this->upid));
-        } catch (ProxmoxException) {
-            // The node did not answer for a moment: try again later.
-            if ($this->attempts() < $this->tries) {
-                $this->release(self::RETRY_SECONDS);
+            if ($this->backup === null) {
+                $client->tasks()->stop($upid);
+
+                return;
             }
+
+            // Looked at again until vzdump has ended: only then is its archive final.
+            if ($client->tasks()->status($upid)['running']) {
+                $client->tasks()->stop($upid);
+                $this->retry();
+
+                return;
+            }
+
+            $this->discardArchive($client, $this->backup);
+        } catch (ProxmoxException $e) {
+            // The node did not answer for a moment: try again later.
+            if (! $this->retry()) {
+                Log::warning('A cancelled Proxmox task could not be stopped or its backup archive deleted.', [
+                    'upid' => $this->upid,
+                    'backup' => $this->backup['uuid'] ?? null,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    private function retry(): bool
+    {
+        if ($this->attempts() >= $this->tries) {
+            return false;
+        }
+
+        $this->release(self::RETRY_SECONDS);
+
+        return true;
+    }
+
+    /**
+     * @param  array{node: string, storage: string, vmid: int, uuid: string}  $backup
+     */
+    private function discardArchive(ProxmoxClient $client, array $backup): void
+    {
+        if ($backup['uuid'] === '' || $backup['storage'] === '' || Backup::query()->where('uuid', $backup['uuid'])->exists()) {
+            return;
+        }
+
+        $volumes = array_filter(
+            $client->nodes()->backups($backup['node'], $backup['storage'], $backup['vmid']),
+            fn (BackupVolume $volume) => str_contains($volume->notes, $backup['uuid']),
+        );
+
+        foreach ($volumes as $volume) {
+            $task = $client->nodes()->deleteVolume($backup['node'], $backup['storage'], $volume->volume);
+
+            if ($task !== null) {
+                $client->taskWaiter()->wait($task, timeoutSeconds: self::DELETE_SECONDS);
+            }
+
+            Log::info('Deleted the archive of a backup that ended without being recorded.', ['backup' => $backup['uuid'], 'volume' => $volume->volume]);
         }
     }
 }

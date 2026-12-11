@@ -373,8 +373,69 @@ class BackupTest extends TestCase
         $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
         $stop = Queue::pushed(StopProxmoxTask::class)->sole();
         $this->assertSame($upid, $stop->upid);
+        $stop->withFakeQueueInteractions();
         app()->call([$stop, 'handle']);
         $this->assertSame([$upid], $this->proxmox->stoppedTasks);
+        $stop->assertReleased(30);
+
+        // Once vzdump has ended, whatever it wrote for this backup is deleted.
+        $this->assertNotSame([], $this->proxmox->backupVolumes['backup-nfs'] ?? []);
+        $again = unserialize(serialize($stop));
+        $again->withFakeQueueInteractions();
+        app()->call([$again, 'handle']);
+        $again->assertNotReleased();
+        $this->assertSame([], $this->proxmox->backupVolumes['backup-nfs']);
+        $this->assertSame(0, Backup::query()->count());
+    }
+
+    public function test_a_backup_cancelled_just_as_vzdump_finished_leaves_no_archive_behind()
+    {
+        Queue::fake([RunServerTask::class, StopProxmoxTask::class]);
+        $this->proxmox->runningPolls['vzdump'] = 1;
+        $task = $this->backups()->take($this->server, null, $this->admin, null);
+
+        $job = Queue::pushed(RunServerTask::class, fn (RunServerTask $job) => $job->task->is($task))->sole();
+        $job = unserialize(serialize($job));
+        $job->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+        $this->assertSame('backup', $task->refresh()->stage);
+
+        // vzdump has finished, but the task has not looked at it yet when the cancel lands.
+        $this->proxmox->runningPolls['vzdump'] = 0;
+        $this->assertTrue(app(TaskFailer::class)->cancel($task, 'Cancelled by an administrator.'));
+
+        // The task's next run neither records nor prunes (StageRunner).
+        $next = unserialize(serialize($job));
+        $next->withFakeQueueInteractions();
+        app()->call([$next, 'handle']);
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+        $this->assertSame(0, Backup::query()->count());
+
+        $stop = Queue::pushed(StopProxmoxTask::class)->sole();
+        $stop->withFakeQueueInteractions();
+        app()->call([$stop, 'handle']);
+        $this->assertSame([], $this->proxmox->stoppedTasks, 'A finished vzdump is not stopped.');
+        $this->assertSame([], $this->proxmox->backupVolumes['backup-nfs'], 'Its archive is deleted.');
+    }
+
+    public function test_the_archive_of_a_recorded_backup_is_never_deleted_by_a_stop()
+    {
+        $task = $this->backups()->take($this->server, null, $this->admin, null)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $backup = Backup::query()->sole();
+
+        $upid = 'UPID:'.$this->node->name.':00000001:00000001:00000001:vzdump:'.$this->server->vmid.':root@pam:';
+        $stop = new StopProxmoxTask($this->server->cluster_id, $upid, [
+            'node' => $this->node->name,
+            'storage' => $backup->storage,
+            'vmid' => (int) $this->server->vmid,
+            'uuid' => $backup->uuid,
+        ]);
+        $stop->withFakeQueueInteractions();
+        app()->call([$stop, 'handle']);
+
+        $this->assertCount(1, $this->proxmox->backupVolumes[$backup->storage]);
+        $this->assertSame(1, Backup::query()->count());
     }
 
     public function test_a_backup_cancelled_while_vzdump_starts_is_stopped_by_the_task()
