@@ -42,6 +42,7 @@ class ConsoleLinkTest extends ApiTestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('console/Show')
                 ->where('server.uuid', $this->server->uuid)
+                ->where('server.hostname', $this->server->hostname)
                 ->where('console.password', 'fake-vnc-password')
                 ->where('error', null)
                 ->where('backUrl', null));
@@ -126,6 +127,37 @@ class ConsoleLinkTest extends ApiTestCase
     public function test_the_console_page_needs_a_grant()
     {
         $this->assertConsoleRefused('This console session has ended. Open the console again from your client area.');
+    }
+
+    public function test_visitors_without_a_grant_never_learn_the_hostname()
+    {
+        $this->get(route('console.show', $this->server))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('server.hostname', null));
+
+        $link = $this->issueLink();
+        $this->get($link)->assertRedirect();
+        $this->flushSession();
+
+        // A used link tells nothing more.
+        $this->get($link)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('server.hostname', null));
+    }
+
+    public function test_a_link_starts_a_new_session_and_the_page_is_never_cached()
+    {
+        $this->startSession();
+        $planted = session()->getId();
+
+        $this->get($this->issueLink())->assertRedirect();
+        $this->assertNotSame($planted, session()->getId(), 'A session id planted before the link never carries the grant.');
+
+        $response = $this->get(route('console.show', $this->server))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private');
+        // The ticket and password stay out of the browser history in plain text.
+        $this->assertTrue($response->viewData('page')['encryptHistory']);
     }
 
     public function test_revoking_the_token_ends_the_grant_and_the_running_session()

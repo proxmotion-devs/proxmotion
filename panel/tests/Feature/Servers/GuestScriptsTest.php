@@ -164,6 +164,22 @@ class GuestScriptsTest extends TestCase
         $this->assertSame("#!/bin/sh\necho custom\n", $this->proxmox->guestFiles[$this->server->vmid]['/usr/local/sbin/proxmotion-addresses']);
     }
 
+    public function test_a_link_a_user_made_in_place_of_the_windows_folder_is_removed_first()
+    {
+        $this->osTemplate->forceFill(['distribution' => 'windows'])->save();
+        // A junction to a folder the user controls, made before the panel's first script.
+        $this->proxmox->execHandler = fn (array $command): array => $command === ['fsutil', 'reparsepoint', 'query', 'C:\ProgramData\Proxmotion']
+            ? [0, "Reparse Tag Value : 0xa0000003\nTag value: Microsoft\nTag value: Name Surrogate\nTag value: Mount Point\n", '']
+            : [0, '', ''];
+
+        $this->grow(ipv4: 2);
+
+        $commands = $this->commands();
+        $rmdir = array_search(['cmd.exe', '/c', 'rmdir', 'C:\ProgramData\Proxmotion'], $commands, true);
+        $this->assertIsInt($rmdir, 'The link is removed (rmdir never deletes what a junction points to).');
+        $this->assertLessThan(array_search(['cmd.exe', '/c', 'mkdir', 'C:\ProgramData\Proxmotion'], $commands, true), $rmdir);
+    }
+
     public function test_windows_templates_run_powershell_with_json_inputs()
     {
         $this->osTemplate->forceFill(['distribution' => 'windows'])->save();
@@ -177,6 +193,11 @@ class GuestScriptsTest extends TestCase
         $this->assertArrayNotHasKey('/etc/proxmotion/addresses.vars', $files);
         $this->assertContains(['cmd.exe', '/c', 'mkdir', 'C:\\ProgramData\\Proxmotion'], $this->commands(), 'cmd starts faster than PowerShell.');
         $this->assertContains(['icacls', 'C:\\ProgramData\\Proxmotion', ...AppGuest::WINDOWS_ACL], $this->commands(), 'Only SYSTEM and Administrators reach the scripts.');
+        $commands = $this->commands();
+        $owner = array_search(['icacls', 'C:\\ProgramData\\Proxmotion', '/setowner', '*S-1-5-18', '/Q'], $commands, true);
+        $this->assertIsInt($owner, 'SYSTEM owns the folder, so no user keeps the right to change its ACL.');
+        $this->assertLessThan(array_search(['icacls', 'C:\\ProgramData\\Proxmotion', ...AppGuest::WINDOWS_ACL], $commands, true), $owner);
+        $this->assertNotContains(['cmd.exe', '/c', 'rmdir', 'C:\\ProgramData\\Proxmotion'], $commands, 'A real folder is kept.');
         $this->assertContains(
             ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'C:\\ProgramData\\Proxmotion\\disk.ps1'],
             $this->commands(),

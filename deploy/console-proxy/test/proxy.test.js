@@ -6,6 +6,9 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { createPanelClient } from '../src/panel-client.js';
 import { createConsoleProxy } from '../src/proxy.js';
 
+// Tickets look like the panel's: 64 letters and digits (ConsoleSessions).
+const t = (name) => name.padEnd(64, '0');
+
 const cleanup = [];
 
 afterEach(async () => {
@@ -94,10 +97,10 @@ async function connectClient(url) {
 
 test('relays bytes both ways and authenticates upstream with the token header', async () => {
     const upstream = await startUpstream();
-    const panel = fakePanel({ good: connection([upstream.url]) });
+    const panel = fakePanel({ [t('good')]: connection([upstream.url]) });
     const proxyUrl = await startProxy(panel);
 
-    const { client, event } = await connectClient(`${proxyUrl}?ticket=good`);
+    const { client, event } = await connectClient(`${proxyUrl}?ticket=${t('good')}`);
     assert.equal(event, 'open');
     assert.equal(client.protocol, 'binary');
 
@@ -112,18 +115,18 @@ test('relays bytes both ways and authenticates upstream with the token header', 
 
 test('a ticket works only once', async () => {
     const upstream = await startUpstream();
-    const proxyUrl = await startProxy(fakePanel({ good: connection([upstream.url]) }));
+    const proxyUrl = await startProxy(fakePanel({ [t('good')]: connection([upstream.url]) }));
 
-    assert.equal((await connectClient(`${proxyUrl}?ticket=good`)).event, 'open');
-    assert.equal((await connectClient(`${proxyUrl}?ticket=good`)).event, 401);
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('good')}`)).event, 'open');
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('good')}`)).event, 401);
 });
 
 test('authenticates the terminal at the proxy and forwards the login banner without the acknowledgement', async () => {
     const upstream = await startUpstream(true);
     const session = connection([upstream.url]);
     session.upstream.terminal = { user: 'proxmotion@pve!panel', ticket: 'secret' };
-    const proxyUrl = await startProxy(fakePanel({ good: session }));
-    const client = new WebSocket(`${proxyUrl}?ticket=good`, ['binary']);
+    const proxyUrl = await startProxy(fakePanel({ [t('good')]: session }));
+    const client = new WebSocket(`${proxyUrl}?ticket=${t('good')}`, ['binary']);
     cleanup.push(() => client.terminate());
     const [banner] = await once(client, 'message');
     assert.equal(banner.toString(), 'container login: ');
@@ -137,8 +140,8 @@ test('reports a terminal handshake rejection without sending upstream credential
     const upstream = await startUpstream(false);
     const session = connection([upstream.url]);
     session.upstream.terminal = { user: 'proxmotion@pve!panel', ticket: 'secret' };
-    const proxyUrl = await startProxy(fakePanel({ good: session }));
-    const client = new WebSocket(`${proxyUrl}?ticket=good`, ['binary']);
+    const proxyUrl = await startProxy(fakePanel({ [t('good')]: session }));
+    const client = new WebSocket(`${proxyUrl}?ticket=${t('good')}`, ['binary']);
     client.on('message', () => assert.fail('A rejected terminal must not send data'));
     cleanup.push(() => client.terminate());
     const [code, reason] = await once(client, 'close');
@@ -149,7 +152,7 @@ test('reports a terminal handshake rejection without sending upstream credential
 test('rejects unknown tickets, missing tickets and other paths', async () => {
     const proxyUrl = await startProxy(fakePanel());
 
-    assert.equal((await connectClient(`${proxyUrl}?ticket=nope`)).event, 401);
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('nope')}`)).event, 401);
     assert.equal((await connectClient(proxyUrl)).event, 404);
     assert.equal((await connectClient(proxyUrl.replace('/console-ws', '/other?ticket=x'))).event, 404);
 });
@@ -160,7 +163,7 @@ test('survives a client that resets its connection while the ticket is redeemed'
         release = resolve;
     });
     const upstream = await startUpstream();
-    const panel = fakePanel({ good: connection([upstream.url]) });
+    const panel = fakePanel({ [t('good')]: connection([upstream.url]) });
     const redeem = panel.redeem.bind(panel);
     panel.redeem = async (ticket) => {
         release();
@@ -174,54 +177,54 @@ test('survives a client that resets its connection while the ticket is redeemed'
     const socket = net.connect(Number(port), '127.0.0.1');
     socket.on('error', () => {});
     await once(socket, 'connect');
-    socket.write('GET /console-ws?ticket=reset HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+    socket.write(`GET /console-ws?ticket=${t('reset')} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
     await redeeming;
     socket.resetAndDestroy();
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     // Still serving.
-    assert.equal((await connectClient(`${proxyUrl}?ticket=good`)).event, 'open');
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('good')}`)).event, 'open');
 });
 
 test('refuses sessions beyond the limit', async () => {
     const upstream = await startUpstream();
-    const proxyUrl = await startProxy(fakePanel({ one: connection([upstream.url]), two: connection([upstream.url]) }), { maxSessions: 1 });
+    const proxyUrl = await startProxy(fakePanel({ [t('one')]: connection([upstream.url]), [t('two')]: connection([upstream.url]) }), { maxSessions: 1 });
 
-    assert.equal((await connectClient(`${proxyUrl}?ticket=one`)).event, 'open');
-    assert.equal((await connectClient(`${proxyUrl}?ticket=two`)).event, 503);
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('one')}`)).event, 'open');
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('two')}`)).event, 503);
 });
 
 test('rejects expired sessions', async () => {
     const upstream = await startUpstream();
     const expired = connection([upstream.url], { expires_at: new Date(Date.now() - 1000).toISOString() });
-    const proxyUrl = await startProxy(fakePanel({ old: expired }));
+    const proxyUrl = await startProxy(fakePanel({ [t('old')]: expired }));
 
-    assert.equal((await connectClient(`${proxyUrl}?ticket=old`)).event, 401);
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('old')}`)).event, 401);
     assert.equal(upstream.handshakes.length, 0);
 });
 
 test('fails over to the next cluster host', async () => {
     const upstream = await startUpstream();
-    const proxyUrl = await startProxy(fakePanel({ good: connection(['ws://127.0.0.1:1/unreachable', upstream.url]) }));
+    const proxyUrl = await startProxy(fakePanel({ [t('good')]: connection(['ws://127.0.0.1:1/unreachable', upstream.url]) }));
 
-    const { event } = await connectClient(`${proxyUrl}?ticket=good`);
+    const { event } = await connectClient(`${proxyUrl}?ticket=${t('good')}`);
 
     assert.equal(event, 'open');
     assert.equal(upstream.handshakes.length, 1);
 });
 
 test('answers 502 when no host is reachable', async () => {
-    const proxyUrl = await startProxy(fakePanel({ good: connection(['ws://127.0.0.1:1/unreachable']) }));
+    const proxyUrl = await startProxy(fakePanel({ [t('good')]: connection(['ws://127.0.0.1:1/unreachable']) }));
 
-    assert.equal((await connectClient(`${proxyUrl}?ticket=good`)).event, 502);
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('good')}`)).event, 502);
 });
 
 test('closes the session when the panel ends it', async () => {
     const upstream = await startUpstream();
-    const panel = fakePanel({ good: connection([upstream.url]) });
+    const panel = fakePanel({ [t('good')]: connection([upstream.url]) });
     const proxyUrl = await startProxy(panel);
 
-    const { client } = await connectClient(`${proxyUrl}?ticket=good`);
+    const { client } = await connectClient(`${proxyUrl}?ticket=${t('good')}`);
     panel.active.set('session-1', false);
     const [code] = await once(client, 'close');
 
@@ -231,9 +234,9 @@ test('closes the session when the panel ends it', async () => {
 test('closes the session when it expires', async () => {
     const upstream = await startUpstream();
     const shortLived = connection([upstream.url], { expires_at: new Date(Date.now() + 200).toISOString() });
-    const proxyUrl = await startProxy(fakePanel({ good: shortLived }), { heartbeatMs: 10_000 });
+    const proxyUrl = await startProxy(fakePanel({ [t('good')]: shortLived }), { heartbeatMs: 10_000 });
 
-    const { client } = await connectClient(`${proxyUrl}?ticket=good`);
+    const { client } = await connectClient(`${proxyUrl}?ticket=${t('good')}`);
     const [code] = await once(client, 'close');
 
     assert.equal(code, 4000);
@@ -241,13 +244,13 @@ test('closes the session when it expires', async () => {
 
 test('closes the session when the panel stays unreachable', async () => {
     const upstream = await startUpstream();
-    const panel = fakePanel({ good: connection([upstream.url]) });
+    const panel = fakePanel({ [t('good')]: connection([upstream.url]) });
     panel.heartbeat = async () => {
         throw new Error('down');
     };
     const proxyUrl = await startProxy(panel);
 
-    const { client } = await connectClient(`${proxyUrl}?ticket=good`);
+    const { client } = await connectClient(`${proxyUrl}?ticket=${t('good')}`);
     const [code] = await once(client, 'close');
 
     assert.equal(code, 4002);
@@ -269,4 +272,38 @@ test('panel client sends the secret and maps 404 to null', async () => {
     assert.equal(calls[0].url, 'http://panel.test/internal/console/redeem');
     assert.equal(calls[0].init.headers['X-Console-Proxy-Secret'], 's3cret');
     assert.deepEqual(JSON.parse(calls[1].init.body), { session: 's' });
+});
+
+test('never asks the panel about requests that cannot be a console', async () => {
+    const panel = fakePanel({ [t('good')]: connection(['ws://127.0.0.1:1/unused']) });
+    const asked = [];
+    const redeem = panel.redeem.bind(panel);
+    panel.redeem = async (ticket) => {
+        asked.push(ticket);
+
+        return redeem(ticket);
+    };
+    const proxyUrl = await startProxy(panel);
+    const { port } = new URL(proxyUrl);
+
+    // Not a ticket of the panel: too short, too long, other characters.
+    for (const ticket of ['good', t('good') + 'x', `${'a'.repeat(63)}-`, encodeURIComponent(`${'a'.repeat(63)}'`)]) {
+        assert.equal((await connectClient(`${proxyUrl}?ticket=${ticket}`)).event, 401);
+    }
+
+    // A handshake of another WebSocket version, or not a GET.
+    for (const request of [
+        `GET /console-ws?ticket=${t('good')} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 8\r\n\r\n`,
+        `POST /console-ws?ticket=${t('good')} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nContent-Length: 0\r\n\r\n`,
+    ]) {
+        const socket = net.connect(Number(port), '127.0.0.1');
+        socket.on('error', () => {});
+        await once(socket, 'connect');
+        socket.write(request);
+        const [answer] = await once(socket, 'data');
+        assert.match(answer.toString(), /^HTTP\/1\.1 400 /);
+        socket.destroy();
+    }
+
+    assert.deepEqual(asked, []);
 });

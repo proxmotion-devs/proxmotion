@@ -14,7 +14,7 @@ use App\Models\Server;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The console for customers of the billing system (docs/adr/0008), the
@@ -30,9 +30,12 @@ class CustomerConsoleController extends Controller
         $token = $links->redeem($server, $nonce);
 
         if ($token === null) {
-            return $this->unavailable($server, __('This console link has already been used or has expired. Open the console again from your client area.'));
+            return $this->unavailable($server, __('This console link has already been used or has expired. Open the console again from your client area.'), granted: false);
         }
 
+        // A new session id for the grant: one an attacker planted in this browser
+        // before the customer opened the link never carries it (session fixation).
+        $request->session()->regenerate();
         $request->session()->put($this->grantKey($server), [
             'api_token_id' => $token->id,
             'expires_at' => now()->addMinutes(max(1, (int) PanelSettings::get('console_max_minutes')))->getTimestamp(),
@@ -51,7 +54,7 @@ class CustomerConsoleController extends Controller
         if ($token === null) {
             $request->session()->forget($this->grantKey($server));
 
-            return $this->unavailable($server, __('This console session has ended. Open the console again from your client area.'));
+            return $this->unavailable($server, __('This console session has ended. Open the console again from your client area.'), granted: false);
         }
 
         if ($server->status !== ServerStatus::Active) {
@@ -63,10 +66,11 @@ class CustomerConsoleController extends Controller
 
     /**
      * @param  array<mixed>|string|null  $message  translated, as __() returns it
+     * @param  bool  $granted  whether this browser holds a console grant of the server: only then its hostname is shown
      */
-    private function unavailable(Server $server, array|string|null $message): Response
+    private function unavailable(Server $server, array|string|null $message, bool $granted = true): Response
     {
-        return $this->renderConsole($server, null, $message, null);
+        return $this->renderConsole($server, null, $message, null, showHostname: $granted);
     }
 
     private function grantKey(Server $server): string

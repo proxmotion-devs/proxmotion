@@ -9,7 +9,7 @@ import BrandMark from '@/components/BrandMark.vue';
 import { Button } from '@/components/ui/button';
 
 const props = defineProps<{
-    server: { uuid: string; hostname: string };
+    server: { uuid: string; hostname: string | null };
     console: { url: string; expires_at: string } | null;
     error: string | null;
     idleMinutes: number;
@@ -139,7 +139,13 @@ watch(() => props.console, connect);
 </script>
 
 <template>
-    <Head :title="recovery ? $t('Recovery console') : server.hostname" />
+    <Head
+        :title="
+            recovery
+                ? $t('Recovery console')
+                : (server.hostname ?? $t('Console'))
+        "
+    />
     <div ref="container" class="flex h-dvh flex-col bg-black text-white">
         <header
             class="flex flex-wrap items-center gap-2 border-b border-white/10 bg-neutral-900 px-3 py-2"

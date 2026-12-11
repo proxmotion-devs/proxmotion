@@ -32,6 +32,15 @@ class HelpPageTest extends AdminTestCase
             ->assertInertia(fn (Assert $page) => $page->where('docsUrl', 'https://docs.example.com/proxmotion'));
     }
 
+    public function test_only_https_addresses_become_links()
+    {
+        foreach (['javascript:alert(1)', 'http://docs.example.com', 'data:text/html,x', 'https://'] as $url) {
+            config(['proxmotion.docs_url' => $url]);
+
+            $this->get(route('admin.help'))->assertInertia(fn (Assert $page) => $page->where('docsUrl', null));
+        }
+    }
+
     public function test_guests_cannot_open_it()
     {
         auth()->logout();

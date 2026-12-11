@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Provisioning;
 
+use App\Domain\Apps\AppInstallations;
+use App\Domain\Apps\AppRuns;
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Webhooks\Webhooks;
+use App\Enums\AppInstallationStatus;
+use App\Enums\AppRunStatus;
 use App\Enums\BackupKind;
 use App\Enums\GuestType;
 use App\Enums\ServerStatus;
@@ -13,6 +17,8 @@ use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Jobs\RunServerTask;
 use App\Jobs\StopProxmoxTask;
+use App\Models\AppInstallation;
+use App\Models\AppRun;
 use App\Models\Task;
 use Throwable;
 
@@ -29,6 +35,8 @@ final class TaskFailer
     public function __construct(
         private readonly Webhooks $webhooks,
         private readonly AdminNotifier $notifier,
+        private readonly AppInstallations $installations,
+        private readonly AppRuns $runs,
     ) {}
 
     public function fail(Task $task, string $message): void
@@ -59,6 +67,7 @@ final class TaskFailer
             $task->move?->markFailed($message);
         }
 
+        $this->failQueuedApp($task, $message);
         $this->notify($task);
 
         if ($task->type === TaskType::CreateBackup && ($task->input['kind'] ?? null) === BackupKind::Scheduled->value) {
@@ -103,6 +112,46 @@ final class TaskFailer
         $this->notify($task);
 
         return true;
+    }
+
+    /**
+     * An install_app or app_run task that ends before its script started (a
+     * worker that died, a job that timed out, an administrator's "Mark as
+     * failed") would leave its installation or run queued. Pollers skip
+     * queued ones and cancels and retries refuse them, so it would block
+     * every app operation, move, rollback and restore of the server for good.
+     */
+    private function failQueuedApp(Task $task, string $message): void
+    {
+        try {
+            if ($task->type === TaskType::InstallApp && is_string($task->input['installation'] ?? null)) {
+                $installation = AppInstallation::query()
+                    ->where('uuid', $task->input['installation'])
+                    ->where('server_id', $task->server_id)
+                    ->where('status', AppInstallationStatus::Queued)
+                    ->first();
+
+                if ($installation !== null) {
+                    $this->installations->failed($installation, $message);
+                }
+            }
+
+            if ($task->type === TaskType::AppRun && is_string($task->input['run'] ?? null)) {
+                $run = AppRun::query()
+                    ->with('installation')
+                    ->where('uuid', $task->input['run'])
+                    ->where('status', AppRunStatus::Queued)
+                    ->whereHas('installation', fn ($query) => $query->where('server_id', $task->server_id))
+                    ->first();
+
+                if ($run !== null) {
+                    $this->runs->failed($run, $message);
+                }
+            }
+        } catch (Throwable $e) {
+            // The task has ended; a problem with its app record is reported, never rethrown.
+            report($e);
+        }
     }
 
     /**

@@ -68,6 +68,10 @@ for old in "$previous" "${previous%%.*}"; do
     if [ -z "$old" ] || [ "$old" = "$name" ] || [ "$old" = "$short" ]; then
         continue
     fi
+    # A system that was called localhost keeps its localhost lines.
+    case "$old" in
+        localhost | localhost.*) continue ;;
+    esac
     pattern=$(printf '%s' "$old" | sed 's/\./\\./g')
     sed -i -e "/^127\.0\.0\.1[[:space:]]/{s/[[:space:]]${pattern}[[:space:]]/ /g;s/[[:space:]]$pattern\$//;}" \
         -e "/^::1[[:space:]]/{s/[[:space:]]${pattern}[[:space:]]/ /g;s/[[:space:]]$pattern\$//;}" /etc/hosts

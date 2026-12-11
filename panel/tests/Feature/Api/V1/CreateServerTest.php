@@ -220,6 +220,25 @@ class CreateServerTest extends ApiTestCase
         $this->assertDatabaseCount('servers', 0);
     }
 
+    public function test_a_chosen_root_password_may_hold_no_line_breaks()
+    {
+        $this->api('POST', '/api/v1/servers', $this->payload(['root_password' => "a-long-password\nruncmd: [reboot]"]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['root_password']);
+
+        $this->assertDatabaseCount('servers', 0);
+    }
+
+    public function test_an_idempotency_key_with_another_query_string_is_another_request()
+    {
+        $headers = ['Idempotency-Key' => 'order-2001-query'];
+        $this->api('POST', '/api/v1/servers', $this->payload(), headers: $headers)->assertAccepted();
+
+        $this->api('POST', '/api/v1/servers?dry_run=1', $this->payload(), headers: $headers)
+            ->assertUnprocessable()
+            ->assertExactJson(['message' => 'This Idempotency-Key was already used for a different request.']);
+    }
+
     public function test_a_replayed_idempotency_key_returns_the_first_answer_without_a_second_server()
     {
         $headers = ['Idempotency-Key' => 'order-2001-create'];
@@ -259,7 +278,7 @@ class CreateServerTest extends ApiTestCase
 
     public function test_a_key_whose_first_request_is_still_running_is_refused()
     {
-        $hash = hash('sha256', "POST\napi/v1/servers\n".json_encode($this->payload()));
+        $hash = hash('sha256', "POST\napi/v1/servers\n\n".json_encode($this->payload()));
         $record = new IdempotencyKey;
         $record->forceFill(['api_token_id' => $this->token->id, 'key' => 'in-flight', 'request_hash' => $hash])->save();
 

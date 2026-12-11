@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Provisioning;
 
-use App\Domain\Servers\GuestScriptFailed;
 use App\Domain\Servers\GuestScripts;
 use App\Enums\GuestScriptEvent;
 use App\Models\Server;
 use App\Models\Task;
+use App\Proxmox\Exceptions\ProxmoxException;
 
 /**
  * Writes into a running guest what the panel keeps there: its addresses,
@@ -34,8 +34,10 @@ final readonly class GuestRefresh
             if ($this->scripts->run($task, $server, GuestScriptEvent::SshKeysChanged)) {
                 $task->completeStep(GuestScriptEvent::SshKeysChanged->step());
             }
-        } catch (GuestScriptFailed $e) {
-            // The rest succeeded; the keys can be sent again.
+        } catch (ProxmoxException $e) {
+            // The script failed, or the agent refused it or stopped answering (the keys
+            // are critical, so GuestScripts throws): the operation still ends, and the
+            // keys can be sent again.
             $task->completeStep(GuestScriptEvent::SshKeysChanged->step(), 'The SSH keys could not be written: '.$e->getMessage());
         }
 

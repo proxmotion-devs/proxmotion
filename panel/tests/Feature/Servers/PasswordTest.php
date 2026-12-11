@@ -79,7 +79,7 @@ class PasswordTest extends TestCase
     public function test_resets_and_reveals_are_audited_without_the_password()
     {
         $this->reset();
-        $this->actingAs($this->admin)->postJson(route('admin.servers.password', $this->server))->assertOk();
+        $this->actingAs($this->admin)->postJson(route('admin.servers.password', $this->server))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
 
         $this->assertSame(['server.password_reset', 'server.password_revealed'], AuditLog::query()->orderBy('id')->pluck('action')->all());
         $password = (string) $this->server->refresh()->root_password;

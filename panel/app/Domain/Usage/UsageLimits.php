@@ -19,7 +19,7 @@ use App\Models\Server;
 use App\Models\TrafficPeriod;
 use App\Models\UsageSample;
 use App\Models\UsageViolation;
-use App\Provisioning\Exceptions\TaskAlreadyRunning;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\TaskRunner;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -241,26 +241,32 @@ final readonly class UsageLimits
         $reason = $this->reason($violation);
         $suspend = $violation->action === UsageAction::Suspend;
 
-        if ($suspend) {
-            // Set before the task, so that the suspension carries it from the start.
-            $server->forceFill([
-                'suspension_cause' => $violation->kind === UsageKind::Traffic ? SuspensionCause::Traffic : SuspensionCause::Usage,
-                'suspension_reason' => $reason,
-            ])->save();
-        }
-
         try {
-            $task = DB::transaction(function () use ($server, $violation, $suspend) {
-                $task = $this->tasks->start($server, $suspend ? TaskType::Suspend : PowerAction::Shutdown->taskType());
+            $task = DB::transaction(function () use ($server, $violation, $suspend, $reason) {
+                $task = $this->tasks->start(
+                    $server,
+                    $suspend ? TaskType::Suspend : PowerAction::Shutdown->taskType(),
+                    // Only a server that is still active: one suspended, stopped by the billing
+                    // system or terminated since the collection read it keeps its own state and cause.
+                    allowedFrom: [ServerStatus::Active],
+                    // Under the server's lock, before the task: the suspension carries its cause
+                    // from the start, and nothing is left behind when the task is refused.
+                    guard: function (Server $current) use ($violation, $suspend, $reason): void {
+                        if ($suspend) {
+                            $current->forceFill([
+                                'suspension_cause' => $violation->kind === UsageKind::Traffic ? SuspensionCause::Traffic : SuspensionCause::Usage,
+                                'suspension_reason' => $reason,
+                            ])->save();
+                        }
+                    },
+                );
                 $violation->forceFill(['acted_at' => now(), 'task_id' => $task->id])->save();
 
                 return $task;
             });
-        } catch (TaskAlreadyRunning) {
-            if ($suspend) {
-                $server->forceFill(['suspension_cause' => null, 'suspension_reason' => null])->save();
-            }
-
+        } catch (ProvisioningException) {
+            // Busy, no longer active, or not available for this server (an LXC container,
+            // an unfinished move): tried again at the next collection, the other servers go on.
             return;
         }
 
@@ -278,8 +284,11 @@ final readonly class UsageLimits
     private function unsuspend(Server $server): void
     {
         try {
-            $this->tasks->start($server, TaskType::Unsuspend);
-        } catch (TaskAlreadyRunning) {
+            // Only a server that is still suspended; one the billing system unsuspended meanwhile is left alone.
+            $this->tasks->start($server, TaskType::Unsuspend, allowedFrom: [ServerStatus::Suspended]);
+        } catch (ProvisioningException) {
+            // Busy, no longer suspended, or not available for this server (an LXC
+            // container, an unfinished move): tried again at the next collection.
             return;
         }
 

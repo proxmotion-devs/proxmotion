@@ -183,8 +183,25 @@ final readonly class AppRunner
 
     private function start(AppRun $run, User|ApiToken $actor): AppRun
     {
-        // Refuses while another task runs, which rolls the run back.
-        $task = $this->tasks->start($run->installation->server, TaskType::AppRun, $actor, input: ['run' => $run->uuid]);
+        $installation = $run->installation;
+
+        // Refuses while another task runs or the server is no longer active, which rolls
+        // the run back. The checks made before are made again under the server's lock,
+        // so two requests at once never both start a script.
+        $task = $this->tasks->start(
+            $installation->server,
+            TaskType::AppRun,
+            $actor,
+            input: ['run' => $run->uuid],
+            allowedFrom: [ServerStatus::Active],
+            guard: function () use ($run, $installation): void {
+                $this->ensureIdle($installation, except: $run);
+
+                if ($run->kind !== AppRunKind::Action) {
+                    $this->ensureNoOtherBusy($installation);
+                }
+            },
+        );
         $run->forceFill(['task_id' => $task->id])->save();
 
         return $run;
@@ -197,9 +214,14 @@ final readonly class AppRunner
         }
     }
 
-    private function ensureIdle(AppInstallation $installation): void
+    private function ensureIdle(AppInstallation $installation, ?AppRun $except = null): void
     {
-        if ($installation->runs()->whereIn('status', [AppRunStatus::Queued, AppRunStatus::Running])->exists()) {
+        $busy = $installation->runs()
+            ->whereIn('status', [AppRunStatus::Queued, AppRunStatus::Running])
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except?->id))
+            ->exists();
+
+        if ($busy) {
             throw new AppInstallConflict('Another action is still running for this app.');
         }
     }

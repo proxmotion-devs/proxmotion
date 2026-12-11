@@ -80,7 +80,7 @@ class ServerRequest extends FormRequest
             'ipv4_addresses' => ['nullable', 'array', 'max:64'],
             'ipv4_addresses.*' => ['ipv4', 'distinct'],
             // Empty: a random password is generated.
-            'root_password' => ['nullable', 'string', 'min:12', 'max:128'],
+            'root_password' => ['nullable', 'string', 'min:12', 'max:128', 'regex:/^[^\p{C}]+$/u'],
             'ssh_keys' => ['nullable', 'string', 'max:16384', new SshPublicKeys, new SshKeyLimit],
             // An app installed once the server has booted (docs/adr/0016 §5); checked by the creator.
             'app' => ['nullable', 'string', Rule::exists('app_recipes', 'slug')],

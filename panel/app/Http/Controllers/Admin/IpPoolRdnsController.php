@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Networking\ReverseDns\PtrName;
+use App\Domain\Reports\ReportTable;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\IpPool;
@@ -47,7 +48,7 @@ class IpPoolRdnsController extends Controller
             }
 
             fclose($out);
-        }, 'rdns-'.(Str::slug($ipPool->name) ?: $ipPool->uuid).'.csv', ['Content-Type' => 'text/csv']);
+        }, 'rdns-'.(Str::slug($ipPool->name) ?: $ipPool->uuid).'.csv', ReportTable::CSV_HEADERS);
     }
 
     public function markApplied(Request $request, IpPool $ipPool, #[CurrentUser] User $admin): RedirectResponse

@@ -399,7 +399,10 @@ class IpPoolManagementTest extends AdminTestCase
 
         $this->get(route('admin.ip-pools.rdns-export', $pool))
             ->assertOk()
-            ->assertHeader('Content-Disposition', 'attachment; filename=rdns-eu-customer-2030113024.csv');
+            ->assertHeader('Content-Disposition', 'attachment; filename=rdns-eu-customer-2030113024.csv')
+            ->assertHeader('Content-Type', 'text/csv; charset=UTF-8')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Cache-Control', 'no-store, private');
     }
 
     public function test_a_pool_with_addresses_reserved_for_a_move_cannot_be_deleted()

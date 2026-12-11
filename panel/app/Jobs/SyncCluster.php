@@ -19,6 +19,14 @@ class SyncCluster implements ShouldBeUnique, ShouldQueue
 
     public int $timeout = 120;
 
+    /**
+     * How long the unique lock lives at most. Without it the lock never
+     * expires, so a worker killed in the middle of a sync would keep every
+     * later sync of the cluster from being queued until the key is deleted by
+     * hand. Longer than a run and shorter than the 5 minutes between syncs.
+     */
+    public int $uniqueFor = 240;
+
     public function __construct(public Cluster $cluster) {}
 
     public function uniqueId(): string

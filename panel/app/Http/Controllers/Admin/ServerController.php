@@ -816,7 +816,9 @@ class ServerController extends Controller
      */
     public function revealPassword(Request $request, Server $server, #[CurrentUser] User $admin, ServerPasswords $passwords): JsonResponse
     {
-        return response()->json(['password' => $passwords->reveal($server, $admin, $request->ip())]);
+        // Never kept by the browser or a proxy.
+        return response()->json(['password' => $passwords->reveal($server, $admin, $request->ip())])
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function reinstall(ReinstallRequest $request, Server $server, #[CurrentUser] User $admin, ServerReinstaller $reinstaller): RedirectResponse

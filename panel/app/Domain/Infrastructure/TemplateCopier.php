@@ -40,6 +40,9 @@ final readonly class TemplateCopier
     /** The stages, in order. */
     public const array STAGES = ['clone', 'migrate', 'convert', 'record'];
 
+    /** The longest wait of each step of a failed copy's cleanup. */
+    public const int CLEANUP_SECONDS = 240;
+
     public function __construct(
         private ProxmoxClientFactory $clients,
         private VmidAllocator $vmids,
@@ -303,32 +306,63 @@ final readonly class TemplateCopier
 
     /**
      * Fail the copy and delete the half-made VM, which is the panel's own
-     * (never a template yet, or the source would be at risk).
+     * (never a template yet, or the source would be at risk). The copy stays
+     * busy until the cleanup has ended, so its VMID is held against new
+     * servers until then (TemplateCopy::heldVmids()).
      */
     public function fail(TemplateCopy $copy, string $error): void
     {
+        $copy->forceFill(['error' => mb_substr($error, 0, 2000)])->save();
+
+        $this->cleanUp($copy);
+
         $copy->forceFill([
             'status' => TemplateCopyStatus::Failed,
-            'error' => mb_substr($error, 0, 2000),
             'upid' => null,
             'finished_at' => now(),
         ])->save();
+    }
 
+    /**
+     * Stop the copy's running Proxmox task (a copy past its deadline) and
+     * delete its VM. Waits at most three times CLEANUP_SECONDS
+     * (CopyTemplate::$timeout covers it).
+     */
+    private function cleanUp(TemplateCopy $copy): void
+    {
         if ($copy->stage === 'record' || $copy->vmid === $copy->source_vmid) {
+            return;
+        }
+
+        // The clone was never started: a VM with this VMID is someone else's
+        // (Proxmox refused the clone because the VMID was taken).
+        if ($copy->stage === 'clone' && $copy->upid === null) {
             return;
         }
 
         try {
             $client = $this->clients->forCluster($copy->cluster);
 
+            if ($copy->upid !== null) {
+                $upid = Upid::parse($copy->upid);
+
+                // It holds the VM's lock, and would go on copying the disks.
+                if ($client->tasks()->status($upid)['running']) {
+                    $client->tasks()->stop($upid);
+                    $client->taskWaiter()->waitForVm($upid->node, $copy->vmid, timeoutSeconds: self::CLEANUP_SECONDS);
+                }
+            }
+
+            $name = (string) ($copy->name ?: "template-{$copy->source_vmid}");
+
             foreach ([$copy->targetNode->name, $copy->sourceNode->name] as $node) {
                 $qemu = $client->qemu($node);
                 $config = $qemu->config($copy->vmid);
 
                 // Only the copy this run cloned: named after the template, not a template.
-                if ($config !== null && ($config['template'] ?? 0) != 1) {
-                    $client->taskWaiter()->waitForVm($node, $copy->vmid);
-                    $client->taskWaiter()->wait($qemu->destroy($copy->vmid), timeoutSeconds: 600);
+                if ($config !== null && ($config['template'] ?? 0) != 1 && ($config['name'] ?? null) === $name) {
+                    $client->taskWaiter()->waitForVm($node, $copy->vmid, timeoutSeconds: self::CLEANUP_SECONDS);
+                    $client->taskWaiter()->wait($qemu->destroy($copy->vmid), timeoutSeconds: self::CLEANUP_SECONDS);
 
                     return;
                 }

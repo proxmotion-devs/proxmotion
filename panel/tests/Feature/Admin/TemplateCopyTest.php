@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Domain\Infrastructure\TemplateCopier;
 use App\Enums\TemplateCopyStatus;
+use App\Jobs\CopyTemplate;
 use App\Models\AuditLog;
 use App\Models\Node;
 use App\Models\ProxmoxTemplate;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\VmidAllocator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -213,6 +215,53 @@ class TemplateCopyTest extends TestCase
 
         $this->assertSame(1, TemplateCopy::query()->count());
         $this->assertSame([9000], array_keys($this->proxmox->vms));
+    }
+
+    public function test_a_failed_copy_never_deletes_a_vm_it_did_not_clone(): void
+    {
+        $this->busyCopy(9100);
+        $copy = TemplateCopy::query()->sole();
+        $this->proxmox->addVm(9100, 'customer-vm', 'pve2');
+
+        // Not named after the template: someone else's VM with this VMID.
+        app(TemplateCopier::class)->fail($copy, 'migration aborted');
+        $this->assertArrayHasKey(9100, $this->proxmox->vms);
+        $this->assertSame(TemplateCopyStatus::Failed, $copy->refresh()->status);
+
+        // Before the clone started, not even a VM named like the template is touched.
+        $this->proxmox->vms[9100]['config']['name'] = 'template-9000';
+        $copy->forceFill(['status' => TemplateCopyStatus::Running, 'stage' => 'clone', 'upid' => null])->save();
+        app(TemplateCopier::class)->fail($copy, 'VM 9100 already exists');
+        $this->assertArrayHasKey(9100, $this->proxmox->vms);
+    }
+
+    public function test_a_copy_past_its_deadline_stops_its_migration_before_deleting_the_clone(): void
+    {
+        Queue::fake([CopyTemplate::class]);
+        $this->proxmox->runningPolls['qmigrate'] = 50;
+        $this->copy()->assertSessionHasNoErrors();
+        $copy = TemplateCopy::query()->sole();
+
+        $this->assertSame(10, app(TemplateCopier::class)->advance($copy));
+        $copy->refresh();
+        $this->assertSame('migrate', $copy->stage);
+        $upid = (string) $copy->upid;
+        $this->assertContains($copy->vmid, TemplateCopy::heldVmids($this->cluster));
+
+        $this->travelTo($copy->deadline_at->addMinute());
+        $this->assertNull(app(TemplateCopier::class)->advance($copy));
+
+        $copy->refresh();
+        $this->assertSame(TemplateCopyStatus::Failed, $copy->status);
+        $this->assertSame('The copy did not finish in time.', $copy->error);
+        $this->assertContains($upid, $this->proxmox->stoppedTasks);
+        $this->assertArrayNotHasKey($copy->vmid, $this->proxmox->vms, 'The clone is deleted.');
+        $this->assertNotContains($copy->vmid, TemplateCopy::heldVmids($this->cluster));
+    }
+
+    public function test_the_copy_job_outlasts_the_cleanup_of_a_failed_copy(): void
+    {
+        $this->assertGreaterThan(3 * TemplateCopier::CLEANUP_SECONDS, (new CopyTemplate(1))->timeout);
     }
 
     private function busyCopy(int $vmid): void

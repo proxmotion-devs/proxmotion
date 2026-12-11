@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Apps;
 
+use App\Domain\Apps\AppInstallations;
 use App\Domain\Apps\AppInstallConflict;
 use App\Domain\Apps\AppInstaller;
 use App\Domain\Apps\AppNotEligible;
@@ -11,15 +12,19 @@ use App\Domain\Apps\RunPoller;
 use App\Enums\AppInstallationStatus;
 use App\Enums\AppRunKind;
 use App\Enums\AppRunStatus;
+use App\Enums\ServerStatus;
 use App\Enums\TaskType;
 use App\Jobs\PollAppRun;
+use App\Jobs\RunServerTask;
 use App\Models\AppInstallation;
 use App\Models\AppRecipe;
 use App\Models\AppRun;
 use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\User;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\ServerCreator;
+use App\Provisioning\TaskFailer;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -246,5 +251,76 @@ class AppRunTest extends TestCase
         $this->artisan('apps:poll')->assertSuccessful();
 
         Queue::assertPushed(PollAppRun::class, fn (PollAppRun $job) => $job->run->is($run));
+    }
+
+    public function test_an_install_task_that_fails_before_it_starts_fails_its_queued_installation()
+    {
+        Queue::fake([RunServerTask::class]);
+        $installation = app(AppInstaller::class)->install($this->server, AppRecipe::query()->where('slug', 'wireguard')->firstOrFail(), [], $this->admin, '127.0.0.1')->refresh();
+        $this->assertSame(AppInstallationStatus::Queued, $installation->status);
+        $this->assertTrue(AppInstallations::scriptRunning($this->server));
+
+        app(TaskFailer::class)->fail($installation->task()->firstOrFail(), 'The queue job of this task failed (TimeoutExceededException).');
+
+        $installation->refresh();
+        $this->assertSame(AppInstallationStatus::Failed, $installation->status);
+        $this->assertSame('The queue job of this task failed (TimeoutExceededException).', $installation->error);
+        $this->assertFalse(AppInstallations::scriptRunning($this->server->refresh()));
+    }
+
+    public function test_an_app_run_task_that_fails_before_it_starts_fails_its_queued_run()
+    {
+        $installation = $this->installed();
+        Queue::fake([RunServerTask::class]);
+        $run = app(AppRunner::class)->uninstall($installation, $this->admin, '127.0.0.1')->refresh();
+        $this->assertSame(AppRunStatus::Queued, $run->status);
+
+        app(TaskFailer::class)->fail($run->task, 'Marked as failed by an administrator.');
+
+        $this->assertSame(AppRunStatus::Failed, $run->refresh()->status);
+        $this->assertSame(AppInstallationStatus::UninstallFailed, $installation->refresh()->status);
+        $this->assertFalse(AppInstallations::scriptRunning($this->server->refresh()));
+    }
+
+    public function test_an_install_for_a_server_suspended_meanwhile_is_refused_and_leaves_nothing()
+    {
+        // The request read the server while it was active; it was suspended since.
+        Server::query()->whereKey($this->server->id)->update(['status' => ServerStatus::Suspended->value]);
+
+        try {
+            app(AppInstaller::class)->install($this->server, AppRecipe::query()->where('slug', 'wireguard')->firstOrFail(), [], $this->admin, '127.0.0.1');
+            $this->fail('The installation was not refused.');
+        } catch (ProvisioningException) {
+        }
+
+        $this->assertSame(0, AppInstallation::query()->count());
+    }
+
+    public function test_an_installation_queued_meanwhile_refuses_a_second_under_the_lock()
+    {
+        Queue::fake([RunServerTask::class]);
+        $docker = AppRecipe::query()->where('slug', 'docker')->firstOrFail();
+
+        // Another request queues an installation after this one's first check.
+        AppInstallation::created(function (AppInstallation $installation) use ($docker): void {
+            if ($installation->app_recipe_id !== $docker->id) {
+                (new AppInstallation)->forceFill([
+                    'server_id' => $installation->server_id,
+                    'app_recipe_id' => $docker->id,
+                    'app_recipe_version_id' => $docker->current()->id,
+                    'status' => AppInstallationStatus::Queued,
+                    'inputs' => [],
+                ])->save();
+            }
+        });
+
+        try {
+            app(AppInstaller::class)->install($this->server, AppRecipe::query()->where('slug', 'wireguard')->firstOrFail(), [], $this->admin, '127.0.0.1');
+            $this->fail('The second installation was not refused.');
+        } catch (AppInstallConflict $e) {
+            $this->assertSame('Another app is still being installed on this server.', $e->getMessage());
+        }
+
+        $this->assertSame(0, AppInstallation::query()->whereHas('recipe', fn ($query) => $query->where('slug', 'wireguard'))->count());
     }
 }

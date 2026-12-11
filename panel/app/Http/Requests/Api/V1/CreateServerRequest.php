@@ -54,7 +54,7 @@ class CreateServerRequest extends FormRequest
             // Empty: the next free address of the location's pools.
             'primary_ipv4' => ['nullable', 'ipv4'],
             // Empty: a random password, fetched once through GET /servers/{id}/password.
-            'root_password' => ['nullable', 'string', 'min:12', 'max:128'],
+            'root_password' => ['nullable', 'string', 'min:12', 'max:128', 'regex:/^[^\p{C}]+$/u'],
             'ssh_keys' => ['nullable', 'array', 'max:'.ServerSshKeys::CEILING, new SshKeyLimit],
             'ssh_keys.*' => ['string', 'max:16384', new SshPublicKeys],
             'resources' => ['nullable', 'array'],

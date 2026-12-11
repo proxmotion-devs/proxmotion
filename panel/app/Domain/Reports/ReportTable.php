@@ -16,6 +16,16 @@ final readonly class ReportTable
     public const int SHOWN_ROWS = 100;
 
     /**
+     * Headers of CSV downloads: UTF-8 spelled out, never sniffed as another type,
+     * never kept by the browser or a proxy (addresses, hostnames, errors).
+     */
+    public const array CSV_HEADERS = [
+        'Content-Type' => 'text/csv; charset=UTF-8',
+        'X-Content-Type-Options' => 'nosniff',
+        'Cache-Control' => 'no-store, private',
+    ];
+
+    /**
      * @param  string  $title  translated
      * @param  string|null  $description  translated
      * @param  list<ReportColumn>  $columns
@@ -64,7 +74,8 @@ final readonly class ReportTable
     /**
      * A cell as written to CSV. Text a spreadsheet would read as a formula
      * (hostnames, names and errors come from administrators and billing
-     * systems) gets a leading apostrophe.
+     * systems) gets a leading apostrophe: one starting with =, +, -, @ after
+     * any white space (spreadsheets skip it), or with a tab or line break.
      */
     private static function csvValue(string|int|float|bool|null $value): string|int|float|null
     {
@@ -72,7 +83,7 @@ final readonly class ReportTable
             return $value ? 'yes' : 'no';
         }
 
-        if (is_string($value) && $value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+        if (is_string($value) && preg_match('/^[\t\r\n]|^\s*[=+\-@]/u', $value) === 1) {
             return "'".$value;
         }
 

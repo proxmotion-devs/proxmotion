@@ -94,6 +94,22 @@ class ReverseDnsTest extends TestCase
         $this->assertSame('mail.example.com', $log->properties['to'] ?? null);
     }
 
+    public function test_the_api_key_never_follows_a_redirect()
+    {
+        $this->usePowerDns();
+        // Another host than setUp()'s fake, whose answers would match first.
+        $this->powerDns->forceFill(['options' => ['api_url' => 'https://ns2.example.com:8081', 'server_id' => 'localhost']])->save();
+        Http::fake([
+            'ns2.example.com*' => Http::response(null, 307, ['Location' => 'https://elsewhere.example.net/api/v1/servers/localhost/zones/x']),
+            'elsewhere.example.net*' => Http::response(null, 204),
+        ]);
+
+        $this->setPtr('mail.example.com');
+
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'elsewhere.example.net'));
+        $this->assertNull($this->address->refresh()->ptr_synced_at, 'A redirect is no success.');
+    }
+
     public function test_an_empty_hostname_removes_the_ptr()
     {
         $this->usePowerDns();

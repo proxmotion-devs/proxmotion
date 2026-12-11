@@ -172,7 +172,7 @@ class ServerOperationsTest extends ApiTestCase
         $this->assertNotSame('a-very-long-password', $password);
         $this->assertSame($password, $this->proxmox->guestPasswords[$this->server->vmid]['root']);
 
-        $this->api('GET', $this->url('/password'))->assertOk()->assertJsonPath('data.root_password', $password);
+        $this->api('GET', $this->url('/password'))->assertOk()->assertJsonPath('data.root_password', $password)->assertHeader('Cache-Control', 'no-store, private');
         $this->api('GET', $this->url('/password'))->assertGone();
     }
 
@@ -214,6 +214,17 @@ class ServerOperationsTest extends ApiTestCase
         $this->api('POST', $this->url('/password'), ['root_password' => 'short'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['root_password']);
+
+        $this->assertSame(1, $this->server->tasks()->count());
+    }
+
+    public function test_a_chosen_password_may_hold_no_control_characters()
+    {
+        foreach (["Chosen-by-the-customer\n1", "Chosen-by-the-customer\x001", "Chosen-\u{202E}by-the-customer"] as $password) {
+            $this->api('POST', $this->url('/password'), ['root_password' => $password])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['root_password']);
+        }
 
         $this->assertSame(1, $this->server->tasks()->count());
     }

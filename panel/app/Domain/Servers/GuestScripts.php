@@ -943,10 +943,10 @@ final readonly class GuestScripts
 
         // cmd starts much faster than PowerShell; "already exists" fails harmlessly.
         // Users may create files in a folder of C:\ProgramData: the folder is
-        // locked to SYSTEM and Administrators like the apps folder, and the files
-        // are deleted first, so none is one a user created and still owns.
-        $agent->run($vmid, ['cmd.exe', '/c', 'mkdir', self::WINDOWS_DIR]);
-        $agent->runOrFail($vmid, ['icacls', self::WINDOWS_DIR, ...AppGuest::WINDOWS_ACL]);
+        // locked to SYSTEM and Administrators like the apps folder (owned by SYSTEM,
+        // never a link), and the files are deleted first, so none is one a user
+        // created and still owns.
+        AppGuest::lockWindowsDirectory($agent, $vmid, self::WINDOWS_DIR);
         $agent->run($vmid, ['cmd.exe', '/c', 'del', '/f', '/q', $config, $path]);
         $agent->writeFile($vmid, $config, self::json($inputs));
         $agent->writeFile($vmid, $path, $script);

@@ -29,7 +29,8 @@ type ConsoleState =
     | 'failed';
 
 const props = defineProps<{
-    server: { uuid: string; hostname: string };
+    // null for a visitor without a console grant (CustomerConsoleController).
+    server: { uuid: string; hostname: string | null };
     console: { url: string; password: string; expires_at: string } | null;
     error: string | null;
     idleMinutes: number;
@@ -244,7 +245,7 @@ watch(
 </script>
 
 <template>
-    <Head :title="server.hostname" />
+    <Head :title="server.hostname ?? $t('Console')" />
 
     <div ref="container" class="flex h-dvh flex-col bg-black text-white">
         <header
@@ -265,9 +266,11 @@ watch(
                 <BrandMark class="size-6 fill-current text-white" />
                 <span class="max-sm:sr-only">{{ branding.name }}</span>
             </span>
-            <span class="font-mono text-sm font-semibold">{{
-                server.hostname
-            }}</span>
+            <span
+                v-if="server.hostname"
+                class="font-mono text-sm font-semibold"
+                >{{ server.hostname }}</span
+            >
             <span
                 class="rounded px-2 py-0.5 text-xs"
                 :class="

@@ -174,7 +174,14 @@ final readonly class ServerBackups
             throw BackupsUnavailable::manualSlotsFull();
         }
 
-        return $this->queue($server, $storage, BackupKind::Scheduled, null, null);
+        // Counted again under the server's lock: a manual backup taken meanwhile counts.
+        $manualSlotsLeft = function (Server $current): void {
+            if ($current->backups()->where('kind', BackupKind::Manual)->count() >= $current->backup_slots) {
+                throw BackupsUnavailable::manualSlotsFull();
+            }
+        };
+
+        return $this->queue($server, $storage, BackupKind::Scheduled, null, null, $manualSlotsLeft);
     }
 
     /**
@@ -184,7 +191,8 @@ final readonly class ServerBackups
      */
     private function queue(Server $server, Storage $storage, BackupKind $kind, ?string $label, User|ApiToken|null $actor, ?\Closure $guard = null): Task
     {
-        return $this->tasks->start($server, TaskType::CreateBackup, $actor, guard: $guard, input: [
+        // Under the server's lock: a server suspended or terminated since it was read gets no backup.
+        return $this->tasks->start($server, TaskType::CreateBackup, $actor, allowedFrom: [ServerStatus::Active], guard: $guard, input: [
             // The backup's uuid, also in its notes on the storage, so the volume can be told apart.
             'backup' => (string) Str::uuid(),
             'storage' => $storage->name,
@@ -216,7 +224,7 @@ final readonly class ServerBackups
             throw new ProvisioningException('An app script is running on this server: wait until it has finished, or cancel it.');
         }
 
-        $task = $this->tasks->start($server, TaskType::RestoreBackup, $actor, input: ['backup' => $backup->uuid]);
+        $task = $this->tasks->start($server, TaskType::RestoreBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active], guard: self::noAppScript(...));
 
         AuditLog::record('server.backup_restore_requested', $actor, $server, ['hostname' => $server->hostname, 'backup' => $backup->uuid, 'volume' => $backup->volume, 'label' => $backup->label], $ipAddress);
 
@@ -236,11 +244,24 @@ final readonly class ServerBackups
             throw ProvisioningException::notWhile($server);
         }
 
-        $task = $this->tasks->start($server, TaskType::DeleteBackup, $actor, input: ['backup' => $backup->uuid]);
+        $task = $this->tasks->start($server, TaskType::DeleteBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended, ServerStatus::Terminated]);
 
         AuditLog::record('server.backup_deleted', $actor, $server, ['hostname' => $server->hostname, 'backup' => $backup->uuid, 'volume' => $backup->volume, 'label' => $backup->label], $ipAddress);
 
         return $task;
+    }
+
+    /**
+     * Checked under the server's lock too: an app script queued meanwhile would
+     * have its disk taken away under it.
+     *
+     * @throws ProvisioningException
+     */
+    private static function noAppScript(Server $server): void
+    {
+        if (AppInstallations::scriptRunning($server)) {
+            throw new ProvisioningException('An app script is running on this server: wait until it has finished, or cancel it.');
+        }
     }
 
     /**

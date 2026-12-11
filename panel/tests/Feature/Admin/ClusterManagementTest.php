@@ -130,6 +130,15 @@ class ClusterManagementTest extends AdminTestCase
         $this->get(route('admin.clusters.show', $cluster))->assertOk()->assertDontSee('top-secret-value');
     }
 
+    public function test_the_unique_lock_of_a_sync_expires()
+    {
+        $job = new SyncCluster(Cluster::factory()->create());
+
+        // A worker killed mid-sync must not block the cluster's syncs for good.
+        $this->assertGreaterThanOrEqual($job->timeout, $job->uniqueFor);
+        $this->assertLessThan(300, $job->uniqueFor, 'Expired before the next scheduled sync.');
+    }
+
     public function test_the_cluster_page_shows_synced_infrastructure()
     {
         $this->fakeProxmox();

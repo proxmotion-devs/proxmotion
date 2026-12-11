@@ -92,7 +92,7 @@ final readonly class ServerSnapshots
         // Proxmox's rules: a letter first, then letters, digits, "-" and "_", at most 40 characters.
         $name = 'pmx'.base_convert((string) now()->getTimestampMs(), 10, 36);
         $label = $label === null || trim($label) === '' ? null : trim($label);
-        $task = $this->tasks->start($server, TaskType::CreateSnapshot, $actor, input: ['name' => $name, 'label' => $label], guard: $slotsLeft);
+        $task = $this->tasks->start($server, TaskType::CreateSnapshot, $actor, input: ['name' => $name, 'label' => $label], allowedFrom: [ServerStatus::Active], guard: $slotsLeft);
 
         AuditLog::record('server.snapshot_requested', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $name, 'label' => $label], $ipAddress);
 
@@ -115,7 +115,7 @@ final readonly class ServerSnapshots
             throw new ProvisioningException('An app script is running on this server: wait until it has finished, or cancel it.');
         }
 
-        $task = $this->tasks->start($server, TaskType::RollbackSnapshot, $actor, input: ['snapshot' => $snapshot->uuid]);
+        $task = $this->tasks->start($server, TaskType::RollbackSnapshot, $actor, input: ['snapshot' => $snapshot->uuid], allowedFrom: [ServerStatus::Active], guard: self::noAppScript(...));
 
         AuditLog::record('server.snapshot_rolled_back', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $snapshot->name, 'label' => $snapshot->label], $ipAddress);
 
@@ -133,11 +133,24 @@ final readonly class ServerSnapshots
             throw ProvisioningException::notWhile($server);
         }
 
-        $task = $this->tasks->start($server, TaskType::DeleteSnapshot, $actor, input: ['snapshot' => $snapshot->uuid]);
+        $task = $this->tasks->start($server, TaskType::DeleteSnapshot, $actor, input: ['snapshot' => $snapshot->uuid], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended]);
 
         AuditLog::record('server.snapshot_deleted', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $snapshot->name, 'label' => $snapshot->label], $ipAddress);
 
         return $task;
+    }
+
+    /**
+     * Checked under the server's lock too: an app script queued meanwhile would
+     * have its disk taken away under it.
+     *
+     * @throws ProvisioningException
+     */
+    private static function noAppScript(Server $server): void
+    {
+        if (AppInstallations::scriptRunning($server)) {
+            throw new ProvisioningException('An app script is running on this server: wait until it has finished, or cancel it.');
+        }
     }
 
     /**

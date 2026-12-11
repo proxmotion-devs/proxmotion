@@ -20,7 +20,11 @@ class CopyTemplate implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 300;
+    /**
+     * Longer than a failed copy's cleanup (three waits of
+     * TemplateCopier::CLEANUP_SECONDS) and shorter than the queue's retry_after.
+     */
+    public int $timeout = 900;
 
     public function __construct(public int $copyId) {}
 

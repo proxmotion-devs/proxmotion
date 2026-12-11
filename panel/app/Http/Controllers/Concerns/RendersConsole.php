@@ -15,7 +15,7 @@ use App\Proxmox\Exceptions\ProxmoxException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response;
 use UnexpectedValueException;
 
 /**
@@ -43,23 +43,33 @@ trait RendersConsole
             $error = __('The console could not be opened. Make sure the server is running.');
         }
 
-        return $this->renderConsole($server, $console, $error, $backUrl, $recovery);
+        return $this->renderConsole($server, $console, $error, $backUrl, $recovery, showHostname: true);
     }
 
     /**
      * @param  array{url: string, password?: string, expires_at: string}|null  $console
      * @param  array<mixed>|string|null  $error  translated, as __() returns it
+     * @param  bool  $showHostname  false for visitors without a console grant, who learn nothing of the server
      */
-    protected function renderConsole(Server $server, ?array $console, array|string|null $error, ?string $backUrl, bool $recovery = false): Response
+    protected function renderConsole(Server $server, ?array $console, array|string|null $error, ?string $backUrl, bool $recovery = false, bool $showHostname = true): Response
     {
-        return Inertia::render($server->guest_type === GuestType::Lxc && $backUrl !== null ? 'console/Terminal' : 'console/Show', [
-            'server' => ['uuid' => $server->uuid, 'hostname' => $server->hostname],
+        // The page holds a console ticket and password: kept out of the browser's
+        // history in plain text (encrypted, the key dropped on sign-out) and out of
+        // every cache, so Back or a shared machine never shows them again.
+        Inertia::encryptHistory();
+
+        $response = Inertia::render($server->guest_type === GuestType::Lxc && $backUrl !== null ? 'console/Terminal' : 'console/Show', [
+            'server' => ['uuid' => $server->uuid, 'hostname' => $showHostname ? $server->hostname : null],
             'console' => $console,
             'error' => $error,
             'idleMinutes' => (int) PanelSettings::get('console_idle_minutes'),
             'backUrl' => $backUrl,
             ...($recovery ? ['recovery' => true] : []),
-        ]);
+        ])->toResponse(request());
+
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
     }
 
     private function websocketUrl(Request $request): string

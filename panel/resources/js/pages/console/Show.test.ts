@@ -17,6 +17,7 @@ vi.mock('@inertiajs/vue3', () => ({
 const mountConsole = (
     overrides: Partial<Branding>,
     backUrl: string | null = null,
+    hostname: string | null = 'vps1.example.com',
 ) => {
     branding.value = {
         name: 'Example Cloud',
@@ -33,7 +34,7 @@ const mountConsole = (
     // No console: the page shows the error and never loads noVNC.
     return mount(Show, {
         props: {
-            server: { uuid: 'abc', hostname: 'vps1.example.com' },
+            server: { uuid: 'abc', hostname },
             console: null,
             error: 'This console link has already been used or has expired.',
             idleMinutes: 15,
@@ -49,6 +50,14 @@ const mountConsole = (
 };
 
 describe('Console page branding', () => {
+    it('shows no hostname to a visitor without a console grant', () => {
+        expect(mountConsole({}).text()).toContain('vps1.example.com');
+
+        const wrapper = mountConsole({}, null, null);
+        expect(wrapper.text()).not.toContain('vps1.example.com');
+        expect(wrapper.find('.font-mono').exists()).toBe(false);
+    });
+
     it('shows the name and the support page to customers in a new tab', () => {
         const wrapper = mountConsole({
             support_email: 'help@example.com',
