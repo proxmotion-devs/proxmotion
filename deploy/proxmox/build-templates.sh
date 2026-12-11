@@ -106,9 +106,13 @@ create_template() {
 
   # The CPU type the web interface proposes: without --cpu, qm create gives
   # kvm64, on which distributions built for x86-64-v2 (RHEL 9 and its
-  # rebuilds) do not boot (seen 2026-12-09, PVE 9.3.1).
+  # rebuilds) do not boot (seen 2026-12-09, PVE 9.3.1). Ubuntu 26.04 gets
+  # x86-64-v3: nginx.org's packages for it need AVX2 and stop with "CPU ISA
+  # level is lower than required" on x86-64-v2 (seen 2026-12-11, HestiaCP).
+  local cpu=x86-64-v2-AES
+  [[ "$name" == tpl-ubuntu-26.04* ]] && cpu=x86-64-v3
   qm create "$vmid" --name "$name" "${pool_args[@]}" \
-    --ostype l26 --cpu x86-64-v2-AES --cores 1 --memory 1024 \
+    --ostype l26 --cpu "$cpu" --cores 1 --memory 1024 \
     --scsihw virtio-scsi-single \
     --net0 "virtio,bridge=$BRIDGE" \
     --agent enabled=1 \

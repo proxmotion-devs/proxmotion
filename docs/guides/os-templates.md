@@ -38,7 +38,7 @@ file to `./proxmotion-images/`.
 `tpl-<key>-<YYYYMMDD>` with a cloud-init drive and the guest agent enabled.
 
 The available keys are listed in `TEMPLATES` at the top of `prepare-images.sh`
-(`ubuntu-24.04`, `ubuntu-22.04`, `debian-13`, `debian-12`). Use `ONLY="…"` with either script to
+(`ubuntu-26.04`, `ubuntu-24.04`, `ubuntu-22.04`, `debian-13`, `debian-12`). Use `ONLY="…"` with either script to
 handle only some of them.
 
 Plan for about **1 GB of disk space per template** on your computer (downloads plus prepared

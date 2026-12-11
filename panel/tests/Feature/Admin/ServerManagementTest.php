@@ -865,6 +865,9 @@ class ServerManagementTest extends AdminTestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('permissionCheck.0.missing', [])
                 ->where('permissionCheck.1.missing', ['Pool.Allocate', 'Pool.Audit'])
+                // An ACL on /storage replaces Datastore.Audit from /: no storage would be listed.
+                ->where('permissionCheck.2.path', '/storage')
+                ->where('permissionCheck.2.missing', ['Datastore.Audit'])
                 ->where('permissionCheck.3.path', '/sdn/zones/localnetwork')
                 ->where('permissionCheck.3.missing', ['SDN.Use'])
                 ->where('permissionCheck.4.path', '/vms')

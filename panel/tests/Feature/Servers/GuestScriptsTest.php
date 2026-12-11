@@ -194,9 +194,12 @@ class GuestScriptsTest extends TestCase
         $this->assertContains(['cmd.exe', '/c', 'mkdir', 'C:\\ProgramData\\Proxmotion'], $this->commands(), 'cmd starts faster than PowerShell.');
         $this->assertContains(['icacls', 'C:\\ProgramData\\Proxmotion', ...AppGuest::WINDOWS_ACL], $this->commands(), 'Only SYSTEM and Administrators reach the scripts.');
         $commands = $this->commands();
-        $owner = array_search(['icacls', 'C:\\ProgramData\\Proxmotion', '/setowner', '*S-1-5-18', '/Q'], $commands, true);
-        $this->assertIsInt($owner, 'SYSTEM owns the folder, so no user keeps the right to change its ACL.');
-        $this->assertLessThan(array_search(['icacls', 'C:\\ProgramData\\Proxmotion', ...AppGuest::WINDOWS_ACL], $commands, true), $owner);
+        $owner = array_search(['icacls', 'C:\\ProgramData\\Proxmotion', '/setowner', '*S-1-5-18', '/T', '/C', '/L', '/Q'], $commands, true);
+        $reset = array_search(['icacls', 'C:\\ProgramData\\Proxmotion', '/reset', '/T', '/C', '/L', '/Q'], $commands, true);
+        $this->assertIsInt($owner, 'SYSTEM owns the folder and what is in it, so no user keeps the right to change an ACL.');
+        $this->assertIsInt($reset, 'Explicit entries a user added are dropped; /grant:r would keep them.');
+        $this->assertLessThan($reset, $owner);
+        $this->assertLessThan(array_search(['icacls', 'C:\\ProgramData\\Proxmotion', ...AppGuest::WINDOWS_ACL], $commands, true), $reset);
         $this->assertNotContains(['cmd.exe', '/c', 'rmdir', 'C:\\ProgramData\\Proxmotion'], $commands, 'A real folder is kept.');
         $this->assertContains(
             ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'C:\\ProgramData\\Proxmotion\\disk.ps1'],

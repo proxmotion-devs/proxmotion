@@ -46,8 +46,9 @@ final class AppGuest
      * may change. Any user may create directories there, so one may exist
      * already: a link (junction or symbolic link) a user made is removed (only
      * the link, never what it points to) and made again as a directory, and the
-     * owner becomes SYSTEM before the ACL is set, since a user who owns the
-     * directory keeps the right to change its ACL. fsutil answers 0 and prints
+     * owner of the directory and everything in it becomes SYSTEM and their
+     * explicit entries are dropped before the ACL is set, since a user who owns
+     * a file keeps the right to change its ACL. fsutil answers 0 and prints
      * the reparse data only for a link; mkdir fails harmlessly for a directory
      * that exists.
      *
@@ -62,7 +63,12 @@ final class AppGuest
         }
 
         $agent->run($vmid, ['cmd.exe', '/c', 'mkdir', $path]);
-        $agent->runOrFail($vmid, ['icacls', $path, '/setowner', '*S-1-5-18', '/Q']);
+        // /T with /L reaches files and folders a user left inside, never what a
+        // link inside points to (verified 2026-12-11, Windows Server 2022);
+        // /reset drops the explicit entries such a user added, which /grant:r
+        // keeps, so they inherit the ACL set last.
+        $agent->runOrFail($vmid, ['icacls', $path, '/setowner', '*S-1-5-18', '/T', '/C', '/L', '/Q']);
+        $agent->runOrFail($vmid, ['icacls', $path, '/reset', '/T', '/C', '/L', '/Q']);
         $agent->runOrFail($vmid, ['icacls', $path, ...self::WINDOWS_ACL]);
     }
 

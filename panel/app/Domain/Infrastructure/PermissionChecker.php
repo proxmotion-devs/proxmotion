@@ -141,7 +141,10 @@ final readonly class PermissionChecker
         $requirements = [
             ['/', 'Read nodes, storages and networks', ['Sys.Audit', 'Datastore.Audit', 'VM.Audit'], self::DANGEROUS_PRIVILEGES],
             [$vmPath, 'Create and manage servers', $vmPrivileges, []],
-            ['/storage', 'Allocate server disks', ['Datastore.AllocateSpace'], []],
+            // Datastore.Audit again: an ACL on /storage replaces PVEAuditor from /, and
+            // without it /cluster/resources lists no storage, so every storage
+            // became unavailable at the next sync (verified 2026-12-11, PVE 9.3.1).
+            ['/storage', 'Allocate server disks', ['Datastore.AllocateSpace', 'Datastore.Audit'], []],
             ['/sdn/zones/localnetwork', 'Attach servers to bridges', ['SDN.Use'], []],
         ];
 

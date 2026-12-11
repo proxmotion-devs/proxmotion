@@ -112,7 +112,7 @@ has a reason:
 | Disk size | small, e.g. 10 GiB | Every used block is copied for every full clone; the panel grows the disk anyway |
 | Discard, SSD emulation | on | `fstrim` can then hand freed blocks back to the storage, making the template smaller |
 | QEMU Agent | on | Without it the VM has no channel for the agent (condition 4) |
-| CPU type | the default of the web interface (`x86-64-v2-AES`), not `host` | `host` ties the template to one CPU model and clones may not start on other nodes; `qm create` and the API give `kvm64` without `--cpu`, on which RHEL 9 and its rebuilds do not boot |
+| CPU type | the default of the web interface (`x86-64-v2-AES`), not `host` | `host` ties the template to one CPU model and clones may not start on other nodes; `qm create` and the API give `kvm64` without `--cpu`, on which RHEL 9 and its rebuilds do not boot; Ubuntu 26.04 needs `x86-64-v3` (AVX2, on nodes that have it), since nginx.org's packages for it stop on x86-64-v2 with "CPU ISA level is lower than required" (HestiaCP installs them) |
 | Memory | enough for the installer (2 GiB) | The panel sets each server's own value |
 | Network | VirtIO, a bridge with internet access | The installer and updates need it; this configuration is removed in step 4 |
 

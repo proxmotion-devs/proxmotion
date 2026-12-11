@@ -22,6 +22,18 @@ $config = Get-Content -Raw -Path (Join-Path $dir 'addresses.json') | ConvertFrom
 
 $mac = ([string]$config.mac).Replace(':', '-').ToUpperInvariant()
 
+# One run at a time: after a start the scheduled task below and the panel's own
+# run overlapped, and the second failed to write addresses.applied ("used by
+# another process", verified 2026-12-11). The later run waits for the earlier
+# one (at most 6 minutes, longer than its setup wait) and then applies the same
+# addresses again; a run that ended without releasing the mutex counts as done.
+$mutex = New-Object System.Threading.Mutex($false, 'Global\ProxmotionAddresses')
+try {
+    [void]$mutex.WaitOne([TimeSpan]::FromMinutes(6))
+} catch [System.Threading.AbandonedMutexException] {
+    # Acquired: the previous holder exited without releasing it.
+}
+
 # Run again at every startup (like the systemd unit on Linux), so the
 # addresses come back even if this run fails or Windows restarts during setup.
 $taskName = 'Proxmotion addresses'
