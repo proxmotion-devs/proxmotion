@@ -188,8 +188,12 @@ docker() {
     [ "$1 $2 $3" = 'compose --env-file .env' ] || fail "Unexpected Compose arguments"
     case "$4" in
         exec)
-            if [ "$*" = 'compose --env-file .env exec -T nginx wget -q -O /dev/null http://127.0.0.1/up' ]; then
-                [ "${panel_up:-yes}" = yes ]
+            if [ "$*" = 'compose --env-file .env exec -T nginx wget -q -T 15 -O /dev/null http://127.0.0.1/up' ]; then
+                # Count the attempts; the panel answers once $suite/up_after of them have failed.
+                local attempts
+                attempts="$(cat "$suite/up_attempts")"
+                printf '%s\n' "$((attempts + 1))" > "$suite/up_attempts"
+                [ "${panel_up:-yes}" = yes ] && [ "$attempts" -ge "${up_after:-0}" ]
                 return
             fi
             printf '%s\n' "${running:-0.1.2}" ;;
@@ -220,9 +224,14 @@ grep -qx 'PROXMOTION_VERSION=0.1.2' .env || fail "Failed pull rewrote .env"
 apply_result=failure expect_failure 'Check docker compose logs migrate' upgrade_compose
 assert_file .proxmotion-upgrade.pending 0.1.9
 # Containers up and the version right, but the panel answers no /up: the upgrade stays pending.
+printf '0\n' > "$suite/up_attempts"
 running=0.1.9 panel_up=no expect_failure 'The panel does not answer /up' upgrade_compose
+assert_file "$suite/up_attempts" 15
 assert_file .proxmotion-upgrade.pending 0.1.9
-running=0.1.9 upgrade_compose
+# PHP-FPM still starting: the check is tried again until the panel answers.
+printf '0\n' > "$suite/up_attempts"
+running=0.1.9 up_after=3 upgrade_compose
+assert_file "$suite/up_attempts" 4
 grep -qx 'PROXMOTION_VERSION=0.1.9' .env || fail "Compose did not write the target version"
 grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment setting"
 [ ! -e .proxmotion-upgrade.pending ] || fail "Completed Compose update left a pending target"

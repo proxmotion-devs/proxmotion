@@ -61,6 +61,9 @@ server {
         fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
         fastcgi_param SCRIPT_NAME /index.php;
         fastcgi_hide_header X-Powered-By;
+        # An expired or used link renders a page whose Link headers outgrow the default 4 KB.
+        fastcgi_buffer_size 32k;
+        fastcgi_buffers 16 16k;
     }
 
     # Browser console WebSocket (deploy/console-proxy, docs/adr/0002).
