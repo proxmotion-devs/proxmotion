@@ -818,6 +818,14 @@ upgrade_compose() {
 }
 
 main() {
+    if [ "${0##*/}" = proxmotion ]; then
+        case "${1:-}" in
+            upgrade) ;;
+            ''|-h|--help) usage; return ;;
+            *) die "Use proxmotion upgrade or proxmotion --help." ;;
+        esac
+    fi
+
     if [ "${1:-}" = upgrade ]; then
         shift
         managed_upgrade=1

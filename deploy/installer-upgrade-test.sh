@@ -28,6 +28,11 @@ expect_failure() {
     fi
 }
 
+cp "$suite/install.sh" "$suite/proxmotion"
+bash "$suite/proxmotion" > "$suite/help"
+grep -Fq 'proxmotion upgrade [--check]' "$suite/help" || fail "The host command did not show its usage"
+expect_failure 'Use proxmotion upgrade' bash "$suite/proxmotion" --version 0.1.9
+
 if ! command -v flock >/dev/null; then
     # Git Bash does not ship flock. The contention assertion runs on Linux.
     lock_compose() { :; }
