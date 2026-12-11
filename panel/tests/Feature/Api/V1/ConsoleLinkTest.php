@@ -32,6 +32,8 @@ class ConsoleLinkTest extends ApiTestCase
 
         return (string) $this->api('POST', "/api/v1/servers/{$server->uuid}/console")
             ->assertCreated()
+            // The link is a credential until it is used: kept out of caches on the way.
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonStructure(['data' => ['url', 'expires_at']])
             ->json('data.url');
     }
@@ -62,7 +64,7 @@ class ConsoleLinkTest extends ApiTestCase
         $this->assertStringContainsString("/console/{$this->server->uuid}/link/", $link);
         $this->assertStringContainsString('signature=', $link);
 
-        $this->get($link)->assertRedirect(route('console.show', $this->server));
+        $this->get($link)->assertRedirect(route('console.show', $this->server))->assertHeader('Cache-Control', 'no-store, private');
         $this->assertConsoleOpens();
         $this->assertGuest();
 

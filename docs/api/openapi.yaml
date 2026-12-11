@@ -2133,7 +2133,7 @@ components:
         unit: { type: string, enum: [bytes, percent, MB/s, Mbps] }
         window_minutes: { type: [integer, 'null'] }
         period_start: { type: [string, 'null'], format: date, description: The traffic period of a traffic violation }
-        action: { type: string, enum: [none, stop, suspend], description: What Proxmotion does about it, as set in the panel }
+        action: { type: string, enum: [none, stop, suspend], description: 'What Proxmotion does about it, as set in the panel' }
         started_at: { type: [string, 'null'], format: date-time }
         acted_at: { type: [string, 'null'], format: date-time }
         resolved_at: { type: [string, 'null'], format: date-time }

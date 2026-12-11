@@ -84,6 +84,8 @@ class RecipeLoaderTest extends TestCase
     public function test_inputs_labelled_optional_are_not_required()
     {
         // Without a default an input is required unless the recipe says required: false.
+        $checked = 0;
+
         foreach ((new RecipeLoader(base_path('tests/Fixtures/recipes')))->all() as $slug => ['recipe' => $recipe]) {
             $inputs = $recipe->inputs;
 
@@ -94,9 +96,12 @@ class RecipeLoaderTest extends TestCase
             foreach ($inputs as $input) {
                 if (str_contains(strtolower($input->label['en'] ?? ''), 'optional')) {
                     $this->assertFalse($input->required, "{$slug}: {$input->key} is labelled optional but required.");
+                    $checked++;
                 }
             }
         }
+
+        $this->assertGreaterThan(0, $checked, 'No input labelled optional was checked.');
     }
 
     public function test_the_schema_is_enforced()

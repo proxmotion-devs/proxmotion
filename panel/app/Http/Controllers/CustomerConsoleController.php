@@ -41,7 +41,8 @@ class CustomerConsoleController extends Controller
             'expires_at' => now()->addMinutes(max(1, (int) PanelSettings::get('console_max_minutes')))->getTimestamp(),
         ]);
 
-        return to_route('console.show', $server);
+        // Never kept by a cache on the way: the answer to a signed link is the grant.
+        return to_route('console.show', $server)->header('Cache-Control', 'no-store, private');
     }
 
     public function show(Request $request, Server $server): Response

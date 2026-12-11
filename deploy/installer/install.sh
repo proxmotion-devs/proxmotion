@@ -731,6 +731,32 @@ enter_upgrade_maintenance() {
     fi
 }
 
+# The panel closes before the dump, so nothing is written after it that the upgrade
+# would leave out of the backup. A failed dump opens it again, unless it was closed
+# already (an administrator's maintenance mode stays).
+backup_before_upgrade() {
+    local current="$1"
+    if [ -f "$PREFIX/shared/storage/framework/down" ]; then
+        backup_native_database "$current"
+        return
+    fi
+
+    enter_upgrade_maintenance "$PREFIX/current"
+    # die exits the script: the trap reopens the panel (and keeps fetch_release's cleanup).
+    trap 'reopen_after_failed_backup; rm -rf "${work:-}"' EXIT
+    backup_native_database "$current"
+    trap 'rm -rf "${work:-}"' EXIT
+}
+
+reopen_after_failed_backup() {
+    if artisan "$PREFIX/current" up > /dev/null 2>&1; then
+        as_app rm -f -- "$PREFIX/shared/storage/framework/proxmotion-upgrade.down"
+        log "The panel is open again; nothing was upgraded."
+    else
+        log "The panel stays in maintenance mode. Run php artisan up once the backup works."
+    fi
+}
+
 # Maintenance mode through the shared storage/ before the switch, so neither release
 # serves the other's database; proxmotion:upgrade then keeps it (docs/adr/0052 §4).
 upgrade() {
@@ -826,6 +852,9 @@ upgrade_compose() {
         || die "Compose could not apply the upgrade. Check docker compose logs migrate, then rerun the upgrade."
     [ "$(compose_for_version "$version" exec -T web cat /var/www/panel/VERSION)" = "$version" ] \
         || die "The running panel does not report $version. Check the Compose services, then rerun the upgrade."
+    # Through nginx and PHP, as browsers reach it: the containers can be up while the panel fails.
+    compose_for_version "$version" exec -T nginx wget -q -O /dev/null http://127.0.0.1/up \
+        || die "The panel does not answer /up. Check docker compose logs web nginx, then rerun the upgrade."
     rm -f -- "$pending"
     log "Proxmotion $version is running."
 }
@@ -873,7 +902,7 @@ main() {
             fetch_release
         fi
         if [ ! -f "$pending" ]; then
-            backup_native_database "$current"
+            backup_before_upgrade "$current"
             record_target "$pending"
         fi
         enter_upgrade_maintenance "$PREFIX/current"
