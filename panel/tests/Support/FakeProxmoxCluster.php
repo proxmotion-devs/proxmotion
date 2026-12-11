@@ -117,6 +117,9 @@ class FakeProxmoxCluster
     /** @var array<string, int> per task type (qmclone, qmdestroy, qmstart…): status checks that still report it running */
     public array $runningPolls = [];
 
+    /** @var array<string, int> per task type: status checks that still report a stopped task running (it takes a while to end) */
+    public array $runningAfterStop = [];
+
     /**
      * @var array<int, list<array<string, mixed>>> per VMID: what network-get-interfaces answers; by default
      *                                             loopback and eth0 with net0's MAC and the firewall IP set's addresses
@@ -433,7 +436,8 @@ class FakeProxmoxCluster
                 ? (string) preg_replace('/^([^:]+):(base-\d+-disk-\d+)/', "\$1:\$2/vm-{$newId}-disk-0", (string) $this->vms[$vmid]['config']['scsi0'])
                 : str_replace("base-{$vmid}", "vm-{$newId}", (string) $this->vms[$vmid]['config']['scsi0']);
 
-            return $this->upid($node, $this->failClone !== null ? 'qmclone-fail' : 'qmclone', $newId);
+            // Proxmox runs a clone as a task of the source VM.
+            return $this->upid($node, $this->failClone !== null ? 'qmclone-fail' : 'qmclone', $vmid);
         }
 
         if ($vm === null) {
@@ -778,6 +782,12 @@ class FakeProxmoxCluster
         $type = explode(':', $upid)[5] ?? '';
 
         // A stopped task ends at once, as Proxmox reports a task it killed.
+        if (in_array($upid, $this->stoppedTasks, true) && ($this->runningAfterStop[$type] ?? 0) > 0) {
+            $this->runningAfterStop[$type]--;
+
+            return $this->ok(['status' => 'running']);
+        }
+
         if (in_array($upid, $this->stoppedTasks, true)) {
             return $this->ok(['status' => 'stopped', 'exitstatus' => 'interrupted by signal']);
         }

@@ -560,6 +560,17 @@ class ServerMoveTest extends TestCase
         } catch (ProvisioningException $e) {
             $this->assertSame('The server was moved but the move is not finished. Finish the move first.', $e->getMessage());
         }
+
+        // Nor a second move, which would start from where the VM no longer is.
+        try {
+            $this->move(new MoveTarget(node: Node::query()->where('name', 'pve2')->sole()));
+            $this->fail('A new move must wait until the move is finished.');
+        } catch (ProvisioningException $e) {
+            $this->assertSame('The server was moved but the move is not finished. Finish the move first.', $e->getMessage());
+        }
+
+        $this->assertSame(1, ServerMove::query()->count());
+        $this->assertFalse($this->server->tasks()->where('type', TaskType::Move)->exists());
     }
 
     /**

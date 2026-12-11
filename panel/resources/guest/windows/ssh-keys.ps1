@@ -105,10 +105,12 @@ New-Item -ItemType Directory -Force -Path $sshDir | Out-Null
 # only: the host keys keep their own ACLs) drops explicit entries a user who made
 # the folder may have added, which /grant:r would keep (verified 2026-12-11).
 foreach ($arguments in @(
-        @('/setowner', '*S-1-5-18', '/Q'),
-        @('/reset', '/Q'),
-        @('/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-11:(OI)(CI)RX', '/Q')
+        @('/setowner', '*S-1-5-18', '/L', '/Q'),
+        @('/reset', '/L', '/Q'),
+        @('/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-11:(OI)(CI)RX', '/L', '/Q')
     )) {
+    # /L: a link a user raced in place of the folder gets the ACL itself, never
+    # what it points to.
     & icacls.exe $sshDir @arguments | Out-Null
 
     if ($LASTEXITCODE -ne 0) {
@@ -117,9 +119,23 @@ foreach ($arguments in @(
     }
 }
 
-# A link in place of the file is removed (not what it points to); the file is written anew.
+# Once the folder is locked no user can swap it for a link any more; one swapped
+# in before that is refused.
+if (Test-Link $sshDir) {
+    [Console]::Error.WriteLine("$sshDir was replaced by a link while it was being locked: refusing to write through it.")
+    exit 1
+}
+
+# A link in place of the file is removed (not what it points to); the file is
+# written anew. Remove-Item would ask before removing a directory link, which
+# fails without a console; Directory.Delete without recursion removes only the
+# link.
 if (Test-Link $adminFile) {
-    Remove-Item -LiteralPath $adminFile -Force
+    if ((Get-Item -LiteralPath $adminFile -Force).PSIsContainer) {
+        [System.IO.Directory]::Delete($adminFile)
+    } else {
+        [System.IO.File]::Delete($adminFile)
+    }
 }
 
 # Administrators (S-1-5-32-544) and SYSTEM (S-1-5-18) only, by SID so that

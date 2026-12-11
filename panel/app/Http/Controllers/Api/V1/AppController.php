@@ -72,13 +72,13 @@ class AppController extends ApiController
             ->map(fn (AppRecipe $app) => (new AppResource($app))->withEntitlement($problems[$app->id] === null)));
     }
 
-    public function installations(Request $request, Server $server): AnonymousResourceCollection
+    public function installations(Request $request, Server $server): JsonResponse
     {
         // Trials of drafts (docs/adr/0018 §7) are the administrators' own.
         $installations = $server->appInstallations()->where('is_trial', false)->with(['recipe.latestVersion', 'version', 'server.osTemplate', 'task'])->latest('id')->get();
         $outputs = $this->token($request)->hasScope(ApiScope::AppsSecrets);
 
-        return AppInstallationResource::collection($installations->map(fn (AppInstallation $installation) => (new AppInstallationResource($installation))->withOutputs($outputs)));
+        return self::withSecrets(AppInstallationResource::collection($installations->map(fn (AppInstallation $installation) => (new AppInstallationResource($installation))->withOutputs($outputs)))->response(), $outputs);
     }
 
     public function show(Request $request, Server $server, string $installation): JsonResponse
@@ -86,9 +86,9 @@ class AppController extends ApiController
         $record = $this->installationOf($server, $installation);
         $record->load(['recipe.latestVersion', 'version', 'server.osTemplate', 'task']);
 
-        return (new AppInstallationResource($record))
-            ->withOutputs($this->token($request)->hasScope(ApiScope::AppsSecrets))
-            ->response();
+        $outputs = $this->token($request)->hasScope(ApiScope::AppsSecrets);
+
+        return self::withSecrets((new AppInstallationResource($record))->withOutputs($outputs)->response(), $outputs);
     }
 
     public function store(InstallAppRequest $request, Server $server, AppInstaller $installer): JsonResponse
@@ -198,13 +198,13 @@ class AppController extends ApiController
      * The installation's latest uninstalls and actions (at most 10), newest
      * first; outputs only with the apps:secrets scope.
      */
-    public function runs(Request $request, Server $server, string $installation): AnonymousResourceCollection
+    public function runs(Request $request, Server $server, string $installation): JsonResponse
     {
         $record = $this->installationOf($server, $installation);
         $outputs = $this->token($request)->hasScope(ApiScope::AppsSecrets);
         $runs = $record->runs()->with(['installation.version', 'targetVersion', 'task'])->latest('id')->limit(10)->get();
 
-        return AppRunResource::collection($runs->map(fn (AppRun $run) => (new AppRunResource($run))->withOutputs($outputs)));
+        return self::withSecrets(AppRunResource::collection($runs->map(fn (AppRun $run) => (new AppRunResource($run))->withOutputs($outputs)))->response(), $outputs);
     }
 
     /**
@@ -215,9 +215,9 @@ class AppController extends ApiController
         $record = $this->installationOf($server, $installation);
         $runRecord = $this->runOf($record, $run);
 
-        return (new AppRunResource($runRecord->load(['installation.version', 'targetVersion', 'task'])))
-            ->withOutputs($this->token($request)->hasScope(ApiScope::AppsSecrets))
-            ->response();
+        $outputs = $this->token($request)->hasScope(ApiScope::AppsSecrets);
+
+        return self::withSecrets((new AppRunResource($runRecord->load(['installation.version', 'targetVersion', 'task'])))->withOutputs($outputs)->response(), $outputs);
     }
 
     /**
@@ -259,5 +259,18 @@ class AppController extends ApiController
     private function installationAccepted(AppInstallation $installation): JsonResponse
     {
         return (new AppInstallationResource($installation->refresh()->load(['recipe.latestVersion', 'version', 'server.osTemplate', 'task'])))->response()->setStatusCode(202);
+    }
+
+    /**
+     * Outputs of apps (passwords, VPN profiles) are kept out of every cache
+     * between the panel and the billing system, like the root password.
+     */
+    private static function withSecrets(JsonResponse $response, bool $outputs): JsonResponse
+    {
+        if ($outputs) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
+
+        return $response;
     }
 }

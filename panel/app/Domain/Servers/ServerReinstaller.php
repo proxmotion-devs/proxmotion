@@ -6,6 +6,8 @@ namespace App\Domain\Servers;
 
 use App\Domain\Apps\AppInstaller;
 use App\Domain\Apps\AppNotEligible;
+use App\Enums\ServerStatus;
+use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\ApiToken;
 use App\Models\AppRecipe;
@@ -15,6 +17,7 @@ use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Exceptions\TaskAlreadyRunning;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskRunner;
 use App\Support\Ssh\PublicKey;
@@ -103,18 +106,32 @@ final readonly class ServerReinstaller
         }
 
         return DB::transaction(function () use ($server, $osTemplate, $sshKeys, $actor, $ipAddress, $app, $appValues) {
-            $server->forceFill([
+            $system = [
                 'os_template_id' => $osTemplate->id,
                 'root_password' => $this->passwords->generate(),
                 'root_password_unrevealed' => true,
                 'ssh_keys' => PublicKey::implode($sshKeys),
                 // The new VM is named after the hostname, which cloud-init then sets (docs/adr/0031 §2a).
                 'vm_name' => null,
-                // Trying an inactive template makes it a test server, as when one is created from it.
-                'is_test' => $server->is_test || ! $osTemplate->is_active,
-            ])->save();
+            ];
 
-            $task = $this->tasks->start($server, TaskType::Reinstall, $actor);
+            // Written under the server's lock, once nothing else runs: a second
+            // request at the same time never replaces the system or password of
+            // the first, and a reinstall counted meanwhile counts against the limit.
+            $task = $this->tasks->start($server, TaskType::Reinstall, $actor, allowedFrom: [ServerStatus::Active], guard: function (Server $current) use ($actor, $osTemplate, &$system): void {
+                if ($actor instanceof ApiToken) {
+                    $this->limits->check($current);
+                }
+
+                if ($current->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
+                    throw new TaskAlreadyRunning;
+                }
+
+                // Trying an inactive template makes it a test server, as when one is created from it.
+                $system['is_test'] = $current->is_test || ! $osTemplate->is_active;
+                $current->forceFill($system)->save();
+            });
+            $server->forceFill($system)->syncOriginalAttributes(array_keys($system));
 
             AuditLog::record('server.reinstall', $actor, $server, [
                 'hostname' => $server->hostname,

@@ -275,6 +275,44 @@ class AppInstallTest extends TestCase
         $this->assertSame('--unit=proxmotion-app-'.$installation->uuid.'-2', collect($this->proxmox->guestCommands)->last()['command'][1]);
     }
 
+    public function test_a_retry_checks_the_installation_again_under_the_lock()
+    {
+        $installation = $this->install();
+        $this->guestWrites($installation, 'status.json', ['status' => 'failed', 'progress' => 10, 'step' => 'x', 'message' => 'boom']);
+        $this->poll($installation);
+        $installation->refresh();
+        $commands = count($this->proxmox->guestCommands);
+        // Another retry won after this one looked.
+        $this->changeUnderTheLock($installation, AppInstallationStatus::Queued);
+
+        try {
+            app(AppInstaller::class)->retry($installation, $this->admin, '127.0.0.1');
+            $this->fail('Two retries started.');
+        } catch (AppInstallConflict $e) {
+            $this->assertSame('Only a failed installation can be retried.', $e->getMessage());
+        }
+
+        $this->assertSame(1, $installation->refresh()->attempts);
+        $this->assertSame('boom', $installation->error, 'Nothing of the refused retry is written.');
+        $this->assertCount($commands, $this->proxmox->guestCommands);
+    }
+
+    /**
+     * Change the installation once the request holds the server's lock, as a
+     * request that won the race would have done after this one looked.
+     */
+    private function changeUnderTheLock(AppInstallation $installation, AppInstallationStatus $status): void
+    {
+        $level = DB::transactionLevel();
+        $done = false;
+        Server::retrieved(function () use ($installation, $status, $level, &$done): void {
+            if (! $done && DB::transactionLevel() > $level) {
+                $done = true;
+                AppInstallation::query()->whereKey($installation->id)->update(['status' => $status->value]);
+            }
+        });
+    }
+
     public function test_an_installation_keeps_its_recipe_version_also_when_retried()
     {
         $installation = $this->install();

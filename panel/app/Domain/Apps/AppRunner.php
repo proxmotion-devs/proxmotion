@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Exceptions\TaskAlreadyRunning;
 use App\Provisioning\TaskRunner;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -62,9 +63,14 @@ final readonly class AppRunner
 
         $run = DB::transaction(function () use ($installation, $actor) {
             $run = $this->record($installation, AppRunKind::Uninstall, null, [], $actor);
-            $installation->forceFill(['status' => AppInstallationStatus::Uninstalling, 'error' => null])->save();
 
-            return $this->start($run, $actor);
+            return $this->start($run, $actor, function (AppInstallation $current): void {
+                if (! $current->status->canUninstall()) {
+                    throw new AppInstallConflict('This app cannot be uninstalled while it is :status.', ['status' => $current->status->value]);
+                }
+
+                $current->forceFill(['status' => AppInstallationStatus::Uninstalling, 'error' => null])->save();
+            });
         });
 
         AuditLog::record('app.uninstall_requested', $actor, $server, ['app' => $installation->recipe->slug, 'installation' => $installation->uuid, 'run' => $run->uuid], $ipAddress);
@@ -111,9 +117,15 @@ final readonly class AppRunner
 
         $run = DB::transaction(function () use ($installation, $target, $values, $actor) {
             $run = $this->record($installation, AppRunKind::Upgrade, null, $values, $actor, $target);
-            $installation->forceFill(['status' => AppInstallationStatus::Upgrading, 'error' => null])->save();
 
-            return $this->start($run, $actor);
+            return $this->start($run, $actor, function (AppInstallation $current) use ($installation): void {
+                // The target and inputs were worked out for the version read before.
+                if (! $current->status->canUpgrade() || $current->app_recipe_version_id !== $installation->app_recipe_version_id) {
+                    throw new AppInstallConflict('This app cannot be upgraded while it is :status.', ['status' => $current->status->value]);
+                }
+
+                $current->forceFill(['status' => AppInstallationStatus::Upgrading, 'error' => null])->save();
+            });
         });
 
         AuditLog::record('app.upgrade_requested', $actor, $server, [
@@ -154,7 +166,11 @@ final readonly class AppRunner
         $values = $this->inputs->validateInputs($action->inputs, $inputs);
         $this->ensureIdle($installation);
 
-        $run = DB::transaction(fn () => $this->start($this->record($installation, AppRunKind::Action, $key, $values, $actor), $actor));
+        $run = DB::transaction(fn () => $this->start($this->record($installation, AppRunKind::Action, $key, $values, $actor), $actor, function (AppInstallation $current): void {
+            if ($current->status !== AppInstallationStatus::Installed) {
+                throw new AppInstallConflict('Actions need an installed app.');
+            }
+        }));
 
         AuditLog::record('app.action_requested', $actor, $server, ['app' => $installation->recipe->slug, 'installation' => $installation->uuid, 'action' => $key, 'run' => $run->uuid], $ipAddress);
 
@@ -177,11 +193,15 @@ final readonly class AppRunner
             'user_id' => $actor instanceof User ? $actor->id : null,
             'api_token_id' => $actor instanceof ApiToken ? $actor->id : null,
         ])->save();
+        $run->setRelation('installation', $installation);
 
         return $run;
     }
 
-    private function start(AppRun $run, User|ApiToken $actor): AppRun
+    /**
+     * @param  Closure(AppInstallation): void  $prepare  checks the installation as it is now, under its lock, then changes it; throws to refuse the run
+     */
+    private function start(AppRun $run, User|ApiToken $actor, Closure $prepare): AppRun
     {
         $installation = $run->installation;
 
@@ -194,12 +214,18 @@ final readonly class AppRunner
             $actor,
             input: ['run' => $run->uuid],
             allowedFrom: [ServerStatus::Active],
-            guard: function () use ($run, $installation): void {
-                $this->ensureIdle($installation, except: $run);
+            guard: function () use ($run, $installation, $prepare): void {
+                // Read again under its lock: a cancel, a timeout or another request
+                // may have changed it since the caller looked.
+                $current = AppInstallation::query()->whereKey($installation->id)->lockForUpdate()->firstOrFail();
+                $this->ensureIdle($current, except: $run);
 
                 if ($run->kind !== AppRunKind::Action) {
-                    $this->ensureNoOtherBusy($installation);
+                    $this->ensureNoOtherBusy($current);
                 }
+
+                $prepare($current);
+                $installation->setRawAttributes($current->getAttributes(), true);
             },
         );
         $run->forceFill(['task_id' => $task->id])->save();

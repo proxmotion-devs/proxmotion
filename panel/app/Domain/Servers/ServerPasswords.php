@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Servers;
 
+use App\Enums\ServerStatus;
 use App\Enums\TaskType;
 use App\Models\ApiToken;
 use App\Models\AuditLog;
@@ -30,7 +31,7 @@ final readonly class ServerPasswords
      */
     public function requestReset(Server $server, User|ApiToken $actor, ?string $ipAddress, #[SensitiveParameter] ?string $chosenPassword = null): Task
     {
-        $task = $this->tasks->start($server, TaskType::ResetPassword, $actor, $chosenPassword);
+        $task = $this->tasks->start($server, TaskType::ResetPassword, $actor, $chosenPassword, allowedFrom: [ServerStatus::Active]);
 
         AuditLog::record('server.password_reset', $actor, $server, ['hostname' => $server->hostname, 'chosen' => $chosenPassword !== null], $ipAddress);
 

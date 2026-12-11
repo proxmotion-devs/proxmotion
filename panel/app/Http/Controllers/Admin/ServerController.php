@@ -717,7 +717,7 @@ class ServerController extends Controller
 
         try {
             DB::transaction(function () use ($request, $server, $admin, $addresses) {
-                $this->tasks->start($server, TaskType::EnableAntiSpoofing, $admin);
+                $this->tasks->start($server, TaskType::EnableAntiSpoofing, $admin, allowedFrom: [ServerStatus::Active, ServerStatus::Suspended]);
                 AuditLog::record('server.anti_spoofing_enabled', $admin, $server, ['hostname' => $server->hostname, 'addresses' => $addresses], $request->ip());
             });
         } catch (ProvisioningException $e) {
@@ -745,7 +745,15 @@ class ServerController extends Controller
 
         try {
             DB::transaction(function () use ($request, $server, $admin) {
-                $this->tasks->start($server, TaskType::Create, $admin, input: ['fresh' => true]);
+                // The policy's conditions again under the server's lock: a failed or
+                // stranded creation (TaskRunner refuses a server with a task running).
+                $this->tasks->start($server, TaskType::Create, $admin, input: ['fresh' => true], allowedFrom: [
+                    ServerStatus::Error, ServerStatus::Pending, ServerStatus::Provisioning, ServerStatus::Reinstalling, ServerStatus::Terminating,
+                ], guard: function (Server $current): void {
+                    if ($current->tasks()->latest('id')->first()?->type !== TaskType::Create) {
+                        throw ProvisioningException::notWhile($current);
+                    }
+                });
                 AuditLog::record('server.rebuilt', $admin, $server, ['hostname' => $server->hostname, 'vmid' => $server->vmid], $request->ip());
             });
         } catch (ProvisioningException $e) {

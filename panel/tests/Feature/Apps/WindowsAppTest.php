@@ -138,7 +138,11 @@ class WindowsAppTest extends TestCase
         $this->assertContains(['fsutil', 'reparsepoint', 'query', 'C:\\ProgramData\\Proxmotion\\apps'], $commands);
         $this->assertContains(['icacls', 'C:\\ProgramData\\Proxmotion\\apps', '/setowner', '*S-1-5-18', '/T', '/C', '/L', '/Q'], $commands);
         $this->assertContains(['icacls', 'C:\\ProgramData\\Proxmotion\\apps', '/reset', '/T', '/C', '/L', '/Q'], $commands);
-        $this->assertContains(['icacls', 'C:\\ProgramData\\Proxmotion\\apps', '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q'], $commands);
+        $this->assertContains(['icacls', 'C:\\ProgramData\\Proxmotion\\apps', '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/L', '/Q'], $commands);
+        $parent = array_search(['icacls', 'C:\\ProgramData\\Proxmotion', ...AppGuest::WINDOWS_ACL], $commands, true);
+        $this->assertIsInt($parent, 'C:\\ProgramData\\Proxmotion is locked too, also before any guest script ran.');
+        $this->assertLessThan(array_search(['icacls', 'C:\\ProgramData\\Proxmotion\\apps', ...AppGuest::WINDOWS_ACL], $commands, true), $parent);
+        $this->assertSame(2, count(array_keys($commands, ['fsutil', 'reparsepoint', 'query', 'C:\\ProgramData\\Proxmotion\\apps'], true)), 'Checked for a link before and again after the lock.');
         $this->assertContains(['cmd.exe', '/c', 'mkdir', 'C:\\ProgramData\\Proxmotion\\apps\\'.$installation->uuid, 'C:\\ProgramData\\Proxmotion\\apps\\'.$installation->uuid.'\\actions'], $commands);
         $this->assertSame([
             'powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $directory.'/start.ps1',

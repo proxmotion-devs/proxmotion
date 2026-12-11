@@ -216,6 +216,8 @@ class StagedTaskTest extends TestCase
             }
         };
 
+        $task->forceFill(['status' => TaskStatus::Running, 'started_at' => now()])->save();
+
         $this->assertSame(0, app(StageRunner::class)->advance($task, $pipeline));
         $this->assertSame(['first'], $pipeline->ran);
         $this->assertSame('second', $task->stage);
@@ -224,6 +226,37 @@ class StagedTaskTest extends TestCase
         $this->assertNull(app(StageRunner::class)->advance($task, $pipeline));
         $this->assertSame(['first', 'second', 'third'], $pipeline->ran);
         $this->assertNull($task->stage);
+    }
+
+    public function test_a_task_cancelled_during_a_stage_never_goes_on_to_the_next()
+    {
+        $server = $this->queuedCreate();
+        $task = $server->tasks()->sole();
+        $task->forceFill(['status' => TaskStatus::Running, 'started_at' => now()])->save();
+        $pipeline = new class implements StagedPipeline
+        {
+            /** @var list<string> */
+            public array $ran = [];
+
+            public function stages(): array
+            {
+                return ['backup', 'record', 'prune'];
+            }
+
+            public function runStage(Task $task, string $stage): ?int
+            {
+                $this->ran[] = $stage;
+                // An administrator cancels it while its Proxmox task is checked.
+                Task::query()->whereKey($task->id)->update(['status' => TaskStatus::Failed, 'finished_at' => now()]);
+
+                return null;
+            }
+        };
+
+        $this->assertNull(app(StageRunner::class)->advance($task, $pipeline));
+        $this->assertSame(['backup'], $pipeline->ran, 'Recording and pruning never run for a cancelled task.');
+        $this->assertSame('backup', $task->fresh()->stage);
+        $this->assertSame(TaskStatus::Failed, $task->fresh()->status);
     }
 
     public function test_a_running_task_can_be_ended_only_without_progress_or_past_its_deadline()

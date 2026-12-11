@@ -21,6 +21,8 @@ use App\Provisioning\ResourceChanger;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\ServerSpec;
 use App\Provisioning\TaskRunner;
+use App\Proxmox\Exceptions\GuestAgentException;
+use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\GuestAgentResource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Sleep;
@@ -168,9 +170,17 @@ class GuestScriptsTest extends TestCase
     {
         $this->osTemplate->forceFill(['distribution' => 'windows'])->save();
         // A junction to a folder the user controls, made before the panel's first script.
-        $this->proxmox->execHandler = fn (array $command): array => $command === ['fsutil', 'reparsepoint', 'query', 'C:\ProgramData\Proxmotion']
-            ? [0, "Reparse Tag Value : 0xa0000003\nTag value: Microsoft\nTag value: Name Surrogate\nTag value: Mount Point\n", '']
-            : [0, '', ''];
+        // Only the first query finds it: the panel removes it and makes a folder.
+        $found = false;
+        $this->proxmox->execHandler = function (array $command) use (&$found): array {
+            if ($command === ['fsutil', 'reparsepoint', 'query', 'C:\ProgramData\Proxmotion'] && ! $found) {
+                $found = true;
+
+                return [0, "Reparse Tag Value : 0xa0000003\nTag value: Microsoft\nTag value: Name Surrogate\nTag value: Mount Point\n", ''];
+            }
+
+            return [0, '', ''];
+        };
 
         $this->grow(ipv4: 2);
 
@@ -178,6 +188,31 @@ class GuestScriptsTest extends TestCase
         $rmdir = array_search(['cmd.exe', '/c', 'rmdir', 'C:\ProgramData\Proxmotion'], $commands, true);
         $this->assertIsInt($rmdir, 'The link is removed (rmdir never deletes what a junction points to).');
         $this->assertLessThan(array_search(['cmd.exe', '/c', 'mkdir', 'C:\ProgramData\Proxmotion'], $commands, true), $rmdir);
+    }
+
+    public function test_a_link_swapped_in_while_the_windows_folder_is_locked_is_refused()
+    {
+        // The first query finds a folder; the one after the lock finds a link.
+        $queries = 0;
+        $this->proxmox->execHandler = function (array $command) use (&$queries): array {
+            if ($command === ['fsutil', 'reparsepoint', 'query', 'C:\ProgramData\Proxmotion'] && ++$queries > 1) {
+                return [0, "Reparse Tag Value : 0xa0000003\n", ''];
+            }
+
+            return [0, '', ''];
+        };
+        $agent = app(ProxmoxClientFactory::class)->forCluster($this->cluster)->guestAgent($this->server->node->name);
+        $before = count($this->proxmox->guestFiles[$this->server->vmid] ?? []);
+
+        try {
+            AppGuest::lockWindowsDirectory($agent, $this->server->vmid, 'C:\ProgramData\Proxmotion');
+            $this->fail('A link found after the lock is refused.');
+        } catch (GuestAgentException $exception) {
+            $this->assertStringContainsString('was replaced by a link', $exception->getMessage());
+        }
+
+        $this->assertSame(2, $queries);
+        $this->assertCount($before, $this->proxmox->guestFiles[$this->server->vmid] ?? [], 'Nothing is written.');
     }
 
     public function test_windows_templates_run_powershell_with_json_inputs()

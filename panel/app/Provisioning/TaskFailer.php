@@ -52,6 +52,13 @@ final class TaskFailer
             $task->server->discardChanges()->forceFill(['status' => ServerStatus::Error])->save();
         }
 
+        // A suspension that failed leaves the server active: the cause and reason
+        // written when it was asked for would otherwise stay on an active server
+        // (and an automatic one would later be "unsuspended").
+        if ($task->type === TaskType::Suspend && $task->server->status === ServerStatus::Active) {
+            $task->server->forceFill(['suspension_cause' => null, 'suspension_reason' => null])->save();
+        }
+
         $keepSecret = $task->type === TaskType::Reinstall && $task->server->guest_type === GuestType::Lxc;
 
         $task->forceFill([

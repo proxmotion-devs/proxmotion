@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\VmidAllocator;
 use App\Proxmox\Data\Upid;
+use App\Proxmox\Exceptions\ProxmoxTaskFailed;
 use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
@@ -349,7 +350,18 @@ final readonly class TemplateCopier
                 // It holds the VM's lock, and would go on copying the disks.
                 if ($client->tasks()->status($upid)['running']) {
                     $client->tasks()->stop($upid);
-                    $client->taskWaiter()->waitForVm($upid->node, $copy->vmid, timeoutSeconds: self::CLEANUP_SECONDS);
+
+                    // Waited for by its UPID: a clone's task belongs to the source
+                    // VMID, so waiting for tasks of the copy's VMID would return at
+                    // once while the clone still holds the lock. A stopped task ends
+                    // with an error; it is over unless it still runs.
+                    try {
+                        $client->taskWaiter()->wait($upid, timeoutSeconds: self::CLEANUP_SECONDS);
+                    } catch (ProxmoxTaskFailed $e) {
+                        if ($client->tasks()->status($upid)['running']) {
+                            throw $e;
+                        }
+                    }
                 }
             }
 

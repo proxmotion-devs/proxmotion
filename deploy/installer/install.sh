@@ -391,12 +391,14 @@ fetch_release() {
 link_shared() {
     local shared="$PREFIX/shared"
 
+    # Given to the panel's user only once, when it is created: later runs never
+    # follow, as root, links the panel's user could have placed inside it.
     if [ ! -d "$shared/storage" ]; then
         cp -a "$release/panel/storage" "$shared/storage"
+        chown -R "$APP_USER:$APP_USER" "$shared/storage"
     fi
-    install -d "$shared/storage/app/private" "$shared/storage/framework/cache/data" \
+    as_app install -d "$shared/storage/app/private" "$shared/storage/framework/cache/data" \
         "$shared/storage/framework/sessions" "$shared/storage/framework/views" "$shared/storage/logs"
-    chown -R "$APP_USER:$APP_USER" "$shared/storage"
     chown -R "$APP_USER:$APP_USER" "$release/panel/bootstrap/cache"
 
     rm -rf "$release/panel/storage"
@@ -671,12 +673,23 @@ backup_native_database() {
     log "Database backup saved to ${backup%.partial}"
 }
 
+# Whether a unit is active, giving one that is still starting (restarted a moment
+# ago by the upgrade) up to 15 seconds.
+wait_unit_active() {
+    local unit="$1" waited=0
+    while [ "$(systemctl is-active "$unit" 2>/dev/null)" = activating ] && [ "$waited" -lt 15 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    systemctl is-active --quiet "$unit"
+}
+
 finish_native_upgrade() {
     local framework="$PREFIX/shared/storage/framework"
-    systemctl is-active --quiet "php$PHP_VERSION-fpm" || die "PHP-FPM is not active. Check systemctl status."
+    wait_unit_active "php$PHP_VERSION-fpm" || die "PHP-FPM is not active. Check systemctl status."
     local unit
     for unit in nginx proxmotion-worker proxmotion-scheduler proxmotion-reverb proxmotion-console-proxy; do
-        systemctl is-active --quiet "$unit" || die "$unit is not active. Check systemctl status."
+        wait_unit_active "$unit" || die "$unit is not active. Check systemctl status."
     done
     if [ -f "$framework/down" ] && [ ! -f "$framework/proxmotion-upgrade.down" ]; then
         log "The administrator's maintenance mode is still active."

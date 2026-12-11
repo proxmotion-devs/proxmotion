@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Provisioning\Stages;
 
 use App\Domain\Settings\PanelSettings;
+use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Proxmox\Data\Upid;
@@ -66,7 +67,19 @@ final readonly class StageRunner
             }
 
             $next = $stages[++$index] ?? null;
-            $task->forceFill(['stage' => $next, 'stage_state' => null])->save();
+
+            // Only while it still runs: an administrator or a billing system may
+            // have cancelled it during the stage (TaskFailer), and a cancelled
+            // backup must not go on into recording or pruning. RunServerTask
+            // then finds it ended and leaves it as it is.
+            $advanced = Task::query()->whereKey($task->id)->where('status', TaskStatus::Running)
+                ->update(['stage' => $next, 'stage_state' => null]);
+
+            if ($advanced === 0) {
+                return null;
+            }
+
+            $task->forceFill(['stage' => $next, 'stage_state' => null])->syncOriginalAttributes(['stage', 'stage_state']);
 
             if ($next === null) {
                 return null;

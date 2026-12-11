@@ -100,7 +100,24 @@ as_app() {
     if [[ "$1" == */php8.4 ]]; then return; fi
     "$@"
 }
-systemctl() { :; }
+# Units are active, unless a test says one is still starting (the number of checks
+# in $suite/starts, a file since wait_unit_active reads the state in a subshell) or
+# stays down ($failed_unit).
+printf '0\n' > "$suite/starts"
+systemctl() {
+    [ "$1" = is-active ] || return 0
+    local starts name="${!#}" state=active
+    starts="$(cat "$suite/starts")"
+    if [ "$starts" -gt 0 ]; then
+        printf '%s\n' "$((starts - 1))" > "$suite/starts"
+        state=activating
+    elif [ "$name" = "${failed_unit:-}" ]; then
+        state=failed
+    fi
+    [ "$2" = --quiet ] || printf '%s\n' "$state"
+    [ "$state" = active ]
+}
+sleep() { :; }
 artisan() {
     [ "$1" = "$PREFIX/current" ] || [ "$1" = "$release" ] || fail "Unexpected Artisan path"
     case "$2" in
@@ -143,6 +160,12 @@ finish_native_upgrade
 touch "$framework/down"
 finish_native_upgrade
 [ -f "$framework/down" ] || fail "Administrator maintenance mode should remain active"
+
+# A unit still starting is waited for; one that stays down fails the upgrade.
+printf '2\n' > "$suite/starts"
+wait_unit_active proxmotion-worker || fail "A unit that finished starting was refused"
+assert_file "$suite/starts" 0
+failed_unit=proxmotion-worker expect_failure 'proxmotion-worker is not active' finish_native_upgrade
 
 mkdir "$suite/compose"
 cd "$suite/compose"

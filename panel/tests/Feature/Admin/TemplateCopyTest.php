@@ -259,6 +259,32 @@ class TemplateCopyTest extends TestCase
         $this->assertNotContains($copy->vmid, TemplateCopy::heldVmids($this->cluster));
     }
 
+    public function test_a_clone_past_its_deadline_is_waited_for_by_its_own_task_before_the_vm_is_deleted(): void
+    {
+        Queue::fake([CopyTemplate::class]);
+        // The clone runs as a task of the source VM and takes a moment to end once stopped.
+        $this->proxmox->runningPolls['qmclone'] = 50;
+        $this->proxmox->runningAfterStop['qmclone'] = 2;
+        $this->copy()->assertSessionHasNoErrors();
+        $copy = TemplateCopy::query()->sole();
+
+        $this->assertIsInt(app(TemplateCopier::class)->advance($copy));
+        $copy->refresh();
+        $this->assertSame('clone', $copy->stage);
+        $upid = (string) $copy->upid;
+        $this->assertStringContainsString(':qmclone:9000:', $upid, 'Proxmox runs a clone as a task of the source VM.');
+
+        $this->travelTo($copy->deadline_at->addMinute());
+        $this->assertNull(app(TemplateCopier::class)->advance($copy));
+
+        $copy->refresh();
+        $this->assertSame(TemplateCopyStatus::Failed, $copy->status);
+        $this->assertContains($upid, $this->proxmox->stoppedTasks);
+        $this->assertSame(0, $this->proxmox->runningAfterStop['qmclone'], 'The stopped clone is waited for until it has ended.');
+        $this->assertArrayNotHasKey($copy->vmid, $this->proxmox->vms, 'The clone is deleted.');
+        $this->assertArrayHasKey(9000, $this->proxmox->vms, 'The template is kept.');
+    }
+
     public function test_the_copy_job_outlasts_the_cleanup_of_a_failed_copy(): void
     {
         $this->assertGreaterThan(3 * TemplateCopier::CLEANUP_SECONDS, (new CopyTemplate(1))->timeout);

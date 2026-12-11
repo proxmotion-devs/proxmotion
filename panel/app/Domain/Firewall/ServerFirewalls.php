@@ -45,22 +45,25 @@ final readonly class ServerFirewalls
     public function change(Server $server, string $policy, array $rules, User|ApiToken $actor, ?string $ipAddress): Task
     {
         self::ensureChangeable($server);
-
-        if ($policy === 'drop' && ! $server->blocksByDefault() && ! self::allowsAnything($rules)) {
-            $rules = [...$rules, ...FirewallRule::defaultsFor($server->osTemplate?->platform)];
-        }
-
-        if (count($rules) > FirewallRule::MAX_RULES) {
-            throw new ProvisioningException('A firewall can have at most :count rules.', ['count' => (string) FirewallRule::MAX_RULES]);
-        }
-
         $before = $this->snapshot($server);
 
         $task = DB::transaction(function () use ($server, $policy, $rules, $actor) {
-            self::store($server, $policy, $rules);
+            // Checked and stored under the server's lock, so a terminate or a
+            // reinstall queued meanwhile is never handed rules of its own. A task
+            // that runs refuses this afterwards, which rolls the change back.
+            return $this->tasks->start($server, TaskType::ApplyFirewall, $actor, input: ['changing' => true], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], guard: function (Server $current) use ($policy, $rules): void {
+                self::ensureChangeable($current);
 
-            // Refuses while another task runs, which rolls the change back.
-            return $this->tasks->start($server, TaskType::ApplyFirewall, $actor, input: ['changing' => true]);
+                if ($policy === 'drop' && ! $current->blocksByDefault() && ! self::allowsAnything($rules)) {
+                    $rules = [...$rules, ...FirewallRule::defaultsFor($current->osTemplate?->platform)];
+                }
+
+                if (count($rules) > FirewallRule::MAX_RULES) {
+                    throw new ProvisioningException('A firewall can have at most :count rules.', ['count' => (string) FirewallRule::MAX_RULES]);
+                }
+
+                self::store($current, $policy, $rules);
+            });
         });
 
         AuditLog::record('server.firewall_changed', $actor, $server, [
@@ -101,7 +104,7 @@ final readonly class ServerFirewalls
         }
 
         try {
-            $this->tasks->start($server, TaskType::ApplyFirewall);
+            $this->tasks->start($server, TaskType::ApplyFirewall, allowedFrom: [ServerStatus::Active, ServerStatus::Suspended]);
         } catch (ProvisioningException) {
             // Another task runs.
         }

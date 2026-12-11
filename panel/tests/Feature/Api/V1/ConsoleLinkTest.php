@@ -7,6 +7,7 @@ use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Models\AuditLog;
 use App\Models\Server;
+use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /**
@@ -152,6 +153,18 @@ class ConsoleLinkTest extends ApiTestCase
 
         $this->get($this->issueLink())->assertRedirect();
         $this->assertNotSame($planted, session()->getId(), 'A session id planted before the link never carries the grant.');
+
+        $response = $this->get(route('console.show', $this->server))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private');
+        // Over plain HTTP browsers have no Web Crypto API to encrypt the history with.
+        $this->assertFalse($response->viewData('page')['encryptHistory'] ?? false);
+    }
+
+    public function test_over_https_the_page_is_kept_out_of_the_browser_history_in_plain_text()
+    {
+        URL::forceScheme('https');
+        $this->get($this->issueLink())->assertRedirect();
 
         $response = $this->get(route('console.show', $this->server))
             ->assertOk()
