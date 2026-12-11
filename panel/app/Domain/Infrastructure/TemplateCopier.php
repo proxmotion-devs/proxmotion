@@ -44,6 +44,13 @@ final readonly class TemplateCopier
     /** The longest wait of each step of a failed copy's cleanup. */
     public const int CLEANUP_SECONDS = 240;
 
+    /**
+     * How long past its deadline a clone still copying is waited for before it
+     * is stopped. A stopped clone leaves its VM locked with its disks, which
+     * only root may unlock (verified 2026-12-11, PVE 9.3.1).
+     */
+    public const int CLONE_GRACE_MINUTES = 120;
+
     public function __construct(
         private ProxmoxClientFactory $clients,
         private VmidAllocator $vmids,
@@ -190,6 +197,10 @@ final readonly class TemplateCopier
         }
 
         if ($copy->deadline_at !== null && $copy->deadline_at->isPast()) {
+            if (($delay = $this->awaitLateClone($copy)) !== null) {
+                return $delay;
+            }
+
             $this->fail($copy, 'The copy did not finish in time.');
 
             return null;
@@ -242,6 +253,40 @@ final readonly class TemplateCopier
         }
 
         return null;
+    }
+
+    /**
+     * When to look again at a clone still copying past the copy's deadline, or
+     * null to fail the copy now. Proxmox does not clean up after a stopped
+     * clone: the VM stays locked ("clone") with its disks, and only root may
+     * unlock it. So the clone is left to end, and the copy fails once it has
+     * (or once CLONE_GRACE_MINUTES have passed, when it is stopped after all).
+     */
+    private function awaitLateClone(TemplateCopy $copy): ?int
+    {
+        if ($copy->stage !== 'clone' || $copy->upid === null || $copy->deadline_at === null
+            || $copy->deadline_at->copy()->addMinutes(self::CLONE_GRACE_MINUTES)->isPast()) {
+            return null;
+        }
+
+        try {
+            $running = $this->clients->forCluster($copy->cluster)->tasks()->status(Upid::parse($copy->upid))['running'];
+        } catch (ProxmoxUnreachable $e) {
+            report($e);
+
+            return 30;
+        }
+
+        if (! $running) {
+            return null;
+        }
+
+        $copy->forceFill([
+            'status' => TemplateCopyStatus::Running,
+            'error' => 'The copy did not finish in time. It is deleted once Proxmox has finished cloning.',
+        ])->save();
+
+        return 30;
     }
 
     /**
@@ -373,6 +418,13 @@ final readonly class TemplateCopier
 
                 // Only the copy this run cloned: named after the template, not a template.
                 if ($config !== null && ($config['template'] ?? 0) != 1 && ($config['name'] ?? null) === $name) {
+                    // A stopped clone leaves its lock behind, which only root may remove.
+                    if (($config['lock'] ?? null) === 'clone') {
+                        $copy->forceFill(['error' => mb_substr("{$copy->error} Proxmox left VM {$copy->vmid} locked on {$node}: delete it there with qm unlock {$copy->vmid} and qm destroy {$copy->vmid}.", 0, 2000)])->save();
+
+                        return;
+                    }
+
                     $client->taskWaiter()->waitForVm($node, $copy->vmid, timeoutSeconds: self::CLEANUP_SECONDS);
                     $client->taskWaiter()->wait($qemu->destroy($copy->vmid), timeoutSeconds: self::CLEANUP_SECONDS);
 

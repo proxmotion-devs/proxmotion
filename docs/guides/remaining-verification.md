@@ -141,6 +141,35 @@ mistaken for a new one. Items marked *rc.7* exercise the fixes of the 0.1.8-rc.6
 | G15 | LXC pilot: create, reboot, reinstall, console, terminate | As verified before |
 | G16 | Native install of 0.1.8-rc.6 on a Debian server, then `sudo proxmotion upgrade` to 0.1.8-rc.7 (*rc.7*); once with MariaDB stopped during the backup | Panel closed (503) during the dump; a failed dump reopens the panel and changes nothing; the upgrade then finishes |
 
+Already run on the old nodes before the reinstall (2026-12-11, PVE 9.3.1, Debian 13, from a
+local Docker panel); repeat them on the new lab anyway:
+
+- ~~G6: four operations (reboot, password reset, suspension, backup) started on one server at
+  the same moment from four processes: one ran, three were refused (*Another task is still
+  running*); on the suspended server reboot, start, password reset, SSH keys, reinstall and a
+  second suspension were refused~~.
+- ~~G9: a running backup cancelled from the task list: vzdump ended *interrupted by signal*, no
+  archive and no row, no VM lock. A backup whose task was ended while vzdump went on to
+  finish (`OK`) was neither recorded nor pruned~~. Finding: that archive stays on the storage,
+  unknown to the panel (the cancel's `StopProxmoxTask` comes too late when vzdump has just
+  ended); it has to be deleted by hand.
+- ~~G10: three moves of one running server requested at the same moment: one live move to the
+  other node ran and succeeded, two were refused; a move requested while the previous one was
+  marked migrated but not recorded was refused (*Finish the move first*)~~ (that state was
+  written by hand).
+- ~~G12: a traffic quota of 1 byte with *suspend*: the suspension was queued with cause
+  `traffic` and its reason, then failed (the cluster's address pointed to an unreachable host
+  for the test); the server stayed *active* with no cause and no reason, and the violation was
+  resolved once the quota was removed~~.
+- ~~G2: a Windows Server 2022 template copy (40 GiB) past its deadline while Proxmox still
+  cloned~~. Finding: the panel stopped the clone, and Proxmox left the half-made VM locked
+  (`lock: clone`) with its disks, which only root may unlock, so the cleanup's destroy failed
+  (*VM is locked (clone)*). A clone past its deadline is now left to end
+  (`TemplateCopier::CLONE_GRACE_MINUTES`, 120) and its VM deleted afterwards: the copy then
+  failed about 2.5 minutes later with the VM gone from both nodes and the template unlocked.
+  A clone still running after that is stopped, and a lock it leaves is named in the copy's
+  error with the `qm unlock` and `qm destroy` to run.
+
 ### 4.1 WHMCS (needs a WHMCS licence; the top priority)
 
 | ID | Steps | Expected |

@@ -259,10 +259,43 @@ class TemplateCopyTest extends TestCase
         $this->assertNotContains($copy->vmid, TemplateCopy::heldVmids($this->cluster));
     }
 
-    public function test_a_clone_past_its_deadline_is_waited_for_by_its_own_task_before_the_vm_is_deleted(): void
+    public function test_a_clone_past_its_deadline_is_left_to_end_before_the_vm_is_deleted(): void
     {
         Queue::fake([CopyTemplate::class]);
-        // The clone runs as a task of the source VM and takes a moment to end once stopped.
+        $this->proxmox->runningPolls['qmclone'] = 3;
+        $this->copy()->assertSessionHasNoErrors();
+        $copy = TemplateCopy::query()->sole();
+
+        $this->assertIsInt(app(TemplateCopier::class)->advance($copy));
+        $copy->refresh();
+        $this->assertSame('clone', $copy->stage);
+        $this->assertStringContainsString(':qmclone:9000:', (string) $copy->upid, 'Proxmox runs a clone as a task of the source VM.');
+
+        // Past the deadline while Proxmox still clones: a stopped clone would leave
+        // its VM locked, so it is looked at again instead of being stopped.
+        $this->travelTo($copy->deadline_at->addMinute());
+        $this->assertSame(30, app(TemplateCopier::class)->advance($copy));
+        $copy->refresh();
+        $this->assertSame(TemplateCopyStatus::Running, $copy->status);
+        $this->assertStringContainsString('did not finish in time', (string) $copy->error);
+        $this->assertSame([], $this->proxmox->stoppedTasks);
+        $this->assertContains($copy->vmid, TemplateCopy::heldVmids($this->cluster));
+
+        // The clone ended: the copy fails and its VM is deleted.
+        $this->proxmox->runningPolls['qmclone'] = 0;
+        $this->assertNull(app(TemplateCopier::class)->advance($copy));
+
+        $copy->refresh();
+        $this->assertSame(TemplateCopyStatus::Failed, $copy->status);
+        $this->assertSame([], $this->proxmox->stoppedTasks);
+        $this->assertArrayNotHasKey($copy->vmid, $this->proxmox->vms, 'The clone is deleted.');
+        $this->assertArrayHasKey(9000, $this->proxmox->vms, 'The template is kept.');
+        $this->assertNotContains($copy->vmid, TemplateCopy::heldVmids($this->cluster));
+    }
+
+    public function test_a_clone_still_running_long_past_its_deadline_is_stopped_and_a_lock_it_leaves_is_reported(): void
+    {
+        Queue::fake([CopyTemplate::class]);
         $this->proxmox->runningPolls['qmclone'] = 50;
         $this->proxmox->runningAfterStop['qmclone'] = 2;
         $this->copy()->assertSessionHasNoErrors();
@@ -270,19 +303,20 @@ class TemplateCopyTest extends TestCase
 
         $this->assertIsInt(app(TemplateCopier::class)->advance($copy));
         $copy->refresh();
-        $this->assertSame('clone', $copy->stage);
         $upid = (string) $copy->upid;
-        $this->assertStringContainsString(':qmclone:9000:', $upid, 'Proxmox runs a clone as a task of the source VM.');
+        // What Proxmox leaves after a stopped clone (verified 2026-12-11, PVE 9.3.1).
+        $this->proxmox->vms[$copy->vmid]['config']['lock'] = 'clone';
 
-        $this->travelTo($copy->deadline_at->addMinute());
+        $this->travelTo($copy->deadline_at->addMinutes(TemplateCopier::CLONE_GRACE_MINUTES + 1));
         $this->assertNull(app(TemplateCopier::class)->advance($copy));
 
         $copy->refresh();
         $this->assertSame(TemplateCopyStatus::Failed, $copy->status);
         $this->assertContains($upid, $this->proxmox->stoppedTasks);
         $this->assertSame(0, $this->proxmox->runningAfterStop['qmclone'], 'The stopped clone is waited for until it has ended.');
-        $this->assertArrayNotHasKey($copy->vmid, $this->proxmox->vms, 'The clone is deleted.');
-        $this->assertArrayHasKey(9000, $this->proxmox->vms, 'The template is kept.');
+        $this->assertArrayHasKey($copy->vmid, $this->proxmox->vms, 'A locked VM cannot be deleted.');
+        $this->assertStringContainsString("qm unlock {$copy->vmid}", (string) $copy->error);
+        $this->assertNotContains($copy->vmid, TemplateCopy::heldVmids($this->cluster));
     }
 
     public function test_the_copy_job_outlasts_the_cleanup_of_a_failed_copy(): void
