@@ -111,7 +111,7 @@ Her ayarın bir nedeni var:
 | Disk boyutu | küçük, ör. 10 GiB | Her full clone'da kullanılan her blok kopyalanır; panel diski zaten büyütür |
 | Discard, SSD emulation | açık | `fstrim` boşalan blokları storage'a geri verebilir, şablon küçülür |
 | QEMU Agent | açık | Bu olmadan VM'de agent için kanal olmaz (koşul 4) |
-| CPU türü | web arayüzünün varsayılanı (`x86-64-v2-AES`), `host` değil | `host` şablonu tek bir CPU modeline bağlar; klonlar başka node'larda başlamayabilir; `qm create` ve API `--cpu` verilmezse `kvm64` kullanır, RHEL 9 ve türevleri bununla açılmaz; Ubuntu 26.04 `x86-64-v3` ister (AVX2, destekleyen node'larda), çünkü nginx.org'un onun için paketleri x86-64-v2'de "CPU ISA level is lower than required" ile durur (HestiaCP bunları kurar) |
+| CPU türü | web arayüzünün varsayılanı (`x86-64-v2-AES`), `host` değil | `host` şablonu tek bir CPU modeline bağlar; klonlar başka node'larda başlamayabilir; `qm create` ve API `--cpu` verilmezse `kvm64` kullanır, RHEL 9 ve türevleri bununla açılmaz; Ubuntu 26.04'ün kendisi bununla açılır, ancak 26.04'te HestiaCP `x86-64-v3` ister, çünkü kurduğu nginx.org paketleri x86-64-v2'de "CPU ISA level is lower than required" ile durur; `x86-64-v3`'ü yalnızca şablonun sunucularının çalışabileceği tüm node'larda AVX2 varsa seçin, yoksa sunucular orada açılmaz |
 | Bellek | kurulum programına yetecek kadar (2 GiB) | Panel her sunucunun kendi değerini ayarlar |
 | Ağ | VirtIO, internete çıkan bir bridge | Kurulum ve güncellemeler ister; bu yapılandırma 4. adımda kaldırılır |
 

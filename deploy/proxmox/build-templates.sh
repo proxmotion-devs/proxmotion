@@ -21,10 +21,15 @@
 #   ONLY        space-separated template keys to build (default: every prepared image)
 #   WORKDIR     directory with the prepared images (default: /root/proxmotion-templates)
 #   REFRESH     1 = build new templates even if some already exist (default: 0)
+#   CPU         CPU type of the templates (default: x86-64-v2-AES). x86-64-v3
+#               needs AVX2 on every node servers of the templates may run on;
+#               this node is checked, the others are not. HestiaCP on Ubuntu
+#               26.04 needs it (nginx.org's packages for 26.04 stop on v2).
 #
 # Examples:
 #   STORAGE=local-lvm POOL=proxmotion ./build-templates.sh
 #   REFRESH=1 ONLY="ubuntu-24.04" ./build-templates.sh
+#   CPU=x86-64-v3 ONLY="ubuntu-26.04" ./build-templates.sh
 set -euo pipefail
 
 STORAGE="${STORAGE:-local-lvm}"
@@ -36,6 +41,7 @@ WORKDIR="${WORKDIR:-/root/proxmotion-templates}"
 # qm's import-from needs an absolute path.
 WORKDIR="$(realpath -m -- "$WORKDIR")"
 REFRESH="${REFRESH:-0}"
+CPU="${CPU:-x86-64-v2-AES}"
 
 NODE="$(hostname -s)"
 TODAY="$(date +%Y%m%d)"
@@ -51,6 +57,27 @@ require_node() {
     echo "qm/pvesh not found: this is not a Proxmox VE node." >&2
     exit 1
   fi
+}
+
+# Refuses a CPU type this node cannot run, so a template never fails only once
+# a server cloned from it is started.
+check_cpu() {
+  if [[ ! "$CPU" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "CPU must be a Proxmox CPU type such as x86-64-v2-AES or x86-64-v3." >&2
+    exit 1
+  fi
+  local flag=""
+  case "$CPU" in
+  x86-64-v3*) flag=avx2 ;;
+  x86-64-v4*) flag=avx512f ;;
+  esac
+  [[ -n "$flag" ]] || return 0
+  if ! grep -qw "$flag" /proc/cpuinfo; then
+    echo "This node's CPU has no $flag, so VMs of CPU type $CPU cannot start on it." >&2
+    echo "Leave CPU unset (x86-64-v2-AES) or build the templates on nodes that have $flag." >&2
+    exit 1
+  fi
+  log "CPU type $CPU: every node servers of these templates may run on needs $flag"
 }
 
 # True when the template key is selected by ONLY (or ONLY is empty).
@@ -104,15 +131,11 @@ create_template() {
   local pool_args=()
   [[ -n "$POOL" ]] && pool_args=(--pool "$POOL")
 
-  # The CPU type the web interface proposes: without --cpu, qm create gives
-  # kvm64, on which distributions built for x86-64-v2 (RHEL 9 and its
-  # rebuilds) do not boot (seen 2026-12-09, PVE 9.3.1). Ubuntu 26.04 gets
-  # x86-64-v3: nginx.org's packages for it need AVX2 and stop with "CPU ISA
-  # level is lower than required" on x86-64-v2 (seen 2026-12-11, HestiaCP).
-  local cpu=x86-64-v2-AES
-  [[ "$name" == tpl-ubuntu-26.04* ]] && cpu=x86-64-v3
+  # The default CPU is the type the web interface proposes: without --cpu,
+  # qm create gives kvm64, on which distributions built for x86-64-v2 (RHEL 9
+  # and its rebuilds) do not boot (seen 2026-12-09, PVE 9.3.1).
   qm create "$vmid" --name "$name" "${pool_args[@]}" \
-    --ostype l26 --cpu "$cpu" --cores 1 --memory 1024 \
+    --ostype l26 --cpu "$CPU"--cores 1 --memory 1024 \
     --scsihw virtio-scsi-single \
     --net0 "virtio,bridge=$BRIDGE" \
     --agent enabled=1 \
@@ -158,6 +181,7 @@ build() {
 
 main() {
   require_node
+  check_cpu
 
   local wanted
   for wanted in $ONLY; do

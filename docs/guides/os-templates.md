@@ -229,6 +229,7 @@ STORAGE=local-lvm POOL=proxmotion ./build-templates.sh
 | `ONLY` | all prepared images | Space-separated keys; a missing image is then an error |
 | `WORKDIR` | `/root/proxmotion-templates` | Where the images are |
 | `REFRESH` | `0` | `1` = build a new dated template even if one exists (see step 5) |
+| `CPU` | `x86-64-v2-AES` | CPU type of the templates. Keep the default unless an app needs more: HestiaCP on Ubuntu 26.04 needs `x86-64-v3` (`CPU=x86-64-v3 ONLY="ubuntu-26.04"`), because nginx.org's packages for 26.04 need AVX2. Servers of such a template start only on nodes with AVX2; the script refuses when this node has none, but cannot check the other nodes of the cluster |
 
 What to expect:
 
