@@ -246,6 +246,66 @@ class UsageLimitsTest extends TestCase
         $this->assertSame(0, Task::query()->count());
     }
 
+    public function test_a_server_exempted_while_the_collection_runs_is_not_suspended()
+    {
+        config(['proxmotion.usage.traffic_action' => 'suspend']);
+        $this->collect();
+
+        // An administrator exempts it after the collection read the server.
+        $this->proxmox->onRequest = function (string $method, string $path): void {
+            if ($method === 'GET' && str_starts_with($path, '/cluster/resources')) {
+                Server::query()->whereKey($this->server->id)->update(['usage_exempt' => true]);
+            }
+        };
+        $this->collect(11 * 1000 ** 3);
+
+        $this->server->refresh();
+        $this->assertSame(ServerStatus::Active, $this->server->status);
+        $this->assertNull($this->server->suspension_cause);
+        $this->assertSame(0, Task::query()->count());
+    }
+
+    public function test_a_server_suspended_again_by_the_billing_system_is_not_unsuspended_with_the_new_period()
+    {
+        config(['proxmotion.usage.traffic_action' => 'suspend']);
+        $this->collect();
+        $this->collect(11 * 1000 ** 3);
+        $this->assertSame(SuspensionCause::Traffic, $this->server->refresh()->suspension_cause);
+
+        // November; the billing system takes the suspension over while the collection runs.
+        $this->travelTo(Carbon::parse('2026-11-01 00:01:00'));
+        $this->proxmox->onRequest = function (string $method, string $path): void {
+            if ($method === 'GET' && str_starts_with($path, '/cluster/resources')) {
+                Server::query()->whereKey($this->server->id)->update(['suspension_cause' => null, 'suspension_reason' => 'Unpaid invoice']);
+            }
+        };
+        $this->collect();
+
+        $this->server->refresh();
+        $this->assertSame(ServerStatus::Suspended, $this->server->status);
+        $this->assertSame('Unpaid invoice', $this->server->suspension_reason);
+        $this->assertSame(1, Task::query()->count(), 'No unsuspend task.');
+    }
+
+    public function test_a_failed_suspension_leaves_no_cause_on_the_active_server()
+    {
+        config(['proxmotion.usage.traffic_action' => 'suspend']);
+        $this->collect();
+        // Proxmox refuses the shutdown of the suspension.
+        $this->proxmox->onRequest = function (string $method, string $path): void {
+            if ($method === 'POST' && str_contains($path, '/status/')) {
+                throw new \RuntimeException('Connection refused');
+            }
+        };
+        $this->collect(11 * 1000 ** 3);
+
+        $this->server->refresh();
+        $this->assertSame(TaskStatus::Failed, Task::query()->sole()->status);
+        $this->assertSame(ServerStatus::Active, $this->server->status);
+        $this->assertNull($this->server->suspension_cause);
+        $this->assertNull($this->server->suspension_reason);
+    }
+
     public function test_a_server_busy_for_a_whole_window_is_stopped()
     {
         config([

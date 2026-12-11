@@ -118,7 +118,7 @@ class DriftController extends Controller
 
         try {
             match ($server->status) {
-                ServerStatus::Suspended => $tasks->start($server, TaskType::Suspend, $admin),
+                ServerStatus::Suspended => $tasks->start($server, TaskType::Suspend, $admin, allowedFrom: [ServerStatus::Suspended]),
                 ServerStatus::Active => $power->request($server, PowerAction::Start, $admin, $request->ip()),
                 default => abort(422),
             };

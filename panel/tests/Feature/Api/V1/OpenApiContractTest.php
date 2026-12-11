@@ -4,6 +4,7 @@ namespace Tests\Feature\Api\V1;
 
 use Illuminate\Routing\Route as RouteDefinition;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\Yaml\Yaml;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,19 @@ class OpenApiContractTest extends TestCase
 
         $this->assertNotEmpty($routes);
         $this->assertSame($routes, $this->documentedOperations());
+    }
+
+    public function test_the_document_is_valid_yaml()
+    {
+        // Tools that read the contract (generators, the billing modules' authors) parse it whole.
+        $document = Yaml::parseFile(base_path('../docs/api/openapi.yaml'));
+
+        $this->assertIsArray($document);
+        $this->assertArrayHasKey('paths', $document);
+        $this->assertSame(
+            'What Proxmotion does about it, as set in the panel',
+            $document['components']['schemas']['UsageViolation']['properties']['action']['description'] ?? null,
+        );
     }
 
     /**

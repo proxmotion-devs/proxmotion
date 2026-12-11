@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Exceptions\TaskAlreadyRunning;
 use App\Provisioning\TaskRunner;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -226,24 +227,31 @@ final readonly class AppInstaller
         // Another installation of the app may have succeeded since this one failed.
         $this->ensureNotInstalled($server, $installation->app_recipe_id);
 
-        $installation = DB::transaction(function () use ($installation, $actor) {
-            $installation->forceFill([
+        $installation = DB::transaction(fn () => $this->start($installation, $actor, function (AppInstallation $current): void {
+            // Read again under its lock: two retries at once, or one racing a
+            // cancel or a reinstall, start at most one installer.
+            if ($current->status !== AppInstallationStatus::Failed) {
+                throw new AppInstallConflict('Only a failed installation can be retried.');
+            }
+
+            $current->forceFill([
                 'status' => AppInstallationStatus::Queued,
                 'progress' => 0,
                 'step' => null,
                 'error' => null,
                 'finished_at' => null,
             ])->save();
-
-            return $this->start($installation, $actor);
-        });
+        }));
 
         AuditLog::record('app.install_retried', $actor, $server, ['app' => $installation->recipe->slug, 'installation' => $installation->uuid], $ipAddress);
 
         return $installation;
     }
 
-    private function start(AppInstallation $installation, User|ApiToken $actor): AppInstallation
+    /**
+     * @param  (Closure(AppInstallation): void)|null  $prepare  checks and changes an existing installation under its lock
+     */
+    private function start(AppInstallation $installation, User|ApiToken $actor, ?Closure $prepare = null): AppInstallation
     {
         // Refuses while another task runs or the server is no longer active, which rolls
         // the installation back. The checks made before are made again under the
@@ -254,7 +262,13 @@ final readonly class AppInstaller
             $actor,
             input: ['installation' => $installation->uuid],
             allowedFrom: [ServerStatus::Active],
-            guard: function (Server $current) use ($installation): void {
+            guard: function (Server $current) use ($installation, $prepare): void {
+                if ($prepare !== null) {
+                    $locked = AppInstallation::query()->whereKey($installation->id)->lockForUpdate()->firstOrFail();
+                    $prepare($locked);
+                    $installation->setRawAttributes($locked->getAttributes(), true);
+                }
+
                 $this->ensureNothingRunning($current, except: $installation);
                 $this->ensureNotInstalled($current, $installation->app_recipe_id, except: $installation);
             },

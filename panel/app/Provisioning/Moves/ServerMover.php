@@ -191,7 +191,19 @@ final readonly class ServerMover
                     $this->ips->assign($move, $ipv4Pool, $spec->ipv4Count, $ipv6Pool, $spec->ipv6Count);
                 }
 
-                $task = $this->tasks->start($server, TaskType::Move, $actor, allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], dispatch: false);
+                $task = $this->tasks->start($server, TaskType::Move, $actor, allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], dispatch: false, guard: function (Server $current): void {
+                    // Under the server's lock: an app script started, a paused suspension or
+                    // another move since the checks above would be carried into this one.
+                    if (($refusal = self::serverRefusal($current)) !== null) {
+                        throw new ProvisioningException($refusal);
+                    }
+
+                    // TaskRunner lets moves past an unfinished move (a move finishes one);
+                    // a new move must not start from where the VM no longer is.
+                    if (ServerMove::query()->where('server_id', $current->id)->whereNotNull('migrated_at')->whereNull('recorded_at')->exists()) {
+                        throw new ProvisioningException('The server was moved but the move is not finished. Finish the move first.');
+                    }
+                });
                 $task->forceFill(['server_move_id' => $move->id])->save();
 
                 AuditLog::record('server.move_started', $actor, $server, $this->auditProperties($move), $ipAddress);

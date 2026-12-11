@@ -31,6 +31,6 @@ class ServerConsoleController extends ApiController
         return response()->json(['data' => [
             'url' => $link['url'],
             'expires_at' => $link['expires_at']->toIso8601String(),
-        ]], 201);
+        ]], 201)->header('Cache-Control', 'no-store, private');
     }
 }

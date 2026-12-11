@@ -176,14 +176,16 @@ class AppApiTest extends ApiTestCase
         $uri = "/api/v1/servers/{$this->server->uuid}/apps/{$installation->uuid}";
         [, $withoutSecrets] = $this->issueToken([ApiScope::ServersRead]);
 
-        $this->api('GET', $uri, secret: $withoutSecrets)->assertOk()->assertJsonPath('data.status', 'installed')->assertJsonMissingPath('data.outputs');
+        $response = $this->api('GET', $uri, secret: $withoutSecrets)->assertOk()->assertJsonPath('data.status', 'installed')->assertJsonMissingPath('data.outputs');
+        $this->assertStringNotContainsString('no-store', (string) $response->headers->get('Cache-Control'));
 
-        $this->api('GET', $uri)->assertOk()->assertJsonPath('data.outputs', [
+        // Outputs are kept out of every cache in between, like the root password.
+        $this->api('GET', $uri)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('data.outputs', [
             ['key' => 'client_config', 'type' => 'file', 'label' => ['en' => 'Client configuration', 'tr' => 'İstemci yapılandırması'], 'secret' => true, 'value' => null, 'filename' => 'client.conf', 'content_base64' => base64_encode("[Interface]\nPrivateKey = secret\n")],
             ['key' => 'endpoint', 'type' => 'text', 'label' => ['en' => 'Server endpoint', 'tr' => 'Sunucu adresi'], 'secret' => false, 'value' => '203.0.113.2:51820', 'filename' => null, 'content_base64' => null],
         ]);
 
-        $this->api('GET', "/api/v1/servers/{$this->server->uuid}/apps")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.outputs.1.value', '203.0.113.2:51820');
+        $this->api('GET', "/api/v1/servers/{$this->server->uuid}/apps")->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonCount(1, 'data')->assertJsonPath('data.0.outputs.1.value', '203.0.113.2:51820');
     }
 
     public function test_trials_of_drafts_are_never_shown_or_sent_to_billing_systems()
@@ -317,9 +319,9 @@ class AppApiTest extends ApiTestCase
 
         [, $withoutSecrets] = $this->issueToken([ApiScope::ServersRead]);
         $this->api('GET', "{$uri}/runs/{$id}", secret: $withoutSecrets)->assertOk()->assertJsonPath('data.status', 'succeeded')->assertJsonMissingPath('data.outputs');
-        $this->api('GET', "{$uri}/runs/{$id}")->assertJsonPath('data.outputs.0.content_base64', base64_encode("[Interface]\nPrivateKey = phone-secret\n"));
+        $this->api('GET', "{$uri}/runs/{$id}")->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('data.outputs.0.content_base64', base64_encode("[Interface]\nPrivateKey = phone-secret\n"));
 
-        $this->api('GET', "{$uri}/runs")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.outputs.0.filename', 'client.conf');
+        $this->api('GET', "{$uri}/runs")->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.outputs.0.filename', 'client.conf');
         $this->api('GET', "{$uri}/runs", secret: $withoutSecrets)->assertOk()->assertJsonMissingPath('data.0.outputs');
 
         $delivery = WebhookDelivery::query()->where('event', 'app.action_succeeded')->sole();

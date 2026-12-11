@@ -391,12 +391,14 @@ fetch_release() {
 link_shared() {
     local shared="$PREFIX/shared"
 
+    # Given to the panel's user only once, when it is created: later runs never
+    # follow, as root, links the panel's user could have placed inside it.
     if [ ! -d "$shared/storage" ]; then
         cp -a "$release/panel/storage" "$shared/storage"
+        chown -R "$APP_USER:$APP_USER" "$shared/storage"
     fi
-    install -d "$shared/storage/app/private" "$shared/storage/framework/cache/data" \
+    as_app install -d "$shared/storage/app/private" "$shared/storage/framework/cache/data" \
         "$shared/storage/framework/sessions" "$shared/storage/framework/views" "$shared/storage/logs"
-    chown -R "$APP_USER:$APP_USER" "$shared/storage"
     chown -R "$APP_USER:$APP_USER" "$release/panel/bootstrap/cache"
 
     rm -rf "$release/panel/storage"
@@ -671,12 +673,23 @@ backup_native_database() {
     log "Database backup saved to ${backup%.partial}"
 }
 
+# Whether a unit is active, giving one that is still starting (restarted a moment
+# ago by the upgrade) up to 15 seconds.
+wait_unit_active() {
+    local unit="$1" waited=0
+    while [ "$(systemctl is-active "$unit" 2>/dev/null)" = activating ] && [ "$waited" -lt 15 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    systemctl is-active --quiet "$unit"
+}
+
 finish_native_upgrade() {
     local framework="$PREFIX/shared/storage/framework"
-    systemctl is-active --quiet "php$PHP_VERSION-fpm" || die "PHP-FPM is not active. Check systemctl status."
+    wait_unit_active "php$PHP_VERSION-fpm" || die "PHP-FPM is not active. Check systemctl status."
     local unit
     for unit in nginx proxmotion-worker proxmotion-scheduler proxmotion-reverb proxmotion-console-proxy; do
-        systemctl is-active --quiet "$unit" || die "$unit is not active. Check systemctl status."
+        wait_unit_active "$unit" || die "$unit is not active. Check systemctl status."
     done
     if [ -f "$framework/down" ] && [ ! -f "$framework/proxmotion-upgrade.down" ]; then
         log "The administrator's maintenance mode is still active."
@@ -715,6 +728,32 @@ enter_upgrade_maintenance() {
     if ! artisan "$active" down --retry=60; then
         as_app rm -f -- "$framework/proxmotion-upgrade.down"
         die "The panel could not go into maintenance mode."
+    fi
+}
+
+# The panel closes before the dump, so nothing is written after it that the upgrade
+# would leave out of the backup. A failed dump opens it again, unless it was closed
+# already (an administrator's maintenance mode stays).
+backup_before_upgrade() {
+    local current="$1"
+    if [ -f "$PREFIX/shared/storage/framework/down" ]; then
+        backup_native_database "$current"
+        return
+    fi
+
+    enter_upgrade_maintenance "$PREFIX/current"
+    # die exits the script: the trap reopens the panel (and keeps fetch_release's cleanup).
+    trap 'reopen_after_failed_backup; rm -rf "${work:-}"' EXIT
+    backup_native_database "$current"
+    trap 'rm -rf "${work:-}"' EXIT
+}
+
+reopen_after_failed_backup() {
+    if artisan "$PREFIX/current" up > /dev/null 2>&1; then
+        as_app rm -f -- "$PREFIX/shared/storage/framework/proxmotion-upgrade.down"
+        log "The panel is open again; nothing was upgraded."
+    else
+        log "The panel stays in maintenance mode. Run php artisan up once the backup works."
     fi
 }
 
@@ -813,6 +852,9 @@ upgrade_compose() {
         || die "Compose could not apply the upgrade. Check docker compose logs migrate, then rerun the upgrade."
     [ "$(compose_for_version "$version" exec -T web cat /var/www/panel/VERSION)" = "$version" ] \
         || die "The running panel does not report $version. Check the Compose services, then rerun the upgrade."
+    # Through nginx and PHP, as browsers reach it: the containers can be up while the panel fails.
+    compose_for_version "$version" exec -T nginx wget -q -O /dev/null http://127.0.0.1/up \
+        || die "The panel does not answer /up. Check docker compose logs web nginx, then rerun the upgrade."
     rm -f -- "$pending"
     log "Proxmotion $version is running."
 }
@@ -860,7 +902,7 @@ main() {
             fetch_release
         fi
         if [ ! -f "$pending" ]; then
-            backup_native_database "$current"
+            backup_before_upgrade "$current"
             record_target "$pending"
         fi
         enter_upgrade_maintenance "$PREFIX/current"

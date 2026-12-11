@@ -16,26 +16,31 @@ use Tests\TestCase;
 class PowerShellScriptsTest extends TestCase
 {
     /**
-     * @return list<string>
+     * The panel's library (recipes/_lib) and the Windows recipes of the fixtures;
+     * the bundled recipes themselves live in proxmotion-recipes (docs/adr/0041).
+     *
+     * @return array<string, string> path => path relative to its recipes directory
      */
     private function scripts(): array
     {
         $files = [];
 
-        foreach ((new Finder)->files()->in(base_path('recipes'))->name('*.ps1') as $file) {
-            $files[] = $file->getRealPath();
+        foreach ([base_path('recipes'), base_path('tests/Fixtures/recipes')] as $root) {
+            foreach ((new Finder)->files()->in($root)->name('*.ps1') as $file) {
+                $files[(string) $file->getRealPath()] = str_replace('\\', '/', $file->getRelativePathname());
+            }
         }
 
-        sort($files);
+        ksort($files);
 
         return $files;
     }
 
     public function test_recipe_scripts_stop_on_errors_and_use_the_helpers()
     {
-        foreach ($this->scripts() as $file) {
-            $relative = str_replace('\\', '/', substr($file, strlen(base_path('recipes')) + 1));
+        $checked = 0;
 
+        foreach ($this->scripts() as $file => $relative) {
             if (str_starts_with($relative, '_lib/') || str_ends_with($relative, '/lib.ps1')) {
                 continue;
             }
@@ -43,7 +48,10 @@ class PowerShellScriptsTest extends TestCase
             $content = (string) file_get_contents($file);
             $this->assertStringContainsString("\$ErrorActionPreference = 'Stop'", $content, $relative);
             $this->assertStringContainsString('. "$env:PROXMOTION_APP_DIR\proxmotion.ps1"', $content, $relative);
+            $checked++;
         }
+
+        $this->assertGreaterThan(0, $checked, 'No recipe script was checked.');
     }
 
     public function test_every_powershell_file_parses()
@@ -65,7 +73,7 @@ class PowerShellScriptsTest extends TestCase
             PS1;
 
         $process = new Process([$shell, '-NoProfile', '-NonInteractive', '-Command', $check]);
-        $process->setInput(implode("\n", $this->scripts()));
+        $process->setInput(implode("\n", array_keys($this->scripts())));
         $process->run();
 
         $this->assertSame(0, $process->getExitCode(), $process->getOutput().$process->getErrorOutput());

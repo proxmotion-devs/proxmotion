@@ -1,7 +1,7 @@
-# Remaining verification and production readiness (0.1.8-rc.6)
+# Remaining verification and production readiness (0.1.8-rc.7)
 
 This is the plan for the next round of checks on real systems, written on 2026-12-11 before
-the test Proxmox VE nodes are reinstalled, and an honest estimate of how ready the panel is
+the test Proxmox VE nodes are reinstalled (updated the same day for 0.1.8-rc.7), and an honest estimate of how ready the panel is
 for production. The authoritative checklist stays in
 [AGENTS.md §10](../../AGENTS.md#not-yet-verified-against-real-systems); the procedure for
 preparing a node, a token and the panel is in [real-proxmox-verification.md](real-proxmox-verification.md).
@@ -115,6 +115,63 @@ through (VMware: expose the host CPU's features).
 ## 4. Remaining tests
 
 Each item: what to do, what to expect. IDs are used in section 5.
+
+### 4.0 Regression on the reinstalled lab (0.1.8-rc.7)
+
+Everything verified so far ran on the old nodes. After the reinstall, run the main flows
+once more on the new lab before the open items below, so a reinstall problem is not
+mistaken for a new one. Items marked *rc.7* exercise the fixes of the 0.1.8-rc.6 audit.
+
+| ID | Steps | Expected |
+|---|---|---|
+| G1 | Add the cluster and node D with new pool-limited tokens (also without `Pool.Audit` and without `Datastore.Audit` on `/storage` once, to see the warning); sync | Permission check lists nothing missing or excess with the right token, and names the missing privilege otherwise; nodes, storages, bridges, templates synced; storage health filled |
+| G2 | Templates: `build-templates.sh` (Debian 12/13, Ubuntu 22.04/24.04/26.04, AlmaLinux 8/9, Rocky 9), Windows Server 2022, FreeBSD 14/15; *Copy to a node* of one template, and one copy to a storage of another type | Copies succeed; the refused one is refused before anything is cloned; a copy whose clone fails deletes only its clone (*rc.7*: the clone's task is waited for) |
+| G3 | Create, reinstall and *Rebuild from scratch* one server of each template family (Debian, Ubuntu, AlmaLinux, Windows, FreeBSD), full and linked clone | *Active* after cloud-init / Windows setup; every check from inside passes |
+| G4 | Power: start, shutdown (also a guest ignoring it), stop, reboot; suspend in *Shutdown* and *Pause* mode, unsuspend | States match Proxmox; shutdown timeout honoured |
+| G5 | Root password, hostname, disk grow, *Edit IP addresses*, primary change, *Apply again*, SSH keys (Linux and Windows) | Applied inside the guest, kept across a restart |
+| G6 | *rc.7*: start two operations on one server at once (e.g. power and reinstall from the API in parallel, or reinstall while a snapshot is taken) | One runs, the other answers `409`; nothing half-done |
+| G7 | Firewall (*drop* with rules, rule set), isolation, anti-spoofing from a neighbour | As verified before |
+| G8 | Admin console and customer console link, over plain HTTP and through a TLS proxy (*rc.7*) | Link works once; its API answer and redirect carry `Cache-Control: no-store, private`; the link is not in nginx's access log; the page's history is encrypted only over HTTPS |
+| G9 | Snapshots (take, roll back, delete); backups (manual, scheduled, restore, delete); cancel a running backup from the task list (*rc.7*) | Cancelled backup ends *failed* once, no stage runs after the cancel, no VM lock left |
+| G10 | Move a running server to another node, and try a second move while the first runs (*rc.7*) | First succeeds; second refused |
+| G11 | Apps: install (post and with the order), action, upgrade, uninstall, retry, cancel on Linux; IIS or Chocolatey on Windows with a user-owned `C:\ProgramData\Proxmotion` and a junction in place of `apps` (*rc.7*) | Runs succeed; a retry or uninstall on an installation that changed meanwhile answers `409`; the Windows folders end owned by SYSTEM with nothing written through the junction |
+| G12 | Usage: a small traffic quota with *suspend*; a usage limit with *stop*; let a suspend fail once (e.g. the node unreachable) (*rc.7*) | Suspended and unsuspended as configured; a failed suspension leaves the server *active* without a suspension cause |
+| G13 | Drift: change cores by hand, migrate a VM by hand, delete a VM by hand | Reported, never repaired automatically |
+| G14 | rDNS through PowerDNS, webhooks to a receiver, a test email | As verified before |
+| G15 | LXC pilot: create, reboot, reinstall, console, terminate | As verified before |
+| G16 | Native install of 0.1.8-rc.6 on a Debian server, then `sudo proxmotion upgrade` to 0.1.8-rc.7 (*rc.7*); once with MariaDB stopped during the backup | Panel closed (503) during the dump; a failed dump reopens the panel and changes nothing; the upgrade then finishes |
+
+Already run on the old nodes before the reinstall (2026-12-11, PVE 9.3.1, Debian 13, from a
+local Docker panel); repeat them on the new lab anyway:
+
+- ~~G6: four operations (reboot, password reset, suspension, backup) started on one server at
+  the same moment from four processes: one ran, three were refused (*Another task is still
+  running*); on the suspended server reboot, start, password reset, SSH keys, reinstall and a
+  second suspension were refused~~.
+- ~~G9: a running backup cancelled from the task list: vzdump ended *interrupted by signal*, no
+  archive and no row, no VM lock. A backup whose task was ended while vzdump went on to
+  finish (`OK`) was neither recorded nor pruned~~. Finding: that archive stayed on the storage,
+  unknown to the panel (the cancel's `StopProxmoxTask` came too late when vzdump had just
+  ended). `StopProxmoxTask` now waits for vzdump to end and deletes an archive whose notes
+  carry the backup's uuid while no backup records it, also after a backup task failed or
+  passed its deadline; ~~a cancel landing 0.25 s after vzdump ended `OK` left no archive, and a
+  normal backup afterwards was recorded as before~~ (verified the same day).
+- ~~G10: three moves of one running server requested at the same moment: one live move to the
+  other node ran and succeeded, two were refused; a move requested while the previous one was
+  marked migrated but not recorded was refused (*Finish the move first*)~~ (that state was
+  written by hand).
+- ~~G12: a traffic quota of 1 byte with *suspend*: the suspension was queued with cause
+  `traffic` and its reason, then failed (the cluster's address pointed to an unreachable host
+  for the test); the server stayed *active* with no cause and no reason, and the violation was
+  resolved once the quota was removed~~.
+- ~~G2: a Windows Server 2022 template copy (40 GiB) past its deadline while Proxmox still
+  cloned~~. Finding: the panel stopped the clone, and Proxmox left the half-made VM locked
+  (`lock: clone`) with its disks, which only root may unlock, so the cleanup's destroy failed
+  (*VM is locked (clone)*). A clone past its deadline is now left to end
+  (`TemplateCopier::CLONE_GRACE_MINUTES`, 120) and its VM deleted afterwards: the copy then
+  failed about 2.5 minutes later with the VM gone from both nodes and the template unlocked.
+  A clone still running after that is stopped, and a lock it leaves is named in the copy's
+  error with the `qm unlock` and `qm destroy` to run.
 
 ### 4.1 WHMCS (needs a WHMCS licence; the top priority)
 
@@ -230,9 +287,10 @@ Each item: what to do, what to expect. IDs are used in section 5.
 ## 5. Suggested order
 
 1. Reinstall the lab (section 3), templates, panel setup.
-2. T10, T11, then the topology items T1–T9.
-3. IPv6 (V1–V6) if a range is available.
-4. Networking, Windows, Linux leftovers (N1–N5, M1–M4, L1–L4), backups (B1–B3).
-5. Scale (S1–S3) and installation (I1–I6).
-6. WHMCS (W1–W11) as soon as a licence is available; this decides whether a production
+2. The regression of section 4.0 (G1–G16).
+3. T10, T11, then the topology items T1–T9.
+4. IPv6 (V1–V6) if a range is available.
+5. Networking, Windows, Linux leftovers (N1–N5, M1–M4, L1–L4), backups (B1–B3).
+6. Scale (S1–S3) and installation (I1–I6).
+7. WHMCS (W1–W11) as soon as a licence is available; this decides whether a production
    release is possible.

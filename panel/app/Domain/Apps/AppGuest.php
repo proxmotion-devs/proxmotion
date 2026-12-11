@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Apps;
 
 use App\Enums\OsPlatform;
+use App\Proxmox\Exceptions\GuestAgentException;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Resources\GuestAgentResource;
 
@@ -31,8 +32,12 @@ final class AppGuest
     /** The script that stops runners (panel/recipes/_lib, docs/adr/0030), written only when something is stopped. */
     public const array STOP_FILES = ['linux' => 'stop.sh', 'windows' => 'stop.ps1'];
 
-    /** Full control for SYSTEM and Administrators only, by SID (names are localized). */
-    public const array WINDOWS_ACL = ['/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q'];
+    /**
+     * Full control for SYSTEM and Administrators only, by SID (names are
+     * localized). /L: a link raced in place of the directory gets the ACL
+     * itself, never what it points to.
+     */
+    public const array WINDOWS_ACL = ['/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/L', '/Q'];
 
     private const array POWERSHELL = ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File'];
 
@@ -56,9 +61,7 @@ final class AppGuest
      */
     public static function lockWindowsDirectory(GuestAgentResource $agent, int $vmid, string $path): void
     {
-        $link = $agent->run($vmid, ['fsutil', 'reparsepoint', 'query', $path]);
-
-        if ($link->exitCode === 0 && trim($link->stdout) !== '') {
+        if (self::isLink($agent, $vmid, $path)) {
             $agent->runOrFail($vmid, ['cmd.exe', '/c', 'rmdir', $path]);
         }
 
@@ -70,6 +73,25 @@ final class AppGuest
         $agent->runOrFail($vmid, ['icacls', $path, '/setowner', '*S-1-5-18', '/T', '/C', '/L', '/Q']);
         $agent->runOrFail($vmid, ['icacls', $path, '/reset', '/T', '/C', '/L', '/Q']);
         $agent->runOrFail($vmid, ['icacls', $path, ...self::WINDOWS_ACL]);
+
+        // A user could have swapped the directory for a link between the first
+        // check and the lock; once it is locked, no user can any more.
+        if (self::isLink($agent, $vmid, $path)) {
+            throw new GuestAgentException("{$path} inside VM {$vmid} was replaced by a link while it was being locked: refusing to write through it.");
+        }
+    }
+
+    /**
+     * Whether a path is a junction or symbolic link: fsutil answers 0 and
+     * prints the reparse data only for one.
+     *
+     * @throws ProxmoxException
+     */
+    private static function isLink(GuestAgentResource $agent, int $vmid, string $path): bool
+    {
+        $link = $agent->run($vmid, ['fsutil', 'reparsepoint', 'query', $path]);
+
+        return $link->exitCode === 0 && trim($link->stdout) !== '';
     }
 
     /**
@@ -87,9 +109,14 @@ final class AppGuest
             return;
         }
 
-        // C:\ProgramData is readable by every user: lock the apps directory first.
-        // mkdir fails harmlessly for a directory that exists; a write into one that
-        // could not be made fails afterwards.
+        // C:\ProgramData is readable by every user: lock C:\ProgramData\Proxmotion,
+        // then the apps directory, before anything is written. The parent may not
+        // exist yet when an app comes before any guest script (an adopted server),
+        // and whoever owns it could rename apps away. mkdir fails harmlessly for a
+        // directory that exists; a write into one that could not be made fails
+        // afterwards.
+        // dirname() before windowsPath(): PHP on Linux splits only at slashes.
+        self::lockWindowsDirectory($agent, $vmid, self::windowsPath(dirname(self::WINDOWS_ROOT)));
         self::lockWindowsDirectory($agent, $vmid, self::windowsPath(self::WINDOWS_ROOT));
         $agent->run($vmid, ['cmd.exe', '/c', 'mkdir', ...array_map(self::windowsPath(...), $directories)]);
     }

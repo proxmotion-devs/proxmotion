@@ -29,7 +29,9 @@ inputs:
     - key: admin_password
       type: password
       required: false
-      label: { en: Admin password, tr: Yönetici parolası }
+      label:
+          en: Admin password (optional)
+          tr: Yönetici parolası (isteğe bağlı)
 outputs:
     - key: client_config
       type: file

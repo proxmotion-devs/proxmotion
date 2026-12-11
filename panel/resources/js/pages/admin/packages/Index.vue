@@ -69,11 +69,7 @@ const names = (choices: { id: number; name: string }[], ids: number[]) =>
         .map((choice) => choice.name)
         .join(', ');
 
-const toggled = (
-    ids: number[],
-    id: number,
-    value: boolean | 'indeterminate',
-) =>
+const toggled = (ids: number[], id: number, value: boolean | 'indeterminate') =>
     value === true ? [...ids, id] : ids.filter((existing) => existing !== id);
 
 const toggleGroup = (id: number, value: boolean | 'indeterminate') => {

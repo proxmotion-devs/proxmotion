@@ -203,7 +203,7 @@ final readonly class ServerSshKeys
         $current = self::of($server);
         $task = $this->tasks->start($server, TaskType::ChangeSshKeys, $actor, input: [
             'ssh_keys' => array_map(fn (PublicKey $key) => $key->toString(), $keys),
-        ]);
+        ], allowedFrom: [ServerStatus::Active]);
 
         AuditLog::record('server.ssh_keys_changed', $actor, $server, [
             'added' => array_map(fn (PublicKey $key) => $key->fingerprint(), self::without($keys, $current)),

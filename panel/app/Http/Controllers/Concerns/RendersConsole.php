@@ -56,7 +56,12 @@ trait RendersConsole
         // The page holds a console ticket and password: kept out of the browser's
         // history in plain text (encrypted, the key dropped on sign-out) and out of
         // every cache, so Back or a shared machine never shows them again.
-        Inertia::encryptHistory();
+        // Inertia encrypts with the Web Crypto API, which browsers offer only on
+        // secure origins: over plain HTTP it would leave the page blank, so the
+        // page then relies on no-store alone.
+        if (request()->secure()) {
+            Inertia::encryptHistory();
+        }
 
         $response = Inertia::render($server->guest_type === GuestType::Lxc && $backUrl !== null ? 'console/Terminal' : 'console/Show', [
             'server' => ['uuid' => $server->uuid, 'hostname' => $showHostname ? $server->hostname : null],

@@ -119,6 +119,54 @@ class AppRunTest extends TestCase
         $this->assertSame(1, AuditLog::query()->where('action', 'app.uninstall_requested')->count());
     }
 
+    public function test_an_uninstall_checks_the_installation_again_under_the_lock()
+    {
+        $installation = $this->installed();
+        // A reinstall marked it removed after this request looked.
+        $this->changeUnderTheLock($installation, AppInstallationStatus::Removed);
+
+        try {
+            app(AppRunner::class)->uninstall($installation, $this->admin, '127.0.0.1');
+            $this->fail('The uninstall started on a removed installation.');
+        } catch (AppInstallConflict $e) {
+            $this->assertSame('This app cannot be uninstalled while it is :status.', $e->getMessage());
+        }
+
+        // The simulated change ran inside the refused transaction, so both are rolled back.
+        $this->assertSame(0, AppRun::query()->count());
+    }
+
+    public function test_an_action_checks_the_installation_again_under_the_lock()
+    {
+        $installation = $this->installed();
+        $this->changeUnderTheLock($installation, AppInstallationStatus::Uninstalling);
+
+        try {
+            $this->action($installation, 'add_client', ['name' => 'laptop']);
+            $this->fail('The action started on an installation being uninstalled.');
+        } catch (AppInstallConflict $e) {
+            $this->assertSame('Actions need an installed app.', $e->getMessage());
+        }
+
+        $this->assertSame(0, AppRun::query()->count());
+    }
+
+    /**
+     * Change the installation once the request holds the server's lock, as a
+     * request that won the race would have done after this one looked.
+     */
+    private function changeUnderTheLock(AppInstallation $installation, AppInstallationStatus $status): void
+    {
+        $level = DB::transactionLevel();
+        $done = false;
+        Server::retrieved(function () use ($installation, $status, $level, &$done): void {
+            if (! $done && DB::transactionLevel() > $level) {
+                $done = true;
+                AppInstallation::query()->whereKey($installation->id)->update(['status' => $status->value]);
+            }
+        });
+    }
+
     public function test_a_finished_uninstall_removes_the_installation_its_outputs_and_its_directory()
     {
         $installation = $this->installed();
@@ -207,10 +255,10 @@ class AppRunTest extends TestCase
             $this->assertSame('This app has no action :action.', $e->getMessage());
         }
 
-        $this->action($installation, 'list_clients');
+        $this->action($installation, 'add_client', ['name' => 'laptop']);
 
         try {
-            $this->action($installation, 'list_clients');
+            $this->action($installation, 'add_client', ['name' => 'laptop']);
             $this->fail('Two runs at once.');
         } catch (AppInstallConflict $e) {
             $this->assertSame('Another action is still running for this app.', $e->getMessage());

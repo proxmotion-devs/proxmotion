@@ -6,6 +6,7 @@ namespace App\Domain\Servers;
 
 use App\Enums\GuestType;
 use App\Enums\PowerAction;
+use App\Enums\ServerStatus;
 use App\Models\ApiToken;
 use App\Models\AuditLog;
 use App\Models\Server;
@@ -35,7 +36,9 @@ final readonly class ServerPower
      */
     public function request(Server $server, PowerAction $action, User|ApiToken $actor, ?string $ipAddress): Task
     {
-        $task = $this->tasks->start($server, $action->taskType(), $actor);
+        // Only an active server, checked again under its lock: one suspended or
+        // terminated since the caller looked is left alone.
+        $task = $this->tasks->start($server, $action->taskType(), $actor, allowedFrom: [ServerStatus::Active]);
 
         AuditLog::record('server.power', $actor, $server, ['action' => $action->value, 'hostname' => $server->hostname], $ipAddress);
 

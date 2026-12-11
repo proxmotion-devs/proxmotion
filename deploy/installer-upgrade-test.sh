@@ -100,7 +100,24 @@ as_app() {
     if [[ "$1" == */php8.4 ]]; then return; fi
     "$@"
 }
-systemctl() { :; }
+# Units are active, unless a test says one is still starting (the number of checks
+# in $suite/starts, a file since wait_unit_active reads the state in a subshell) or
+# stays down ($failed_unit).
+printf '0\n' > "$suite/starts"
+systemctl() {
+    [ "$1" = is-active ] || return 0
+    local starts name="${!#}" state=active
+    starts="$(cat "$suite/starts")"
+    if [ "$starts" -gt 0 ]; then
+        printf '%s\n' "$((starts - 1))" > "$suite/starts"
+        state=activating
+    elif [ "$name" = "${failed_unit:-}" ]; then
+        state=failed
+    fi
+    [ "$2" = --quiet ] || printf '%s\n' "$state"
+    [ "$state" = active ]
+}
+sleep() { :; }
 artisan() {
     [ "$1" = "$PREFIX/current" ] || [ "$1" = "$release" ] || fail "Unexpected Artisan path"
     case "$2" in
@@ -117,6 +134,7 @@ curl() { printf '%s' "${http_status:-200}"; }
 mariadb-dump() {
     [ "$*" = '--protocol=socket --single-transaction --quick --databases proxmotion' ] \
         || fail "Unexpected dump arguments"
+    [ "${expect_closed:-0}" = 0 ] || [ -f "$framework/down" ] || fail "The database was dumped while the panel was open"
     printf 'test backup\n'
     [ "${backup_result:-success}" = success ]
 }
@@ -128,6 +146,20 @@ assert_file "${backup[0]}" 'test backup'
 if [ "$(uname -s)" = Linux ]; then
     [ "$(stat -c %a "${backup[0]}")" = 600 ] || fail "Backup is readable by other users"
 fi
+# The panel closes before the dump; a failed dump opens it again.
+mkdir -p "$framework"
+expect_closed=1 backup_result=failure expect_failure 'database backup failed' backup_before_upgrade 0.1.2
+[ ! -e "$framework/down" ] && [ ! -e "$framework/proxmotion-upgrade.down" ] || fail "A failed backup left the panel closed"
+# An administrator's maintenance mode stays through a failed dump.
+touch "$framework/down"
+backup_result=failure expect_failure 'database backup failed' backup_before_upgrade 0.1.2
+[ -f "$framework/down" ] && [ ! -e "$framework/proxmotion-upgrade.down" ] || fail "The administrator's maintenance mode was changed"
+rm -f "$framework/down"
+expect_closed=1 backup_before_upgrade 0.1.2
+[ -f "$framework/down" ] && [ -f "$framework/proxmotion-upgrade.down" ] || fail "The panel did not stay closed for the upgrade"
+artisan "$PREFIX/current" up
+rm -f "$framework/proxmotion-upgrade.down" "$PREFIX/backups/"*.sql
+
 pending="$PREFIX/upgrade.pending"
 record_target "$pending"
 assert_file "$pending" 0.1.9
@@ -144,12 +176,23 @@ touch "$framework/down"
 finish_native_upgrade
 [ -f "$framework/down" ] || fail "Administrator maintenance mode should remain active"
 
+# A unit still starting is waited for; one that stays down fails the upgrade.
+printf '2\n' > "$suite/starts"
+wait_unit_active proxmotion-worker || fail "A unit that finished starting was refused"
+assert_file "$suite/starts" 0
+failed_unit=proxmotion-worker expect_failure 'proxmotion-worker is not active' finish_native_upgrade
+
 mkdir "$suite/compose"
 cd "$suite/compose"
 docker() {
     [ "$1 $2 $3" = 'compose --env-file .env' ] || fail "Unexpected Compose arguments"
     case "$4" in
-        exec) printf '%s\n' "${running:-0.1.2}" ;;
+        exec)
+            if [ "$*" = 'compose --env-file .env exec -T nginx wget -q -O /dev/null http://127.0.0.1/up' ]; then
+                [ "${panel_up:-yes}" = yes ]
+                return
+            fi
+            printf '%s\n' "${running:-0.1.2}" ;;
         pull)
             [ "$PROXMOTION_VERSION" = 0.1.9 ] && [ "$*" = 'compose --env-file .env pull web nginx console-proxy' ] \
                 || fail "Unexpected images or target"
@@ -175,6 +218,9 @@ pull_result=failure expect_failure 'Could not pull every target image' upgrade_c
 grep -qx 'PROXMOTION_VERSION=0.1.2' .env || fail "Failed pull rewrote .env"
 [ ! -e .proxmotion-upgrade.pending ] || fail "Failed pull marked an upgrade in progress"
 apply_result=failure expect_failure 'Check docker compose logs migrate' upgrade_compose
+assert_file .proxmotion-upgrade.pending 0.1.9
+# Containers up and the version right, but the panel answers no /up: the upgrade stays pending.
+running=0.1.9 panel_up=no expect_failure 'The panel does not answer /up' upgrade_compose
 assert_file .proxmotion-upgrade.pending 0.1.9
 running=0.1.9 upgrade_compose
 grep -qx 'PROXMOTION_VERSION=0.1.9' .env || fail "Compose did not write the target version"

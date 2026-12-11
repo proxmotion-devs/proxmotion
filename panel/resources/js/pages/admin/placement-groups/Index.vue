@@ -86,11 +86,7 @@ watch(
     },
 );
 
-const toggled = (
-    ids: number[],
-    id: number,
-    value: boolean | 'indeterminate',
-) =>
+const toggled = (ids: number[], id: number, value: boolean | 'indeterminate') =>
     value === true ? [...ids, id] : ids.filter((existing) => existing !== id);
 
 const nodeNames = (group: PlacementGroup) =>
