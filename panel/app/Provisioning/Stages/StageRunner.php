@@ -149,9 +149,11 @@ final readonly class StageRunner
             $upid = Upid::parse($value);
         }
 
+        // A finished task's UPID stays until the stage ends (run() clears the
+        // stage's state as it moves on): a backup cancelled in between still
+        // finds the vzdump that wrote its archive (TaskFailer::stopBackup()).
+        // A stage run again checks the finished task instead of starting one.
         if ($client->taskWaiter()->check($upid)) {
-            $task->rememberForStage(['upid' => null, 'upid_deadline' => null]);
-
             return null;
         }
 

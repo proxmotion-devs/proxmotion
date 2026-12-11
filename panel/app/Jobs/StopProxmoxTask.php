@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use App\Models\Backup;
 use App\Models\Cluster;
+use App\Models\Task;
 use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxException;
@@ -44,6 +45,20 @@ class StopProxmoxTask implements ShouldQueue
      */
     public function __construct(public int $clusterId, public string $upid, public ?array $backup = null) {}
 
+    /**
+     * Stop the vzdump of a create_backup task, $upid, and delete the archive
+     * it leaves unless a backup records it.
+     */
+    public static function forBackup(Task $task, string $upid): void
+    {
+        self::dispatch($task->server->cluster_id, $upid, [
+            'node' => Upid::parse($upid)->node,
+            'storage' => (string) ($task->input['storage'] ?? ''),
+            'vmid' => (int) $task->server->vmid,
+            'uuid' => (string) ($task->input['backup'] ?? ''),
+        ]);
+    }
+
     public function handle(ProxmoxClientFactory $clients): void
     {
         $cluster = Cluster::query()->find($this->clusterId);
@@ -65,7 +80,13 @@ class StopProxmoxTask implements ShouldQueue
             // Looked at again until vzdump has ended: only then is its archive final.
             if ($client->tasks()->status($upid)['running']) {
                 $client->tasks()->stop($upid);
-                $this->retry();
+
+                if (! $this->retry()) {
+                    Log::warning('A cancelled backup was still running after every attempt to stop it; its archive was not looked for.', [
+                        'upid' => $this->upid,
+                        'backup' => $this->backup['uuid'],
+                    ]);
+                }
 
                 return;
             }

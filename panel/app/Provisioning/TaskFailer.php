@@ -20,7 +20,6 @@ use App\Jobs\StopProxmoxTask;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Task;
-use App\Proxmox\Data\Upid;
 use Throwable;
 
 /**
@@ -129,16 +128,13 @@ final class TaskFailer
     {
         $upid = $task->stageValue('upid');
 
-        if ($task->type !== TaskType::CreateBackup || ! is_string($upid)) {
+        // Only vzdump's: the prune stage keeps the UPID of a delete there, possibly
+        // on another cluster (a backup taken before a move).
+        if ($task->type !== TaskType::CreateBackup || $task->stage !== 'backup' || ! is_string($upid)) {
             return;
         }
 
-        StopProxmoxTask::dispatch($task->server->cluster_id, $upid, [
-            'node' => Upid::parse($upid)->node,
-            'storage' => (string) ($task->input['storage'] ?? ''),
-            'vmid' => (int) $task->server->vmid,
-            'uuid' => (string) ($task->input['backup'] ?? ''),
-        ]);
+        StopProxmoxTask::forBackup($task, $upid);
     }
 
     /**
