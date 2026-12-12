@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Billing systems and their API tokens (docs/adr/0008). A token only sees
@@ -24,7 +25,7 @@ use Inertia\Response;
  */
 class BillingSystemController extends Controller
 {
-    public function index(): Response
+    public function index(): Response|SymfonyResponse
     {
         // A secret shown once: on HTTPS (Web Crypto needs a secure context) keep it out
         // of the browser's history state in plain text.
@@ -32,7 +33,7 @@ class BillingSystemController extends Controller
             Inertia::encryptHistory();
         }
 
-        return Inertia::render('admin/billing-systems/Index', [
+        $page = Inertia::render('admin/billing-systems/Index', [
             'billingSystems' => BillingSystem::query()
                 ->withCount('servers')
                 ->with([
@@ -65,6 +66,8 @@ class BillingSystemController extends Controller
             'scopes' => array_map(fn (ApiScope $scope) => ['value' => $scope->value, 'label' => $scope->label()], ApiScope::cases()),
             'newToken' => session('new_api_token'),
         ]);
+
+        return $this->secretPage($page, session()->has('new_api_token'));
     }
 
     public function store(Request $request, #[CurrentUser] User $admin): RedirectResponse

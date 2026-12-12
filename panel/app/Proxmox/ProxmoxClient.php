@@ -22,6 +22,7 @@ use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Sleep;
 use InvalidArgumentException;
+use SensitiveParameter;
 
 /**
  * Thin client for the Proxmox VE API. app/Proxmox is the only place in the
@@ -115,7 +116,7 @@ class ProxmoxClient
      *
      * @param  array<string, scalar|list<scalar>>  $data
      */
-    public function post(string $path, array $data = []): mixed
+    public function post(string $path, #[SensitiveParameter] array $data = []): mixed
     {
         return $this->request('POST', $path, $data);
     }
@@ -123,7 +124,7 @@ class ProxmoxClient
     /**
      * @param  array<string, scalar|list<scalar>>  $data
      */
-    public function put(string $path, array $data = []): mixed
+    public function put(string $path, #[SensitiveParameter] array $data = []): mixed
     {
         return $this->request('PUT', $path, $data);
     }
@@ -141,7 +142,7 @@ class ProxmoxClient
      *
      * @param  array<string, scalar|list<scalar>>  $params
      */
-    private function request(string $method, string $path, array $params): mixed
+    private function request(string $method, string $path, #[SensitiveParameter] array $params): mixed
     {
         $lastError = 'no hosts configured';
         $tlsFailedHost = null;
@@ -183,7 +184,7 @@ class ProxmoxClient
     /**
      * @param  array<string, scalar|list<scalar>>  $params
      */
-    private function send(string $host, string $method, string $path, array $params): Response
+    private function send(string $host, string $method, string $path, #[SensitiveParameter] array $params): Response
     {
         $request = $this->http
             ->setHandler(self::handler())
@@ -215,7 +216,7 @@ class ProxmoxClient
      *
      * @param  array<string, scalar|list<scalar>>  $params
      */
-    private static function formEncode(array $params): string
+    private static function formEncode(#[SensitiveParameter] array $params): string
     {
         $pairs = [];
 

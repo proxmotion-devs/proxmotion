@@ -12,6 +12,7 @@ use App\Proxmox\Data\VmStats;
 use App\Proxmox\Data\VncProxyTicket;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\ProxmoxClient;
+use SensitiveParameter;
 
 /**
  * QEMU/KVM guests on one node.
@@ -84,7 +85,7 @@ final readonly class QemuResource
      * @param  array<string, scalar>  $params
      * @param  list<string>  $delete
      */
-    public function updateConfig(int $vmid, array $params, array $delete = []): void
+    public function updateConfig(int $vmid, #[SensitiveParameter] array $params, array $delete = []): void
     {
         if ($delete !== []) {
             $params['delete'] = implode(',', $delete);
