@@ -20,7 +20,8 @@ $dir = 'C:\ProgramData\Proxmotion'
 $config = Get-Content -Raw -Path (Join-Path $dir 'ssh-keys.json') | ConvertFrom-Json
 $user = [string]$config.username
 
-if ($user -notmatch '^[A-Za-z0-9._-]+$') {
+# Dots alone (., ..) would name another folder of C:\Users, or C:\Users itself.
+if ($user -notmatch '^[A-Za-z0-9._-]+$' -or $user -match '^\.+$') {
     [Console]::Error.WriteLine("Invalid user name: $user")
     exit 2
 }
@@ -174,7 +175,20 @@ foreach ($blob in $order) {
 Write-Lines $adminFile $lines
 Lock-AdminFile
 
-$userFile = Join-Path "$env:SystemDrive\" "Users\$user\.ssh\authorized_keys"
+$userHome = Join-Path "$env:SystemDrive\" "Users\$user"
+$userSsh = Join-Path $userHome '.ssh'
+$userFile = Join-Path $userSsh 'authorized_keys'
+
+# The user owns their profile and could put a link (junction or symbolic link)
+# there to a file only SYSTEM may write: nothing is read or written through one.
+if ($removed.Count -gt 0) {
+    foreach ($path in @($userHome, $userSsh, $userFile)) {
+        if (Test-Link $path) {
+            [Console]::Error.WriteLine("$path is a link (junction or symbolic link): refusing to write through it.")
+            exit 2
+        }
+    }
+}
 
 if ($removed.Count -gt 0 -and (Test-Path -LiteralPath $userFile)) {
     $ignored = New-Object 'System.Collections.Generic.HashSet[string]'

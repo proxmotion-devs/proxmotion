@@ -150,6 +150,11 @@ apply_primary() {
     previous=$(cat "$applied" 2> /dev/null || true)
 
     if ! valid "$primary"; then
+        # The server lost its last address of this version: drop the one applied earlier.
+        if valid "$previous" && ! grep -qxF "$previous" "$WANTED"; then
+            remove_address "$previous"
+        fi
+        rm -f "$applied"
         return 0
     fi
 
