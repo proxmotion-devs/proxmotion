@@ -100,4 +100,30 @@ class PowerShellScriptsTest extends TestCase
 
         $this->assertSame('101 0', trim($process->getOutput()), $process->getErrorOutput());
     }
+
+    public function test_pm_exec_fails_when_the_program_does_not_exist()
+    {
+        $shell = (new ExecutableFinder)->find('pwsh') ?? (PHP_OS_FAMILY === 'Windows' ? (new ExecutableFinder)->find('powershell') : null);
+
+        if ($shell === null) {
+            $this->markTestSkipped('PowerShell is not installed.');
+        }
+
+        // As in a recipe: no try around it, and $LASTEXITCODE 0 from the
+        // program before. A missing program stopped only its own statement
+        // inside Pm-Exec, so the script went on as if it had succeeded.
+        $ok = PHP_OS_FAMILY === 'Windows' ? "'cmd.exe' @('/c', 'exit 0')" : "'sh' @('-c', 'exit 0')";
+        $check = "\$ErrorActionPreference = 'Stop'; "
+            .". '".str_replace("'", "''", base_path('recipes/_lib/proxmotion.ps1'))."'; "
+            ."Pm-Exec {$ok}; "
+            ."Pm-Exec 'proxmotion-no-such-program' @('--version'); "
+            ."[Console]::Out.WriteLine('succeeded')";
+
+        $process = new Process([$shell, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', $check], null, ['PROXMOTION_APP_DIR' => sys_get_temp_dir()]);
+        $process->run();
+
+        $this->assertStringNotContainsString('succeeded', $process->getOutput());
+        $this->assertNotSame(0, $process->getExitCode());
+        $this->assertStringContainsString('Program not found: proxmotion-no-such-program', $process->getOutput().$process->getErrorOutput());
+    }
 }
