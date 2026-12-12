@@ -14,6 +14,7 @@ use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Enums\WebhookEvent;
 use App\Jobs\RunServerTask;
+use App\Jobs\StopMoveMigration;
 use App\Models\AppInstallation;
 use App\Models\AuditLog;
 use App\Models\Cluster;
@@ -696,16 +697,33 @@ class ServerMoveTest extends TestCase
         $this->assertContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
     }
 
-    public function test_marking_a_move_failed_stops_the_copy_proxmox_is_still_making()
+    public function test_marking_a_move_failed_stops_the_copy_proxmox_is_still_making_in_the_queue()
     {
         $move = $this->locationMoveWithItsJobLost(runningPolls: 10);
+        $task = $move->tasks()->sole();
+        Queue::fake([RunServerTask::class, StopMoveMigration::class]);
+        Sleep::fake();
 
-        $this->actingAs($this->admin)->post(route('admin.tasks.fail', $move->tasks()->sole()))->assertRedirect();
+        // The request asks Proxmox once and waits for nothing (AGENTS.md §3.3).
+        $this->actingAs($this->admin)->post(route('admin.tasks.fail', $task))->assertRedirect()
+            ->assertSessionHas('inertia.flash_data.toast.type', 'error');
 
+        Sleep::assertNeverSlept();
+        $this->assertSame([], $this->proxmox->stoppedTasks);
+        $this->assertSame(TaskStatus::Running, $task->refresh()->status, 'Not failed while the copy may still move the VM.');
+        $this->assertSame(ServerMoveStatus::Running, $move->refresh()->status);
+        Queue::assertPushed(StopMoveMigration::class, fn (StopMoveMigration $job) => $job->taskId === $task->id);
+
+        // The queue stops the copy and waits for Proxmox to clean it up.
+        app()->call([Queue::pushed(StopMoveMigration::class)->sole(), 'handle']);
+        $migration = collect($this->proxmox->polledTasks)->first(fn (string $upid) => str_contains($upid, ':qmigrate:'));
+        $this->assertSame([$migration], $this->proxmox->stoppedTasks, 'The VM never moves after the panel gave up on it.');
+        $this->assertNull($task->refresh()->stageValue('upid'));
+
+        $this->actingAs($this->admin)->post(route('admin.tasks.fail', $task))->assertRedirect()
+            ->assertSessionHas('inertia.flash_data.toast.type', 'success');
         $move->refresh();
         $this->assertSame(ServerMoveStatus::Failed, $move->status);
         $this->assertNull($move->migrated_at);
-        $migration = collect($this->proxmox->polledTasks)->first(fn (string $upid) => str_contains($upid, ':qmigrate:'));
-        $this->assertSame([$migration], $this->proxmox->stoppedTasks, 'The VM never moves after the panel gave up on it.');
     }
 }

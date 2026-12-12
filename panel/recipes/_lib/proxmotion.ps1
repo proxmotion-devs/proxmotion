@@ -175,6 +175,13 @@ function Pm-Exec {
         [int[]] $SuccessCodes = @(0)
     )
 
+    # A missing program is only a non-terminating error with "Continue" below,
+    # which 2>&1 turns into output while $LASTEXITCODE keeps an earlier value.
+    if ($null -eq (Get-Command -Name $Program -CommandType Application -ErrorAction SilentlyContinue)) {
+        $global:PmLastExitCode = -1
+        throw "Program not found: $Program"
+    }
+
     # With "Stop", PowerShell 5.1 turns the first line a program writes to stderr into an error.
     $ErrorActionPreference = 'Continue'
     & $Program @Arguments 2>&1 | ForEach-Object { "$_" }

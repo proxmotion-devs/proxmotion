@@ -11,6 +11,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Enums\GuestScriptEvent;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
+use App\Jobs\StopMoveMigration;
 use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\ServerMove;
@@ -236,9 +237,7 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
                     $client->taskWaiter()->wait($upid, timeoutSeconds: self::STOP_SECONDS);
                 }
 
-                $move->forceFill(['migrated_at' => now()])->save();
-                $task->rememberForStage(['upid' => null, 'upid_deadline' => null]);
-                $task->completeStep('migrate', "VM {$move->target_vmid} on {$move->targetNode->name} ({$move->targetCluster->name}).");
+                $this->copied($task, $move);
 
                 return;
             } catch (ProxmoxUnreachable) {
@@ -262,6 +261,47 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
             $this->startAgain($client, $move);
         }
+    }
+
+    /**
+     * Before an administrator marks a move failed while its copy may still
+     * be running: Proxmox is asked once, without waiting (HTTP requests never
+     * wait on Proxmox, AGENTS.md §3.3). A copy that succeeded is recorded; one
+     * still running, or over without moving the VM, is stopped and cleaned up
+     * by StopMoveMigration in the queue, as at the move's deadline. The task
+     * keeps its copy's UPID until then, so it cannot be marked failed yet.
+     */
+    public function checkBeforeAbandoning(Task $task): void
+    {
+        $move = $task->move;
+        $upid = $task->stageValue('upid');
+
+        if ($move === null || $move->migrated_at !== null || ! is_string($upid)) {
+            return;
+        }
+
+        try {
+            if ($this->source($move)->taskWaiter()->check(Upid::parse($upid))) {
+                $this->copied($task, $move);
+
+                return;
+            }
+        } catch (ProxmoxUnreachable) {
+            // Whether the copy finished is not known: try again later.
+            return;
+        } catch (ProxmoxException) {
+            // Failed or stopped: the job sees whether it is over.
+        }
+
+        StopMoveMigration::dispatch($task->id);
+    }
+
+    /** Proxmox copied the VM: *Finish the move* continues from here. */
+    private function copied(Task $task, ServerMove $move): void
+    {
+        $move->forceFill(['migrated_at' => now()])->save();
+        $task->rememberForStage(['upid' => null, 'upid_deadline' => null]);
+        $task->completeStep('migrate', "VM {$move->target_vmid} on {$move->targetNode->name} ({$move->targetCluster->name}).");
     }
 
     private function startMigration(ServerMove $move): Upid

@@ -1668,7 +1668,7 @@
     "The LXC VMID is still in use. Check its location before releasing its addresses.": "LXC VMID'si hâlâ kullanımda. Adreslerini serbest bırakmadan önce nerede olduğunu kontrol edin.",
     "The VMID is still in use on the cluster. Check its location before releasing its addresses.": "VMID cluster'da hâlâ kullanımda. Adreslerini serbest bırakmadan önce nerede olduğunu kontrol edin.",
     "The server is no longer suspended over its traffic quota.": "Sunucu artık trafik kotası nedeniyle askıda değil.",
-    "Proxmox may still be copying this server. Try again once its migration has ended.": "Proxmox bu sunucuyu hâlâ kopyalıyor olabilir. Taşıma bittikten sonra yeniden deneyin.",
+    "Proxmox may still be copying this server. The panel is stopping the copy; try again in a few minutes.": "Proxmox bu sunucuyu hâlâ kopyalıyor olabilir. Panel kopyalamayı durduruyor; birkaç dakika sonra yeniden deneyin.",
     "Placement group created.": "Yerleştirme grubu oluşturuldu.",
     "Placement group updated.": "Yerleştirme grubu güncellendi.",
     "Placement group deleted.": "Yerleştirme grubu silindi.",
