@@ -3,17 +3,25 @@
 namespace Tests\Feature\Admin;
 
 use App\Domain\Infrastructure\ClusterSynchronizer;
+use App\Enums\ServerMoveKind;
+use App\Enums\ServerMoveStatus;
 use App\Jobs\SyncCluster;
 use App\Models\AuditLog;
 use App\Models\Cluster;
+use App\Models\IpAddress;
+use App\Models\IpPool;
 use App\Models\Location;
 use App\Models\Node;
 use App\Models\Server;
+use App\Models\ServerMove;
 use App\Models\Storage;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\FakesProxmox;
 
@@ -270,5 +278,74 @@ class ClusterManagementTest extends AdminTestCase
 
         $this->assertModelMissing($cluster);
         Http::assertNothingSent();
+    }
+
+    private function moveTo(Cluster $target, ServerMoveStatus $status): ServerMove
+    {
+        $server = Server::factory()->create();
+        $node = Node::factory()->create(['cluster_id' => $target->id]);
+        $move = new ServerMove;
+        $move->forceFill([
+            'server_id' => $server->id,
+            'kind' => ServerMoveKind::Location,
+            'status' => $status,
+            'source_location_id' => $server->location_id,
+            'source_cluster_id' => $server->cluster_id,
+            'source_node_id' => $server->node_id,
+            'source_vmid' => $server->vmid,
+            'target_location_id' => $target->location_id,
+            'target_cluster_id' => $target->id,
+            'target_node_id' => $node->id,
+            'target_vmid' => 500,
+        ])->save();
+
+        return $move;
+    }
+
+    public function test_a_cluster_a_running_move_goes_to_cannot_be_deleted()
+    {
+        Http::preventStrayRequests()->fake();
+        $target = Cluster::factory()->create();
+        $move = $this->moveTo($target, ServerMoveStatus::Running);
+        $pool = IpPool::factory()->create(['network' => '203.0.113.0/24', 'location_id' => $target->location_id]);
+        $address = $pool->addresses()->create(['address' => '203.0.113.5']);
+        $address->forceFill(['server_move_id' => $move->id])->save();
+
+        $this->delete(route('admin.clusters.destroy', $target))->assertRedirect();
+
+        $this->assertModelExists($target);
+        $this->assertModelExists($move);
+        $this->assertSame($move->id, IpAddress::query()->findOrFail($address->id)->server_move_id, 'The addresses held for the move stay held.');
+    }
+
+    public function test_a_cluster_with_finished_moves_keeps_them_as_history()
+    {
+        Http::preventStrayRequests()->fake();
+        $move = $this->moveTo(Cluster::factory()->create(), ServerMoveStatus::Succeeded);
+        $source = Cluster::query()->findOrFail($move->source_cluster_id);
+        $move->server->forceFill(['cluster_id' => $move->target_cluster_id, 'node_id' => $move->target_node_id])->save();
+
+        $this->delete(route('admin.clusters.destroy', $source))->assertRedirect();
+
+        $this->assertModelExists($source);
+        $this->assertModelExists($move);
+    }
+
+    public function test_the_database_refuses_to_delete_the_places_of_a_move()
+    {
+        $move = $this->moveTo(Cluster::factory()->create(), ServerMoveStatus::Running);
+
+        try {
+            DB::table('clusters')->where('id', $move->target_cluster_id)->delete();
+            $this->fail('The cluster of a move was deleted.');
+        } catch (QueryException) {
+        }
+
+        $this->assertModelExists($move);
+    }
+
+    public function test_webhook_deliveries_are_indexed_for_retries()
+    {
+        $this->assertContains(['status', 'next_attempt_at'], array_column(Schema::getIndexes('webhook_deliveries'), 'columns'));
     }
 }

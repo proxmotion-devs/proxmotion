@@ -17,6 +17,7 @@ use App\Models\NetworkBridge;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\ProxmoxTemplate;
+use App\Models\ServerMove;
 use App\Models\Storage;
 use App\Models\TemplateCopy;
 use App\Provisioning\Placement\NodePlacer;
@@ -307,6 +308,18 @@ class ClusterController extends Controller
 
         if ($servers > 0) {
             $this->toast('error', ':count servers belong to this cluster (deleted ones included), so it cannot be removed.', ['count' => (string) $servers]);
+
+            return back();
+        }
+
+        // A move from or to the cluster is kept as the server's history, and a
+        // move still running holds its target VMID and addresses (docs/adr/0037).
+        $moves = ServerMove::query()
+            ->where(fn ($query) => $query->where('source_cluster_id', $cluster->id)->orWhere('target_cluster_id', $cluster->id))
+            ->count();
+
+        if ($moves > 0) {
+            $this->toast('error', ':count server moves from or to this cluster are recorded, so it cannot be removed.', ['count' => (string) $moves]);
 
             return back();
         }
