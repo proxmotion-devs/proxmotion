@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Apps;
 
 use App\Enums\AppInstallMode;
+use App\Enums\KernelFamily;
 use App\Enums\NetworkModel;
 use App\Models\AppRecipe;
 use App\Models\AppRecipeVersion;
@@ -156,9 +157,16 @@ final readonly class AppEligibility
     /**
      * Linux recipes on Linux templates, Windows recipes on Windows ones
      * (docs/adr/0029 §5). The ticks below already keep them apart, but trials skip those.
+     * FreeBSD templates run Linux guest scripts (docs/adr/0048), but no app:
+     * the runner needs systemd and bash, and FreeBSD's guest agent stops on the
+     * large writes an app upload makes.
      */
     private function platform(Recipe $recipe, ?OsTemplate $template): ?AppNotEligible
     {
+        if ($template !== null && $template->kernelFamily() === KernelFamily::FreeBsd) {
+            return new AppNotEligible('This app does not support the operating system.');
+        }
+
         return $template === null || $template->platform->value === $recipe->platform
             ? null
             : new AppNotEligible('This app does not support the operating system.');

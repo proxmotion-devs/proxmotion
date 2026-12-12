@@ -83,7 +83,8 @@ function Get-Reason([string] $Fallback) {
 
 function Limit([string] $Text) {
     $Text = ($Text -replace '\s+', ' ').Trim()
-    if ($Text.Length -gt 500) { return $Text.Substring(0, 500) }
+    # Long enough that the panel masks secret values before it shortens the reason.
+    if ($Text.Length -gt 4000) { return $Text.Substring(0, 4000) }
     return $Text
 }
 

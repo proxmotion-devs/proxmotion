@@ -166,6 +166,8 @@ function Pm-PublicAddress {
 
 # Pm-Exec PROGRAM ARGUMENTS [-SuccessCodes]: run a native program and fail on
 # an unexpected exit code (native programs never stop PowerShell on their own).
+# The program's exit code is left in $global:PmLastExitCode (3010 when an
+# installer asks for a restart); $LASTEXITCODE is 0 afterwards.
 function Pm-Exec {
     param(
         [Parameter(Mandatory = $true)] [string] $Program,
@@ -177,6 +179,7 @@ function Pm-Exec {
     $ErrorActionPreference = 'Continue'
     & $Program @Arguments 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
+    $global:PmLastExitCode = $code
 
     if ($SuccessCodes -notcontains $code) {
         throw "$([System.IO.Path]::GetFileName($Program)) exited with code $code."

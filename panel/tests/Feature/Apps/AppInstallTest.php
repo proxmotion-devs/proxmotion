@@ -9,6 +9,7 @@ use App\Domain\Apps\AppNotEligible;
 use App\Domain\Apps\AppSystems;
 use App\Domain\Apps\InstallationPoller;
 use App\Enums\AppInstallationStatus;
+use App\Enums\KernelFamily;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AppInstallation;
@@ -183,6 +184,7 @@ class AppInstallTest extends TestCase
             ->assertRedirect(route('admin.servers.show', $this->server));
 
         $this->actingAs($admin)->get(route('admin.servers.show', $this->server))
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertInertia(fn (Assert $page) => $page
                 ->where('revealedAppOutputs.installation', $installation->uuid)
                 ->where('revealedAppOutputs.outputs.1.key', 'endpoint')
@@ -483,5 +485,16 @@ class AppInstallTest extends TestCase
         $this->assertSame(AppInstallationStatus::Removed, $installed->refresh()->status);
         $this->assertSame(AppInstallationStatus::Removed, $running->refresh()->status);
         $this->assertSame('The server was reinstalled.', $running->error);
+    }
+
+    public function test_apps_are_never_offered_on_freebsd()
+    {
+        $wireguard = AppRecipe::query()->where('slug', 'wireguard')->firstOrFail();
+        $this->server->osTemplate->osVersion->operatingSystem->forceFill(['kernel_family' => KernelFamily::FreeBsd])->save();
+        $this->server->refresh();
+
+        $eligibility = app(AppEligibility::class);
+        $this->assertSame('This app does not support the operating system.', $eligibility->forServer($wireguard, $this->server)?->translatedMessage());
+        $this->assertNotNull($eligibility->forTrial($wireguard, $wireguard->latestVersion, $this->server), 'Not in trials either.');
     }
 }

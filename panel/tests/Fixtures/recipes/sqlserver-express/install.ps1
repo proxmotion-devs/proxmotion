@@ -41,7 +41,7 @@ if (Test-SqlInstalled) {
         "/SQLSYSADMINACCOUNTS=$(Get-SqlAccount 'S-1-5-18')", (Get-SqlAccount 'S-1-5-32-544')
     )
     Pm-Exec (Join-Path $setupDir 'setup.exe') $arguments -SuccessCodes 0, 3010
-    $restart = $LASTEXITCODE -eq 3010
+    $restart = $global:PmLastExitCode -eq 3010
     Remove-Item -LiteralPath $media -Recurse -Force
 }
 

@@ -78,4 +78,24 @@ class PowerShellScriptsTest extends TestCase
 
         $this->assertSame(0, $process->getExitCode(), $process->getOutput().$process->getErrorOutput());
     }
+
+    public function test_pm_exec_keeps_the_exit_code_it_accepted()
+    {
+        $shell = (new ExecutableFinder)->find('pwsh') ?? (PHP_OS_FAMILY === 'Windows' ? (new ExecutableFinder)->find('powershell') : null);
+
+        if ($shell === null) {
+            $this->markTestSkipped('PowerShell is not installed.');
+        }
+
+        // A native program exiting with 3010, as an installer asking for a restart does.
+        $exit = PHP_OS_FAMILY === 'Windows' ? "'cmd.exe' @('/c', 'exit 3010')" : "'sh' @('-c', 'exit 3010')";
+        $check = ". '".str_replace("'", "''", base_path('recipes/_lib/proxmotion.ps1'))."'; "
+            ."Pm-Exec {$exit} -SuccessCodes 0, 3010; "
+            .'[Console]::Out.WriteLine("$global:PmLastExitCode $LASTEXITCODE")';
+
+        $process = new Process([$shell, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', $check], null, ['PROXMOTION_APP_DIR' => sys_get_temp_dir()]);
+        $process->run();
+
+        $this->assertSame('3010 0', trim($process->getOutput()), $process->getErrorOutput());
+    }
 }
