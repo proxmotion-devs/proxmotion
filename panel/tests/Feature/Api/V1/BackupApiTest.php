@@ -138,4 +138,20 @@ class BackupApiTest extends ApiTestCase
         $this->api('POST', $this->url("/{$foreign->uuid}/restore"))->assertNotFound();
         $this->api('DELETE', $this->url("/{$foreign->uuid}"))->assertNotFound();
     }
+
+    public function test_a_failed_backup_never_names_the_storage_to_the_billing_system()
+    {
+        // Proxmox ends vzdump OK, but its archive is not listed on the storage.
+        $this->proxmox->onRequest = function (string $method, string $path): void {
+            if ($method === 'GET' && str_contains($path, '/content')) {
+                $this->proxmox->backupVolumes = [];
+            }
+        };
+
+        $task = $this->api('POST', $this->url(), ['label' => 'Lost'])->assertAccepted()->json('data.id');
+
+        $error = $this->api('GET', "/api/v1/tasks/{$task}")->assertJsonPath('data.status', 'failed')->json('data.error');
+        $this->assertSame('Proxmox finished the backup, but it is not on its backup storage.', $error);
+        $this->assertStringNotContainsString('backup-nfs', (string) $error);
+    }
 }

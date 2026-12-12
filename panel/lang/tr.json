@@ -1658,6 +1658,8 @@
     "The storage :storage does not have room for this disk.": ":storage storage'ında bu disk için yer yok.",
     "This location still has :clusters clusters, :pools IP pools, :groups placement groups, :servers servers and :moves recorded server moves. Remove them first.": "Bu lokasyonda hâlâ :clusters cluster, :pools IP havuzu, :groups yerleştirme grubu, :servers sunucu ve kayıtlı :moves sunucu taşıması var. Önce bunları kaldırın.",
     ":count server moves from or to this cluster are recorded, so it cannot be removed.": "Bu cluster'dan ya da bu cluster'a :count sunucu taşıması kayıtlı, bu yüzden kaldırılamaz.",
+    "Proxmox finished the backup, but it is not on its backup storage.": "Proxmox yedeği bitirdi, ama yedek deposunda bulunmuyor.",
+    "The node that has the storage of this backup is gone.": "Bu yedeğin deposunun bulunduğu node artık yok.",
     "Another order took the same service id or VMID at the same time. Try again.": "Başka bir sipariş aynı anda aynı hizmet kimliğini ya da VMID'yi aldı. Yeniden deneyin.",
     "Proxmox reports the VM on :node instead of :target.": "Proxmox VM'yi :target yerine :node üzerinde gösteriyor.",
     "The OS template has no Proxmox template on this cluster.": "İşletim sistemi şablonunun bu cluster'da Proxmox şablonu yok.",
