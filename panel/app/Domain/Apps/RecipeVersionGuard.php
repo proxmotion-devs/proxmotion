@@ -31,7 +31,7 @@ final readonly class RecipeVersionGuard
         $before = array_flip($base->slugs());
 
         foreach ($head->slugs() as $slug) {
-            if (! isset($before[$slug]) || ! is_file($base->path($slug)) || ! is_file($head->path($slug))) {
+            if (! isset($before[$slug]) || ! is_file($base->path($slug)) || ! is_file($head->path($slug)) || is_link($base->path($slug)) || is_link($head->path($slug))) {
                 continue;
             }
 

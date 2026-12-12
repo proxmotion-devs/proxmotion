@@ -50,7 +50,9 @@ final readonly class RunPoller
         $directory = $run->guestDirectory();
 
         try {
-            $status = GuestOutputs::status($agent, $server->vmid, $directory);
+            // A failed runner copies the log's last line into the message, which is
+            // stored, sent to billing systems and webhooks and mailed: masked like the log.
+            $status = GuestOutputs::masked(GuestOutputs::status($agent, $server->vmid, $directory), fn (string $text) => AppLogs::maskForRun($run, $text));
         } catch (ProxmoxException) {
             $timedOut && $this->timedOut($run);
 

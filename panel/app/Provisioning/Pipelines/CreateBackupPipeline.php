@@ -8,6 +8,7 @@ use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\BackupKind;
 use App\Enums\TaskStatus;
+use App\Jobs\StopProxmoxTask;
 use App\Models\Backup;
 use App\Models\Server;
 use App\Models\Task;
@@ -92,11 +93,12 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
         }, timeoutSeconds: $this->deadlineMinutes() * 60, pollSeconds: self::POLL_SECONDS);
 
         // An administrator who cancelled while vzdump was being started found no task
-        // to stop (TaskFailer::cancel()): stop it here, now that it is known.
+        // to stop (TaskFailer::cancel()): stop it here, now that it is known, and
+        // delete what it wrote (it may even have finished at the first check).
         $upid = $task->stageValue('upid');
 
         if ($starting && is_string($upid) && $task->fresh()?->status !== TaskStatus::Running) {
-            $client->tasks()->stop(Upid::parse($upid));
+            StopProxmoxTask::forBackup($task, $upid);
 
             throw new RuntimeException('The backup was cancelled.');
         }
@@ -204,7 +206,13 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
         }
 
         $backup->delete();
-        $task->rememberForStage(['pruning' => null, 'deleted' => (int) $task->stageValue('deleted') + 1]);
+        // The finished delete's UPID goes too, or the next backup's delete would never start.
+        $task->rememberForStage([
+            'pruning' => null,
+            'upid' => null,
+            'upid_deadline' => null,
+            'deleted' => (int) $task->stageValue('deleted') + 1,
+        ]);
 
         // The next one in the next run.
         return 0;

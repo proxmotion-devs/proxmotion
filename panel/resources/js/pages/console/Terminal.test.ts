@@ -86,3 +86,40 @@ it('writes terminal output, counts UTF-8 input bytes and reports a rejected conn
     wrapper.unmount();
     expect(display.dispose).toHaveBeenCalled();
 });
+
+it('ignores a refused full screen request', async () => {
+    vi.stubGlobal('WebSocket', FakeSocket);
+    // Handled here first, so only the page's own handler is counted below.
+    const refused = Promise.reject(new TypeError('Permissions check failed'));
+    refused.catch(() => {});
+    const caught = vi.spyOn(refused, 'catch');
+    const request = vi.fn(() => refused);
+    Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+        value: request,
+        configurable: true,
+    });
+    const wrapper = mount(Terminal, {
+        props: {
+            server: { uuid: 'container', hostname: 'ct.example.com' },
+            console: {
+                url: 'ws://localhost/console-ws?ticket=panel-ticket',
+                expires_at: '2026-12-01T00:00:00Z',
+            },
+            error: null,
+            idleMinutes: 15,
+            backUrl: '/admin/servers/container',
+        },
+        global: { mocks: { $t: (key: string) => key } },
+    });
+
+    await wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'Full screen')
+        ?.trigger('click');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(request).toHaveBeenCalled();
+
+    expect(caught).toHaveBeenCalled();
+    wrapper.unmount();
+});

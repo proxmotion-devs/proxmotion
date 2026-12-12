@@ -829,6 +829,17 @@ lock_compose() {
     flock -n 9 || die "Another upgrade of this Compose project is running."
 }
 
+# Through nginx and PHP, as browsers reach it: the containers can be up while the panel fails.
+# The web container runs optimize before PHP-FPM starts, so a few seconds of 502 are waited out.
+compose_panel_up() {
+    local attempt=1
+    until compose_for_version "$version" exec -T nginx wget -q -T 15 -O /dev/null http://127.0.0.1/up; do
+        [ "$attempt" -lt 15 ] || return 1
+        sleep 1
+        attempt=$((attempt + 1))
+    done
+}
+
 upgrade_compose() {
     [ -f .env ] && [ ! -L .env ] || die "Run from the Compose project directory with a regular .env file."
     [ "$check_only" = 1 ] || lock_compose
@@ -852,9 +863,7 @@ upgrade_compose() {
         || die "Compose could not apply the upgrade. Check docker compose logs migrate, then rerun the upgrade."
     [ "$(compose_for_version "$version" exec -T web cat /var/www/panel/VERSION)" = "$version" ] \
         || die "The running panel does not report $version. Check the Compose services, then rerun the upgrade."
-    # Through nginx and PHP, as browsers reach it: the containers can be up while the panel fails.
-    compose_for_version "$version" exec -T nginx wget -q -O /dev/null http://127.0.0.1/up \
-        || die "The panel does not answer /up. Check docker compose logs web nginx, then rerun the upgrade."
+    compose_panel_up || die "The panel does not answer /up. Check docker compose logs web nginx, then rerun the upgrade."
     rm -f -- "$pending"
     log "Proxmotion $version is running."
 }

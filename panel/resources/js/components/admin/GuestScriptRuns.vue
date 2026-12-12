@@ -65,7 +65,11 @@ const detail = ref<GuestScriptRunDetail | null>(null);
 const loading = ref(false);
 const failed = ref(false);
 
+// Each details() counts up, so an older answer never replaces a newer run's.
+let request = 0;
+
 const details = async (run: GuestScriptRun) => {
+    const current = ++request;
     open.value = true;
     detail.value = null;
     failed.value = false;
@@ -80,11 +84,19 @@ const details = async (run: GuestScriptRun) => {
             throw new Error(String(response.status));
         }
 
-        detail.value = (await response.json()) as GuestScriptRunDetail;
+        const body = (await response.json()) as GuestScriptRunDetail;
+
+        if (current === request) {
+            detail.value = body;
+        }
     } catch {
-        failed.value = true;
+        if (current === request) {
+            failed.value = true;
+        }
     } finally {
-        loading.value = false;
+        if (current === request) {
+            loading.value = false;
+        }
     }
 };
 

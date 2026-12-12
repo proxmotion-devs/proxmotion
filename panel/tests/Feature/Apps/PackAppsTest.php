@@ -90,6 +90,22 @@ class PackAppsTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_validate_refuses_a_linked_package_without_reading_it()
+    {
+        $this->pack()->assertSuccessful();
+
+        // A package that is a link (here to another app's) is refused as missing
+        // and never opened, so nothing about the linked file is reported.
+        $file = $this->repository.'/openvpn/openvpn.proxapp';
+        unlink($file);
+        symlink($this->repository.'/wireguard/wireguard.proxapp', $file);
+
+        $this->artisan('apps:validate', ['--path' => $this->repository])
+            ->expectsOutputToContain('openvpn/openvpn.proxapp is missing')
+            ->doesntExpectOutputToContain('has the slug wireguard')
+            ->assertFailed();
+    }
+
     public function test_paths_are_required()
     {
         $this->artisan('apps:pack')->assertFailed();

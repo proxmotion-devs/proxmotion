@@ -29,6 +29,7 @@ use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskFailer;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
@@ -457,6 +458,96 @@ class BackupTest extends TestCase
         $this->assertCount(1, $this->proxmox->stoppedTasks, 'The task stopped the vzdump it had just started.');
         $this->assertStringContainsString(':vzdump:', $this->proxmox->stoppedTasks[0]);
         $this->assertSame(0, Backup::query()->count());
+    }
+
+    public function test_a_backup_cancelled_after_vzdump_finished_but_before_the_stage_moved_on_leaves_no_archive()
+    {
+        Queue::fake([RunServerTask::class, StopProxmoxTask::class]);
+        $this->proxmox->runningPolls['vzdump'] = 0;
+        $task = $this->backups()->take($this->server, null, $this->admin, null);
+        $task->forceFill(['status' => TaskStatus::Running, 'stage' => 'backup', 'started_at' => now()])->save();
+
+        // The stage has seen vzdump finish; the cancel lands before StageRunner moves on to record.
+        $this->assertNull(app(CreateBackupPipeline::class)->runStage($task, 'backup'));
+        $upid = $task->refresh()->stageValue('upid');
+        $this->assertIsString($upid, 'The finished UPID stays until the stage ends.');
+        $this->assertTrue(app(TaskFailer::class)->cancel($task, 'Cancelled by an administrator.'));
+
+        $stop = Queue::pushed(StopProxmoxTask::class)->sole();
+        $this->assertSame($upid, $stop->upid);
+        $stop->withFakeQueueInteractions();
+        app()->call([$stop, 'handle']);
+        $this->assertSame([], $this->proxmox->backupVolumes['backup-nfs']);
+        $this->assertSame(0, Backup::query()->count());
+    }
+
+    public function test_a_backup_cancelled_while_vzdump_starts_and_finished_at_once_leaves_no_archive()
+    {
+        Queue::fake([RunServerTask::class, StopProxmoxTask::class]);
+        $this->proxmox->runningPolls['vzdump'] = 0;
+        $task = $this->backups()->take($this->server, null, $this->admin, null);
+        $this->proxmox->onVzdump = fn () => $this->assertTrue(app(TaskFailer::class)->cancel($task->fresh() ?? $task, 'Cancelled by an administrator.'));
+
+        $job = Queue::pushed(RunServerTask::class, fn (RunServerTask $job) => $job->task->is($task))->sole();
+        $job = unserialize(serialize($job));
+        $job->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+
+        // vzdump had finished at the first check; the task hands it to StopProxmoxTask all the same.
+        $stop = Queue::pushed(StopProxmoxTask::class)->sole();
+        $this->assertStringContainsString(':vzdump:', $stop->upid);
+        $stop->withFakeQueueInteractions();
+        app()->call([$stop, 'handle']);
+        $this->assertSame([], $this->proxmox->stoppedTasks);
+        $this->assertSame([], $this->proxmox->backupVolumes['backup-nfs']);
+        $this->assertSame(0, Backup::query()->count());
+    }
+
+    public function test_a_backup_failing_while_it_prunes_stops_no_task()
+    {
+        Queue::fake([RunServerTask::class, StopProxmoxTask::class]);
+        $task = $this->backups()->take($this->server, null, $this->admin, null);
+        // The UPID of a delete of an older backup, perhaps on another cluster.
+        $task->forceFill([
+            'status' => TaskStatus::Running,
+            'stage' => 'prune',
+            'stage_state' => ['pruning' => 'older', 'upid' => 'UPID:'.$this->node->name.':00000001:00000001:00000001:imgdel:'.$this->server->vmid.':root@pam:'],
+        ])->save();
+
+        app(TaskFailer::class)->fail($task, 'The task ran out of time.');
+
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+        Queue::assertNotPushed(StopProxmoxTask::class);
+    }
+
+    public function test_a_stop_that_gives_up_on_a_vzdump_still_running_logs_a_warning()
+    {
+        $this->proxmox->runningPolls['vzdump'] = 100;
+        Queue::fake([RunServerTask::class]);
+        $task = $this->backups()->take($this->server, null, $this->admin, null);
+        $job = Queue::pushed(RunServerTask::class)->sole();
+        $job = unserialize(serialize($job));
+        $job->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+        $upid = $task->refresh()->stageValue('upid');
+        $this->assertIsString($upid);
+
+        Log::spy();
+        $stop = new StopProxmoxTask($this->server->cluster_id, $upid, [
+            'node' => $this->node->name,
+            'storage' => 'backup-nfs',
+            'vmid' => (int) $this->server->vmid,
+            'uuid' => (string) $task->input['backup'],
+        ]);
+        $stop->withFakeQueueInteractions();
+        $stop->job->attempts = $stop->tries;
+        app()->call([$stop, 'handle']);
+
+        $stop->assertNotReleased();
+        Log::shouldHaveReceived('warning')->once()->withArgs(
+            fn (string $message, array $context) => str_contains($message, 'still running') && $context['upid'] === $upid && $context['backup'] === $task->input['backup'],
+        );
     }
 
     public function test_a_backup_that_cannot_be_deleted_does_not_hold_up_a_termination()

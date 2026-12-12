@@ -40,7 +40,7 @@ class ValidateApps extends Command
         foreach ($directory->slugs() as $slug) {
             $problems = $directory->problems($slug);
 
-            if (is_file($directory->path($slug))) {
+            if (is_file($directory->path($slug)) && ! is_link($directory->path($slug))) {
                 try {
                     $package = $packages->read($directory->path($slug));
 

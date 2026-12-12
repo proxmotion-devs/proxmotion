@@ -11,8 +11,9 @@
 #
 # Removes every line of the user's authorized_keys that contains the key of a
 # removed_ssh_keys line (also lines with options), then appends each key of
-# ssh_keys that is not there yet. Lines Proxmotion does not know stay; a
-# linked file stays a link and keeps its owner and group. Safe to run any
+# ssh_keys that is not there yet. Lines Proxmotion does not know stay; root's
+# linked file stays a link and keeps its owner and group, while a linked
+# .ssh, or another user's linked authorized_keys, is refused. Safe to run any
 # number of times.
 set -eu
 
@@ -38,14 +39,28 @@ fi
 dir="$home/.ssh"
 file="$dir/authorized_keys"
 
+# The script runs as root, while another user owns their home directory and
+# could put a link there to a file only root may write (docs/adr/0049): a
+# linked .ssh is never followed, for any user.
+if [ -L "$dir" ]; then
+    echo "$dir is a link; Proxmotion does not follow it." >&2
+    exit 2
+fi
+
 if [ ! -d "$dir" ]; then
     mkdir -m 700 "$dir"
-    chown "$user" "$dir"
+    chown -h "$user" "$dir"
 fi
 
 # A linked authorized_keys (e.g. kept by configuration management) stays a
-# link: its target is the file that changes.
+# link: its target is the file that changes. Only root's: another user's
+# link could point anywhere, so it is refused.
 if [ -L "$file" ]; then
+    if [ "$user" != root ]; then
+        echo "$file is a link; Proxmotion follows links only for root." >&2
+        exit 2
+    fi
+
     target=$(readlink -f "$file" || true)
 
     if [ -z "$target" ]; then
@@ -56,9 +71,10 @@ if [ -L "$file" ]; then
     file=$target
 fi
 
+# A missing file is never created by hand: the new one below takes its place.
+source=$file
 if [ ! -f "$file" ]; then
-    : > "$file"
-    chown "$user" "$file"
+    source=/dev/null
 fi
 
 tmp=$(mktemp "$(dirname "$file")/.authorized_keys.XXXXXX")
@@ -97,7 +113,7 @@ awk '
             }
         }
     }
-' "$VARS" "$file" > "$tmp"
+' "$VARS" "$source" > "$tmp"
 
 # Nothing to change: the file is left exactly as it is.
 if command -v cmp > /dev/null 2>&1 && cmp -s "$tmp" "$file"; then
@@ -107,11 +123,16 @@ fi
 # The new file takes the old one's place in one step, with its owner and
 # group; sshd wants it writable by its owner only. `ls -ln` because GNU and
 # BSD stat take different options (FreeBSD runs this script too); only the
-# numeric owner and group are read, never the file name.
-# shellcheck disable=SC2012
-owner=$(ls -ln "$file" | awk '{ print $3 ":" $4 }')
+# numeric owner and group are read, never the file name. A new file is the
+# user's. `chown -h` so a link put in place of the temporary file is never
+# followed.
+owner=$user
+if [ "$source" != /dev/null ]; then
+    # shellcheck disable=SC2012
+    owner=$(ls -ln "$file" | awk '{ print $3 ":" $4 }')
+fi
 chmod 600 "$tmp"
-chown "$owner" "$tmp"
+chown -h "$owner" "$tmp"
 mv -f "$tmp" "$file"
 trap - EXIT
 
