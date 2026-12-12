@@ -127,9 +127,10 @@ function reconnect() {
 
 function toggleFullscreen() {
     if (document.fullscreenElement) {
-        void document.exitFullscreen();
+        // Refused (e.g. not allowed by the browser): nothing to do.
+        document.exitFullscreen().catch(() => {});
     } else {
-        void container.value?.requestFullscreen();
+        container.value?.requestFullscreen().catch(() => {});
     }
 }
 

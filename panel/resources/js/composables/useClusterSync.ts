@@ -25,7 +25,13 @@ export function useClusterSync(): {
         timers = [];
     };
 
-    onScopeDispose(clearTimers);
+    // The page may be left while the sync request runs: no reloads after that.
+    let disposed = false;
+
+    onScopeDispose(() => {
+        disposed = true;
+        clearTimers();
+    });
 
     const startSync = (uuid: string) => {
         clearTimers();
@@ -33,6 +39,10 @@ export function useClusterSync(): {
             preserveScroll: true,
             onStart: () => (syncing.value = uuid),
             onSuccess: () => {
+                if (disposed) {
+                    return;
+                }
+
                 timers = RELOAD_AFTER.map((seconds, index) =>
                     setTimeout(() => {
                         router.reload({

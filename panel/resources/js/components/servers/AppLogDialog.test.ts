@@ -114,4 +114,36 @@ describe('AppLogDialog', () => {
 
         expect(fetch).toHaveBeenCalledTimes(1);
     });
+
+    it('schedules nothing when it is unmounted while a request runs', async () => {
+        let answer: (response: Response) => void = () => {};
+        const fetch = vi
+            .fn()
+            .mockReturnValueOnce(
+                new Promise<Response>((resolve) => (answer = resolve)),
+            )
+            .mockImplementation(() => respond({ text: 'more\n' }));
+        vi.stubGlobal('fetch', fetch);
+        const wrapper = mountDialog();
+
+        await wrapper.setProps({ open: true });
+        wrapper.unmount();
+        answer(
+            new Response(
+                JSON.stringify({
+                    text: 'one\n',
+                    reset: true,
+                    cursor: 4,
+                    live: true,
+                    status: 'installing',
+                    progress: 0,
+                    step: null,
+                }),
+            ),
+        );
+        await flushPromises();
+        await vi.advanceTimersByTimeAsync(10000);
+
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
 });

@@ -80,12 +80,15 @@ const STATE_LABELS: Record<ConsoleState, string> = {
 let lastActivity = Date.now();
 let idleTimer: ReturnType<typeof setInterval> | undefined;
 let unmounted = false;
+// Each connect() counts up, so one still loading noVNC gives way to a newer one.
+let connectSeq = 0;
 
 const markActive = () => {
     lastActivity = Date.now();
 };
 
 async function connect(): Promise<void> {
+    const seq = ++connectSeq;
     disconnect();
 
     if (!props.console || !screen.value) {
@@ -97,10 +100,22 @@ async function connect(): Promise<void> {
     state.value = 'connecting';
     markActive();
 
-    // Loaded on demand: noVNC is large and only needed on this page.
-    const { default: Rfb } = await import('@novnc/novnc');
+    let Rfb: typeof RFB;
 
-    if (unmounted || !props.console || !screen.value) {
+    try {
+        // Loaded on demand: noVNC is large and only needed on this page.
+        ({ default: Rfb } = await import('@novnc/novnc'));
+    } catch {
+        if (!unmounted && seq === connectSeq) {
+            state.value = 'failed';
+        }
+
+        return;
+    }
+
+    // Unmounted, or a newer connect() (a reconnect) started meanwhile: only
+    // the newest one opens a session.
+    if (unmounted || seq !== connectSeq || !props.console || !screen.value) {
         return;
     }
 
@@ -191,9 +206,10 @@ async function typeText(): Promise<void> {
 
 function toggleFullscreen(): void {
     if (document.fullscreenElement) {
-        void document.exitFullscreen();
+        // Refused (e.g. not allowed by the browser): nothing to do.
+        document.exitFullscreen().catch(() => {});
     } else {
-        void container.value?.requestFullscreen();
+        container.value?.requestFullscreen().catch(() => {});
     }
 }
 

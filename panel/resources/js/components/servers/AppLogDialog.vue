@@ -135,7 +135,11 @@ watch(selected, (value, previous) => {
     }
 });
 
-onBeforeUnmount(stop);
+onBeforeUnmount(() => {
+    stop();
+    // A request still running must not schedule another poll once the dialog is gone.
+    generation++;
+});
 
 const download = () => {
     const url = URL.createObjectURL(

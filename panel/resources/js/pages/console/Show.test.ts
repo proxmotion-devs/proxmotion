@@ -1,5 +1,5 @@
-import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import Show from '@/pages/console/Show.vue';
 import type { Branding } from '@/types/ui';
 
@@ -99,5 +99,103 @@ describe('Console page branding', () => {
         expect(
             wrapper.find('[data-test="console-error-support"]').exists(),
         ).toBe(false);
+    });
+});
+
+const novnc = vi.hoisted(() => ({ urls: [] as string[] }));
+
+vi.mock('@novnc/novnc', () => ({
+    default: class {
+        scaleViewport = false;
+        background = '';
+        addEventListener = vi.fn();
+        disconnect = vi.fn();
+        focus = vi.fn();
+
+        constructor(_screen: HTMLElement, url: string) {
+            novnc.urls.push(url);
+        }
+    },
+}));
+
+const mountWithConsole = () => {
+    branding.value = { name: 'Example Cloud' };
+
+    return mount(Show, {
+        props: {
+            server: { uuid: 'abc', hostname: 'vps1.example.com' },
+            console: {
+                url: 'wss://panel.example.com/console-ws?ticket=a',
+                password: 'p1',
+                expires_at: '2026-12-01T00:00:00Z',
+            },
+            error: null,
+            idleMinutes: 15,
+            backUrl: null,
+        },
+        global: {
+            mocks: { $t: (key: string) => key },
+            directives: { focus: {} },
+        },
+    });
+};
+
+describe('Console connection', () => {
+    afterEach(() => {
+        novnc.urls = [];
+        vi.restoreAllMocks();
+    });
+
+    it('opens only the newest session when the console changes while noVNC loads', async () => {
+        const wrapper = mountWithConsole();
+        // A reconnect gives the page a new console before the first one is open.
+        await wrapper.setProps({
+            console: {
+                url: 'wss://panel.example.com/console-ws?ticket=b',
+                password: 'p2',
+                expires_at: '2026-12-01T00:00:00Z',
+            },
+        });
+        await flushPromises();
+        await vi.dynamicImportSettled();
+
+        expect(novnc.urls).toEqual([
+            'wss://panel.example.com/console-ws?ticket=b',
+        ]);
+        wrapper.unmount();
+    });
+
+    it('opens nothing once the page is gone', async () => {
+        mountWithConsole().unmount();
+        await flushPromises();
+        await vi.dynamicImportSettled();
+
+        expect(novnc.urls).toEqual([]);
+    });
+
+    it('ignores a refused full screen request', async () => {
+        // Handled here first, so only the page's own handler is counted below.
+        const refused = Promise.reject(
+            new TypeError('Permissions check failed'),
+        );
+        refused.catch(() => {});
+        const caught = vi.spyOn(refused, 'catch');
+        const request = vi.fn(() => refused);
+        Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+            value: request,
+            configurable: true,
+        });
+        const wrapper = mountWithConsole();
+        const button = wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Full screen');
+
+        await button?.trigger('click');
+        await flushPromises();
+
+        expect(request).toHaveBeenCalled();
+
+        expect(caught).toHaveBeenCalled();
+        wrapper.unmount();
     });
 });
