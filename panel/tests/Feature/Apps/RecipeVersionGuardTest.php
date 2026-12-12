@@ -104,4 +104,23 @@ class RecipeVersionGuardTest extends TestCase
 
         $this->assertSame([], $this->problems());
     }
+
+    public function test_linked_packages_are_never_read()
+    {
+        File::append($this->head.'/docker/install.sh', "# a comment\n");
+        $this->assertCount(1, $this->problems());
+
+        // The changed package as a link on either side: skipped, not followed.
+        foreach (['head', 'base'] as $side) {
+            $file = $this->{$side}.'/_packages/docker/docker.proxapp';
+            $copy = $file.'.real';
+            rename($file, $copy);
+            symlink($copy, $file);
+
+            $this->assertSame([], app(RecipeVersionGuard::class)->problems(new PackageDirectory($this->base.'/_packages'), new PackageDirectory($this->head.'/_packages')));
+
+            unlink($file);
+            rename($copy, $file);
+        }
+    }
 }

@@ -335,7 +335,34 @@ final readonly class AppLogs
      */
     private function secrets(AppLog $log, array $outputs): array
     {
-        $installation = $log->installation;
+        return self::secretsOf($log->installation, $log->run, $outputs);
+    }
+
+    /**
+     * Mask an installation's secret inputs and secret text outputs in text a
+     * script wrote, such as the message of a failed installer, before it is
+     * stored, sent to billing systems and webhooks, or mailed.
+     */
+    public static function maskForInstallation(AppInstallation $installation, string $text): string
+    {
+        return self::mask($text, self::secretsOf($installation, null, []));
+    }
+
+    /**
+     * The same for an uninstall, upgrade or action: also the run's own secret
+     * inputs (e.g. the new password of a reset action).
+     */
+    public static function maskForRun(AppRun $run, string $text): string
+    {
+        return self::mask($text, self::secretsOf($run->installation, $run, []));
+    }
+
+    /**
+     * @param  array<string, array{type: string, value: string, filename?: string|null}>  $outputs
+     * @return list<string>
+     */
+    private static function secretsOf(AppInstallation $installation, ?AppRun $run, array $outputs): array
+    {
         $recipe = $installation->version->recipe();
         $secrets = self::secretInputs($recipe->inputs, $installation->inputs ?? []);
         $declared = $recipe->outputs;
@@ -343,10 +370,10 @@ final readonly class AppLogs
         // replaced are both masked, not only the first of them found.
         $sources = [$outputs, $installation->outputs ?? []];
 
-        if ($log->run !== null) {
-            $secrets = [...$secrets, ...self::secretInputs($log->run->declaredInputs(), $log->run->inputs ?? [])];
-            $declared = [...$declared, ...$log->run->declaredOutputs()];
-            $sources[] = $log->run->outputs ?? [];
+        if ($run !== null) {
+            $secrets = [...$secrets, ...self::secretInputs($run->declaredInputs(), $run->inputs ?? [])];
+            $declared = [...$declared, ...$run->declaredOutputs()];
+            $sources[] = $run->outputs ?? [];
         }
 
         foreach ($declared as $output) {

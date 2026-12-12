@@ -148,6 +148,39 @@ class AppLogTest extends TestCase
         $this->assertNotNull($log->completed_at);
     }
 
+    public function test_the_step_and_the_message_of_a_failed_installer_are_masked()
+    {
+        $installation = $this->install('openvpn', ['admin_password' => 'Owned-1234-abcd']);
+        $this->reports($installation, ['status' => 'installing', 'progress' => 20, 'step' => 'Trying Owned-1234-abcd']);
+
+        $this->assertSame('Trying '.AppLogs::MASK, $this->poll($installation)->step);
+
+        // A script that ends without pm_fail: the runner copies the log's last line.
+        $this->reports($installation, ['status' => 'failed', 'progress' => 20, 'step' => 'Setting Owned-1234-abcd', 'message' => 'chpasswd: Owned-1234-abcd rejected']);
+        $installation = $this->poll($installation);
+
+        $this->assertSame('chpasswd: '.AppLogs::MASK.' rejected', $installation->error);
+        $this->assertSame('Setting '.AppLogs::MASK, $installation->step);
+        $this->assertStringNotContainsString('Owned-1234-abcd', (string) json_encode(DB::table('app_installations')->where('id', $installation->id)->first()));
+    }
+
+    public function test_the_message_of_a_failed_run_is_masked()
+    {
+        $installation = $this->install('openvpn', ['admin_password' => 'Owned-1234-abcd']);
+        $this->reports($installation, ['status' => 'installed', 'progress' => 100, 'step' => 'Installed']);
+        $this->guestFile($installation->guestDirectory().'/outputs.json', json_encode(['admin_password' => 'Gen3rated-Pass'], JSON_THROW_ON_ERROR));
+        $this->poll($installation);
+
+        $run = app(AppRunner::class)->action($installation->refresh(), 'add_client', ['name' => 'laptop'], $this->admin, '127.0.0.1')->refresh();
+        $this->guestFile($run->guestDirectory().'/status.json', json_encode(['status' => 'failed', 'progress' => 50, 'step' => 'Signing in as Gen3rated-Pass', 'message' => 'login Owned-1234-abcd / Gen3rated-Pass refused'], JSON_THROW_ON_ERROR));
+        app(RunPoller::class)->poll($run->refresh());
+        $run->refresh();
+
+        $this->assertSame('login '.AppLogs::MASK.' / '.AppLogs::MASK.' refused', $run->error);
+        $this->assertSame('Signing in as '.AppLogs::MASK, $run->step);
+        $this->assertStringNotContainsString('Owned-1234-abcd', (string) json_encode(DB::table('app_runs')->where('id', $run->id)->first()));
+    }
+
     public function test_a_retry_gets_a_new_log_and_the_old_one_is_kept()
     {
         $installation = $this->install();

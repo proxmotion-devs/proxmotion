@@ -82,9 +82,27 @@ final class GuestOutputs
 
         return [
             'state' => is_string($status['status'] ?? null) ? $status['status'] : null,
-            'step' => is_string($status['step'] ?? null) && $status['step'] !== '' ? Str::limit($status['step'], 197) : null,
+            'step' => is_string($status['step'] ?? null) && $status['step'] !== '' ? $status['step'] : null,
             'message' => is_string($status['message'] ?? null) && $status['message'] !== '' ? $status['message'] : null,
             'progress' => is_int($status['progress'] ?? null) ? max(0, min(99, $status['progress'])) : null,
+        ];
+    }
+
+    /**
+     * The step and message of a status with secret values masked, the step
+     * then shortened to what is stored (masked first, so no part of a secret
+     * is left at the cut).
+     *
+     * @param  array{state: string|null, step: string|null, message: string|null, progress: int|null}  $status
+     * @param  callable(string): string  $mask
+     * @return array{state: string|null, step: string|null, message: string|null, progress: int|null}
+     */
+    public static function masked(array $status, callable $mask): array
+    {
+        return [
+            ...$status,
+            'step' => $status['step'] === null ? null : Str::limit($mask($status['step']), 197),
+            'message' => $status['message'] === null ? null : $mask($status['message']),
         ];
     }
 
