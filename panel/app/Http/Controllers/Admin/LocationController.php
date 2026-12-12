@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\LocationRequest;
 use App\Models\Location;
+use App\Models\ServerMove;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -59,12 +60,15 @@ class LocationController extends Controller
             'pools' => $location->ipPools()->count(),
             'servers' => $location->servers()->count(),
             'groups' => $location->placementGroups()->count(),
+            'moves' => ServerMove::query()
+                ->where(fn ($query) => $query->where('source_location_id', $location->id)->orWhere('target_location_id', $location->id))
+                ->count(),
         ];
 
         if (array_sum($counts) > 0) {
             $this->toast(
                 'error',
-                'This location still has :clusters clusters, :pools IP pools, :groups placement groups and :servers servers. Remove them first.',
+                'This location still has :clusters clusters, :pools IP pools, :groups placement groups, :servers servers and :moves recorded server moves. Remove them first.',
                 array_map(strval(...), $counts),
             );
 

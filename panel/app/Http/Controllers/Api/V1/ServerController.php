@@ -77,7 +77,10 @@ class ServerController extends ApiController
             ->when($externalId !== null && $externalId !== '', fn ($query) => $query->where('external_id', $externalId))
             ->when($externalClientId !== null && $externalClientId !== '', fn ($query) => $query->where('external_client_id', $externalClientId))
             ->when($status !== null && $status !== '', fn ($query) => $query->where('status', $status))
-            ->orderBy('id')
+            // A service id may come back after its server was terminated: the
+            // live server comes first, then the terminated ones, newest first.
+            ->orderByRaw("case when status = 'terminated' then 1 else 0 end")
+            ->orderByDesc('id')
             ->paginate(50)
             ->withQueryString();
 

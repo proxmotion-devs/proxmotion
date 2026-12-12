@@ -27,6 +27,7 @@ use App\Support\Ssh\PublicKey;
 use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Sleep;
+use SensitiveParameter;
 use Throwable;
 
 /**
@@ -315,7 +316,7 @@ final readonly class GuestScripts
      *
      * @return bool whether the event's own script ran and succeeded
      */
-    public function run(Task $task, Server $server, GuestScriptEvent $event, bool $waitForAgent = false, ?string $input = null): bool
+    public function run(Task $task, Server $server, GuestScriptEvent $event, bool $waitForAgent = false, #[SensitiveParameter] ?string $input = null): bool
     {
         $succeeded = $this->runScript($task, $server, $event, $waitForAgent, $input);
 
@@ -341,7 +342,7 @@ final readonly class GuestScripts
     /**
      * @return bool|null whether the event's script succeeded, null when the template has none
      */
-    private function runScript(Task $task, Server $server, GuestScriptEvent $event, bool $waitForAgent = false, ?string $input = null, bool $draft = false, bool $trace = false): ?bool
+    private function runScript(Task $task, Server $server, GuestScriptEvent $event, bool $waitForAgent = false, #[SensitiveParameter] ?string $input = null, bool $draft = false, bool $trace = false): ?bool
     {
         $resolved = $this->resolve($server->osTemplate, $this->platform($server), $event, $draft);
 
@@ -404,7 +405,7 @@ final readonly class GuestScripts
      *
      * @return bool whether it ran and succeeded
      */
-    private function execute(Task $task, Server $server, ScriptSlot $slot, string $script, string $source, bool $waitForAgent = false, ?string $input = null, bool $trace = false): bool
+    private function execute(Task $task, Server $server, ScriptSlot $slot, string $script, string $source, bool $waitForAgent = false, #[SensitiveParameter] ?string $input = null, bool $trace = false): bool
     {
         $platform = $this->platform($server);
         $family = $server->osTemplate?->kernelFamily() ?? KernelFamily::fromVmPlatform($platform);
@@ -910,7 +911,7 @@ final readonly class GuestScripts
      * @param  int|null  $run  the log id of a run that can be cancelled, set as RUN_MARKER
      * @param  int  $chunkBytes  the most one file write carries (small for FreeBSD)
      */
-    private function runOnLinux(GuestAgentResource $agent, int $vmid, ScriptSlot $slot, string $name, string $script, array $inputs, ?string $input, bool $trace, ?Closure $cancelled = null, ?int $run = null, int $chunkBytes = GuestAgentResource::MAX_WRITE_BYTES): GuestExecStatus
+    private function runOnLinux(GuestAgentResource $agent, int $vmid, ScriptSlot $slot, string $name, string $script, array $inputs, #[SensitiveParameter] ?string $input, bool $trace, ?Closure $cancelled = null, ?int $run = null, int $chunkBytes = GuestAgentResource::MAX_WRITE_BYTES): GuestExecStatus
     {
         // A draft has its own path ($name ends in -draft), so boot units that
         // run the published script never pick it up; the inputs are the same.
@@ -936,7 +937,7 @@ final readonly class GuestScripts
      * @param  array<string, string|int|list<string>|null>  $inputs
      * @param  (Closure(): bool)|null  $cancelled
      */
-    private function runOnWindows(GuestAgentResource $agent, int $vmid, ScriptSlot $slot, string $name, string $script, array $inputs, ?string $input, ?Closure $cancelled = null): GuestExecStatus
+    private function runOnWindows(GuestAgentResource $agent, int $vmid, ScriptSlot $slot, string $name, string $script, array $inputs, #[SensitiveParameter] ?string $input, ?Closure $cancelled = null): GuestExecStatus
     {
         $path = self::WINDOWS_DIR.'\\'.$name.'.ps1';
         $config = self::WINDOWS_DIR.'\\'.$slot->file.'.json';

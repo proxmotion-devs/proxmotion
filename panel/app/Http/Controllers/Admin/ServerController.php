@@ -101,6 +101,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use SensitiveParameter;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class ServerController extends Controller
 {
@@ -290,7 +291,7 @@ class ServerController extends Controller
         return to_route('admin.servers.show', $server);
     }
 
-    public function show(Request $request, Server $server, MoveOptions $moves, GuestAgentProbe $agent, ServerLiveState $state, AppEligibility $eligibility, AppUpgrades $upgrades, TaskFailer $failer, LiveAppPolls $live, IpAllocator $ips, TaskPlan $plan, TaskEstimates $estimates): Response
+    public function show(Request $request, Server $server, MoveOptions $moves, GuestAgentProbe $agent, ServerLiveState $state, AppEligibility $eligibility, AppUpgrades $upgrades, TaskFailer $failer, LiveAppPolls $live, IpAllocator $ips, TaskPlan $plan, TaskEstimates $estimates): Response|SymfonyResponse
     {
         if ($server->guest_type === GuestType::Lxc) {
             return $this->showContainer($server, $state, $failer, $plan, $estimates);
@@ -328,7 +329,7 @@ class ServerController extends Controller
             Inertia::encryptHistory();
         }
 
-        return Inertia::render('admin/servers/Show', [
+        $page = Inertia::render('admin/servers/Show', [
             'server' => [
                 'uuid' => $server->uuid,
                 'hostname' => $server->hostname,
@@ -557,6 +558,8 @@ class ServerController extends Controller
                 ->map(fn (array $fit) => ['slug' => $fit['app']->slug, 'name' => $fit['app']->name, 'reason' => $fit['problem']->translatedMessage()])
                 ->values(),
         ]);
+
+        return $this->secretPage($page, session()->has('revealed_app_outputs'));
     }
 
     private function showContainer(Server $server, ServerLiveState $state, TaskFailer $failer, TaskPlan $plan, TaskEstimates $estimates): Response

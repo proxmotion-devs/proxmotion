@@ -99,6 +99,7 @@ else
     reason="exit code $code: $(grep -v '^[[:space:]]*$' "$log" | tail -n 1)"
 fi
 
-echo "==> [$(date -u +%H:%M:%S)] Failed: ${reason:0:500}" >>"$log"
-pm_status failed "$(pm_current progress)" "$(pm_current step)" "${reason:0:500}"
+# Long enough that the panel masks secret values before it shortens the reason.
+echo "==> [$(date -u +%H:%M:%S)] Failed: ${reason:0:4000}" >>"$log"
+pm_status failed "$(pm_current progress)" "$(pm_current step)" "${reason:0:4000}"
 exit "$code"

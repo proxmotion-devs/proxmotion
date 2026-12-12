@@ -302,4 +302,18 @@ class ClusterSynchronizerTest extends TestCase
         $this->assertSame('super-secret', $cluster->refresh()->token_secret);
         $this->assertArrayNotHasKey('token_secret', $cluster->toArray());
     }
+
+    public function test_an_answer_listing_no_guest_keeps_the_templates_and_their_os_templates()
+    {
+        $this->fakeProxmox();
+        $cluster = Cluster::factory()->create();
+        app(ClusterSynchronizer::class)->sync($cluster);
+        $template = $cluster->proxmoxTemplates()->sole();
+
+        Http::swap(new Factory);
+        $this->fakeProxmox(['*/api2/json/cluster/resources?type=vm' => Http::response(['data' => []])]);
+        app(ClusterSynchronizer::class)->sync($cluster);
+
+        $this->assertModelExists($template);
+    }
 }

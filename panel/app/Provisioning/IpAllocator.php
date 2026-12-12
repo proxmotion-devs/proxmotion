@@ -439,7 +439,7 @@ final class IpAllocator
         $new = $move->reservedAddresses()->with('pool')->get();
 
         if ($new->isEmpty() && $old->isNotEmpty()) {
-            throw new \RuntimeException('The move has no reserved target addresses to assign to the server.');
+            throw new ProvisioningException('The move has no reserved target addresses to assign to the server.');
         }
 
         $oldPrimaries = $old->groupBy(fn (IpAddress $address) => $address->pool->version->value)->map(fn ($addresses) => $addresses->first());

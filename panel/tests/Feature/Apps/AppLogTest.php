@@ -5,6 +5,7 @@ namespace Tests\Feature\Apps;
 use App\Domain\Apps\AppInstaller;
 use App\Domain\Apps\AppLogs;
 use App\Domain\Apps\AppRunner;
+use App\Domain\Apps\GuestOutputs;
 use App\Domain\Apps\InstallationPoller;
 use App\Domain\Apps\LiveAppPolls;
 use App\Domain\Apps\RunPoller;
@@ -357,5 +358,16 @@ class AppLogTest extends TestCase
         $this->artisan('model:prune', ['--model' => [AppLog::class]])->assertSuccessful();
 
         $this->assertModelMissing($old);
+    }
+
+    public function test_a_long_failure_message_is_masked_before_it_is_shortened()
+    {
+        $status = GuestOutputs::masked(
+            ['state' => 'failed', 'step' => null, 'message' => str_repeat('x', 495).' --password=Secret-Value-123', 'progress' => 50],
+            fn (string $text) => str_replace('Secret-Value-123', AppLogs::MASK, $text),
+        );
+
+        $this->assertStringNotContainsString('Secr', (string) $status['message']);
+        $this->assertLessThanOrEqual(503, mb_strlen((string) $status['message']));
     }
 }

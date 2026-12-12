@@ -42,7 +42,12 @@ class SshKeysScriptTest extends TestCase
         parent::tearDown();
     }
 
-    private function run_(string $user): Process
+    /**
+     * @param  bool  $realRunuser  run another user's change with the real runuser
+     *                             (needs root); otherwise a stub runs it as the
+     *                             test's own user and records who it was for
+     */
+    private function run_(string $user, bool $realRunuser = false): Process
     {
         $sh = (new ExecutableFinder)->find('sh');
 
@@ -56,7 +61,16 @@ class SshKeysScriptTest extends TestCase
             '/etc/passwd' => $this->dir.'/passwd',
         ]));
 
-        $process = new Process([$sh, $this->dir.'/ssh-keys.sh']);
+        $env = [];
+
+        if (! $realRunuser) {
+            @mkdir($this->dir.'/bin');
+            file_put_contents($this->dir.'/bin/runuser', "#!/bin/sh\necho \"\$*\" >> \"{$this->dir}/runuser.log\"\nwhile [ \"\$1\" != -- ]; do shift; done\nshift\nexec \"\$@\"\n");
+            chmod($this->dir.'/bin/runuser', 0755);
+            $env['PATH'] = $this->dir.'/bin:'.getenv('PATH');
+        }
+
+        $process = new Process([$sh, $this->dir.'/ssh-keys.sh'], null, $env);
         $process->run();
 
         return $process;
@@ -109,8 +123,22 @@ class SshKeysScriptTest extends TestCase
         $process = $this->run_('root');
 
         $this->assertTrue($process->isSuccessful(), $process->getErrorOutput());
+        $this->assertFileDoesNotExist($this->dir.'/runuser.log', 'Root changes its own file.');
         $this->assertTrue(is_link($this->dir.'/root/.ssh/authorized_keys'));
         $this->assertSame("ssh-ed25519 AAAAexisting own@example.com\n".self::KEY."\n", file_get_contents($this->dir.'/managed/keys'));
+    }
+
+    public function test_another_user_s_file_is_changed_with_that_user_s_rights_and_the_variables_on_standard_input()
+    {
+        mkdir($this->dir.'/home/nobody/.ssh', 0700);
+        file_put_contents($this->dir.'/home/nobody/.ssh/authorized_keys', "ssh-ed25519 AAAAown own@example.com\n");
+
+        $process = $this->run_('nobody');
+
+        $this->assertTrue($process->isSuccessful(), $process->getErrorOutput());
+        $this->assertStringStartsWith('-u nobody -- /bin/sh /tmp/proxmotion-ssh-keys.', (string) file_get_contents($this->dir.'/runuser.log'));
+        $this->assertSame("ssh-ed25519 AAAAown own@example.com\n".self::KEY."\n", file_get_contents($this->dir.'/home/nobody/.ssh/authorized_keys'));
+        $this->assertSame([], glob('/tmp/proxmotion-ssh-keys.*/edit.sh') ?: [], 'The program is removed afterwards.');
     }
 
     public function test_a_missing_file_of_another_user_is_created_as_theirs()
@@ -119,7 +147,11 @@ class SshKeysScriptTest extends TestCase
             $this->markTestSkipped('Giving a file to another user needs root and a user nobody.');
         }
 
-        $process = $this->run_('nobody');
+        chown($this->dir.'/home/nobody', 'nobody');
+        // runuser reaches the home through the test's own temporary folders.
+        chmod($this->dir, 0755);
+
+        $process = $this->run_('nobody', true);
 
         $this->assertTrue($process->isSuccessful(), $process->getErrorOutput());
         $file = $this->dir.'/home/nobody/.ssh/authorized_keys';

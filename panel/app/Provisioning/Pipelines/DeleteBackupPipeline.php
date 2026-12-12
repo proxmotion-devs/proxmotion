@@ -6,6 +6,7 @@ namespace App\Provisioning\Pipelines;
 
 use App\Models\Backup;
 use App\Models\Task;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\ProxmoxClientFactory;
@@ -61,7 +62,7 @@ final readonly class DeleteBackupPipeline
         // once that node is gone, only a shared storage of the same name is the same storage.
         $node = $backup->node->name
             ?? $backup->cluster->nodes()->whereHas('storages', fn ($query) => $query->where('name', $backup->storage)->where('is_shared', true))->value('name')
-            ?? throw new RuntimeException("The node that has the storage {$backup->storage} of this backup is gone.");
+            ?? throw new ProvisioningException('The node that has the storage of this backup is gone.');
         $nodes = $this->clients->forCluster($backup->cluster)->nodes();
         $present = collect($nodes->backups($node, $backup->storage, $backup->vmid))
             ->contains(fn (BackupVolume $volume) => $volume->volume === $backup->volume);

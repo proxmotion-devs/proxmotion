@@ -14,6 +14,7 @@ use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\ProxmoxClient;
 use Closure;
 use Illuminate\Support\Sleep;
+use SensitiveParameter;
 
 /**
  * The QEMU guest agent of VMs on one node, through the Proxmox API.
@@ -117,7 +118,7 @@ final readonly class GuestAgentResource
      *
      * @throws GuestAgentException when an argument is not ASCII or the input is too large
      */
-    public function exec(int $vmid, array $command, ?string $input = null): int
+    public function exec(int $vmid, array $command, #[SensitiveParameter] ?string $input = null): int
     {
         foreach ($command as $position => $argument) {
             if (preg_match('/[^\x00-\x7F]/', $argument) === 1) {
@@ -157,7 +158,7 @@ final readonly class GuestAgentResource
      * @throws GuestAgentException when the command is still running after the timeout
      * @throws GuestCommandCancelled when $cancelled said so
      */
-    public function run(int $vmid, array $command, ?string $input = null, int $timeoutSeconds = 60, int $pollSeconds = 1, ?Closure $cancelled = null): GuestExecStatus
+    public function run(int $vmid, array $command, #[SensitiveParameter] ?string $input = null, int $timeoutSeconds = 60, int $pollSeconds = 1, ?Closure $cancelled = null): GuestExecStatus
     {
         $pid = $this->exec($vmid, $command, $input);
         $deadline = now()->addSeconds($timeoutSeconds);
@@ -239,7 +240,7 @@ final readonly class GuestAgentResource
      * Set a user's password inside the guest. The password is sent to Proxmox
      * only; callers must not log it.
      */
-    public function setUserPassword(int $vmid, string $username, string $password): void
+    public function setUserPassword(int $vmid, string $username, #[SensitiveParameter] string $password): void
     {
         $this->post($vmid, 'set-user-password', [
             'username' => $username,

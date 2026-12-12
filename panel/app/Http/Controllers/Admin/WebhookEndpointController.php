@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Webhook endpoints of a billing system and their deliveries
@@ -27,7 +28,7 @@ use Inertia\Response;
  */
 class WebhookEndpointController extends Controller
 {
-    public function show(WebhookEndpoint $webhookEndpoint): Response
+    public function show(WebhookEndpoint $webhookEndpoint): Response|SymfonyResponse
     {
         $webhookEndpoint->load('billingSystem:id,uuid,name');
 
@@ -37,7 +38,7 @@ class WebhookEndpointController extends Controller
             Inertia::encryptHistory();
         }
 
-        return Inertia::render('admin/webhooks/Show', [
+        $page = Inertia::render('admin/webhooks/Show', [
             'endpoint' => self::present($webhookEndpoint),
             'billingSystem' => ['uuid' => $webhookEndpoint->billingSystem->uuid, 'name' => $webhookEndpoint->billingSystem->name],
             'deliveries' => $webhookEndpoint->deliveries()
@@ -59,6 +60,8 @@ class WebhookEndpointController extends Controller
             'events' => self::eventOptions(),
             'newSecret' => session('new_webhook_secret'),
         ]);
+
+        return $this->secretPage($page, session()->has('new_webhook_secret'));
     }
 
     public function store(Request $request, BillingSystem $billingSystem, #[CurrentUser] User $admin): RedirectResponse

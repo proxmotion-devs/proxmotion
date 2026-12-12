@@ -10,7 +10,9 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Task;
 use App\Models\User;
+use App\Provisioning\Pipelines\MoveServerPipeline;
 use App\Provisioning\TaskFailer;
+use App\Proxmox\Exceptions\ProxmoxException;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,8 +24,24 @@ class TaskController extends Controller
      * End a stuck task (queued, or running past its time limit) as failed, so
      * the server takes operations again. Proxmox is not touched.
      */
-    public function fail(Request $request, Task $task, #[CurrentUser] User $admin, TaskFailer $failer): RedirectResponse
+    public function fail(Request $request, Task $task, #[CurrentUser] User $admin, TaskFailer $failer, MoveServerPipeline $moves): RedirectResponse
     {
+        // A move whose copy Proxmox may still be making: a failed move gives its
+        // target VMID and addresses back, so the copy is stopped (or found
+        // finished) first, as at the move's deadline (docs/adr/0037 §7).
+        if ($task->type === TaskType::Move && $task->stage === 'migrate' && $task->stageValue('upid') !== null && $failer->canAbandon($task)) {
+            try {
+                $moves->deadlineExceeded($task, 'migrate');
+            } catch (ProxmoxException) {
+            }
+
+            if ($task->refresh()->stageValue('upid') !== null) {
+                $this->toast('error', 'Proxmox may still be copying this server. Try again once its migration has ended.');
+
+                return back();
+            }
+        }
+
         // Checked again under a row lock: a task that has just finished keeps its outcome.
         $status = DB::transaction(function () use ($task, $failer): ?string {
             $locked = Task::query()->whereKey($task->id)->lockForUpdate()->first();

@@ -39,6 +39,7 @@ class WebhookManagementTest extends AdminTestCase
 
         $this->get(route('admin.webhooks.show', $endpoint))
             ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertInertia(fn (Assert $page) => $page
                 ->component('admin/webhooks/Show')
                 ->where('endpoint.url', $endpoint->url)

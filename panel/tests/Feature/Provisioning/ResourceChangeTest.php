@@ -164,6 +164,17 @@ class ResourceChangeTest extends TestCase
         $this->assertSame([$primary->address], $this->server->ipAddresses()->pluck('address')->all());
     }
 
+    public function test_a_change_that_only_releases_addresses_adds_none()
+    {
+        $this->change(ipv4: 3);
+
+        $task = $this->change(ipv4: 1);
+
+        $this->assertCount(2, $task->input['release_address_ids']);
+        $this->assertFalse($task->input['addresses_added'], 'Addresses to release are no added ones.');
+        $this->assertTrue($this->change(ipv4: 2)->input['addresses_added']);
+    }
+
     public function test_ipv6_is_skipped_on_an_upgrade_when_the_location_has_no_ipv6_pool()
     {
         $task = $this->change(ipv6: 1);

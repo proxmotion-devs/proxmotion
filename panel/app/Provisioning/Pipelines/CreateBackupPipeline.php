@@ -12,6 +12,7 @@ use App\Jobs\StopProxmoxTask;
 use App\Models\Backup;
 use App\Models\Server;
 use App\Models\Task;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Stages\HasOwnDeadline;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
@@ -128,7 +129,7 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
                 ->filter(fn (BackupVolume $volume) => ! in_array($volume->volume, $known, true) && ($volume->createdAt ?? 0) >= $since)
                 ->sortByDesc(fn (BackupVolume $volume) => $volume->createdAt)
                 ->first()
-            ?? throw new RuntimeException("Proxmox finished the backup, but it is not on the storage {$storage}.");
+            ?? throw new ProvisioningException('Proxmox finished the backup, but it is not on its backup storage.');
 
         $backup = Backup::query()->where('uuid', $uuid)->first() ?? new Backup;
         $backup->forceFill([

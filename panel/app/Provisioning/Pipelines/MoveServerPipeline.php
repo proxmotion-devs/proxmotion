@@ -15,6 +15,7 @@ use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\ServerMove;
 use App\Models\Task;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\IpAllocator;
 use App\Provisioning\Moves\ServerMover;
 use App\Provisioning\Network\NetworkConfig;
@@ -252,6 +253,9 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
                 } catch (ProxmoxException) {
                     return;
                 }
+
+                // Over without moving the VM: nothing of Proxmox is left to wait for.
+                $task->rememberForStage(['upid' => null, 'upid_deadline' => null]);
             }
         }
 
@@ -342,7 +346,7 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
             $node = collect($this->source($move)->cluster()->guests())->firstWhere('vmid', $move->source_vmid)?->node;
 
             if ($node !== $move->targetNode->name) {
-                throw new RuntimeException("Proxmox reports the VM on {$node} instead of {$move->targetNode->name}.");
+                throw new ProvisioningException('Proxmox reports the VM on :node instead of :target.', ['node' => (string) $node, 'target' => $move->targetNode->name]);
             }
         }
 

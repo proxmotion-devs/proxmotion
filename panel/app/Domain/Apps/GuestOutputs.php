@@ -102,7 +102,7 @@ final class GuestOutputs
         return [
             ...$status,
             'step' => $status['step'] === null ? null : Str::limit($mask($status['step']), 197),
-            'message' => $status['message'] === null ? null : $mask($status['message']),
+            'message' => $status['message'] === null ? null : Str::limit($mask($status['message']), 500),
         ];
     }
 

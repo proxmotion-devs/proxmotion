@@ -290,7 +290,7 @@ final readonly class UsageLimits
     {
         try {
             // Only a server that is still suspended; one the billing system unsuspended meanwhile is left alone.
-            $this->tasks->start($server, TaskType::Unsuspend, allowedFrom: [ServerStatus::Suspended], guard: function (Server $current): void {
+            $this->tasks->start($server, TaskType::Unsuspend, input: ['traffic_period_ended' => true], allowedFrom: [ServerStatus::Suspended], guard: function (Server $current): void {
                 // Still suspended over its traffic quota: one the billing system or an
                 // administrator suspended meanwhile (their suspension takes the cause
                 // over) stays suspended.

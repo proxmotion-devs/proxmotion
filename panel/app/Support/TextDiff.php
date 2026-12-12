@@ -12,7 +12,7 @@ namespace App\Support;
 final class TextDiff
 {
     /** Lines beyond which the texts are summarised instead of compared. */
-    public const MAX_LINES = 4000;
+    public const MAX_LINES = 1500;
 
     /**
      * The unified diff of $old and $new with 3 lines of context, or an empty

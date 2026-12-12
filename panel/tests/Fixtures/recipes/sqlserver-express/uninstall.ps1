@@ -18,7 +18,7 @@ if (Test-SqlInstalled) {
 
     Pm-Exec $setup.FullName @('/Q', '/ACTION=Uninstall', '/FEATURES=SQLEngine', "/INSTANCENAME=$SqlInstance") -SuccessCodes 0, 3010
 
-    if ($LASTEXITCODE -eq 3010) {
+    if ($global:PmLastExitCode -eq 3010) {
         Pm-RequestRestart
     }
 }

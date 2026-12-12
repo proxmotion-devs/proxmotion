@@ -31,6 +31,7 @@ use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -190,7 +191,7 @@ final readonly class ServerCreator
             $occupied = $preFetchedClusterId === $cluster->id ? $preFetchedOccupied : null;
             $vmid = $this->vmids->firstFree($cluster, occupiedOnCluster: $occupied);
 
-            return DB::transaction(function () use ($order, $spec, $placement, $cluster, $vmid, $ipv4Pool, $ipv6Pool, $primary, $additional, $appInputs, $actor, $recordTask, $admit) {
+            return self::recorded(fn () => DB::transaction(function () use ($order, $spec, $placement, $cluster, $vmid, $ipv4Pool, $ipv6Pool, $primary, $additional, $appInputs, $actor, $recordTask, $admit) {
                 if ($recordTask !== null) {
                     Location::query()->whereKey($order->location->id)->lockForUpdate()->firstOrFail();
                 }
@@ -234,7 +235,7 @@ final readonly class ServerCreator
                 }
 
                 return $server;
-            });
+            }));
         });
 
         if ($recordTask === null) {
@@ -426,5 +427,21 @@ final readonly class ServerCreator
         }
 
         return $server;
+    }
+
+    /**
+     * Records the server. Two orders at once can still meet in the database
+     * (the same service id, or a VMID Proxmox handed out twice while the
+     * location's lock had expired); the unique indexes refuse the second.
+     *
+     * @param  Closure(): Server  $record
+     */
+    private static function recorded(Closure $record): Server
+    {
+        try {
+            return $record();
+        } catch (UniqueConstraintViolationException) {
+            throw new ProvisioningException('Another order took the same service id or VMID at the same time. Try again.');
+        }
     }
 }

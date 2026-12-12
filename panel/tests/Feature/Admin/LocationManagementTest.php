@@ -2,8 +2,12 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\ServerMoveKind;
+use App\Enums\ServerMoveStatus;
 use App\Models\Cluster;
 use App\Models\Location;
+use App\Models\Server;
+use App\Models\ServerMove;
 use Inertia\Testing\AssertableInertia as Assert;
 
 class LocationManagementTest extends AdminTestCase
@@ -133,5 +137,30 @@ class LocationManagementTest extends AdminTestCase
             ->assertRedirect(route('admin.locations.index'));
 
         $this->assertModelMissing($location);
+    }
+
+    public function test_a_location_a_server_was_moved_from_keeps_the_move()
+    {
+        $server = Server::factory()->create();
+        $old = Location::factory()->create();
+        $move = new ServerMove;
+        $move->forceFill([
+            'server_id' => $server->id,
+            'kind' => ServerMoveKind::Location,
+            'status' => ServerMoveStatus::Succeeded,
+            'source_location_id' => $old->id,
+            'source_cluster_id' => $server->cluster_id,
+            'source_node_id' => $server->node_id,
+            'source_vmid' => $server->vmid,
+            'target_location_id' => $server->location_id,
+            'target_cluster_id' => $server->cluster_id,
+            'target_node_id' => $server->node_id,
+            'target_vmid' => $server->vmid,
+        ])->save();
+
+        $this->delete(route('admin.locations.destroy', $old))->assertRedirect();
+
+        $this->assertModelExists($old);
+        $this->assertModelExists($move);
     }
 }

@@ -57,6 +57,7 @@ class BillingSystemManagementTest extends AdminTestCase
 
         $secret = null;
         $this->get(route('admin.billing-systems.index'))
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertInertia(function (Assert $page) use (&$secret, $system) {
                 $page->where('newToken.billing_system', $system->uuid)->where('newToken.name', 'Module');
                 $secret = $page->toArray()['props']['newToken']['secret'];
@@ -66,7 +67,8 @@ class BillingSystemManagementTest extends AdminTestCase
         $this->assertSame($token->id, ApiToken::findActive($secret)?->id);
 
         // Shown once: the next visit has no secret.
-        $this->get(route('admin.billing-systems.index'))->assertInertia(fn (Assert $page) => $page->where('newToken', null));
+        $plain = $this->get(route('admin.billing-systems.index'))->assertInertia(fn (Assert $page) => $page->where('newToken', null));
+        $this->assertStringNotContainsString('no-store', (string) $plain->headers->get('Cache-Control'));
 
         $log = AuditLog::query()->where('action', 'api_token.created')->sole();
         $this->assertSame(['name' => 'Module', 'billing_system' => 'WHMCS', 'scopes' => ['servers:read', 'servers:write']], $log->properties);
