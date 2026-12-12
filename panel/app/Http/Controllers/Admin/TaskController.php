@@ -28,15 +28,16 @@ class TaskController extends Controller
     {
         // A move whose copy Proxmox may still be making: a failed move gives its
         // target VMID and addresses back, so the copy is stopped (or found
-        // finished) first, as at the move's deadline (docs/adr/0037 §7).
+        // finished) first, as at the move's deadline (docs/adr/0037 §7). The
+        // stop runs in the queue; this request only asks Proxmox once.
         if ($task->type === TaskType::Move && $task->stage === 'migrate' && $task->stageValue('upid') !== null && $failer->canAbandon($task)) {
             try {
-                $moves->deadlineExceeded($task, 'migrate');
+                $moves->checkBeforeAbandoning($task);
             } catch (ProxmoxException) {
             }
 
             if ($task->refresh()->stageValue('upid') !== null) {
-                $this->toast('error', 'Proxmox may still be copying this server. Try again once its migration has ended.');
+                $this->toast('error', 'Proxmox may still be copying this server. The panel is stopping the copy; try again in a few minutes.');
 
                 return back();
             }
