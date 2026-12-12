@@ -10,6 +10,7 @@ use App\Enums\GuestType;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
 use App\Enums\SuspendMode;
+use App\Enums\SuspensionCause;
 use App\Models\Server;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ProvisioningException;
@@ -324,6 +325,13 @@ final readonly class PowerPipeline
     public function unsuspend(Task $task): void
     {
         $server = $task->server;
+
+        // The panel queues an unsuspend of its own when a traffic period ends
+        // (docs/adr/0039); a billing system that suspended the server before the
+        // task ran took the suspension over, and it stays suspended.
+        if ((($task->input ?? [])['traffic_period_ended'] ?? false) === true && $server->refresh()->suspension_cause !== SuspensionCause::Traffic) {
+            throw new ProvisioningException('The server is no longer suspended over its traffic quota.');
+        }
         $client = $this->clients->forCluster($server->cluster);
         $client->taskWaiter()->waitForVm($server->node->name, $server->vmid);
 

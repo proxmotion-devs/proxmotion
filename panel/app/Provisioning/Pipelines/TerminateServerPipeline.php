@@ -13,6 +13,7 @@ use App\Jobs\DeleteBackupVolume;
 use App\Models\Server;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\IpAllocator;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\LxcResource;
@@ -97,7 +98,7 @@ final readonly class TerminateServerPipeline
             }
             $client->taskWaiter()->wait($guest->destroy($server->vmid), timeoutSeconds: 600);
         } elseif (! $client->cluster()->isVmidFree($server->vmid)) {
-            throw new \RuntimeException($server->guest_type === GuestType::Lxc
+            throw new ProvisioningException($server->guest_type === GuestType::Lxc
                 ? 'The LXC VMID is still in use. Check its location before releasing its addresses.'
                 : 'The VMID is still in use on the cluster. Check its location before releasing its addresses.');
         }

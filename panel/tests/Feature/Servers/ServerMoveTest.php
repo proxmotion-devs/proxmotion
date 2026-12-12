@@ -657,4 +657,55 @@ class ServerMoveTest extends TestCase
         $starts = array_filter($this->proxmox->writePaths(), fn (string $path) => $path === "POST /nodes/pve1/qemu/{$move->source_vmid}/status/start");
         $this->assertCount(2, $starts, 'The source VM it shut down is started again.');
     }
+
+    /**
+     * A location move whose job was lost while Proxmox copied the VM.
+     */
+    private function locationMoveWithItsJobLost(int $runningPolls): ServerMove
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $fra = Location::factory()->create(['code' => 'fra1']);
+        app(GenerateIpAddresses::class)->handle(IpPool::factory()->for($fra)->create(['network' => '198.51.100.0/29', 'gateway' => '198.51.100.1']));
+        $pvec1 = $this->otherCluster($fra);
+        $this->proxmox->runningPolls['qmigrate'] = $runningPolls;
+        Queue::fake([RunServerTask::class]);
+
+        $move = $this->move(new MoveTarget(node: $pvec1));
+        $this->work(0);
+        $this->assertSame('migrate', $move->tasks()->sole()->stage);
+
+        // No worker runs it again; an administrator marks it failed later.
+        Carbon::setTestNow(Carbon::now()->addSeconds(RunServerTask::TIMEOUT + 60));
+
+        return $move;
+    }
+
+    public function test_marking_a_move_failed_after_proxmox_copied_the_vm_keeps_what_it_holds()
+    {
+        $move = $this->locationMoveWithItsJobLost(runningPolls: 1);
+        $held = $move->reservedAddresses()->pluck('id')->all();
+        $this->assertNotSame([], $held);
+
+        $this->actingAs($this->admin)->post(route('admin.tasks.fail', $move->tasks()->sole()))->assertRedirect();
+
+        $move->refresh();
+        $this->assertSame(ServerMoveStatus::Failed, $move->status);
+        $this->assertNotNull($move->migrated_at, 'Proxmox finished the copy: the move can be finished.');
+        $this->assertTrue($move->canFinish());
+        $this->assertSame($held, $move->reservedAddresses()->pluck('id')->all(), 'The addresses stay held for the moved VM.');
+        $this->assertContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+    }
+
+    public function test_marking_a_move_failed_stops_the_copy_proxmox_is_still_making()
+    {
+        $move = $this->locationMoveWithItsJobLost(runningPolls: 10);
+
+        $this->actingAs($this->admin)->post(route('admin.tasks.fail', $move->tasks()->sole()))->assertRedirect();
+
+        $move->refresh();
+        $this->assertSame(ServerMoveStatus::Failed, $move->status);
+        $this->assertNull($move->migrated_at);
+        $migration = collect($this->proxmox->polledTasks)->first(fn (string $upid) => str_contains($upid, ':qmigrate:'));
+        $this->assertSame([$migration], $this->proxmox->stoppedTasks, 'The VM never moves after the panel gave up on it.');
+    }
 }

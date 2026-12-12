@@ -64,7 +64,8 @@ final readonly class ResourceChanger
 
                 $addressesBefore = $server->ipAddresses()->count();
                 $release = $this->reserveAddresses($server, $target);
-                $added = $server->ipAddresses()->count() + count($release) > $addressesBefore;
+                // Released addresses stay assigned until the task releases them.
+                $added = $server->ipAddresses()->count() > $addressesBefore;
 
                 $server->forceFill([
                     'package_id' => $change->package?->id,

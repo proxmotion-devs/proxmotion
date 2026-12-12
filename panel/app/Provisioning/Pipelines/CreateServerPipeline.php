@@ -276,7 +276,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
     {
         $client = $this->clients->forCluster($server->cluster);
         // The template on the server's node, else one Proxmox clones to it (on shared storage, ProxmoxTemplate::clonableTo()).
-        $osTemplate = $server->osTemplate ?? throw new RuntimeException('The server has no OS template.');
+        $osTemplate = $server->osTemplate ?? throw ProvisioningException::noTemplate();
         $templates = $osTemplate->proxmoxTemplates()
             ->where('cluster_id', $server->cluster_id)
             ->with('node.storages')
@@ -285,7 +285,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
         $template = $templates->firstWhere('node_id', $server->node_id)
             ?? ($storage === null ? null : $templates->first(fn (ProxmoxTemplate $candidate) => $candidate->clonableTo($server->node, $storage)))
             ?? $templates->first()
-            ?? throw new RuntimeException('The OS template has no Proxmox template on this cluster.');
+            ?? throw new ProvisioningException('The OS template has no Proxmox template on this cluster.');
 
         $source = $client->qemu($template->node->name);
         $clone = fn (bool $full) => $source->clone(
@@ -437,7 +437,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
         $larger = null;
 
         $delay = $this->stages->proxmoxTask($task, $client, function () use ($server, $qemu, &$larger): ?Upid {
-            $disk = BootDisk::fromConfig($qemu->config($server->vmid) ?? []) ?? throw new RuntimeException('Could not find the boot disk of the VM.');
+            $disk = BootDisk::fromConfig($qemu->config($server->vmid) ?? []) ?? throw new ProvisioningException('Could not find the boot disk of the VM.');
 
             if ($disk->sizeMib > $server->disk_mib) {
                 $larger = $disk->sizeMib;

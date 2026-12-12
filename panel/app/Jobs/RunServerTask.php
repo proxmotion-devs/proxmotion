@@ -228,7 +228,12 @@ class RunServerTask implements ShouldQueue
      */
     private function messageFor(Throwable $e): string
     {
-        if ($e instanceof ProxmoxException || $e instanceof TaskDeadlineExceeded || $e instanceof ForeignVm || $e instanceof ProvisioningException) {
+        // Task errors are stored in English, with their placeholders filled in.
+        if ($e instanceof ProvisioningException) {
+            return __($e->getMessage(), $e->replacements(), 'en');
+        }
+
+        if ($e instanceof ProxmoxException || $e instanceof TaskDeadlineExceeded || $e instanceof ForeignVm) {
             return $e->getMessage();
         }
 

@@ -295,7 +295,12 @@ final readonly class ClusterSynchronizer
             $vmids[] = $guest->vmid;
         }
 
-        $cluster->proxmoxTemplates()->whereNotIn('vmid', $vmids)->delete();
+        // Deleting a template takes the OS templates' links to it with it. An
+        // answer that lists no guest at all is not trusted for that (a cluster
+        // whose VMs are all gone keeps its templates until one is listed again).
+        if ($guests !== []) {
+            $cluster->proxmoxTemplates()->whereNotIn('vmid', $vmids)->delete();
+        }
     }
 
     /**

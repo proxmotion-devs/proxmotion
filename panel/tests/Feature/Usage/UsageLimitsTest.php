@@ -11,6 +11,7 @@ use App\Enums\TaskType;
 use App\Enums\UsageAction;
 use App\Enums\UsageKind;
 use App\Jobs\DeliverWebhook;
+use App\Jobs\RunServerTask;
 use App\Models\AuditLog;
 use App\Models\BillingSystem;
 use App\Models\Server;
@@ -285,6 +286,27 @@ class UsageLimitsTest extends TestCase
         $this->assertSame(ServerStatus::Suspended, $this->server->status);
         $this->assertSame('Unpaid invoice', $this->server->suspension_reason);
         $this->assertSame(1, Task::query()->count(), 'No unsuspend task.');
+    }
+
+    public function test_a_queued_unsuspend_leaves_a_suspension_the_billing_system_took_over_meanwhile()
+    {
+        config(['proxmotion.usage.traffic_action' => 'suspend']);
+        $this->collect();
+        $this->collect(11 * 1000 ** 3);
+
+        // November: the unsuspend is queued, then the billing system suspends the server before a worker runs it.
+        Queue::fake([RunServerTask::class]);
+        $this->travelTo(Carbon::parse('2026-11-01 00:01:00'));
+        $this->collect();
+        $job = Queue::pushed(RunServerTask::class)->sole();
+        Server::query()->whereKey($this->server->id)->update(['suspension_cause' => null, 'suspension_reason' => 'Unpaid invoice']);
+
+        app()->call([$job, 'handle']);
+
+        $this->server->refresh();
+        $this->assertSame(ServerStatus::Suspended, $this->server->status);
+        $this->assertSame('Unpaid invoice', $this->server->suspension_reason);
+        $this->assertSame(TaskStatus::Failed, Task::query()->latest('id')->firstOrFail()->status);
     }
 
     public function test_a_failed_suspension_leaves_no_cause_on_the_active_server()

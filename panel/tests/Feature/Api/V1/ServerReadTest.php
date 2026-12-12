@@ -135,4 +135,17 @@ class ServerReadTest extends ApiTestCase
         $this->api('GET', "/api/v1/servers/{$server->uuid}")->assertOk()->assertJsonPath('data.status', 'terminated');
         $this->assertNotNull(Server::query()->find($server->id));
     }
+
+    public function test_a_service_id_used_again_finds_the_live_server_first()
+    {
+        $old = $this->provisionedServer('whmcs-1');
+        $old->forceFill(['status' => ServerStatus::Terminated, 'terminated_at' => now()])->save();
+        $live = $this->provisionedServer('whmcs-1');
+
+        $this->api('GET', '/api/v1/servers?external_id=whmcs-1')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $live->uuid)
+            ->assertJsonPath('data.1.id', $old->uuid);
+    }
 }

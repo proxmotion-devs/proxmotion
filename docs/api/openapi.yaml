@@ -11,7 +11,7 @@ info:
     - **Billing systems:** every token belongs to one billing system and only sees that system's
       servers (and their tasks); any other server answers `404` like one that does not exist.
       Servers created with a token belong to its billing system, and `external_id` is unique
-      within it.
+      within it among servers that are not terminated: a terminated server's id may be used again.
     - **Asynchronous operations:** everything that changes Proxmox returns `202` with a task.
       Poll `GET /tasks/{id}` until `status` is `succeeded` or `failed`, or receive signed
       webhooks when tasks finish (see `webhooks`, docs/adr/0013).
@@ -150,7 +150,7 @@ paths:
     get:
       tags: [Servers]
       summary: List or find servers
-      description: 'Scope: `servers:read`. 50 per page. `power_state` is not included here.'
+      description: 'Scope: `servers:read`. 50 per page. `power_state` is not included here. Servers that are not terminated come first, then terminated ones; newest first within each.'
       operationId: listServers
       parameters:
         - { name: external_id, in: query, schema: { type: string }, description: Service id in the billing system }
@@ -554,6 +554,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
     get:
       tags: [Servers]
       summary: Fetch the current root password once
@@ -1802,7 +1803,7 @@ components:
       type: object
       required: [external_id, location, os_template]
       properties:
-        external_id: { type: string, maxLength: 191, description: Service id in the billing system; unique within the token's billing system }
+        external_id: { type: string, maxLength: 191, description: "Service id in the billing system; unique within the token's billing system among servers that are not terminated" }
         external_client_id: { type: [string, 'null'], maxLength: 191, description: Customer id in the billing system }
         package: { type: [string, 'null'], format: uuid, description: 'Empty: custom resources from `resources`.' }
         location: { type: string, format: uuid }
