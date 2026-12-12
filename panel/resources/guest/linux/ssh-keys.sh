@@ -13,8 +13,9 @@
 # removed_ssh_keys line (also lines with options), then appends each key of
 # ssh_keys that is not there yet. Lines Proxmotion does not know stay; root's
 # linked file stays a link and keeps its owner and group, while a linked
-# .ssh, or another user's linked authorized_keys, is refused. Safe to run any
-# number of times.
+# .ssh, or another user's linked authorized_keys, is refused. Another user's
+# file is changed with that user's rights only. Safe to run any number of
+# times.
 set -eu
 
 VARS=/etc/proxmotion/ssh-keys.vars
@@ -35,13 +36,23 @@ if [ -z "$home" ] || [ ! -d "$home" ]; then
     echo "The user $user has no home directory." >&2
     exit 2
 fi
+# The change itself, written to a file the user may read: for root it runs
+# as root, for any other user as that user, so nothing in a home directory
+# that user owns is ever created, written or moved with root's rights (a
+# link swapped in at the right moment could point anywhere). The variables
+# come on standard input, so ssh-keys.vars stays readable by root only.
+work=$(mktemp -d /tmp/proxmotion-ssh-keys.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+edit="$work/edit.sh"
 
-dir="$home/.ssh"
+cat > "$edit" << 'EDIT'
+set -eu
+umask 077
+
+dir="$PM_SSH_HOME/.ssh"
 file="$dir/authorized_keys"
 
-# The script runs as root, while another user owns their home directory and
-# could put a link there to a file only root may write (docs/adr/0049): a
-# linked .ssh is never followed, for any user.
+# A linked .ssh is never followed.
 if [ -L "$dir" ]; then
     echo "$dir is a link; Proxmotion does not follow it." >&2
     exit 2
@@ -49,14 +60,12 @@ fi
 
 if [ ! -d "$dir" ]; then
     mkdir -m 700 "$dir"
-    chown -h "$user" "$dir"
 fi
 
-# A linked authorized_keys (e.g. kept by configuration management) stays a
-# link: its target is the file that changes. Only root's: another user's
-# link could point anywhere, so it is refused.
+# Root's linked authorized_keys (e.g. kept by configuration management) stays
+# a link: its target is the file that changes. Another user's is refused.
 if [ -L "$file" ]; then
-    if [ "$user" != root ]; then
+    if [ "$PM_SSH_ROOT" != 1 ]; then
         echo "$file is a link; Proxmotion follows links only for root." >&2
         exit 2
     fi
@@ -81,7 +90,8 @@ tmp=$(mktemp "$(dirname "$file")/.authorized_keys.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 
 # A key is told by its base64 blob, the field after its type; options may
-# come before the type, so every field of a line is compared.
+# come before the type, so every field of a line is compared. The variables
+# are read from standard input ("-").
 awk '
     FNR == NR {
         if (sub(/^ssh_keys=/, "") && split($0, f, " ") >= 2 && !(f[2] in wanted)) {
@@ -113,29 +123,57 @@ awk '
             }
         }
     }
-' "$VARS" "$source" > "$tmp"
+' - "$source" > "$tmp"
 
 # Nothing to change: the file is left exactly as it is.
 if command -v cmp > /dev/null 2>&1 && cmp -s "$tmp" "$file"; then
     exit 0
 fi
 
-# The new file takes the old one's place in one step, with its owner and
-# group; sshd wants it writable by its owner only. `ls -ln` because GNU and
-# BSD stat take different options (FreeBSD runs this script too); only the
-# numeric owner and group are read, never the file name. A new file is the
-# user's. `chown -h` so a link put in place of the temporary file is never
-# followed.
-owner=$user
-if [ "$source" != /dev/null ]; then
-    # shellcheck disable=SC2012
-    owner=$(ls -ln "$file" | awk '{ print $3 ":" $4 }')
-fi
+# Root keeps the owner and group of the file it replaces (a linked file may
+# belong to another account); `ls -ln` because GNU and BSD stat take
+# different options, and only the numeric owner and group are read. Another
+# user's new file is simply theirs. sshd wants it writable by its owner only.
 chmod 600 "$tmp"
-chown -h "$owner" "$tmp"
+if [ "$PM_SSH_ROOT" = 1 ] && [ "$source" != /dev/null ]; then
+    # shellcheck disable=SC2012
+    chown -h "$(ls -ln "$file" | awk '{ print $3 ":" $4 }')" "$tmp"
+fi
 mv -f "$tmp" "$file"
 trap - EXIT
 
-if command -v restorecon > /dev/null 2>&1; then
+if [ "$PM_SSH_ROOT" = 1 ] && command -v restorecon > /dev/null 2>&1; then
     restorecon "$file" || true
 fi
+EDIT
+
+chmod 755 "$work"
+chmod 644 "$edit"
+
+export PM_SSH_HOME="$home"
+# The user may not reach root's working directory.
+cd /
+
+if [ "$user" = root ]; then
+    PM_SSH_ROOT=1 /bin/sh "$edit" < "$VARS"
+else
+    export PM_SSH_ROOT=0
+
+    # runuser (util-linux) is meant for root and skips PAM authentication;
+    # FreeBSD's su runs the command given after the login name with root's
+    # own shell (sh since FreeBSD 14); other su take -s.
+    if command -v runuser > /dev/null 2>&1; then
+        runuser -u "$user" -- /bin/sh "$edit" < "$VARS"
+    elif [ "$(uname -s)" = FreeBSD ]; then
+        su -m "$user" -c "exec /bin/sh $edit" < "$VARS"
+    else
+        su -s /bin/sh -c "exec /bin/sh $edit" "$user" < "$VARS"
+    fi
+
+    # Relabelled with root's rights; restorecon acts on a link itself, never
+    # on what it points to.
+    if command -v restorecon > /dev/null 2>&1; then
+        restorecon "$home/.ssh/authorized_keys" 2> /dev/null || true
+    fi
+fi
+

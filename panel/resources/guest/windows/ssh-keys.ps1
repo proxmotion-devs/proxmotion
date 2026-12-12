@@ -179,9 +179,37 @@ $userHome = Join-Path "$env:SystemDrive\" "Users\$user"
 $userSsh = Join-Path $userHome '.ssh'
 $userFile = Join-Path $userSsh 'authorized_keys'
 
-# The user owns their profile and could put a link (junction or symbolic link)
-# there to a file only SYSTEM may write: nothing is read or written through one.
-if ($removed.Count -gt 0) {
+# Whether the user is a member of the local Administrators group (S-1-5-32-544),
+# who may write anywhere anyway. False when it cannot be told.
+function Test-LocalAdministrator([string] $name) {
+    try {
+        $sid = (New-Object System.Security.Principal.NTAccount($env:COMPUTERNAME, $name)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+
+        foreach ($member in @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop)) {
+            if ($member.SID.Value -eq $sid) {
+                return $true
+            }
+        }
+    } catch {
+    }
+
+    return $false
+}
+
+# The user owns their profile and could swap a folder in it for a link
+# (junction or symbolic link) between any check and the write, which runs as
+# SYSTEM. A user who is no administrator could reach files only SYSTEM may
+# write that way, so their own file is left alone (sshd reads the keys of
+# administrators from administrators_authorized_keys anyway). Links are still
+# refused for administrators.
+$cleanUserFile = $removed.Count -gt 0
+
+if ($cleanUserFile -and -not (Test-LocalAdministrator $user)) {
+    [Console]::Error.WriteLine("$user is not a member of the local Administrators group: removed keys are not taken out of $userFile.")
+    $cleanUserFile = $false
+}
+
+if ($cleanUserFile) {
     foreach ($path in @($userHome, $userSsh, $userFile)) {
         if (Test-Link $path) {
             [Console]::Error.WriteLine("$path is a link (junction or symbolic link): refusing to write through it.")
@@ -190,7 +218,7 @@ if ($removed.Count -gt 0) {
     }
 }
 
-if ($removed.Count -gt 0 -and (Test-Path -LiteralPath $userFile)) {
+if ($cleanUserFile -and (Test-Path -LiteralPath $userFile)) {
     $ignored = New-Object 'System.Collections.Generic.HashSet[string]'
     Write-Lines $userFile (Get-KeptLines $userFile $ignored)
 }
