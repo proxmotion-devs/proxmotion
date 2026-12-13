@@ -102,8 +102,9 @@ final readonly class AdoptServer
         if ($bootDisk === null) {
             throw new ProvisioningException('VM :vmid has no disk to boot from, so it cannot be adopted.', ['vmid' => (string) $vm->vmid]);
         }
-        $diskMib = $vm->diskBytes !== null ? intdiv($vm->diskBytes, 1024 ** 2) : $bootDisk?->sizeMib;
-        $storageId = $bootDisk?->storage !== null
+
+        $diskMib = $vm->diskBytes !== null ? intdiv($vm->diskBytes, 1024 ** 2) : $bootDisk->sizeMib;
+        $storageId = $bootDisk->storage !== null
             ? $node->storages()->where('name', $bootDisk->storage)->value('id')
             : null;
         $macAddress = $this->network->macAddress($config);
@@ -156,7 +157,7 @@ final readonly class AdoptServer
                     // Record what the VM really has; the package is what the customer pays for.
                     'cpu_cores' => $vm->cpus ?? $package->cpu_cores ?? 1,
                     'memory_mib' => $vm->memoryBytes !== null ? intdiv($vm->memoryBytes, 1024 ** 2) : ($package->memory_mib ?? 0),
-                    'disk_mib' => $diskMib ?? $package->disk_mib ?? 0,
+                    'disk_mib' => $diskMib,
                     'port_speed_mbps' => $package?->port_speed_mbps,
                     'traffic_bytes' => $package?->traffic_bytes,
                     ...($package !== null ? ResourceLimits::of($package)->columns() : []),
