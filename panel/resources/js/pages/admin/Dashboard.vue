@@ -15,11 +15,25 @@ import {
 } from '@lucide/vue';
 import type { Component } from 'vue';
 import { computed } from 'vue';
+import IpPoolBar from '@/components/admin/dashboard/IpPoolBar.vue';
+import LiveIndicator from '@/components/admin/dashboard/LiveIndicator.vue';
+import NodeHealthTable from '@/components/admin/dashboard/NodeHealthTable.vue';
+import RecentTasks from '@/components/admin/dashboard/RecentTasks.vue';
+import ResourceCharts from '@/components/admin/dashboard/ResourceCharts.vue';
+import ScopeBar from '@/components/admin/dashboard/ScopeBar.vue';
+import TopList from '@/components/admin/dashboard/TopList.vue';
+import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
 import SetupSteps from '@/components/admin/SetupSteps.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { useDateTime } from '@/composables/useDateTime';
-import { formatUsageValue } from '@/lib/format';
+import { useLiveReload } from '@/composables/useLiveReload';
+import {
+    formatBytes,
+    formatPercent,
+    formatUsageValue,
+    percentage,
+} from '@/lib/format';
 import { TASK_TYPE_LABELS } from '@/lib/taskTypes';
 import { dashboard } from '@/routes/admin';
 import {
@@ -34,7 +48,22 @@ import { index as osTemplates } from '@/routes/admin/os-templates';
 import { index as packages } from '@/routes/admin/packages';
 import { show as showReport } from '@/routes/admin/reports';
 import { index as servers, show as showServer } from '@/routes/admin/servers';
-import type { SetupProgress, TaskType, UsageViolation } from '@/types/admin';
+import type {
+    NodeDisk,
+    SetupProgress,
+    TaskType,
+    UsageViolation,
+} from '@/types/admin';
+import type {
+    DashboardRange,
+    DashboardThresholds,
+    HistoryPoint,
+    IpAddressUse,
+    LiveOverview,
+    RecentTask,
+    ServerCounts,
+    TopItem,
+} from '@/types/dashboard';
 import type { RouteDefinition } from '@/wayfinder';
 
 defineOptions({
@@ -42,6 +71,22 @@ defineOptions({
 });
 
 const props = defineProps<{
+    /** The node shown, or null for all (docs/adr/0059 §4). */
+    scope: string | null;
+    range: DashboardRange;
+    nodeOptions: { uuid: string; name: string; cluster: string }[];
+    /** How often the live props are reloaded. */
+    refreshSeconds: number;
+    live: LiveOverview;
+    history: HistoryPoint[];
+    recentTasks: RecentTask[];
+    /** The panel's servers on the nodes shown. */
+    scopedServers: ServerCounts;
+    top: { packages: TopItem[]; os_templates: TopItem[] };
+    ipAddresses: IpAddressUse;
+    /** The node's disks when one node is shown. */
+    disks: NodeDisk[];
+    thresholds: DashboardThresholds;
     /** The setup order's steps (App\Domain\Installation\SetupProgress). */
     setup: SetupProgress;
     stats: {
@@ -188,66 +233,79 @@ const hasDanger = computed(() =>
     attention.value.some((item) => item.severity === 'danger'),
 );
 
+/** The props read again while the page is open (docs/adr/0059 §4). */
+const LIVE_PROPS = [
+    'live',
+    'history',
+    'recentTasks',
+    'scopedServers',
+    'disks',
+    'ipAddresses',
+];
+
+const { reloading, reload } = useLiveReload(
+    () => props.refreshSeconds,
+    () => LIVE_PROPS,
+);
+
+/** Another node or range: only the props that depend on them are read. */
+const show = (scope: string | null, range: DashboardRange) =>
+    router.visit(
+        dashboard({
+            query: {
+                ...(scope ? { scope } : {}),
+                ...(range !== 'hour' ? { range } : {}),
+            },
+        }),
+        {
+            only: ['scope', 'range', 'top', ...LIVE_PROPS],
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        },
+    );
+
+const scopedNode = computed(() =>
+    props.scope === null
+        ? null
+        : (props.live.nodes.find((node) => node.uuid === props.scope) ?? null),
+);
+
 /** Counts linking to the server list, filtered where one status fits. */
 const serverStats = computed(() => [
-    { label: 'All servers', value: props.servers.total, href: servers() },
     {
         label: 'Active',
-        value: props.servers.active,
+        value: props.scopedServers.active,
         href: servers({ query: { status: 'active' } }),
     },
     {
         label: 'Suspended',
-        value: props.servers.suspended,
+        value: props.scopedServers.suspended,
         href: servers({ query: { status: 'suspended' } }),
     },
-    { label: 'In progress', value: props.servers.busy, href: servers() },
+    { label: 'In progress', value: props.scopedServers.busy, href: servers() },
     {
         label: 'Error',
-        value: props.servers.error,
+        value: props.scopedServers.error,
         href: servers({ query: { status: 'error' } }),
-        danger: props.servers.error > 0,
+        danger: props.scopedServers.error > 0,
     },
 ]);
 
-const inventory = computed(() => [
-    {
-        label: 'Locations',
-        value: String(props.stats.locations),
-        href: locations(),
-    },
-    {
-        label: 'Clusters',
-        value: String(props.stats.clusters),
-        href: clusters(),
-    },
-    {
-        label: 'Nodes online',
-        value: `${props.stats.nodes_online} / ${props.stats.nodes}`,
-        href: clusters(),
-    },
-    {
-        label: 'IP addresses',
-        value: String(props.stats.ip_addresses),
-        detail: props.stats.ip_addresses_reserved
-            ? {
-                  key: ':count reserved',
-                  count: String(props.stats.ip_addresses_reserved),
-              }
-            : undefined,
-        href: ipPools(),
-    },
-    {
-        label: 'Active OS templates',
-        value: String(props.stats.os_templates),
-        href: osTemplates(),
-    },
-    {
-        label: 'Active packages',
-        value: String(props.stats.packages),
-        href: packages(),
-    },
-]);
+const guests = computed(() => {
+    const running = props.live.totals.vms_running;
+    const stopped = props.live.totals.vms_stopped;
+
+    return {
+        running,
+        stopped,
+        total: running === null ? null : running + (stopped ?? 0),
+    };
+});
+
+const memoryPercent = computed(() =>
+    percentage(props.live.totals.memory_used, props.live.totals.memory_total),
+);
 
 const severityText = {
     danger: 'text-status-danger-text',
@@ -259,10 +317,20 @@ const severityText = {
     <Head title="Admin" />
 
     <div class="flex h-full flex-1 flex-col gap-6 p-4">
-        <Heading
-            title="Admin dashboard"
-            description="Overview of the infrastructure connected to the panel."
-        />
+        <div
+            class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"
+        >
+            <Heading
+                title="Admin dashboard"
+                description="Overview of the infrastructure connected to the panel."
+            />
+            <LiveIndicator
+                :collected-at="live.collected_at"
+                :interval-seconds="refreshSeconds"
+                :reloading="reloading"
+                @refresh="reload"
+            />
+        </div>
 
         <!-- Until the panel is set up, what to do next comes before any figure. -->
         <section
@@ -290,9 +358,198 @@ const severityText = {
             <SetupSteps :setup="setup" mark-next />
         </section>
 
-        <div class="grid items-start gap-6 lg:grid-cols-3">
+        <ScopeBar
+            :nodes="nodeOptions"
+            :scope="scope"
+            :range="range"
+            @update:scope="show($event, range)"
+            @update:range="show(scope, $event)"
+        />
+
+        <ul
+            v-if="live.errors.length > 0"
+            class="flex flex-col gap-1 rounded-xl border border-status-warning-border p-3 text-sm"
+            data-test="live-errors"
+        >
+            <li v-for="item in live.errors" :key="item.cluster">
+                {{
+                    $t(':cluster could not be read: :error', {
+                        cluster: item.cluster,
+                        error: item.error,
+                    })
+                }}
+            </li>
+        </ul>
+
+        <!-- Top row: the panel's servers, Proxmox guests, infrastructure, IP pools. -->
+        <div
+            class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            data-test="summary"
+        >
             <section
-                class="flex flex-col overflow-hidden rounded-xl border lg:col-span-2"
+                class="flex flex-col gap-2 rounded-xl border p-4"
+                data-test="server-stats"
+            >
+                <Link
+                    :href="servers()"
+                    class="flex items-baseline justify-between gap-2 text-sm text-muted-foreground hover:text-foreground"
+                >
+                    {{ $t('Panel servers') }}
+                    <ChevronRight class="size-4" aria-hidden="true" />
+                </Link>
+                <span class="text-2xl font-semibold tabular-nums">{{
+                    scopedServers.total
+                }}</span>
+                <ul class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+                    <li v-for="stat in serverStats" :key="stat.label">
+                        <Link
+                            :href="stat.href"
+                            class="flex justify-between gap-2 text-muted-foreground hover:text-foreground"
+                        >
+                            <span>{{ $t(stat.label) }}</span>
+                            <span
+                                class="font-medium tabular-nums"
+                                :class="
+                                    stat.danger
+                                        ? 'text-status-danger-text'
+                                        : 'text-foreground'
+                                "
+                                >{{ stat.value }}</span
+                            >
+                        </Link>
+                    </li>
+                </ul>
+            </section>
+
+            <section
+                class="flex flex-col gap-2 rounded-xl border p-4"
+                data-test="guest-stats"
+            >
+                <span class="text-sm text-muted-foreground">{{
+                    $t('Proxmox guests')
+                }}</span>
+                <span class="text-2xl font-semibold tabular-nums">{{
+                    guests.total ?? '—'
+                }}</span>
+                <dl class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+                    <dt class="text-muted-foreground">{{ $t('Running') }}</dt>
+                    <dd class="text-right font-medium tabular-nums">
+                        {{ guests.running ?? '—' }}
+                    </dd>
+                    <dt class="text-muted-foreground">{{ $t('Stopped') }}</dt>
+                    <dd class="text-right font-medium tabular-nums">
+                        {{ guests.stopped ?? '—' }}
+                    </dd>
+                </dl>
+            </section>
+
+            <section
+                class="flex flex-col gap-2 rounded-xl border p-4"
+                data-test="infrastructure"
+            >
+                <Link
+                    :href="clusters()"
+                    class="flex items-baseline justify-between gap-2 text-sm text-muted-foreground hover:text-foreground"
+                >
+                    {{ $t('Infrastructure') }}
+                    <ChevronRight class="size-4" aria-hidden="true" />
+                </Link>
+                <span class="text-2xl font-semibold tabular-nums">
+                    {{ live.totals.nodes_online }} / {{ live.totals.nodes }}
+                    <span class="text-sm font-normal text-muted-foreground">{{
+                        $t('nodes online')
+                    }}</span>
+                </span>
+                <dl class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+                    <dt class="text-muted-foreground">{{ $t('Memory') }}</dt>
+                    <dd class="text-right font-medium tabular-nums">
+                        {{
+                            memoryPercent === null
+                                ? '—'
+                                : `${formatPercent(memoryPercent)} · ${formatBytes(live.totals.memory_total)}`
+                        }}
+                    </dd>
+                    <dt class="text-muted-foreground">
+                        {{ $t('Sold to running guests') }}
+                    </dt>
+                    <dd class="text-right font-medium tabular-nums">
+                        {{ formatBytes(live.totals.memory_sold) }}
+                    </dd>
+                    <dt class="text-muted-foreground">KSM</dt>
+                    <dd class="text-right font-medium tabular-nums">
+                        {{ formatBytes(live.totals.ksm_bytes) }}
+                    </dd>
+                    <dt class="text-muted-foreground">
+                        {{ $t('Clusters') }} · {{ $t('Locations') }}
+                    </dt>
+                    <dd class="text-right font-medium tabular-nums">
+                        {{ stats.clusters }} · {{ stats.locations }}
+                    </dd>
+                </dl>
+            </section>
+
+            <section class="flex flex-col gap-2 rounded-xl border p-4">
+                <Link
+                    :href="ipPools()"
+                    class="flex items-baseline justify-between gap-2 text-sm text-muted-foreground hover:text-foreground"
+                >
+                    {{ $t('IPv4 addresses in use') }}
+                    <ChevronRight class="size-4" aria-hidden="true" />
+                </Link>
+                <IpPoolBar :ip="ipAddresses" />
+            </section>
+        </div>
+
+        <ResourceCharts :history="history" :range="range" />
+
+        <section class="flex flex-col gap-3">
+            <h2 class="font-medium">
+                {{
+                    scopedNode
+                        ? $t('Disks of :node', { node: scopedNode.name })
+                        : $t('Nodes')
+                }}
+            </h2>
+            <NodeDisksTable
+                v-if="scope !== null"
+                :disks="disks"
+                :error="null"
+                :temperature-warning="thresholds.temperature_warning"
+                :temperature-critical="thresholds.temperature_critical"
+            />
+            <NodeHealthTable
+                v-else
+                :nodes="live.nodes"
+                :thresholds="thresholds"
+            />
+            <p
+                v-if="scope !== null && disks.length === 0"
+                class="rounded-xl border p-4 text-sm text-muted-foreground"
+            >
+                {{ $t('No disks were read on this node yet.') }}
+            </p>
+        </section>
+
+        <div class="grid gap-4 md:grid-cols-2" data-test="top">
+            <TopList
+                title="Most sold packages"
+                :items="top.packages"
+                empty="No servers with a package yet."
+            />
+            <TopList
+                title="Most installed OS templates"
+                :items="top.os_templates"
+                empty="No servers yet."
+            />
+        </div>
+
+        <section class="flex flex-col gap-3">
+            <h2 class="font-medium">{{ $t('Recent tasks') }}</h2>
+            <RecentTasks :tasks="recentTasks" />
+        </section>
+        <div class="grid items-start gap-6">
+            <section
+                class="flex flex-col overflow-hidden rounded-xl border"
                 :class="{
                     'border-status-warning-border':
                         attention.length > 0 && !hasDanger,
@@ -606,62 +863,6 @@ const severityText = {
                     </ul>
                 </details>
             </section>
-
-            <section
-                class="flex flex-col overflow-hidden rounded-xl border"
-                data-test="inventory"
-            >
-                <header class="px-4 pt-4 pb-3">
-                    <Heading variant="small" title="Infrastructure" />
-                </header>
-                <ul class="flex flex-col divide-y border-t">
-                    <li v-for="row in inventory" :key="row.label">
-                        <Link
-                            :href="row.href"
-                            class="flex items-baseline gap-3 px-4 py-3 text-sm transition-colors outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
-                        >
-                            <span class="flex-1">{{ $t(row.label) }}</span>
-                            <span
-                                v-if="row.detail"
-                                class="text-xs text-muted-foreground"
-                            >
-                                {{
-                                    $t(row.detail.key, {
-                                        count: row.detail.count,
-                                    })
-                                }}
-                            </span>
-                            <span class="font-medium tabular-nums">
-                                {{ row.value }}
-                            </span>
-                        </Link>
-                    </li>
-                </ul>
-            </section>
         </div>
-
-        <nav
-            class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-5"
-            :aria-label="$t('Servers')"
-            data-test="server-stats"
-        >
-            <Link
-                v-for="(stat, index) in serverStats"
-                :key="stat.label"
-                :href="stat.href"
-                class="flex flex-col gap-1 bg-background px-4 py-3 transition-colors outline-none hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
-                :class="{ 'col-span-2 sm:col-span-1': index === 0 }"
-            >
-                <span class="text-sm text-muted-foreground">
-                    {{ $t(stat.label) }}
-                </span>
-                <span
-                    class="text-2xl font-semibold tabular-nums"
-                    :class="{ 'text-status-danger-text': stat.danger }"
-                >
-                    {{ stat.value }}
-                </span>
-            </Link>
-        </nav>
     </div>
 </template>

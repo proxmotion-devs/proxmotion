@@ -1,0 +1,387 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Dashboard;
+
+use App\Domain\Settings\PanelSettings;
+use App\Enums\IpVersion;
+use App\Enums\NodeStatus;
+use App\Enums\ServerStatus;
+use App\Models\IpAddress;
+use App\Models\Node;
+use App\Models\NodeDisk;
+use App\Models\OsTemplate;
+use App\Models\Package;
+use App\Models\Server;
+use App\Models\Task;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+/**
+ * What the live dashboard shows for a set of nodes: all of them, a cluster's
+ * or one node (docs/adr/0059 §4, §5). Live figures come from LiveMetrics'
+ * cache only, so nothing here waits for Proxmox.
+ */
+final readonly class Overview
+{
+    /** How long I/O wait must stay high before it is an alert (docs/adr/0059 §3). */
+    public const int IOWAIT_SUSTAINED_SECONDS = 300;
+
+    public const array RANGES = ['hour', 'day', 'week'];
+
+    /** How many rows the recent tasks, packages and OS templates show. */
+    public const int TASKS = 15;
+
+    public const int TOP = 5;
+
+    /**
+     * @param  Collection<int, Node>  $nodes
+     */
+    public function __construct(private Collection $nodes) {}
+
+    /**
+     * The nodes not removed from the panel, with their clusters, optionally only
+     * those of one cluster or one node.
+     */
+    public static function for(?int $clusterId = null, ?int $nodeId = null): self
+    {
+        return new self(Node::query()
+            ->with('cluster:id,uuid,name,is_active,token_id,incoming_token_id')
+            ->when($clusterId !== null, fn (Builder $query) => $query->where('cluster_id', $clusterId))
+            ->when($nodeId !== null, fn (Builder $query) => $query->whereKey($nodeId))
+            ->orderBy('cluster_id')->orderBy('name')
+            ->get());
+    }
+
+    /**
+     * Per node what LiveMetrics read last, with the cluster's collection time
+     * and error.
+     *
+     * @return array{collected_at: string|null, errors: list<array{cluster: string, error: string}>, nodes: list<array<string, mixed>>, totals: array<string, int|float|null>}
+     */
+    public function live(): array
+    {
+        $now = now()->getTimestamp();
+        $rows = [];
+        $errors = [];
+        $collected = [];
+
+        foreach ($this->nodes->groupBy('cluster_id') as $nodes) {
+            /** @var Node $first */
+            $first = $nodes->first();
+            $cluster = LiveMetrics::cluster($first->cluster_id);
+
+            if ($cluster['collected_at'] !== null) {
+                $collected[] = (int) $cluster['collected_at'];
+            }
+
+            if ($cluster['error'] !== null) {
+                $errors[] = ['cluster' => $first->cluster->name, 'error' => Str::limit((string) $cluster['error'], 300)];
+            }
+
+            foreach ($nodes as $node) {
+                /** @var array<string, mixed> $figures */
+                $figures = $cluster['nodes'][$node->id] ?? [];
+                $highSince = is_numeric($figures['iowait_high_since'] ?? null) ? (int) $figures['iowait_high_since'] : null;
+
+                $rows[] = [
+                    'uuid' => $node->uuid,
+                    'name' => $node->name,
+                    'cluster' => ['uuid' => $node->cluster->uuid, 'name' => $node->cluster->name],
+                    'status' => $node->status->value,
+                    'is_maintenance' => $node->is_maintenance,
+                    'read' => $figures !== [],
+                    'error' => $figures['error'] ?? null,
+                    'cpu' => $figures['cpu'] ?? null,
+                    'iowait' => $figures['iowait'] ?? null,
+                    'iowait_alert' => $highSince !== null && $now - $highSince >= self::IOWAIT_SUSTAINED_SECONDS,
+                    'load' => $figures['load'][0] ?? null,
+                    'cpus' => $figures['cpus'] ?? $node->cpu_cores,
+                    'memory_used' => $figures['memory_used'] ?? null,
+                    'memory_total' => $figures['memory_total'] ?? $node->memory_bytes,
+                    'memory_sold' => $figures['memory_sold'] ?? null,
+                    'memory_overcommit' => (float) $node->memory_overcommit,
+                    'vcpus_sold' => $figures['vcpus_sold'] ?? null,
+                    'ksm_bytes' => $figures['ksm_bytes'] ?? null,
+                    'net_in' => $figures['net_in'] ?? null,
+                    'net_out' => $figures['net_out'] ?? null,
+                    'disk_read' => $figures['disk_read'] ?? null,
+                    'disk_write' => $figures['disk_write'] ?? null,
+                    'vms_running' => $figures['vms_running'] ?? null,
+                    'vms_stopped' => $figures['vms_stopped'] ?? null,
+                ];
+            }
+        }
+
+        $sum = fn (string $key): int|float|null => ($values = array_filter(array_column($rows, $key), is_numeric(...))) === [] ? null : array_sum($values);
+
+        return [
+            // The oldest collection shown, so a stale cluster is never hidden by a fresh one.
+            'collected_at' => $collected === [] ? null : Carbon::createFromTimestamp(min($collected))->toIso8601String(),
+            'errors' => $errors,
+            'nodes' => $rows,
+            'totals' => [
+                'nodes' => count($rows),
+                'nodes_online' => count(array_filter($rows, fn (array $row) => $row['status'] === NodeStatus::Online->value)),
+                'vms_running' => $sum('vms_running'),
+                'vms_stopped' => $sum('vms_stopped'),
+                'memory_used' => $sum('memory_used'),
+                'memory_total' => $sum('memory_total'),
+                'memory_sold' => $sum('memory_sold'),
+                'ksm_bytes' => $sum('ksm_bytes'),
+                'cpus' => $sum('cpus'),
+                'vcpus_sold' => $sum('vcpus_sold'),
+            ],
+        ];
+    }
+
+    /**
+     * The nodes' history over a range, added up per point in time: CPU and
+     * I/O wait weighted by the nodes' CPUs, memory by their memory.
+     *
+     * @return list<array{time: int, cpu: float|null, iowait: float|null, memory: float|null, net_in: float|null, net_out: float|null, disk_read: float|null, disk_write: float|null}>
+     */
+    public function history(string $range): array
+    {
+        $range = in_array($range, self::RANGES, true) ? $range : 'hour';
+        /** @var array<int, array<string, array{0: float, 1: float}|float>> $buckets */
+        $buckets = [];
+
+        foreach ($this->nodes as $node) {
+            $cpus = max(1, (int) ($node->cpu_cores ?? 1));
+            $memory = max(1, (int) ($node->memory_bytes ?? 1));
+
+            foreach (LiveMetrics::history($node->id, $range) as $point) {
+                // Proxmox aligns the points of every node to the same steps.
+                $time = (int) $point[0];
+                $buckets[$time] ??= [];
+                $bucket = &$buckets[$time];
+                self::weigh($bucket, 'cpu', $point[1] ?? null, $cpus);
+                self::weigh($bucket, 'iowait', $point[2] ?? null, $cpus);
+                self::weigh($bucket, 'memory', $point[3] ?? null, $memory);
+
+                foreach (['net_in' => 4, 'net_out' => 5, 'disk_read' => 6, 'disk_write' => 7] as $key => $index) {
+                    if (is_numeric($point[$index] ?? null)) {
+                        $bucket[$key] = (float) ($bucket[$key] ?? 0) + (float) $point[$index];
+                    }
+                }
+                unset($bucket);
+            }
+        }
+
+        ksort($buckets);
+        $average = fn (mixed $pair): ?float => is_array($pair) && $pair[1] > 0 ? round($pair[0] / $pair[1], 2) : null;
+        $total = fn (mixed $value): ?float => is_numeric($value) ? round((float) $value, 2) : null;
+
+        return array_map(fn (array $bucket, int $time) => [
+            'time' => $time * 1000,
+            'cpu' => $average($bucket['cpu'] ?? null),
+            'iowait' => $average($bucket['iowait'] ?? null),
+            'memory' => $average($bucket['memory'] ?? null),
+            'net_in' => $total($bucket['net_in'] ?? null),
+            'net_out' => $total($bucket['net_out'] ?? null),
+            'disk_read' => $total($bucket['disk_read'] ?? null),
+            'disk_write' => $total($bucket['disk_write'] ?? null),
+        ], $buckets, array_keys($buckets));
+    }
+
+    /**
+     * The newest panel and Proxmox tasks of the nodes, newest first. Proxmox
+     * tasks the panel's tokens started are left out: the panel's own task
+     * stands for them.
+     *
+     * @return list<array{source: string, id: string, type: string, target: string|null, server: array{uuid: string, hostname: string}|null, node: string|null, user: string|null, status: string, error: string|null, started_at: string|null, finished_at: string|null}>
+     */
+    public function tasks(): array
+    {
+        $nodeIds = $this->nodes->modelKeys();
+
+        $panel = Task::query()
+            ->whereHas('server', fn (Builder $query) => $query->whereIn('node_id', $nodeIds))
+            ->with('server:id,uuid,hostname,node_id', 'server.node:id,name')
+            ->latest('id')
+            ->limit(self::TASKS)
+            ->get()
+            ->map(fn (Task $task) => [
+                'source' => 'panel',
+                'id' => $task->uuid,
+                'type' => $task->type->value,
+                'target' => null,
+                'server' => ['uuid' => $task->server->uuid, 'hostname' => $task->server->hostname],
+                'node' => $task->server->node->name,
+                'user' => null,
+                'status' => $task->status->value,
+                'error' => $task->error === null ? null : Str::limit($task->error, 200),
+                'started_at' => ($task->started_at ?? $task->created_at)?->toIso8601String(),
+                'finished_at' => $task->finished_at?->toIso8601String(),
+            ]);
+
+        $proxmox = [];
+
+        foreach ($this->nodes->groupBy('cluster_id') as $clusterId => $nodes) {
+            $nodeNames = $nodes->pluck('name')->all();
+            /** @var Node $first */
+            $first = $nodes->first();
+            // Tasks the panel started through its tokens are listed as the panel's own.
+            $panelUsers = array_values(array_filter(array_map(
+                fn (?string $token) => $token === null ? null : Str::before($token, '!'),
+                [$first->cluster->token_id, $first->cluster->incoming_token_id],
+            )));
+
+            foreach (LiveMetrics::cluster((int) $clusterId)['tasks'] as $task) {
+                if (! in_array($task['node'], $nodeNames, true) || in_array(Str::before((string) ($task['user'] ?? ''), '!'), $panelUsers, true)) {
+                    continue;
+                }
+
+                $proxmox[] = [
+                    'source' => 'proxmox',
+                    'id' => (string) $task['upid'],
+                    'type' => (string) $task['type'],
+                    'target' => $task['id'] ?? null,
+                    'server' => null,
+                    'node' => (string) $task['node'],
+                    'user' => $task['user'] ?? null,
+                    'status' => $task['running'] ? 'running' : ($task['failed'] ? 'failed' : 'succeeded'),
+                    'error' => $task['failed'] ? Str::limit((string) $task['status'], 200) : null,
+                    'started_at' => is_numeric($task['started_at'] ?? null) ? Carbon::createFromTimestamp((int) $task['started_at'])->toIso8601String() : null,
+                    'finished_at' => is_numeric($task['ended_at'] ?? null) ? Carbon::createFromTimestamp((int) $task['ended_at'])->toIso8601String() : null,
+                ];
+            }
+        }
+        $all = [...$panel->all(), ...$proxmox];
+        usort($all, fn (array $a, array $b) => strcmp((string) $b['started_at'], (string) $a['started_at']));
+
+        return array_slice($all, 0, self::TASKS);
+    }
+
+    /**
+     * The panel's servers on the nodes that still occupy capacity, by what they are doing.
+     *
+     * @return array{total: int, active: int, suspended: int, busy: int, error: int}
+     */
+    public function servers(): array
+    {
+        /** @var array<string, int> $counts */
+        $counts = Server::query()->occupying()
+            ->whereIn('node_id', $this->nodes->modelKeys())
+            ->toBase()
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status')
+            ->map(fn ($count): int => (int) $count)
+            ->all();
+
+        $busy = array_filter(ServerStatus::cases(), fn (ServerStatus $status) => $status->isBusy());
+
+        return [
+            'total' => array_sum($counts),
+            'active' => $counts[ServerStatus::Active->value] ?? 0,
+            'suspended' => $counts[ServerStatus::Suspended->value] ?? 0,
+            'busy' => array_sum(array_map(fn (ServerStatus $status) => $counts[$status->value] ?? 0, $busy)),
+            'error' => $counts[ServerStatus::Error->value] ?? 0,
+        ];
+    }
+
+    /**
+     * Packages and OS templates with the most servers on the nodes (docs/adr/0059 §4).
+     *
+     * @return array{packages: list<array{uuid: string, name: string, count: int}>, os_templates: list<array{uuid: string, name: string, count: int}>}
+     */
+    public function top(): array
+    {
+        $count = function (string $column): array {
+            /** @var array<int, int> $counts */
+            $counts = Server::query()->occupying()
+                ->whereIn('node_id', $this->nodes->modelKeys())
+                ->whereNotNull($column === 'package' ? 'package_id' : 'os_template_id')
+                ->toBase()
+                ->selectRaw($column === 'package' ? 'package_id as item, count(*) as aggregate' : 'os_template_id as item, count(*) as aggregate')
+                ->groupBy('item')
+                ->orderByDesc('aggregate')
+                ->limit(self::TOP)
+                ->pluck('aggregate', 'item')
+                ->map(fn ($value): int => (int) $value)
+                ->all();
+
+            return $counts;
+        };
+
+        $packages = $count('package');
+        $templates = $count('os_template');
+        $packageNames = Package::query()->whereKey(array_keys($packages))->get(['id', 'uuid', 'name'])->keyBy('id');
+        $templateNames = OsTemplate::query()->whereKey(array_keys($templates))->get(['id', 'uuid', 'name'])->keyBy('id');
+
+        $rows = fn (array $counts, $models) => array_values(array_filter(array_map(
+            fn (int $id, int $count) => ($model = $models->get($id)) === null ? null : ['uuid' => $model->uuid, 'name' => $model->name, 'count' => $count],
+            array_keys($counts),
+            $counts,
+        )));
+
+        return ['packages' => $rows($packages, $packageNames), 'os_templates' => $rows($templates, $templateNames)];
+    }
+
+    /**
+     * IPv4 addresses of all pools: how many are taken by servers or moves, or
+     * reserved. IPv6 addresses are handed out from the pool's range when
+     * needed, so they are not counted (docs/adr/0059 §4).
+     *
+     * @return array{total: int, used: int, reserved: int, percent: int|null, warning: int, critical: int}
+     */
+    public static function ipAddresses(): array
+    {
+        $v4 = fn (Builder $query) => $query->where('version', IpVersion::V4);
+        $total = IpAddress::query()->whereHas('pool', $v4)->count();
+        $used = IpAddress::query()->whereHas('pool', $v4)->where(fn (Builder $query) => $query->whereNotNull('server_id')->orWhereNotNull('server_move_id'))->count();
+        $reserved = IpAddress::query()->whereHas('pool', $v4)->whereNull('server_id')->whereNull('server_move_id')->where('is_reserved', true)->count();
+
+        return [
+            'total' => $total,
+            'used' => $used,
+            'reserved' => $reserved,
+            'percent' => $total === 0 ? null : (int) round(($used + $reserved) / $total * 100),
+            'warning' => 80,
+            'critical' => (int) PanelSettings::get('alert_ip_pool_percent'),
+        ];
+    }
+
+    /**
+     * One node's physical disks with their temperature (docs/adr/0059 §2).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function disks(Node $node): array
+    {
+        return array_values($node->disks()->orderBy('devpath')->get()->map(fn (NodeDisk $disk) => [
+            'id' => $disk->id,
+            'devpath' => $disk->devpath,
+            'model' => $disk->model,
+            'serial' => $disk->serial,
+            'type' => $disk->type,
+            'size_bytes' => $disk->size_bytes,
+            'used' => $disk->used,
+            'smart' => $disk->smart,
+            'wearout' => $disk->wearout,
+            'temperature_celsius' => $disk->temperature_celsius,
+            'health' => $disk->health->value,
+            'health_problems' => $disk->health_problems,
+            'is_present' => $disk->is_present,
+        ])->all());
+    }
+
+    /**
+     * @param  array<string, mixed>  $bucket
+     */
+    private static function weigh(array &$bucket, string $key, mixed $value, int $weight): void
+    {
+        if (! is_numeric($value)) {
+            return;
+        }
+
+        /** @var array{0: float, 1: float} $pair */
+        $pair = $bucket[$key] ?? [0.0, 0.0];
+        $bucket[$key] = [$pair[0] + (float) $value * $weight, $pair[1] + $weight];
+    }
+}

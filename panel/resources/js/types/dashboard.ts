@@ -1,0 +1,111 @@
+import type { NodeStatus } from '@/types/admin';
+
+/** The ranges of the dashboard's charts (App\Domain\Dashboard\Overview::RANGES). */
+export type DashboardRange = 'hour' | 'day' | 'week';
+
+/** One node as LiveMetrics read it last (docs/adr/0059 §1). Figures are null until read. */
+export type LiveNode = {
+    uuid: string;
+    name: string;
+    cluster: { uuid: string; name: string };
+    status: NodeStatus;
+    is_maintenance: boolean;
+    /** Whether LiveMetrics has read this node at all. */
+    read: boolean;
+    error: string | null;
+    /** In per cent. */
+    cpu: number | null;
+    iowait: number | null;
+    /** I/O wait at or above its threshold for 5 minutes. */
+    iowait_alert: boolean;
+    /** Load average of the last minute. */
+    load: number | null;
+    cpus: number | null;
+    memory_used: number | null;
+    memory_total: number | null;
+    /** Memory of its running guests. */
+    memory_sold: number | null;
+    memory_overcommit: number;
+    vcpus_sold: number | null;
+    ksm_bytes: number | null;
+    /** Bytes per second. */
+    net_in: number | null;
+    net_out: number | null;
+    disk_read: number | null;
+    disk_write: number | null;
+    vms_running: number | null;
+    vms_stopped: number | null;
+};
+
+export type LiveOverview = {
+    /** The oldest collection of the clusters shown. */
+    collected_at: string | null;
+    errors: { cluster: string; error: string }[];
+    nodes: LiveNode[];
+    totals: {
+        nodes: number;
+        nodes_online: number;
+        vms_running: number | null;
+        vms_stopped: number | null;
+        memory_used: number | null;
+        memory_total: number | null;
+        memory_sold: number | null;
+        ksm_bytes: number | null;
+        cpus: number | null;
+        vcpus_sold: number | null;
+    };
+};
+
+/** One point of the charts: CPU, I/O wait and memory in per cent, rates per second. */
+export type HistoryPoint = {
+    /** Milliseconds. */
+    time: number;
+    cpu: number | null;
+    iowait: number | null;
+    memory: number | null;
+    net_in: number | null;
+    net_out: number | null;
+    disk_read: number | null;
+    disk_write: number | null;
+};
+
+/** A panel task or a Proxmox task of the nodes shown. */
+export type RecentTask = {
+    source: 'panel' | 'proxmox';
+    id: string;
+    /** The panel's task type, or Proxmox's (qmstart, vzdump…). */
+    type: string;
+    /** Proxmox's target, e.g. a VMID. */
+    target: string | null;
+    server: { uuid: string; hostname: string } | null;
+    node: string | null;
+    user: string | null;
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    error: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+};
+
+export type TopItem = { uuid: string; name: string; count: number };
+
+export type IpAddressUse = {
+    total: number;
+    used: number;
+    reserved: number;
+    percent: number | null;
+    /** Where the bar turns amber and red. */
+    warning: number;
+    critical: number;
+};
+
+export type ServerCounts = Record<
+    'total' | 'active' | 'suspended' | 'busy' | 'error',
+    number
+>;
+
+export type DashboardThresholds = {
+    memory: number;
+    iowait: number;
+    temperature_warning: number;
+    temperature_critical: number;
+};

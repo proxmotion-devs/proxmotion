@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Dashboard\Attention;
+use App\Domain\Dashboard\Overview;
 use App\Domain\Installation\SetupProgress;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
 use App\Enums\StorageHealth;
@@ -25,15 +27,40 @@ use App\Models\Task;
 use App\Models\UsageViolation;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(SetupProgress $setup, Attention $attention, #[CurrentUser] User $admin): Response
+    public function __invoke(Request $request, SetupProgress $setup, Attention $attention, #[CurrentUser] User $admin): Response
     {
+        // All nodes, or the one chosen (docs/adr/0059 §4); an unknown node shows all.
+        $node = is_string($request->query('scope')) ? Node::query()->where('uuid', $request->query('scope'))->first() : null;
+        $range = in_array($request->query('range'), Overview::RANGES, true) ? (string) $request->query('range') : 'hour';
+        $overview = Overview::for(nodeId: $node?->id);
+
         return Inertia::render('admin/Dashboard', [
+            'scope' => $node?->uuid,
+            'range' => $range,
+            'nodeOptions' => Node::query()->with('cluster:id,name')->orderBy('cluster_id')->orderBy('name')->get(['id', 'uuid', 'name', 'cluster_id'])
+                ->map(fn (Node $option) => ['uuid' => $option->uuid, 'name' => $option->name, 'cluster' => $option->cluster->name])->values(),
+            // Reloaded every 15–30 s while the page is visible (docs/adr/0059 §4).
+            'refreshSeconds' => max(15, min(30, (int) PanelSettings::get('dashboard_refresh_seconds'))),
+            'live' => fn () => $overview->live(),
+            'history' => fn () => $overview->history($range),
+            'recentTasks' => fn () => $overview->tasks(),
+            'scopedServers' => fn () => $overview->servers(),
+            'top' => fn () => $overview->top(),
+            'ipAddresses' => fn () => Overview::ipAddresses(),
+            'disks' => fn () => $node === null ? [] : Overview::disks($node),
+            'thresholds' => [
+                'memory' => (int) PanelSettings::get('alert_memory_percent'),
+                'iowait' => (int) PanelSettings::get('alert_iowait_percent'),
+                'temperature_warning' => (int) PanelSettings::get('disk_temperature_warning'),
+                'temperature_critical' => (int) PanelSettings::get('disk_temperature_critical'),
+            ],
             // Items of "Needs attention" this administrator ignores while they count the same things.
             'dismissedAttention' => $attention->dismissed($admin),
             // The setup order's steps, shown until every one is done.
