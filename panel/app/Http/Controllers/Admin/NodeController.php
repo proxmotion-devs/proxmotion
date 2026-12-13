@@ -9,11 +9,18 @@ use App\Domain\Infrastructure\ContainerCatalog;
 use App\Domain\Infrastructure\NodeNotRemovable;
 use App\Domain\Infrastructure\NodeRemover;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\GuestType;
+use App\Enums\NodeStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\NodeEvacuationRequest;
 use App\Http\Requests\Admin\NodeRequest;
 use App\Models\Node;
+use App\Models\Server;
 use App\Models\Storage;
 use App\Models\User;
+use App\Provisioning\Moves\MoveTarget;
+use App\Provisioning\Moves\NodeEvacuation;
+use App\Provisioning\Moves\ServerMover;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -73,8 +80,72 @@ class NodeController extends Controller
             ])->values(),
             'thresholds' => Overview::thresholds(),
             'storageThresholds' => Overview::storageThresholds(),
-
+            'evacuation' => fn () => self::evacuation($node),
         ]);
+    }
+
+    /**
+     * What "Move servers off this node" offers: the node's servers with why one
+     * cannot move now, and the other nodes of its cluster with their storages.
+     *
+     * @return array<string, mixed>
+     */
+    private static function evacuation(Node $node): array
+    {
+        $servers = Server::query()->occupying()->where('node_id', $node->id)->orderBy('hostname')->get();
+        $targets = Node::query()
+            ->where('cluster_id', $node->cluster_id)
+            ->whereKeyNot($node->id)
+            ->with(['storages' => fn ($query) => $query->where('is_available', true)->orderBy('name')])
+            ->orderBy('name')
+            ->get();
+
+        return [
+            'servers' => $servers->map(function (Server $server): array {
+                $refusal = $server->guest_type === GuestType::Lxc ? 'Containers are not moved with the others.' : ServerMover::serverRefusal($server);
+
+                return [
+                    'uuid' => $server->uuid,
+                    'hostname' => $server->hostname,
+                    'vmid' => $server->vmid,
+                    'status' => $server->status,
+                    'routed' => ServerMover::hasRoutedAddresses($server),
+                    'refusal' => $refusal === null ? null : __($refusal),
+                ];
+            })->values(),
+            'targets' => $targets->map(fn (Node $target) => [
+                'value' => $target->uuid,
+                'label' => $target->name,
+                'online' => $target->status === NodeStatus::Online,
+                'maintenance' => $target->is_maintenance,
+                'storages' => $target->storages
+                    ->filter(fn (Storage $storage) => $storage->supportsVmDisks())
+                    ->map(fn (Storage $storage) => ['name' => $storage->name, 'type' => $storage->type, 'shared' => $storage->is_shared])
+                    ->values(),
+            ])->values(),
+        ];
+    }
+
+    /**
+     * Move chosen servers to another node of the cluster, e.g. before the
+     * node's updates; optionally put the node into maintenance first, so no
+     * new server is placed on it meanwhile.
+     */
+    public function evacuate(NodeEvacuationRequest $request, Node $node, NodeEvacuation $evacuation, #[CurrentUser] User $admin): RedirectResponse
+    {
+        if ($request->boolean('maintenance') && ! $node->is_maintenance) {
+            $node->update(['is_maintenance' => true]);
+        }
+
+        $target = Node::query()->where('uuid', $request->string('target_node')->toString())->sole();
+        $storage = $request->filled('storage') ? $request->string('storage')->toString() : null;
+        $results = $evacuation->queue($node, $request->serverUuids(), new MoveTarget(node: $target, storage: $storage, routedConfirmed: $request->boolean('routed_confirmed')), $admin, $request->ip());
+
+        Inertia::flash('evacuation', $results);
+        $queued = count(array_filter($results, fn (array $result) => $result['move'] !== null));
+        $this->toast($queued > 0 ? 'success' : 'error', 'Moves queued: :queued of :total.', ['queued' => (string) $queued, 'total' => (string) count($results)]);
+
+        return back();
     }
 
     public function containerTemplates(Node $node, ContainerCatalog $catalog): JsonResponse

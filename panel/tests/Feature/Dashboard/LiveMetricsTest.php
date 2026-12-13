@@ -124,6 +124,35 @@ class LiveMetricsTest extends TestCase
         $this->assertSame(0.0, LiveMetrics::cluster($this->cluster->id)['nodes'][$node]['disk_read']);
     }
 
+    public function test_the_guests_with_the_most_traffic_are_kept_heaviest_first()
+    {
+        $bytes = 0;
+        $this->fake(['*/api2/json/cluster/resources?type=vm' => function () use (&$bytes) {
+            return Http::response(['data' => [
+                ['vmid' => 101, 'name' => 'quiet', 'node' => 'pve1', 'type' => 'qemu', 'status' => 'running', 'template' => 0, 'diskread' => 0, 'diskwrite' => 0, 'uptime' => 100 + $bytes, 'netin' => $bytes, 'netout' => 0],
+                ['vmid' => 102, 'name' => 'busy', 'node' => 'pve1', 'type' => 'qemu', 'status' => 'running', 'template' => 0, 'diskread' => 0, 'diskwrite' => 0, 'uptime' => 100 + $bytes, 'netin' => 10 * $bytes, 'netout' => 3 * $bytes],
+                ['vmid' => 103, 'name' => 'off', 'node' => 'pve1', 'type' => 'qemu', 'status' => 'stopped', 'template' => 0],
+            ]]);
+        }]);
+
+        $this->travelTo(now());
+        app(LiveMetrics::class)->collect($this->cluster->refresh());
+        $this->assertSame([], LiveMetrics::cluster($this->cluster->id)['traffic']);
+
+        $this->travel(10)->seconds();
+        $bytes = 1000;
+        app(LiveMetrics::class)->collect($this->cluster);
+        $traffic = LiveMetrics::cluster($this->cluster->id)['traffic'];
+
+        $this->assertSame(['busy', 'quiet'], array_column($traffic, 'name'));
+        $this->assertSame(1000.0, $traffic[0]['in']);
+        $this->assertSame(300.0, $traffic[0]['out']);
+        $this->assertSame(100.0, $traffic[1]['in']);
+        $pve1 = LiveMetrics::cluster($this->cluster->id)['nodes'][$this->pve1()->id];
+        $this->assertSame(1100.0, $pve1['guest_net_in']);
+        $this->assertSame(300.0, $pve1['guest_net_out']);
+    }
+
     public function test_an_unreachable_cluster_keeps_its_last_figures_with_the_error()
     {
         $vms = $this->proxmoxFixture('cluster-resources-vm');

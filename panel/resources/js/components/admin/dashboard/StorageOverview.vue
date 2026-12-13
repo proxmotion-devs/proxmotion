@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { ChevronDown, ChevronRight } from '@lucide/vue';
+import { computed, ref } from 'vue';
 import NodeStorages from '@/components/admin/dashboard/NodeStorages.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { formatBytes, formatPercent, percentage } from '@/lib/format';
 import { healthLabel, healthTone } from '@/lib/storageHealth';
 import { show as showNode } from '@/routes/admin/nodes';
-import type { StorageOverview } from '@/types/dashboard';
+import type { NodeStorage, StorageOverview } from '@/types/dashboard';
 
 /**
  * The space of the storages shown: totals, the room left on each node and
@@ -36,6 +37,31 @@ const barTone = (value: number) =>
 
 const nodePercent = (node: StorageOverview['nodes'][number]) =>
     percentage(node.used_bytes, node.total_bytes) ?? 0;
+
+/** The storage cards stay folded: a node's open under its row, shared ones under theirs. */
+const open = ref<string[]>([]);
+const toggle = (key: string) =>
+    (open.value = open.value.includes(key)
+        ? open.value.filter((item) => item !== key)
+        : [...open.value, key]);
+
+const storagesOf = (uuid: string) =>
+    props.storage.storages.filter((storage) => storage.node?.uuid === uuid);
+const shared = computed(() =>
+    props.storage.storages.filter((storage) => !storage.node),
+);
+
+/** Storages that are unhealthy, unavailable or over the warning threshold. */
+const troubled = (storages: NodeStorage[]) =>
+    storages.filter(
+        (storage) =>
+            !storage.is_available ||
+            (storage.health !== 'ok' && storage.health !== 'unknown') ||
+            (percentage(storage.used_bytes ?? 0, storage.total_bytes) ?? 0) >=
+                props.thresholds.warning,
+    ).length;
+
+const grouped = computed(() => props.perNode && props.storage.nodes.length > 1);
 </script>
 
 <template>
@@ -141,7 +167,7 @@ const nodePercent = (node: StorageOverview['nodes'][number]) =>
         </div>
 
         <div
-            v-if="perNode && storage.nodes.length > 1"
+            v-if="grouped"
             class="overflow-x-auto rounded-xl border"
             data-test="storage-nodes"
         >
@@ -161,63 +187,214 @@ const nodePercent = (node: StorageOverview['nodes'][number]) =>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr
-                        v-for="node in storage.nodes"
-                        :key="node.uuid"
-                        class="border-t"
-                        :data-test="`storage-node-${node.name}`"
-                    >
-                        <td class="px-4 py-3">
-                            <Link
-                                :href="showNode(node.uuid)"
-                                class="font-medium hover:underline"
-                                >{{ node.name }}</Link
-                            >
-                            <p class="text-xs text-muted-foreground">
-                                {{ node.cluster }}
-                            </p>
-                        </td>
-                        <td class="min-w-48 px-4 py-3">
-                            <div
-                                class="h-1.5 overflow-hidden rounded-full bg-muted"
-                            >
-                                <div
-                                    class="h-full rounded-full"
-                                    :class="barTone(nodePercent(node))"
-                                    :style="{
-                                        width: `${Math.min(100, nodePercent(node))}%`,
-                                    }"
-                                />
-                            </div>
-                            <p
-                                class="mt-1 text-xs text-muted-foreground tabular-nums"
-                            >
-                                {{ formatBytes(node.used_bytes) }} /
-                                {{ formatBytes(node.total_bytes) }}
-                                ({{ formatPercent(nodePercent(node)) }})
-                            </p>
-                        </td>
-                        <td class="px-4 py-3 text-right tabular-nums">
-                            {{
-                                formatBytes(
-                                    Math.max(
-                                        0,
-                                        node.total_bytes - node.used_bytes,
-                                    ),
-                                )
-                            }}
-                        </td>
-                        <td
-                            class="px-4 py-3 text-right text-muted-foreground tabular-nums"
+                    <template v-for="node in storage.nodes" :key="node.uuid">
+                        <tr
+                            class="border-t"
+                            :data-test="`storage-node-${node.name}`"
                         >
-                            {{ node.disks }} ·
-                            {{ formatBytes(node.disk_bytes) }}
-                        </td>
-                    </tr>
+                            <td class="px-4 py-3">
+                                <div class="flex items-start gap-2">
+                                    <button
+                                        type="button"
+                                        class="mt-0.5 rounded text-muted-foreground hover:text-foreground"
+                                        :aria-expanded="
+                                            open.includes(node.uuid)
+                                        "
+                                        :aria-label="$t('Show storages')"
+                                        :data-test="`storage-toggle-${node.name}`"
+                                        @click="toggle(node.uuid)"
+                                    >
+                                        <component
+                                            :is="
+                                                open.includes(node.uuid)
+                                                    ? ChevronDown
+                                                    : ChevronRight
+                                            "
+                                            class="size-4"
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+                                    <div>
+                                        <Link
+                                            :href="showNode(node.uuid)"
+                                            class="font-medium hover:underline"
+                                            >{{ node.name }}</Link
+                                        >
+                                        <p
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ node.cluster }} ·
+                                            {{
+                                                $t(':count storages', {
+                                                    count: String(
+                                                        storagesOf(node.uuid)
+                                                            .length,
+                                                    ),
+                                                })
+                                            }}
+                                            <span
+                                                v-if="
+                                                    troubled(
+                                                        storagesOf(node.uuid),
+                                                    ) > 0
+                                                "
+                                                class="text-status-warning-text"
+                                            >
+                                                ·
+                                                {{
+                                                    $t(
+                                                        ':count need attention',
+                                                        {
+                                                            count: String(
+                                                                troubled(
+                                                                    storagesOf(
+                                                                        node.uuid,
+                                                                    ),
+                                                                ),
+                                                            ),
+                                                        },
+                                                    )
+                                                }}</span
+                                            >
+                                        </p>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="min-w-48 px-4 py-3">
+                                <div
+                                    class="h-1.5 overflow-hidden rounded-full bg-muted"
+                                >
+                                    <div
+                                        class="h-full rounded-full"
+                                        :class="barTone(nodePercent(node))"
+                                        :style="{
+                                            width: `${Math.min(100, nodePercent(node))}%`,
+                                        }"
+                                    />
+                                </div>
+                                <p
+                                    class="mt-1 text-xs text-muted-foreground tabular-nums"
+                                >
+                                    {{ formatBytes(node.used_bytes) }} /
+                                    {{ formatBytes(node.total_bytes) }}
+                                    ({{ formatPercent(nodePercent(node)) }})
+                                </p>
+                            </td>
+                            <td class="px-4 py-3 text-right tabular-nums">
+                                {{
+                                    formatBytes(
+                                        Math.max(
+                                            0,
+                                            node.total_bytes - node.used_bytes,
+                                        ),
+                                    )
+                                }}
+                            </td>
+                            <td
+                                class="px-4 py-3 text-right text-muted-foreground tabular-nums"
+                            >
+                                {{ node.disks }} ·
+                                {{ formatBytes(node.disk_bytes) }}
+                            </td>
+                        </tr>
+                        <tr v-if="open.includes(node.uuid)" class="bg-muted/20">
+                            <td colspan="4" class="p-3">
+                                <NodeStorages
+                                    :storages="storagesOf(node.uuid)"
+                                    :thresholds="thresholds"
+                                />
+                            </td>
+                        </tr>
+                    </template>
+                    <template v-if="shared.length > 0">
+                        <tr class="border-t" data-test="storage-shared">
+                            <td colspan="4" class="px-4 py-3">
+                                <button
+                                    type="button"
+                                    class="flex items-center gap-2 text-left"
+                                    :aria-expanded="open.includes('shared')"
+                                    data-test="storage-toggle-shared"
+                                    @click="toggle('shared')"
+                                >
+                                    <component
+                                        :is="
+                                            open.includes('shared')
+                                                ? ChevronDown
+                                                : ChevronRight
+                                        "
+                                        class="size-4 text-muted-foreground"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="font-medium">{{
+                                        $t('Shared storages')
+                                    }}</span>
+                                    <span class="text-xs text-muted-foreground">
+                                        {{
+                                            $t(':count storages', {
+                                                count: String(shared.length),
+                                            })
+                                        }}
+                                        <span
+                                            v-if="troubled(shared) > 0"
+                                            class="text-status-warning-text"
+                                        >
+                                            ·
+                                            {{
+                                                $t(':count need attention', {
+                                                    count: String(
+                                                        troubled(shared),
+                                                    ),
+                                                })
+                                            }}</span
+                                        >
+                                    </span>
+                                </button>
+                            </td>
+                        </tr>
+                        <tr v-if="open.includes('shared')" class="bg-muted/20">
+                            <td colspan="4" class="p-3">
+                                <NodeStorages
+                                    :storages="shared"
+                                    :thresholds="thresholds"
+                                />
+                            </td>
+                        </tr>
+                    </template>
                 </tbody>
             </table>
         </div>
 
-        <NodeStorages :storages="storage.storages" :thresholds="thresholds" />
+        <template v-if="!grouped && storage.storages.length > 0">
+            <button
+                type="button"
+                class="flex items-center gap-2 self-start text-sm text-muted-foreground hover:text-foreground"
+                :aria-expanded="open.includes('all')"
+                data-test="storage-toggle-all"
+                @click="toggle('all')"
+            >
+                <component
+                    :is="open.includes('all') ? ChevronDown : ChevronRight"
+                    class="size-4"
+                    aria-hidden="true"
+                />
+                {{ $t('Show storages') }} ({{ storage.storages.length }})
+                <span
+                    v-if="troubled(storage.storages) > 0"
+                    class="text-status-warning-text"
+                >
+                    ·
+                    {{
+                        $t(':count need attention', {
+                            count: String(troubled(storage.storages)),
+                        })
+                    }}</span
+                >
+            </button>
+            <NodeStorages
+                v-if="open.includes('all')"
+                :storages="storage.storages"
+                :thresholds="thresholds"
+            />
+        </template>
     </div>
 </template>

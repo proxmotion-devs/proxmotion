@@ -1169,67 +1169,86 @@ const cephLabel = (health: string) =>
                     </table>
                 </div>
 
-                <div
-                    v-if="templateCopies.length > 0"
-                    class="overflow-x-auto rounded-xl border"
-                    data-test="template-copies"
-                >
-                    <table class="w-full text-sm">
-                        <thead
-                            class="bg-muted/50 text-left text-muted-foreground"
-                        >
-                            <tr>
-                                <th class="px-4 py-2 font-medium">
-                                    {{ $t('Copy') }}
-                                </th>
-                                <th class="px-4 py-2 font-medium">
-                                    {{ $t('To') }}
-                                </th>
-                                <th class="px-4 py-2 font-medium">
-                                    {{ $t('Status') }}
-                                </th>
-                                <th class="px-4 py-2 font-medium">
-                                    {{ $t('Started') }}
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="copy in templateCopies"
-                                :key="copy.uuid"
-                                class="border-t align-top"
+                <template v-if="templateCopies.length > 0">
+                    <Heading
+                        variant="small"
+                        title="Template copies"
+                        description="The latest copies of templates to other nodes (Copy to a node). A finished copy appears in the list above as a template of its own node."
+                    />
+                    <div
+                        class="overflow-x-auto rounded-xl border"
+                        data-test="template-copies"
+                    >
+                        <table class="w-full text-sm">
+                            <thead
+                                class="bg-muted/50 text-left text-muted-foreground"
                             >
-                                <td class="px-4 py-2">
-                                    <span class="font-mono"
-                                        >{{ copy.source_vmid }} →
-                                        {{ copy.vmid }}</span
+                                <tr>
+                                    <th class="px-4 py-2 font-medium">
+                                        {{ $t('Template') }}
+                                    </th>
+                                    <th class="px-4 py-2 font-medium">
+                                        {{ $t('Source node') }}
+                                    </th>
+                                    <th class="px-4 py-2 font-medium">
+                                        {{ $t('Target node') }}
+                                    </th>
+                                    <th class="px-4 py-2 font-medium">
+                                        {{ $t('Status') }}
+                                    </th>
+                                    <th class="px-4 py-2 font-medium">
+                                        {{ $t('Started') }}
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="copy in templateCopies"
+                                    :key="copy.uuid"
+                                    class="border-t align-top"
+                                >
+                                    <td class="px-4 py-2">
+                                        <div class="font-medium">
+                                            {{ copy.name ?? '—' }}
+                                        </div>
+                                        <div
+                                            class="font-mono text-xs text-muted-foreground"
+                                        >
+                                            {{ copy.source_vmid }} →
+                                            {{ copy.vmid ?? '—' }}
+                                        </div>
+                                    </td>
+                                    <td class="px-4 py-2 font-mono text-xs">
+                                        {{ copy.from }}
+                                    </td>
+                                    <td class="px-4 py-2 font-mono text-xs">
+                                        {{ copy.to }}
+                                        <div class="text-muted-foreground">
+                                            {{ copy.storage }}
+                                        </div>
+                                    </td>
+                                    <td class="max-w-md px-4 py-2">
+                                        <StatusBadge
+                                            :label="copyStatusLabel(copy)"
+                                            :tone="copyStatusTone[copy.status]"
+                                        />
+                                        <p
+                                            v-if="copy.error"
+                                            class="mt-1 text-xs break-words text-destructive"
+                                        >
+                                            {{ copy.error }}
+                                        </p>
+                                    </td>
+                                    <td
+                                        class="px-4 py-2 whitespace-nowrap text-muted-foreground"
                                     >
-                                    <span class="text-muted-foreground">
-                                        {{ copy.name ?? '' }}</span
-                                    >
-                                </td>
-                                <td class="px-4 py-2 font-mono text-xs">
-                                    {{ copy.to }} · {{ copy.storage }}
-                                </td>
-                                <td class="px-4 py-2">
-                                    <StatusBadge
-                                        :label="copyStatusLabel(copy)"
-                                        :tone="copyStatusTone[copy.status]"
-                                    />
-                                    <p
-                                        v-if="copy.error"
-                                        class="mt-1 text-xs break-all text-destructive"
-                                    >
-                                        {{ copy.error }}
-                                    </p>
-                                </td>
-                                <td class="px-4 py-2 text-muted-foreground">
-                                    {{ formatDateTime(copy.created_at) }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                                        {{ formatDateTime(copy.created_at) }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </template>
             </section>
         </TabsContent>
     </TabsRoot>

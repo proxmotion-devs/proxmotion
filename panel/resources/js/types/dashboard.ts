@@ -21,6 +21,12 @@ export type LiveNode = {
     /** Load average of the last minute. */
     load: number | null;
     cpus: number | null;
+    /** The clock of one thread. */
+    cpu_mhz: number | null;
+    cpu_model: string | null;
+    /** The clock of all threads, and the part of it in use. */
+    cpu_total_mhz: number | null;
+    cpu_used_mhz: number | null;
     memory_used: number | null;
     memory_total: number | null;
     /** Memory of its running guests. */
@@ -31,6 +37,9 @@ export type LiveNode = {
     /** Bytes per second. */
     net_in: number | null;
     net_out: number | null;
+    /** Received and sent by its running guests, bytes per second; null before the second reading. */
+    guest_net_in?: number | null;
+    guest_net_out?: number | null;
     disk_read: number | null;
     disk_write: number | null;
     vms_running: number | null;
@@ -53,6 +62,14 @@ export type LiveOverview = {
         ksm_bytes: number | null;
         cpus: number | null;
         vcpus_sold: number | null;
+        cpu_total_mhz: number | null;
+        cpu_used_mhz: number | null;
+        /** Bytes per second through all nodes' interfaces. */
+        net_in: number | null;
+        net_out: number | null;
+        /** Bytes per second of all running guests. */
+        guest_net_in?: number | null;
+        guest_net_out?: number | null;
     };
 };
 
@@ -77,13 +94,32 @@ export type RecentTask = {
     type: string;
     /** Proxmox's target, e.g. a VMID. */
     target: string | null;
-    server: { uuid: string; hostname: string } | null;
+    /** `terminated` is set for the panel's tasks of terminated servers. */
+    server: { uuid: string; hostname: string; terminated?: boolean } | null;
     node: string | null;
     user: string | null;
     status: 'queued' | 'running' | 'succeeded' | 'failed';
     error: string | null;
     started_at: string | null;
     finished_at: string | null;
+};
+
+/** The recent tasks' filters and length (Overview::taskQuery). */
+export type TasksQuery = {
+    limit: number;
+    source: 'panel' | 'proxmox' | null;
+    status: 'running' | 'succeeded' | 'failed' | null;
+};
+
+/** A running guest's network traffic in bytes per second (Overview::traffic). */
+export type GuestTraffic = {
+    vmid: number;
+    name: string | null;
+    node: string;
+    cluster: string;
+    in: number;
+    out: number;
+    server: { uuid: string; hostname: string } | null;
 };
 
 export type TopItem = { uuid: string; name: string; count: number };

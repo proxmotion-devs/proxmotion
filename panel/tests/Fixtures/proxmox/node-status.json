@@ -8,6 +8,7 @@
             "cpus": 32,
             "cores": 16,
             "sockets": 1,
+            "mhz": "2899.998",
             "model": "Example CPU"
         },
         "memory": {

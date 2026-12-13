@@ -63,6 +63,10 @@ class OverviewTest extends TestCase
                 ->where('live.totals.nodes_online', 1)
                 ->where('live.nodes.0.name', 'pve1')
                 ->where('live.nodes.0.cpu', 25)
+                // 32 threads at 2899.998 MHz, a quarter of it in use.
+                ->where('live.nodes.0.cpu_model', 'Example CPU')
+                ->where('live.totals.cpu_total_mhz', 92800)
+                ->where('live.totals.cpu_used_mhz', 23200)
                 ->where('live.nodes.0.iowait_alert', false)
                 ->where('live.nodes.1.name', 'pve2')
                 ->where('live.nodes.1.cpu', null)
@@ -120,10 +124,45 @@ class OverviewTest extends TestCase
         $this->assertSame('panel', $tasks[0]['source']);
         $this->assertSame('failed', $tasks[0]['status']);
         $this->assertSame($server->hostname, $tasks[0]['server']['hostname'] ?? null);
+        $this->assertFalse($tasks[0]['server']['terminated'] ?? null);
         // The backup the panel's token started is the panel's own; only root's tasks are listed.
         $this->assertSame(['qmstart', 'qmclone'], array_column(array_slice($tasks, 1), 'type'));
         $this->assertSame(['succeeded', 'failed'], array_column(array_slice($tasks, 1), 'status'));
         $this->assertSame('unable to create VM 102 - storage full', $tasks[2]['error']);
+    }
+
+    public function test_proxmox_tasks_of_the_panels_servers_link_to_them(): void
+    {
+        $pve1 = $this->node('pve1');
+        $server = Server::factory()->create(['node_id' => $pve1->id, 'cluster_id' => $pve1->cluster_id, 'vmid' => 101]);
+
+        $tasks = (new Overview(Node::query()->with('cluster')->get()))->tasks();
+        $start = collect($tasks)->firstWhere('type', 'qmstart');
+
+        $this->assertSame(['uuid' => $server->uuid, 'hostname' => $server->hostname], $start['server'] ?? null);
+        $this->assertNull(collect($tasks)->firstWhere('type', 'qmclone')['server'] ?? null);
+    }
+
+    public function test_tasks_are_filtered_and_listed_further_on_request(): void
+    {
+        $server = Server::factory()->create(['node_id' => $this->node('pve1')->id]);
+        foreach ([TaskStatus::Failed, TaskStatus::Succeeded] as $status) {
+            (new Task)->forceFill(['server_id' => $server->id, 'type' => TaskType::Create, 'status' => $status, 'steps' => [], 'started_at' => now()])->save();
+        }
+
+        $this->get(route('admin.dashboard', ['tasks_source' => 'panel', 'tasks_status' => 'failed', 'tasks_limit' => 9999]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('tasksQuery', ['limit' => Overview::MAX_TASKS, 'source' => 'panel', 'status' => 'failed'])
+                ->has('recentTasks', 1)
+                ->where('recentTasks.0.status', 'failed'));
+
+        $proxmox = (new Overview(Node::query()->with('cluster')->get()))->tasks(source: 'proxmox', status: 'succeeded');
+        $this->assertSame(['proxmox'], array_values(array_unique(array_column($proxmox, 'source'))));
+        $this->assertSame(['succeeded'], array_values(array_unique(array_column($proxmox, 'status'))));
+
+        $this->get(route('admin.dashboard', ['tasks_source' => 'evil', 'tasks_status' => 'x', 'tasks_limit' => -3]))
+            ->assertInertia(fn (Assert $page) => $page->where('tasksQuery', ['limit' => Overview::TASKS, 'source' => null, 'status' => null]));
     }
 
     public function test_it_counts_the_ipv4_addresses_and_the_most_sold_packages(): void

@@ -34,7 +34,10 @@ final class LiveMetrics
     private const int KEEP_SECONDS = 8 * 86400;
 
     /** The Proxmox tasks kept per cluster. */
-    public const int TASKS = 15;
+    public const int TASKS = 50;
+
+    /** How many of the guests with the most network traffic are kept per cluster. */
+    public const int TRAFFIC_GUESTS = 30;
 
     /** @var array<string, array{refresh: int, bucket: int, keep: int}> */
     public const array RANGES = [
@@ -97,7 +100,30 @@ final class LiveMetrics
             'error' => null,
             'nodes' => $nodes,
             'tasks' => $this->tasks($client),
+            'traffic' => self::heaviestTraffic($guests->all(), $rates),
         ]);
+    }
+
+    /**
+     * The running guests with the most network traffic per second, heaviest first.
+     *
+     * @param  array<int, VmResource>  $guests
+     * @param  array<int, array{0: float, 1: float, 2: float, 3: float}>  $rates
+     * @return list<array{vmid: int, name: string|null, node: string, in: float, out: float}>
+     */
+    private static function heaviestTraffic(array $guests, array $rates): array
+    {
+        $rows = [];
+
+        foreach ($guests as $guest) {
+            if (isset($rates[$guest->vmid])) {
+                $rows[] = ['vmid' => $guest->vmid, 'name' => $guest->name, 'node' => $guest->node, 'in' => $rates[$guest->vmid][2], 'out' => $rates[$guest->vmid][3]];
+            }
+        }
+
+        usort($rows, fn (array $a, array $b) => ($b['in'] + $b['out']) <=> ($a['in'] + $a['out']));
+
+        return array_slice($rows, 0, self::TRAFFIC_GUESTS);
     }
 
     /**
@@ -125,7 +151,7 @@ final class LiveMetrics
     /**
      * The last collection of a cluster.
      *
-     * @return array{collected_at: int|null, error: string|null, nodes: array<int, array<string, mixed>>, tasks: list<array<string, mixed>>}
+     * @return array{collected_at: int|null, error: string|null, nodes: array<int, array<string, mixed>>, tasks: list<array<string, mixed>>, traffic: list<array<string, mixed>>}
      */
     public static function cluster(int $clusterId): array
     {
@@ -141,6 +167,7 @@ final class LiveMetrics
             'error' => is_string($data['error'] ?? null) ? $data['error'] : null,
             'nodes' => $nodes,
             'tasks' => $tasks,
+            'traffic' => is_array($data['traffic'] ?? null) ? array_values($data['traffic']) : [],
         ];
     }
 
@@ -170,7 +197,7 @@ final class LiveMetrics
 
     /**
      * @param  array<int, VmResource>  $guests  the node's guests
-     * @param  array<int, array{0: float, 1: float}>  $rates  disk reads and writes per second per VMID
+     * @param  array<int, array{0: float, 1: float, 2: float, 3: float}>  $rates  disk reads and writes, network in and out per second per VMID
      * @param  array<int, VmResource>  $counted  the node's guests the VM counts show (counted())
      * @return array<string, mixed>
      */
@@ -191,6 +218,9 @@ final class LiveMetrics
             'memory_sold' => array_sum(array_map(fn (VmResource $guest) => $guest->memoryBytes ?? 0, $running)),
             'disk_read' => $read,
             'disk_write' => $write,
+            // What its guests received and sent, without the node's own traffic and the network's noise.
+            'guest_net_in' => array_sum(array_map(fn (VmResource $guest) => $rates[$guest->vmid][2] ?? 0.0, $running)),
+            'guest_net_out' => array_sum(array_map(fn (VmResource $guest) => $rates[$guest->vmid][3] ?? 0.0, $running)),
         ];
 
         if ($node->status !== NodeStatus::Online) {
@@ -229,6 +259,8 @@ final class LiveMetrics
             'iowait' => $iowait,
             'load' => $status->loadAverage,
             'cpus' => $status->cpus ?? $node->cpu_cores,
+            'cpu_mhz' => $status->cpuMhz,
+            'cpu_model' => $status->cpuModel,
             'memory_used' => $status->memoryUsedBytes,
             'memory_total' => $status->memoryTotalBytes ?? $node->memory_bytes,
             'ksm_bytes' => $status->ksmSharedBytes,
@@ -292,12 +324,13 @@ final class LiveMetrics
     }
 
     /**
-     * Reads and writes per second of each running guest, from the change of
-     * Proxmox's counters since the previous collection. Counters start again
-     * when a guest restarts: such a guest counts from the next collection.
+     * Disk reads and writes and network bytes in and out per second of each
+     * running guest, from the change of Proxmox's counters since the previous
+     * collection. Counters start again when a guest restarts: such a guest
+     * counts from the next collection.
      *
      * @param  array<int, VmResource>  $guests
-     * @return array<int, array{0: float, 1: float}>
+     * @return array<int, array{0: float, 1: float, 2: float, 3: float}>
      */
     private function diskRates(Cluster $cluster, array $guests, int $now): array
     {
@@ -313,11 +346,14 @@ final class LiveMetrics
                 continue;
             }
 
-            $counters[$guest->vmid] = [$guest->diskRead, $guest->diskWrite, $guest->uptime ?? 0];
+            $counters[$guest->vmid] = [$guest->diskRead, $guest->diskWrite, $guest->uptime ?? 0, $guest->netIn ?? 0, $guest->netOut ?? 0];
             $before = $previous['guests'][$guest->vmid] ?? null;
 
             if ($elapsed > 0 && is_array($before) && $guest->diskRead >= $before[0] && $guest->diskWrite >= $before[1] && ($guest->uptime ?? 0) >= $before[2]) {
-                $rates[$guest->vmid] = [($guest->diskRead - $before[0]) / (float) $elapsed, ($guest->diskWrite - $before[1]) / (float) $elapsed];
+                // Network counters of an older collection may be missing: counted from the next one.
+                $in = is_int($before[3] ?? null) && ($guest->netIn ?? 0) >= $before[3] ? (($guest->netIn ?? 0) - $before[3]) / (float) $elapsed : 0.0;
+                $out = is_int($before[4] ?? null) && ($guest->netOut ?? 0) >= $before[4] ? (($guest->netOut ?? 0) - $before[4]) / (float) $elapsed : 0.0;
+                $rates[$guest->vmid] = [($guest->diskRead - $before[0]) / (float) $elapsed, ($guest->diskWrite - $before[1]) / (float) $elapsed, $in, $out];
             }
         }
 

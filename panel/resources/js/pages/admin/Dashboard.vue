@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronRight } from '@lucide/vue';
-import { computed } from 'vue';
+import { ChevronDown, ChevronRight } from '@lucide/vue';
+import { computed, ref } from 'vue';
 import AlertBanner from '@/components/admin/alerts/AlertBanner.vue';
+import CapacitySummary from '@/components/admin/dashboard/CapacitySummary.vue';
 import IpPoolBar from '@/components/admin/dashboard/IpPoolBar.vue';
 import LiveIndicator from '@/components/admin/dashboard/LiveIndicator.vue';
 import NodeHealthTable from '@/components/admin/dashboard/NodeHealthTable.vue';
@@ -20,7 +21,8 @@ import { formatBytes, formatPercent, percentage } from '@/lib/format';
 import { dashboard } from '@/routes/admin';
 import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
-import { index as servers } from '@/routes/admin/servers';
+import { index as drifts } from '@/routes/admin/drifts';
+import { adopt, index as servers } from '@/routes/admin/servers';
 import type { NodeDisk, NodeStatus, SetupProgress } from '@/types/admin';
 import type {
     AlertItem,
@@ -29,8 +31,10 @@ import type {
     HistoryPoint,
     IpAddressUse,
     LiveOverview,
+    GuestTraffic,
     RecentTask,
     ServerCounts,
+    TasksQuery,
     StorageOverview as StorageSpace,
     TopItem,
 } from '@/types/dashboard';
@@ -54,6 +58,8 @@ const props = defineProps<{
     live: LiveOverview;
     history: HistoryPoint[];
     recentTasks: RecentTask[];
+    tasksQuery: TasksQuery;
+    guestTraffic: GuestTraffic[];
     /** The panel's servers on the nodes shown. */
     scopedServers: ServerCounts;
     top: { packages: TopItem[]; os_templates: TopItem[] };
@@ -79,12 +85,24 @@ const setupDone = computed(
     () => Object.values(props.setup).filter(Boolean).length,
 );
 
+/** Whether the recent tasks are shown, remembered per browser. */
+const TASKS_KEY = 'proxmotion.dashboard.tasks-open';
+const tasksOpen = ref(
+    typeof localStorage === 'undefined' ||
+        localStorage.getItem(TASKS_KEY) !== '0',
+);
+const toggleTasks = () => {
+    tasksOpen.value = !tasksOpen.value;
+    localStorage.setItem(TASKS_KEY, tasksOpen.value ? '1' : '0');
+};
+
 /** The props read again while the page is open (docs/adr/0059 §4). */
 const LIVE_PROPS = [
     'alerts',
     'live',
     'history',
     'recentTasks',
+    'guestTraffic',
     'scopedServers',
     'disks',
     'storage',
@@ -275,9 +293,14 @@ const severityText = {
                 class="flex flex-col gap-2 rounded-xl border p-4"
                 data-test="guest-stats"
             >
-                <span class="text-sm text-muted-foreground">{{
-                    $t('VMs on Proxmox')
-                }}</span>
+                <Link
+                    :href="adopt()"
+                    class="flex items-baseline justify-between gap-2 text-sm text-muted-foreground hover:text-foreground"
+                    data-test="guest-stats-link"
+                >
+                    {{ $t('VMs on Proxmox') }}
+                    <ChevronRight class="size-4" aria-hidden="true" />
+                </Link>
                 <span class="text-2xl font-semibold tabular-nums">
                     {{ guests.running ?? '—' }}
                     <span
@@ -307,6 +330,18 @@ const severityText = {
                         )
                     }}
                 </p>
+                <div class="flex flex-wrap gap-x-3 text-xs">
+                    <Link
+                        :href="adopt()"
+                        class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                        >{{ $t('VMs the panel does not manage') }}</Link
+                    >
+                    <Link
+                        :href="drifts()"
+                        class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                        >{{ $t('Drift report') }}</Link
+                    >
+                </div>
             </section>
 
             <section
@@ -366,6 +401,12 @@ const severityText = {
             </section>
         </div>
 
+        <CapacitySummary
+            :live="live"
+            :storage="storage"
+            :traffic="guestTraffic"
+        />
+
         <ResourceCharts :history="history" :range="range" />
 
         <section class="flex flex-col gap-3">
@@ -420,8 +461,25 @@ const severityText = {
         </div>
 
         <section class="flex flex-col gap-3">
-            <h2 class="font-medium">{{ $t('Recent tasks') }}</h2>
-            <RecentTasks :tasks="recentTasks" />
+            <button
+                type="button"
+                class="flex items-center gap-1.5 self-start font-medium hover:underline"
+                :aria-expanded="tasksOpen"
+                data-test="tasks-toggle"
+                @click="toggleTasks"
+            >
+                <component
+                    :is="tasksOpen ? ChevronDown : ChevronRight"
+                    class="size-4 text-muted-foreground"
+                    aria-hidden="true"
+                />
+                {{ $t('Recent tasks') }}
+            </button>
+            <RecentTasks
+                v-if="tasksOpen"
+                :tasks="recentTasks"
+                :query="tasksQuery"
+            />
         </section>
     </div>
 </template>

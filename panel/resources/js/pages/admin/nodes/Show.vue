@@ -7,6 +7,11 @@ import RecentTasks from '@/components/admin/dashboard/RecentTasks.vue';
 import ResourceCharts from '@/components/admin/dashboard/ResourceCharts.vue';
 import ScopeBar from '@/components/admin/dashboard/ScopeBar.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
+import NodeEvacuationDialog from '@/components/admin/NodeEvacuationDialog.vue';
+import type {
+    EvacuationServer,
+    EvacuationTarget,
+} from '@/components/admin/NodeEvacuationDialog.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { useLiveReload } from '@/composables/useLiveReload';
@@ -62,6 +67,7 @@ const props = defineProps<{
     storages: NodeStorage[];
     thresholds: DashboardThresholds;
     storageThresholds: { warning: number; critical: number };
+    evacuation: { servers: EvacuationServer[]; targets: EvacuationTarget[] };
 }>();
 
 setLayoutProps({
@@ -147,6 +153,11 @@ const show = (value: number | null, format: (value: number) => string) =>
                         · <span class="font-mono">{{ node.address }}</span>
                     </template>
                 </p>
+                <NodeEvacuationDialog
+                    :node="node"
+                    :servers="evacuation.servers"
+                    :targets="evacuation.targets"
+                />
             </div>
             <LiveIndicator
                 :collected-at="live.collected_at"

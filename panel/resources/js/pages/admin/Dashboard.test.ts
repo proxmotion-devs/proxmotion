@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils';
+import { router } from '@inertiajs/vue3';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import Dashboard from '@/pages/admin/Dashboard.vue';
 import type { AlertItem, LiveNode, StorageOverview } from '@/types/dashboard';
@@ -119,6 +120,10 @@ const node = (overrides: Partial<LiveNode> = {}): LiveNode => ({
     iowait_alert: false,
     load: 0.5,
     cpus: 16,
+    cpu_mhz: 2000,
+    cpu_model: 'Example CPU',
+    cpu_total_mhz: 32000,
+    cpu_used_mhz: 3840,
     memory_used: 40,
     memory_total: 100,
     memory_sold: 50,
@@ -149,6 +154,12 @@ const live = (nodes: LiveNode[] = [node()]) => ({
         ksm_bytes: 0,
         cpus: 16,
         vcpus_sold: 8,
+        cpu_total_mhz: 32000,
+        cpu_used_mhz: 3840,
+        net_in: 1000,
+        net_out: 2000,
+        guest_net_in: 250,
+        guest_net_out: 0,
     },
 });
 
@@ -179,6 +190,8 @@ const mountDashboard = (props: Record<string, unknown> = {}) =>
             live: live(),
             history: [],
             recentTasks: [],
+            tasksQuery: { limit: 15, source: null, status: null },
+            guestTraffic: [],
             scopedServers: servers,
             top: { packages: [], os_templates: [] },
             ipAddresses: {
@@ -311,7 +324,7 @@ describe('Dashboard', () => {
         );
     });
 
-    it('adds up the storages and shows the room left on each node', () => {
+    it('adds up the storages and shows the room left on each node', async () => {
         const wrapper = mountDashboard();
         const section = wrapper.get('[data-test="storage-overview"]');
 
@@ -327,6 +340,7 @@ describe('Dashboard', () => {
         expect(section.get('[data-test="storage-node-pve1"]').text()).toContain(
             '4 GiB',
         );
+        await section.get('[data-test="storage-toggle-pve1"]').trigger('click');
         expect(section.get('[data-test="storage-servers"]').text()).toBe(
             '3 servers · 60 GiB allocated',
         );
@@ -435,8 +449,153 @@ describe('Dashboard', () => {
         });
 
         const tasks = wrapper.find('[data-test="recent-tasks"]');
-        expect(tasks.text()).toContain('vzdump');
+        expect(tasks.text()).toContain('Backup');
         expect(tasks.text()).toContain('job errors');
         expect(tasks.text()).toContain('vps1.example.com');
+    });
+
+    it('opens a task to show its details', async () => {
+        const wrapper = mountDashboard({
+            recentTasks: [
+                {
+                    source: 'proxmox',
+                    id: 'UPID:pve1:1:vncshell',
+                    type: 'vncshell',
+                    target: null,
+                    server: null,
+                    node: 'pve1',
+                    user: 'root@pam',
+                    status: 'running',
+                    error: null,
+                    started_at: '2026-12-13T09:00:00+00:00',
+                    finished_at: null,
+                },
+            ],
+        });
+
+        expect(
+            wrapper
+                .find('[data-test="task-details-UPID:pve1:1:vncshell"]')
+                .exists(),
+        ).toBe(false);
+        await wrapper
+            .get('[data-test="task-toggle-UPID:pve1:1:vncshell"]')
+            .trigger('click');
+
+        const details = wrapper.get(
+            '[data-test="task-details-UPID:pve1:1:vncshell"]',
+        );
+        expect(details.text()).toContain('root@pam');
+        expect(details.text()).toContain('UPID:pve1:1:vncshell');
+        expect(details.text()).toContain('Running for');
+        expect(details.text()).toContain('as long as its window stays open');
+    });
+
+    it('adds up the CPU clock, memory, storage and traffic of all nodes', async () => {
+        const wrapper = mountDashboard();
+
+        expect(wrapper.get('[data-test="capacity-cpu"]').text()).toContain(
+            '3.8 GHz',
+        );
+        expect(wrapper.get('[data-test="capacity-cpu"]').text()).toContain(
+            '32 GHz',
+        );
+        // The line, the servers' part and the rest.
+        expect(wrapper.get('[data-test="guest-traffic-in"]').text()).toContain(
+            '2 Kbps',
+        );
+        expect(wrapper.get('[data-test="interface-traffic"]').text()).toContain(
+            '8 Kbps',
+        );
+        expect(wrapper.get('[data-test="other-traffic"]').text()).toContain(
+            '6 Kbps',
+        );
+        expect(wrapper.find('[data-test="capacity-breakdown"]').exists()).toBe(
+            false,
+        );
+
+        await wrapper.get('[data-test="capacity-cpu"]').trigger('click');
+
+        expect(
+            wrapper.get('[data-test="capacity-breakdown"]').text(),
+        ).toContain('Example CPU');
+    });
+
+    it('lists the guests with the most traffic under the network card', async () => {
+        const wrapper = mountDashboard({
+            guestTraffic: [
+                {
+                    vmid: 120,
+                    name: 'vps1',
+                    node: 'pve1',
+                    cluster: 'Main',
+                    in: 125000,
+                    out: 1000,
+                    server: { uuid: 's1', hostname: 'vps1.example.com' },
+                },
+            ],
+        });
+
+        await wrapper.get('[data-test="capacity-network"]').trigger('click');
+
+        const guests = wrapper.get('[data-test="guest-traffic"]');
+        expect(guests.text()).toContain('vps1.example.com');
+        expect(guests.text()).toContain('VMID 120');
+        expect(guests.text()).toContain('1 Mbps');
+    });
+
+    it('reads the tasks again with a filter or more of them', async () => {
+        // oxlint-disable-next-line typescript/unbound-method -- a mocked function
+        const reload = vi.mocked(router.reload);
+        const tasks = Array.from({ length: 15 }, (_, index) => ({
+            source: 'panel' as const,
+            id: `t${index}`,
+            type: 'create',
+            target: null,
+            server: null,
+            node: 'pve1',
+            user: null,
+            status: 'succeeded' as const,
+            error: null,
+            started_at: '2026-12-13T08:00:00+00:00',
+            finished_at: '2026-12-13T08:03:00+00:00',
+        }));
+        const wrapper = mountDashboard({ recentTasks: tasks });
+
+        await wrapper.get('[data-test="task-status-failed"]').trigger('click');
+        expect(reload).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                only: ['recentTasks', 'tasksQuery'],
+                data: {
+                    tasks_source: '',
+                    tasks_status: 'failed',
+                    tasks_limit: 15,
+                },
+            }),
+        );
+
+        await wrapper.get('[data-test="task-more"]').trigger('click');
+        expect(reload).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                data: { tasks_source: '', tasks_status: '', tasks_limit: 30 },
+            }),
+        );
+    });
+
+    it('folds the recent tasks away', async () => {
+        const wrapper = mountDashboard();
+
+        expect(wrapper.find('[data-test="recent-tasks"]').exists()).toBe(true);
+        await wrapper.get('[data-test="tasks-toggle"]').trigger('click');
+        expect(wrapper.find('[data-test="recent-tasks"]').exists()).toBe(false);
+        await wrapper.get('[data-test="tasks-toggle"]').trigger('click');
+    });
+
+    it('keeps the storage cards folded until a node is opened', async () => {
+        const wrapper = mountDashboard();
+
+        expect(wrapper.text()).not.toContain('local-lvm');
+        await wrapper.get('[data-test="storage-toggle-pve1"]').trigger('click');
+        expect(wrapper.text()).toContain('local-lvm');
     });
 });

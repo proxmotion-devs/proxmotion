@@ -37,6 +37,10 @@ const figures = (overrides: Partial<LiveNode> = {}): LiveNode => ({
     memory_sold: null,
     memory_overcommit: 1,
     vcpus_sold: null,
+    cpu_mhz: null,
+    cpu_model: null,
+    cpu_total_mhz: null,
+    cpu_used_mhz: null,
     ksm_bytes: null,
     net_in: 1000,
     net_out: 500,
@@ -97,8 +101,10 @@ const mountPage = (node: Partial<LiveNode> = {}, storages = [storage()]) =>
                 temperature_critical: 70,
             },
             storageThresholds: { warning: 85, critical: 95 },
+            evacuation: { servers: [], targets: [] },
         },
         global: {
+            stubs: { NodeEvacuationDialog: true },
             mocks: {
                 $t: (key: string, replace?: Record<string, string>) =>
                     Object.entries(replace ?? {}).reduce(

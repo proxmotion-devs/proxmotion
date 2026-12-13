@@ -726,4 +726,60 @@ class ServerMoveTest extends TestCase
         $this->assertSame(ServerMoveStatus::Failed, $move->status);
         $this->assertNull($move->migrated_at);
     }
+
+    public function test_servers_are_moved_off_a_node_together()
+    {
+        $pve1 = $this->server->node;
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+        $pve2->update(['is_maintenance' => true]);
+        $second = app(ServerCreator::class)->create($this->order(['hostname' => 'web2.example.com']))->refresh();
+        $pve2->update(['is_maintenance' => false]);
+        $this->assertSame($pve1->id, $second->node_id);
+
+        $this->actingAs($this->admin)->get(route('admin.nodes.show', $pve1))
+            ->assertInertia(fn ($page) => $page
+                ->where('evacuation.servers.0.hostname', 'web1.example.com')
+                ->where('evacuation.servers.0.refusal', null)
+                ->where('evacuation.targets.0.value', $pve2->uuid)
+                ->where('evacuation.targets.0.storages.0.name', 'local-lvm'));
+
+        $this->actingAs($this->admin)->from(route('admin.nodes.show', $pve1))
+            ->post(route('admin.nodes.evacuate', $pve1), [
+                'target_node' => $pve2->uuid,
+                'storage' => 'local-lvm',
+                'servers' => [$this->server->uuid, $second->uuid],
+                'maintenance' => true,
+            ])
+            ->assertRedirect(route('admin.nodes.show', $pve1));
+
+        $this->assertTrue($pve1->refresh()->is_maintenance);
+        foreach ([$this->server, $second] as $server) {
+            $this->assertSame($pve2->id, $server->refresh()->node_id);
+            $this->assertSame(ServerMoveStatus::Succeeded, $server->moves()->sole()->status);
+        }
+        $this->assertSame([$this->server->uuid, $second->uuid], AuditLog::query()->where('action', 'node.evacuation_requested')->sole()->properties['servers']);
+    }
+
+    public function test_moving_servers_off_a_node_reports_each_refusal()
+    {
+        $pve1 = $this->server->node;
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+        $elsewhere = Server::query()->whereKey($this->server->id)->sole();
+        $this->server->tasks()->latest('id')->first()?->forceFill(['status' => TaskStatus::Running])->save();
+
+        $this->actingAs($this->admin)->from(route('admin.nodes.show', $pve2))
+            ->post(route('admin.nodes.evacuate', $pve2), ['target_node' => $pve1->uuid, 'servers' => [$elsewhere->uuid]])
+            ->assertSessionHas('inertia.flash_data.evacuation', fn (array $results) => $results[0]['move'] === null && $results[0]['reason'] === 'The server is not on this node.');
+
+        $this->actingAs($this->admin)->from(route('admin.nodes.show', $pve1))
+            ->post(route('admin.nodes.evacuate', $pve1), ['target_node' => $pve2->uuid, 'servers' => [$this->server->uuid]])
+            ->assertSessionHas('inertia.flash_data.evacuation', fn (array $results) => $results[0]['move'] === null && $results[0]['reason'] === 'Another task is still running for this server.');
+
+        // Only another node of the same cluster.
+        $this->actingAs($this->admin)->from(route('admin.nodes.show', $pve1))
+            ->post(route('admin.nodes.evacuate', $pve1), ['target_node' => $pve1->uuid, 'servers' => [$this->server->uuid]])
+            ->assertSessionHasErrors('target_node');
+        $this->assertSame(0, $this->server->moves()->count());
+        $this->assertFalse($pve1->refresh()->is_maintenance);
+    }
 }

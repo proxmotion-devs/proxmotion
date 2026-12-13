@@ -60,6 +60,7 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     cross_cluster_moves: false,
     move_deadline_minutes: 720,
     move_bwlimit_kib: null,
+    terminated_listed_days: 0,
     min_vmid: 0,
     provisioning_deadline_minutes: 120,
     backup_deadline_minutes: 360,

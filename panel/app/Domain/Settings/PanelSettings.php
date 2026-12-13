@@ -29,6 +29,7 @@ final class PanelSettings
         'move_deadline_minutes' => 'moves.deadline_minutes',
         'move_bwlimit_kib' => 'moves.bwlimit_kib',
         'min_vmid' => 'provisioning.min_vmid',
+        'terminated_listed_days' => 'provisioning.terminated_listed_days',
         'provisioning_deadline_minutes' => 'provisioning.deadline_minutes',
         'backup_deadline_minutes' => 'backups.deadline_minutes',
         'backup_window_start' => 'backups.window_start',
@@ -104,6 +105,7 @@ final class PanelSettings
             'cross_cluster_moves',
             'move_deadline_minutes',
             'move_bwlimit_kib',
+            'terminated_listed_days',
         ],
         'backups' => [
             'backup_window_start',

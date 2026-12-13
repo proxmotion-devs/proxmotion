@@ -626,6 +626,15 @@ class ServerManagementTest extends AdminTestCase
         // Deleted servers are hidden unless asked for.
         $this->get(route('admin.servers.index'))->assertInertia(fn (Assert $page) => $page->has('servers.data', 0));
         $this->get(route('admin.servers.index', ['terminated' => 1]))->assertInertia(fn (Assert $page) => $page->has('servers.data', 1));
+
+        // After the days of Panel settings they leave the list; their page stays.
+        config(['proxmotion.provisioning.terminated_listed_days' => 30]);
+        $this->travel(29)->days();
+        $this->get(route('admin.servers.index', ['terminated' => 1]))->assertInertia(fn (Assert $page) => $page->has('servers.data', 1));
+        $this->travel(2)->days();
+        $this->get(route('admin.servers.index', ['terminated' => 1]))->assertInertia(fn (Assert $page) => $page->has('servers.data', 0));
+        $this->get(route('admin.servers.index', ['status' => 'terminated']))->assertInertia(fn (Assert $page) => $page->has('servers.data', 0));
+        $this->get(route('admin.servers.show', $server))->assertOk();
     }
 
     public function test_deleting_a_server_returns_to_its_inertia_page_after_a_stats_request()
