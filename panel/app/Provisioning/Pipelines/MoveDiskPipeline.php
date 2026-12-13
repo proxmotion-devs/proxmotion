@@ -107,7 +107,7 @@ final readonly class MoveDiskPipeline implements HasOwnDeadline, StagedPipeline
         }
 
         $storage = Storage::query()->where('node_id', $server->node_id)->where('name', $target)->first();
-        $server->forceFill(['storage_id' => $storage?->id ?? $server->storage_id])->save();
+        $server->forceFill(['storage_id' => $storage !== null ? $storage->id : $server->storage_id])->save();
         $task->completeStep('record_disk');
 
         return null;

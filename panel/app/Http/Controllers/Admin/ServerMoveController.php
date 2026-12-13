@@ -50,7 +50,7 @@ class ServerMoveController extends Controller
     public function disk(Request $request, Server $server, #[CurrentUser] User $admin, DiskMover $mover): RedirectResponse
     {
         $validated = $request->validate(['storage' => ['required', 'integer']]);
-        $storage = Storage::query()->where('node_id', $server->node_id)->find($validated['storage'])
+        $storage = Storage::query()->where('node_id', $server->node_id)->whereKey((int) $validated['storage'])->first()
             ?? throw ValidationException::withMessages(['storage' => __('The disk cannot be moved to this storage: choose an available storage of the server\'s node that takes VM disks.')]);
 
         try {
