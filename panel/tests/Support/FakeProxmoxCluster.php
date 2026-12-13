@@ -1301,6 +1301,10 @@ class FakeProxmoxCluster
 
     private function destroyVm(string $node, int $vmid): PromiseInterface
     {
+        if (is_string($lock = $this->vms[$vmid]['config']['lock'] ?? null)) {
+            return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "VM {$vmid} is locked ({$lock})"));
+        }
+
         if (($this->vms[$vmid]['status'] ?? null) === 'running') {
             $this->destroyedRunning[] = $vmid;
         }
