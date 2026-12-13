@@ -28,6 +28,9 @@ Schedule::command('model:prune', ['--model' => [AppLog::class, GuestScriptLog::c
 
 // Count traffic and act on traffic quotas and usage limits (docs/adr/0039); samples are kept 48 hours,
 // their hours 35 days and days 400 days (docs/adr/0050).
+// The dashboard's live figures; the command skips runs inside the interval of Panel settings (docs/adr/0059).
+Schedule::command('nodes:stats')->everyTenSeconds()->withoutOverlapping(2);
+
 Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping(10);
 Schedule::command('model:prune', ['--model' => [UsageSample::class]])->hourly();
 Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRollup::class]])->daily();

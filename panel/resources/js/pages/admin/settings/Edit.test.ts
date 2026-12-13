@@ -73,6 +73,8 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     drift_stopped_grace_minutes: 60,
     storage_warning_percent: 85,
     storage_critical_percent: 95,
+    dashboard_refresh_seconds: 30,
+    alert_iowait_percent: 30,
     console_max_minutes: 60,
     console_idle_minutes: 15,
     docs_url: null,

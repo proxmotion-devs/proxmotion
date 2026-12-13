@@ -75,6 +75,9 @@ class PanelSettingsRequest extends FormRequest
             'storage_warning_percent' => ['required', 'integer', 'min:50', 'max:99'],
             'storage_critical_percent' => ['required', 'integer', 'min:51', 'max:100', 'gt:storage_warning_percent'],
             'console_max_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
+            // The dashboard's live figures (docs/adr/0059).
+            'dashboard_refresh_seconds' => ['required', 'integer', 'min:10', 'max:300'],
+            'alert_iowait_percent' => ['required', 'integer', 'min:5', 'max:100'],
             'console_idle_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
             'docs_url' => ['nullable', 'string', 'max:255', 'url:https'],
             // Traffic quotas and usage limits (docs/adr/0039); a limit left empty is off.
@@ -193,6 +196,8 @@ class PanelSettingsRequest extends FormRequest
             'storage_warning_percent' => fn () => (int) $data['storage_warning_percent'],
             'storage_critical_percent' => fn () => (int) $data['storage_critical_percent'],
             'console_max_minutes' => fn () => (int) $data['console_max_minutes'],
+            'dashboard_refresh_seconds' => fn () => (int) $data['dashboard_refresh_seconds'],
+            'alert_iowait_percent' => fn () => (int) $data['alert_iowait_percent'],
             'console_idle_minutes' => fn () => (int) $data['console_idle_minutes'],
             'docs_url' => fn () => $optionalString('docs_url'),
             'traffic_reset_day' => fn () => (int) $data['traffic_reset_day'],

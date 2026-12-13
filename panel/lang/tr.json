@@ -3046,5 +3046,11 @@
     "Ignore until something new comes up": "Yeni bir şey çıkana kadar yok say",
     "Ignored (:count)": "Yok sayılanlar (:count)",
     "Show again": "Tekrar göster",
-    "Everything left is ignored. It comes back when something new comes up.": "Kalanların hepsi yok sayıldı. Yeni bir şey çıkınca geri gelirler."
+    "Everything left is ignored. It comes back when something new comes up.": "Kalanların hepsi yok sayıldı. Yeni bir şey çıkınca geri gelirler.",
+    "Monitoring": "İzleme",
+    "How often the dashboard's live figures are read, and when they raise an alert.": "Panodaki canlı verilerin ne sıklıkla okunduğu ve ne zaman uyarı verdiği.",
+    "Read live figures every (seconds)": "Canlı verileri okuma aralığı (saniye)",
+    "How often the nodes' CPU, memory, network and tasks are read from Proxmox for the dashboard.": "Node'ların CPU, bellek, ağ ve görev bilgilerinin pano için Proxmox'tan ne sıklıkla okunacağı.",
+    "I\/O wait alert at (%)": "I\/O bekleme uyarısı (%)",
+    "A node whose I\/O wait stays at or above this for 5 minutes is shown as an alert.": "I\/O beklemesi 5 dakika boyunca bu değerde veya üstünde kalan node uyarı olarak gösterilir."
 }

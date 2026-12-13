@@ -86,6 +86,8 @@ const form = useForm({
     drift_stopped_grace_minutes: props.settings.drift_stopped_grace_minutes,
     storage_warning_percent: props.settings.storage_warning_percent,
     storage_critical_percent: props.settings.storage_critical_percent,
+    dashboard_refresh_seconds: props.settings.dashboard_refresh_seconds,
+    alert_iowait_percent: props.settings.alert_iowait_percent,
     console_max_minutes: props.settings.console_max_minutes,
     console_idle_minutes: props.settings.console_idle_minutes,
     docs_url: props.settings.docs_url ?? '',
@@ -850,6 +852,41 @@ const sectionClass = 'flex flex-col gap-4 rounded-xl border p-4';
                             type="url"
                             placeholder="https://"
                             autocomplete="off"
+                        />
+                    </FormField>
+                </div>
+            </section>
+        </template>
+
+        <template v-if="category === 'monitoring'">
+            <section :class="sectionClass" data-test="settings-monitoring">
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <FormField
+                        label="Read live figures every (seconds)"
+                        for="dashboard_refresh_seconds"
+                        :error="form.errors.dashboard_refresh_seconds"
+                        hint="How often the nodes' CPU, memory, network and tasks are read from Proxmox for the dashboard."
+                    >
+                        <Input
+                            id="dashboard_refresh_seconds"
+                            v-model.number="form.dashboard_refresh_seconds"
+                            type="number"
+                            min="10"
+                            max="300"
+                        />
+                    </FormField>
+                    <FormField
+                        label="I/O wait alert at (%)"
+                        for="alert_iowait_percent"
+                        :error="form.errors.alert_iowait_percent"
+                        hint="A node whose I/O wait stays at or above this for 5 minutes is shown as an alert."
+                    >
+                        <Input
+                            id="alert_iowait_percent"
+                            v-model.number="form.alert_iowait_percent"
+                            type="number"
+                            min="5"
+                            max="100"
                         />
                     </FormField>
                 </div>

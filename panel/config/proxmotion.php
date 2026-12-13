@@ -217,6 +217,17 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Monitoring: the dashboard's live figures and their alerts (docs/adr/0059)
+    |--------------------------------------------------------------------------
+    */
+
+    'monitoring' => [
+        'refresh_seconds' => (int) env('PROXMOTION_DASHBOARD_REFRESH_SECONDS', 30),
+        'iowait_percent' => (int) env('PROXMOTION_ALERT_IOWAIT_PERCENT', 30),
+    ],
+
     'storage' => [
         'warning_percent' => (int) env('PROXMOTION_STORAGE_WARNING_PERCENT', 85),
         'critical_percent' => (int) env('PROXMOTION_STORAGE_CRITICAL_PERCENT', 95),

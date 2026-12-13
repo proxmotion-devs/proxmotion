@@ -56,6 +56,8 @@ export type PanelSettings = {
     drift_stopped_grace_minutes: number;
     storage_warning_percent: number;
     storage_critical_percent: number;
+    dashboard_refresh_seconds: number;
+    alert_iowait_percent: number;
     console_max_minutes: number;
     console_idle_minutes: number;
     docs_url: string | null;

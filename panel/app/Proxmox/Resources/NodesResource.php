@@ -8,6 +8,8 @@ use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\BridgeInfo;
 use App\Proxmox\Data\DiskInfo;
 use App\Proxmox\Data\NodeInfo;
+use App\Proxmox\Data\NodeRrdPoint;
+use App\Proxmox\Data\NodeStatus;
 use App\Proxmox\Data\ThinPoolInfo;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Data\ZfsPoolInfo;
@@ -39,6 +41,28 @@ final readonly class NodesResource
             ClusterResource::listOfArrays(
                 $this->client->get('/nodes/'.rawurlencode($node).'/network', ['type' => 'any_bridge']),
             ),
+        );
+    }
+
+    /**
+     * What the node is doing right now: CPU, I/O wait, load, memory, KSM (Sys.Audit on the node).
+     */
+    public function status(string $node): NodeStatus
+    {
+        return NodeStatus::fromArray((array) $this->client->get('/nodes/'.rawurlencode($node).'/status'));
+    }
+
+    /**
+     * The node's history from Proxmox's round-robin database (Sys.Audit on the node).
+     *
+     * @param  'hour'|'day'|'week'|'month'|'year'  $timeframe
+     * @return list<NodeRrdPoint>
+     */
+    public function rrd(string $node, string $timeframe): array
+    {
+        return array_map(
+            NodeRrdPoint::fromArray(...),
+            ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/rrddata', ['timeframe' => $timeframe, 'cf' => 'AVERAGE'])),
         );
     }
 

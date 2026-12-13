@@ -1,0 +1,21 @@
+{
+    "data": {
+        "cpu": 0.25,
+        "wait": 0.04,
+        "loadavg": ["2.50", "2.10", "1.90"],
+        "uptime": 864000,
+        "cpuinfo": {
+            "cpus": 32,
+            "cores": 16,
+            "sockets": 1,
+            "model": "Example CPU"
+        },
+        "memory": {
+            "total": 137438953472,
+            "used": 68719476736,
+            "free": 68719476736
+        },
+        "ksm": { "shared": 4294967296 },
+        "rootfs": { "total": 100000000000, "used": 5368709120 }
+    }
+}

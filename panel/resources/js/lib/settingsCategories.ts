@@ -34,6 +34,12 @@ export const SETTINGS_CATEGORIES = [
             'Console session limits, when stopped servers are reported, and the documentation link.',
     },
     {
+        key: 'monitoring',
+        title: 'Monitoring',
+        description:
+            "How often the dashboard's live figures are read, and when they raise an alert.",
+    },
+    {
         key: 'notifications',
         title: 'Notifications',
         description: 'Email to administrators about failures and other events.',
