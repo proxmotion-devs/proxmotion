@@ -10,6 +10,7 @@ import RecentTasks from '@/components/admin/dashboard/RecentTasks.vue';
 import ResourceCharts from '@/components/admin/dashboard/ResourceCharts.vue';
 import ScopeBar from '@/components/admin/dashboard/ScopeBar.vue';
 import TopList from '@/components/admin/dashboard/TopList.vue';
+import StorageOverview from '@/components/admin/dashboard/StorageOverview.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
 import SetupSteps from '@/components/admin/SetupSteps.vue';
 import Heading from '@/components/Heading.vue';
@@ -30,6 +31,7 @@ import type {
     LiveOverview,
     RecentTask,
     ServerCounts,
+    StorageOverview as StorageSpace,
     TopItem,
 } from '@/types/dashboard';
 
@@ -58,6 +60,8 @@ const props = defineProps<{
     ipAddresses: IpAddressUse;
     /** The node's disks when one node is shown. */
     disks: NodeDisk[];
+    storage: StorageSpace;
+    storageThresholds: { warning: number; critical: number };
     thresholds: DashboardThresholds;
     /** The setup order's steps (App\Domain\Installation\SetupProgress). */
     setup: SetupProgress;
@@ -83,6 +87,7 @@ const LIVE_PROPS = [
     'recentTasks',
     'scopedServers',
     'disks',
+    'storage',
     'ipAddresses',
 ];
 
@@ -375,6 +380,7 @@ const severityText = {
                 v-if="scope !== null"
                 :disks="disks"
                 :error="null"
+                :storages="storage.storages"
                 :temperature-warning="thresholds.temperature_warning"
                 :temperature-critical="thresholds.temperature_critical"
             />
@@ -389,6 +395,15 @@ const severityText = {
             >
                 {{ $t('No disks were read on this node yet.') }}
             </p>
+        </section>
+
+        <section class="flex flex-col gap-3">
+            <h2 class="font-medium">{{ $t('Storage space') }}</h2>
+            <StorageOverview
+                :storage="storage"
+                :thresholds="storageThresholds"
+                :per-node="scope === null"
+            />
         </section>
 
         <div class="grid gap-4 md:grid-cols-2" data-test="top">

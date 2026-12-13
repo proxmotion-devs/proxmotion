@@ -455,6 +455,7 @@ export type TaskType =
     | 'rollback_snapshot'
     | 'delete_snapshot'
     | 'create_backup'
+    | 'move_disk'
     | 'restore_backup'
     | 'delete_backup'
     | PowerAction;
@@ -586,6 +587,22 @@ export type MoveNodeOption = Option & {
 };
 
 /** What the "Move server" dialog offers (docs/adr/0037). */
+/** Moving a server's disk to another storage of its node (DiskMover). */
+export type DiskMoveOptions = {
+    /** The storage its disk is on now. */
+    storage: string | null;
+    /** Why it cannot be moved now. */
+    unavailable: string | null;
+    targets: {
+        id: number;
+        name: string;
+        type: string;
+        free_bytes: number | null;
+        /** Whether the disk fits into its free room. */
+        fits: boolean;
+    }[];
+};
+
 export type MoveOptions = {
     /** Why the server cannot be moved now (translated), or null. */
     refusal: string | null;

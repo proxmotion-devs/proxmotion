@@ -38,6 +38,8 @@ class DashboardController extends Controller
             'top' => fn () => $overview->top(),
             'ipAddresses' => fn () => Overview::ipAddresses(),
             'disks' => fn () => $node === null ? [] : Overview::disks($node),
+            'storage' => fn () => $overview->storage(),
+            'storageThresholds' => Overview::storageThresholds(),
             'thresholds' => Overview::thresholds(),
             // The setup order's steps, shown until every one is done.
             'setup' => $setup->steps(),

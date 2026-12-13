@@ -8,12 +8,14 @@ use App\Domain\Settings\PanelSettings;
 use App\Enums\IpVersion;
 use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
+use App\Enums\StorageHealth;
 use App\Models\IpAddress;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\OsTemplate;
 use App\Models\Package;
 use App\Models\Server;
+use App\Models\Storage;
 use App\Models\Task;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -361,6 +363,185 @@ final readonly class Overview
             'temperature_warning' => (int) PanelSettings::get('disk_temperature_warning'),
             'temperature_critical' => (int) PanelSettings::get('disk_temperature_critical'),
         ];
+    }
+
+    /**
+     * When a storage's usage turns amber and red (docs/adr/0047).
+     *
+     * @return array{warning: int, critical: int}
+     */
+    public static function storageThresholds(): array
+    {
+        return [
+            'warning' => (int) PanelSettings::get('storage_warning_percent'),
+            'critical' => (int) PanelSettings::get('storage_critical_percent'),
+        ];
+    }
+
+    /**
+     * The space of the nodes' storages as the last sync read it: totals, the
+     * room left on each node, and each storage with the panel's servers whose
+     * disk it holds. A shared storage is listed by every node that reaches it,
+     * so it counts once per cluster, and so do storages of one file system;
+     * the nodes' own room counts only their
+     * local storages. Physical disks add up their raw size, which says nothing
+     * of RAID or ZFS redundancy.
+     *
+     * @return array{totals: array<string, mixed>, nodes: list<array<string, mixed>>, storages: list<array<string, mixed>>}
+     */
+    public function storage(): array
+    {
+        $nodeIds = $this->nodes->modelKeys();
+        $storages = Storage::query()->whereIn('node_id', $nodeIds)->orderBy('name')->get();
+        $servers = Server::query()->occupying()->whereIn('storage_id', $storages->modelKeys())
+            ->selectRaw('storage_id, count(*) as servers, sum(disk_mib) as disk_mib')
+            ->groupBy('storage_id')->get()->keyBy('storage_id');
+        $disks = NodeDisk::query()->whereIn('node_id', $nodeIds)->where('is_present', true)->get();
+        $nodes = $this->nodes->keyBy('id');
+
+        // One entry per local storage, one per shared storage of a cluster.
+        $listed = [];
+        foreach ($storages as $storage) {
+            $node = $nodes->get($storage->node_id);
+            if ($node === null) {
+                continue;
+            }
+            $key = $storage->is_shared ? "shared:{$node->cluster_id}:{$storage->name}" : "local:{$storage->id}";
+            $row = $servers->get($storage->id);
+            $count = (int) ($row?->getAttribute('servers') ?? 0);
+            $mib = (int) ($row?->getAttribute('disk_mib') ?? 0);
+
+            if (isset($listed[$key])) {
+                $listed[$key]['server_count'] += $count;
+                $listed[$key]['allocated_bytes'] += $mib * 1024 * 1024;
+                // The figures of a node that reads it, when the first could not.
+                if (! $listed[$key]['is_available'] && $storage->is_available) {
+                    $listed[$key] = [...$listed[$key], ...self::space($storage)];
+                }
+
+                continue;
+            }
+
+            $listed[$key] = [
+                'id' => $storage->id,
+                'name' => $storage->name,
+                'type' => $storage->type,
+                'is_shared' => $storage->is_shared,
+                'node' => $storage->is_shared ? null : ['uuid' => $node->uuid, 'name' => $node->name],
+                'cluster' => $node->cluster->name,
+                ...self::space($storage),
+                'health' => $storage->health,
+                'health_problems' => $storage->health_problems ?? [],
+                'metadata_used_bytes' => $storage->metadata_used_bytes,
+                'metadata_total_bytes' => $storage->metadata_total_bytes,
+                'disk_backing' => $storage->disk_backing,
+                'disk_devpaths' => $storage->disk_devpaths ?? [],
+                'disk_guessed' => $storage->disk_guessed,
+                'server_count' => $count,
+                'same_as' => null,
+                'allocated_bytes' => $mib * 1024 * 1024,
+            ];
+        }
+
+        // Storages of one file system (a directory storage on the root file
+        // system next to `local`, an NFS export of a node's disk) report the
+        // same size and use to the byte: their space counts once.
+        $counted = [];
+        $seen = [];
+        foreach ($listed as $key => $storage) {
+            if (! $storage['is_available'] || $storage['total_bytes'] === null) {
+                continue;
+            }
+            $space = "{$storage['cluster']}:{$storage['total_bytes']}:{$storage['used_bytes']}";
+            if (isset($seen[$space])) {
+                $listed[$key]['same_as'] = $seen[$space];
+
+                continue;
+            }
+            $seen[$space] = $storage['name'];
+            $counted[$key] = $storage;
+        }
+        $total = array_sum(array_column($counted, 'total_bytes'));
+        $used = array_sum(array_column($counted, 'used_bytes'));
+
+        $perNode = [];
+        foreach ($this->nodes as $node) {
+            $own = array_filter($counted, fn (array $storage) => ! $storage['is_shared'] && ($storage['node']['uuid'] ?? null) === $node->uuid);
+            $nodeDisks = $disks->where('node_id', $node->id);
+            $perNode[] = [
+                'uuid' => $node->uuid,
+                'name' => $node->name,
+                'cluster' => $node->cluster->name,
+                'status' => $node->status->value,
+                'total_bytes' => array_sum(array_column($own, 'total_bytes')),
+                'used_bytes' => array_sum(array_column($own, 'used_bytes')),
+                'disks' => $nodeDisks->count(),
+                'disk_bytes' => (int) $nodeDisks->sum('size_bytes'),
+            ];
+        }
+
+        // Fullest first, so what needs room is on top.
+        $list = array_values($listed);
+        usort($list, fn (array $a, array $b) => self::fill($b) <=> self::fill($a) ?: strcmp((string) $a['name'], (string) $b['name']));
+
+        return [
+            'totals' => [
+                'storages' => count($list),
+                'total_bytes' => $total,
+                'used_bytes' => $used,
+                'free_bytes' => max(0, $total - $used),
+                'servers' => array_sum(array_column($list, 'server_count')),
+                'allocated_bytes' => array_sum(array_column($list, 'allocated_bytes')),
+                'disks' => $disks->count(),
+                'disk_bytes' => (int) $disks->sum('size_bytes'),
+                'disk_health' => StorageHealth::worst($disks->pluck('health'))->value,
+                'hottest_celsius' => $disks->max('temperature_celsius'),
+            ],
+            'nodes' => $perNode,
+            'storages' => $list,
+        ];
+    }
+
+    /**
+     * The panel's servers whose disk is on one of the storages, by storage.
+     *
+     * @param  array<array-key, int|string>  $storageIds
+     * @return array<int, list<array{uuid: string, hostname: string, status: string, disk_bytes: int}>>
+     */
+    public static function serversOn(array $storageIds): array
+    {
+        $byStorage = [];
+        $servers = Server::query()->occupying()->whereIn('storage_id', $storageIds)
+            ->orderBy('hostname')->get(['uuid', 'hostname', 'status', 'disk_mib', 'storage_id']);
+
+        foreach ($servers as $server) {
+            $byStorage[(int) $server->storage_id][] = [
+                'uuid' => $server->uuid,
+                'hostname' => $server->hostname,
+                'status' => $server->status->value,
+                'disk_bytes' => $server->disk_mib * 1024 * 1024,
+            ];
+        }
+
+        return $byStorage;
+    }
+
+    /**
+     * @return array{is_available: bool, total_bytes: int|null, used_bytes: int|null}
+     */
+    private static function space(Storage $storage): array
+    {
+        return ['is_available' => $storage->is_available, 'total_bytes' => $storage->total_bytes, 'used_bytes' => $storage->used_bytes];
+    }
+
+    /**
+     * @param  array<string, mixed>  $storage
+     */
+    private static function fill(array $storage): float
+    {
+        return is_int($storage['total_bytes']) && $storage['total_bytes'] > 0 && is_int($storage['used_bytes'])
+            ? $storage['used_bytes'] / $storage['total_bytes']
+            : -1.0;
     }
 
     /**

@@ -284,6 +284,7 @@ const show = (value: number | null, format: (value: number) => string) =>
             <NodeDisksTable
                 :disks="disks"
                 :error="node.disk_health_error"
+                :storages="storages"
                 :temperature-warning="thresholds.temperature_warning"
                 :temperature-critical="thresholds.temperature_critical"
             />

@@ -16,6 +16,7 @@ use App\Models\Task;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\GuestRefresh;
 use App\Provisioning\Network\LxcBootGuard;
+use App\Provisioning\StaleVolumes;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\LxcResource;
 use App\Proxmox\Resources\QemuResource;
@@ -47,6 +48,7 @@ final readonly class PowerPipeline
         private ProxmoxClientFactory $clients,
         private GuestScripts $guestScripts,
         private GuestRefresh $refresh,
+        private StaleVolumes $staleVolumes,
         private LxcBootGuard $lxcBootGuard,
     ) {}
 
@@ -125,6 +127,8 @@ final readonly class PowerPipeline
 
         if ($action === PowerAction::Start || $action === PowerAction::Reboot) {
             $this->clearRebootRequired($server, $qemu);
+            // A new QEMU process: old disk copies of a disk move are free now.
+            $this->staleVolumes->clean($server);
             $this->refreshGuest($task, $server);
         }
     }
