@@ -124,7 +124,8 @@ const show = (scope: string | null, range: DashboardRange) =>
             },
         }),
         {
-            only: ['scope', 'range', 'top', ...LIVE_PROPS],
+            // The tasks' filters start again too, and their chips say so.
+            only: ['scope', 'range', 'top', 'tasksQuery', ...LIVE_PROPS],
             preserveState: true,
             preserveScroll: true,
             replace: true,

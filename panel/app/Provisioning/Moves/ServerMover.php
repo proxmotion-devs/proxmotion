@@ -49,6 +49,9 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class ServerMover
 {
+    /** How long a move request may hold its locations' locks. */
+    private const int LOCK_SECONDS = 120;
+
     public function __construct(
         private NodePlacer $placer,
         private IpAllocator $ips,
@@ -457,6 +460,8 @@ final readonly class ServerMover
             return $work();
         }
 
-        return Cache::lock("provisioning:location:{$location}", 30)->block(15, fn () => $this->locked($locations, $work));
+        // Longer than other provisioning: the checks ask Proxmox (migration preconditions, image
+        // formats), and a lock that expired meanwhile would let another request reserve the same VMID.
+        return Cache::lock("provisioning:location:{$location}", self::LOCK_SECONDS)->block(15, fn () => $this->locked($locations, $work));
     }
 }

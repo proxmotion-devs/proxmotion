@@ -10,6 +10,7 @@ use App\Enums\ServerStatus;
 use App\Models\Server;
 use App\Models\Task;
 use App\Provisioning\Stages\StagedPipeline;
+use App\Provisioning\StaleVolumes;
 
 /**
  * Stop → delete the VM and its disks → build it again from the chosen OS
@@ -60,6 +61,8 @@ final readonly class ReinstallServerPipeline implements StagedPipeline
 
         if ($delay === null) {
             $this->apps->serverWiped($server, 'The server was reinstalled.', keepOrdered: true);
+            // Proxmox deleted the VM's old copies with it, and the new VM reuses their names.
+            StaleVolumes::drop($server);
         }
 
         return $delay;

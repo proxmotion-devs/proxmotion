@@ -17,6 +17,10 @@ use App\Proxmox\ProxmoxClientFactory;
  * through Proxmox (a new QEMU process) it can. The panel keeps such volumes
  * on the server and deletes them at its next start or restart through the
  * panel, and when it is terminated.
+ *
+ * Each entry names the cluster, node and VMID it was left on. An entry is
+ * only ever deleted there: a server moved to another node or cluster (where
+ * another VM may have its old VMID), reinstalled or restored drops them.
  */
 final readonly class StaleVolumes
 {
@@ -55,12 +59,6 @@ final readonly class StaleVolumes
         return true;
     }
 
-    /** Remember a volume to delete later. */
-    public static function remember(Server $server, string $volume): void
-    {
-        $server->forceFill(['stale_volumes' => array_values(array_unique([...$server->stale_volumes ?? [], $volume]))])->save();
-    }
-
     /**
      * The volume ids a VM configuration names (disks, unused disks, the
      * cloud-init drive, EFI disk, TPM state).
@@ -82,10 +80,72 @@ final readonly class StaleVolumes
     }
 
     /**
+     * Whether a volume id is one of VM $vmid's own volumes
+     * (`vm-<vmid>-…`, `base-<vmid>-…`, or in the `<vmid>/` directory of a
+     * file storage).
+     */
+    public static function belongsTo(string $volume, int $vmid): bool
+    {
+        return preg_match('/^[^:]+:(?:'.$vmid.'\/|(?:[^\/]*\/)?(?:vm|base)-'.$vmid.'-)/', $volume) === 1;
+    }
+
+    /** Remember a volume of the server's current cluster, node and VMID to delete later. */
+    public static function remember(Server $server, string $volume): void
+    {
+        $entry = ['cluster_id' => $server->cluster_id, 'node' => $server->node->name, 'vmid' => $server->vmid, 'volume' => $volume];
+        $entries = array_values(array_filter(self::entries($server), fn (array $kept) => $kept != $entry));
+
+        $server->forceFill(['stale_volumes' => [...$entries, $entry]])->save();
+    }
+
+    /** No longer delete $volume: the VM uses it again. */
+    public static function forget(Server $server, string $volume): void
+    {
+        $left = array_values(array_filter(self::entries($server), fn (array $entry) => $entry['volume'] !== $volume));
+        $server->forceFill(['stale_volumes' => $left === [] ? null : $left])->save();
+    }
+
+    /** Drop every entry, e.g. once the VM was recreated or moved: nothing of them is deleted. */
+    public static function drop(Server $server): void
+    {
+        if ($server->stale_volumes !== null) {
+            $server->forceFill(['stale_volumes' => null])->save();
+        }
+    }
+
+    /**
+     * The server's entries; plain volume ids of earlier versions count as
+     * left on its current cluster, node and VMID.
+     *
+     * @return list<array{cluster_id: int|null, node: string, vmid: int|null, volume: string}>
+     */
+    public static function entries(Server $server): array
+    {
+        $entries = [];
+
+        foreach ($server->stale_volumes ?? [] as $entry) {
+            if (is_string($entry)) {
+                $entries[] = ['cluster_id' => $server->cluster_id, 'node' => $server->node->name, 'vmid' => $server->vmid, 'volume' => $entry];
+            } elseif (is_string($entry['volume'] ?? null)) {
+                $entries[] = [
+                    'cluster_id' => is_int($entry['cluster_id'] ?? null) ? $entry['cluster_id'] : null,
+                    'node' => is_string($entry['node'] ?? null) ? $entry['node'] : '',
+                    'vmid' => is_int($entry['vmid'] ?? null) ? $entry['vmid'] : null,
+                    'volume' => $entry['volume'],
+                ];
+            }
+        }
+
+        return $entries;
+    }
+
+    /**
      * Delete the volumes the server left behind, keeping those Proxmox still
-     * refuses. A volume its VM uses again is forgotten, never deleted. Unless
-     * the VM is gone ($vmDeleted), nothing is deleted while its configuration
-     * cannot be read on the server's node.
+     * refuses. Only entries of its current cluster, node and VMID that are
+     * the VM's own volumes are ever deleted; others are dropped. A volume
+     * its VM uses again is forgotten, never deleted. Unless the VM is gone
+     * ($vmDeleted), nothing is deleted while its configuration cannot be
+     * read on the server's node.
      */
     public function clean(Server $server, bool $vmDeleted = false): void
     {
@@ -109,8 +169,12 @@ final readonly class StaleVolumes
         }
 
         $left = array_values(array_filter(
-            $server->stale_volumes ?? [],
-            fn (string $volume) => ! self::remove($client, $server->node->name, $volume, $config),
+            self::entries($server),
+            fn (array $entry) => $entry['cluster_id'] === $server->cluster_id
+                && $entry['node'] === $server->node->name
+                && $entry['vmid'] === $server->vmid
+                && self::belongsTo($entry['volume'], $server->vmid)
+                && ! self::remove($client, $server->node->name, $entry['volume'], $config),
         ));
 
         $server->forceFill(['stale_volumes' => $left === [] ? null : $left])->save();

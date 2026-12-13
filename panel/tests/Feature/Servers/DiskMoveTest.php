@@ -3,11 +3,14 @@
 namespace Tests\Feature\Servers;
 
 use App\Domain\Servers\ServerPower;
+use App\Domain\Servers\ServerReinstaller;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
 use App\Enums\StorageHealth;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Jobs\RunServerTask;
+use App\Jobs\StopProxmoxTask;
 use App\Models\AuditLog;
 use App\Models\NodeDisk;
 use App\Models\Server;
@@ -16,10 +19,12 @@ use App\Models\Storage;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Moves\DiskMover;
+use App\Provisioning\Pipelines\MoveDiskPipeline;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\StaleVolumes;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
@@ -120,7 +125,7 @@ class DiskMoveTest extends TestCase
 
         // Still in use by the running VM: Proxmox could not delete it.
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
-        $this->assertSame([$old], $this->server->refresh()->stale_volumes);
+        $this->assertSame([['cluster_id' => $this->server->cluster_id, 'node' => $this->node->name, 'vmid' => $vmid, 'volume' => $old]], StaleVolumes::entries($this->server->refresh()));
         $this->assertStringContainsString('next start or restart', (string) collect($task->steps)->firstWhere('key', 'move_disk')['message']);
 
         // Moving back meanwhile leaves the cloud-init drive where it is: its name is taken.
@@ -198,6 +203,95 @@ class DiskMoveTest extends TestCase
                 'cores' => 2,
             ]),
         );
+    }
+
+    public function test_old_copies_of_another_cluster_node_or_vmid_are_dropped_not_deleted()
+    {
+        $vmid = $this->server->vmid;
+        $foreign = 'local-lvm:vm-4242-cloudinit';
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => $foreign, 'vmid' => 4242, 'in_use' => false];
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => "local-lvm:vm-{$vmid}-disk-9", 'vmid' => $vmid, 'in_use' => false];
+        $this->server->forceFill(['stale_volumes' => [
+            // Left before the server moved here from VMID 4242 of another cluster.
+            ['cluster_id' => $this->server->cluster_id + 1, 'node' => $this->node->name, 'vmid' => 4242, 'volume' => $foreign],
+            // Its own VMID, but another node.
+            ['cluster_id' => $this->server->cluster_id, 'node' => 'elsewhere', 'vmid' => $vmid, 'volume' => "local-lvm:vm-{$vmid}-disk-9"],
+            // A plain id naming another VM's volume.
+            $foreign,
+        ]])->save();
+
+        app(StaleVolumes::class)->clean($this->server);
+
+        $this->assertNull($this->server->refresh()->stale_volumes);
+        $left = array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid');
+        $this->assertContains($foreign, $left);
+        $this->assertContains("local-lvm:vm-{$vmid}-disk-9", $left);
+    }
+
+    public function test_a_reinstall_drops_old_copies_whose_names_the_new_vm_reuses()
+    {
+        app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $this->assertNotNull($this->server->refresh()->stale_volumes);
+
+        $task = app(ServerReinstaller::class)->request($this->server, $this->osTemplate, [], $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertNull($this->server->refresh()->stale_volumes);
+    }
+
+    public function test_the_boot_disk_is_recorded_on_its_new_storage_when_a_later_disk_fails()
+    {
+        $vmid = $this->server->vmid;
+        $this->proxmox->vms[$vmid]['config']['scsi1'] = "local-lvm:vm-{$vmid}-disk-5,size=50G";
+        $this->proxmox->refuseDiskMoves = ['scsi1'];
+
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin)->refresh();
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringStartsWith('fast-ssd:', (string) $this->proxmox->vms[$vmid]['config']['scsi0']);
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
+        // A data disk is Proxmox's to delete (delete=1), never the panel's.
+        $this->assertNull($this->server->stale_volumes);
+    }
+
+    public function test_snapshots_taken_outside_the_panel_refuse_the_move()
+    {
+        $vmid = $this->server->vmid;
+        $this->proxmox->vms[$vmid]['config']['parent'] = 'by-hand';
+
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin)->refresh();
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString('snapshots on Proxmox', (string) $task->error);
+        $this->assertSame([], $this->proxmox->diskMoves);
+        $this->assertSame($this->storage->id, $this->server->refresh()->storage_id);
+    }
+
+    public function test_a_disk_move_past_its_deadline_records_where_the_boot_disk_is()
+    {
+        Queue::fake([RunServerTask::class]);
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $task->forceFill(['stage' => 'move'])->save();
+        $this->proxmox->vms[$this->server->vmid]['config']['scsi0'] = (string) preg_replace('/^[^:]+:/', 'fast-ssd:', (string) $this->proxmox->vms[$this->server->vmid]['config']['scsi0']);
+
+        app(MoveDiskPipeline::class)->deadlineExceeded($task->refresh(), 'move');
+
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
+    }
+
+    public function test_a_running_disk_move_is_stopped_before_an_administrator_abandons_it()
+    {
+        Queue::fake([RunServerTask::class, StopProxmoxTask::class]);
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $upid = "UPID:{$this->node->name}:00001234:00ABCDEF:6512ABCD:qmmove:{$this->server->vmid}:proxmotion@pve!panel:";
+        $task->forceFill(['stage' => 'move', 'status' => TaskStatus::Running, 'heartbeat_at' => now()->subHours(2)])->save();
+        $task->rememberForStage(['upid' => $upid]);
+        $this->proxmox->runningPolls['qmmove'] = 5;
+
+        $this->actingAs($this->admin)->post(route('admin.tasks.fail', $task))->assertRedirect();
+
+        $this->assertNotSame(TaskStatus::Failed, $task->refresh()->status);
+        Queue::assertPushed(StopProxmoxTask::class, fn (StopProxmoxTask $job) => $job->upid === $upid);
     }
 
     public function test_termination_deletes_old_copies_a_disk_move_left()

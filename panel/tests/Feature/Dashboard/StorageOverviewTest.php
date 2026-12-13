@@ -145,6 +145,33 @@ class StorageOverviewTest extends TestCase
             ->where('storage.storages.1.same_as', 'backups-dir'));
     }
 
+    public function test_equal_local_storages_of_two_nodes_both_count(): void
+    {
+        // Two fresh disks of the same size: nothing used, and on different nodes.
+        $this->storage($this->pve1, 'local-lvm', 100, 0);
+        $this->storage($this->pve2, 'local-lvm', 100, 0);
+        // Same size and use on two nodes: still two disks.
+        $this->storage($this->pve1, 'data', 50, 10);
+        $this->storage($this->pve2, 'data', 50, 10);
+
+        $this->get(route('admin.dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('storage.totals.total_bytes', 300 * self::GIB)
+            ->where('storage.nodes.0.total_bytes', 150 * self::GIB)
+            ->where('storage.nodes.1.total_bytes', 150 * self::GIB));
+    }
+
+    public function test_a_shared_storage_on_a_nodes_disk_never_takes_the_nodes_room(): void
+    {
+        // "a-nfs" sorts first, but the node keeps its local storage.
+        $this->storage($this->pve1, 'a-nfs', 50, 20, shared: true);
+        $this->storage($this->pve1, 'local', 50, 20);
+
+        $this->get(route('admin.dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('storage.totals.total_bytes', 50 * self::GIB)
+            ->where('storage.nodes.0.total_bytes', 50 * self::GIB)
+            ->where('storage.storages', fn ($storages) => collect($storages)->firstWhere('name', 'a-nfs')['same_as'] === 'local'));
+    }
+
     public function test_the_node_page_lists_the_servers_of_each_storage(): void
     {
         $local = $this->storage($this->pve1, 'local-lvm', 100, 40);

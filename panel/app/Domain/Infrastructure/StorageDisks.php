@@ -66,10 +66,15 @@ final class StorageDisks
     /**
      * @param  array{vgs: array<string, list<string>>, zfs: array<string, list<string>>, mounts: array<string, string>}  $layout
      * @param  list<array{devpath: string, serial: string|null}>  $disks
+     * @param  list<string>  $visited  pools already being resolved (a pool of files on the root pool itself)
      * @return array{backing: string|null, devpaths: list<string>, guessed: bool}
      */
-    private static function zfsPool(string $pool, array $layout, array $disks, bool $guessed): array
+    private static function zfsPool(string $pool, array $layout, array $disks, bool $guessed, array $visited = []): array
     {
+        if (in_array($pool, $visited, true)) {
+            return ['backing' => "zfs:{$pool}", 'devpaths' => [], 'guessed' => true];
+        }
+        $visited[] = $pool;
         $devices = [];
         $files = false;
 
@@ -77,7 +82,7 @@ final class StorageDisks
             // A pool made of files lives on the file system they are in.
             if (str_starts_with($device, '/') && ! str_starts_with($device, '/dev/')) {
                 $files = true;
-                $devices = [...$devices, ...self::path($device, $layout, $disks)['devpaths']];
+                $devices = [...$devices, ...self::path($device, $layout, $disks, $visited)['devpaths']];
 
                 continue;
             }
@@ -94,9 +99,10 @@ final class StorageDisks
     /**
      * @param  array{vgs: array<string, list<string>>, zfs: array<string, list<string>>, mounts: array<string, string>}  $layout
      * @param  list<array{devpath: string, serial: string|null}>  $disks
+     * @param  list<string>  $visited
      * @return array{backing: string|null, devpaths: list<string>, guessed: bool}
      */
-    private static function path(string $path, array $layout, array $disks): array
+    private static function path(string $path, array $layout, array $disks, array $visited = []): array
     {
         // The longest mount the path is under.
         $mount = null;
@@ -119,7 +125,7 @@ final class StorageDisks
         }
 
         if (isset($layout['zfs']['rpool'])) {
-            return self::zfsPool('rpool', $layout, $disks, true);
+            return self::zfsPool('rpool', $layout, $disks, true, $visited);
         }
 
         return ['backing' => null, 'devpaths' => [], 'guessed' => false];

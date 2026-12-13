@@ -54,6 +54,15 @@ class StorageDisksTest extends TestCase
         );
     }
 
+    public function test_a_pool_of_files_on_the_root_pool_itself_ends(): void
+    {
+        // rpool's file vdev is guessed on rpool again: resolved once, not forever.
+        $this->assertSame(
+            ['backing' => 'zfs:rpool', 'devpaths' => ['/dev/sda'], 'guessed' => true],
+            $this->resolve(['type' => 'zfspool', 'pool' => 'rpool'], ['zfs' => ['rpool' => ['/dev/sda3', '/var/lib/vz/extra.img']]]),
+        );
+    }
+
     public function test_a_directory_storage_is_on_its_mount_or_guessed_on_the_root_file_system(): void
     {
         $this->assertSame(

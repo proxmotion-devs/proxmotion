@@ -3253,5 +3253,7 @@
     "Nodes and local network": "Node'lar ve yerel ağ",
     "Line": "Hat",
     "Line: what the nodes' network cards receive and send, which is what the provider's port counts. Nodes and local network: the rest, i.e. the nodes' own traffic (cluster, storage, the panel's API calls) and what the local network sends to every port (broadcasts, traffic flooded by the switch).": "Hat: node'ların ağ kartlarının aldığı ve gönderdiği; sağlayıcının portta saydığı budur. Node'lar ve yerel ağ: geri kalanı, yani node'ların kendi trafiği (cluster, depolama, panelin API çağrıları) ve yerel ağın her porta gönderdikleri (broadcast, switch'in taşırdığı trafik).",
-    "What the servers receive and send.": "Sunucuların aldığı ve gönderdiği trafik."
+    "What the servers receive and send.": "Sunucuların aldığı ve gönderdiği trafik.",
+    "Proxmox may still be moving this server's disks. The panel is stopping the move; try again in a few minutes.": "Proxmox bu sunucunun disklerini hâlâ taşıyor olabilir. Panel taşımayı durduruyor; birkaç dakika sonra tekrar deneyin.",
+    "The VM has snapshots on Proxmox. Delete them before moving its disks.": "VM'in Proxmox'ta snapshot'ları var. Disklerini taşımadan önce bunları silin."
 }

@@ -79,7 +79,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $firewall_checked_at when FirewallChecker last compared its VM firewall (docs/adr/0033)
  * @property string $firewall_policy what happens to incoming traffic no firewall rule matches: accept or drop (docs/adr/0035)
  * @property array{time: int, uptime: int|null, net_in: int|null, net_out: int|null, disk_read: int|null, disk_write: int|null}|null $usage_counters Proxmox's counters at the previous collection (UsageCollector)
- * @property list<string>|null $stale_volumes old disk copies a disk move left on a storage, deleted at the next restart through the panel (App\Provisioning\StaleVolumes)
+ * @property list<string|array<string, mixed>>|null $stale_volumes old disk copies a disk move left on a storage (plain volume ids from before 0.1.9-rc.3), deleted at the next restart through the panel (App\Provisioning\StaleVolumes)
  * @property bool $usage_exempt usage violations are recorded but never acted on (docs/adr/0039)
  * @property bool $reinstall_limit_custom reinstall_limit and reinstall_period_days apply instead of the package's (docs/adr/0045)
  * @property int|null $reinstall_limit the server's own limit of reinstalls by its billing system; null: unlimited

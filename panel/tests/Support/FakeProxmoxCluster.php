@@ -378,6 +378,7 @@ class FakeProxmoxCluster
             in_array($path, ['/cluster/ha/status/current', '/cluster/ha/resources'], true) => $this->ok([]),
             $path === '/cluster/status' => $this->ok(array_map(fn (string $node) => ['type' => 'node', 'name' => $node, 'online' => 1], $this->nodes)),
             (bool) preg_match('#^/pools/([^/]+)$#', $path, $m) && $method === 'PUT' => $this->addToPool(urldecode($m[1]), (int) ($data['vms'] ?? 0)),
+            (bool) preg_match('#^/pools/([^/]+)$#', $path, $m) && $method === 'GET' => $this->ok(['members' => array_values(array_map(fn (int $vmid) => ['vmid' => $vmid, 'type' => 'qemu'], array_keys(array_filter($this->vms, fn (array $vm) => ($vm['pool'] ?? null) === urldecode($m[1])))))]),
             (bool) preg_match('#^/nodes/([^/]+)/tasks$#', $path) => $this->ok(array_map(
                 fn (string $upid) => ['upid' => $upid],
                 $this->activeTasks[(int) ($query['vmid'] ?? 0)] ?? [],
@@ -449,6 +450,10 @@ class FakeProxmoxCluster
             $this->vms[$newId]['config']['scsi0'] = $linked
                 ? (string) preg_replace('/^([^:]+):(base-\d+-disk-\d+)/', "\$1:\$2/vm-{$newId}-disk-0", (string) $this->vms[$vmid]['config']['scsi0'])
                 : str_replace("base-{$vmid}", "vm-{$newId}", (string) $this->vms[$vmid]['config']['scsi0']);
+            // Proxmox names the clone's cloud-init drive after the new VM.
+            if (isset($this->vms[$vmid]['config']['ide2'])) {
+                $this->vms[$newId]['config']['ide2'] = str_replace("vm-{$vmid}-", "vm-{$newId}-", (string) $this->vms[$vmid]['config']['ide2']);
+            }
 
             // Proxmox runs a clone as a task of the source VM.
             return $this->upid($node, $this->failClone !== null ? 'qmclone-fail' : 'qmclone', $vmid);
@@ -1077,7 +1082,8 @@ class FakeProxmoxCluster
             return Create::promiseFor(new Psr7Response(403, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', $this->refusePool));
         }
 
-        if (($this->vms[$vmid]['pool'] ?? null) === $pool) {
+        // Proxmox answers this for a VM in any pool, also another one.
+        if (($this->vms[$vmid]['pool'] ?? null) !== null) {
             return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "VM {$vmid} is already a pool member"));
         }
 

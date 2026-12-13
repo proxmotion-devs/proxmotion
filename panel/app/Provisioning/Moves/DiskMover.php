@@ -6,6 +6,7 @@ namespace App\Provisioning\Moves;
 
 use App\Enums\GuestType;
 use App\Enums\ServerStatus;
+use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
 use App\Models\Server;
@@ -15,6 +16,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\TaskRunner;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Moving a server's boot disk to another storage of its node, e.g. from a
@@ -67,6 +69,20 @@ final readonly class DiskMover
     }
 
     /**
+     * MiB of disks that queued or running disk moves are still bringing to
+     * $storage: its free room does not show them yet.
+     */
+    private static function queuedTo(Storage $storage): int
+    {
+        return (int) Task::query()
+            ->where('tasks.type', TaskType::MoveDisk)
+            ->whereIn('tasks.status', [TaskStatus::Queued, TaskStatus::Running])
+            ->where('tasks.input->storage_id', $storage->id)
+            ->join('servers', 'servers.id', '=', 'tasks.server_id')
+            ->sum('servers.disk_mib');
+    }
+
+    /**
      * Queue the move of the server's boot disk to $storage.
      *
      * @throws ProvisioningException
@@ -81,20 +97,24 @@ final readonly class DiskMover
             throw new ProvisioningException('The disk cannot be moved to this storage: choose an available storage of the server\'s node that takes VM disks.');
         }
 
-        $free = $storage->freeBytes();
+        // Under the location's lock, so two moves to one storage never both count its free room.
+        $task = Cache::lock("provisioning:location:{$server->location_id}", 30)->block(15, function () use ($server, $storage, $actor) {
+            $free = $storage->freeBytes();
+            $needed = ($server->disk_mib + self::queuedTo($storage)) * 1024 * 1024;
 
-        if ($free !== null && $free < $server->disk_mib * 1024 * 1024) {
-            throw new ProvisioningException('The storage :storage has too little free room for the server\'s disk.', ['storage' => $storage->name]);
-        }
+            if ($free !== null && $free < $needed) {
+                throw new ProvisioningException('The storage :storage has too little free room for the server\'s disk.', ['storage' => $storage->name]);
+            }
 
-        $from = $server->storage?->name;
-        $task = $this->tasks->start($server, TaskType::MoveDisk, $actor, input: [
-            'storage_id' => $storage->id,
-            'storage' => $storage->name,
-            'from' => $from,
-            // File storages keep it as qcow2, so it can take snapshots there.
-            'format' => $storage->storesImageFiles() ? 'qcow2' : null,
-        ], allowedFrom: [ServerStatus::Active]);
+            return $this->tasks->start($server, TaskType::MoveDisk, $actor, input: [
+                'storage_id' => $storage->id,
+                'storage' => $storage->name,
+                'from' => $server->storage?->name,
+                // File storages keep it as qcow2, so it can take snapshots there.
+                'format' => $storage->storesImageFiles() ? 'qcow2' : null,
+            ], allowedFrom: [ServerStatus::Active]);
+        });
+        $from = $task->input['from'] ?? null;
 
         AuditLog::record('server.disk_move_requested', $actor, $server, ['from' => $from, 'to' => $storage->name], $ipAddress);
 

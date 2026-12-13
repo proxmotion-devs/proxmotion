@@ -372,6 +372,12 @@ final readonly class PowerPipeline
         $this->guestScripts->waitForAgentStep($task, $server, self::UNSUSPEND_AGENT_SECONDS);
         $server->forceFill(['status' => ServerStatus::Active, 'suspension_reason' => null, 'suspension_cause' => null, 'suspend_mode' => null])->save();
         $this->clearRebootRequired($server, $qemu);
+
+        // Started (not resumed): a new QEMU process, so old disk copies of a disk move are free now.
+        if ($step === 'start' && $status['status'] !== 'running') {
+            $this->staleVolumes->clean($server);
+        }
+
         $this->refreshGuest($task, $server);
     }
 }

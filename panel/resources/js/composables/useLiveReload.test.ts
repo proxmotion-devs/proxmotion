@@ -46,7 +46,11 @@ describe('useLiveReload', () => {
 
         vi.advanceTimersByTime(15_000);
         expect(reload).toHaveBeenCalledWith(
-            expect.objectContaining({ only: ['live'] }),
+            expect.objectContaining({
+                only: ['live'],
+                async: true,
+                showProgress: false,
+            }),
         );
     });
 
