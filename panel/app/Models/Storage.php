@@ -31,6 +31,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $pool_state the state of its ZFS pool (ONLINE, DEGRADED…) or of the Ceph cluster (HEALTH_OK…)
  * @property int|null $metadata_used_bytes LVM thin pools: metadata in use
  * @property int|null $metadata_total_bytes
+ * @property string|null $disk_backing what it lives on: lvm:<vg>, zfs:<pool>, mount:<device>, network (App\Domain\Infrastructure\StorageDisks)
+ * @property list<string>|null $disk_devpaths the node's physical disks it lives on
+ * @property bool $disk_guessed whether that is a guess (the root file system, a pool of files)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Node $node
@@ -55,6 +58,8 @@ class Storage extends Model
             'health_problems' => 'array',
             'metadata_used_bytes' => 'integer',
             'metadata_total_bytes' => 'integer',
+            'disk_devpaths' => 'array',
+            'disk_guessed' => 'boolean',
         ];
     }
 
@@ -148,5 +153,13 @@ class Storage extends Model
     public function node(): BelongsTo
     {
         return $this->belongsTo(Node::class)->withTrashed();
+    }
+
+    /**
+     * Whether the panel puts server disks or backups on it (docs/adr/0047).
+     */
+    public function isInUse(): bool
+    {
+        return $this->use_for_servers || $this->use_for_backups;
     }
 }

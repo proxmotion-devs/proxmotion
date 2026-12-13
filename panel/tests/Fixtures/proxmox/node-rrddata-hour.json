@@ -1,0 +1,27 @@
+{
+    "data": [
+        {
+            "time": 1765000000,
+            "cpu": 0.2,
+            "iowait": 0.01,
+            "loadavg": 2.0,
+            "maxcpu": 32,
+            "memtotal": 137438953472,
+            "memused": 61847529062,
+            "netin": 1250000,
+            "netout": 250000
+        },
+        {
+            "time": 1765000060,
+            "cpu": 0.25,
+            "iowait": 0.04,
+            "loadavg": 2.5,
+            "maxcpu": 32,
+            "memtotal": 137438953472,
+            "memused": 68719476736,
+            "netin": 2500000,
+            "netout": 500000
+        },
+        { "time": 1765000120 }
+    ]
+}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AlertBell from '@/components/admin/alerts/AlertBell.vue';
 import ServerQuickFind from '@/components/admin/ServerQuickFind.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { SidebarTrigger } from '@/components/ui/sidebar';
@@ -28,7 +29,8 @@ withDefaults(
                 <Breadcrumbs :breadcrumbs="breadcrumbs" />
             </template>
         </div>
-        <div class="ml-auto flex shrink-0 items-center">
+        <div class="ml-auto flex shrink-0 items-center gap-1">
+            <AlertBell />
             <ServerQuickFind />
         </div>
     </header>

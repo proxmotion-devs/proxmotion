@@ -40,6 +40,12 @@ trait FakesProxmox
             '*/api2/json/nodes/*/disks/list' => $this->proxmoxFixture('node-disks'),
             '*/api2/json/nodes/*/disks/zfs' => $this->proxmoxFixture('node-zfs'),
             '*/api2/json/nodes/*/disks/lvmthin' => $this->proxmoxFixture('node-lvmthin'),
+            // Which disks storages live on.
+            '*/api2/json/nodes/*/disks/lvm' => $this->proxmoxFixture('node-disks-lvm'),
+            '*/api2/json/nodes/*/disks/zfs/*' => $this->proxmoxFixture('node-zfs-pool'),
+            '*/api2/json/nodes/*/disks/directory' => $this->proxmoxFixture('node-disks-directory'),
+            // Disk temperatures (docs/adr/0059 §2).
+            '*/api2/json/nodes/*/disks/smart*' => $this->proxmoxFixture('node-disk-smart-nvme'),
         ]);
     }
 

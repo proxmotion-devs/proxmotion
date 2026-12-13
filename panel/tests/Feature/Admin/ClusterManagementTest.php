@@ -5,6 +5,8 @@ namespace Tests\Feature\Admin;
 use App\Domain\Infrastructure\ClusterSynchronizer;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
+use App\Enums\StorageHealth;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\SyncCluster;
 use App\Models\AuditLog;
 use App\Models\Cluster;
@@ -267,6 +269,65 @@ class ClusterManagementTest extends AdminTestCase
 
         $this->assertTrue(Storage::query()->findOrFail($images->id)->use_for_servers);
         $this->assertFalse(Storage::query()->findOrFail($isos->id)->use_for_servers);
+    }
+
+    public function test_unticking_a_full_storage_ends_its_warning_at_once()
+    {
+        $node = Node::factory()->create();
+        $storage = $node->storages()->forceCreate([
+            'name' => 'nfs', 'type' => 'nfs', 'content' => ['images'], 'use_for_servers' => true,
+            'used_bytes' => 96, 'total_bytes' => 100, 'health' => 'critical',
+            'health_problems' => [['severity' => 'critical', 'message' => ':percent% of its space is used.', 'replace' => ['percent' => 96]]],
+        ]);
+
+        $this->patch(route('admin.storages.update', $storage), ['use_for_servers' => false])->assertSessionHasNoErrors();
+
+        $storage->refresh();
+        $this->assertSame(StorageHealth::Ok, $storage->health);
+        $this->assertSame([], $storage->health_problems);
+
+        // Ticked again, it is judged again.
+        $this->patch(route('admin.storages.update', $storage), ['use_for_servers' => true])->assertSessionHasNoErrors();
+        $this->assertSame(StorageHealth::Critical, $storage->refresh()->health);
+    }
+
+    public function test_an_unavailable_storage_cannot_be_ticked_but_can_be_unticked()
+    {
+        $node = Node::factory()->create();
+        $storage = $node->storages()->forceCreate(['name' => 'pbs', 'type' => 'pbs', 'content' => ['backup'], 'is_available' => false, 'use_for_backups' => true]);
+        $other = $node->storages()->forceCreate(['name' => 'nfs', 'type' => 'nfs', 'content' => ['images'], 'is_available' => false]);
+
+        $this->patch(route('admin.storages.update', $other), ['use_for_servers' => true])->assertSessionHasErrors('use_for_servers');
+        $this->assertFalse(Storage::query()->findOrFail($other->id)->use_for_servers);
+
+        $this->patch(route('admin.storages.update', $storage), ['use_for_backups' => false])->assertSessionHasNoErrors();
+        $this->assertFalse(Storage::query()->findOrFail($storage->id)->use_for_backups);
+        $this->patch(route('admin.storages.update', $storage), ['use_for_backups' => true])->assertSessionHasErrors('use_for_backups');
+    }
+
+    public function test_a_storage_checkbox_returns_to_the_page_reached_through_an_inertia_link()
+    {
+        $node = Node::factory()->create();
+        $storage = $node->storages()->forceCreate(['name' => 'local-lvm', 'type' => 'lvmthin', 'content' => ['images', 'rootdir']]);
+        $inertia = [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+            'X-Requested-With' => 'XMLHttpRequest',
+        ];
+
+        // The last page loaded in full, then the cluster page through a link:
+        // pages send no Referer (Referrer-Policy: no-referrer).
+        $this->get(route('admin.os-templates.index'))->assertOk();
+        $this->get(route('admin.clusters.show', $node->cluster), $inertia)->assertOk();
+
+        $this->patch(route('admin.storages.update', $storage), ['use_for_servers' => true], $inertia)
+            ->assertRedirect(route('admin.clusters.show', $node->cluster))
+            ->assertSessionHas('inertia.flash_data.toast.type', 'success');
+
+        // Prefetches and failed visits do not move it.
+        $this->get(route('admin.os-templates.index'), [...$inertia, 'Purpose' => 'prefetch'])->assertOk();
+        $this->patch(route('admin.storages.update', $storage), ['use_for_servers' => false], $inertia)
+            ->assertRedirect(route('admin.clusters.show', $node->cluster));
     }
 
     public function test_deleting_a_cluster_only_removes_it_from_the_panel()

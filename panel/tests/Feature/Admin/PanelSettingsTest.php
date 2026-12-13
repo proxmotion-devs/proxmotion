@@ -34,6 +34,15 @@ class PanelSettingsTest extends AdminTestCase
             'drift_stopped_grace_minutes' => 30,
             'storage_warning_percent' => 80,
             'storage_critical_percent' => 90,
+            'dashboard_refresh_seconds' => 45,
+            'alert_iowait_percent' => 25,
+            'alert_memory_percent' => 80,
+            'alert_ip_pool_percent' => 95,
+            'disk_read_minutes' => 15,
+            'disk_life_warning_percent' => 25,
+            'disk_life_critical_percent' => 5,
+            'disk_temperature_warning' => 55,
+            'disk_temperature_critical' => 65,
             'console_max_minutes' => 45,
             'console_idle_minutes' => 10,
             'docs_url' => 'https://docs.example.com/proxmotion',
@@ -146,7 +155,7 @@ class PanelSettingsTest extends AdminTestCase
         $this->assertTrue(ServerMover::crossClusterEnabled());
 
         $entries = AuditLog::query()->where('action', 'settings.updated')->orderBy('id')->get();
-        $this->assertCount(7, $entries);
+        $this->assertCount(8, $entries);
         $this->assertSame(['from' => false, 'to' => true], $entries->first()->properties['changes']['cross_cluster_moves']);
     }
 

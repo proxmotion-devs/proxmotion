@@ -1,0 +1,7 @@
+{
+    "data": {
+        "health": "PASSED",
+        "type": "text",
+        "text": "SMART/Health Information (NVMe Log 0x02)\nCritical Warning:                   0x00\nTemperature:                        41 Celsius\nAvailable Spare:                    100%\nPercentage Used:                    3%\nTemperature Sensor 1:               41 Celsius\nTemperature Sensor 2:               47 Celsius\n"
+    }
+}

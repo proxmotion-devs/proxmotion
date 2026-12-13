@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $used what Proxmox says uses it (LVM, ZFS, partitions…)
  * @property string|null $smart smartctl's overall result (PASSED, FAILED, OK, UNKNOWN)
  * @property int|null $wearout rated life left in per cent (SSDs and NVMe)
+ * @property int|null $temperature_celsius from SMART, when it could be read (docs/adr/0059 §2)
  * @property StorageHealth $health
  * @property list<HealthProblem>|null $health_problems
  * @property bool $is_present

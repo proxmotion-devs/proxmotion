@@ -33,6 +33,7 @@ import AppList from '@/components/servers/AppList.vue';
 import PowerControls from '@/components/servers/PowerControls.vue';
 import PowerStateBadge from '@/components/servers/PowerStateBadge.vue';
 import HostnameDialog from '@/components/servers/HostnameDialog.vue';
+import DiskMoveDialog from '@/components/servers/DiskMoveDialog.vue';
 import MoveDialog from '@/components/servers/MoveDialog.vue';
 import MoveHistory from '@/components/servers/MoveHistory.vue';
 import RdnsDialog from '@/components/servers/RdnsDialog.vue';
@@ -62,7 +63,9 @@ import UsageSection from '@/components/servers/UsageSection.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useDateTime } from '@/composables/useDateTime';
-import { formatMib, formatTraffic } from '@/lib/format';
+import { formatBytes, formatMib, formatTraffic } from '@/lib/format';
+import { backingName } from '@/lib/storageDisks';
+import { healthLabel, healthTone } from '@/lib/storageHealth';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import { show as showCluster } from '@/routes/admin/clusters';
 import { show as showPool } from '@/routes/admin/ip-pools';
@@ -75,6 +78,7 @@ import {
     enableAntiSpoofing,
     hostname as changeHostname,
     index,
+    diskMove as moveDisk,
     move as moveServer,
     password,
     power as powerRoute,
@@ -102,6 +106,7 @@ import type {
     AppEntitlement,
     AppInstallation,
     AppOption,
+    DiskMoveOptions,
     MoveOptions,
     NetworkModel,
     Option,
@@ -121,6 +126,7 @@ import type {
     ServerUsage,
     RevealedAppOutputs,
     ServerStatus,
+    StorageHealth,
     Task,
     UnavailableApp,
 } from '@/types/admin';
@@ -162,6 +168,18 @@ const props = withDefaults(
             cluster: { uuid: string; name: string };
             node: string;
             storage: string | null;
+            /** The physical disks its storage lives on (StorageDisks); null when unknown. */
+            storage_disks: {
+                backing: string;
+                guessed: boolean;
+                disks: {
+                    devpath: string;
+                    model: string | null;
+                    type: string | null;
+                    size_bytes: number | null;
+                    health: StorageHealth;
+                }[];
+            } | null;
             location: string;
             package: string | null;
             os_template: string | null;
@@ -181,6 +199,7 @@ const props = withDefaults(
         resourceOptions: ResourceOptions;
         /** docs/adr/0037 */
         moveOptions: MoveOptions;
+        diskMove: DiskMoveOptions;
         /** docs/adr/0035 */
         firewall: ServerFirewall;
         /** docs/adr/0049 */
@@ -267,6 +286,7 @@ const { start, stop } = usePoll(
             'apps',
             'drifts',
             'moveOptions',
+            'diskMove',
             'scriptRuns',
         ],
     },
@@ -1365,6 +1385,68 @@ const restartForChanges = () =>
                                     >
                                 </dd>
                             </div>
+                            <div
+                                v-if="server.storage_disks"
+                                data-test="server-physical-disks"
+                            >
+                                <dt class="text-muted-foreground">
+                                    {{ $t('Physical disk') }}
+                                </dt>
+                                <dd
+                                    v-if="
+                                        server.storage_disks.backing ===
+                                        'network'
+                                    "
+                                    class="font-medium"
+                                >
+                                    {{ $t('Network storage') }}
+                                </dd>
+                                <template v-else>
+                                    <dd
+                                        v-for="disk in server.storage_disks
+                                            .disks"
+                                        :key="disk.devpath"
+                                        class="font-medium"
+                                    >
+                                        <span class="font-mono">{{
+                                            disk.devpath
+                                        }}</span>
+                                        <template v-if="disk.model">
+                                            · {{ disk.model }}</template
+                                        >
+                                        <template v-if="disk.type">
+                                            ·
+                                            {{
+                                                disk.type.toUpperCase()
+                                            }}</template
+                                        >
+                                        <template v-if="disk.size_bytes">
+                                            ·
+                                            {{
+                                                formatBytes(disk.size_bytes)
+                                            }}</template
+                                        >
+                                        <StatusBadge
+                                            v-if="disk.health !== 'ok'"
+                                            class="ml-1"
+                                            :tone="healthTone[disk.health]"
+                                            :label="healthLabel[disk.health]"
+                                        />
+                                    </dd>
+                                    <dd class="text-xs text-muted-foreground">
+                                        {{
+                                            backingName(
+                                                server.storage_disks.backing,
+                                            )
+                                        }}
+                                        <template
+                                            v-if="server.storage_disks.guessed"
+                                        >
+                                            ({{ $t('estimated') }})</template
+                                        >
+                                    </dd>
+                                </template>
+                            </div>
                             <div>
                                 <dt class="text-muted-foreground">
                                     {{ $t('Billing service ID') }}
@@ -1471,7 +1553,7 @@ const restartForChanges = () =>
                             <p class="text-sm text-muted-foreground">
                                 {{
                                     $t(
-                                        'Moves the server to another node. With moves to other clusters turned on, also to another cluster or location.',
+                                        'Moves the server to another node, or its disk to another storage of its node. With moves to other clusters turned on, also to another cluster or location.',
                                     )
                                 }}
                             </p>
@@ -1481,6 +1563,12 @@ const restartForChanges = () =>
                                 :action="moveServer(server.uuid)"
                                 :options="moveOptions"
                                 :hostname="server.hostname"
+                                :disabled="vmBlocked"
+                            />
+                            <DiskMoveDialog
+                                v-if="server.guest_type !== 'lxc'"
+                                :action="moveDisk(server.uuid)"
+                                :options="diskMove"
                                 :disabled="vmBlocked"
                             />
                         </div>

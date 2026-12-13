@@ -127,6 +127,13 @@ const hover = (event: PointerEvent) => {
     hovered.value = nearestPoint(props.points, time, middle);
 };
 
+// A tap shows its values until the next tap; a mouse hides them when it leaves.
+const leave = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse') {
+        hovered.value = null;
+    }
+};
+
 const hoverX = computed(() => {
     const point = hovered.value;
 
@@ -144,7 +151,8 @@ const hoverX = computed(() => {
                 role="img"
                 :aria-label="series.map((item) => item.label).join(', ')"
                 @pointermove="hover"
-                @pointerleave="hovered = null"
+                @pointerdown="hover"
+                @pointerleave="leave"
             >
                 <line
                     v-for="share in [0, 0.5]"
