@@ -60,7 +60,7 @@ final readonly class StorageHealthCollector
         $reportedShared = [];
 
         foreach ($nodes as $name => $node) {
-            $pools = in_array($name, $online, true) ? $this->readNode($client, $node, $check, $lines) : null;
+            $pools = in_array($name, $online, true) ? $this->readNode($client, $node, $check, $lines, $configs) : null;
 
             foreach ($node->storages as $storage) {
                 $storageLines = [];
@@ -124,9 +124,10 @@ final readonly class StorageHealthCollector
      * Reads the node's pools, and its disks when they are due, and stores its disks.
      *
      * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines
+     * @param  array<string, StorageConfig>|null  $configs
      * @return array{zfs: array<string, ZfsPoolInfo>, thin: array<string, ThinPoolInfo>}|null null when they could not be read
      */
-    private function readNode(ProxmoxClient $client, Node $node, StorageHealthCheck $check, array &$lines): ?array
+    private function readNode(ProxmoxClient $client, Node $node, StorageHealthCheck $check, array &$lines, ?array $configs = null): ?array
     {
         $diskKey = "storage-health:disks:{$node->id}";
         $readDisks = Cache::add($diskKey, true, now()->addMinutes(self::diskIntervalMinutes()));
@@ -147,12 +148,59 @@ final readonly class StorageHealthCollector
 
         if ($disks !== null) {
             $this->storeDisks($client, $node, $disks, $check, $lines);
+
+            if ($configs !== null) {
+                $this->mapDisks($client, $node, $configs, array_map(fn (ZfsPoolInfo $pool) => $pool->name, $zfs));
+            }
         }
 
         return [
             'zfs' => collect($zfs)->keyBy('name')->all(),
             'thin' => collect($thin)->keyBy(fn (ThinPoolInfo $pool) => "{$pool->volumeGroup}/{$pool->name}")->all(),
         ];
+    }
+
+    /**
+     * Which physical disks each storage of the node lives on, read with the
+     * disks. A layout that cannot be read keeps the last mapping.
+     *
+     * @param  array<string, StorageConfig>  $configs
+     * @param  list<string>  $zpools
+     */
+    private function mapDisks(ProxmoxClient $client, Node $node, array $configs, array $zpools): void
+    {
+        try {
+            $zfs = [];
+            foreach ($zpools as $pool) {
+                $zfs[$pool] = $client->nodes()->zfsDevices($node->name, $pool);
+            }
+            $layout = [
+                'vgs' => $client->nodes()->volumeGroups($node->name),
+                'zfs' => $zfs,
+                'mounts' => $client->nodes()->directoryMounts($node->name),
+            ];
+        } catch (ProxmoxException $e) {
+            report($e);
+
+            return;
+        }
+
+        /** @var list<array{devpath: string, serial: string|null}> $disks */
+        $disks = $node->disks()->where('is_present', true)->get(['devpath', 'serial'])
+            ->map(fn (NodeDisk $disk) => ['devpath' => $disk->devpath, 'serial' => $disk->serial])->values()->all();
+
+        foreach ($node->storages as $storage) {
+            $config = $configs[$storage->name] ?? null;
+            if ($config === null) {
+                continue;
+            }
+            $mapped = StorageDisks::resolve($config, $layout, $disks);
+            $storage->forceFill([
+                'disk_backing' => $mapped['backing'],
+                'disk_devpaths' => $mapped['devpaths'],
+                'disk_guessed' => $mapped['guessed'],
+            ])->save();
+        }
     }
 
     /**

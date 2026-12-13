@@ -128,6 +128,8 @@ const stepLabels: Record<string, string> = {
     // Backups (docs/adr/0051 §4).
     backup: 'Back up the VM (Proxmox)',
     record_backup: 'Record the backup',
+    move_disk: 'Move the disk',
+    record_disk: 'Record the new storage',
     prune_backups: 'Delete older scheduled backups',
     restore: 'Restore the backup (Proxmox)',
     delete_backup: 'Delete the backup (Proxmox)',

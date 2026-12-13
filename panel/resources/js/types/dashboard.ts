@@ -1,4 +1,4 @@
-import type { NodeStatus } from '@/types/admin';
+import type { HealthProblem, NodeStatus, StorageHealth } from '@/types/admin';
 
 /** The ranges of the dashboard's charts (App\Domain\Dashboard\Overview::RANGES). */
 export type DashboardRange = 'hour' | 'day' | 'week';
@@ -129,4 +129,69 @@ export type AlertItem = {
     subjects: AlertSubject[];
     /** Ignored by this administrator until what it counts changes. */
     dismissed: boolean;
+};
+
+/** A storage of a node, as its page shows it (docs/adr/0059 §6). */
+export type NodeStorage = {
+    id: number;
+    name: string;
+    type: string;
+    is_shared: boolean;
+    is_available: boolean;
+    total_bytes: number | null;
+    used_bytes: number | null;
+    health: StorageHealth;
+    health_problems: HealthProblem[];
+    metadata_used_bytes: number | null;
+    metadata_total_bytes: number | null;
+    /** The node page: the panel's servers whose disk it holds. */
+    servers?: StorageServer[];
+    /** The dashboard: the node of a local storage, null for a shared one. */
+    node?: { uuid: string; name: string } | null;
+    cluster?: string;
+    /** The dashboard: how many of the panel's servers have their disk here. */
+    server_count?: number;
+    allocated_bytes?: number;
+    /** Where it lives: lvm:<vg>, zfs:<pool>, mount:<device>, network. */
+    disk_backing?: string | null;
+    /** The node's physical disks it lives on. */
+    disk_devpaths?: string[];
+    /** Whether that is a guess (the root file system, a pool of files). */
+    disk_guessed?: boolean;
+    /** The dashboard: the storage on the same file system, whose space counts instead. */
+    same_as?: string | null;
+};
+
+export type StorageServer = {
+    uuid: string;
+    hostname: string;
+    status: string;
+    disk_bytes: number;
+};
+
+/** Overview::storage(): the space of the storages shown. */
+export type StorageOverview = {
+    totals: {
+        storages: number;
+        total_bytes: number;
+        used_bytes: number;
+        free_bytes: number;
+        servers: number;
+        allocated_bytes: number;
+        disks: number;
+        disk_bytes: number;
+        disk_health: StorageHealth;
+        hottest_celsius: number | null;
+    };
+    nodes: {
+        uuid: string;
+        name: string;
+        cluster: string;
+        status: string;
+        total_bytes: number;
+        used_bytes: number;
+        disks: number;
+        disk_bytes: number;
+    }[];
+    storages: NodeStorage[];
 };

@@ -1,0 +1,34 @@
+{
+    "data": {
+        "name": "rpool",
+        "state": "ONLINE",
+        "leaf": 0,
+        "errors": "No known data errors",
+        "children": [
+            {
+                "name": "rpool",
+                "state": "ONLINE",
+                "leaf": 0,
+                "children": [
+                    {
+                        "name": "mirror-0",
+                        "state": "ONLINE",
+                        "leaf": 0,
+                        "children": [
+                            {
+                                "name": "ata-Example_HDD_4TB_EXAMPLE0002-part3",
+                                "state": "ONLINE",
+                                "leaf": 1
+                            },
+                            {
+                                "name": "/dev/sdb3",
+                                "state": "ONLINE",
+                                "leaf": 1
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+}

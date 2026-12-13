@@ -76,17 +76,17 @@ final class Attention
         $unhealthy = [StorageHealth::Warning->value, StorageHealth::Critical->value];
         $live = Overview::for()->live()['nodes'];
         $memoryAlert = (int) PanelSettings::get('alert_memory_percent');
-        $node = fn (array $row, string $detail) => ['name' => $row['name'], 'detail' => $detail, 'href' => route('admin.clusters.show', $row['cluster']['uuid'])];
+        $node = fn (array $row, string $detail) => ['name' => $row['name'], 'detail' => $detail, 'href' => route('admin.nodes.show', $row['uuid'])];
 
         $failed = Task::query()->where('status', TaskStatus::Failed)->where('finished_at', '>=', now()->subDay())
             ->with('server:id,uuid,hostname')->latest('finished_at')->get(['id', 'server_id', 'error', 'finished_at']);
         $errors = Server::query()->where('status', ServerStatus::Error)->latest('id')->get(['id', 'uuid', 'hostname']);
         $clusters = Cluster::query()->whereNotNull('last_sync_error')->get(['id', 'uuid', 'name', 'last_sync_error']);
-        $offline = Node::query()->where('status', '!=', NodeStatus::Online)->with('cluster:id,uuid,name')->get(['id', 'name', 'status', 'cluster_id']);
-        $storages = Storage::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node.cluster:id,uuid')->get(['id', 'name', 'health', 'node_id', 'is_shared'])
+        $offline = Node::query()->where('status', '!=', NodeStatus::Online)->get(['id', 'uuid', 'name', 'status']);
+        $storages = Storage::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name,cluster_id')->get(['id', 'name', 'health', 'node_id', 'is_shared'])
             // A shared storage has a row per node but counts once per cluster.
             ->unique(fn (Storage $storage) => $storage->is_shared ? "{$storage->node->cluster_id}:{$storage->name}" : "id:{$storage->id}");
-        $disks = NodeDisk::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node.cluster:id,uuid')->get(['id', 'devpath', 'health', 'node_id']);
+        $disks = NodeDisk::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name')->get(['id', 'devpath', 'health', 'node_id']);
         $violations = UsageViolation::query()->open()->with('server:id,uuid,hostname')->latest('id')->get();
         $drifts = ServerDrift::query()->visible()->pluck('id');
         $memory = array_values(array_filter($live, fn (array $row) => $row['memory_total'] > 0 && $memoryAlert <= $row['memory_used'] / $row['memory_total'] * 100));
@@ -98,7 +98,7 @@ final class Attention
 
         return [
             'nodes-offline' => self::item($offline->map(fn (Node $row) => $row->id), 'critical', route('admin.clusters.index'),
-                $offline->map(fn (Node $row) => ['name' => $row->name, 'detail' => $row->status->value, 'href' => route('admin.clusters.show', $row->cluster)])),
+                $offline->map(fn (Node $row) => ['name' => $row->name, 'detail' => $row->status->value, 'href' => route('admin.nodes.show', $row)])),
             'failed-tasks' => self::item($failed->pluck('id'), 'critical', null,
                 $failed->map(fn (Task $task) => ['name' => $task->server->hostname, 'detail' => $task->error === null ? null : Str::limit($task->error, 120), 'href' => route('admin.servers.show', $task->server)])),
             'servers-error' => self::item($errors->pluck('id'), 'critical', route('admin.servers.index', ['status' => 'error']),
@@ -107,8 +107,8 @@ final class Attention
                 ...$storages->map(fn (Storage $storage) => "s{$storage->id}:{$storage->health->value}"),
                 ...$disks->map(fn (NodeDisk $disk) => "d{$disk->id}:{$disk->health->value}"),
             ], $critical ? 'critical' : 'warning', route('admin.clusters.index'), [
-                ...$storages->map(fn (Storage $storage) => ['name' => "{$storage->name} · {$storage->node->name}", 'detail' => $storage->health->value, 'href' => route('admin.clusters.show', $storage->node->cluster)]),
-                ...$disks->map(fn (NodeDisk $disk) => ['name' => "{$disk->devpath} · {$disk->node->name}", 'detail' => $disk->health->value, 'href' => route('admin.clusters.show', $disk->node->cluster)]),
+                ...$storages->map(fn (Storage $storage) => ['name' => "{$storage->name} · {$storage->node->name}", 'detail' => $storage->health->value, 'href' => route('admin.nodes.show', $storage->node)]),
+                ...$disks->map(fn (NodeDisk $disk) => ['name' => "{$disk->devpath} · {$disk->node->name}", 'detail' => $disk->health->value, 'href' => route('admin.nodes.show', $disk->node)]),
             ]),
             'memory' => self::item(array_map(fn (array $row) => $row['uuid'], $memory), 'warning', null,
                 array_map(fn (array $row) => $node($row, (int) round($row['memory_used'] / $row['memory_total'] * 100).'%'), $memory)),

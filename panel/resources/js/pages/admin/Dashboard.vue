@@ -10,6 +10,7 @@ import RecentTasks from '@/components/admin/dashboard/RecentTasks.vue';
 import ResourceCharts from '@/components/admin/dashboard/ResourceCharts.vue';
 import ScopeBar from '@/components/admin/dashboard/ScopeBar.vue';
 import TopList from '@/components/admin/dashboard/TopList.vue';
+import StorageOverview from '@/components/admin/dashboard/StorageOverview.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
 import SetupSteps from '@/components/admin/SetupSteps.vue';
 import Heading from '@/components/Heading.vue';
@@ -20,7 +21,7 @@ import { dashboard } from '@/routes/admin';
 import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as servers } from '@/routes/admin/servers';
-import type { NodeDisk, SetupProgress } from '@/types/admin';
+import type { NodeDisk, NodeStatus, SetupProgress } from '@/types/admin';
 import type {
     AlertItem,
     DashboardRange,
@@ -30,6 +31,7 @@ import type {
     LiveOverview,
     RecentTask,
     ServerCounts,
+    StorageOverview as StorageSpace,
     TopItem,
 } from '@/types/dashboard';
 
@@ -41,7 +43,12 @@ const props = defineProps<{
     /** The node shown, or null for all (docs/adr/0059 §4). */
     scope: string | null;
     range: DashboardRange;
-    nodeOptions: { uuid: string; name: string; cluster: string }[];
+    nodeOptions: {
+        uuid: string;
+        name: string;
+        cluster: string;
+        status: NodeStatus;
+    }[];
     /** How often the live props are reloaded. */
     refreshSeconds: number;
     live: LiveOverview;
@@ -53,6 +60,8 @@ const props = defineProps<{
     ipAddresses: IpAddressUse;
     /** The node's disks when one node is shown. */
     disks: NodeDisk[];
+    storage: StorageSpace;
+    storageThresholds: { warning: number; critical: number };
     thresholds: DashboardThresholds;
     /** The setup order's steps (App\Domain\Installation\SetupProgress). */
     setup: SetupProgress;
@@ -78,6 +87,7 @@ const LIVE_PROPS = [
     'recentTasks',
     'scopedServers',
     'disks',
+    'storage',
     'ipAddresses',
 ];
 
@@ -266,11 +276,20 @@ const severityText = {
                 data-test="guest-stats"
             >
                 <span class="text-sm text-muted-foreground">{{
-                    $t('Proxmox guests')
+                    $t('VMs on Proxmox')
                 }}</span>
-                <span class="text-2xl font-semibold tabular-nums">{{
-                    guests.total ?? '—'
-                }}</span>
+                <span class="text-2xl font-semibold tabular-nums">
+                    {{ guests.running ?? '—' }}
+                    <span
+                        class="text-sm font-normal text-muted-foreground"
+                        data-test="guest-running"
+                        >{{
+                            $t('/ :total running', {
+                                total: String(guests.total ?? '—'),
+                            })
+                        }}</span
+                    >
+                </span>
                 <dl class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
                     <dt class="text-muted-foreground">{{ $t('Running') }}</dt>
                     <dd class="text-right font-medium tabular-nums">
@@ -281,6 +300,13 @@ const severityText = {
                         {{ guests.stopped ?? '—' }}
                     </dd>
                 </dl>
+                <p class="mt-auto text-xs text-muted-foreground">
+                    {{
+                        $t(
+                            "The panel's resource pool, without VMs ignored in the drift report; templates excluded.",
+                        )
+                    }}
+                </p>
             </section>
 
             <section
@@ -354,6 +380,7 @@ const severityText = {
                 v-if="scope !== null"
                 :disks="disks"
                 :error="null"
+                :storages="storage.storages"
                 :temperature-warning="thresholds.temperature_warning"
                 :temperature-critical="thresholds.temperature_critical"
             />
@@ -368,6 +395,15 @@ const severityText = {
             >
                 {{ $t('No disks were read on this node yet.') }}
             </p>
+        </section>
+
+        <section class="flex flex-col gap-3">
+            <h2 class="font-medium">{{ $t('Storage space') }}</h2>
+            <StorageOverview
+                :storage="storage"
+                :thresholds="storageThresholds"
+                :per-node="scope === null"
+            />
         </section>
 
         <div class="grid gap-4 md:grid-cols-2" data-test="top">

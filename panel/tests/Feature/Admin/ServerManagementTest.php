@@ -12,6 +12,7 @@ use App\Enums\ServerStatus;
 use App\Enums\SuspensionCause;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Jobs\AddVmToPool;
 use App\Jobs\RunServerTask;
 use App\Models\AppRecipe;
 use App\Models\AuditLog;
@@ -26,6 +27,7 @@ use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\ServerCreator;
+use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -814,7 +816,11 @@ class ServerManagementTest extends AdminTestCase
         $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
             ->assertInertia(fn (Assert $page) => $page
                 ->has('candidates', 1)
-                ->where('candidates.0.vmid', 250));
+                ->where('candidates.0.vmid', 250)
+                // Outside the pool: listed so administrators know to move it in, never offered.
+                ->has('outside', 1)
+                ->where('outside.0.vmid', 251)
+                ->where('outside.0.pool', null));
 
         $this->post(route('admin.servers.adopt.store'), [
             'cluster' => $this->cluster->uuid,
@@ -835,6 +841,78 @@ class ServerManagementTest extends AdminTestCase
         // It is no longer offered for adoption.
         $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
             ->assertInertia(fn (Assert $page) => $page->has('candidates', 0));
+    }
+
+    public function test_a_vm_outside_the_pool_can_be_added_to_it_in_the_queue()
+    {
+        $this->proxmox->addVm(251, 'not-in-pool', pool: null);
+        Queue::fake([AddVmToPool::class]);
+
+        $this->post(route('admin.servers.adopt.pool'), ['cluster' => $this->cluster->uuid, 'vmid' => 251])->assertSessionHasNoErrors();
+
+        Queue::assertPushed(AddVmToPool::class, fn (AddVmToPool $job) => $job->vmid === 251);
+        $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
+            ->assertInertia(fn (Assert $page) => $page->where('outside.0.pool_move.state', 'pending'));
+
+        // The job puts it into the pool; then it is offered for adoption.
+        (new AddVmToPool($this->cluster->id, 251))->handle(app(ProxmoxClientFactory::class));
+
+        $this->assertSame('proxmotion', $this->proxmox->vms[251]['pool'] ?? null);
+        $this->assertTrue(AuditLog::query()->where('action', 'vm.added_to_pool')->exists());
+        $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
+            ->assertInertia(fn (Assert $page) => $page->has('outside', 0)->where('candidates.0.vmid', 251));
+    }
+
+    public function test_a_refused_pool_move_is_shown_on_the_adopt_page()
+    {
+        $this->proxmox->addVm(251, 'not-in-pool', pool: null);
+        $this->proxmox->refusePool = 'Permission check failed (/vms/251, VM.Allocate)';
+
+        (new AddVmToPool($this->cluster->id, 251))->handle(app(ProxmoxClientFactory::class));
+
+        $this->assertNull($this->proxmox->vms[251]['pool'] ?? null);
+        $this->assertTrue(AuditLog::query()->where('action', 'vm.add_to_pool_failed')->exists());
+        $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('outside.0.pool_move.state', 'failed')
+                ->where('outside.0.pool_move.error', fn (string $error) => str_contains($error, 'VM.Allocate')));
+    }
+
+    public function test_only_vms_outside_the_pool_can_be_added_to_it()
+    {
+        $this->proxmox->addVm(250, 'in-pool', pool: 'proxmotion');
+        Queue::fake([AddVmToPool::class]);
+
+        $this->post(route('admin.servers.adopt.pool'), ['cluster' => $this->cluster->uuid, 'vmid' => 250])->assertSessionHasErrors('vmid');
+        $this->post(route('admin.servers.adopt.pool'), ['cluster' => $this->cluster->uuid, 'vmid' => 999])->assertSessionHasErrors('vmid');
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_locked_vms_and_vms_without_a_disk_cannot_be_adopted()
+    {
+        // What an unfinished clone leaves: locked, with no boot disk yet.
+        $this->proxmox->addVm(252, 'half-clone');
+        $this->proxmox->vms[252]['config']['lock'] = 'clone';
+        unset($this->proxmox->vms[252]['config']['scsi0']);
+        $this->proxmox->addVm(253, 'no-disk');
+        unset($this->proxmox->vms[253]['config']['scsi0']);
+
+        $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('candidates', fn ($candidates) => collect($candidates)->firstWhere('vmid', 252)['lock'] === 'clone'
+                    && collect($candidates)->firstWhere('vmid', 253)['lock'] === null));
+
+        foreach ([252, 253] as $vmid) {
+            $this->post(route('admin.servers.adopt.store'), [
+                'cluster' => $this->cluster->uuid,
+                'vmid' => $vmid,
+                'package' => $this->package->uuid,
+                'network_model' => 'bridged',
+            ])->assertSessionHasErrors('vmid');
+        }
+
+        $this->assertDatabaseCount('servers', 0);
     }
 
     public function test_vms_outside_the_pool_cannot_be_adopted()

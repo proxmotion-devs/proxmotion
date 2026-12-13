@@ -6,7 +6,9 @@ import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { formatBytes, formatPercent } from '@/lib/format';
 import { healthLabel, healthTone } from '@/lib/storageHealth';
 import { destroy } from '@/routes/admin/node-disks';
+import { serverCount, storagesOn } from '@/lib/storageDisks';
 import type { NodeDisk } from '@/types/admin';
+import type { NodeStorage } from '@/types/dashboard';
 
 /** A node's physical disks with their SMART result, temperature and life left (docs/adr/0047, 0059). */
 const props = withDefaults(
@@ -17,8 +19,10 @@ const props = withDefaults(
         /** Panel settings → Monitoring. */
         temperatureWarning?: number;
         temperatureCritical?: number;
+        /** The node's storages: each disk then lists those on it and their servers. */
+        storages?: NodeStorage[];
     }>(),
-    { temperatureWarning: 60, temperatureCritical: 70 },
+    { temperatureWarning: 60, temperatureCritical: 70, storages: () => [] },
 );
 
 const temperatureTone = (celsius: number | null) =>
@@ -84,6 +88,35 @@ const temperatureTone = (celsius: number | null) =>
                         </td>
                         <td class="px-3 py-2 text-xs text-muted-foreground">
                             {{ disk.used ?? '—' }}
+                            <ul
+                                v-if="
+                                    storagesOn(disk.devpath, storages).length >
+                                    0
+                                "
+                                class="mt-1 flex flex-col gap-0.5"
+                                :data-test="`disk-storages-${disk.devpath}`"
+                            >
+                                <li
+                                    v-for="storage in storagesOn(
+                                        disk.devpath,
+                                        storages,
+                                    )"
+                                    :key="storage.id"
+                                >
+                                    <span class="text-foreground">{{
+                                        storage.name
+                                    }}</span>
+                                    ·
+                                    {{
+                                        $t(':count servers', {
+                                            count: String(serverCount(storage)),
+                                        })
+                                    }}
+                                    <template v-if="storage.disk_guessed">
+                                        ({{ $t('estimated') }})
+                                    </template>
+                                </li>
+                            </ul>
                         </td>
                         <td class="px-3 py-2 font-mono text-xs">
                             {{ disk.smart ?? '—' }}

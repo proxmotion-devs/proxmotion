@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Infrastructure;
 
+use App\Domain\Dashboard\LiveMetrics;
 use App\Domain\Infrastructure\DriftDetector;
 use App\Enums\DriftType;
 use App\Enums\ServerStatus;
@@ -211,6 +212,50 @@ class DriftTest extends TestCase
 
         $this->assertSame(1, ServerDrift::query()->count());
         $this->assertSame(0, ServerDrift::query()->visible()->count());
+    }
+
+    public function test_ignored_drifts_are_listed_and_can_be_shown_again()
+    {
+        $this->proxmox->addVm(500, 'stray.example.com');
+        $this->detect();
+        $drift = $this->drift(DriftType::UnmanagedVm);
+        $this->actingAs($this->admin)->post(route('admin.drifts.dismiss', $drift));
+
+        $this->get(route('admin.drifts.index'))->assertInertia(fn (Assert $page) => $page
+            ->has('drifts.data', 0)
+            ->has('ignored', 1)
+            ->where('ignored.0.vmid', 500)
+            ->whereType('ignored.0.dismissed_at', 'string'));
+
+        $this->from(route('admin.drifts.index'))
+            ->post(route('admin.drifts.restore', $drift))
+            ->assertRedirect(route('admin.drifts.index'));
+
+        $this->assertNull($drift->refresh()->dismissed_at);
+        $this->assertSame(1, ServerDrift::query()->visible()->count());
+        $this->assertTrue(AuditLog::query()->where('action', 'drift.restored')->exists());
+        // Only an ignored drift can be shown again.
+        $this->post(route('admin.drifts.restore', $drift))->assertNotFound();
+    }
+
+    public function test_the_vm_counts_leave_out_vms_outside_the_pool_and_ignored_ones()
+    {
+        $this->proxmox->addVm(500, 'stray.example.com');
+        $this->proxmox->addVm(501, 'outside.example.com', pool: null);
+        $this->detect();
+        $count = function (): int {
+            app(LiveMetrics::class)->collect($this->cluster->refresh());
+            $nodes = LiveMetrics::cluster($this->cluster->id)['nodes'];
+
+            return array_sum(array_column($nodes, 'vms_running')) + array_sum(array_column($nodes, 'vms_stopped'));
+        };
+
+        // The server's VM and the stray one in the pool, not the VM outside it.
+        $this->assertSame(2, $count());
+
+        $this->actingAs($this->admin)->post(route('admin.drifts.dismiss', $this->drift(DriftType::UnmanagedVm)));
+
+        $this->assertSame(1, $count());
     }
 
     public function test_admins_see_the_report_on_the_dashboard_the_list_and_the_server_page()
