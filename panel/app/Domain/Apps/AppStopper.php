@@ -8,6 +8,7 @@ use App\Domain\Servers\GuestScriptFailed;
 use App\Enums\OsPlatform;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
+use AppProvisioningExceptionsForeignVm;
 use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
@@ -33,6 +34,7 @@ final readonly class AppStopper
      *
      * @throws ProxmoxException when the agent does not answer
      * @throws GuestScriptFailed when one of them is still running
+     * @throws ForeignVm when the VMID holds a VM that is not the server's
      */
     public function stop(AppInstallation $installation, array $names): void
     {
