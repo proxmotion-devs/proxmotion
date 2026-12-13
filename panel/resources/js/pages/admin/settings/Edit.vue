@@ -73,6 +73,7 @@ const form = useForm({
     cross_cluster_moves: props.settings.cross_cluster_moves,
     move_deadline_minutes: props.settings.move_deadline_minutes,
     move_bwlimit_kib: (props.settings.move_bwlimit_kib ?? '') as OptionalNumber,
+    terminated_listed_days: props.settings.terminated_listed_days,
     min_vmid: props.settings.min_vmid,
     provisioning_deadline_minutes: props.settings.provisioning_deadline_minutes,
     backup_deadline_minutes: props.settings.backup_deadline_minutes,
@@ -509,6 +510,20 @@ const sectionClass = 'flex flex-col gap-4 rounded-xl border p-4';
                             v-model.number="form.move_bwlimit_kib"
                             type="number"
                             min="1"
+                        />
+                    </FormField>
+                    <FormField
+                        label="List terminated servers for (days)"
+                        for="terminated_listed_days"
+                        :error="form.errors.terminated_listed_days"
+                        hint="0: always. Older terminated servers leave the server list; their page, tasks and audit log are kept."
+                    >
+                        <Input
+                            id="terminated_listed_days"
+                            v-model.number="form.terminated_listed_days"
+                            type="number"
+                            min="0"
+                            max="3650"
                         />
                     </FormField>
                 </div>

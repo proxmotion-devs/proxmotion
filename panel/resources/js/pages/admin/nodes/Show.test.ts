@@ -97,8 +97,10 @@ const mountPage = (node: Partial<LiveNode> = {}, storages = [storage()]) =>
                 temperature_critical: 70,
             },
             storageThresholds: { warning: 85, critical: 95 },
+            evacuation: { servers: [], targets: [] },
         },
         global: {
+            stubs: { NodeEvacuationDialog: true },
             mocks: {
                 $t: (key: string, replace?: Record<string, string>) =>
                     Object.entries(replace ?? {}).reduce(

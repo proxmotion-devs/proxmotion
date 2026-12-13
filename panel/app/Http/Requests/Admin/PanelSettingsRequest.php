@@ -40,6 +40,7 @@ class PanelSettingsRequest extends FormRequest
             'cross_cluster_moves' => ['required', 'boolean'],
             'move_deadline_minutes' => ['required', 'integer', 'min:30', 'max:10080'],
             'move_bwlimit_kib' => ['nullable', 'integer', 'min:1', 'max:100000000'],
+            'terminated_listed_days' => ['required', 'integer', 'min:0', 'max:3650'],
             // 0: from Proxmox's next free ID; Proxmox's VMIDs start at 100.
             'min_vmid' => ['required', 'integer', 'min:0', 'max:999999999', function (string $attribute, mixed $value, Closure $fail) {
                 if ((int) $value > 0 && (int) $value < 100) {
@@ -189,6 +190,7 @@ class PanelSettingsRequest extends FormRequest
             'cross_cluster_moves' => fn () => (bool) $data['cross_cluster_moves'],
             'move_deadline_minutes' => fn () => (int) $data['move_deadline_minutes'],
             'move_bwlimit_kib' => fn () => $optionalInt('move_bwlimit_kib'),
+            'terminated_listed_days' => fn () => (int) $data['terminated_listed_days'],
             'min_vmid' => fn () => (int) $data['min_vmid'],
             'provisioning_deadline_minutes' => fn () => (int) $data['provisioning_deadline_minutes'],
             'backup_deadline_minutes' => fn () => (int) $data['backup_deadline_minutes'],

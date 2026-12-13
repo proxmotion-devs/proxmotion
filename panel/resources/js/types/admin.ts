@@ -42,6 +42,7 @@ export type PanelSettings = {
     cross_cluster_moves: boolean;
     move_deadline_minutes: number;
     move_bwlimit_kib: number | null;
+    terminated_listed_days: number;
     min_vmid: number;
     provisioning_deadline_minutes: number;
     backup_deadline_minutes: number;

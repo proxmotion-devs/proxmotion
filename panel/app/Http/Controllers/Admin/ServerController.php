@@ -128,6 +128,10 @@ class ServerController extends Controller
         $servers = Server::query()
             ->when($status !== null, fn ($query) => $query->where('status', $status))
             ->when($status === null && ! $showTerminated, fn ($query) => $query->occupying())
+            // Terminated servers leave the list after the days of Panel settings; nothing is deleted.
+            ->when(($listedDays = (int) PanelSettings::get('terminated_listed_days')) > 0, fn ($query) => $query->where(
+                fn ($query) => $query->where('status', '!=', ServerStatus::Terminated)->orWhere('terminated_at', '>=', now()->subDays($listedDays))
+            ))
             ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
                 $pattern = Like::contains($search);
                 $query->whereRaw("hostname like ? escape '!'", [$pattern])

@@ -111,9 +111,14 @@ return [
     | (empty: DNS is not checked). example.com is reserved by IANA and
     | resolves everywhere.
     |
+    | Terminated servers stay in the server list (Show deleted servers) for
+    | terminated_listed_days after their termination (0: always). Their page,
+    | tasks and audit log entries are kept either way.
+    |
     */
 
     'provisioning' => [
+        'terminated_listed_days' => (int) env('PROXMOTION_TERMINATED_LISTED_DAYS', 0),
         'min_vmid' => (int) env('PROXMOTION_MIN_VMID', 0),
         'deadline_minutes' => (int) env('PROXMOTION_PROVISIONING_DEADLINE_MINUTES', 120),
         'verify_dns_name' => (string) env('PROXMOTION_VERIFY_DNS_NAME', 'example.com'),

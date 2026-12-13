@@ -21,6 +21,7 @@ class PanelSettingsTest extends AdminTestCase
             'cross_cluster_moves' => true,
             'move_deadline_minutes' => 600,
             'move_bwlimit_kib' => 51200,
+            'terminated_listed_days' => 90,
             'min_vmid' => 5000,
             'provisioning_deadline_minutes' => 90,
             'backup_deadline_minutes' => 240,
@@ -184,6 +185,7 @@ class PanelSettingsTest extends AdminTestCase
     {
         $empty = [
             'move_bwlimit_kib' => null,
+            'terminated_listed_days' => 0,
             'verify_dns_name' => '',
             'protected_networks' => '',
             'docs_url' => '',
