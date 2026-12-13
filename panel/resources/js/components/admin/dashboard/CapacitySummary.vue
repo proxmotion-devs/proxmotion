@@ -173,31 +173,37 @@ const storageOf = (uuid: string) =>
                     />
                 </span>
                 <span
-                    class="text-2xl font-semibold tabular-nums"
-                    data-test="interface-traffic"
+                    class="flex flex-wrap items-baseline gap-x-2 text-2xl font-semibold tabular-nums"
+                    data-test="guest-traffic-in"
                 >
-                    ↓ {{ formatBitRate(totals.net_in) }}
-                    <span class="text-sm font-normal"
-                        >↑ {{ formatBitRate(totals.net_out) }}</span
+                    <span class="whitespace-nowrap"
+                        >↓
+                        {{ formatBitRate(totals.guest_net_in ?? null) }}</span
+                    >
+                    <span class="text-sm font-normal whitespace-nowrap"
+                        >↑
+                        {{ formatBitRate(totals.guest_net_out ?? null) }}</span
                     >
                 </span>
                 <span class="text-xs text-muted-foreground">{{
-                    $t('Line use of all nodes, as the provider counts it.')
+                    $t('What the servers receive and send.')
                 }}</span>
                 <span
-                    class="grid grid-cols-[1fr_auto] gap-x-3 text-xs tabular-nums"
+                    class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs tabular-nums"
                 >
-                    <span class="text-muted-foreground">{{
-                        $t('Servers')
-                    }}</span>
-                    <span data-test="guest-traffic-in"
-                        >↓ {{ formatBitRate(totals.guest_net_in ?? null) }} ↑
-                        {{ formatBitRate(totals.guest_net_out ?? null) }}</span
+                    <span class="text-muted-foreground">{{ $t('Line') }}</span>
+                    <span
+                        class="text-right whitespace-nowrap"
+                        data-test="interface-traffic"
+                        >↓ {{ formatBitRate(totals.net_in) }} ↑
+                        {{ formatBitRate(totals.net_out) }}</span
                     >
                     <span class="text-muted-foreground">{{
                         $t('Nodes and local network')
                     }}</span>
-                    <span data-test="other-traffic"
+                    <span
+                        class="text-right whitespace-nowrap text-muted-foreground"
+                        data-test="other-traffic"
                         >↓
                         {{
                             formatBitRate(

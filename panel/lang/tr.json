@@ -3249,8 +3249,8 @@
     "Terminated servers": "Silinmiş sunucular",
     "How long terminated servers stay in the server list. Only the list changes: their page, tasks, backups and audit log are kept, and links to them keep working.": "Silinmiş sunucuların sunucu listesinde ne kadar kalacağı. Yalnızca liste değişir: sayfaları, görevleri, yedekleri ve denetim kayıtları kalır, onlara giden bağlantılar çalışmaya devam eder.",
     "Network traffic": "Ağ trafiği",
-    "Line use of all nodes, as the provider counts it.": "Tüm node'ların hat kullanımı; sağlayıcının saydığı gibi.",
     "Nodes and local network": "Node'lar ve yerel ağ",
     "Line": "Hat",
-    "Line: what the nodes' network cards receive and send, which is what the provider's port counts. Nodes and local network: the rest, i.e. the nodes' own traffic (cluster, storage, the panel's API calls) and what the local network sends to every port (broadcasts, traffic flooded by the switch).": "Hat: node'ların ağ kartlarının aldığı ve gönderdiği; sağlayıcının portta saydığı budur. Node'lar ve yerel ağ: geri kalanı, yani node'ların kendi trafiği (cluster, depolama, panelin API çağrıları) ve yerel ağın her porta gönderdikleri (broadcast, switch'in taşırdığı trafik)."
+    "Line: what the nodes' network cards receive and send, which is what the provider's port counts. Nodes and local network: the rest, i.e. the nodes' own traffic (cluster, storage, the panel's API calls) and what the local network sends to every port (broadcasts, traffic flooded by the switch).": "Hat: node'ların ağ kartlarının aldığı ve gönderdiği; sağlayıcının portta saydığı budur. Node'lar ve yerel ağ: geri kalanı, yani node'ların kendi trafiği (cluster, depolama, panelin API çağrıları) ve yerel ağın her porta gönderdikleri (broadcast, switch'in taşırdığı trafik).",
+    "What the servers receive and send.": "Sunucuların aldığı ve gönderdiği trafik."
 }
