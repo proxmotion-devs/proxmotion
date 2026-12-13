@@ -82,7 +82,10 @@ const submit = () =>
             {{
                 $t(
                     'The disk is copied from :storage to the chosen storage of the same node, while the server keeps running. Once the copy is in use, Proxmox deletes the old disk.',
-                    { storage: options.storage ?? '—' },
+                    {
+                        storage:
+                            options.storage ?? $t('the storage it is on now'),
+                    },
                 )
             }}
         </p>

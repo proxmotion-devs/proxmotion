@@ -3158,6 +3158,7 @@
     "Proxmox finished the move, but the disk is not on :storage.": "Proxmox taşımayı bitirdi, ama disk :storage üzerinde değil.",
     "free room unknown": "boş alan bilinmiyor",
     "too little room": "yer yetersiz",
+    "the storage it is on now": "şu an bulunduğu depolama",
     "The disk is copied from :storage to the chosen storage of the same node, while the server keeps running. Once the copy is in use, Proxmox deletes the old disk.": "Disk, sunucu çalışmaya devam ederken :storage depolamasından aynı node'daki seçilen depolamaya kopyalanır. Kopya kullanılmaya başlayınca Proxmox eski diski siler.",
     "The server's node has no other available storage that takes VM disks.": "Sunucunun node'unda VM diski alan başka kullanılabilir depolama yok.",
     "Moves the server to another node, or its disk to another storage of its node. With moves to other clusters turned on, also to another cluster or location.": "Sunucuyu başka bir node'a ya da diskini node'unun başka bir depolamasına taşır. Başka cluster'lara taşıma açıksa başka bir cluster'a veya lokasyona da."
