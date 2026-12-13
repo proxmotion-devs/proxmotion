@@ -1,9 +1,13 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import Dashboard from '@/pages/admin/Dashboard.vue';
-import type { LiveNode } from '@/types/dashboard';
+import type { AlertItem, LiveNode, StorageOverview } from '@/types/dashboard';
 
 const visit = vi.fn();
+const pageProps: { locale: string; alerts: AlertItem[] } = {
+    locale: 'en',
+    alerts: [],
+};
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: { template: '<div />' },
@@ -11,7 +15,7 @@ vi.mock('@inertiajs/vue3', () => ({
         props: ['href'],
         template: '<a :href="href?.url ?? href"><slot /></a>',
     },
-    usePage: () => ({ props: { locale: 'en' } }),
+    usePage: () => ({ props: pageProps }),
     router: {
         post: vi.fn(),
         delete: vi.fn(),
@@ -20,21 +24,78 @@ vi.mock('@inertiajs/vue3', () => ({
     },
 }));
 
-const stats = {
-    locations: 2,
-    clusters: 1,
-    clusters_failing: 0,
-    nodes: 3,
-    nodes_online: 3,
-    ip_addresses: 254,
-    ip_addresses_reserved: 4,
-    os_templates: 5,
-    packages: 6,
-    drifts: 0,
-    storage_problems: 0,
-};
+const stats = { locations: 2, clusters: 1 };
+
+const alert = (overrides: Partial<AlertItem> = {}): AlertItem => ({
+    key: 'failed-tasks',
+    level: 'critical',
+    count: 1,
+    value: null,
+    href: null,
+    subjects: [],
+    dismissed: false,
+    ...overrides,
+});
 
 const servers = { total: 10, active: 8, suspended: 1, busy: 1, error: 0 };
+
+const GIB = 1024 ** 3;
+
+const storage: StorageOverview = {
+    totals: {
+        storages: 2,
+        total_bytes: 1100 * GIB,
+        used_bytes: 1000 * GIB,
+        free_bytes: 100 * GIB,
+        servers: 3,
+        allocated_bytes: 60 * GIB,
+        disks: 4,
+        disk_bytes: 4000 * GIB,
+        disk_health: 'warning',
+        hottest_celsius: 52,
+    },
+    nodes: [
+        {
+            uuid: 'n1',
+            name: 'pve1',
+            cluster: 'dc1',
+            status: 'online',
+            total_bytes: 100 * GIB,
+            used_bytes: 96 * GIB,
+            disks: 2,
+            disk_bytes: 2000 * GIB,
+        },
+        {
+            uuid: 'n2',
+            name: 'pve2',
+            cluster: 'dc1',
+            status: 'online',
+            total_bytes: 1000 * GIB,
+            used_bytes: 904 * GIB,
+            disks: 2,
+            disk_bytes: 2000 * GIB,
+        },
+    ],
+    storages: [
+        {
+            id: 1,
+            name: 'local-lvm',
+            type: 'lvmthin',
+            is_shared: false,
+            is_available: true,
+            total_bytes: 100 * GIB,
+            used_bytes: 96 * GIB,
+            health: 'ok',
+            health_problems: [],
+            metadata_used_bytes: null,
+            metadata_total_bytes: null,
+            node: { uuid: 'n1', name: 'pve1' },
+            cluster: 'dc1',
+            server_count: 3,
+            allocated_bytes: 60 * GIB,
+        },
+    ],
+};
 
 const setup = {
     locations: true,
@@ -103,10 +164,17 @@ const mountDashboard = (props: Record<string, unknown> = {}) =>
         props: {
             setup,
             stats,
-            servers,
             scope: null,
             range: 'hour',
-            nodeOptions: [{ uuid: 'n1', name: 'pve1', cluster: 'Main' }],
+            nodeOptions: [
+                { uuid: 'n1', name: 'pve1', cluster: 'Main', status: 'online' },
+                {
+                    uuid: 'n2',
+                    name: 'pve2',
+                    cluster: 'Main',
+                    status: 'offline',
+                },
+            ],
             refreshSeconds: 30,
             live: live(),
             history: [],
@@ -122,12 +190,9 @@ const mountDashboard = (props: Record<string, unknown> = {}) =>
                 critical: 90,
             },
             disks: [],
+            storage,
+            storageThresholds: { warning: 85, critical: 95 },
             thresholds,
-            usageViolations: [],
-            usageViolationCount: 0,
-            failedTasks: [],
-            failedTaskCount: 0,
-            dismissedAttention: [],
             ...props,
         },
         global: {
@@ -145,36 +210,40 @@ const mountDashboard = (props: Record<string, unknown> = {}) =>
     });
 
 describe('Dashboard', () => {
-    it('says nothing needs attention when there are no problems', () => {
+    it('shows no banner while nothing needs attention', () => {
+        pageProps.alerts = [];
+
+        expect(mountDashboard().find('[role="alert"]').exists()).toBe(false);
+    });
+
+    it('turns the banner red for a critical alert and leaves ignored ones out', () => {
+        pageProps.alerts = [
+            alert({ key: 'memory', level: 'warning' }),
+            alert({ key: 'nodes-offline', level: 'critical', count: 2 }),
+            alert({ key: 'drift', level: 'warning', dismissed: true }),
+        ];
+        const banner = mountDashboard().find(
+            '[data-test="alert-banner-critical"]',
+        );
+
+        expect(banner.text()).toContain('Nodes not online');
+        expect(banner.text()).toContain('Nodes short of memory');
+        expect(banner.text()).not.toContain(
+            'Differences between Proxmox and the panel',
+        );
+        pageProps.alerts = [];
+    });
+
+    it('is amber with warnings only', () => {
+        pageProps.alerts = [
+            alert({ key: 'ip-pool', level: 'warning', value: 93 }),
+        ];
         const wrapper = mountDashboard();
 
-        expect(wrapper.find('[data-test="attention-clear"]').exists()).toBe(
-            true,
-        );
-        expect(wrapper.findAll('[data-test^="attention-"]')).toHaveLength(1);
-    });
-
-    it('claims nothing is fine before a cluster is connected', () => {
-        const wrapper = mountDashboard({
-            stats: { ...stats, clusters: 0, nodes: 0, nodes_online: 0 },
-        });
-
-        expect(wrapper.find('[data-test="attention-clear"]').exists()).toBe(
-            false,
-        );
         expect(
-            wrapper.find('[data-test="attention-unchecked"]').text(),
-        ).toContain('No Proxmox cluster is connected.');
-    });
-
-    it('says the clusters have no nodes yet before their first sync', () => {
-        const wrapper = mountDashboard({
-            stats: { ...stats, nodes: 0, nodes_online: 0 },
-        });
-
-        expect(
-            wrapper.find('[data-test="attention-unchecked"]').text(),
-        ).toContain('The connected clusters have no nodes yet.');
+            wrapper.find('[data-test="alert-banner-warning"]').text(),
+        ).toContain('93% of IPv4 addresses are in use');
+        pageProps.alerts = [];
     });
 
     it('shows the setup steps until every one is done', () => {
@@ -199,91 +268,6 @@ describe('Dashboard', () => {
                 .find('[data-test="setup-step-6"]')
                 .attributes('aria-current'),
         ).toBeUndefined();
-    });
-
-    it('lists only the problems that have a count', () => {
-        const wrapper = mountDashboard({
-            stats: { ...stats, drifts: 2, nodes_online: 2 },
-            servers: { ...servers, error: 1 },
-        });
-
-        expect(wrapper.find('[data-test="attention-clear"]').exists()).toBe(
-            false,
-        );
-        expect(wrapper.find('[data-test="attention-drift"]').text()).toContain(
-            '2',
-        );
-        expect(
-            wrapper.find('[data-test="attention-nodes-offline"]').text(),
-        ).toContain('1');
-        expect(
-            wrapper.find('[data-test="attention-servers-error"]').exists(),
-        ).toBe(true);
-        expect(wrapper.find('[data-test="attention-storage"]').exists()).toBe(
-            false,
-        );
-    });
-
-    it('moves ignored problems under a summary and calls it clear when only they are left', () => {
-        const wrapper = mountDashboard({
-            stats: { ...stats, storage_problems: 4 },
-            dismissedAttention: ['storage'],
-        });
-
-        expect(wrapper.find('[data-test="attention-storage"]').exists()).toBe(
-            false,
-        );
-        expect(wrapper.find('[data-test="attention-clear"]').text()).toContain(
-            'Everything left is ignored.',
-        );
-        expect(
-            wrapper.find('[data-test="attention-ignored"]').text(),
-        ).toContain('Ignored (1)');
-        expect(
-            wrapper.find('[data-test="attention-show-storage"]').exists(),
-        ).toBe(true);
-    });
-
-    it('offers to ignore each problem', () => {
-        const wrapper = mountDashboard({
-            stats: { ...stats, storage_problems: 4 },
-        });
-
-        expect(
-            wrapper.find('[data-test="attention-ignore-storage"]').exists(),
-        ).toBe(true);
-        expect(wrapper.find('[data-test="attention-ignored"]').exists()).toBe(
-            false,
-        );
-    });
-
-    it('shows failed tasks with their server, type and error', () => {
-        const wrapper = mountDashboard({
-            failedTasks: [
-                {
-                    uuid: 'task-1',
-                    type: 'reinstall',
-                    error: 'The guest agent did not answer.',
-                    finished_at: '2026-11-03T10:00:00Z',
-                    server: { uuid: 'server-1', hostname: 'vps1.example.com' },
-                },
-            ],
-            failedTaskCount: 3,
-        });
-
-        const tasks = wrapper.find('[data-test="failed-tasks"]');
-        expect(tasks.text()).toContain('vps1.example.com');
-        expect(tasks.text()).toContain('Reinstall');
-        expect(tasks.text()).toContain('The guest agent did not answer.');
-        // The rest are one click away, in the operations report.
-        const more = tasks.find('[data-test="failed-tasks-more"]');
-        expect(more.text()).toBe('And 2 more in the operations report.');
-        expect(more.attributes('href')).toBe(
-            '/admin/reports/operations?days=7',
-        );
-        expect(
-            wrapper.find('[data-test="attention-failed-tasks"]').text(),
-        ).toContain('3');
     });
 
     it('links the server counts to the filtered server list', () => {
@@ -327,6 +311,35 @@ describe('Dashboard', () => {
         );
     });
 
+    it('adds up the storages and shows the room left on each node', () => {
+        const wrapper = mountDashboard();
+        const section = wrapper.get('[data-test="storage-overview"]');
+
+        expect(section.get('[data-test="storage-total"]').text()).toBe(
+            '1.1 TiB',
+        );
+        expect(section.get('[data-test="storage-free"]').text()).toBe(
+            '100 GiB',
+        );
+        expect(section.get('[data-test="storage-disks"]').text()).toContain(
+            '3.9 TiB raw',
+        );
+        expect(section.get('[data-test="storage-node-pve1"]').text()).toContain(
+            '4 GiB',
+        );
+        expect(section.get('[data-test="storage-servers"]').text()).toBe(
+            '3 servers · 60 GiB allocated',
+        );
+    });
+
+    it('shows no node rows when one node is shown', () => {
+        const wrapper = mountDashboard({ scope: 'n1' });
+
+        expect(wrapper.find('[data-test="storage-nodes"]').exists()).toBe(
+            false,
+        );
+    });
+
     it('turns the IP pool bar red at its alert level', () => {
         const wrapper = mountDashboard({
             ipAddresses: {
@@ -356,6 +369,28 @@ describe('Dashboard', () => {
                 preserveScroll: true,
             }),
         );
+    });
+
+    it('colours the chosen scope and each node by its status', () => {
+        const wrapper = mountDashboard();
+
+        expect(wrapper.find('[data-test="scope-all"]').classes()).toContain(
+            'bg-primary',
+        );
+        expect(
+            wrapper.find('[data-test="scope-status-pve1"]').classes(),
+        ).toContain('bg-status-success-fill');
+        expect(
+            wrapper.find('[data-test="scope-status-pve2"]').classes(),
+        ).toContain('bg-destructive');
+    });
+
+    it('counts the running VMs on Proxmox out of all of them', () => {
+        const text = mountDashboard().find('[data-test="guest-stats"]').text();
+
+        expect(text).toContain('VMs on Proxmox');
+        expect(text).toContain('3 / 4 running');
+        expect(text).toContain('ignored in the drift report');
     });
 
     it('shows the disks of the node shown instead of the nodes', () => {

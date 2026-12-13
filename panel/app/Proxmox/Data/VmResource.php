@@ -29,6 +29,8 @@ final readonly class VmResource
         public ?int $diskRead = null,
         public ?int $diskWrite = null,
         public ?int $uptime = null,
+        /** A config lock (clone, migrate, backup…): Proxmox refuses most operations while it is set. */
+        public ?string $lock = null,
     ) {}
 
     /**
@@ -58,6 +60,7 @@ final readonly class VmResource
             diskRead: $int('diskread'),
             diskWrite: $int('diskwrite'),
             uptime: $int('uptime'),
+            lock: $string('lock'),
         );
     }
 }

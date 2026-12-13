@@ -70,6 +70,7 @@ final class TaskPlan
             TaskType::CreateBackup => ['backup', 'record_backup', ...(($task->input['kind'] ?? null) === BackupKind::Scheduled->value ? ['prune_backups'] : [])],
             TaskType::RestoreBackup => ['stop', 'restore', 'configure', 'resize', 'firewall', 'start', 'wait_agent', ...$this->refresh(), 'verify'],
             TaskType::DeleteBackup => ['delete_backup'],
+            TaskType::MoveDisk => ['move_disk', 'record_disk'],
             default => [],
         };
     }

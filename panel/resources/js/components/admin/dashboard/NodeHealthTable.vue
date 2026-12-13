@@ -12,7 +12,7 @@ import {
     formatPercent,
     percentage,
 } from '@/lib/format';
-import { show as showCluster } from '@/routes/admin/clusters';
+import { show as showNode } from '@/routes/admin/nodes';
 import type { DashboardThresholds, LiveNode } from '@/types/dashboard';
 
 /**
@@ -22,12 +22,9 @@ import type { DashboardThresholds, LiveNode } from '@/types/dashboard';
 const props = defineProps<{
     nodes: LiveNode[];
     thresholds: DashboardThresholds;
-    /** Where a node's name leads; its cluster's page by default. */
-    nodeHref?: (node: LiveNode) => string;
 }>();
 
-const href = (node: LiveNode) =>
-    props.nodeHref ? props.nodeHref(node) : showCluster(node.cluster.uuid).url;
+const href = (node: LiveNode) => showNode(node.uuid).url;
 
 const value = (number: number | null, format: (value: number) => string) =>
     number === null ? '—' : format(number);
