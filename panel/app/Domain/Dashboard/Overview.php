@@ -349,6 +349,21 @@ final readonly class Overview
     }
 
     /**
+     * Where the live figures turn amber and red (Panel settings → Monitoring).
+     *
+     * @return array{memory: int, iowait: int, temperature_warning: int, temperature_critical: int}
+     */
+    public static function thresholds(): array
+    {
+        return [
+            'memory' => (int) PanelSettings::get('alert_memory_percent'),
+            'iowait' => (int) PanelSettings::get('alert_iowait_percent'),
+            'temperature_warning' => (int) PanelSettings::get('disk_temperature_warning'),
+            'temperature_critical' => (int) PanelSettings::get('disk_temperature_critical'),
+        ];
+    }
+
+    /**
      * One node's physical disks with their temperature (docs/adr/0059 §2).
      *
      * @return list<array<string, mixed>>

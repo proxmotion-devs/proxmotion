@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Dashboard\Overview;
 use App\Domain\Infrastructure\PermissionChecker;
 use App\Domain\Settings\PanelSettings;
 use App\Http\Controllers\Controller;
@@ -28,6 +29,7 @@ use App\Proxmox\Exceptions\ProxmoxTlsVerificationFailed;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\ProxmoxConnection;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -64,8 +66,12 @@ class ClusterController extends Controller
         return to_route('admin.clusters.show', $cluster);
     }
 
-    public function show(Cluster $cluster, NodePlacer $placer): Response
+    public function show(Request $request, Cluster $cluster, NodePlacer $placer): Response
     {
+        // The nodes' live figures and their history (docs/adr/0059 §6).
+        $range = in_array($request->query('range'), Overview::RANGES, true) ? (string) $request->query('range') : 'hour';
+        $overview = Overview::for(clusterId: $cluster->id);
+
         $cluster->load([
             'location:id,uuid,name',
             'nodes' => fn ($query) => $query->orderBy('name'),
@@ -82,6 +88,11 @@ class ClusterController extends Controller
             'cluster' => $this->clusterProps($cluster),
             'ha' => $cluster->ha_snapshot,
             'haSyncError' => $cluster->ha_sync_error,
+            'range' => $range,
+            'refreshSeconds' => max(15, min(30, (int) PanelSettings::get('dashboard_refresh_seconds'))),
+            'live' => fn () => $overview->live(),
+            'history' => fn () => $overview->history($range),
+            'thresholds' => Overview::thresholds(),
             'storageThresholds' => [
                 'warning' => (int) PanelSettings::get('storage_warning_percent'),
                 'critical' => (int) PanelSettings::get('storage_critical_percent'),

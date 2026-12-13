@@ -51,13 +51,13 @@ class AlertsTest extends TestCase
         return collect(app(Attention::class)->items($this->admin))->keyBy('key')->all();
     }
 
-    public function test_an_offline_node_is_critical_and_links_its_cluster(): void
+    public function test_an_offline_node_is_critical_and_links_its_page(): void
     {
         $alert = $this->alerts()['nodes-offline'];
 
         $this->assertSame('critical', $alert['level']);
         $this->assertSame(1, $alert['count']);
-        $this->assertSame(['name' => 'pve2', 'detail' => 'offline', 'href' => route('admin.clusters.show', $this->cluster)], $alert['subjects'][0]);
+        $this->assertSame(['name' => 'pve2', 'detail' => 'offline', 'href' => route('admin.nodes.show', $this->cluster->nodes()->where('name', 'pve2')->sole())], $alert['subjects'][0]);
     }
 
     public function test_nodes_at_the_memory_alert_level_are_named(): void

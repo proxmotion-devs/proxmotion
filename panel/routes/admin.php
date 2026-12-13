@@ -103,6 +103,7 @@ Route::put('clusters/{cluster}/incoming', [ClusterController::class, 'updateInco
 Route::post('clusters/{cluster}/incoming/permissions', [ClusterController::class, 'checkIncomingPermissions'])->name('clusters.incoming.permissions');
 Route::put('clusters/{cluster}/overcommit', [ClusterController::class, 'updateOvercommit'])->name('clusters.overcommit');
 Route::post('proxmox-templates/{proxmoxTemplate}/copies', [TemplateCopyController::class, 'store'])->middleware('throttle:10,1')->name('proxmox-templates.copies.store');
+Route::get('nodes/{node}', [NodeController::class, 'show'])->name('nodes.show');
 Route::patch('nodes/{node}', [NodeController::class, 'update'])->name('nodes.update');
 Route::get('nodes/{node}/container-templates', [NodeController::class, 'containerTemplates'])->middleware('throttle:30,1')->name('nodes.container-templates');
 Route::delete('nodes/{node}', [NodeController::class, 'destroy'])->name('nodes.destroy');

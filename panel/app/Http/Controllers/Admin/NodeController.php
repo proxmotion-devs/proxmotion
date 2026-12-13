@@ -4,20 +4,75 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Dashboard\Overview;
 use App\Domain\Infrastructure\ContainerCatalog;
 use App\Domain\Infrastructure\NodeNotRemovable;
 use App\Domain\Infrastructure\NodeRemover;
+use App\Domain\Settings\PanelSettings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\NodeRequest;
 use App\Models\Node;
+use App\Models\Storage;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class NodeController extends Controller
 {
+    /**
+     * One node's live figures, history, storages, disks and tasks (docs/adr/0059 §6).
+     */
+    public function show(Request $request, Node $node): Response
+    {
+        $node->load(['cluster:id,uuid,name,location_id', 'cluster.location:id,uuid,name', 'storages' => fn ($query) => $query->orderBy('name')]);
+        $range = in_array($request->query('range'), Overview::RANGES, true) ? (string) $request->query('range') : 'hour';
+        $overview = Overview::for(nodeId: $node->id);
+
+        return Inertia::render('admin/nodes/Show', [
+            'node' => [
+                'uuid' => $node->uuid,
+                'name' => $node->name,
+                'status' => $node->status,
+                'is_maintenance' => $node->is_maintenance,
+                'address' => $node->address,
+                'disk_health_error' => $node->disk_health_error,
+                'cpu_cores' => $node->cpu_cores,
+                'memory_bytes' => $node->memory_bytes,
+                'cluster' => ['uuid' => $node->cluster->uuid, 'name' => $node->cluster->name],
+                'location' => ['uuid' => $node->cluster->location->uuid, 'name' => $node->cluster->location->name],
+            ],
+            'range' => $range,
+            'refreshSeconds' => max(15, min(30, (int) PanelSettings::get('dashboard_refresh_seconds'))),
+            'live' => fn () => $overview->live(),
+            'history' => fn () => $overview->history($range),
+            'recentTasks' => fn () => $overview->tasks(),
+            'servers' => fn () => $overview->servers(),
+            'disks' => fn () => Overview::disks($node),
+            'storages' => $node->storages->map(fn (Storage $storage) => [
+                'id' => $storage->id,
+                'name' => $storage->name,
+                'type' => $storage->type,
+                'is_shared' => $storage->is_shared,
+                'is_available' => $storage->is_available,
+                'total_bytes' => $storage->total_bytes,
+                'used_bytes' => $storage->used_bytes,
+                'health' => $storage->health,
+                'health_problems' => $storage->health_problems ?? [],
+                'metadata_used_bytes' => $storage->metadata_used_bytes,
+                'metadata_total_bytes' => $storage->metadata_total_bytes,
+            ])->values(),
+            'thresholds' => Overview::thresholds(),
+            'storageThresholds' => [
+                'warning' => (int) PanelSettings::get('storage_warning_percent'),
+                'critical' => (int) PanelSettings::get('storage_critical_percent'),
+            ],
+        ]);
+    }
+
     public function containerTemplates(Node $node, ContainerCatalog $catalog): JsonResponse
     {
         return response()->json($catalog->options($node));

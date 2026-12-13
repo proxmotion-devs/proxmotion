@@ -3112,5 +3112,9 @@
     "Ignored": "Yok sayılanlar",
     "and :count more": "ve :count tane daha",
     "Something needs your attention now.": "Hemen ilgilenmeniz gereken bir sorun var.",
-    "Some things need attention.": "İlgilenilmesi gereken şeyler var."
+    "Some things need attention.": "İlgilenilmesi gereken şeyler var.",
+    "Live figures": "Canlı değerler",
+    "What the nodes are doing now, read at the interval of Panel settings → Monitoring.": "Node'ların şu anki durumu; Panel ayarları → İzleme'deki aralıkla okunur.",
+    "Disks": "Diskler",
+    "No storages were read on this node yet.": "Bu node'da henüz depolama okunmadı."
 }

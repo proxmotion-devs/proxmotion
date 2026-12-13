@@ -1,4 +1,4 @@
-import type { NodeStatus } from '@/types/admin';
+import type { HealthProblem, NodeStatus, StorageHealth } from '@/types/admin';
 
 /** The ranges of the dashboard's charts (App\Domain\Dashboard\Overview::RANGES). */
 export type DashboardRange = 'hour' | 'day' | 'week';
@@ -129,4 +129,19 @@ export type AlertItem = {
     subjects: AlertSubject[];
     /** Ignored by this administrator until what it counts changes. */
     dismissed: boolean;
+};
+
+/** A storage of a node, as its page shows it (docs/adr/0059 §6). */
+export type NodeStorage = {
+    id: number;
+    name: string;
+    type: string;
+    is_shared: boolean;
+    is_available: boolean;
+    total_bytes: number | null;
+    used_bytes: number | null;
+    health: StorageHealth;
+    health_problems: HealthProblem[];
+    metadata_used_bytes: number | null;
+    metadata_total_bytes: number | null;
 };

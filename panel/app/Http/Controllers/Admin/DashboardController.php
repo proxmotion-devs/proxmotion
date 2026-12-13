@@ -38,12 +38,7 @@ class DashboardController extends Controller
             'top' => fn () => $overview->top(),
             'ipAddresses' => fn () => Overview::ipAddresses(),
             'disks' => fn () => $node === null ? [] : Overview::disks($node),
-            'thresholds' => [
-                'memory' => (int) PanelSettings::get('alert_memory_percent'),
-                'iowait' => (int) PanelSettings::get('alert_iowait_percent'),
-                'temperature_warning' => (int) PanelSettings::get('disk_temperature_warning'),
-                'temperature_critical' => (int) PanelSettings::get('disk_temperature_critical'),
-            ],
+            'thresholds' => Overview::thresholds(),
             // The setup order's steps, shown until every one is done.
             'setup' => $setup->steps(),
             'stats' => [

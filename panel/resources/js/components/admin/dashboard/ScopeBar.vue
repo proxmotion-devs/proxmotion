@@ -7,9 +7,10 @@ import type { DashboardRange } from '@/types/dashboard';
  * (docs/adr/0059 §4). The node list scrolls sideways on narrow screens.
  */
 defineProps<{
-    nodes: { uuid: string; name: string; cluster: string }[];
+    /** The nodes to choose from; without them only the range is offered. */
+    nodes?: { uuid: string; name: string; cluster: string }[];
     /** The node shown, or null for all. */
-    scope: string | null;
+    scope?: string | null;
     range: DashboardRange;
 }>();
 
@@ -30,6 +31,7 @@ const chip =
         data-test="scope-bar"
     >
         <div
+            v-if="nodes"
             class="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0 md:pb-0"
             role="group"
             :aria-label="$t('Scope')"
@@ -68,7 +70,7 @@ const chip =
         </div>
 
         <div
-            class="flex shrink-0 gap-1 self-start rounded-lg border p-0.5 md:self-auto"
+            class="flex shrink-0 gap-1 self-start rounded-lg border p-0.5 md:ml-auto md:self-auto"
             role="group"
             :aria-label="$t('Range')"
         >
