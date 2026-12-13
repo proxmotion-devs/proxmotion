@@ -63,7 +63,9 @@ import UsageSection from '@/components/servers/UsageSection.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useDateTime } from '@/composables/useDateTime';
-import { formatMib, formatTraffic } from '@/lib/format';
+import { formatBytes, formatMib, formatTraffic } from '@/lib/format';
+import { backingName } from '@/lib/storageDisks';
+import { healthLabel, healthTone } from '@/lib/storageHealth';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import { show as showCluster } from '@/routes/admin/clusters';
 import { show as showPool } from '@/routes/admin/ip-pools';
@@ -124,6 +126,7 @@ import type {
     ServerUsage,
     RevealedAppOutputs,
     ServerStatus,
+    StorageHealth,
     Task,
     UnavailableApp,
 } from '@/types/admin';
@@ -165,6 +168,18 @@ const props = withDefaults(
             cluster: { uuid: string; name: string };
             node: string;
             storage: string | null;
+            /** The physical disks its storage lives on (StorageDisks); null when unknown. */
+            storage_disks: {
+                backing: string;
+                guessed: boolean;
+                disks: {
+                    devpath: string;
+                    model: string | null;
+                    type: string | null;
+                    size_bytes: number | null;
+                    health: StorageHealth;
+                }[];
+            } | null;
             location: string;
             package: string | null;
             os_template: string | null;
@@ -1369,6 +1384,68 @@ const restartForChanges = () =>
                                         · {{ server.storage }}</template
                                     >
                                 </dd>
+                            </div>
+                            <div
+                                v-if="server.storage_disks"
+                                data-test="server-physical-disks"
+                            >
+                                <dt class="text-muted-foreground">
+                                    {{ $t('Physical disk') }}
+                                </dt>
+                                <dd
+                                    v-if="
+                                        server.storage_disks.backing ===
+                                        'network'
+                                    "
+                                    class="font-medium"
+                                >
+                                    {{ $t('Network storage') }}
+                                </dd>
+                                <template v-else>
+                                    <dd
+                                        v-for="disk in server.storage_disks
+                                            .disks"
+                                        :key="disk.devpath"
+                                        class="font-medium"
+                                    >
+                                        <span class="font-mono">{{
+                                            disk.devpath
+                                        }}</span>
+                                        <template v-if="disk.model">
+                                            · {{ disk.model }}</template
+                                        >
+                                        <template v-if="disk.type">
+                                            ·
+                                            {{
+                                                disk.type.toUpperCase()
+                                            }}</template
+                                        >
+                                        <template v-if="disk.size_bytes">
+                                            ·
+                                            {{
+                                                formatBytes(disk.size_bytes)
+                                            }}</template
+                                        >
+                                        <StatusBadge
+                                            v-if="disk.health !== 'ok'"
+                                            class="ml-1"
+                                            :tone="healthTone[disk.health]"
+                                            :label="healthLabel[disk.health]"
+                                        />
+                                    </dd>
+                                    <dd class="text-xs text-muted-foreground">
+                                        {{
+                                            backingName(
+                                                server.storage_disks.backing,
+                                            )
+                                        }}
+                                        <template
+                                            v-if="server.storage_disks.guessed"
+                                        >
+                                            ({{ $t('estimated') }})</template
+                                        >
+                                    </dd>
+                                </template>
                             </div>
                             <div>
                                 <dt class="text-muted-foreground">

@@ -3136,6 +3136,7 @@
     "Same file system as :storage; counted once.": ":storage ile aynı dosya sistemi; bir kez sayılır.",
     "Storage space": "Depolama alanı",
     "Network storage": "Ağ depolaması",
+    "Physical disk": "Fiziksel disk",
     "estimated": "tahmini",
     "Add to pool": "Havuza ekle",
     "Adding to the pool…": "Havuza ekleniyor…",

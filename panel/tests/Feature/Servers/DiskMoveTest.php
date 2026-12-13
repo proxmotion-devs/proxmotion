@@ -5,9 +5,11 @@ namespace Tests\Feature\Servers;
 use App\Domain\Servers\ServerPower;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
+use App\Enums\StorageHealth;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
+use App\Models\NodeDisk;
 use App\Models\Server;
 use App\Models\Snapshot;
 use App\Models\Storage;
@@ -85,6 +87,27 @@ class DiskMoveTest extends TestCase
         $this->assertMatchesRegularExpression('/^fast-ssd:vm-\d+-cloudinit,/', (string) $this->proxmox->vms[$vmid]['config']['ide2']);
         $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
         $this->assertTrue(AuditLog::query()->where('action', 'server.disk_move_requested')->exists());
+    }
+
+    public function test_the_server_page_names_the_physical_disks_its_storage_lives_on()
+    {
+        $this->actingAs($this->admin)
+            ->get(route('admin.servers.show', $this->server))
+            ->assertInertia(fn (Assert $page) => $page->where('server.storage_disks', null));
+
+        $this->storage->forceFill(['disk_backing' => 'lvm:pve', 'disk_devpaths' => ['/dev/nvme0n1', '/dev/sdb'], 'disk_guessed' => false])->save();
+        (new NodeDisk)->forceFill(['node_id' => $this->node->id, 'devpath' => '/dev/sdb', 'model' => 'Disk B', 'type' => 'hdd', 'size_bytes' => 4 * 1024 ** 4, 'health' => StorageHealth::Warning])->save();
+        (new NodeDisk)->forceFill(['node_id' => $this->node->id, 'devpath' => '/dev/nvme0n1', 'model' => 'Disk A', 'type' => 'nvme', 'size_bytes' => 1024 ** 4, 'health' => StorageHealth::Ok])->save();
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.servers.show', $this->server))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('server.storage_disks.backing', 'lvm:pve')
+                ->where('server.storage_disks.guessed', false)
+                ->where('server.storage_disks.disks.0.devpath', '/dev/nvme0n1')
+                ->where('server.storage_disks.disks.0.model', 'Disk A')
+                ->where('server.storage_disks.disks.1.devpath', '/dev/sdb')
+                ->where('server.storage_disks.disks.1.health', 'warning'));
     }
 
     public function test_the_old_cloud_init_drive_of_a_running_server_is_deleted_at_its_next_restart()

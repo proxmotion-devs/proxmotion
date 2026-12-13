@@ -67,6 +67,7 @@ use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Models\Location;
 use App\Models\Node;
+use App\Models\NodeDisk;
 use App\Models\OsTemplate;
 use App\Models\Package;
 use App\Models\PlacementGroup;
@@ -298,7 +299,7 @@ class ServerController extends Controller
             return $this->showContainer($server, $state, $failer, $plan, $estimates);
         }
 
-        $server->load(['node:id,uuid,name', 'cluster:id,uuid,name', 'location:id,uuid,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform', 'storage:id,name,type,is_shared', 'ipAddresses.pool:id,uuid,name,version,bridge,vlan_tag']);
+        $server->load(['node:id,uuid,name', 'cluster:id,uuid,name', 'location:id,uuid,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform', 'storage:id,node_id,name,type,is_shared,disk_backing,disk_devpaths,disk_guessed', 'ipAddresses.pool:id,uuid,name,version,bridge,vlan_tag']);
 
         // The page's refreshes while an app script runs ask the guest, so step and progress show live (docs/adr/0021).
         if (in_array('apps', explode(',', (string) $request->header('X-Inertia-Partial-Data')), true)) {
@@ -366,6 +367,7 @@ class ServerController extends Controller
                 'cluster' => ['uuid' => $server->cluster->uuid, 'name' => $server->cluster->name],
                 'node' => $server->node->name,
                 'storage' => $server->storage?->name,
+                'storage_disks' => $this->storageDisks($server),
                 'location' => $server->location->name,
                 'package' => $server->package?->name,
                 'os_template' => $server->lxc_archive === null ? $server->osTemplate?->name : basename($server->lxc_archive),
@@ -573,6 +575,42 @@ class ServerController extends Controller
         ]);
 
         return $this->secretPage($page, session()->has('revealed_app_outputs'));
+    }
+
+    /**
+     * The physical disks of the node the server's storage lives on
+     * (StorageDisks, read with the storage health): null when the panel
+     * does not know it.
+     *
+     * @return array{backing: string|null, guessed: bool, disks: list<array{devpath: string, model: string|null, type: string|null, size_bytes: int|null, health: string}>}|null
+     */
+    private function storageDisks(Server $server): ?array
+    {
+        $storage = $server->storage;
+
+        if ($storage === null || $storage->disk_backing === null) {
+            return null;
+        }
+
+        $devpaths = $storage->disk_devpaths ?? [];
+        $found = NodeDisk::query()->where('node_id', $storage->node_id)->whereIn('devpath', $devpaths)->get()->keyBy('devpath');
+        $disks = [];
+
+        foreach ($devpaths as $devpath) {
+            $disk = $found->get($devpath);
+
+            if ($disk instanceof NodeDisk) {
+                $disks[] = [
+                    'devpath' => $disk->devpath,
+                    'model' => $disk->model,
+                    'type' => $disk->type,
+                    'size_bytes' => $disk->size_bytes,
+                    'health' => $disk->health->value,
+                ];
+            }
+        }
+
+        return ['backing' => $storage->disk_backing, 'guessed' => (bool) $storage->disk_guessed, 'disks' => $disks];
     }
 
     private function showContainer(Server $server, ServerLiveState $state, TaskFailer $failer, TaskPlan $plan, TaskEstimates $estimates): Response

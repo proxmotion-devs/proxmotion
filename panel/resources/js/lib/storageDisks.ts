@@ -8,10 +8,11 @@ import type { NodeStorage } from '@/types/dashboard';
 export function backingLabel(storage: NodeStorage): string | null {
     const backing = storage.disk_backing ?? null;
 
-    if (backing === null) {
-        return null;
-    }
+    return backing === null ? null : backingName(backing);
+}
 
+/** "lvm:pve" as "LVM pve", "zfs:tank" as "ZFS tank", a mount as its device. */
+export function backingName(backing: string): string {
     if (backing === 'network') {
         return trans('Network storage');
     }
