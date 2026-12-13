@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Dashboard\Attention;
 use App\Domain\Settings\Branding;
+use App\Models\User;
 use App\Support\Broadcasting\ReverbClient;
 use App\Support\Locales;
 use Closure;
@@ -74,6 +76,10 @@ class HandleInertiaRequests extends Middleware
             ],
             // Live server statistics, for administrators only (docs/adr/0036, 0054).
             'reverb' => fn () => $request->user() === null ? null : ReverbClient::forPages(),
+            // The bell's alerts on admin pages (docs/adr/0059 §5); partial reloads leave them out unless asked.
+            'alerts' => fn () => $request->user() instanceof User && $request->routeIs('admin.*')
+                ? app(Attention::class)->items($request->user())
+                : [],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

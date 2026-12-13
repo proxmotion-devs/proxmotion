@@ -35,6 +35,7 @@ enum TaskType: string
     case CreateBackup = 'create_backup';
     case RestoreBackup = 'restore_backup';
     case DeleteBackup = 'delete_backup';
+    case MoveDisk = 'move_disk';
 
     /**
      * Whether the task installs the server's OS template (it records the

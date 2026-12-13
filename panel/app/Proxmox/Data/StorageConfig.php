@@ -18,6 +18,8 @@ final readonly class StorageConfig
         public ?string $thinPool,
         /** Set for Ceph storages of a Ceph cluster Proxmox does not manage. */
         public ?string $monitorHosts,
+        /** dir and file storages: where it keeps its files. */
+        public ?string $path = null,
     ) {}
 
     /**
@@ -34,6 +36,7 @@ final readonly class StorageConfig
             volumeGroup: $text($data['vgname'] ?? null),
             thinPool: $text($data['thinpool'] ?? null),
             monitorHosts: $text($data['monhost'] ?? null),
+            path: $text($data['path'] ?? null),
         );
     }
 

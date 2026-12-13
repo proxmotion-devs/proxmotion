@@ -24,6 +24,7 @@ use App\Provisioning\Pipelines\DeleteBackupPipeline;
 use App\Provisioning\Pipelines\FirewallPipeline;
 use App\Provisioning\Pipelines\HostnamePipeline;
 use App\Provisioning\Pipelines\InstallAppPipeline;
+use App\Provisioning\Pipelines\MoveDiskPipeline;
 use App\Provisioning\Pipelines\MoveServerPipeline;
 use App\Provisioning\Pipelines\PowerPipeline;
 use App\Provisioning\Pipelines\ReinstallContainerPipeline;
@@ -68,7 +69,7 @@ class RunServerTask implements ShouldQueue
      */
     public function __construct(public Task $task, public int $dispatch = 0) {}
 
-    public function handle(CreateServerPipeline $create, MoveServerPipeline $move, PowerPipeline $power, TerminateServerPipeline $terminate, ResetPasswordPipeline $resetPassword, ReinstallServerPipeline $reinstall, ChangeResourcesPipeline $changeResources, GuestScripts $guestScripts, AddressesPipeline $addresses, HostnamePipeline $hostname, SshKeysPipeline $sshKeys, InstallAppPipeline $installApp, AppRunPipeline $appRun, AntiSpoofingPipeline $antiSpoofing, FirewallPipeline $firewall, SnapshotPipeline $snapshots, CreateBackupPipeline $createBackup, RestoreBackupPipeline $restoreBackup, DeleteBackupPipeline $deleteBackup, ServerVerifier $verifier, StageRunner $stages, TaskFailer $failer): void
+    public function handle(CreateServerPipeline $create, MoveServerPipeline $move, PowerPipeline $power, TerminateServerPipeline $terminate, ResetPasswordPipeline $resetPassword, ReinstallServerPipeline $reinstall, ChangeResourcesPipeline $changeResources, GuestScripts $guestScripts, AddressesPipeline $addresses, HostnamePipeline $hostname, SshKeysPipeline $sshKeys, InstallAppPipeline $installApp, AppRunPipeline $appRun, AntiSpoofingPipeline $antiSpoofing, FirewallPipeline $firewall, SnapshotPipeline $snapshots, CreateBackupPipeline $createBackup, MoveDiskPipeline $moveDisk, RestoreBackupPipeline $restoreBackup, DeleteBackupPipeline $deleteBackup, ServerVerifier $verifier, StageRunner $stages, TaskFailer $failer): void
     {
         $task = $this->task;
 
@@ -107,6 +108,7 @@ class RunServerTask implements ShouldQueue
                 TaskType::Reinstall => $task->server->guest_type === GuestType::Lxc ? app(ReinstallContainerPipeline::class) : $reinstall,
                 TaskType::Move => $move,
                 TaskType::CreateBackup => $createBackup,
+                TaskType::MoveDisk => $moveDisk,
                 TaskType::RestoreBackup => $restoreBackup,
                 default => null,
             };
