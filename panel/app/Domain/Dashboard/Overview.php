@@ -103,6 +103,12 @@ final readonly class Overview
                     'iowait_alert' => $highSince !== null && $now - $highSince >= self::IOWAIT_SUSTAINED_SECONDS,
                     'load' => $figures['load'][0] ?? null,
                     'cpus' => $figures['cpus'] ?? $node->cpu_cores,
+                    'cpu_mhz' => $figures['cpu_mhz'] ?? null,
+                    'cpu_model' => $figures['cpu_model'] ?? null,
+                    // The clock of all its threads and the part of it in use, in MHz.
+                    'cpu_total_mhz' => is_numeric($figures['cpu_mhz'] ?? null) && is_numeric($figures['cpus'] ?? null) ? round((float) $figures['cpu_mhz'] * (int) $figures['cpus']) : null,
+                    'cpu_used_mhz' => is_numeric($figures['cpu_mhz'] ?? null) && is_numeric($figures['cpus'] ?? null) && is_numeric($figures['cpu'] ?? null)
+                        ? round((float) $figures['cpu_mhz'] * (int) $figures['cpus'] * (float) $figures['cpu'] / 100) : null,
                     'memory_used' => $figures['memory_used'] ?? null,
                     'memory_total' => $figures['memory_total'] ?? $node->memory_bytes,
                     'memory_sold' => $figures['memory_sold'] ?? null,
@@ -137,6 +143,10 @@ final readonly class Overview
                 'ksm_bytes' => $sum('ksm_bytes'),
                 'cpus' => $sum('cpus'),
                 'vcpus_sold' => $sum('vcpus_sold'),
+                'cpu_total_mhz' => $sum('cpu_total_mhz'),
+                'cpu_used_mhz' => $sum('cpu_used_mhz'),
+                'net_in' => $sum('net_in'),
+                'net_out' => $sum('net_out'),
             ],
         ];
     }
@@ -234,17 +244,22 @@ final readonly class Overview
                 [$first->cluster->token_id, $first->cluster->incoming_token_id],
             )));
 
-            foreach (LiveMetrics::cluster((int) $clusterId)['tasks'] as $task) {
-                if (! in_array($task['node'], $nodeNames, true) || in_array(Str::before((string) ($task['user'] ?? ''), '!'), $panelUsers, true)) {
-                    continue;
-                }
+            $tasks = array_filter(LiveMetrics::cluster((int) $clusterId)['tasks'], fn (array $task) => in_array($task['node'], $nodeNames, true)
+                && ! in_array(Str::before((string) ($task['user'] ?? ''), '!'), $panelUsers, true));
+            // The panel's servers the VM tasks are about, so they link to the server.
+            $vmids = array_values(array_unique(array_filter(array_map(fn (array $task) => is_numeric($task['id'] ?? null) ? (int) $task['id'] : null, $tasks))));
+            $servers = $vmids === [] ? collect() : Server::query()->where('cluster_id', (int) $clusterId)->whereIn('vmid', $vmids)
+                ->where('status', '!=', ServerStatus::Terminated)->get(['uuid', 'hostname', 'vmid'])->keyBy('vmid');
+
+            foreach ($tasks as $task) {
+                $server = is_numeric($task['id'] ?? null) ? $servers->get((int) $task['id']) : null;
 
                 $proxmox[] = [
                     'source' => 'proxmox',
                     'id' => (string) $task['upid'],
                     'type' => (string) $task['type'],
                     'target' => $task['id'] ?? null,
-                    'server' => null,
+                    'server' => $server === null ? null : ['uuid' => $server->uuid, 'hostname' => $server->hostname],
                     'node' => (string) $task['node'],
                     'user' => $task['user'] ?? null,
                     'status' => $task['running'] ? 'running' : ($task['failed'] ? 'failed' : 'succeeded'),

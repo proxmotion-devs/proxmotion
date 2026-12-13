@@ -229,6 +229,8 @@ final class LiveMetrics
             'iowait' => $iowait,
             'load' => $status->loadAverage,
             'cpus' => $status->cpus ?? $node->cpu_cores,
+            'cpu_mhz' => $status->cpuMhz,
+            'cpu_model' => $status->cpuModel,
             'memory_used' => $status->memoryUsedBytes,
             'memory_total' => $status->memoryTotalBytes ?? $node->memory_bytes,
             'ksm_bytes' => $status->ksmSharedBytes,

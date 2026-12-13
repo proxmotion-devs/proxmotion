@@ -12,6 +12,7 @@ final readonly class NodeStatus
 {
     /**
      * @param  list<float>  $loadAverage  over 1, 5 and 15 minutes
+     * @param  float|null  $cpuMhz  the clock of one CPU thread, as Linux reports it
      */
     public function __construct(
         /** Share of all its CPU threads, 0–1. */
@@ -25,6 +26,8 @@ final readonly class NodeStatus
         /** Memory KSM saves by sharing identical pages. */
         public ?int $ksmSharedBytes,
         public ?int $uptime,
+        public ?float $cpuMhz = null,
+        public ?string $cpuModel = null,
     ) {}
 
     /**
@@ -48,6 +51,8 @@ final readonly class NodeStatus
             memoryTotalBytes: $int($memory['total'] ?? null),
             ksmSharedBytes: $int($ksm['shared'] ?? null),
             uptime: $int($data['uptime'] ?? null),
+            cpuMhz: $float($cpuInfo['mhz'] ?? null),
+            cpuModel: is_string($cpuInfo['model'] ?? null) && $cpuInfo['model'] !== '' ? $cpuInfo['model'] : null,
         );
     }
 }

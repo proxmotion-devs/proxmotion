@@ -63,6 +63,10 @@ class OverviewTest extends TestCase
                 ->where('live.totals.nodes_online', 1)
                 ->where('live.nodes.0.name', 'pve1')
                 ->where('live.nodes.0.cpu', 25)
+                // 32 threads at 2899.998 MHz, a quarter of it in use.
+                ->where('live.nodes.0.cpu_model', 'Example CPU')
+                ->where('live.totals.cpu_total_mhz', 92800)
+                ->where('live.totals.cpu_used_mhz', 23200)
                 ->where('live.nodes.0.iowait_alert', false)
                 ->where('live.nodes.1.name', 'pve2')
                 ->where('live.nodes.1.cpu', null)
@@ -124,6 +128,18 @@ class OverviewTest extends TestCase
         $this->assertSame(['qmstart', 'qmclone'], array_column(array_slice($tasks, 1), 'type'));
         $this->assertSame(['succeeded', 'failed'], array_column(array_slice($tasks, 1), 'status'));
         $this->assertSame('unable to create VM 102 - storage full', $tasks[2]['error']);
+    }
+
+    public function test_proxmox_tasks_of_the_panels_servers_link_to_them(): void
+    {
+        $pve1 = $this->node('pve1');
+        $server = Server::factory()->create(['node_id' => $pve1->id, 'cluster_id' => $pve1->cluster_id, 'vmid' => 101]);
+
+        $tasks = (new Overview(Node::query()->with('cluster')->get()))->tasks();
+        $start = collect($tasks)->firstWhere('type', 'qmstart');
+
+        $this->assertSame(['uuid' => $server->uuid, 'hostname' => $server->hostname], $start['server'] ?? null);
+        $this->assertNull(collect($tasks)->firstWhere('type', 'qmclone')['server'] ?? null);
     }
 
     public function test_it_counts_the_ipv4_addresses_and_the_most_sold_packages(): void

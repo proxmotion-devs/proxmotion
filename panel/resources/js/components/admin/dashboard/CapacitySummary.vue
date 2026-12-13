@@ -1,0 +1,296 @@
+<script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
+import { ChevronDown, ChevronRight } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import {
+    formatBitRate,
+    formatBytes,
+    formatNumber,
+    formatPercent,
+    percentage,
+} from '@/lib/format';
+import { show as showNode } from '@/routes/admin/nodes';
+import type { LiveOverview, StorageOverview } from '@/types/dashboard';
+
+/**
+ * What all nodes shown have together and use right now: CPU clock, memory,
+ * storage space and network traffic, each with a per-node breakdown.
+ */
+const props = defineProps<{
+    live: LiveOverview;
+    storage: StorageOverview;
+}>();
+
+type Card = 'cpu' | 'memory' | 'storage' | 'network';
+
+const open = ref<Card | null>(null);
+const toggle = (card: Card) => (open.value = open.value === card ? null : card);
+
+/** MHz as GHz (or THz for very large clusters). */
+const clock = (mhz: number | null) =>
+    mhz === null
+        ? '—'
+        : mhz >= 1_000_000
+          ? `${formatNumber(mhz / 1_000_000)} THz`
+          : `${formatNumber(mhz / 1000)} GHz`;
+
+const totals = computed(() => props.live.totals);
+
+const cards = computed(() => [
+    {
+        key: 'cpu' as Card,
+        title: 'CPU',
+        value: clock(totals.value.cpu_used_mhz),
+        of: clock(totals.value.cpu_total_mhz),
+        percent: percentage(
+            totals.value.cpu_used_mhz,
+            totals.value.cpu_total_mhz,
+        ),
+        detail: totals.value.cpus === null ? null : `${totals.value.cpus}`,
+        detailKey: ':count threads',
+    },
+    {
+        key: 'memory' as Card,
+        title: 'Memory',
+        value: formatBytes(totals.value.memory_used),
+        of: formatBytes(totals.value.memory_total),
+        percent: percentage(
+            totals.value.memory_used,
+            totals.value.memory_total,
+        ),
+        detail: null,
+        detailKey: '',
+    },
+    {
+        key: 'storage' as Card,
+        title: 'Storage',
+        value: formatBytes(props.storage.totals.used_bytes),
+        of: formatBytes(props.storage.totals.total_bytes),
+        percent: percentage(
+            props.storage.totals.used_bytes,
+            props.storage.totals.total_bytes,
+        ),
+        detail: null,
+        detailKey: '',
+    },
+]);
+
+const barTone = (value: number | null) =>
+    (value ?? 0) >= 90
+        ? 'bg-destructive'
+        : (value ?? 0) >= 75
+          ? 'bg-status-warning-fill'
+          : 'bg-series-1';
+
+const storageOf = (uuid: string) =>
+    props.storage.nodes.find((node) => node.uuid === uuid) ?? null;
+</script>
+
+<template>
+    <section class="flex flex-col gap-3" data-test="capacity-summary">
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <button
+                v-for="card in cards"
+                :key="card.key"
+                type="button"
+                class="flex flex-col gap-2 rounded-xl border p-4 text-left hover:bg-accent/40"
+                :class="{ 'ring-1 ring-ring': open === card.key }"
+                :aria-expanded="open === card.key"
+                :data-test="`capacity-${card.key}`"
+                @click="toggle(card.key)"
+            >
+                <span
+                    class="flex items-center justify-between text-sm text-muted-foreground"
+                >
+                    {{ $t('Total :resource', { resource: $t(card.title) }) }}
+                    <component
+                        :is="open === card.key ? ChevronDown : ChevronRight"
+                        class="size-4"
+                        aria-hidden="true"
+                    />
+                </span>
+                <span class="text-2xl font-semibold tabular-nums">
+                    {{ card.value }}
+                    <span class="text-sm font-normal text-muted-foreground"
+                        >/ {{ card.of }}</span
+                    >
+                </span>
+                <div class="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                        class="h-full rounded-full"
+                        :class="barTone(card.percent)"
+                        :style="{
+                            width: `${Math.min(100, card.percent ?? 0)}%`,
+                        }"
+                    />
+                </div>
+                <span class="text-xs text-muted-foreground tabular-nums">
+                    {{
+                        card.percent === null
+                            ? '—'
+                            : $t(':percent in use', {
+                                  percent: formatPercent(card.percent),
+                              })
+                    }}
+                    <template v-if="card.detail !== null">
+                        ·
+                        {{ $t(card.detailKey, { count: card.detail }) }}
+                    </template>
+                </span>
+            </button>
+
+            <button
+                type="button"
+                class="flex flex-col gap-2 rounded-xl border p-4 text-left hover:bg-accent/40"
+                :class="{ 'ring-1 ring-ring': open === 'network' }"
+                :aria-expanded="open === 'network'"
+                data-test="capacity-network"
+                @click="toggle('network')"
+            >
+                <span
+                    class="flex items-center justify-between text-sm text-muted-foreground"
+                >
+                    {{ $t('Total network traffic') }}
+                    <component
+                        :is="open === 'network' ? ChevronDown : ChevronRight"
+                        class="size-4"
+                        aria-hidden="true"
+                    />
+                </span>
+                <span class="text-2xl font-semibold tabular-nums">
+                    ↓ {{ formatBitRate(totals.net_in) }}
+                </span>
+                <span class="text-sm tabular-nums">
+                    ↑ {{ formatBitRate(totals.net_out) }}
+                </span>
+                <span class="text-xs text-muted-foreground">
+                    {{
+                        $t(
+                            "Through all nodes' interfaces, averaged over the last minute.",
+                        )
+                    }}
+                </span>
+            </button>
+        </div>
+
+        <div
+            v-if="open !== null"
+            class="overflow-x-auto rounded-xl border"
+            data-test="capacity-breakdown"
+        >
+            <table class="w-full text-sm">
+                <thead class="bg-muted/50 text-left text-muted-foreground">
+                    <tr>
+                        <th class="px-4 py-2 font-medium">{{ $t('Node') }}</th>
+                        <template v-if="open === 'cpu'">
+                            <th class="px-4 py-2 font-medium">
+                                {{ $t('Processor') }}
+                            </th>
+                            <th class="px-4 py-2 text-right font-medium">
+                                {{ $t('Threads') }}
+                            </th>
+                            <th class="px-4 py-2 text-right font-medium">
+                                {{ $t('In use') }}
+                            </th>
+                        </template>
+                        <template v-else-if="open === 'network'">
+                            <th class="px-4 py-2 text-right font-medium">
+                                {{ $t('In') }}
+                            </th>
+                            <th class="px-4 py-2 text-right font-medium">
+                                {{ $t('Out') }}
+                            </th>
+                        </template>
+                        <th v-else class="px-4 py-2 text-right font-medium">
+                            {{ $t('In use') }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr
+                        v-for="node in live.nodes"
+                        :key="node.uuid"
+                        class="border-t"
+                    >
+                        <td class="px-4 py-2">
+                            <Link
+                                :href="showNode(node.uuid)"
+                                class="font-medium hover:underline"
+                                >{{ node.name }}</Link
+                            >
+                            <span class="ml-1 text-xs text-muted-foreground">{{
+                                node.cluster.name
+                            }}</span>
+                        </td>
+                        <template v-if="open === 'cpu'">
+                            <td class="px-4 py-2 text-muted-foreground">
+                                {{ node.cpu_model ?? '—' }}
+                                <template v-if="node.cpu_mhz !== null">
+                                    · {{ clock(node.cpu_mhz) }}</template
+                                >
+                            </td>
+                            <td class="px-4 py-2 text-right tabular-nums">
+                                {{ node.cpus ?? '—' }}
+                            </td>
+                            <td class="px-4 py-2 text-right tabular-nums">
+                                {{ clock(node.cpu_used_mhz) }} /
+                                {{ clock(node.cpu_total_mhz) }}
+                                <span class="text-muted-foreground">
+                                    ({{
+                                        node.cpu === null
+                                            ? '—'
+                                            : formatPercent(node.cpu)
+                                    }})</span
+                                >
+                            </td>
+                        </template>
+                        <td
+                            v-else-if="open === 'memory'"
+                            class="px-4 py-2 text-right tabular-nums"
+                        >
+                            {{ formatBytes(node.memory_used) }} /
+                            {{ formatBytes(node.memory_total) }}
+                        </td>
+                        <td
+                            v-else-if="open === 'storage'"
+                            class="px-4 py-2 text-right tabular-nums"
+                        >
+                            <template v-if="storageOf(node.uuid)">
+                                {{
+                                    formatBytes(
+                                        storageOf(node.uuid)?.used_bytes,
+                                    )
+                                }}
+                                /
+                                {{
+                                    formatBytes(
+                                        storageOf(node.uuid)?.total_bytes,
+                                    )
+                                }}
+                            </template>
+                            <template v-else>—</template>
+                        </td>
+                        <template v-else>
+                            <td class="px-4 py-2 text-right tabular-nums">
+                                {{ formatBitRate(node.net_in) }}
+                            </td>
+                            <td class="px-4 py-2 text-right tabular-nums">
+                                {{ formatBitRate(node.net_out) }}
+                            </td>
+                        </template>
+                    </tr>
+                </tbody>
+            </table>
+            <p
+                v-if="open === 'storage'"
+                class="border-t px-4 py-2 text-xs text-muted-foreground"
+            >
+                {{
+                    $t(
+                        'Local storages per node; shared storages count once in the total.',
+                    )
+                }}
+            </p>
+        </div>
+    </section>
+</template>

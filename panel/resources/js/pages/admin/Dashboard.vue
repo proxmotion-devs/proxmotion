@@ -3,6 +3,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
 import AlertBanner from '@/components/admin/alerts/AlertBanner.vue';
+import CapacitySummary from '@/components/admin/dashboard/CapacitySummary.vue';
 import IpPoolBar from '@/components/admin/dashboard/IpPoolBar.vue';
 import LiveIndicator from '@/components/admin/dashboard/LiveIndicator.vue';
 import NodeHealthTable from '@/components/admin/dashboard/NodeHealthTable.vue';
@@ -20,7 +21,8 @@ import { formatBytes, formatPercent, percentage } from '@/lib/format';
 import { dashboard } from '@/routes/admin';
 import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
-import { index as servers } from '@/routes/admin/servers';
+import { index as drifts } from '@/routes/admin/drifts';
+import { adopt, index as servers } from '@/routes/admin/servers';
 import type { NodeDisk, NodeStatus, SetupProgress } from '@/types/admin';
 import type {
     AlertItem,
@@ -275,9 +277,14 @@ const severityText = {
                 class="flex flex-col gap-2 rounded-xl border p-4"
                 data-test="guest-stats"
             >
-                <span class="text-sm text-muted-foreground">{{
-                    $t('VMs on Proxmox')
-                }}</span>
+                <Link
+                    :href="adopt()"
+                    class="flex items-baseline justify-between gap-2 text-sm text-muted-foreground hover:text-foreground"
+                    data-test="guest-stats-link"
+                >
+                    {{ $t('VMs on Proxmox') }}
+                    <ChevronRight class="size-4" aria-hidden="true" />
+                </Link>
                 <span class="text-2xl font-semibold tabular-nums">
                     {{ guests.running ?? '—' }}
                     <span
@@ -307,6 +314,18 @@ const severityText = {
                         )
                     }}
                 </p>
+                <div class="flex flex-wrap gap-x-3 text-xs">
+                    <Link
+                        :href="adopt()"
+                        class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                        >{{ $t('VMs the panel does not manage') }}</Link
+                    >
+                    <Link
+                        :href="drifts()"
+                        class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                        >{{ $t('Drift report') }}</Link
+                    >
+                </div>
             </section>
 
             <section
@@ -365,6 +384,8 @@ const severityText = {
                 <IpPoolBar :ip="ipAddresses" />
             </section>
         </div>
+
+        <CapacitySummary :live="live" :storage="storage" />
 
         <ResourceCharts :history="history" :range="range" />
 

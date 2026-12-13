@@ -21,6 +21,12 @@ export type LiveNode = {
     /** Load average of the last minute. */
     load: number | null;
     cpus: number | null;
+    /** The clock of one thread. */
+    cpu_mhz: number | null;
+    cpu_model: string | null;
+    /** The clock of all threads, and the part of it in use. */
+    cpu_total_mhz: number | null;
+    cpu_used_mhz: number | null;
     memory_used: number | null;
     memory_total: number | null;
     /** Memory of its running guests. */
@@ -53,6 +59,11 @@ export type LiveOverview = {
         ksm_bytes: number | null;
         cpus: number | null;
         vcpus_sold: number | null;
+        cpu_total_mhz: number | null;
+        cpu_used_mhz: number | null;
+        /** Bytes per second through all nodes. */
+        net_in: number | null;
+        net_out: number | null;
     };
 };
 
