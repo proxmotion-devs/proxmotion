@@ -89,6 +89,14 @@ const barTone = (value: number | null) =>
           ? 'bg-status-warning-fill'
           : 'bg-series-1';
 
+/**
+ * What the line carries besides the servers: the node's own traffic and what
+ * the local network floods to its port. Guests' traffic that stays on the
+ * node never reaches the line, so it is never negative.
+ */
+const rest = (line: number | null, guests: number | null | undefined) =>
+    line === null ? null : Math.max(0, line - (guests ?? 0));
+
 const storageOf = (uuid: string) =>
     props.storage.nodes.find((node) => node.uuid === uuid) ?? null;
 </script>
@@ -157,7 +165,7 @@ const storageOf = (uuid: string) =>
                 <span
                     class="flex items-center justify-between text-sm text-muted-foreground"
                 >
-                    {{ $t('Traffic of the servers') }}
+                    {{ $t('Network traffic') }}
                     <component
                         :is="open === 'network' ? ChevronDown : ChevronRight"
                         class="size-4"
@@ -166,26 +174,43 @@ const storageOf = (uuid: string) =>
                 </span>
                 <span
                     class="text-2xl font-semibold tabular-nums"
-                    data-test="guest-traffic-in"
-                >
-                    ↓ {{ formatBitRate(totals.guest_net_in ?? null) }}
-                </span>
-                <span class="text-sm tabular-nums">
-                    ↑ {{ formatBitRate(totals.guest_net_out ?? null) }}
-                </span>
-                <span
-                    class="text-xs text-muted-foreground"
                     data-test="interface-traffic"
                 >
-                    {{
-                        $t(
-                            "Nodes' interfaces: ↓ :in ↑ :out, with the nodes' own traffic and the local network's.",
-                            {
-                                in: formatBitRate(totals.net_in),
-                                out: formatBitRate(totals.net_out),
-                            },
-                        )
-                    }}
+                    ↓ {{ formatBitRate(totals.net_in) }}
+                    <span class="text-sm font-normal"
+                        >↑ {{ formatBitRate(totals.net_out) }}</span
+                    >
+                </span>
+                <span class="text-xs text-muted-foreground">{{
+                    $t('Line use of all nodes, as the provider counts it.')
+                }}</span>
+                <span
+                    class="grid grid-cols-[1fr_auto] gap-x-3 text-xs tabular-nums"
+                >
+                    <span class="text-muted-foreground">{{
+                        $t('Servers')
+                    }}</span>
+                    <span data-test="guest-traffic-in"
+                        >↓ {{ formatBitRate(totals.guest_net_in ?? null) }} ↑
+                        {{ formatBitRate(totals.guest_net_out ?? null) }}</span
+                    >
+                    <span class="text-muted-foreground">{{
+                        $t('Nodes and local network')
+                    }}</span>
+                    <span data-test="other-traffic"
+                        >↓
+                        {{
+                            formatBitRate(
+                                rest(totals.net_in, totals.guest_net_in),
+                            )
+                        }}
+                        ↑
+                        {{
+                            formatBitRate(
+                                rest(totals.net_out, totals.guest_net_out),
+                            )
+                        }}</span
+                    >
                 </span>
             </button>
         </div>
@@ -212,10 +237,13 @@ const storageOf = (uuid: string) =>
                         </template>
                         <template v-else-if="open === 'network'">
                             <th class="px-4 py-2 text-right font-medium">
+                                {{ $t('Line') }}
+                            </th>
+                            <th class="px-4 py-2 text-right font-medium">
                                 {{ $t('Servers') }}
                             </th>
                             <th class="px-4 py-2 text-right font-medium">
-                                {{ $t('Node interfaces') }}
+                                {{ $t('Nodes and local network') }}
                             </th>
                         </template>
                         <th v-else class="px-4 py-2 text-right font-medium">
@@ -289,6 +317,10 @@ const storageOf = (uuid: string) =>
                         </td>
                         <template v-else>
                             <td class="px-4 py-2 text-right tabular-nums">
+                                ↓ {{ formatBitRate(node.net_in) }} ↑
+                                {{ formatBitRate(node.net_out) }}
+                            </td>
+                            <td class="px-4 py-2 text-right tabular-nums">
                                 ↓
                                 {{ formatBitRate(node.guest_net_in ?? null) }} ↑
                                 {{ formatBitRate(node.guest_net_out ?? null) }}
@@ -296,8 +328,18 @@ const storageOf = (uuid: string) =>
                             <td
                                 class="px-4 py-2 text-right text-muted-foreground tabular-nums"
                             >
-                                ↓ {{ formatBitRate(node.net_in) }} ↑
-                                {{ formatBitRate(node.net_out) }}
+                                ↓
+                                {{
+                                    formatBitRate(
+                                        rest(node.net_in, node.guest_net_in),
+                                    )
+                                }}
+                                ↑
+                                {{
+                                    formatBitRate(
+                                        rest(node.net_out, node.guest_net_out),
+                                    )
+                                }}
                             </td>
                         </template>
                     </tr>
@@ -359,7 +401,7 @@ const storageOf = (uuid: string) =>
                     }}
                     {{
                         $t(
-                            "Node interfaces also carry the nodes' own traffic (cluster, storage, the panel's API calls) and what the local network sends to every port (ARP, broadcasts); Proxmox does not tell them apart.",
+                            "Line: what the nodes' network cards receive and send, which is what the provider's port counts. Nodes and local network: the rest, i.e. the nodes' own traffic (cluster, storage, the panel's API calls) and what the local network sends to every port (broadcasts, traffic flooded by the switch).",
                         )
                     }}
                 </p>

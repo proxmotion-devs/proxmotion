@@ -500,12 +500,15 @@ describe('Dashboard', () => {
         expect(wrapper.get('[data-test="capacity-cpu"]').text()).toContain(
             '32 GHz',
         );
-        // The servers' traffic first, the nodes' interfaces apart.
+        // The line, the servers' part and the rest.
         expect(wrapper.get('[data-test="guest-traffic-in"]').text()).toContain(
             '2 Kbps',
         );
         expect(wrapper.get('[data-test="interface-traffic"]').text()).toContain(
             '8 Kbps',
+        );
+        expect(wrapper.get('[data-test="other-traffic"]').text()).toContain(
+            '6 Kbps',
         );
         expect(wrapper.find('[data-test="capacity-breakdown"]').exists()).toBe(
             false,
