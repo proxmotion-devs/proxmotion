@@ -769,6 +769,8 @@ Later on 11 December: Windows Server 2022 folders a local user had taken over or
 
 In the evening of 11 December (0.1.8-rc.7): console links kept out of nginx's access log with `no-store` answers, the native upgrade closing the panel during its database dump (and reopening it after a failed dump, an administrator's own maintenance mode kept), operations started on one server at the same moment (one ran, the others were refused), a failed automatic suspension leaving the server active without a cause, a second move refused while one ran, a running backup cancelled, and a template copy past its deadline (fixed: a stopped clone left its VM locked, so the clone is now left to end before the VM is deleted) and a backup cancelled just as vzdump ended (fixed: its archive stayed on the storage and is now deleted).
 
+On 13 December (0.1.8): moving a running Debian 13 server's disks between LVM-thin and ZFS (live, about 61 s each, old volumes deleted), its cloud-init drive included (instance ID, SSH host keys and hostname unchanged after a restart; the old copy the VM still held deleted by a restart through the panel), *Add to pool* for a VM outside the resource pool, and the physical disk of a server's storage on its page (with a token holding every privilege on `/`).
+
 **Not yet checked on real systems** (among others): IPv6 inside the guest, the provider side of routed addresses, Ceph, Let's Encrypt in the native installer, the host upgrader (`proxmotion upgrade`) on a real server, certbot inside the bundled apps, the WHMCS module, most of the WISECP module, and the published Docker images.
 
 ---
