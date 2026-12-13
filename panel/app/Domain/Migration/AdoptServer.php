@@ -90,6 +90,18 @@ final readonly class AdoptServer
         // /cluster/resources does not always know the disk size; the config does (read only).
         $config = $this->clients->forCluster($cluster)->qemu($vm->node)->config($vm->vmid) ?? [];
         $bootDisk = BootDisk::fromConfig($config);
+
+        // A locked VM is busy or half-made: an unfinished clone has no disk yet,
+        // and only root may remove the lock (`qm unlock`).
+        $lock = $vm->lock ?? (is_string($config['lock'] ?? null) ? $config['lock'] : null);
+
+        if ($lock !== null) {
+            throw new ProvisioningException('VM :vmid is locked (:lock) on Proxmox, e.g. by an unfinished clone, migration or backup. Wait for it, or unlock it on the node (qm unlock :vmid) if nothing is running, then adopt it.', ['vmid' => (string) $vm->vmid, 'lock' => $lock]);
+        }
+
+        if ($bootDisk === null) {
+            throw new ProvisioningException('VM :vmid has no disk to boot from, so it cannot be adopted.', ['vmid' => (string) $vm->vmid]);
+        }
         $diskMib = $vm->diskBytes !== null ? intdiv($vm->diskBytes, 1024 ** 2) : $bootDisk?->sizeMib;
         $storageId = $bootDisk?->storage !== null
             ? $node->storages()->where('name', $bootDisk->storage)->value('id')

@@ -889,6 +889,32 @@ class ServerManagementTest extends AdminTestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_locked_vms_and_vms_without_a_disk_cannot_be_adopted()
+    {
+        // What an unfinished clone leaves: locked, with no boot disk yet.
+        $this->proxmox->addVm(252, 'half-clone');
+        $this->proxmox->vms[252]['config']['lock'] = 'clone';
+        unset($this->proxmox->vms[252]['config']['scsi0']);
+        $this->proxmox->addVm(253, 'no-disk');
+        unset($this->proxmox->vms[253]['config']['scsi0']);
+
+        $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('candidates', fn ($candidates) => collect($candidates)->firstWhere('vmid', 252)['lock'] === 'clone'
+                    && collect($candidates)->firstWhere('vmid', 253)['lock'] === null));
+
+        foreach ([252, 253] as $vmid) {
+            $this->post(route('admin.servers.adopt.store'), [
+                'cluster' => $this->cluster->uuid,
+                'vmid' => $vmid,
+                'package' => $this->package->uuid,
+                'network_model' => 'bridged',
+            ])->assertSessionHasErrors('vmid');
+        }
+
+        $this->assertDatabaseCount('servers', 0);
+    }
+
     public function test_vms_outside_the_pool_cannot_be_adopted()
     {
         $this->proxmox->addVm(251, 'not-in-pool', pool: null);

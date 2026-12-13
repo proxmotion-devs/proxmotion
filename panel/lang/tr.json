@@ -3161,5 +3161,9 @@
     "the storage it is on now": "şu an bulunduğu depolama",
     "The disk is copied from :storage to the chosen storage of the same node, while the server keeps running. Once the copy is in use, Proxmox deletes the old disk.": "Disk, sunucu çalışmaya devam ederken :storage depolamasından aynı node'daki seçilen depolamaya kopyalanır. Kopya kullanılmaya başlayınca Proxmox eski diski siler.",
     "The server's node has no other available storage that takes VM disks.": "Sunucunun node'unda VM diski alan başka kullanılabilir depolama yok.",
-    "Moves the server to another node, or its disk to another storage of its node. With moves to other clusters turned on, also to another cluster or location.": "Sunucuyu başka bir node'a ya da diskini node'unun başka bir depolamasına taşır. Başka cluster'lara taşıma açıksa başka bir cluster'a veya lokasyona da."
+    "Moves the server to another node, or its disk to another storage of its node. With moves to other clusters turned on, also to another cluster or location.": "Sunucuyu başka bir node'a ya da diskini node'unun başka bir depolamasına taşır. Başka cluster'lara taşıma açıksa başka bir cluster'a veya lokasyona da.",
+    "VM :vmid is locked (:lock) on Proxmox, e.g. by an unfinished clone, migration or backup. Wait for it, or unlock it on the node (qm unlock :vmid) if nothing is running, then adopt it.": "VM :vmid Proxmox'ta kilitli (:lock); örneğin yarım kalmış bir klon, taşıma veya yedek yüzünden. Bitmesini bekleyin ya da hiçbir şey çalışmıyorsa node'da kilidi açın (qm unlock :vmid), sonra devralın.",
+    "VM :vmid has no disk to boot from, so it cannot be adopted.": "VM :vmid için açılacak bir disk yok, bu yüzden devralınamaz.",
+    "Locked (:lock)": "Kilitli (:lock)",
+    "Proxmox has locked this VM, e.g. during an unfinished clone. Unlock it on the node (qm unlock) if nothing is running.": "Proxmox bu VM'i kilitlemiş, örneğin yarım kalmış bir klon sırasında. Hiçbir şey çalışmıyorsa node'da kilidi açın (qm unlock)."
 }

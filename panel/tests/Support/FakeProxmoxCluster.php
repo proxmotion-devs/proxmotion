@@ -1396,6 +1396,8 @@ class FakeProxmoxCluster
                 'template' => $vm['template'] ? 1 : 0,
                 'status' => $vm['status'],
                 'pool' => $vm['pool'],
+                // Proxmox lists a config lock (verified PVE 9.3.1, 2026-12-13).
+                ...(isset($vm['config']['lock']) ? ['lock' => $vm['config']['lock']] : []),
                 // Taken from the config where the panel set it, like Proxmox does.
                 'maxcpu' => (int) ($vm['config']['cores'] ?? 2),
                 'maxmem' => (int) ($vm['config']['memory'] ?? 2048) * 1024 ** 2,

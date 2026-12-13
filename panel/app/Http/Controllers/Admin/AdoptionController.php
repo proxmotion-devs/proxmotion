@@ -46,6 +46,7 @@ class AdoptionController extends Controller
                     'type' => $vm->type,
                     'node' => $vm->node,
                     'pool' => $vm->pool,
+                    'lock' => $vm->lock,
                     'status' => $vm->status,
                     'cpus' => $vm->cpus,
                     'memory_bytes' => $vm->memoryBytes,

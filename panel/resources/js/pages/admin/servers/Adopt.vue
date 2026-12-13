@@ -6,6 +6,7 @@ import FormDialog from '@/components/admin/FormDialog.vue';
 import Notice from '@/components/admin/Notice.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
+import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -35,6 +36,8 @@ type Candidate = {
     type: string;
     node: string;
     pool: string | null;
+    /** A config lock on Proxmox (clone, migrate, backup…). */
+    lock?: string | null;
     /** A move into the pool under way, or why it failed. */
     pool_move?: { state: 'pending' | 'failed'; error: string | null } | null;
     status: string | null;
@@ -245,11 +248,27 @@ const submit = () => {
                             {{ formatBytes(vm.memory_bytes) }} ·
                             {{ formatBytes(vm.disk_bytes) }}
                         </td>
-                        <td class="px-4 py-3">{{ vm.status ?? '—' }}</td>
+                        <td class="px-4 py-3">
+                            {{ vm.status ?? '—' }}
+                            <StatusBadge
+                                v-if="vm.lock"
+                                tone="warning"
+                                :label="$t('Locked (:lock)', { lock: vm.lock })"
+                                :data-test="`vm-lock-${vm.vmid}`"
+                            />
+                        </td>
                         <td class="px-4 py-3 text-right">
                             <Button
                                 size="sm"
                                 variant="outline"
+                                :disabled="!!vm.lock"
+                                :title="
+                                    vm.lock
+                                        ? $t(
+                                              'Proxmox has locked this VM, e.g. during an unfinished clone. Unlock it on the node (qm unlock) if nothing is running.',
+                                          )
+                                        : undefined
+                                "
                                 @click="openAdopt(vm)"
                                 >{{ $t('Adopt') }}</Button
                             >
@@ -332,7 +351,16 @@ const submit = () => {
                                 {{ formatBytes(vm.memory_bytes) }} ·
                                 {{ formatBytes(vm.disk_bytes) }}
                             </td>
-                            <td class="px-4 py-3">{{ vm.status ?? '—' }}</td>
+                            <td class="px-4 py-3">
+                                {{ vm.status ?? '—' }}
+                                <StatusBadge
+                                    v-if="vm.lock"
+                                    tone="warning"
+                                    :label="
+                                        $t('Locked (:lock)', { lock: vm.lock })
+                                    "
+                                />
+                            </td>
                             <td class="px-4 py-3 text-right">
                                 <span
                                     v-if="vm.pool_move?.state === 'pending'"
