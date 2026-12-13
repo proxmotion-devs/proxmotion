@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { formatBytes, formatPercent, percentage } from '@/lib/format';
+import { backingLabel } from '@/lib/storageDisks';
 import {
     healthLabel,
     healthTone,
@@ -128,6 +129,22 @@ const bar = (problem: HealthProblem | null) =>
                 :class="tone(problem)"
             >
                 {{ problemText(problem) }}
+            </p>
+            <p
+                v-if="backingLabel(storage)"
+                class="text-xs text-muted-foreground"
+                data-test="storage-disks"
+            >
+                {{ backingLabel(storage) }}
+                <template v-if="(storage.disk_devpaths ?? []).length > 0">
+                    ·
+                    <span class="font-mono">{{
+                        storage.disk_devpaths!.join(', ')
+                    }}</span>
+                </template>
+                <template v-if="storage.disk_guessed">
+                    ({{ $t('estimated') }})
+                </template>
             </p>
             <p
                 v-if="storage.same_as"

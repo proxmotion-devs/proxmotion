@@ -152,6 +152,12 @@ export type NodeStorage = {
     /** The dashboard: how many of the panel's servers have their disk here. */
     server_count?: number;
     allocated_bytes?: number;
+    /** Where it lives: lvm:<vg>, zfs:<pool>, mount:<device>, network. */
+    disk_backing?: string | null;
+    /** The node's physical disks it lives on. */
+    disk_devpaths?: string[];
+    /** Whether that is a guess (the root file system, a pool of files). */
+    disk_guessed?: boolean;
     /** The dashboard: the storage on the same file system, whose space counts instead. */
     same_as?: string | null;
 };

@@ -3135,5 +3135,7 @@
     "No servers of the panel": "Panelin sunucusu yok",
     ":count storages; shared ones and those of one file system counted once": ":count storage; paylaşılanlar ve aynı dosya sistemindekiler bir kez sayılır",
     "Same file system as :storage; counted once.": ":storage ile aynı dosya sistemi; bir kez sayılır.",
-    "Storage space": "Depolama alanı"
+    "Storage space": "Depolama alanı",
+    "Network storage": "Ağ depolaması",
+    "estimated": "tahmini"
 }

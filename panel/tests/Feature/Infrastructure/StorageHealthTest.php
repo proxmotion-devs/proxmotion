@@ -77,6 +77,17 @@ class StorageHealthTest extends TestCase
         $this->assertSame(1073741824, $thin->metadata_total_bytes);
         $this->assertSame('HEALTH_OK', $pve1->storages()->where('name', 'ceph-vm')->sole()->pool_state);
 
+        // Which disks the storages live on: the thin pool's volume group is on
+        // the NVMe disk, so is the root file system of `local` (a guess),
+        // and Ceph is on other machines.
+        $this->assertSame('lvm:pve', $thin->disk_backing);
+        $this->assertSame(['/dev/nvme0n1'], $thin->disk_devpaths);
+        $this->assertFalse($thin->disk_guessed);
+        $local = $pve1->storages()->where('name', 'local')->sole();
+        $this->assertSame(['/dev/nvme0n1'], $local->disk_devpaths);
+        $this->assertTrue($local->disk_guessed);
+        $this->assertSame('network', $pve1->storages()->where('name', 'ceph-vm')->sole()->disk_backing);
+
         // The offline node is not asked.
         $this->assertSame(0, $this->cluster->nodes()->where('name', 'pve2')->sole()->disks()->count());
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/nodes/pve2/disks'));

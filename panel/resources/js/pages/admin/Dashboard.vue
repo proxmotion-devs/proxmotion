@@ -380,6 +380,7 @@ const severityText = {
                 v-if="scope !== null"
                 :disks="disks"
                 :error="null"
+                :storages="storage.storages"
                 :temperature-warning="thresholds.temperature_warning"
                 :temperature-critical="thresholds.temperature_critical"
             />

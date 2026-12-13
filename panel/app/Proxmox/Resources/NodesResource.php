@@ -90,6 +90,67 @@ final readonly class NodesResource
     }
 
     /**
+     * The node's LVM volume groups with the devices of their physical volumes.
+     *
+     * @return array<string, list<string>>
+     */
+    public function volumeGroups(string $node): array
+    {
+        $tree = $this->client->get('/nodes/'.rawurlencode($node).'/disks/lvm');
+        $groups = [];
+
+        foreach (ClusterResource::listOfArrays(is_array($tree) ? ($tree['children'] ?? []) : []) as $group) {
+            $groups[(string) ($group['name'] ?? '')] = array_map(
+                fn (array $volume) => (string) ($volume['name'] ?? ''),
+                ClusterResource::listOfArrays($group['children'] ?? []),
+            );
+        }
+
+        return $groups;
+    }
+
+    /**
+     * The devices (or files) a ZFS pool is made of: the leaves of its vdev tree.
+     *
+     * @return list<string>
+     */
+    public function zfsDevices(string $node, string $pool): array
+    {
+        $tree = $this->client->get('/nodes/'.rawurlencode($node).'/disks/zfs/'.rawurlencode($pool));
+        $leaves = [];
+        $walk = function (array $children) use (&$walk, &$leaves): void {
+            foreach (ClusterResource::listOfArrays($children) as $child) {
+                if ((int) ($child['leaf'] ?? 0) === 1) {
+                    $leaves[] = (string) ($child['name'] ?? '');
+                } else {
+                    $walk($child['children'] ?? []);
+                }
+            }
+        };
+        $walk(is_array($tree) ? ($tree['children'] ?? []) : []);
+
+        return $leaves;
+    }
+
+    /**
+     * The directories Proxmox mounted for directory storages, with their device.
+     *
+     * @return array<string, string>
+     */
+    public function directoryMounts(string $node): array
+    {
+        $mounts = [];
+
+        foreach (ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/disks/directory')) as $mount) {
+            if (is_string($mount['path'] ?? null) && is_string($mount['device'] ?? null)) {
+                $mounts[$mount['path']] = $mount['device'];
+            }
+        }
+
+        return $mounts;
+    }
+
+    /**
      * @return list<ZfsPoolInfo>
      */
     public function zfsPools(string $node): array
