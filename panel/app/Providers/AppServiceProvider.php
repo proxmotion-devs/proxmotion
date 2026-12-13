@@ -2,14 +2,18 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\StartSession;
 use App\Models\ApiToken;
 use App\Support\Broadcasting\ReverbFallback;
 use App\Support\Database\SqliteConnector;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession as BaseStartSession;
+use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -30,6 +34,12 @@ class AppServiceProvider extends ServiceProvider
 
         // IMMEDIATE SQLite transactions on PHP 8.3 too (config/database.php).
         $this->app->bind('db.connector.sqlite', SqliteConnector::class);
+
+        // Remembers Inertia's page visits for redirects back (App\Http\Middleware\StartSession).
+        $this->app->singleton(BaseStartSession::class, fn ($app) => new StartSession(
+            $app->make(SessionManager::class),
+            fn () => $app->make(CacheFactory::class),
+        ));
     }
 
     /**
