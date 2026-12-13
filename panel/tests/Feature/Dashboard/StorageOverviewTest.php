@@ -129,6 +129,22 @@ class StorageOverviewTest extends TestCase
             ->has('storage.nodes', 1));
     }
 
+    public function test_storages_of_one_file_system_count_once(): void
+    {
+        $this->storage($this->pve1, 'local', 50, 20);
+        $this->storage($this->pve1, 'backups-dir', 50, 20);
+        $this->storage($this->pve1, 'local-lvm', 100, 40);
+
+        $this->get(route('admin.dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('storage.totals.storages', 3)
+            ->where('storage.totals.total_bytes', 150 * self::GIB)
+            ->where('storage.nodes.0.total_bytes', 150 * self::GIB)
+            ->where('storage.storages.0.name', 'backups-dir')
+            ->where('storage.storages.0.same_as', null)
+            ->where('storage.storages.1.name', 'local')
+            ->where('storage.storages.1.same_as', 'backups-dir'));
+    }
+
     public function test_the_node_page_lists_the_servers_of_each_storage(): void
     {
         $local = $this->storage($this->pve1, 'local-lvm', 100, 40);

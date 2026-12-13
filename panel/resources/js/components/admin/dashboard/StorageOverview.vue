@@ -53,9 +53,12 @@ const nodePercent = (node: StorageOverview['nodes'][number]) =>
                 </p>
                 <p class="text-xs text-muted-foreground">
                     {{
-                        $t(':count storages; shared ones counted once', {
-                            count: String(storage.totals.storages),
-                        })
+                        $t(
+                            ':count storages; shared ones and those of one file system counted once',
+                            {
+                                count: String(storage.totals.storages),
+                            },
+                        )
                     }}
                 </p>
             </div>
@@ -111,11 +114,14 @@ const nodePercent = (node: StorageOverview['nodes'][number]) =>
                     data-test="storage-disks"
                 >
                     {{ storage.totals.disks }}
-                    <span class="text-sm font-normal text-muted-foreground">{{
-                        $t(':size raw', {
-                            size: formatBytes(storage.totals.disk_bytes),
-                        })
-                    }}</span>
+                    <span class="text-sm font-normal text-muted-foreground"
+                        >·
+                        {{
+                            $t(':size raw', {
+                                size: formatBytes(storage.totals.disk_bytes),
+                            })
+                        }}</span
+                    >
                 </p>
                 <p class="text-xs text-muted-foreground">
                     {{

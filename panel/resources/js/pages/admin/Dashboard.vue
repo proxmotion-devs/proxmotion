@@ -397,7 +397,7 @@ const severityText = {
         </section>
 
         <section class="flex flex-col gap-3">
-            <h2 class="font-medium">{{ $t('Storage') }}</h2>
+            <h2 class="font-medium">{{ $t('Storage space') }}</h2>
             <StorageOverview
                 :storage="storage"
                 :thresholds="storageThresholds"

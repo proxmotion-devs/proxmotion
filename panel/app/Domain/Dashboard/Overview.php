@@ -382,7 +382,8 @@ final readonly class Overview
      * The space of the nodes' storages as the last sync read it: totals, the
      * room left on each node, and each storage with the panel's servers whose
      * disk it holds. A shared storage is listed by every node that reaches it,
-     * so it counts once per cluster; the nodes' own room counts only their
+     * so it counts once per cluster, and so do storages of one file system;
+     * the nodes' own room counts only their
      * local storages. Physical disks add up their raw size, which says nothing
      * of RAID or ZFS redundancy.
      *
@@ -434,11 +435,29 @@ final readonly class Overview
                 'metadata_used_bytes' => $storage->metadata_used_bytes,
                 'metadata_total_bytes' => $storage->metadata_total_bytes,
                 'server_count' => $count,
+                'same_as' => null,
                 'allocated_bytes' => $mib * 1024 * 1024,
             ];
         }
 
-        $counted = array_filter($listed, fn (array $storage) => $storage['is_available'] && $storage['total_bytes'] !== null);
+        // Storages of one file system (a directory storage on the root file
+        // system next to `local`, an NFS export of a node's disk) report the
+        // same size and use to the byte: their space counts once.
+        $counted = [];
+        $seen = [];
+        foreach ($listed as $key => $storage) {
+            if (! $storage['is_available'] || $storage['total_bytes'] === null) {
+                continue;
+            }
+            $space = "{$storage['cluster']}:{$storage['total_bytes']}:{$storage['used_bytes']}";
+            if (isset($seen[$space])) {
+                $listed[$key]['same_as'] = $seen[$space];
+
+                continue;
+            }
+            $seen[$space] = $storage['name'];
+            $counted[$key] = $storage;
+        }
         $total = array_sum(array_column($counted, 'total_bytes'));
         $used = array_sum(array_column($counted, 'used_bytes'));
 

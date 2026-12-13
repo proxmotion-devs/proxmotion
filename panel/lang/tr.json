@@ -3125,7 +3125,6 @@
     "Outside the resource pool": "Resource pool dışındakiler",
     "The panel can only see these: its token has no rights on them. To take one over, add it to the pool :pool in Proxmox (Datacenter → Pools); it is listed above after that.": "Panel bunları yalnızca görebilir: token'ının bunlar üzerinde yetkisi yok. Birini devralmak için Proxmox'ta :pool havuzuna ekleyin (Datacenter → Pools); ardından yukarıda listelenir.",
     "Storage capacity": "Depolama kapasitesi",
-    ":count storages; shared ones counted once": ":count storage; paylaşılanlar bir kez sayılır",
     "Used": "Kullanılan",
     ":count servers · :size allocated": ":count sunucu · :size ayrılmış",
     "Physical disks": "Fiziksel diskler",
@@ -3133,5 +3132,8 @@
     "Raw size, before RAID or ZFS redundancy.": "Ham boyut; RAID veya ZFS yedekliliği düşülmeden.",
     "Hottest :temperature °C; raw size, before RAID or ZFS redundancy.": "En sıcak :temperature °C; ham boyut, RAID veya ZFS yedekliliği düşülmeden.",
     "Local storages": "Yerel storage'lar",
-    "No servers of the panel": "Panelin sunucusu yok"
+    "No servers of the panel": "Panelin sunucusu yok",
+    ":count storages; shared ones and those of one file system counted once": ":count storage; paylaşılanlar ve aynı dosya sistemindekiler bir kez sayılır",
+    "Same file system as :storage; counted once.": ":storage ile aynı dosya sistemi; bir kez sayılır.",
+    "Storage space": "Depolama alanı"
 }

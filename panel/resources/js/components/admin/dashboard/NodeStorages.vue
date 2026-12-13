@@ -130,6 +130,17 @@ const bar = (problem: HealthProblem | null) =>
                 {{ problemText(problem) }}
             </p>
             <p
+                v-if="storage.same_as"
+                class="text-xs text-muted-foreground"
+                data-test="storage-same-as"
+            >
+                {{
+                    $t('Same file system as :storage; counted once.', {
+                        storage: storage.same_as,
+                    })
+                }}
+            </p>
+            <p
                 v-if="storage.server_count !== undefined"
                 class="text-xs text-muted-foreground"
                 data-test="storage-servers"

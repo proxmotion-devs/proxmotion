@@ -152,6 +152,8 @@ export type NodeStorage = {
     /** The dashboard: how many of the panel's servers have their disk here. */
     server_count?: number;
     allocated_bytes?: number;
+    /** The dashboard: the storage on the same file system, whose space counts instead. */
+    same_as?: string | null;
 };
 
 export type StorageServer = {
