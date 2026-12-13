@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Provisioning;
 
 use App\Models\Server;
+use App\Provisioning\Pipelines\CreateServerPipeline;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
@@ -163,7 +164,8 @@ final readonly class StaleVolumes
                 return;
             }
 
-            if ($config === null) {
+            // Another VM under the VMID: none of its volumes is the server's to delete.
+            if ($config === null || CreateServerPipeline::belongsToAnotherServer($config, $server)) {
                 return;
             }
         }

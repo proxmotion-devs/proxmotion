@@ -28,6 +28,7 @@ use App\Provisioning\ResourceLimits;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
 use App\Provisioning\VmLabels;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Data\BootDisk;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\GuestAgentException;
@@ -93,6 +94,11 @@ final readonly class CreateServerPipeline implements StagedPipeline
      */
     public static function isOwnedConfig(?array $config, Server $server): bool
     {
+        // A VM of another server with the same name (hostname) is never this one's.
+        if (self::belongsToAnotherServer($config, $server) || ($config !== null && VmOwnership::isTemplate($config))) {
+            return false;
+        }
+
         return $config === null
             || str_contains(is_string($config['description'] ?? null) ? $config['description'] : '', "Server {$server->uuid}")
             || ($config['name'] ?? null) === $server->vmName();
@@ -109,8 +115,28 @@ final readonly class CreateServerPipeline implements StagedPipeline
     {
         $notes = is_string($config['description'] ?? null) ? $config['description'] : '';
 
-        return preg_match_all('/Server ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i', $notes, $matches) > 0
+        // Only the panel's own markers (VmLabels, containers' marker), so an
+        // administrator's note mentioning a uuid never locks a server out.
+        return preg_match_all('/(?:Managed by Proxmotion\. Server|Proxmotion server) ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i', $notes, $matches) > 0
             && ! in_array(strtolower($server->uuid), array_map(strtolower(...), $matches[1]), true);
+    }
+
+    /**
+     * Refuse to stop or delete a VM that is not the server's
+     * (App\Provisioning\VmOwnership): another server's, or one the panel
+     * never made (another MAC address and no notes naming the server).
+     *
+     * @param  array<string, mixed>|null  $config
+     *
+     * @throws ForeignVm
+     */
+    private static function assertDeletable(?array $config, Server $server): void
+    {
+        try {
+            app(VmOwnership::class)->assertConfig($config, $server);
+        } catch (ForeignVm) {
+            throw ForeignVm::at($server->vmid);
+        }
     }
 
     /**
@@ -150,9 +176,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
             return null;
         }
 
-        if (self::belongsToAnotherServer($config, $server)) {
-            throw ForeignVm::at($server->vmid);
-        }
+        self::assertDeletable($config, $server);
 
         $task->rememberInput('previous_net0', is_string($config['net0'] ?? null) ? $config['net0'] : null);
         $client->taskWaiter()->waitForVm($server->node->name, $server->vmid);
@@ -189,9 +213,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
             function () use ($qemu, $server) {
                 $config = $qemu->config($server->vmid);
 
-                if (self::belongsToAnotherServer($config, $server)) {
-                    throw ForeignVm::at($server->vmid);
-                }
+                self::assertDeletable($config, $server);
 
                 return $config !== null ? $qemu->destroy($server->vmid) : null;
             },
@@ -283,6 +305,11 @@ final readonly class CreateServerPipeline implements StagedPipeline
             $task->completeStep('clone', 'VM already exists.');
 
             return null;
+        }
+
+        // Not on this node: a VM or container on another node of the cluster may hold the VMID now.
+        if ($task->stageValue('upid') === null && ! $client->cluster()->isVmidFree($server->vmid)) {
+            throw ForeignVm::refused($server->vmid);
         }
 
         $delay = $this->stages->proxmoxTask($task, $client, fn () => $this->startClone($task, $server), timeoutSeconds: 1800);

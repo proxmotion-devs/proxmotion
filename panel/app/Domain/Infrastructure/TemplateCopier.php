@@ -24,6 +24,7 @@ use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -299,7 +300,9 @@ final readonly class TemplateCopier
 
         return match ($copy->stage) {
             // A full clone on the template's own node, into the panel's resource pool.
-            'clone' => $client->qemu($source)->clone($copy->source_vmid, $copy->vmid, (string) ($copy->name ?: "template-{$copy->source_vmid}"), null, $copy->cluster->resource_pool),
+            'clone' => $client->cluster()->isVmidFree($copy->vmid)
+                ? $client->qemu($source)->clone($copy->source_vmid, $copy->vmid, (string) ($copy->name ?: "template-{$copy->source_vmid}"), null, $copy->cluster->resource_pool)
+                : throw new RuntimeException("VMID {$copy->vmid} is no longer free on the cluster. Copy the template again."),
             // Stopped, so offline: its disks are copied to the target node's storage.
             'migrate' => $client->qemu($source)->migrate(
                 $copy->vmid,
@@ -417,7 +420,10 @@ final readonly class TemplateCopier
                 $config = $qemu->config($copy->vmid);
 
                 // Only the copy this run cloned: named after the template, not a template.
-                if ($config !== null && ($config['template'] ?? 0) != 1 && ($config['name'] ?? null) === $name) {
+                // Never a server's VM that happens to have the same name.
+                $notes = is_string($config['description'] ?? null) ? $config['description'] : '';
+
+                if ($config !== null && ($config['template'] ?? 0) != 1 && ($config['name'] ?? null) === $name && preg_match('/(?:Managed by Proxmotion\. Server|Proxmotion server) /i', $notes) !== 1) {
                     // A stopped clone leaves its lock behind, which only root may remove.
                     if (($config['lock'] ?? null) === 'clone') {
                         $copy->forceFill(['error' => mb_substr("{$copy->error} Proxmox left VM {$copy->vmid} locked on {$node}: delete it there with qm unlock {$copy->vmid} and qm destroy {$copy->vmid}.", 0, 2000)])->save();

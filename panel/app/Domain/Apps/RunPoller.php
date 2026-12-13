@@ -9,6 +9,8 @@ use App\Enums\AppRunStatus;
 use App\Jobs\StopAppScript;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
+use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\GuestAgentResource;
@@ -45,8 +47,18 @@ final readonly class RunPoller
         }
 
         $server = $run->installation->server;
-        $agent = $this->clients->forCluster($server->cluster)->guestAgent($server->node->name);
+        $client = $this->clients->forCluster($server->cluster);
+        $agent = $client->guestAgent($server->node->name);
         $timedOut = $run->deadline()?->isPast() ?? false;
+
+        // Nothing is read from a VM that is not the server's: as if it did not answer.
+        try {
+            app(VmOwnership::class)->assertServer($client, $server);
+        } catch (ForeignVm|ProxmoxException) {
+            $timedOut && $this->timedOut($run);
+
+            return;
+        }
         $directory = $run->guestDirectory();
 
         try {

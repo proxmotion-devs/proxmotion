@@ -1,0 +1,185 @@
+<?php
+
+namespace Tests\Feature\Servers;
+
+use App\Domain\Migration\AdoptServer;
+use App\Domain\Servers\ConsoleSessions;
+use App\Domain\Servers\ConsoleUnavailable;
+use App\Domain\Servers\GuestSshKeys;
+use App\Domain\Servers\GuestSshKeysUnavailable;
+use App\Domain\Servers\ServerPower;
+use App\Domain\Usage\DiskSpace;
+use App\Enums\NetworkModel;
+use App\Enums\PowerAction;
+use App\Enums\ServerStatus;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
+use App\Jobs\RunServerTask;
+use App\Models\Server;
+use App\Models\User;
+use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Pipelines\CreateServerPipeline;
+use App\Provisioning\ServerCreator;
+use App\Provisioning\TaskRunner;
+use App\Provisioning\VmOwnership;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
+use Tests\Concerns\BuildsInfrastructure;
+use Tests\Support\FakeProxmoxCluster;
+use Tests\TestCase;
+
+/**
+ * Every operation checks that the VM under the server's VMID is the
+ * server's (App\Provisioning\VmOwnership) before it changes it, runs
+ * anything inside it or opens its console.
+ */
+class VmOwnershipTest extends TestCase
+{
+    use BuildsInfrastructure, RefreshDatabase;
+
+    private FakeProxmoxCluster $proxmox;
+
+    private Server $server;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Sleep::fake();
+        $this->buildInfrastructure();
+        $this->proxmox = (new FakeProxmoxCluster)->addTemplate(9000)->install();
+        $this->server = app(ServerCreator::class)->create($this->order())->refresh();
+        $this->admin = User::factory()->withTwoFactor()->create();
+    }
+
+    private function config(): array
+    {
+        return $this->proxmox->vms[$this->server->vmid]['config'];
+    }
+
+    /** Another server's VM under this server's VMID. */
+    private function giveTheVmToAnotherServer(): void
+    {
+        $this->proxmox->vms[$this->server->vmid]['config']['description'] = 'Managed by Proxmotion. Server '.Str::uuid();
+    }
+
+    /** A VM the panel never made: no notes, another MAC address and name. */
+    private function replaceTheVmByHand(): void
+    {
+        $this->proxmox->vms[$this->server->vmid]['config']['description'] = 'customer database';
+        $this->proxmox->vms[$this->server->vmid]['config']['name'] = 'db1';
+        $this->proxmox->vms[$this->server->vmid]['config']['net0'] = 'virtio=BC:24:11:99:99:99,bridge=vmbr0';
+    }
+
+    public function test_tasks_never_touch_a_vm_of_another_server()
+    {
+        $this->giveTheVmToAnotherServer();
+
+        foreach ([PowerAction::Stop, PowerAction::Reboot] as $action) {
+            $task = app(ServerPower::class)->request($this->server->refresh(), $action, $this->admin, null)->refresh();
+
+            $this->assertSame(TaskStatus::Failed, $task->status);
+            $this->assertStringContainsString('was not created by Proxmotion for this server', (string) $task->error);
+        }
+
+        $this->assertSame('running', $this->proxmox->vms[$this->server->vmid]['status']);
+    }
+
+    public function test_tasks_never_touch_a_vm_the_panel_never_made()
+    {
+        $this->replaceTheVmByHand();
+
+        $task = app(ServerPower::class)->request($this->server, PowerAction::Stop, $this->admin, null)->refresh();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame('running', $this->proxmox->vms[$this->server->vmid]['status']);
+
+        $terminate = app(TaskRunner::class)->start($this->server->refresh(), TaskType::Terminate, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Failed, $terminate->status);
+        $this->assertArrayHasKey($this->server->vmid, $this->proxmox->vms);
+        $this->assertNotSame(ServerStatus::Terminated, $this->server->refresh()->status);
+    }
+
+    public function test_the_servers_own_vm_without_notes_is_still_its_own()
+    {
+        // Servers created before the notes were written: the MAC address says it is theirs.
+        $this->proxmox->vms[$this->server->vmid]['config']['description'] = '';
+
+        $task = app(ServerPower::class)->request($this->server, PowerAction::Stop, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame('stopped', $this->proxmox->vms[$this->server->vmid]['status']);
+    }
+
+    public function test_the_console_logs_and_guest_reads_refuse_a_foreign_vm()
+    {
+        $this->giveTheVmToAnotherServer();
+
+        try {
+            app(ConsoleSessions::class)->open($this->server, $this->admin);
+            $this->fail('The console of another server\'s VM was opened.');
+        } catch (ConsoleUnavailable) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->expectException(GuestSshKeysUnavailable::class);
+        $this->assertFalse(app(DiskSpace::class)->refresh($this->server)['available']);
+        app(GuestSshKeys::class)->read($this->server);
+    }
+
+    public function test_a_vm_with_the_servers_name_but_another_servers_notes_is_not_its_own()
+    {
+        $config = ['name' => $this->server->vmName(), 'description' => 'Managed by Proxmotion. Server '.Str::uuid()];
+
+        $this->assertFalse(CreateServerPipeline::isOwnedConfig($config, $this->server));
+        $this->assertFalse(CreateServerPipeline::isOwnedConfig(['name' => $this->server->vmName(), 'template' => 1], $this->server));
+        $this->assertTrue(CreateServerPipeline::isOwnedConfig(['name' => $this->server->vmName()], $this->server));
+    }
+
+    public function test_an_administrators_note_mentioning_a_uuid_does_not_lock_the_server_out()
+    {
+        $this->proxmox->vms[$this->server->vmid]['config']['description'] = 'Server '.Str::uuid().' was its predecessor';
+
+        app(VmOwnership::class)->assertConfig($this->config(), $this->server);
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_a_new_server_is_not_cloned_while_another_node_holds_its_vmid()
+    {
+        Queue::fake([RunServerTask::class]);
+        $server = app(ServerCreator::class)->create($this->order(['hostname' => 'web2.example.com']))->refresh();
+        // Taken on Proxmox after the panel reserved it, by a VM on another node.
+        $this->proxmox->addVm($server->vmid, 'someone-else', node: 'pve2');
+        $this->proxmox->strictNode[] = $server->vmid;
+
+        $job = new RunServerTask($server->tasks()->sole());
+        $job->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+
+        $this->assertSame(TaskStatus::Failed, $server->tasks()->sole()->status);
+        $this->assertSame('someone-else', $this->proxmox->vms[$server->vmid]['config']['name']);
+        $this->assertSame('pve2', $this->proxmox->vms[$server->vmid]['node']);
+    }
+
+    public function test_adoption_refuses_a_vm_another_server_of_the_panel_owns()
+    {
+        $this->proxmox->addVm(160, 'copy-of-web1');
+        $this->proxmox->vms[160]['config']['description'] = "Managed by Proxmotion. Server {$this->server->uuid}";
+        $free = $this->ipv4Pool->addresses()->whereNull('server_id')->where('is_reserved', false)->orderBy('id')->take(1)->get();
+
+        $this->expectException(ProvisioningException::class);
+        $this->expectExceptionMessage('was made by Proxmotion for another server');
+
+        app(AdoptServer::class)->adopt($this->cluster, 160, $this->package, NetworkModel::Bridged, $free->pluck('id')->all());
+    }
+
+    public function test_foreign_vm_errors_say_what_happened()
+    {
+        $this->assertStringContainsString('left it alone', ForeignVm::refused(5)->getMessage());
+    }
+}

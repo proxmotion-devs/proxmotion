@@ -13,16 +13,21 @@ use App\Models\AppInstallation;
 use App\Models\Backup;
 use App\Models\Server;
 use App\Models\Task;
+use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\GuestRefresh;
 use App\Provisioning\Stages\HasOwnDeadline;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
+use App\Provisioning\StaleVolumes;
 use App\Provisioning\VmLabels;
+use App\Provisioning\VmOwnership;
 use App\Provisioning\VmState;
 use App\Proxmox\Data\BootDisk;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxTaskFailed;
+use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
+use App\Proxmox\Resources\QemuResource;
 use RuntimeException;
 
 /**
@@ -44,6 +49,7 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
         private GuestScripts $guestScripts,
         private GuestRefresh $refresh,
         private ServerVerifier $verifier,
+        private VmOwnership $ownership,
     ) {}
 
     public function stages(): array
@@ -89,6 +95,11 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
 
         if (! is_bool($task->input['was_running'] ?? null)) {
             if ($qemu->config($server->vmid) === null) {
+                // Restored from scratch only under a VMID no VM or container of the cluster has.
+                if (! $client->cluster()->isVmidFree($server->vmid)) {
+                    throw ForeignVm::refused($server->vmid);
+                }
+
                 $task->rememberInput('vm_missing', true);
                 $task->rememberInput('was_running', false);
                 $task->completeStep('stop', 'The VM has no configuration (an earlier restore failed): it is restored from scratch.');
@@ -146,13 +157,17 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
                 $task,
                 $client,
                 // A VM restored from scratch joins the resource pool again (its pool privileges no longer reach it otherwise).
-                fn () => $qemu->restore(
-                    $server->vmid,
-                    $backup->volume,
-                    $server->storage?->name,
-                    ($task->input['vm_missing'] ?? false) === true ? $server->cluster->resource_pool : null,
-                    allowIdentityMismatch: $mismatchAllowed,
-                ),
+                function () use ($client, $qemu, $server, $task, $backup, $mismatchAllowed) {
+                    $this->assertRestorable($client, $qemu, $server, $task, $mismatchAllowed);
+
+                    return $qemu->restore(
+                        $server->vmid,
+                        $backup->volume,
+                        $server->storage?->name,
+                        ($task->input['vm_missing'] ?? false) === true ? $server->cluster->resource_pool : null,
+                        allowIdentityMismatch: $mismatchAllowed,
+                    );
+                },
                 timeoutSeconds: $this->deadlineMinutes() * 60,
                 pollSeconds: 15,
             );
@@ -178,6 +193,8 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
 
         // The restore replaced the VM's disks, and its snapshots with them.
         $server->snapshots()->delete();
+        // Old copies a disk move left were deleted with the VM's disks, and the restored VM may reuse their names.
+        StaleVolumes::drop($server);
         // Apps installed since the backup are gone from the disk.
         AppInstallation::query()
             ->where('server_id', $server->id)
@@ -198,6 +215,29 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
         $task->completeStep('restore');
 
         return null;
+    }
+
+    /**
+     * Right before Proxmox overwrites the VM: still the server's own VM, or
+     * (restored from scratch) still no VM under its VMID. Before an identity
+     * mismatch is overridden the VM must be the server's by its notes or MAC
+     * address.
+     *
+     * @throws ForeignVm
+     */
+    private function assertRestorable(ProxmoxClient $client, QemuResource $qemu, Server $server, Task $task, bool $mismatchAllowed): void
+    {
+        $config = $qemu->config($server->vmid);
+
+        if ($config === null) {
+            if (! $client->cluster()->isVmidFree($server->vmid)) {
+                throw ForeignVm::refused($server->vmid);
+            }
+
+            return;
+        }
+
+        $this->ownership->assertConfig($config, $server, strict: $mismatchAllowed || $task->dispatch === 0);
     }
 
     /**

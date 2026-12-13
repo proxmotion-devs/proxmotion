@@ -7,6 +7,8 @@ namespace App\Domain\Apps;
 use App\Models\AppInstallation;
 use App\Models\AppLog;
 use App\Models\AppRun;
+use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\GuestAgentResource;
@@ -210,7 +212,9 @@ final readonly class AppLogs
         try {
             $installation = $log->installation;
             $server = $installation->server;
-            $agent = $this->clients->forCluster($server->cluster)->guestAgent($server->node->name);
+            $client = $this->clients->forCluster($server->cluster);
+            app(VmOwnership::class)->assertServer($client, $server);
+            $agent = $client->guestAgent($server->node->name);
             $maxChunks = $final ? 256 : self::MAX_CHUNKS;
 
             for ($i = 0; $i < $maxChunks; $i++) {
@@ -222,7 +226,7 @@ final readonly class AppLogs
                     break;
                 }
             }
-        } catch (ProxmoxException) {
+        } catch (ProxmoxException|ForeignVm) {
             if (! $final) {
                 return;
             }

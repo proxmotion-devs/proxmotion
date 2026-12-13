@@ -194,7 +194,9 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
                         // The TPM state is always raw; the cloud-init drive keeps its format.
                         $small ? null : (is_string($task->input['format'] ?? null) ? $task->input['format'] : null),
                     ),
-                    timeoutSeconds: self::DEADLINE_MINUTES * 60,
+                    // Longer than the task's deadline, so deadlineExceeded() always stops a
+                    // move that runs too long instead of this wait giving up on it first.
+                    timeoutSeconds: (self::DEADLINE_MINUTES + 60) * 60,
                     pollSeconds: 30,
                 );
             } catch (ProxmoxUnreachable $e) {
@@ -305,15 +307,7 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
             }
         }
 
-        try {
-            $disk = BootDisk::fromConfig($client->qemu($server->node->name)->config($server->vmid) ?? []);
-        } catch (ProxmoxException) {
-            return;
-        }
-
-        if ($disk?->storage !== null) {
-            self::recordStorage($server, $disk->storage);
-        }
+        $this->recordBootStorage($client, $server);
     }
 
     /**
@@ -342,7 +336,24 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
             // Failed or stopped: nothing runs any more.
         }
 
+        // Abandoned now: the boot disk may have moved before the move stopped.
+        $this->recordBootStorage($client, $task->server);
+
         return false;
+    }
+
+    /** Record where the boot disk of the server's VM is now, if Proxmox says. */
+    private function recordBootStorage(ProxmoxClient $client, Server $server): void
+    {
+        try {
+            $disk = BootDisk::fromConfig($client->qemu($server->node->name)->config($server->vmid) ?? []);
+        } catch (ProxmoxException) {
+            return;
+        }
+
+        if ($disk?->storage !== null) {
+            self::recordStorage($server, $disk->storage);
+        }
     }
 
     /**

@@ -7,6 +7,8 @@ namespace App\Domain\Infrastructure;
 use App\Enums\ServerStatus;
 use App\Models\OsTemplate;
 use App\Models\Server;
+use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Support\Collection;
@@ -48,7 +50,14 @@ final readonly class OsReleaseCheck
      */
     public function read(Server $server): OsRelease
     {
-        $agent = $this->clients->forCluster($server->cluster)->guestAgent($server->node->name);
+        $client = $this->clients->forCluster($server->cluster);
+
+        try {
+            app(VmOwnership::class)->assertServer($client, $server);
+        } catch (ForeignVm|ProxmoxException) {
+            throw new OsReleaseUnavailable($server);
+        }
+        $agent = $client->guestAgent($server->node->name);
 
         foreach (self::PATHS as $path) {
             try {
