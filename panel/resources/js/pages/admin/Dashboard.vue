@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ChevronRight,
     CircleCheck,
@@ -11,6 +11,7 @@ import {
     RefreshCwOff,
     ServerCrash,
     ServerOff,
+    X,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 import { computed } from 'vue';
@@ -21,6 +22,10 @@ import { useDateTime } from '@/composables/useDateTime';
 import { formatUsageValue } from '@/lib/format';
 import { TASK_TYPE_LABELS } from '@/lib/taskTypes';
 import { dashboard } from '@/routes/admin';
+import {
+    dismiss as dismissAttention,
+    restore as restoreAttention,
+} from '@/routes/admin/dashboard/attention';
 import { index as clusters } from '@/routes/admin/clusters';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as ipPools } from '@/routes/admin/ip-pools';
@@ -50,7 +55,7 @@ const props = defineProps<{
         os_templates: number;
         packages: number;
         drifts: number;
-        /** Storages and disks in warning or critical health (docs/adr/0047). */
+        /** Storages and disks that need attention: unhealthy, unavailable or nearly full (docs/adr/0047). */
         storage_problems: number;
     };
     /** Servers over their traffic quota or a usage limit right now (docs/adr/0039). */
@@ -75,6 +80,8 @@ const props = defineProps<{
         server: { uuid: string; hostname: string };
     }[];
     failedTaskCount: number;
+    /** Items of "Needs attention" this administrator ignores while they count the same things. */
+    dismissedAttention: string[];
 }>();
 
 const { formatDateTime } = useDateTime();
@@ -89,7 +96,7 @@ type Attention = {
     href?: RouteDefinition<'get'>;
 };
 
-const attention = computed<Attention[]>(() =>
+const allAttention = computed<Attention[]>(() =>
     (
         [
             {
@@ -125,7 +132,7 @@ const attention = computed<Attention[]>(() =>
             },
             {
                 key: 'storage',
-                label: 'Storages or disks in poor health',
+                label: 'Storages or disks that need attention',
                 count: props.stats.storage_problems,
                 severity: 'warning',
                 icon: HardDrive,
@@ -149,6 +156,23 @@ const attention = computed<Attention[]>(() =>
         ] satisfies Attention[]
     ).filter((item) => item.count > 0),
 );
+
+// Items this administrator ignores come back once what they count changes (App\Domain\Dashboard\Attention).
+const attention = computed(() =>
+    allAttention.value.filter(
+        (item) => !props.dismissedAttention.includes(item.key),
+    ),
+);
+const ignored = computed(() =>
+    allAttention.value.filter((item) =>
+        props.dismissedAttention.includes(item.key),
+    ),
+);
+
+const ignore = (item: Attention) =>
+    router.post(dismissAttention(item.key).url, {}, { preserveScroll: true });
+const showAgain = (item: Attention) =>
+    router.delete(restoreAttention(item.key).url, { preserveScroll: true });
 
 // Only connected clusters with nodes are checked; before that, "all clear" would claim too much.
 const checkable = computed(
@@ -327,9 +351,13 @@ const severityText = {
                         </p>
                         <p class="text-muted-foreground">
                             {{
-                                $t(
-                                    'Clusters sync, nodes are online, storage is healthy, and no task failed in the last 24 hours.',
-                                )
+                                ignored.length > 0
+                                    ? $t(
+                                          'Everything left is ignored. It comes back when something new comes up.',
+                                      )
+                                    : $t(
+                                          'Clusters sync, nodes are online, storage is healthy, and no task failed in the last 24 hours.',
+                                      )
                             }}
                         </p>
                     </div>
@@ -341,34 +369,50 @@ const severityText = {
                         :key="item.key"
                         :data-test="`attention-${item.key}`"
                     >
-                        <component
-                            :is="item.href ? Link : 'div'"
-                            :href="item.href"
-                            class="flex items-center gap-3 px-4 py-3 text-sm outline-none"
-                            :class="
-                                item.href
-                                    ? 'transition-colors hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset'
-                                    : ''
-                            "
-                        >
+                        <div class="flex items-center">
                             <component
-                                :is="item.icon"
-                                class="size-4 shrink-0"
-                                :class="severityText[item.severity]"
-                                aria-hidden="true"
-                            />
-                            <span class="flex-1 font-medium">
-                                {{ $t(item.label) }}
-                            </span>
-                            <span class="font-semibold tabular-nums">
-                                {{ item.count }}
-                            </span>
-                            <ChevronRight
-                                v-if="item.href"
-                                class="size-4 shrink-0 text-muted-foreground"
-                                aria-hidden="true"
-                            />
-                        </component>
+                                :is="item.href ? Link : 'div'"
+                                :href="item.href"
+                                class="flex flex-1 items-center gap-3 py-3 pl-4 text-sm outline-none"
+                                :class="
+                                    item.href
+                                        ? 'transition-colors hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset'
+                                        : ''
+                                "
+                            >
+                                <component
+                                    :is="item.icon"
+                                    class="size-4 shrink-0"
+                                    :class="severityText[item.severity]"
+                                    aria-hidden="true"
+                                />
+                                <span class="flex-1 font-medium">
+                                    {{ $t(item.label) }}
+                                </span>
+                                <span class="font-semibold tabular-nums">
+                                    {{ item.count }}
+                                </span>
+                                <ChevronRight
+                                    v-if="item.href"
+                                    class="size-4 shrink-0 text-muted-foreground"
+                                    aria-hidden="true"
+                                />
+                            </component>
+                            <button
+                                type="button"
+                                class="mx-2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                                :title="
+                                    $t('Ignore until something new comes up')
+                                "
+                                :aria-label="
+                                    $t('Ignore until something new comes up')
+                                "
+                                :data-test="`attention-ignore-${item.key}`"
+                                @click="ignore(item)"
+                            >
+                                <X class="size-4" aria-hidden="true" />
+                            </button>
+                        </div>
 
                         <ul
                             v-if="item.key === 'failed-tasks'"
@@ -522,6 +566,45 @@ const severityText = {
                         </ul>
                     </li>
                 </ul>
+
+                <details
+                    v-if="ignored.length > 0"
+                    class="mt-auto border-t px-4 py-2 text-sm"
+                    data-test="attention-ignored"
+                >
+                    <summary
+                        class="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+                    >
+                        {{
+                            $t('Ignored (:count)', {
+                                count: String(ignored.length),
+                            })
+                        }}
+                    </summary>
+                    <ul class="mt-2 flex flex-col gap-1">
+                        <li
+                            v-for="item in ignored"
+                            :key="item.key"
+                            class="flex items-center gap-3 text-muted-foreground"
+                        >
+                            <component
+                                :is="item.icon"
+                                class="size-4 shrink-0"
+                                aria-hidden="true"
+                            />
+                            <span class="flex-1">{{ $t(item.label) }}</span>
+                            <span class="tabular-nums">{{ item.count }}</span>
+                            <button
+                                type="button"
+                                class="text-xs underline-offset-4 hover:text-foreground hover:underline"
+                                :data-test="`attention-show-${item.key}`"
+                                @click="showAgain(item)"
+                            >
+                                {{ $t('Show again') }}
+                            </button>
+                        </li>
+                    </ul>
+                </details>
             </section>
 
             <section

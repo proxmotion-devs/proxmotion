@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Dashboard\Attention;
 use App\Domain\Reports\Reports;
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\PanelSettings;
@@ -16,6 +17,7 @@ use App\Http\Controllers\Admin\BulkTerminateController;
 use App\Http\Controllers\Admin\ClusterController;
 use App\Http\Controllers\Admin\ContainerTemplateController;
 use App\Http\Controllers\Admin\CustomScriptController;
+use App\Http\Controllers\Admin\DashboardAttentionController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DnsProviderController;
 use App\Http\Controllers\Admin\DriftController;
@@ -59,6 +61,10 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('/', DashboardController::class)->name('dashboard');
+Route::post('dashboard/attention/{item}', [DashboardAttentionController::class, 'store'])->name('dashboard.attention.dismiss')
+    ->whereIn('item', Attention::ITEMS);
+Route::delete('dashboard/attention/{item}', [DashboardAttentionController::class, 'destroy'])->name('dashboard.attention.restore')
+    ->whereIn('item', Attention::ITEMS);
 Route::get('help', HelpController::class)->name('help');
 Route::get('settings', [PanelSettingsController::class, 'index'])->name('settings.index');
 Route::post('settings/notifications/test', [PanelSettingsController::class, 'test'])->name('settings.test-email')

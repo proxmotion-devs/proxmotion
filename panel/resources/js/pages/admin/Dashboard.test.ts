@@ -9,6 +9,7 @@ vi.mock('@inertiajs/vue3', () => ({
         template: '<a :href="href?.url ?? href"><slot /></a>',
     },
     usePage: () => ({ props: { locale: 'en' } }),
+    router: { post: vi.fn(), delete: vi.fn() },
 }));
 
 const stats = {
@@ -46,6 +47,7 @@ const mountDashboard = (props: Record<string, unknown> = {}) =>
             usageViolationCount: 0,
             failedTasks: [],
             failedTaskCount: 0,
+            dismissedAttention: [],
             ...props,
         },
         global: {
@@ -138,6 +140,39 @@ describe('Dashboard', () => {
             wrapper.find('[data-test="attention-servers-error"]').exists(),
         ).toBe(true);
         expect(wrapper.find('[data-test="attention-storage"]').exists()).toBe(
+            false,
+        );
+    });
+
+    it('moves ignored problems under a summary and calls it clear when only they are left', () => {
+        const wrapper = mountDashboard({
+            stats: { ...stats, storage_problems: 4 },
+            dismissedAttention: ['storage'],
+        });
+
+        expect(wrapper.find('[data-test="attention-storage"]').exists()).toBe(
+            false,
+        );
+        expect(wrapper.find('[data-test="attention-clear"]').text()).toContain(
+            'Everything left is ignored.',
+        );
+        expect(
+            wrapper.find('[data-test="attention-ignored"]').text(),
+        ).toContain('Ignored (1)');
+        expect(
+            wrapper.find('[data-test="attention-show-storage"]').exists(),
+        ).toBe(true);
+    });
+
+    it('offers to ignore each problem', () => {
+        const wrapper = mountDashboard({
+            stats: { ...stats, storage_problems: 4 },
+        });
+
+        expect(
+            wrapper.find('[data-test="attention-ignore-storage"]').exists(),
+        ).toBe(true);
+        expect(wrapper.find('[data-test="attention-ignored"]').exists()).toBe(
             false,
         );
     });

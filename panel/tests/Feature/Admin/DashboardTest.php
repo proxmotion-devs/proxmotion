@@ -70,6 +70,42 @@ class DashboardTest extends TestCase
                 ->where('failedTaskCount', 1));
     }
 
+    public function test_an_ignored_item_stays_hidden_until_what_it_counts_changes(): void
+    {
+        $server = Server::factory()->create();
+        $this->task($server, TaskStatus::Failed, now()->subHour());
+
+        $this->post(route('admin.dashboard.attention.dismiss', 'failed-tasks'))
+            ->assertRedirect(route('admin.dashboard'))
+            ->assertSessionHas('inertia.flash_data.toast.type', 'success');
+        $this->get(route('admin.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('dismissedAttention', ['failed-tasks']));
+
+        // Another administrator still sees it.
+        $this->actingAs(User::factory()->withTwoFactor()->create())->get(route('admin.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('dismissedAttention', []));
+        $this->actingAs(User::query()->firstOrFail());
+
+        // A new failure brings it back.
+        $this->task($server, TaskStatus::Failed, now()->subMinute());
+        $this->get(route('admin.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('dismissedAttention', []));
+
+        // Ignored again, then shown again by hand.
+        $this->post(route('admin.dashboard.attention.dismiss', 'failed-tasks'));
+        $this->delete(route('admin.dashboard.attention.restore', 'failed-tasks'))->assertRedirect(route('admin.dashboard'));
+        $this->get(route('admin.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('dismissedAttention', []));
+    }
+
+    public function test_nothing_to_ignore_and_unknown_items_are_refused(): void
+    {
+        $this->post(route('admin.dashboard.attention.dismiss', 'failed-tasks'))->assertRedirect(route('admin.dashboard'));
+        $this->assertDatabaseCount('dashboard_dismissals', 0);
+
+        $this->post('/admin/dashboard/attention/nonsense')->assertNotFound();
+    }
+
     private function task(Server $server, TaskStatus $status, \DateTimeInterface $finishedAt, ?string $error = null): Task
     {
         $task = new Task;

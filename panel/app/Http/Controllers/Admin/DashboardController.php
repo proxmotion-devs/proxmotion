@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Dashboard\Attention;
 use App\Domain\Installation\SetupProgress;
 use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
@@ -22,15 +23,19 @@ use App\Models\ServerDrift;
 use App\Models\Storage;
 use App\Models\Task;
 use App\Models\UsageViolation;
+use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(SetupProgress $setup): Response
+    public function __invoke(SetupProgress $setup, Attention $attention, #[CurrentUser] User $admin): Response
     {
         return Inertia::render('admin/Dashboard', [
+            // Items of "Needs attention" this administrator ignores while they count the same things.
+            'dismissedAttention' => $attention->dismissed($admin),
             // The setup order's steps, shown until every one is done.
             'setup' => $setup->steps(),
             'stats' => [
