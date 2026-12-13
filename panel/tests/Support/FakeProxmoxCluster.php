@@ -243,6 +243,9 @@ class FakeProxmoxCluster
     /** When set, adding a VM to a pool is refused with this message. */
     public ?string $refusePool = null;
 
+    /** @var list<array<string, mixed>> move_disk requests */
+    public array $diskMoves = [];
+
     /** @var list<array<string, mixed>> remote_migrate requests, the endpoint included */
     public array $remoteMigrations = [];
 
@@ -457,6 +460,7 @@ class FakeProxmoxCluster
             $suffix === '/migrate' && $method === 'POST' => $this->migrate($node, $vmid, $data),
             // Converting a VM into a template: its disks become base volumes (PVE answers a task).
             $suffix === '/template' && $method === 'POST' => $this->convertToTemplate($node, $vmid),
+            $suffix === '/move_disk' && $method === 'POST' => $this->moveDisk($node, $vmid, $data),
             $suffix === '/remote_migrate' && $method === 'POST' => $this->remoteMigrate($node, $vmid, $data),
             $suffix === '' && $method === 'DELETE' => $this->destroyVm($node, $vmid),
             $suffix === '/snapshot' && $method === 'GET' => $this->snapshotList($vmid),
@@ -974,6 +978,20 @@ class FakeProxmoxCluster
         }
 
         return $this->upid($node, 'qmigrate', $vmid);
+    }
+
+    /**
+     * A disk moved to another storage of the node; the old volume is gone.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function moveDisk(string $node, int $vmid, array $data): PromiseInterface
+    {
+        $this->diskMoves[] = ['vmid' => $vmid, ...$data];
+        $disk = (string) $data['disk'];
+        $this->vms[$vmid]['config'][$disk] = (string) preg_replace('/^[^:]+:/', $data['storage'].':', (string) $this->vms[$vmid]['config'][$disk]);
+
+        return $this->upid($node, 'qmmove', $vmid);
     }
 
     /**

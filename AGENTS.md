@@ -123,7 +123,7 @@ proxmotion/
 │   │   ├── Provisioning/                 # Orchestration
 │   │   │   ├── ServerCreator.php         # reserve node/storage/VMID/IPs under a per-location lock, queue the task
 │   │   │   ├── ResourceChanger.php       # upgrade/downgrade: capacity + addresses under the same lock, queue ChangeResources
-│   │   │   ├── Moves/                    # ServerMover (checks, target VMID and new addresses held under the locations' locks, the move task, finishing a move), MoveTarget (ADR 0037)
+│   │   │   ├── Moves/                    # ServerMover (checks, target VMID and new addresses held under the locations' locks, the move task, finishing a move), MoveTarget (ADR 0037); DiskMover (a server's boot disk to another storage of its node: a staged `move_disk` task, `MoveDiskPipeline`, Proxmox `move_disk` with `delete=1`, live while it runs; refused with snapshots, audited as `server.disk_move_requested`; tested with the fake only)
 │   │   │   ├── VmidAllocator.php         # the first VMID free on Proxmox and in the panel (new servers, moves; skips VMIDs held by moves)
 │   │   │   ├── PrimaryAddressChanger.php # swap or replace the primary address through the billing API (ADR 0011), queue ChangePrimaryAddress
 │   │   │   ├── AddressChanger.php        # admin edit of a server's addresses (add, remove, primary) or apply them again (ADR 0028), queue ChangeAddresses

@@ -33,6 +33,7 @@ import AppList from '@/components/servers/AppList.vue';
 import PowerControls from '@/components/servers/PowerControls.vue';
 import PowerStateBadge from '@/components/servers/PowerStateBadge.vue';
 import HostnameDialog from '@/components/servers/HostnameDialog.vue';
+import DiskMoveDialog from '@/components/servers/DiskMoveDialog.vue';
 import MoveDialog from '@/components/servers/MoveDialog.vue';
 import MoveHistory from '@/components/servers/MoveHistory.vue';
 import RdnsDialog from '@/components/servers/RdnsDialog.vue';
@@ -75,6 +76,7 @@ import {
     enableAntiSpoofing,
     hostname as changeHostname,
     index,
+    diskMove as moveDisk,
     move as moveServer,
     password,
     power as powerRoute,
@@ -102,6 +104,7 @@ import type {
     AppEntitlement,
     AppInstallation,
     AppOption,
+    DiskMoveOptions,
     MoveOptions,
     NetworkModel,
     Option,
@@ -181,6 +184,7 @@ const props = withDefaults(
         resourceOptions: ResourceOptions;
         /** docs/adr/0037 */
         moveOptions: MoveOptions;
+        diskMove: DiskMoveOptions;
         /** docs/adr/0035 */
         firewall: ServerFirewall;
         /** docs/adr/0049 */
@@ -267,6 +271,7 @@ const { start, stop } = usePoll(
             'apps',
             'drifts',
             'moveOptions',
+            'diskMove',
             'scriptRuns',
         ],
     },
@@ -1471,7 +1476,7 @@ const restartForChanges = () =>
                             <p class="text-sm text-muted-foreground">
                                 {{
                                     $t(
-                                        'Moves the server to another node. With moves to other clusters turned on, also to another cluster or location.',
+                                        'Moves the server to another node, or its disk to another storage of its node. With moves to other clusters turned on, also to another cluster or location.',
                                     )
                                 }}
                             </p>
@@ -1481,6 +1486,12 @@ const restartForChanges = () =>
                                 :action="moveServer(server.uuid)"
                                 :options="moveOptions"
                                 :hostname="server.hostname"
+                                :disabled="vmBlocked"
+                            />
+                            <DiskMoveDialog
+                                v-if="server.guest_type !== 'lxc'"
+                                :action="moveDisk(server.uuid)"
+                                :options="diskMove"
                                 :disabled="vmBlocked"
                             />
                         </div>

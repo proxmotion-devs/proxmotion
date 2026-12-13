@@ -258,6 +258,7 @@ Route::post('servers/{server}/hostname', [ServerController::class, 'changeHostna
 Route::post('servers/{server}/reset-password', [ServerController::class, 'resetPassword'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.reset-password');
 // Moving servers to other nodes, clusters and locations (docs/adr/0037).
 Route::post('servers/{server}/move', [ServerMoveController::class, 'store'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.move');
+Route::post('servers/{server}/disk-move', [ServerMoveController::class, 'disk'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.disk-move');
 Route::post('servers/{server}/moves/{move}/finish', [ServerMoveController::class, 'finish'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.moves.finish');
 Route::put('servers/{server}/test', [AppController::class, 'testServer'])->middleware('can:manageQemu,server')->name('servers.test');
 // Violations of traffic quotas and usage limits are recorded but never acted on (docs/adr/0039).

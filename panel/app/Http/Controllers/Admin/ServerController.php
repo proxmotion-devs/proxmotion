@@ -80,6 +80,7 @@ use App\Provisioning\AddressChanger;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Exceptions\TaskAlreadyRunning;
 use App\Provisioning\IpAllocator;
+use App\Provisioning\Moves\DiskMover;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\ResourceChanger;
@@ -405,6 +406,18 @@ class ServerController extends Controller
             'resourceOptions' => fn () => ResourceOptions::for($server),
             // Moving the server (docs/adr/0037).
             'moveOptions' => fn () => $moves->for($server),
+            // Moving its disk to another storage of its node (DiskMover).
+            'diskMove' => fn () => [
+                'storage' => $server->storage?->name,
+                'unavailable' => DiskMover::unavailable($server)?->translatedMessage(),
+                'targets' => DiskMover::targets($server)->map(fn (Storage $storage) => [
+                    'id' => $storage->id,
+                    'name' => $storage->name,
+                    'type' => $storage->type,
+                    'free_bytes' => $storage->freeBytes(),
+                    'fits' => $storage->freeBytes() === null || $storage->freeBytes() >= $server->disk_mib * 1024 * 1024,
+                ])->values(),
+            ],
             // The server's firewall and the rule sets that can be applied (docs/adr/0035).
             'firewall' => fn () => [
                 ...app(ServerFirewalls::class)->describe($server),

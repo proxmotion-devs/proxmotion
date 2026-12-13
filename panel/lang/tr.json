@@ -3144,5 +3144,21 @@
     "VM :vmid is being added to the pool :pool.": "VM :vmid, :pool havuzuna ekleniyor.",
     "The cluster has no resource pool: every VM can be adopted already.": "Cluster'ın resource pool'u yok: her VM zaten devralınabilir.",
     "VM :vmid is not a VM outside the resource pool.": "VM :vmid, resource pool dışındaki bir VM değil.",
-    "The panel cannot adopt these until they are in the pool :pool. Add a VM with *Add to pool*, or in Proxmox (Datacenter → Pools); it is listed above after that.": "Panel bunları :pool havuzunda olana kadar devralamaz. Bir VM'i *Havuza ekle* ile ya da Proxmox'ta (Datacenter → Pools) ekleyin; ardından yukarıda listelenir."
+    "The panel cannot adopt these until they are in the pool :pool. Add a VM with *Add to pool*, or in Proxmox (Datacenter → Pools); it is listed above after that.": "Panel bunları :pool havuzunda olana kadar devralamaz. Bir VM'i *Havuza ekle* ile ya da Proxmox'ta (Datacenter → Pools) ekleyin; ardından yukarıda listelenir.",
+    "Move disk": "Diski taşı",
+    "Move the disk": "Diski taşı",
+    "Record the new storage": "Yeni depolamayı kaydet",
+    "Only the disks of KVM servers can be moved.": "Yalnızca KVM sunucularının diskleri taşınabilir.",
+    "Only the disk of an active server can be moved.": "Yalnızca aktif bir sunucunun diski taşınabilir.",
+    "Delete the server's snapshots before moving its disk: Proxmox keeps the old disk while snapshots use it.": "Diski taşımadan önce sunucunun snapshot'larını silin: snapshot'lar kullandıkça Proxmox eski diski tutar.",
+    "The disk cannot be moved to this storage: choose an available storage of the server's node that takes VM disks.": "Disk bu depolamaya taşınamaz: sunucunun node'unda VM diski alan, kullanılabilir bir depolama seçin.",
+    "The storage :storage has too little free room for the server's disk.": ":storage depolamasında sunucunun diski için yeterli boş alan yok.",
+    "Moving the disk to :storage…": "Disk :storage depolamasına taşınıyor…",
+    "The disk was already on its new storage.": "Disk zaten yeni depolamasındaydı.",
+    "Proxmox finished the move, but the disk is not on :storage.": "Proxmox taşımayı bitirdi, ama disk :storage üzerinde değil.",
+    "free room unknown": "boş alan bilinmiyor",
+    "too little room": "yer yetersiz",
+    "The disk is copied from :storage to the chosen storage of the same node, while the server keeps running. Once the copy is in use, Proxmox deletes the old disk.": "Disk, sunucu çalışmaya devam ederken :storage depolamasından aynı node'daki seçilen depolamaya kopyalanır. Kopya kullanılmaya başlayınca Proxmox eski diski siler.",
+    "The server's node has no other available storage that takes VM disks.": "Sunucunun node'unda VM diski alan başka kullanılabilir depolama yok.",
+    "Moves the server to another node, or its disk to another storage of its node. With moves to other clusters turned on, also to another cluster or location.": "Sunucuyu başka bir node'a ya da diskini node'unun başka bir depolamasına taşır. Başka cluster'lara taşıma açıksa başka bir cluster'a veya lokasyona da."
 }

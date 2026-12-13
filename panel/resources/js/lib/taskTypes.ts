@@ -29,6 +29,7 @@ export const TASK_TYPE_LABELS: Record<TaskType, string> = {
     rollback_snapshot: 'Roll back to snapshot',
     delete_snapshot: 'Delete snapshot',
     create_backup: 'Take backup',
+    move_disk: 'Move disk',
     restore_backup: 'Restore backup',
     delete_backup: 'Delete backup',
 };
