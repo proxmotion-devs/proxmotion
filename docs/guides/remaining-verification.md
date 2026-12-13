@@ -4,7 +4,7 @@ This is the plan for the next round of checks on real systems, written on 2026-1
 the test Proxmox VE nodes are reinstalled (updated the same day for 0.1.8-rc.7), and an honest estimate of how ready the panel is
 for production. The authoritative checklist stays in
 [AGENTS.md §10](../../AGENTS.md#not-yet-verified-against-real-systems); the procedure for
-preparing a node, a token and the panel is in [real-proxmox-verification.md](real-proxmox-verification.md).
+preparing a node, a token and the panel is in [real-proxmox-verification.md](real-proxmox-verification.md); every open check with an ID, including those of 0.1.9-rc.2, is in [test-backlog.md](test-backlog.md).
 Strike items through in AGENTS.md as they pass, as before.
 
 **Contents**

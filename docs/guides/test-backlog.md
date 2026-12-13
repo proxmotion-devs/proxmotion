@@ -1,0 +1,463 @@
+# Test backlog (0.1.9-rc.2)
+
+Every check still to run on real systems, down to the smallest one, written on 2026-12-14
+for 0.1.9-rc.2 so that work can be picked up again by anyone (or any agent session) without
+the history of earlier conversations.
+
+- The authoritative list of what has been verified stays in
+  [AGENTS.md §10](../../AGENTS.md#not-yet-verified-against-real-systems); strike an item
+  through there with the date when it passes, and tick it here.
+- How to prepare a node, a token and the panel: [real-proxmox-verification.md](real-proxmox-verification.md).
+- Readiness estimate, risks and the planned test lab: [remaining-verification.md](remaining-verification.md).
+- Everything listed here is covered by automated tests with a faked Proxmox, WHMCS and
+  WISECP. "Open" means it has not run against the real thing.
+
+**Contents**
+
+1. [How to resume](#1-how-to-resume)
+2. [New in 0.1.9-rc.2 (never run on real systems)](#2-new-in-019-rc2-never-run-on-real-systems)
+3. [Regression after a lab reinstall](#3-regression-after-a-lab-reinstall)
+4. [WHMCS module](#4-whmcs-module)
+5. [WISECP module](#5-wisecp-module)
+6. [Proxmox topology, storage and moves](#6-proxmox-topology-storage-and-moves)
+7. [IPv6](#7-ipv6)
+8. [Networking and firewall](#8-networking-and-firewall)
+9. [Windows guests](#9-windows-guests)
+10. [Linux and FreeBSD guests](#10-linux-and-freebsd-guests)
+11. [App Marketplace recipes](#11-app-marketplace-recipes)
+12. [Snapshots and backups](#12-snapshots-and-backups)
+13. [Usage, live figures and the dashboard](#13-usage-live-figures-and-the-dashboard)
+14. [Database](#14-database)
+15. [Installation, upgrades and Docker](#15-installation-upgrades-and-docker)
+16. [Email, webhooks, rDNS](#16-email-webhooks-rdns)
+17. [Scale and long runs](#17-scale-and-long-runs)
+18. [Deferred or blocked](#18-deferred-or-blocked)
+19. [Known environment notes](#19-known-environment-notes)
+
+Each line: **ID** — what to do → what to expect. *Needs:* what must exist first.
+
+## 1. How to resume
+
+- **Repository state at this release:** `main` holds 0.1.9-rc.2 (tag `v0.1.9-rc.2`). PR #109
+  (lock message on termination) and PR #110 (node evacuation, dashboard totals, banner
+  *Ignore*, terminated list window) are merged. Dependabot PRs are left alone on purpose.
+- **Checks before any commit:** `composer ci:check` inside `panel/` and `shellcheck` on
+  changed scripts. Locally, four image tests (`ImageMetadataTest`, two in `BrandingTest`)
+  fail without GD/Imagick support for WebP/JPEG metadata; CI passes them.
+- **Never** run `php artisan test` inside the development `app` container without the
+  in-memory SQLite settings: it migrates the development MariaDB from scratch.
+- **Real Proxmox:** only the test cluster, only when a maintainer asks; never SSH to a
+  hypervisor from the panel or an agent (AGENTS.md §3.3 rule 8). Commands on a node shell are
+  run by the administrator.
+- **Release steps:** `panel/VERSION`, `deploy/docker/production/.env.example`, the status
+  line of `README.md` and `PRODUCT.md`, `docs/wiki/Features.md` §17 when something was
+  verified, and `docs/releases/<version>.md`; then tag `v<version>` on `main`, which runs
+  `.github/workflows/release.yml`.
+- **Order of work suggested:** section 2 (new features) → section 3 regression on the lab →
+  section 4 WHMCS (decides production readiness) → IPv6 → the rest.
+
+## 2. New in 0.1.9-rc.2 (never run on real systems)
+
+### 2.1 Node evacuation (*Move servers to another node*, node page)
+
+*Needs:* a cluster of at least two nodes, three or more servers on node A, a storage of the
+same type on node B.
+
+- [ ] **E1** — Open `/admin/nodes/{A}` → *Move servers to another node*; the dialog lists
+  only A's servers that are not terminated → every running and stopped server listed, with
+  its state.
+- [ ] **E2** — Choose two running servers, target node B and its LVM-thin storage, leave
+  *maintenance* off → two `move` tasks queued, each a live migration; both servers on B
+  afterwards with the same VMID, addresses and MAC; A stays *active*.
+- [ ] **E3** — Repeat with *Put the node into maintenance first* ticked → A shows
+  *maintenance* before the moves start; new servers are no longer placed on A (create one
+  through *Package* placement and check it lands elsewhere).
+- [ ] **E4** — Choose a server with snapshots on local storage and one HA-managed server →
+  each refused with its own reason in the result list; the others still moved.
+- [ ] **E5** — Choose a target storage of another type (ZFS from LVM-thin) → refused before
+  any task starts (`Storage::copiesTo()`).
+- [ ] **E6** — Choose a server that already has a running task → refused for that server
+  only (*Another task is still running*).
+- [ ] **E7** — Ten servers at once → moves run one after another per server without
+  overlapping locks; none stuck; the audit log has `node.evacuation_requested` with the list.
+- [ ] **E8** — Stopped server in the selection → offline migration with `targetstorage`;
+  stays stopped on B.
+- [ ] **E9** — A pool-limited token (the permission check's exact privileges) → same as E2.
+
+### 2.2 Dashboard totals and breakdowns
+
+*Needs:* at least two online nodes with running guests.
+
+- [ ] **D1** — CPU card: total GHz = Σ(threads × `cpuinfo.mhz`) of the nodes shown; in use =
+  that × CPU share. Compare with `lscpu` / *Summary* of each node (model and MHz).
+- [ ] **D2** — CPU card on a node whose CPU scales its clock (`mhz` changes between reads) →
+  figure moves with it, no error.
+- [ ] **D3** — Memory card: total and used equal the sum of the nodes' *Summary* figures
+  (within one refresh).
+- [ ] **D4** — Storage card: total and used count a shared storage (NFS, PBS) once per
+  cluster, local storages per node; compare with *Datacenter → Storage*.
+- [ ] **D5** — Each card opens its per-node breakdown, closes on a second click; only one open
+  at a time.
+- [ ] **D6** — Storage cards folded under each node row, shared ones under their own row; the
+  count of storages needing attention matches the warnings shown when unfolded.
+- [ ] **D7** — Node page `/admin/nodes/{node}` still shows its own live figures and storages.
+
+### 2.3 Dashboard network card and per-guest traffic
+
+*Needs:* a running guest generating known traffic (`iperf3` to another host, or a 1 GB
+download), and node shell access for the administrator to compare.
+
+- [ ] **N1** — Large figure = sum of the running guests' `netin`/`netout` per second. Start
+  `iperf3 -c <host> -t 120` inside one guest → large figure within ±10 % of iperf3's rate
+  after two refreshes.
+- [ ] **N2** — *Line* row = nodes' interface counters (Proxmox node RRD `netin`/`netout`) →
+  compare with `ip -s link show <nic>` deltas over 30 s on the node.
+- [ ] **N3** — *Nodes and local network* = max(0, line − servers); never negative, even while a
+  guest bursts faster than the node RRD updates.
+- [ ] **N4** — With all guests stopped → large figure `0 bps`; line equals the rest.
+- [ ] **N5** — On the nested lab under ESXi (promiscuous vSwitch, see §19) → line high (flood),
+  servers near 0, rest ≈ line.
+- [ ] **N6** — *Guests with the most traffic* list: the iperf3 guest first, its link opens
+  the panel's server; a VM the panel does not manage is listed without a link; empty state
+  when nothing runs.
+- [ ] **N7** — A guest restarted between two readings (counters reset) → no negative or huge
+  spike; it simply reappears from the next reading.
+- [ ] **N8** — Live migration of a busy guest → no double count across the two nodes.
+- [ ] **N9** — Breakdown table columns *Line*, *Servers*, *Nodes and local network* add up per
+  node.
+
+### 2.4 Recent tasks
+
+- [ ] **T1** — Section folds and unfolds; the choice survives a reload (localStorage key
+  `proxmotion.dashboard.tasks-open`).
+- [ ] **T2** — Filters *Panel / Proxmox* and *Running / Succeeded / Failed*: each narrows the
+  list; *Running* also lists queued panel tasks.
+- [ ] **T3** — *Show more* adds 15 rows each time, up to 150; disappears when there are no
+  more.
+- [ ] **T4** — Open a row: user, UPID, start, end, duration or *Running for*, full error text.
+- [ ] **T5** — Open a node shell (`vncshell`) from Proxmox's UI → row named *Shell on the
+  node*, running while the window is open, with the console/shell note; ends when closed.
+- [ ] **T6** — A Proxmox task of a panel server (e.g. `qmstart` from Proxmox's UI) links to
+  that server; a terminated server's link says *(Terminated)* and still opens its page.
+- [ ] **T7** — The running spinner turns with the OS's *reduce motion* on (slower) and off.
+
+### 2.5 Banner alerts and the terminated list window
+
+- [ ] **A1** — Dashboard banner: *Ignore* on one alert hides it for this administrator only
+  (check with a second administrator); it returns when what it counts changes (e.g. a second
+  node goes offline).
+- [ ] **A2** — *Ignore all* hides every current alert; the bell shows the same state.
+- [ ] **A3** — *Panel settings → Servers → Terminated servers*: set 1 day; a server
+  terminated two days ago leaves *Show deleted servers*; its page, tasks and audit entries
+  still open from direct links and the task list. 0 = always listed.
+- [ ] **A4** — `PROXMOTION_TERMINATED_LISTED_DAYS` in `.env` is the default when the setting
+  was never saved.
+
+### 2.6 Termination of a locked VM (PR #109)
+
+- [ ] **K1** — Lock a test VM (`qm set <vmid> --lock backup` by the administrator on the node),
+  terminate it from the panel → the task fails with the message naming `qm unlock <vmid>`;
+  nothing deleted; after `qm unlock` a retry terminates it.
+- [ ] **K2** — Same with `lock: clone` left by a stopped template copy → message names both
+  `qm unlock` and `qm destroy`.
+
+### 2.7 Cluster page template copies heading
+
+- [ ] **C1** — Cluster page with a template copy running, one failed and one done → heading
+  and columns (source, nodes, storage, state, error) readable; the failed one shows its error.
+
+## 3. Regression after a lab reinstall
+
+From [remaining-verification.md §4.0](remaining-verification.md#40-regression-on-the-reinstalled-lab-018-rc7).
+Run all of them once on the reinstalled lab before anything else.
+
+- [ ] **G1** — Add the cluster and node D with pool-limited tokens; once without `Pool.Audit`
+  and once without `Datastore.Audit` on `/storage` → the permission check names exactly the
+  missing privilege; with the right token nothing missing or excess; nodes, storages,
+  bridges, templates, storage health synced.
+- [ ] **G2** — Templates: `build-templates.sh` (Debian 12/13, Ubuntu 22.04/24.04/26.04,
+  AlmaLinux 8/9, Rocky 9), Windows Server 2022, FreeBSD 14/15; *Copy to a node* of one
+  template; a copy to a storage of another type refused before cloning; a copy whose clone
+  fails deletes only its clone.
+- [ ] **G3** — Create, reinstall and *Rebuild from scratch* one server of each family (Debian,
+  Ubuntu, AlmaLinux, Windows, FreeBSD), full and linked clone → *Active* after cloud-init /
+  Windows setup; all checks from inside pass.
+- [ ] **G4** — Power: start, shutdown (and a guest ignoring it), stop, reboot; suspend in
+  *Shutdown* and *Pause*; unsuspend → states match Proxmox; shutdown timeout honoured.
+- [ ] **G5** — Root password, hostname, disk grow, *Edit IP addresses*, primary change, *Apply
+  again*, SSH keys (Linux and Windows) → applied inside, kept across a restart.
+- [ ] **G6** — Two operations on one server at once (API in parallel) → one runs, the other
+  `409`.
+- [ ] **G7** — Firewall *drop* with rules and a rule set, isolation, anti-spoofing from a
+  neighbour → as verified before.
+- [ ] **G8** — Admin console and customer console link over HTTP and through a TLS proxy →
+  link works once; `Cache-Control: no-store, private`; link absent from nginx's access log.
+- [ ] **G9** — Snapshots take/rollback/delete; backups manual, scheduled, restore, delete;
+  cancel a running backup → cancelled backup *failed* once, no lock, no stray archive.
+- [ ] **G10** — Move a running server to another node; a second move during the first →
+  first succeeds, second refused.
+- [ ] **G11** — Apps on Linux (install post and with the order, action, upgrade, uninstall,
+  retry, cancel); IIS or Chocolatey on Windows with a user-owned `C:\ProgramData\Proxmotion`
+  and a junction in place of `apps` → as before; folders end owned by SYSTEM.
+- [ ] **G12** — Traffic quota with *suspend*, usage limit with *stop*, a suspension that fails
+  once → configured actions; a failed one leaves the server *active* without a cause.
+- [ ] **G13** — Drift: cores changed by hand, VM migrated by hand, VM deleted by hand →
+  reported, never repaired.
+- [ ] **G14** — rDNS through PowerDNS, webhooks to a receiver, a test email → as before.
+- [ ] **G15** — LXC pilot: create, reboot, reinstall, console, terminate.
+- [ ] **G16** — Native install of the previous release, `sudo proxmotion upgrade` to this one;
+  once with MariaDB stopped during the backup → panel 503 during the dump; a failed dump
+  reopens the panel and changes nothing.
+
+## 4. WHMCS module
+
+*Needs:* a WHMCS licence, WHMCS 8.x on PHP 7.4 and 9.x, the module from `proxmotion-WHMCS`.
+This section decides whether a production release is possible.
+
+- [ ] **W1** — Install the module; add a server (panel address, token in the password field);
+  *Test Connection* → ok; token masked in the module log.
+- [ ] **W1a** — Module settings loaders list packages, locations, OS templates from the panel.
+- [ ] **W2** — Generate the configurable options (`app`, extra IPs, RAM, OS, location,
+  `snapshots`, `backups`, `extra_*`) → names match what `$params['configoptions']` reads.
+- [ ] **W3** — Order and pay as a client → server created; service *Active*; domain =
+  hostname; root password on the service (WHMCS's when ≥ 12 characters, otherwise
+  Proxmotion's stored through `localAPI('UpdateClientProduct')`).
+- [ ] **W3a** — Order without a domain in a location with a hostname template → generated
+  name on the service; without a template → `vps<service id>`.
+- [ ] **W3b** — Order with an app (configurable option `app`, custom fields `app_<key>`) → app
+  installed after the first boot.
+- [ ] **W4** — Suspend, unsuspend, terminate from the admin area and from the cron (overdue
+  invoice) → panel follows; `suspendreason` passed; termination audited.
+- [ ] **W5** — Upgrade (`ChangePackage`) with *Restart after upgrades* on and off → resources
+  changed; reboot only when set.
+- [ ] **W6** — Client area on the default themes (Six, Twenty-One, Lagom if used): power,
+  console redirect, reinstall (with an app), password, rDNS, firewall (policy, add, delete,
+  up, down, rule set), snapshots, backups, SSH keys, apps (install, outputs, file download,
+  actions, upgrade, cancel, retry), usage charts (day, week, month, year), traffic bar,
+  reinstall limits → each works; CSRF `token` accepted; errors readable.
+- [ ] **W6a** — Admin service tab fields and custom buttons.
+- [ ] **W6b** — `ChangePassword` from the admin area sets the root password.
+- [ ] **W7** — Webhooks: access hash = `whsec_…`; provisioned, suspended, unsuspended,
+  terminated, failed → `webhook.php` accepts signed events, refuses bad signatures and
+  timestamps over 300 s, drops repeats; admin email on termination and failure; `503` when
+  the panel is unreachable.
+- [ ] **W8** — Paid apps: addon mapped in setting 6; activate, cancel, terminate the addon →
+  entitlement granted and revoked; *Buy* shown without one; `hooks.php` loaded.
+- [ ] **W9** — `UsageUpdate` from the daily cron → `bwusage`/`bwlimit`/`lastupdate` of the
+  services; bandwidth shown; MB as 10⁶ bytes.
+- [ ] **W10** — Two WHMCS installations, two billing systems, one panel → each sees only its
+  own servers.
+- [ ] **W11** — The WHMCS recipe (app) with a real licence key and download address → WHMCS
+  installs; ionCube loaded; SystemURL set.
+
+## 5. WISECP module
+
+Deferred until WISECP is in use (WHMCS first). Verified so far: module listed, server form,
+Test Connection, product Module tab.
+
+- [ ] **P1** — Order answers (`requirement_params`): OS template, location, hostname, SSH key,
+  root password, `app`, `app_inputs`.
+- [ ] **P2** — Add-on values (`addon_params`): `extra_*`, `paid_app` (text value), whether
+  `upgrade()` runs when add-ons change.
+- [ ] **P3** — create, suspend, unsuspend, cancel, upgrade, change_password.
+- [ ] **P4** — Server tools: power, password reset, reinstall, hostname, reverse DNS, console
+  `redirect`; dashboard cards and the bandwidth gauge.
+- [ ] **P5** — Added tools render (`add_tool`): Apps, Firewall, Snapshots, Backups, SSH keys.
+- [ ] **P6** — Webhook route `POST /api/v1/proxmotion/webhook` reaches `api_webhook()`;
+  `Services::change_status`; events table.
+
+## 6. Proxmox topology, storage and moves
+
+*Needs:* the four-node lab of [remaining-verification.md §3](remaining-verification.md#3-the-next-test-lab).
+
+- [ ] **T1** — Ceph RBD on A–C, *Use for servers*; servers on each node from one template on
+  Ceph → clones with `target`, no template copy.
+- [ ] **T2** — Linked clone on Ceph across nodes → `full=0`, boots.
+- [ ] **T3** — Snapshot, rollback, backup, restore on Ceph and on plain LVM → Ceph works; plain
+  LVM refuses snapshots with a reason.
+- [ ] **T4** — HA with three nodes: power, suspension, termination, node B powered off → real
+  state shown; drift reports the node change; nothing deleted.
+- [ ] **T5** — Replicated server (ZFS A→B) moved to C → succeeds or refused with a reason.
+- [ ] **T6** — `remote_migrate` cluster → D offline, and on ZFS → VM arrives, addresses kept,
+  source deleted.
+- [ ] **T7** — Move to D with D's API port blocked → readable error; source untouched.
+- [ ] **T8** — Move to another location → new addresses applied inside; old ones released;
+  resolvers noted.
+- [ ] **T9** — Degraded ZFS pool → storage `warning`/`critical`; email `storage_unhealthy`.
+- [ ] **T10** — `build-templates.sh` with `CPU=x86-64-v3` on an AVX2 node and on one without
+  → created / refused with the message.
+- [ ] **T11** — HestiaCP on Ubuntu 26.04 with a v2 template → fails at once with the AVX2
+  message.
+- [ ] **T12** — `/cluster/firewall/options` on a standalone node with ebtables changed from its
+  default → read correctly.
+- [ ] **T13** — Disk moves with a pool-limited token, onto qcow2 file storages, onto shared
+  storages, of a stopped server; EFI disk and TPM state of a real VM.
+- [ ] **T14** — *Add to pool* with a pool-limited token → refusal shown next to the VM
+  (believed: `VM.Allocate` missing).
+- [ ] **T15** — Linked clone across nodes on Ceph with `target`; a template with
+  `tpmstate0`.
+- [ ] **T16** — The source copy after `delete=0` locked for non-root tokens (reason for
+  `delete=1`).
+- [ ] **T17** — Template copy past its deadline on the new lab → no locked VM left.
+
+## 7. IPv6
+
+*Needs:* a routed IPv6 range (/64, better /48 or /56).
+
+- [ ] **V1** — Bridged IPv6 pool; Debian, Ubuntu, AlmaLinux, Windows, FreeBSD servers →
+  address and default route; ping6 out; checks from inside pass.
+- [ ] **V2** — Routed /64 per server → address from the /64; reachable from outside.
+- [ ] **V3** — IPv6 primary change and additional IPv6 addresses → applied inside, kept across
+  restarts.
+- [ ] **V4** — IPv6 PTR through PowerDNS → published and removed.
+- [ ] **V5** — WireGuard and OpenVPN with IPv6 through the tunnel → no leak.
+- [ ] **V6** — Firewall IPv6 sources under *drop*, isolation with IPv6 → as IPv4.
+- [ ] **V7** — A location without an IPv6 pool → servers get IPv4 only; an exhausted IPv6
+  pool fails the operation.
+
+## 8. Networking and firewall
+
+- [ ] **NW1** — *drop* policy on a template using DHCP inside → lease obtained; DHCP server
+  replies from other guests dropped.
+- [ ] **NW2** — Routed /32 with a real failover-IP provider (OVH/Hetzner) → reachable from the
+  internet.
+- [ ] **NW3** — VM tags with limited `user-tag-access` → refused tags reported, server created.
+- [ ] **NW4** — Proxmox search by the address tag → VM found.
+- [ ] **NW5** — Generated hostname PTR published through PowerDNS right after creation (Windows
+  too).
+- [ ] **NW6** — Reachability of firewall rules from outside the server's own network.
+
+## 9. Windows guests
+
+- [ ] **M1** — OpenSSH Server on the Server 2022 template; add and delete keys → added key logs
+  in, deleted refused (CRLF, `icacls` by SID).
+- [ ] **M2** — Cancel an app while `msiexec` or a setup child runs → runner and children ended;
+  Windows Installer service left.
+- [ ] **M3** — Cancel an app while its runner restarts Windows → *failed*; what ran after the
+  restart noted.
+- [ ] **M4** — Windows setup wait during specialize, OOBE and Cloudbase-Init's restart on a
+  fresh create → *Active* only after setup; no `WIN-…` name.
+- [ ] **M5** — The `config-2` CD having a drive letter when the agent first answers; the
+  64-bit registry view for Cloudbase-Init's x64 installer.
+- [ ] **M6** — Checks from inside (`Get-Volume`, `Test-Connection`, `Resolve-DnsName`) on a
+  provider whose gateway drops ICMP → warns, does not fail.
+- [ ] **M7** — App upgrade, order-time app and exit 3010 restart on Windows end to end with a
+  bundled package from `proxmotion-recipes`.
+
+## 10. Linux and FreeBSD guests
+
+- [ ] **L1** — App on a template without psmisc (no `fuser`) while apt is locked → `pgrep`
+  fallback waits; install succeeds.
+- [ ] **L4** — FreeBSD from the ISO path of the guide → same checks as the cloud image.
+- [ ] **L5** — CloudLinux 8 (licence) → cloud-init wait correct; which status string it prints.
+- [ ] **L6** — Root SSH login on templates from `deploy/proxmox` and from the ISO guide
+  (`disable_root`, password SSH).
+- [ ] **L7** — FreeBSD IPv6 (`fe80::1%<if>`, addresses at boot).
+- [ ] **L8** — Full clone on shared storage and cloning to another node of a cluster
+  (`target`).
+- [ ] **L9** — Checks from inside on a provider whose gateways drop ICMP (Linux).
+- [ ] **L10** — `mem` without the balloon driver on many guests (memory limits read high; only
+  documented).
+
+## 11. App Marketplace recipes
+
+- [ ] **R1** — LAMP, LEMP, WordPress with Let's Encrypt (domain pointing at the server) →
+  certificate issued; renewal timer present.
+- [ ] **R2** — cPanel and Plesk on the other supported systems (Rocky 8–9, Debian 12) →
+  installed; panel answers.
+- [ ] **R3** — Pterodactyl 2.0 beta: a Wings node connecting on Ubuntu 26.04 and Debian 12.
+- [ ] **R4** — WHMCS recipe (see W11).
+- [ ] **R5** — IPv6 through the VPN tunnels (see V5).
+- [ ] **R6** — `stop.ps1` ending `msiexec` and setup children (see M2).
+
+## 12. Snapshots and backups
+
+- [ ] **B1** — PBS with a pool-limited token: backup, restore, delete → no extra privileges.
+- [ ] **B2** — Backup and restore of a server ≥ 200 GB → within the 6-hour deadline; progress
+  visible.
+- [ ] **B3** — `GET …/storage/{storage}/content?content=backup&vmid=` on dir, NFS and PBS →
+  volume, notes, size, ctime listed.
+- [ ] **B4** — `DELETE …/content/{volume}` with the volume id URL-encoded → UPID answered.
+- [ ] **B5** — Restore `POST /nodes/{node}/qemu` with `archive`, `force=1`, `unique=0`: the
+  privileges without `pool`; VM kept in the pool; MAC kept; snapshots gone; firewall file and
+  cloud-init drive afterwards.
+- [ ] **B6** — Snapshots on Ceph RBD and plain LVM (see T3).
+- [ ] **B7** — Scheduled backups over several days on the native install (window, per-node and
+  per-storage limits, pruning).
+
+## 13. Usage, live figures and the dashboard
+
+- [ ] **U1** — `/cluster/resources` fields with a pool-limited token after a remote migration.
+- [ ] **U2** — The scheduler running `usage:collect` every 5 min, `servers:stats` every 10 s,
+  `nodes:stats` every 10 s on a real install over days → no gaps in usage history.
+- [ ] **U3** — Reverb `wss://` behind nginx with the session cookie, `X-XSRF-TOKEN` and 2FA on
+  the native install.
+- [ ] **U4** — `agent/get-fsinfo` on Linux guests with a pool-limited token (*Disk space*
+  card).
+- [ ] **U5** — `status/current` `cpu` on a Proxmox worker's first request.
+- [ ] **U6** — Dashboard items of section 2.2–2.4 on a cluster of 3+ nodes.
+
+## 14. Database
+
+- [ ] **DB1** — OS template migrations (`distribution` NOT NULL, operating systems) on
+  MariaDB 10.11 and MySQL 8 with existing templates → data kept.
+- [ ] **DB2** — Usage rollups `upsert` on MariaDB over a day → one row per server and hour.
+- [ ] **DB3** — `insertOrIgnore` and `in_bytes + n` updates of traffic periods on MySQL 8.
+
+## 15. Installation, upgrades and Docker
+
+- [ ] **I1** — Native install with `--letsencrypt` → certificate issued; `certbot renew
+  --dry-run` passes and reloads nginx.
+- [ ] **I2** — `sudo proxmotion upgrade` from 0.1.8 to 0.1.9-rc.2, also interrupted and run
+  again → backup, maintenance, migrations, service and HTTP checks; an interrupted run
+  recovers.
+- [ ] **I3** — `proxmotion upgrade --compose` → all images pulled with the target tag.
+- [ ] **I4** — Docker: pull the published images (once public on GHCR) and upgrade between two
+  published versions.
+- [ ] **I5** — arm64 native install.
+- [ ] **I6** — A real mail provider with `MAIL_*` → notifications in English and Turkish.
+- [ ] **I7** — The console through a TLS proxy and nginx's `/console-ws` on the native
+  install with default timeouts.
+
+## 16. Email, webhooks, rDNS
+
+- [ ] **H1** — Markdown mail on common mail clients (Gmail, Outlook).
+- [ ] **H2** — The WHMCS receiver in a real WHMCS (see W7).
+
+## 17. Scale and long runs
+
+- [ ] **S1** — 100+ small Linux servers created through the API in bursts → no duplicate
+  VMIDs or addresses; queue drains; no stuck tasks.
+- [ ] **S2** — `usage:collect`, `infra:sync`, `servers:stats`, `nodes:stats` over 24 h with
+  100+ servers → each run finishes before the next.
+- [ ] **S3** — Two queue workers and the scheduler on the native install for a week → no
+  unexpected failed jobs.
+- [ ] **S4** — Dashboard with 100+ servers and 50 Proxmox tasks per cluster → page answers in
+  under 2 s; *Show more* up to 150.
+
+## 18. Deferred or blocked
+
+- Virtualizor importer (on hold by the maintainers since 2026-11-03).
+- NAT VPS (needs an ADR first).
+- WISECP end to end (after WHMCS).
+- arm64 and CloudLinux without hardware or a licence.
+- Docker path until the GHCR packages are public.
+- Power use (kWh) on the dashboard: Proxmox reports none; it would need IPMI/Redfish or a PDU
+  and an ADR.
+- Separating flooded frames from a node's own traffic: needs host-side packet data, which the
+  panel cannot read without SSH (rule 8); a node agent would need the maintainers' decision
+  and an ADR.
+
+## 19. Known environment notes
+
+- The nested test nodes run under ESXi 8.0U3 on one uplink (`vmnic1`, 1 Gbps). The port group
+  inherits *Promiscuous*, *MAC changes* and *Forged transmits* = Accept from `vSwitch0`, so
+  every frame of the /24 is copied to the nested nodes (about 17–47 Mbps of flood seen with
+  `tcpdump`). These copies stay inside the host and are not billed by the provider. The
+  dashboard's *Line* figure includes them; the large *Servers* figure does not.
+- A vDS migration with MAC learning was tried on 2026-12-14 and rolled back automatically by
+  vCenter (one uplink carrying vmk0, vCenter and the guests at once). Doing it again needs a
+  second uplink (`vmnic0` cabled) or routed networking on the nested nodes.
+- Command used to summarise a node's traffic for 30 s (administrator on the node):
+  `timeout --foreground 30 tcpdump -l -i <nic> -nn -e -q` piped into a per-destination
+  summary; `--foreground` keeps `timeout` from killing the summary.
