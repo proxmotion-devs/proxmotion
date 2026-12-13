@@ -20,7 +20,9 @@ final class SecurityHeaders
         'X-Content-Type-Options' => 'nosniff',
         // The panel never shows itself in a frame of another site (clickjacking).
         'X-Frame-Options' => 'SAMEORIGIN',
-        'Referrer-Policy' => 'no-referrer',
+        // The Referer only to the panel itself: redirects back to the page an action came from
+        // need it, other sites never see the panel's addresses (signed console links included).
+        'Referrer-Policy' => 'same-origin',
         'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
         'Cross-Origin-Opener-Policy' => 'same-origin',
     ];
