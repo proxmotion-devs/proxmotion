@@ -32,19 +32,26 @@ class AdoptionController extends Controller
     {
         $cluster = Cluster::query()->where('uuid', $request->string('cluster'))->first();
         $candidates = [];
+        $outside = [];
         $error = null;
 
         if ($cluster !== null) {
             try {
-                $candidates = array_map(fn (VmResource $vm) => [
+                $present = fn (VmResource $vm) => [
                     'vmid' => $vm->vmid,
                     'name' => $vm->name,
+                    'type' => $vm->type,
                     'node' => $vm->node,
+                    'pool' => $vm->pool,
                     'status' => $vm->status,
                     'cpus' => $vm->cpus,
                     'memory_bytes' => $vm->memoryBytes,
                     'disk_bytes' => $vm->diskBytes,
-                ], $adopt->candidates($cluster));
+                ];
+                $unmanaged = $adopt->unmanaged($cluster);
+                $candidates = array_map($present, $unmanaged['candidates']);
+                // Listed only: the panel's token has no rights outside its pool.
+                $outside = array_map($present, $unmanaged['outside']);
             } catch (ProxmoxException $e) {
                 $error = $e->getMessage();
             }
@@ -55,6 +62,7 @@ class AdoptionController extends Controller
                 ->map(fn (Cluster $c) => ['value' => $c->uuid, 'label' => $c->name, 'resource_pool' => $c->resource_pool]),
             'cluster' => $cluster?->uuid,
             'candidates' => $candidates,
+            'outside' => $outside,
             'error' => $error,
             'billingSystems' => BillingSystem::options(),
             'packages' => Package::query()->orderBy('name')->get(['uuid', 'name'])

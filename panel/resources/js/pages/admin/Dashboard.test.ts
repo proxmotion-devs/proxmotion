@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import Dashboard from '@/pages/admin/Dashboard.vue';
-import type { AlertItem, LiveNode } from '@/types/dashboard';
+import type { AlertItem, LiveNode, StorageOverview } from '@/types/dashboard';
 
 const visit = vi.fn();
 const pageProps: { locale: string; alerts: AlertItem[] } = {
@@ -38,6 +38,64 @@ const alert = (overrides: Partial<AlertItem> = {}): AlertItem => ({
 });
 
 const servers = { total: 10, active: 8, suspended: 1, busy: 1, error: 0 };
+
+const GIB = 1024 ** 3;
+
+const storage: StorageOverview = {
+    totals: {
+        storages: 2,
+        total_bytes: 1100 * GIB,
+        used_bytes: 1000 * GIB,
+        free_bytes: 100 * GIB,
+        servers: 3,
+        allocated_bytes: 60 * GIB,
+        disks: 4,
+        disk_bytes: 4000 * GIB,
+        disk_health: 'warning',
+        hottest_celsius: 52,
+    },
+    nodes: [
+        {
+            uuid: 'n1',
+            name: 'pve1',
+            cluster: 'dc1',
+            status: 'online',
+            total_bytes: 100 * GIB,
+            used_bytes: 96 * GIB,
+            disks: 2,
+            disk_bytes: 2000 * GIB,
+        },
+        {
+            uuid: 'n2',
+            name: 'pve2',
+            cluster: 'dc1',
+            status: 'online',
+            total_bytes: 1000 * GIB,
+            used_bytes: 904 * GIB,
+            disks: 2,
+            disk_bytes: 2000 * GIB,
+        },
+    ],
+    storages: [
+        {
+            id: 1,
+            name: 'local-lvm',
+            type: 'lvmthin',
+            is_shared: false,
+            is_available: true,
+            total_bytes: 100 * GIB,
+            used_bytes: 96 * GIB,
+            health: 'ok',
+            health_problems: [],
+            metadata_used_bytes: null,
+            metadata_total_bytes: null,
+            node: { uuid: 'n1', name: 'pve1' },
+            cluster: 'dc1',
+            server_count: 3,
+            allocated_bytes: 60 * GIB,
+        },
+    ],
+};
 
 const setup = {
     locations: true,
@@ -132,6 +190,8 @@ const mountDashboard = (props: Record<string, unknown> = {}) =>
                 critical: 90,
             },
             disks: [],
+            storage,
+            storageThresholds: { warning: 85, critical: 95 },
             thresholds,
             ...props,
         },
@@ -248,6 +308,35 @@ describe('Dashboard', () => {
 
         expect(wrapper.find('[data-test="node-iowait"]').classes()).toContain(
             'text-status-danger-text',
+        );
+    });
+
+    it('adds up the storages and shows the room left on each node', () => {
+        const wrapper = mountDashboard();
+        const section = wrapper.get('[data-test="storage-overview"]');
+
+        expect(section.get('[data-test="storage-total"]').text()).toBe(
+            '1.1 TiB',
+        );
+        expect(section.get('[data-test="storage-free"]').text()).toBe(
+            '100 GiB',
+        );
+        expect(section.get('[data-test="storage-disks"]').text()).toContain(
+            '3.9 TiB raw',
+        );
+        expect(section.get('[data-test="storage-node-pve1"]').text()).toContain(
+            '4 GiB',
+        );
+        expect(section.get('[data-test="storage-servers"]').text()).toBe(
+            '3 servers · 60 GiB allocated',
+        );
+    });
+
+    it('shows no node rows when one node is shown', () => {
+        const wrapper = mountDashboard({ scope: 'n1' });
+
+        expect(wrapper.find('[data-test="storage-nodes"]').exists()).toBe(
+            false,
         );
     });
 

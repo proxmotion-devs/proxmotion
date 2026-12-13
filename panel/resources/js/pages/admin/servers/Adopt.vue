@@ -29,7 +29,9 @@ defineOptions({
 type Candidate = {
     vmid: number;
     name: string | null;
+    type: string;
     node: string;
+    pool: string | null;
     status: string | null;
     cpus: number | null;
     memory_bytes: number | null;
@@ -40,6 +42,8 @@ const props = defineProps<{
     clusters: (Option & { resource_pool: string | null })[];
     cluster: string | null;
     candidates: Candidate[];
+    /** VMs and containers outside the resource pool: listed only. */
+    outside: Candidate[];
     error: string | null;
     billingSystems: Option[];
     packages: Option[];
@@ -207,6 +211,75 @@ const submit = () => {
                 </tbody>
             </table>
         </div>
+
+        <section
+            v-if="cluster && !error && pool && outside.length > 0"
+            class="flex flex-col gap-3"
+            data-test="outside-pool"
+        >
+            <Heading
+                variant="small"
+                title="Outside the resource pool"
+                :description="
+                    $t(
+                        'The panel can only see these: its token has no rights on them. To take one over, add it to the pool :pool in Proxmox (Datacenter → Pools); it is listed above after that.',
+                        { pool: pool ?? '' },
+                    )
+                "
+            />
+            <div class="overflow-x-auto rounded-xl border">
+                <table class="w-full text-sm">
+                    <thead class="bg-muted/50 text-left text-muted-foreground">
+                        <tr>
+                            <th class="px-4 py-3 font-medium">VMID</th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Name') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Type') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Node') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Pool') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Resources') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Status') }}
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="vm in outside"
+                            :key="vm.vmid"
+                            class="border-t text-muted-foreground"
+                        >
+                            <td class="px-4 py-3 font-mono">{{ vm.vmid }}</td>
+                            <td class="px-4 py-3">{{ vm.name ?? '—' }}</td>
+                            <td class="px-4 py-3 text-xs">
+                                {{ vm.type === 'lxc' ? 'LXC' : 'VM' }}
+                            </td>
+                            <td class="px-4 py-3 font-mono text-xs">
+                                {{ vm.node }}
+                            </td>
+                            <td class="px-4 py-3 font-mono text-xs">
+                                {{ vm.pool ?? '—' }}
+                            </td>
+                            <td class="px-4 py-3 text-xs">
+                                {{ vm.cpus ?? '?' }} vCPU ·
+                                {{ formatBytes(vm.memory_bytes) }} ·
+                                {{ formatBytes(vm.disk_bytes) }}
+                            </td>
+                            <td class="px-4 py-3">{{ vm.status ?? '—' }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
 
     <FormDialog

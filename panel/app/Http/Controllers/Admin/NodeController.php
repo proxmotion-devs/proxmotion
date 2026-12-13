@@ -31,6 +31,8 @@ class NodeController extends Controller
         $node->load(['cluster:id,uuid,name,location_id', 'cluster.location:id,uuid,name', 'storages' => fn ($query) => $query->orderBy('name')]);
         $range = in_array($request->query('range'), Overview::RANGES, true) ? (string) $request->query('range') : 'hour';
         $overview = Overview::for(nodeId: $node->id);
+        // The panel's servers whose disk each storage holds.
+        $serversOn = Overview::serversOn($node->storages->modelKeys());
 
         return Inertia::render('admin/nodes/Show', [
             'node' => [
@@ -53,6 +55,7 @@ class NodeController extends Controller
             'servers' => fn () => $overview->servers(),
             'disks' => fn () => Overview::disks($node),
             'storages' => $node->storages->map(fn (Storage $storage) => [
+                'servers' => $serversOn[$storage->id] ?? [],
                 'id' => $storage->id,
                 'name' => $storage->name,
                 'type' => $storage->type,
@@ -66,10 +69,8 @@ class NodeController extends Controller
                 'metadata_total_bytes' => $storage->metadata_total_bytes,
             ])->values(),
             'thresholds' => Overview::thresholds(),
-            'storageThresholds' => [
-                'warning' => (int) PanelSettings::get('storage_warning_percent'),
-                'critical' => (int) PanelSettings::get('storage_critical_percent'),
-            ],
+            'storageThresholds' => Overview::storageThresholds(),
+
         ]);
     }
 

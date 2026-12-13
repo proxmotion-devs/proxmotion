@@ -814,7 +814,11 @@ class ServerManagementTest extends AdminTestCase
         $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
             ->assertInertia(fn (Assert $page) => $page
                 ->has('candidates', 1)
-                ->where('candidates.0.vmid', 250));
+                ->where('candidates.0.vmid', 250)
+                // Outside the pool: listed so administrators know to move it in, never offered.
+                ->has('outside', 1)
+                ->where('outside.0.vmid', 251)
+                ->where('outside.0.pool', null));
 
         $this->post(route('admin.servers.adopt.store'), [
             'cluster' => $this->cluster->uuid,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { formatBytes, formatPercent, percentage } from '@/lib/format';
 import {
@@ -8,6 +9,8 @@ import {
     SPACE_USED,
     usageProblems,
 } from '@/lib/storageHealth';
+import { show as showNode } from '@/routes/admin/nodes';
+import { show as showServer } from '@/routes/admin/servers';
 import type { HealthProblem } from '@/types/admin';
 import type { NodeStorage } from '@/types/dashboard';
 
@@ -66,6 +69,17 @@ const bar = (problem: HealthProblem | null) =>
                     <p class="text-xs text-muted-foreground">
                         {{ storage.type
                         }}{{ storage.is_shared ? ` · ${$t('Shared')}` : '' }}
+                        <template v-if="storage.node">
+                            ·
+                            <Link
+                                :href="showNode(storage.node.uuid)"
+                                class="hover:text-foreground hover:underline"
+                                >{{ storage.node.name }}</Link
+                            >
+                        </template>
+                        <template v-else-if="storage.cluster">
+                            · {{ storage.cluster }}
+                        </template>
                     </p>
                 </div>
                 <StatusBadge
@@ -115,6 +129,63 @@ const bar = (problem: HealthProblem | null) =>
             >
                 {{ problemText(problem) }}
             </p>
+            <p
+                v-if="storage.server_count !== undefined"
+                class="text-xs text-muted-foreground"
+                data-test="storage-servers"
+            >
+                {{
+                    storage.server_count === 0
+                        ? $t('No servers of the panel')
+                        : $t(':count servers · :size allocated', {
+                              count: String(storage.server_count),
+                              size: formatBytes(storage.allocated_bytes ?? 0),
+                          })
+                }}
+            </p>
+            <details
+                v-if="storage.servers !== undefined"
+                class="text-xs"
+                data-test="storage-servers"
+            >
+                <summary
+                    class="cursor-pointer text-muted-foreground hover:text-foreground"
+                >
+                    {{
+                        $t(':count servers · :size allocated', {
+                            count: String(storage.servers.length),
+                            size: formatBytes(
+                                storage.servers.reduce(
+                                    (sum, server) => sum + server.disk_bytes,
+                                    0,
+                                ),
+                            ),
+                        })
+                    }}
+                </summary>
+                <ul
+                    v-if="storage.servers.length > 0"
+                    class="mt-2 flex flex-col gap-1"
+                >
+                    <li
+                        v-for="server in storage.servers"
+                        :key="server.uuid"
+                        class="flex justify-between gap-2"
+                    >
+                        <Link
+                            :href="showServer(server.uuid)"
+                            class="truncate hover:underline"
+                            >{{ server.hostname }}</Link
+                        >
+                        <span class="text-muted-foreground tabular-nums">{{
+                            formatBytes(server.disk_bytes)
+                        }}</span>
+                    </li>
+                </ul>
+                <p v-else class="mt-2 text-muted-foreground">
+                    {{ $t('No servers of the panel') }}
+                </p>
+            </details>
         </li>
     </ul>
 </template>

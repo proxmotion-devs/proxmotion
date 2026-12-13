@@ -47,16 +47,31 @@ final readonly class AdoptServer
      */
     public function candidates(Cluster $cluster): array
     {
+        return $this->unmanaged($cluster)['candidates'];
+    }
+
+    /**
+     * VMs and containers the panel doesn't manage: those it can adopt (QEMU VMs
+     * of the resource pool) and those outside the pool, which it can only
+     * list, since its token has no rights on them. Moved into the pool on
+     * Proxmox, a VM becomes a candidate at the next look.
+     *
+     * @return array{candidates: list<VmResource>, outside: list<VmResource>}
+     */
+    public function unmanaged(Cluster $cluster): array
+    {
         // Servers moving into the cluster hold their VMID (docs/adr/0037 §6).
         $managed = [...Server::query()->occupying()->where('cluster_id', $cluster->id)->pluck('vmid')->all(), ...ServerMove::heldVmids($cluster), ...TemplateCopy::heldVmids($cluster)];
-
-        return array_values(array_filter(
+        $guests = array_filter(
             $this->clients->forCluster($cluster)->cluster()->guests(),
-            fn (VmResource $vm) => $vm->type === 'qemu'
-                && ! $vm->template
-                && ($cluster->resource_pool === null || $vm->pool === $cluster->resource_pool)
-                && ! in_array($vm->vmid, $managed, true),
-        ));
+            fn (VmResource $vm) => ! $vm->template && ! in_array($vm->vmid, $managed, true),
+        );
+        $inPool = fn (VmResource $vm) => $cluster->resource_pool === null || $vm->pool === $cluster->resource_pool;
+
+        return [
+            'candidates' => array_values(array_filter($guests, fn (VmResource $vm) => $vm->type === 'qemu' && $inPool($vm))),
+            'outside' => array_values(array_filter($guests, fn (VmResource $vm) => ! $inPool($vm))),
+        ];
     }
 
     /**
