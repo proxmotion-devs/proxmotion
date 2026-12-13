@@ -30,8 +30,7 @@ const ranges = Object.keys(RANGE_LABELS) as DashboardRange[];
 const chip =
     'shrink-0 rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none';
 
-const selected =
-    'bg-primary font-medium text-primary-foreground shadow-xs';
+const selected = 'bg-primary font-medium text-primary-foreground shadow-xs';
 const idle = 'text-muted-foreground hover:bg-muted hover:text-foreground';
 
 const STATUS_DOTS: Record<NodeStatus, string> = {
@@ -54,10 +53,7 @@ const STATUS_DOTS: Record<NodeStatus, string> = {
         >
             <button
                 type="button"
-                :class="[
-                    chip,
-                    scope === null ? selected : idle,
-                ]"
+                :class="[chip, scope === null ? selected : idle]"
                 :aria-pressed="scope === null"
                 data-test="scope-all"
                 @click="$emit('update:scope', null)"
@@ -85,7 +81,9 @@ const STATUS_DOTS: Record<NodeStatus, string> = {
                     aria-hidden="true"
                 />
                 {{ node.name }}
-                <span class="sr-only">({{ $t(NODE_STATUS_LABELS[node.status]) }})</span>
+                <span class="sr-only"
+                    >({{ $t(NODE_STATUS_LABELS[node.status]) }})</span
+                >
             </button>
         </div>
 
@@ -98,11 +96,7 @@ const STATUS_DOTS: Record<NodeStatus, string> = {
                 v-for="item in ranges"
                 :key="item"
                 type="button"
-                :class="[
-                    chip,
-                    'py-1',
-                    range === item ? selected : idle,
-                ]"
+                :class="[chip, 'py-1', range === item ? selected : idle]"
                 :aria-pressed="range === item"
                 :data-test="`range-${item}`"
                 @click="$emit('update:range', item)"

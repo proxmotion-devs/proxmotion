@@ -525,6 +525,8 @@ export type Drift = {
     last_seen_at: string;
     cluster: { uuid: string; name: string };
     server: { uuid: string; hostname: string; status: ServerStatus } | null;
+    /** When it was ignored; only in the drift report's list of ignored drifts. */
+    dismissed_at?: string | null;
 };
 
 /** Resources as the ResourcesDialog edits them. */

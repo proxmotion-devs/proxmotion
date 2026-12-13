@@ -110,7 +110,12 @@ const mountDashboard = (props: Record<string, unknown> = {}) =>
             range: 'hour',
             nodeOptions: [
                 { uuid: 'n1', name: 'pve1', cluster: 'Main', status: 'online' },
-                { uuid: 'n2', name: 'pve2', cluster: 'Main', status: 'offline' },
+                {
+                    uuid: 'n2',
+                    name: 'pve2',
+                    cluster: 'Main',
+                    status: 'offline',
+                },
             ],
             refreshSeconds: 30,
             live: live(),
@@ -295,8 +300,8 @@ describe('Dashboard', () => {
         const text = mountDashboard().find('[data-test="guest-stats"]').text();
 
         expect(text).toContain('VMs on Proxmox');
-        expect(text).toContain('3/ 4 running');
-        expect(text).toContain('templates excluded');
+        expect(text).toContain('3 / 4 running');
+        expect(text).toContain('ignored in the drift report');
     });
 
     it('shows the disks of the node shown instead of the nodes', () => {

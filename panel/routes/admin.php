@@ -92,6 +92,7 @@ Route::post('drifts/{drift}/accept', [DriftController::class, 'accept'])->name('
 Route::post('drifts/{drift}/mark-error', [DriftController::class, 'markError'])->name('drifts.mark-error');
 Route::post('drifts/{drift}/apply-power', [DriftController::class, 'applyPower'])->name('drifts.apply-power');
 Route::post('drifts/{drift}/dismiss', [DriftController::class, 'dismiss'])->name('drifts.dismiss');
+Route::post('drifts/{drift}/restore', [DriftController::class, 'restore'])->name('drifts.restore');
 
 Route::resource('locations', LocationController::class)->only(['index', 'store', 'update', 'destroy']);
 

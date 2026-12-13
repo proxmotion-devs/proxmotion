@@ -20,7 +20,7 @@ import { dashboard } from '@/routes/admin';
 import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as servers } from '@/routes/admin/servers';
-import type { NodeDisk, SetupProgress } from '@/types/admin';
+import type { NodeDisk, NodeStatus, SetupProgress } from '@/types/admin';
 import type {
     AlertItem,
     DashboardRange,
@@ -41,7 +41,12 @@ const props = defineProps<{
     /** The node shown, or null for all (docs/adr/0059 §4). */
     scope: string | null;
     range: DashboardRange;
-    nodeOptions: { uuid: string; name: string; cluster: string }[];
+    nodeOptions: {
+        uuid: string;
+        name: string;
+        cluster: string;
+        status: NodeStatus;
+    }[];
     /** How often the live props are reloaded. */
     refreshSeconds: number;
     live: LiveOverview;
@@ -293,7 +298,7 @@ const severityText = {
                 <p class="mt-auto text-xs text-muted-foreground">
                     {{
                         $t(
-                            'Including those the panel does not manage; templates excluded.',
+                            "The panel's resource pool, without VMs ignored in the drift report; templates excluded.",
                         )
                     }}
                 </p>
