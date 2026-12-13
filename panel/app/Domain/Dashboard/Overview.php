@@ -138,6 +138,8 @@ final readonly class Overview
                     'ksm_bytes' => $figures['ksm_bytes'] ?? null,
                     'net_in' => $figures['net_in'] ?? null,
                     'net_out' => $figures['net_out'] ?? null,
+                    'guest_net_in' => $figures['guest_net_in'] ?? null,
+                    'guest_net_out' => $figures['guest_net_out'] ?? null,
                     'disk_read' => $figures['disk_read'] ?? null,
                     'disk_write' => $figures['disk_write'] ?? null,
                     'vms_running' => $figures['vms_running'] ?? null,
@@ -168,6 +170,8 @@ final readonly class Overview
                 'cpu_used_mhz' => $sum('cpu_used_mhz'),
                 'net_in' => $sum('net_in'),
                 'net_out' => $sum('net_out'),
+                'guest_net_in' => $sum('guest_net_in'),
+                'guest_net_out' => $sum('guest_net_out'),
             ],
         ];
     }

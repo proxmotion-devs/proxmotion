@@ -157,23 +157,33 @@ const storageOf = (uuid: string) =>
                 <span
                     class="flex items-center justify-between text-sm text-muted-foreground"
                 >
-                    {{ $t('Total network traffic') }}
+                    {{ $t('Traffic of the servers') }}
                     <component
                         :is="open === 'network' ? ChevronDown : ChevronRight"
                         class="size-4"
                         aria-hidden="true"
                     />
                 </span>
-                <span class="text-2xl font-semibold tabular-nums">
-                    ↓ {{ formatBitRate(totals.net_in) }}
+                <span
+                    class="text-2xl font-semibold tabular-nums"
+                    data-test="guest-traffic-in"
+                >
+                    ↓ {{ formatBitRate(totals.guest_net_in ?? null) }}
                 </span>
                 <span class="text-sm tabular-nums">
-                    ↑ {{ formatBitRate(totals.net_out) }}
+                    ↑ {{ formatBitRate(totals.guest_net_out ?? null) }}
                 </span>
-                <span class="text-xs text-muted-foreground">
+                <span
+                    class="text-xs text-muted-foreground"
+                    data-test="interface-traffic"
+                >
                     {{
                         $t(
-                            "Through all nodes' interfaces, averaged over the last minute.",
+                            "Nodes' interfaces: ↓ :in ↑ :out, with the nodes' own traffic and the local network's.",
+                            {
+                                in: formatBitRate(totals.net_in),
+                                out: formatBitRate(totals.net_out),
+                            },
                         )
                     }}
                 </span>
@@ -202,10 +212,10 @@ const storageOf = (uuid: string) =>
                         </template>
                         <template v-else-if="open === 'network'">
                             <th class="px-4 py-2 text-right font-medium">
-                                {{ $t('In') }}
+                                {{ $t('Servers') }}
                             </th>
                             <th class="px-4 py-2 text-right font-medium">
-                                {{ $t('Out') }}
+                                {{ $t('Node interfaces') }}
                             </th>
                         </template>
                         <th v-else class="px-4 py-2 text-right font-medium">
@@ -279,9 +289,14 @@ const storageOf = (uuid: string) =>
                         </td>
                         <template v-else>
                             <td class="px-4 py-2 text-right tabular-nums">
-                                {{ formatBitRate(node.net_in) }}
+                                ↓
+                                {{ formatBitRate(node.guest_net_in ?? null) }} ↑
+                                {{ formatBitRate(node.guest_net_out ?? null) }}
                             </td>
-                            <td class="px-4 py-2 text-right tabular-nums">
+                            <td
+                                class="px-4 py-2 text-right text-muted-foreground tabular-nums"
+                            >
+                                ↓ {{ formatBitRate(node.net_in) }} ↑
                                 {{ formatBitRate(node.net_out) }}
                             </td>
                         </template>
@@ -340,6 +355,11 @@ const storageOf = (uuid: string) =>
                     {{
                         $t(
                             'Received and sent by each guest, averaged since the previous reading of the live figures.',
+                        )
+                    }}
+                    {{
+                        $t(
+                            "Node interfaces also carry the nodes' own traffic (cluster, storage, the panel's API calls) and what the local network sends to every port (ARP, broadcasts); Proxmox does not tell them apart.",
                         )
                     }}
                 </p>

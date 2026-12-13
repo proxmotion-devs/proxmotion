@@ -37,6 +37,9 @@ export type LiveNode = {
     /** Bytes per second. */
     net_in: number | null;
     net_out: number | null;
+    /** Received and sent by its running guests, bytes per second; null before the second reading. */
+    guest_net_in?: number | null;
+    guest_net_out?: number | null;
     disk_read: number | null;
     disk_write: number | null;
     vms_running: number | null;
@@ -61,9 +64,12 @@ export type LiveOverview = {
         vcpus_sold: number | null;
         cpu_total_mhz: number | null;
         cpu_used_mhz: number | null;
-        /** Bytes per second through all nodes. */
+        /** Bytes per second through all nodes' interfaces. */
         net_in: number | null;
         net_out: number | null;
+        /** Bytes per second of all running guests. */
+        guest_net_in?: number | null;
+        guest_net_out?: number | null;
     };
 };
 

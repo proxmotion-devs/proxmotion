@@ -218,6 +218,9 @@ final class LiveMetrics
             'memory_sold' => array_sum(array_map(fn (VmResource $guest) => $guest->memoryBytes ?? 0, $running)),
             'disk_read' => $read,
             'disk_write' => $write,
+            // What its guests received and sent, without the node's own traffic and the network's noise.
+            'guest_net_in' => array_sum(array_map(fn (VmResource $guest) => $rates[$guest->vmid][2] ?? 0.0, $running)),
+            'guest_net_out' => array_sum(array_map(fn (VmResource $guest) => $rates[$guest->vmid][3] ?? 0.0, $running)),
         ];
 
         if ($node->status !== NodeStatus::Online) {

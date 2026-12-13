@@ -158,6 +158,8 @@ const live = (nodes: LiveNode[] = [node()]) => ({
         cpu_used_mhz: 3840,
         net_in: 1000,
         net_out: 2000,
+        guest_net_in: 250,
+        guest_net_out: 0,
     },
 });
 
@@ -498,7 +500,11 @@ describe('Dashboard', () => {
         expect(wrapper.get('[data-test="capacity-cpu"]').text()).toContain(
             '32 GHz',
         );
-        expect(wrapper.get('[data-test="capacity-network"]').text()).toContain(
+        // The servers' traffic first, the nodes' interfaces apart.
+        expect(wrapper.get('[data-test="guest-traffic-in"]').text()).toContain(
+            '2 Kbps',
+        );
+        expect(wrapper.get('[data-test="interface-traffic"]').text()).toContain(
             '8 Kbps',
         );
         expect(wrapper.find('[data-test="capacity-breakdown"]').exists()).toBe(

@@ -148,6 +148,9 @@ class LiveMetricsTest extends TestCase
         $this->assertSame(1000.0, $traffic[0]['in']);
         $this->assertSame(300.0, $traffic[0]['out']);
         $this->assertSame(100.0, $traffic[1]['in']);
+        $pve1 = LiveMetrics::cluster($this->cluster->id)['nodes'][$this->pve1()->id];
+        $this->assertSame(1100.0, $pve1['guest_net_in']);
+        $this->assertSame(300.0, $pve1['guest_net_out']);
     }
 
     public function test_an_unreachable_cluster_keeps_its_last_figures_with_the_error()
