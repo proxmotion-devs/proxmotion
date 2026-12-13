@@ -56,6 +56,15 @@ export type PanelSettings = {
     drift_stopped_grace_minutes: number;
     storage_warning_percent: number;
     storage_critical_percent: number;
+    dashboard_refresh_seconds: number;
+    alert_iowait_percent: number;
+    alert_memory_percent: number;
+    alert_ip_pool_percent: number;
+    disk_read_minutes: number;
+    disk_life_warning_percent: number;
+    disk_life_critical_percent: number;
+    disk_temperature_warning: number;
+    disk_temperature_critical: number;
     console_max_minutes: number;
     console_idle_minutes: number;
     docs_url: string | null;
@@ -144,6 +153,8 @@ export type NodeDisk = {
     smart: string | null;
     /** Rated life left in per cent (SSDs and NVMe). */
     wearout: number | null;
+    /** From SMART; null when it could not be read (docs/adr/0059 §2). */
+    temperature_celsius: number | null;
     health: StorageHealth;
     health_problems: HealthProblem[];
     /** False once Proxmox no longer reports it. */
@@ -444,6 +455,7 @@ export type TaskType =
     | 'rollback_snapshot'
     | 'delete_snapshot'
     | 'create_backup'
+    | 'move_disk'
     | 'restore_backup'
     | 'delete_backup'
     | PowerAction;
@@ -514,6 +526,8 @@ export type Drift = {
     last_seen_at: string;
     cluster: { uuid: string; name: string };
     server: { uuid: string; hostname: string; status: ServerStatus } | null;
+    /** When it was ignored; only in the drift report's list of ignored drifts. */
+    dismissed_at?: string | null;
 };
 
 /** Resources as the ResourcesDialog edits them. */
@@ -573,6 +587,22 @@ export type MoveNodeOption = Option & {
 };
 
 /** What the "Move server" dialog offers (docs/adr/0037). */
+/** Moving a server's disk to another storage of its node (DiskMover). */
+export type DiskMoveOptions = {
+    /** The storage its disk is on now. */
+    storage: string | null;
+    /** Why it cannot be moved now. */
+    unavailable: string | null;
+    targets: {
+        id: number;
+        name: string;
+        type: string;
+        free_bytes: number | null;
+        /** Whether the disk fits into its free room. */
+        fits: boolean;
+    }[];
+};
+
 export type MoveOptions = {
     /** Why the server cannot be moved now (translated), or null. */
     refusal: string | null;

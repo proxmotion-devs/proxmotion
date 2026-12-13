@@ -38,6 +38,16 @@ class DriftController extends Controller
                 ->latest('first_seen_at')
                 ->paginate(50)
                 ->through(fn (ServerDrift $drift) => self::present($drift)),
+            // Ignored ones while they last, to be shown again.
+            'ignored' => ServerDrift::query()
+                ->whereNull('resolved_at')
+                ->whereNotNull('dismissed_at')
+                ->with(['cluster:id,uuid,name', 'server:id,uuid,hostname,status'])
+                ->latest('dismissed_at')
+                ->limit(100)
+                ->get()
+                ->map(fn (ServerDrift $drift) => [...self::present($drift), 'dismissed_at' => $drift->dismissed_at?->toIso8601String()])
+                ->values(),
         ]);
     }
 
@@ -144,6 +154,20 @@ class DriftController extends Controller
         $drift->forceFill(['dismissed_at' => now()])->save();
         $this->audit('drift.dismissed', $drift, $admin, $request);
         $this->toast('success', 'Drift dismissed.');
+
+        return back();
+    }
+
+    /**
+     * Show an ignored drift again; it stays until it is gone or handled.
+     */
+    public function restore(Request $request, ServerDrift $drift, #[CurrentUser] User $admin): RedirectResponse
+    {
+        abort_if($drift->resolved_at !== null || $drift->dismissed_at === null, 404);
+
+        $drift->forceFill(['dismissed_at' => null])->save();
+        $this->audit('drift.restored', $drift, $admin, $request);
+        $this->toast('success', 'Drift shown again.');
 
         return back();
     }

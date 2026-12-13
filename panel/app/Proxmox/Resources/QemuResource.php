@@ -95,6 +95,20 @@ final readonly class QemuResource
     }
 
     /**
+     * Move a disk to another storage of the node, live while the VM runs.
+     * With delete, Proxmox removes the old volume once the VM uses the copy.
+     */
+    public function moveDisk(int $vmid, string $disk, string $storage, ?string $format = null, bool $delete = true): Upid
+    {
+        return $this->upid($this->client->post($this->path($vmid, 'move_disk'), array_filter([
+            'disk' => $disk,
+            'storage' => $storage,
+            'format' => $format,
+            'delete' => $delete ? 1 : null,
+        ], fn (mixed $value) => $value !== null)));
+    }
+
+    /**
      * Grow a disk to an absolute size (Proxmox cannot shrink disks).
      * Returns a task on Proxmox versions where resizing is asynchronous.
      */

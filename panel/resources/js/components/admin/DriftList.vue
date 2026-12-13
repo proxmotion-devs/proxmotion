@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { Check, EyeOff, Play, Square, TriangleAlert } from '@lucide/vue';
+import { Check, Eye, EyeOff, Play, Square, TriangleAlert } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import AntiSpoofingButton from '@/components/servers/AntiSpoofingButton.vue';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,13 @@ import { Spinner } from '@/components/ui/spinner';
 import { useDateTime } from '@/composables/useDateTime';
 import { formatMib } from '@/lib/format';
 import { usePendingVisit } from '@/lib/pendingVisit';
-import { accept, applyPower, dismiss, markError } from '@/routes/admin/drifts';
+import {
+    accept,
+    applyPower,
+    dismiss,
+    markError,
+    restore,
+} from '@/routes/admin/drifts';
 import { adopt, enableAntiSpoofing, show } from '@/routes/admin/servers';
 import type { Drift, DriftType } from '@/types/admin';
 import type { RouteDefinition } from '@/wayfinder';
@@ -20,6 +26,8 @@ defineProps<{
     drifts: Drift[];
     /** Show the server's hostname (off on the server page itself). */
     withServer?: boolean;
+    /** Ignored drifts: only *Show again* is offered. */
+    ignored?: boolean;
 }>();
 
 const { formatDateTime } = useDateTime();
@@ -193,7 +201,30 @@ const post = (key: string, action: RouteDefinition<'post'>) =>
                 </div>
             </div>
 
-            <div class="flex flex-wrap gap-2">
+            <div v-if="ignored" class="flex flex-wrap items-center gap-2">
+                <span
+                    v-if="drift.dismissed_at"
+                    class="text-xs text-muted-foreground"
+                >
+                    {{
+                        $t('Ignored :time', {
+                            time: formatDateTime(drift.dismissed_at),
+                        })
+                    }}
+                </span>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="pending !== null"
+                    :data-test="`drift-restore-${drift.vmid}`"
+                    @click="post('restore:' + drift.uuid, restore(drift.uuid))"
+                >
+                    <Spinner v-if="busy('restore:' + drift.uuid)" />
+                    <Eye v-else class="h-4 w-4" />
+                    {{ $t('Show again') }}
+                </Button>
+            </div>
+            <div v-else class="flex flex-wrap gap-2">
                 <Button
                     v-if="
                         drift.type === 'node_mismatch' ||

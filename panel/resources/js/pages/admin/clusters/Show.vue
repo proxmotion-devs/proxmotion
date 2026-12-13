@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
     Head,
+    Link,
     router,
     setLayoutProps,
     useForm,
@@ -31,7 +32,19 @@ import { Spinner } from '@/components/ui/spinner';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import LiveIndicator from '@/components/admin/dashboard/LiveIndicator.vue';
+import NodeHealthTable from '@/components/admin/dashboard/NodeHealthTable.vue';
+import ResourceCharts from '@/components/admin/dashboard/ResourceCharts.vue';
+import ScopeBar from '@/components/admin/dashboard/ScopeBar.vue';
 import { useDateTime } from '@/composables/useDateTime';
+import { useLiveReload } from '@/composables/useLiveReload';
+import { show as showNode } from '@/routes/admin/nodes';
+import type {
+    DashboardRange,
+    DashboardThresholds,
+    HistoryPoint,
+    LiveOverview,
+} from '@/types/dashboard';
 import { formatBytes, formatPercent, percentage } from '@/lib/format';
 import { optionalNumber } from '@/lib/forms';
 import { usePendingVisit } from '@/lib/pendingVisit';
@@ -42,7 +55,13 @@ import {
     toPercent,
     toRatio,
 } from '@/lib/overcommit';
-import { healthLabel, healthTone, storageView } from '@/lib/storageHealth';
+import {
+    healthLabel,
+    healthTone,
+    SPACE_USED,
+    storageView,
+    usageProblems,
+} from '@/lib/storageHealth';
 import {
     destroy,
     index,
@@ -74,6 +93,9 @@ const props = defineProps<{
     cluster: Cluster;
     ha: ClusterHaSnapshot | null;
     haSyncError: string | null;
+    diskTemperature: { warning: number; critical: number };
+    /** Panel settings → Storage health: where usage turns amber and red. */
+    storageThresholds: { warning: number; critical: number };
     locations: LocationOption[];
     nodes: Node[];
     templates: ClusterTemplate[];
@@ -81,7 +103,31 @@ const props = defineProps<{
     permissionCheck: PermissionCheck | null;
     /** The check of the incoming move token (docs/adr/0037 §5). */
     incomingPermissionCheck: PermissionCheck | null;
+    /** The nodes' live figures and their history (docs/adr/0059 §6). */
+    range: DashboardRange;
+    refreshSeconds: number;
+    live: LiveOverview;
+    history: HistoryPoint[];
+    thresholds: DashboardThresholds;
 }>();
+
+const LIVE_PROPS = ['alerts', 'live', 'history'];
+const { reloading, reload } = useLiveReload(
+    () => props.refreshSeconds,
+    () => LIVE_PROPS,
+);
+const showRange = (range: DashboardRange) =>
+    router.visit(
+        show(props.cluster.uuid, {
+            query: range !== 'hour' ? { range } : {},
+        }),
+        {
+            only: ['range', ...LIVE_PROPS],
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        },
+    );
 
 // Asks Proxmox, which can take a while.
 const { pending, busy, visit } = usePendingVisit();
@@ -201,10 +247,15 @@ const syncing = computed(
 );
 const startSync = () => clusterSync.startSync(props.cluster.uuid);
 
-// How full a storage is shows with its usage, not its health (storageView).
-const spaceProblems = (storage: Storage) => storageView(storage).capacity;
+// How full a storage is shows with its usage, not its health, also for storages
+// the panel does not use (usageProblems).
+const spaceProblems = (storage: Storage) =>
+    usageProblems(storage, props.storageThresholds);
 const spaceTone = (storage: Storage) => {
-    const space = storageView(storage).space;
+    const space =
+        spaceProblems(storage).find(
+            (problem) => problem.message === SPACE_USED,
+        ) ?? null;
 
     return space === null
         ? null
@@ -603,6 +654,31 @@ const cephLabel = (health: string) =>
             </dl>
 
             <section
+                v-if="live.nodes.length > 0"
+                class="flex flex-col gap-4"
+                data-test="cluster-live"
+            >
+                <div
+                    class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"
+                >
+                    <Heading
+                        variant="small"
+                        title="Live figures"
+                        description="What the nodes are doing now, read at the interval of Panel settings → Monitoring."
+                    />
+                    <LiveIndicator
+                        :collected-at="live.collected_at"
+                        :interval-seconds="refreshSeconds"
+                        :reloading="reloading"
+                        @refresh="reload"
+                    />
+                </div>
+                <NodeHealthTable :nodes="live.nodes" :thresholds="thresholds" />
+                <ScopeBar :range="range" @update:range="showRange" />
+                <ResourceCharts :history="history" :range="range" />
+            </section>
+
+            <section
                 v-if="cluster.ceph_health"
                 class="flex flex-col gap-2 rounded-xl border p-4 text-sm"
                 data-test="ceph-health"
@@ -691,7 +767,11 @@ const cephLabel = (health: string) =>
                     >
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="font-mono text-base font-semibold">
-                                {{ node.name }}
+                                <Link
+                                    :href="showNode(node.uuid)"
+                                    class="hover:underline"
+                                    >{{ node.name }}</Link
+                                >
                             </h3>
                             <StatusBadge
                                 :tone="statusTone[node.status]"
@@ -994,6 +1074,8 @@ const cephLabel = (health: string) =>
                     <NodeDisksTable
                         :disks="node.disks"
                         :error="node.disk_health_error"
+                        :temperature-warning="diskTemperature.warning"
+                        :temperature-critical="diskTemperature.critical"
                     />
 
                     <div class="flex flex-wrap gap-2 text-xs">

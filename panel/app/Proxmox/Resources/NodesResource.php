@@ -7,7 +7,10 @@ namespace App\Proxmox\Resources;
 use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\BridgeInfo;
 use App\Proxmox\Data\DiskInfo;
+use App\Proxmox\Data\DiskSmart;
 use App\Proxmox\Data\NodeInfo;
+use App\Proxmox\Data\NodeRrdPoint;
+use App\Proxmox\Data\NodeStatus;
 use App\Proxmox\Data\ThinPoolInfo;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Data\ZfsPoolInfo;
@@ -43,6 +46,28 @@ final readonly class NodesResource
     }
 
     /**
+     * What the node is doing right now: CPU, I/O wait, load, memory, KSM (Sys.Audit on the node).
+     */
+    public function status(string $node): NodeStatus
+    {
+        return NodeStatus::fromArray((array) $this->client->get('/nodes/'.rawurlencode($node).'/status'));
+    }
+
+    /**
+     * The node's history from Proxmox's round-robin database (Sys.Audit on the node).
+     *
+     * @param  'hour'|'day'|'week'|'month'|'year'  $timeframe
+     * @return list<NodeRrdPoint>
+     */
+    public function rrd(string $node, string $timeframe): array
+    {
+        return array_map(
+            NodeRrdPoint::fromArray(...),
+            ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/rrddata', ['timeframe' => $timeframe, 'cf' => 'AVERAGE'])),
+        );
+    }
+
+    /**
      * The node's physical disks with their SMART result (Sys.Audit on the node).
      *
      * @return list<DiskInfo>
@@ -53,6 +78,76 @@ final readonly class NodesResource
             DiskInfo::fromArray(...),
             ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/disks/list')),
         );
+    }
+
+    /**
+     * One disk's SMART data: its result and temperature (Sys.Audit on the node).
+     * Proxmox runs smartctl for it, so it is asked for sparingly (docs/adr/0059 §2).
+     */
+    public function smart(string $node, string $disk): DiskSmart
+    {
+        return DiskSmart::fromArray((array) $this->client->get('/nodes/'.rawurlencode($node).'/disks/smart', ['disk' => $disk]));
+    }
+
+    /**
+     * The node's LVM volume groups with the devices of their physical volumes.
+     *
+     * @return array<string, list<string>>
+     */
+    public function volumeGroups(string $node): array
+    {
+        $tree = $this->client->get('/nodes/'.rawurlencode($node).'/disks/lvm');
+        $groups = [];
+
+        foreach (ClusterResource::listOfArrays(is_array($tree) ? ($tree['children'] ?? []) : []) as $group) {
+            $groups[(string) ($group['name'] ?? '')] = array_map(
+                fn (array $volume) => (string) ($volume['name'] ?? ''),
+                ClusterResource::listOfArrays($group['children'] ?? []),
+            );
+        }
+
+        return $groups;
+    }
+
+    /**
+     * The devices (or files) a ZFS pool is made of: the leaves of its vdev tree.
+     *
+     * @return list<string>
+     */
+    public function zfsDevices(string $node, string $pool): array
+    {
+        $tree = $this->client->get('/nodes/'.rawurlencode($node).'/disks/zfs/'.rawurlencode($pool));
+        $leaves = [];
+        $walk = function (array $children) use (&$walk, &$leaves): void {
+            foreach (ClusterResource::listOfArrays($children) as $child) {
+                if ((int) ($child['leaf'] ?? 0) === 1) {
+                    $leaves[] = (string) ($child['name'] ?? '');
+                } else {
+                    $walk($child['children'] ?? []);
+                }
+            }
+        };
+        $walk(is_array($tree) ? ($tree['children'] ?? []) : []);
+
+        return $leaves;
+    }
+
+    /**
+     * The directories Proxmox mounted for directory storages, with their device.
+     *
+     * @return array<string, string>
+     */
+    public function directoryMounts(string $node): array
+    {
+        $mounts = [];
+
+        foreach (ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/disks/directory')) as $mount) {
+            if (is_string($mount['path'] ?? null) && is_string($mount['device'] ?? null)) {
+                $mounts[$mount['path']] = $mount['device'];
+            }
+        }
+
+        return $mounts;
     }
 
     /**
@@ -150,6 +245,22 @@ final readonly class NodesResource
         }
 
         return $volumes;
+    }
+
+    /**
+     * The volume ids a storage holds for a VM (any content).
+     *
+     * @return list<string>
+     */
+    public function volumes(string $node, string $storage, ?int $vmid = null): array
+    {
+        return array_values(array_filter(array_map(
+            fn (array $entry) => is_string($entry['volid'] ?? null) ? $entry['volid'] : null,
+            ClusterResource::listOfArrays($this->client->get(
+                '/nodes/'.rawurlencode($node).'/storage/'.rawurlencode($storage).'/content',
+                $vmid === null ? [] : ['vmid' => $vmid],
+            )),
+        )));
     }
 
     /**

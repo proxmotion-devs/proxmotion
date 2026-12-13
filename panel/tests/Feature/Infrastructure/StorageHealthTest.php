@@ -68,12 +68,25 @@ class StorageHealthTest extends TestCase
         $this->assertSame(97, $nvme->wearout);
         $this->assertSame(StorageHealth::Ok, $nvme->health);
         $this->assertNull($pve1->disks()->where('devpath', '/dev/sda')->sole()->wearout);
+        // Temperatures from SMART (docs/adr/0059 §2).
+        $this->assertSame(41, $nvme->temperature_celsius);
 
         $thin = $pve1->storages()->where('name', 'local-lvm')->sole();
         $this->assertSame(StorageHealth::Ok, $thin->health);
         $this->assertSame(107374182, $thin->metadata_used_bytes);
         $this->assertSame(1073741824, $thin->metadata_total_bytes);
         $this->assertSame('HEALTH_OK', $pve1->storages()->where('name', 'ceph-vm')->sole()->pool_state);
+
+        // Which disks the storages live on: the thin pool's volume group is on
+        // the NVMe disk, so is the root file system of `local` (a guess),
+        // and Ceph is on other machines.
+        $this->assertSame('lvm:pve', $thin->disk_backing);
+        $this->assertSame(['/dev/nvme0n1'], $thin->disk_devpaths);
+        $this->assertFalse($thin->disk_guessed);
+        $local = $pve1->storages()->where('name', 'local')->sole();
+        $this->assertSame(['/dev/nvme0n1'], $local->disk_devpaths);
+        $this->assertTrue($local->disk_guessed);
+        $this->assertSame('network', $pve1->storages()->where('name', 'ceph-vm')->sole()->disk_backing);
 
         // The offline node is not asked.
         $this->assertSame(0, $this->cluster->nodes()->where('name', 'pve2')->sole()->disks()->count());
@@ -153,7 +166,7 @@ class StorageHealthTest extends TestCase
 
         // Within the throttle window of other events, after the disk interval.
         $smart = 'FAILED';
-        $this->travel(StorageHealthCollector::DISK_INTERVAL_MINUTES + 1)->minutes();
+        $this->travel(StorageHealthCollector::diskIntervalMinutes() + 1)->minutes();
         $this->sync();
 
         Notification::assertSentToTimes($admin, AdminAlert::class, 2);
@@ -211,7 +224,7 @@ class StorageHealthTest extends TestCase
             ['devpath' => '/dev/sda', 'serial' => 'A', 'health' => 'PASSED'],
             ['devpath' => '/dev/sdb', 'serial' => 'C', 'health' => 'PASSED'],
         ];
-        $this->travel(StorageHealthCollector::DISK_INTERVAL_MINUTES + 1)->minutes();
+        $this->travel(StorageHealthCollector::diskIntervalMinutes() + 1)->minutes();
         $this->sync();
 
         $gone = $this->pve1()->disks()->where('is_present', false)->sole();
@@ -281,7 +294,7 @@ class StorageHealthTest extends TestCase
         $this->sync();
 
         array_pop($disks);
-        $this->travel(StorageHealthCollector::DISK_INTERVAL_MINUTES + 1)->minutes();
+        $this->travel(StorageHealthCollector::diskIntervalMinutes() + 1)->minutes();
         $this->sync();
 
         $sda = $this->pve1()->disks()->where('devpath', '/dev/sda')->sole();
@@ -302,7 +315,7 @@ class StorageHealthTest extends TestCase
     public function test_the_cluster_page_shows_the_health()
     {
         $this->fakeProxmox(['*/api2/json/nodes/*/disks/list' => Http::response(['data' => [
-            ['devpath' => '/dev/sda', 'type' => 'ssd', 'model' => 'Example SSD', 'health' => 'PASSED', 'wearout' => 10],
+            ['devpath' => '/dev/sda', 'type' => 'ssd', 'model' => 'Example SSD', 'health' => 'PASSED', 'wearout' => 15],
         ]])]);
         $this->sync();
 
@@ -314,7 +327,7 @@ class StorageHealthTest extends TestCase
                 ->where('nodes.0.name', 'pve1')
                 ->where('nodes.0.disks.0.devpath', '/dev/sda')
                 ->where('nodes.0.disks.0.health', 'warning')
-                ->where('nodes.0.disks.0.health_problems.0.message', ':percent% of its rated life is used.')
+                ->where('nodes.0.disks.0.health_problems.0.message', ':percent% of its rated life is left.')
                 ->where('nodes.0.storages.1.name', 'local')
                 ->where('nodes.0.storages.1.health', 'ok'));
 
@@ -324,7 +337,7 @@ class StorageHealthTest extends TestCase
 
         $this->actingAs(User::factory()->withTwoFactor()->create())
             ->get(route('admin.dashboard'))
-            ->assertInertia(fn (Assert $page) => $page->where('stats.storage_problems', 1));
+            ->assertInertia(fn (Assert $page) => $page->where('alerts', fn ($alerts) => collect($alerts)->firstWhere('key', 'storage')['count'] === 1));
     }
 
     public function test_shared_storages_count_once_and_nodes_not_online_not_at_all()
@@ -349,9 +362,46 @@ class StorageHealthTest extends TestCase
         $admin = User::factory()->withTwoFactor()->create();
         $this->actingAs($admin)
             ->get(route('admin.dashboard'))
-            ->assertInertia(fn (Assert $page) => $page->where('stats.storage_problems', 1));
+            ->assertInertia(fn (Assert $page) => $page->where('alerts', fn ($alerts) => collect($alerts)->firstWhere('key', 'storage')['count'] === 1));
         $this->actingAs($admin)
             ->get(route('admin.clusters.index'))
             ->assertInertia(fn (Assert $page) => $page->where('clusters.0.storage_health', 'warning'));
+    }
+
+    public function test_a_temperature_that_cannot_be_read_never_stops_the_sync()
+    {
+        $this->fakeProxmox([
+            '*/api2/json/nodes/*/disks/list' => Http::response(['data' => [
+                ['devpath' => '/dev/sda', 'type' => 'hdd', 'model' => 'Example HDD', 'health' => 'PASSED'],
+                ['devpath' => '/dev/sdb', 'type' => 'ssd', 'model' => 'QEMU_HARDDISK', 'health' => 'OK'],
+                ['devpath' => '/dev/sdc', 'type' => 'hdd', 'model' => 'Behind RAID', 'health' => 'UNKNOWN'],
+            ]]),
+            '*/api2/json/nodes/*/disks/smart*' => Http::response(['errors' => ['disk' => 'timeout']], 500),
+        ]);
+
+        $this->sync();
+
+        $disks = $this->pve1()->disks()->get()->keyBy('devpath');
+        $this->assertNull($disks['/dev/sda']->temperature_celsius);
+        $this->assertSame(StorageHealth::Ok, $disks['/dev/sda']->health);
+        // Virtual disks and disks without a SMART result are not asked.
+        Http::assertNotSent(fn ($request) => str_contains(urldecode($request->url()), 'disk=/dev/sdb'));
+        Http::assertNotSent(fn ($request) => str_contains(urldecode($request->url()), 'disk=/dev/sdc'));
+    }
+
+    public function test_a_hot_disk_is_a_warning()
+    {
+        $this->fakeProxmox([
+            '*/api2/json/nodes/*/disks/smart*' => Http::response(['data' => ['health' => 'PASSED', 'type' => 'ata', 'attributes' => [
+                ['id' => '194', 'name' => 'Temperature_Celsius', 'raw' => '63'],
+            ]]]),
+        ]);
+
+        $this->sync();
+
+        $hdd = $this->pve1()->disks()->where('devpath', '/dev/sda')->sole();
+        $this->assertSame(63, $hdd->temperature_celsius);
+        $this->assertSame(StorageHealth::Warning, $hdd->health);
+        $this->assertSame('Its temperature is :celsius °C.', $hdd->health_problems[0]['message']);
     }
 }

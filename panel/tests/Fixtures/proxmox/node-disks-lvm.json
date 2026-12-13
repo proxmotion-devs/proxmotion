@@ -1,0 +1,22 @@
+{
+    "data": {
+        "leaf": 0,
+        "children": [
+            {
+                "name": "pve",
+                "leaf": 0,
+                "lvcount": 3,
+                "size": 999654686720,
+                "free": 0,
+                "children": [
+                    {
+                        "name": "/dev/nvme0n1p3",
+                        "leaf": 1,
+                        "size": 999654686720,
+                        "free": 0
+                    }
+                ]
+            }
+        ]
+    }
+}

@@ -6,6 +6,7 @@ namespace App\Proxmox\Resources;
 
 use App\Proxmox\Data\CephStatus;
 use App\Proxmox\Data\ClusterStatus;
+use App\Proxmox\Data\ClusterTask;
 use App\Proxmox\Data\DatacenterFirewall;
 use App\Proxmox\Data\StorageConfig;
 use App\Proxmox\Data\StorageInfo;
@@ -87,6 +88,19 @@ final readonly class ClusterResource
         return array_map(
             VmResource::fromArray(...),
             self::listOfArrays($this->client->get('/cluster/resources', ['type' => 'vm'])),
+        );
+    }
+
+    /**
+     * The cluster's recent tasks, newest first; only those the token may see (Sys.Audit).
+     *
+     * @return list<ClusterTask>
+     */
+    public function tasks(): array
+    {
+        return array_map(
+            ClusterTask::fromArray(...),
+            self::listOfArrays($this->client->get('/cluster/tasks')),
         );
     }
 

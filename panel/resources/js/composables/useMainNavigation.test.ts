@@ -74,6 +74,7 @@ describe('useMainNavigation', () => {
             '/admin/settings/network',
             '/admin/settings/usage',
             '/admin/settings/general',
+            '/admin/settings/monitoring',
             '/admin/settings/notifications',
             '/admin/settings/branding',
             '/admin/settings/environment',

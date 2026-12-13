@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import Notice from '@/components/admin/Notice.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
+import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,7 +14,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatBytes } from '@/lib/format';
 import { adopt, index } from '@/routes/admin/servers';
-import { store as storeAdoption } from '@/routes/admin/servers/adopt';
+import {
+    pool as addToPool,
+    store as storeAdoption,
+} from '@/routes/admin/servers/adopt';
 import { NETWORK_MODELS } from '@/types/admin';
 import type { NetworkModel, Option } from '@/types/admin';
 
@@ -29,7 +33,13 @@ defineOptions({
 type Candidate = {
     vmid: number;
     name: string | null;
+    type: string;
     node: string;
+    pool: string | null;
+    /** A config lock on Proxmox (clone, migrate, backup…). */
+    lock?: string | null;
+    /** A move into the pool under way, or why it failed. */
+    pool_move?: { state: 'pending' | 'failed'; error: string | null } | null;
     status: string | null;
     cpus: number | null;
     memory_bytes: number | null;
@@ -40,6 +50,8 @@ const props = defineProps<{
     clusters: (Option & { resource_pool: string | null })[];
     cluster: string | null;
     candidates: Candidate[];
+    /** VMs and containers outside the resource pool: listed only. */
+    outside: Candidate[];
     error: string | null;
     billingSystems: Option[];
     packages: Option[];
@@ -52,6 +64,56 @@ const pool = computed(
         props.clusters.find((c) => c.value === props.cluster)?.resource_pool ??
         null,
 );
+
+// Moving a VM outside the resource pool into it (AddVmToPool).
+const poolCandidate = ref<Candidate | null>(null);
+const poolDialogOpen = ref(false);
+const poolForm = useForm({ cluster: '', vmid: 0 });
+
+const openPoolMove = (vm: Candidate) => {
+    poolCandidate.value = vm;
+    poolForm.clearErrors();
+    poolDialogOpen.value = true;
+};
+
+const submitPoolMove = () => {
+    if (!poolCandidate.value || !props.cluster) {
+        return;
+    }
+
+    poolForm.cluster = props.cluster;
+    poolForm.vmid = poolCandidate.value.vmid;
+    poolForm.submit(addToPool(), {
+        preserveScroll: true,
+        onSuccess: () => {
+            poolDialogOpen.value = false;
+        },
+    });
+};
+
+// While a move runs, the lists are read again every 3 s until it is done.
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+const stopPolling = () => {
+    if (pollTimer !== null) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+    }
+};
+watch(
+    () => props.outside,
+    (outside) => {
+        stopPolling();
+
+        if (outside.some((vm) => vm.pool_move?.state === 'pending')) {
+            pollTimer = setTimeout(
+                () => router.reload({ only: ['candidates', 'outside'] }),
+                3000,
+            );
+        }
+    },
+    { immediate: true },
+);
+onBeforeUnmount(stopPolling);
 
 const chooseCluster = (uuid: string | null) => {
     router.visit(adopt({ query: uuid ? { cluster: uuid } : {} }));
@@ -186,11 +248,27 @@ const submit = () => {
                             {{ formatBytes(vm.memory_bytes) }} ·
                             {{ formatBytes(vm.disk_bytes) }}
                         </td>
-                        <td class="px-4 py-3">{{ vm.status ?? '—' }}</td>
+                        <td class="px-4 py-3">
+                            {{ vm.status ?? '—' }}
+                            <StatusBadge
+                                v-if="vm.lock"
+                                tone="warning"
+                                :label="$t('Locked (:lock)', { lock: vm.lock })"
+                                :data-test="`vm-lock-${vm.vmid}`"
+                            />
+                        </td>
                         <td class="px-4 py-3 text-right">
                             <Button
                                 size="sm"
                                 variant="outline"
+                                :disabled="!!vm.lock"
+                                :title="
+                                    vm.lock
+                                        ? $t(
+                                              'Proxmox has locked this VM, e.g. during an unfinished clone. Unlock it on the node (qm unlock) if nothing is running.',
+                                          )
+                                        : undefined
+                                "
                                 @click="openAdopt(vm)"
                                 >{{ $t('Adopt') }}</Button
                             >
@@ -207,7 +285,140 @@ const submit = () => {
                 </tbody>
             </table>
         </div>
+
+        <section
+            v-if="cluster && !error && pool && outside.length > 0"
+            class="flex flex-col gap-3"
+            data-test="outside-pool"
+        >
+            <Heading
+                variant="small"
+                title="Outside the resource pool"
+                :description="
+                    $t(
+                        'The panel cannot adopt these until they are in the pool :pool. Add a VM with *Add to pool*, or in Proxmox (Datacenter → Pools); it is listed above after that.',
+                        { pool: pool ?? '' },
+                    )
+                "
+            />
+            <div class="overflow-x-auto rounded-xl border">
+                <table class="w-full text-sm">
+                    <thead class="bg-muted/50 text-left text-muted-foreground">
+                        <tr>
+                            <th class="px-4 py-3 font-medium">VMID</th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Name') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Type') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Node') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Pool') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Resources') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Status') }}
+                            </th>
+                            <th class="px-4 py-3">
+                                <span class="sr-only">{{ $t('Actions') }}</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="vm in outside"
+                            :key="vm.vmid"
+                            class="border-t text-muted-foreground"
+                        >
+                            <td class="px-4 py-3 font-mono">{{ vm.vmid }}</td>
+                            <td class="px-4 py-3">{{ vm.name ?? '—' }}</td>
+                            <td class="px-4 py-3 text-xs">
+                                {{ vm.type === 'lxc' ? 'LXC' : 'VM' }}
+                            </td>
+                            <td class="px-4 py-3 font-mono text-xs">
+                                {{ vm.node }}
+                            </td>
+                            <td class="px-4 py-3 font-mono text-xs">
+                                {{ vm.pool ?? '—' }}
+                            </td>
+                            <td class="px-4 py-3 text-xs">
+                                {{ vm.cpus ?? '?' }} vCPU ·
+                                {{ formatBytes(vm.memory_bytes) }} ·
+                                {{ formatBytes(vm.disk_bytes) }}
+                            </td>
+                            <td class="px-4 py-3">
+                                {{ vm.status ?? '—' }}
+                                <StatusBadge
+                                    v-if="vm.lock"
+                                    tone="warning"
+                                    :label="
+                                        $t('Locked (:lock)', { lock: vm.lock })
+                                    "
+                                />
+                            </td>
+                            <td class="px-4 py-3 text-right">
+                                <span
+                                    v-if="vm.pool_move?.state === 'pending'"
+                                    class="text-xs"
+                                    :data-test="`pool-move-pending-${vm.vmid}`"
+                                    >{{ $t('Adding to the pool…') }}</span
+                                >
+                                <Button
+                                    v-else-if="vm.type === 'qemu'"
+                                    size="sm"
+                                    variant="outline"
+                                    :data-test="`pool-move-${vm.vmid}`"
+                                    @click="openPoolMove(vm)"
+                                    >{{ $t('Add to pool') }}</Button
+                                >
+                                <p
+                                    v-if="vm.pool_move?.state === 'failed'"
+                                    class="mt-1 max-w-72 text-left text-xs text-status-danger-text"
+                                    :data-test="`pool-move-error-${vm.vmid}`"
+                                >
+                                    {{
+                                        $t(
+                                            "Proxmox refused: :error The panel's token needs VM.Allocate on the VM; otherwise add it to the pool in Proxmox.",
+                                            { error: vm.pool_move.error ?? '' },
+                                        )
+                                    }}
+                                </p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
+
+    <FormDialog
+        v-model:open="poolDialogOpen"
+        :title="
+            poolCandidate
+                ? `VM ${poolCandidate.vmid} · ${poolCandidate.name ?? ''}`
+                : 'Add to pool'
+        "
+        submit-label="Add to pool"
+        :processing="poolForm.processing"
+        @submit="submitPoolMove"
+    >
+        <p class="text-sm">
+            {{
+                $t(
+                    'The VM is added to the resource pool :pool on Proxmox. Nothing else changes: it keeps running, and it is not managed until you adopt it.',
+                    { pool: pool ?? '' },
+                )
+            }}
+        </p>
+        <p v-if="poolForm.errors.vmid" class="text-sm text-status-danger-text">
+            {{ poolForm.errors.vmid }}
+        </p>
+    </FormDialog>
 
     <FormDialog
         v-model:open="dialogOpen"
