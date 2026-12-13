@@ -869,6 +869,7 @@ class ServerController extends Controller
             function () use ($admin, $server, $request): void {
                 AuditLog::record('server.termination_requested', $admin, $server, ['hostname' => $server->hostname], $request->ip());
             },
+            redirectTo: route('admin.servers.show', $server),
         );
     }
 
@@ -992,12 +993,14 @@ class ServerController extends Controller
      * @param  (callable(): void)|null  $queued  run once the task is queued, e.g. to audit it
      * @param  array<string, mixed>|null  $input
      */
-    private function startTask(Server $server, TaskType $type, User $admin, array $allowedFrom, string $message, ?callable $queued = null, #[SensitiveParameter] ?string $secret = null, ?array $input = null): RedirectResponse
+    private function startTask(Server $server, TaskType $type, User $admin, array $allowedFrom, string $message, ?callable $queued = null, #[SensitiveParameter] ?string $secret = null, ?array $input = null, ?string $redirectTo = null): RedirectResponse
     {
+        $redirect = $redirectTo === null ? back() : redirect()->to($redirectTo);
+
         if (! in_array($server->status, $allowedFrom, true)) {
             $this->toast('error', 'This action is not possible while the server is :status.', ['status' => __(ucfirst($server->status->value))]);
 
-            return back();
+            return $redirect;
         }
 
         try {
@@ -1005,7 +1008,7 @@ class ServerController extends Controller
         } catch (ProvisioningException $e) {
             $this->toast('error', $e->getMessage(), $e->replacements());
 
-            return back();
+            return $redirect;
         }
 
         if ($queued !== null) {
@@ -1014,6 +1017,6 @@ class ServerController extends Controller
 
         $this->toast('info', $message);
 
-        return back();
+        return $redirect;
     }
 }

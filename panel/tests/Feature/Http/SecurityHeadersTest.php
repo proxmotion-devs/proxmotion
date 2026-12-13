@@ -21,6 +21,12 @@ class SecurityHeadersTest extends TestCase
         $response->assertHeaderMissing('Strict-Transport-Security');
     }
 
+    public function test_the_referer_goes_only_to_the_panel_itself()
+    {
+        // no-referrer broke redirects back to the page an action came from.
+        $this->get(route('login'))->assertHeader('Referrer-Policy', 'same-origin');
+    }
+
     public function test_hsts_is_sent_only_over_https()
     {
         $this->get('https://localhost/login')

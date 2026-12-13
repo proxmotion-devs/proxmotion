@@ -98,6 +98,17 @@ class LiveStatsTest extends TestCase
             ->assertJsonPath('history', []);
     }
 
+    public function test_background_stats_requests_preserve_the_last_page_url()
+    {
+        $details = route('admin.servers.show', $this->server);
+
+        $this->actingAs($this->admin)
+            ->withSession(['_previous.url' => $details])
+            ->getJson(route('admin.servers.stats', $this->server), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSessionHas('_previous.url', $details);
+    }
+
     public function test_rates_come_from_two_samples()
     {
         $this->stats();
