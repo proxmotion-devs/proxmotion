@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Moves\DiskMover;
 use App\Provisioning\ServerCreator;
+use App\Provisioning\StaleVolumes;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -151,6 +152,52 @@ class DiskMoveTest extends TestCase
         // An ISO in a CD-ROM drive is no disk of the VM.
         $this->assertSame('local:iso/installer.iso,media=cdrom', $this->proxmox->vms[$vmid]['config']['ide0']);
         $this->assertStringContainsString('Proxmox refused', (string) collect($task->steps)->firstWhere('key', 'move_disk')['message']);
+    }
+
+    public function test_an_old_copy_whose_name_the_vm_uses_again_is_forgotten_not_deleted()
+    {
+        $vmid = $this->server->vmid;
+        $live = (string) strstr((string) $this->proxmox->vms[$vmid]['config']['scsi0'], ',', true);
+        // E.g. a reinstall or a move back created a live disk under the old copy's name,
+        // on a storage that would delete it although the VM uses it.
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => $live, 'vmid' => $vmid, 'in_use' => false];
+        $this->server->forceFill(['stale_volumes' => [$live]])->save();
+
+        app(ServerPower::class)->request($this->server, PowerAction::Reboot, $this->admin, null);
+
+        $this->assertNull($this->server->refresh()->stale_volumes);
+        $this->assertContains($live, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
+    }
+
+    public function test_old_copies_are_kept_while_the_vm_cannot_be_found_on_its_node()
+    {
+        $vmid = $this->server->vmid;
+        $old = "local-lvm:vm-{$vmid}-cloudinit";
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => $old, 'vmid' => $vmid, 'in_use' => false];
+        $this->server->forceFill(['stale_volumes' => [$old]])->save();
+        unset($this->proxmox->vms[$vmid]);
+
+        app(StaleVolumes::class)->clean($this->server);
+
+        $this->assertSame([$old], $this->server->refresh()->stale_volumes);
+        $this->assertContains($old, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
+    }
+
+    public function test_stale_volumes_reads_the_volumes_a_configuration_names()
+    {
+        $this->assertSame(
+            ['local-lvm:vm-5-disk-0', 'nfs:5/vm-5-disk-1.qcow2', 'local-lvm:vm-5-cloudinit', 'local-lvm:vm-5-disk-2'],
+            StaleVolumes::referenced([
+                'scsi0' => 'local-lvm:vm-5-disk-0,size=32G',
+                'scsi1' => 'nfs:5/vm-5-disk-1.qcow2,size=8G',
+                'ide2' => 'local-lvm:vm-5-cloudinit,media=cdrom',
+                'unused0' => 'local-lvm:vm-5-disk-2',
+                'ide0' => 'none,media=cdrom',
+                'net0' => 'virtio=BC:24:11:00:00:01,bridge=vmbr0',
+                'name' => 'web',
+                'cores' => 2,
+            ]),
+        );
     }
 
     public function test_termination_deletes_old_copies_a_disk_move_left()

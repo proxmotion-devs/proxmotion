@@ -24,12 +24,17 @@ final readonly class StaleVolumes
 
     /**
      * Delete a volume of the server's node; false when Proxmox refused.
+     * A volume the VM's configuration names is never deleted: a later
+     * reinstall, restore or disk move may have created a live disk under the
+     * same name, and a file storage deletes a file in use without a word.
+     *
+     * @param  array<string, mixed>|null  $config  the VM's current configuration, when it still exists
      */
-    public static function remove(ProxmoxClient $client, string $node, string $volume): bool
+    public static function remove(ProxmoxClient $client, string $node, string $volume, ?array $config = null): bool
     {
         $storage = strstr($volume, ':', true);
 
-        if ($storage === false) {
+        if ($storage === false || ($config !== null && in_array($volume, self::referenced($config), true))) {
             return true;
         }
 
@@ -57,18 +62,55 @@ final readonly class StaleVolumes
     }
 
     /**
-     * Delete the volumes the server left behind, keeping those Proxmox still refuses.
+     * The volume ids a VM configuration names (disks, unused disks, the
+     * cloud-init drive, EFI disk, TPM state).
+     *
+     * @param  array<string, mixed>  $config
+     * @return list<string>
      */
-    public function clean(Server $server): void
+    public static function referenced(array $config): array
+    {
+        $volumes = [];
+
+        foreach ($config as $value) {
+            if (is_string($value) && preg_match('/^(?:file=)?([^:,\/=\s]+:[^,\s]+)/', $value, $match) === 1) {
+                $volumes[] = $match[1];
+            }
+        }
+
+        return $volumes;
+    }
+
+    /**
+     * Delete the volumes the server left behind, keeping those Proxmox still
+     * refuses. A volume its VM uses again is forgotten, never deleted. Unless
+     * the VM is gone ($vmDeleted), nothing is deleted while its configuration
+     * cannot be read on the server's node.
+     */
+    public function clean(Server $server, bool $vmDeleted = false): void
     {
         if (($server->stale_volumes ?? []) === []) {
             return;
         }
 
         $client = $this->clients->forCluster($server->cluster);
+        $config = null;
+
+        if (! $vmDeleted) {
+            try {
+                $config = $client->qemu($server->node->name)->config($server->vmid);
+            } catch (ProxmoxException) {
+                return;
+            }
+
+            if ($config === null) {
+                return;
+            }
+        }
+
         $left = array_values(array_filter(
             $server->stale_volumes ?? [],
-            fn (string $volume) => ! self::remove($client, $server->node->name, $volume),
+            fn (string $volume) => ! self::remove($client, $server->node->name, $volume, $config),
         ));
 
         $server->forceFill(['stale_volumes' => $left === [] ? null : $left])->save();

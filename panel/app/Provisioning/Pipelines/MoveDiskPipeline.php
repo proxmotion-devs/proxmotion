@@ -156,7 +156,7 @@ final readonly class MoveDiskPipeline implements HasOwnDeadline, StagedPipeline
 
                 // Proxmox keeps a cloud-init drive's name on the target, so one left
                 // there by an earlier move (still in use by the VM) blocks it.
-                if (self::isCloudInit($from) && ! StaleVolumes::remove($client, $node, $target.':'.substr($from, strpos($from, ':') + 1))) {
+                if (self::isCloudInit($from) && ! StaleVolumes::remove($client, $node, $target.':'.substr($from, strpos($from, ':') + 1), $config)) {
                     $task->rememberForStage(['skipped' => true]);
                     $queue = $this->next($task, $queue);
 
@@ -203,7 +203,7 @@ final readonly class MoveDiskPipeline implements HasOwnDeadline, StagedPipeline
             // The old volume of a running VM's cloud-init drive stays in use until it restarts.
             $from = (string) $task->stageValue('from');
 
-            if (! StaleVolumes::remove($client, $node, $from)) {
+            if (! StaleVolumes::remove($client, $node, $from, $qemu->config($server->vmid) ?? [])) {
                 StaleVolumes::remember($server, $from);
             }
 

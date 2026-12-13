@@ -99,6 +99,21 @@ final readonly class CreateServerPipeline implements StagedPipeline
     }
 
     /**
+     * Whether a Proxmox QEMU config is that of another of the panel's servers
+     * (its notes name another server's uuid), e.g. after its VMID was taken
+     * again on Proxmox: never deleted or reinstalled over in this server's name.
+     *
+     * @param  array<string, mixed>|null  $config
+     */
+    public static function belongsToAnotherServer(?array $config, Server $server): bool
+    {
+        $notes = is_string($config['description'] ?? null) ? $config['description'] : '';
+
+        return preg_match_all('/Server ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i', $notes, $matches) > 0
+            && ! in_array(strtolower($server->uuid), array_map(strtolower(...), $matches[1]), true);
+    }
+
+    /**
      * Stop a half-built VM before it is deleted, but only one the panel
      * created for this server.
      *
@@ -135,6 +150,10 @@ final readonly class CreateServerPipeline implements StagedPipeline
             return null;
         }
 
+        if (self::belongsToAnotherServer($config, $server)) {
+            throw ForeignVm::at($server->vmid);
+        }
+
         $task->rememberInput('previous_net0', is_string($config['net0'] ?? null) ? $config['net0'] : null);
         $client->taskWaiter()->waitForVm($server->node->name, $server->vmid);
 
@@ -167,7 +186,15 @@ final readonly class CreateServerPipeline implements StagedPipeline
         $delay = $this->stages->proxmoxTask(
             $task,
             $client,
-            fn () => $qemu->config($server->vmid) !== null ? $qemu->destroy($server->vmid) : null,
+            function () use ($qemu, $server) {
+                $config = $qemu->config($server->vmid);
+
+                if (self::belongsToAnotherServer($config, $server)) {
+                    throw ForeignVm::at($server->vmid);
+                }
+
+                return $config !== null ? $qemu->destroy($server->vmid) : null;
+            },
             timeoutSeconds: 600,
         );
 

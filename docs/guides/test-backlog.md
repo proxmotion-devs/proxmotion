@@ -161,6 +161,15 @@ download), and node shell access for the administrator to compare.
 - [ ] **K2** — Same with `lock: clone` left by a stopped template copy → message names both
   `qm unlock` and `qm destroy`.
 
+### 2.6a Data-safety guards (after 0.1.9-rc.2)
+
+- [ ] **K3** — Move a server's disks LVM-thin → ZFS while it runs (old cloud-init copy kept),
+  restart it from Proxmox's UI, move back to LVM-thin, then restart through the panel → the
+  live cloud-init drive stays; the old copy is forgotten, not deleted.
+- [ ] **K4** — Write `Managed by Proxmotion. Server <another server's uuid>` into a test VM's
+  notes, then reinstall and terminate it from the panel → both refused (*was not created by
+  Proxmotion for this server*), the VM neither stopped nor deleted.
+
 ### 2.7 Cluster page template copies heading
 
 - [ ] **C1** — Cluster page with a template copy running, one failed and one done → heading
