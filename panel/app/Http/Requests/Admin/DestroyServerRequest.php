@@ -33,6 +33,13 @@ class DestroyServerRequest extends FormRequest
         ];
     }
 
+    protected function getRedirectUrl(): string
+    {
+        return $this->routeIs('admin.servers.destroy')
+            ? route('admin.servers.show', $this->targetServer())
+            : parent::getRedirectUrl();
+    }
+
     private function targetServer(): Server
     {
         $server = $this->route('server');

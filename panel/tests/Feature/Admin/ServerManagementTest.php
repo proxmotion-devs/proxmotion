@@ -12,6 +12,7 @@ use App\Enums\ServerStatus;
 use App\Enums\SuspensionCause;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\RunServerTask;
 use App\Models\AppRecipe;
 use App\Models\AuditLog;
@@ -625,12 +626,49 @@ class ServerManagementTest extends AdminTestCase
         $this->get(route('admin.servers.index', ['terminated' => 1]))->assertInertia(fn (Assert $page) => $page->has('servers.data', 1));
     }
 
+    public function test_deleting_a_server_returns_to_its_inertia_page_after_a_stats_request()
+    {
+        Queue::fake([RunServerTask::class]);
+        $server = Server::factory()->for($this->node)->create();
+        $details = route('admin.servers.show', $server);
+        $headers = [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+            'X-Requested-With' => 'XMLHttpRequest',
+        ];
+
+        $this->withSession(['_previous.url' => route('admin.servers.stats', $server)])
+            ->delete(route('admin.servers.destroy', $server), ['confirm_hostname' => $server->hostname], $headers)
+            ->assertStatus(303)
+            ->assertRedirect($details);
+
+        $this->get($details, $headers)
+            ->assertOk()
+            ->assertHeader('X-Inertia', 'true')
+            ->assertJsonPath('component', 'admin/servers/Show')
+            ->assertJsonPath('props.server.status', 'terminating');
+
+        $this->delete(route('admin.servers.destroy', $server), ['confirm_hostname' => $server->hostname], $headers)
+            ->assertStatus(303)
+            ->assertRedirect($details);
+
+        $this->assertSame(TaskType::Terminate, $server->tasks()->sole()->type);
+        Queue::assertPushed(RunServerTask::class, 1);
+    }
+
     public function test_deleting_a_server_needs_its_hostname_typed()
     {
         $server = Server::factory()->for($this->node)->create(['hostname' => 'web1.example.com', 'external_id' => 'svc-1']);
 
         $this->delete(route('admin.servers.destroy', $server))->assertSessionHasErrors('confirm_hostname');
-        $this->delete(route('admin.servers.destroy', $server), ['confirm_hostname' => 'web2.example.com'])->assertSessionHasErrors('confirm_hostname');
+        $this->withSession(['_previous.url' => route('admin.servers.stats', $server)])
+            ->delete(route('admin.servers.destroy', $server), ['confirm_hostname' => 'web2.example.com'], [
+                'X-Inertia' => 'true',
+                'X-Requested-With' => 'XMLHttpRequest',
+            ])
+            ->assertStatus(303)
+            ->assertRedirect(route('admin.servers.show', $server))
+            ->assertSessionHasErrors('confirm_hostname');
         // The billing service ID is not the hostname.
         $this->delete(route('admin.servers.destroy', $server), ['confirm_hostname' => 'svc-1'])->assertSessionHasErrors('confirm_hostname');
 

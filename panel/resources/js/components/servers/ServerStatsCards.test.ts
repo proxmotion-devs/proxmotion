@@ -112,6 +112,10 @@ describe('ServerStatsCards', () => {
         await flushPromises();
 
         expect(fetchMock.mock.calls[0][0]).toContain('history=1');
+        expect(fetchMock.mock.calls[0][1].headers).toEqual({
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+        });
         expect(wrapper.get('[data-test="stats-cpu"]').text()).toContain(
             '25.6%',
         );

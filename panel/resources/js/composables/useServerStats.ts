@@ -88,7 +88,12 @@ export function useServerStats(serverUuid: string) {
                 statsRoute.url(serverUuid, {
                     query: withHistory ? { history: 1 } : {},
                 }),
-                { headers: { Accept: 'application/json' } },
+                {
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                },
             );
 
             if (!response.ok) {
