@@ -248,6 +248,22 @@ final readonly class NodesResource
     }
 
     /**
+     * The volume ids a storage holds for a VM (any content).
+     *
+     * @return list<string>
+     */
+    public function volumes(string $node, string $storage, ?int $vmid = null): array
+    {
+        return array_values(array_filter(array_map(
+            fn (array $entry) => is_string($entry['volid'] ?? null) ? $entry['volid'] : null,
+            ClusterResource::listOfArrays($this->client->get(
+                '/nodes/'.rawurlencode($node).'/storage/'.rawurlencode($storage).'/content',
+                $vmid === null ? [] : ['vmid' => $vmid],
+            )),
+        )));
+    }
+
+    /**
      * Delete a volume from a storage; recent Proxmox versions answer with a task.
      */
     public function deleteVolume(string $node, string $storage, string $volume): ?Upid

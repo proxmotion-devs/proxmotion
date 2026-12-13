@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Servers;
 
+use App\Domain\Servers\ServerPower;
+use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -13,6 +15,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Moves\DiskMover;
 use App\Provisioning\ServerCreator;
+use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
@@ -72,15 +75,78 @@ class DiskMoveTest extends TestCase
 
         $task = $this->server->tasks()->where('type', TaskType::MoveDisk)->sole();
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
-        $this->assertSame([['vmid' => $this->server->vmid, 'disk' => 'scsi0', 'storage' => 'fast-ssd', 'format' => 'qcow2', 'delete' => '1']], $this->proxmox->diskMoves);
-        $this->assertStringStartsWith('fast-ssd:', (string) $this->proxmox->vms[$this->server->vmid]['config']['scsi0']);
+        // Every disk moves, the boot disk first and the cloud-init drive last, which keeps its format.
+        $vmid = $this->server->vmid;
+        $this->assertSame([
+            ['vmid' => $vmid, 'disk' => 'scsi0', 'storage' => 'fast-ssd', 'format' => 'qcow2', 'delete' => '1'],
+            ['vmid' => $vmid, 'disk' => 'ide2', 'storage' => 'fast-ssd', 'delete' => '1'],
+        ], $this->proxmox->diskMoves);
+        $this->assertStringStartsWith('fast-ssd:', (string) $this->proxmox->vms[$vmid]['config']['scsi0']);
+        $this->assertMatchesRegularExpression('/^fast-ssd:vm-\d+-cloudinit,/', (string) $this->proxmox->vms[$vmid]['config']['ide2']);
         $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
         $this->assertTrue(AuditLog::query()->where('action', 'server.disk_move_requested')->exists());
     }
 
+    public function test_the_old_cloud_init_drive_of_a_running_server_is_deleted_at_its_next_restart()
+    {
+        $vmid = $this->server->vmid;
+        $old = (string) strstr((string) $this->proxmox->vms[$vmid]['config']['ide2'], ',', true);
+
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin)->refresh();
+
+        // Still in use by the running VM: Proxmox could not delete it.
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame([$old], $this->server->refresh()->stale_volumes);
+        $this->assertStringContainsString('next start or restart', (string) collect($task->steps)->firstWhere('key', 'move_disk')['message']);
+
+        // Moving back meanwhile leaves the cloud-init drive where it is: its name is taken.
+        $back = app(DiskMover::class)->move($this->server, $this->storage, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $back->status, (string) $back->error);
+        $this->assertStringStartsWith('local-lvm:', (string) $this->proxmox->vms[$vmid]['config']['scsi0']);
+        $this->assertStringStartsWith('fast-ssd:', (string) $this->proxmox->vms[$vmid]['config']['ide2']);
+
+        app(ServerPower::class)->request($this->server, PowerAction::Reboot, $this->admin, null);
+
+        $this->assertNull($this->server->refresh()->stale_volumes);
+        $this->assertSame([], $this->proxmox->leftoverVolumes['local-lvm']);
+    }
+
+    public function test_the_efi_disk_and_tpm_state_move_too_and_a_refused_small_disk_stays()
+    {
+        $vmid = $this->server->vmid;
+        $this->proxmox->vms[$vmid]['config']['efidisk0'] = "local-lvm:vm-{$vmid}-disk-1,efitype=4m,size=4M";
+        $this->proxmox->vms[$vmid]['config']['tpmstate0'] = "local-lvm:vm-{$vmid}-disk-2,size=4M,version=v2.0";
+        $this->proxmox->vms[$vmid]['config']['ide0'] = 'local:iso/installer.iso,media=cdrom';
+        $this->proxmox->refuseDiskMoves = ['tpmstate0'];
+
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame(['scsi0', 'efidisk0', 'tpmstate0', 'ide2'], array_column($this->proxmox->diskMoves, 'disk'));
+        $this->assertStringStartsWith('fast-ssd:', (string) $this->proxmox->vms[$vmid]['config']['efidisk0']);
+        $this->assertStringStartsWith('local-lvm:', (string) $this->proxmox->vms[$vmid]['config']['tpmstate0']);
+        // An ISO in a CD-ROM drive is no disk of the VM.
+        $this->assertSame('local:iso/installer.iso,media=cdrom', $this->proxmox->vms[$vmid]['config']['ide0']);
+        $this->assertStringContainsString('Proxmox refused', (string) collect($task->steps)->firstWhere('key', 'move_disk')['message']);
+    }
+
+    public function test_termination_deletes_old_copies_a_disk_move_left()
+    {
+        app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $this->assertNotNull($this->server->refresh()->stale_volumes);
+
+        app(TaskRunner::class)->start($this->server, TaskType::Terminate, $this->admin);
+
+        $this->assertSame(ServerStatus::Terminated, $this->server->refresh()->status);
+        $this->assertNull($this->server->stale_volumes);
+        $this->assertSame([], $this->proxmox->leftoverVolumes['local-lvm']);
+    }
+
     public function test_a_disk_already_on_the_target_is_not_moved_again()
     {
-        $this->proxmox->vms[$this->server->vmid]['config']['scsi0'] = (string) preg_replace('/^[^:]+:/', 'fast-ssd:', (string) $this->proxmox->vms[$this->server->vmid]['config']['scsi0']);
+        foreach (['scsi0', 'ide2'] as $key) {
+            $this->proxmox->vms[$this->server->vmid]['config'][$key] = (string) preg_replace('/^[^:]+:/', 'fast-ssd:', (string) $this->proxmox->vms[$this->server->vmid]['config'][$key]);
+        }
 
         $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin)->refresh();
 

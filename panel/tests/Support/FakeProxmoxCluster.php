@@ -246,6 +246,17 @@ class FakeProxmoxCluster
     /** @var list<array<string, mixed>> move_disk requests */
     public array $diskMoves = [];
 
+    /**
+     * Old volumes a disk move left: a running VM's cloud-init drive is
+     * copied, and its old volume stays in use until the VM restarts.
+     *
+     * @var array<string, list<array{volid: string, vmid: int, in_use: bool}>>
+     */
+    public array $leftoverVolumes = [];
+
+    /** @var list<string> move_disk requests refused, by config key */
+    public array $refuseDiskMoves = [];
+
     /** @var list<array<string, mixed>> remote_migrate requests, the endpoint included */
     public array $remoteMigrations = [];
 
@@ -810,6 +821,7 @@ class FakeProxmoxCluster
             str_contains($upid, ':qmigrate-fail:') => $this->failMigration,
             (bool) preg_match('/:qm(snapshot|rollback|delsnapshot)-fail:/', $upid) => $this->failSnapshot,
             str_contains($upid, ':qmrestoreid-fail:') => "backup belongs to another guest: its uid 'aaaa' differs from uid 'bbbb' of the existing VM - use 'allow-identity-mismatch' to overwrite the VM anyway",
+            str_contains($upid, ':imgdelinuse-fail:') => "lvremove 'pve/vm-cloudinit' error:   Logical volume in use.",
             (bool) preg_match('/:(vzdump|qmrestore|imgdel)-fail:/', $upid) => $this->failBackup,
             default => $this->failClone,
         };
@@ -923,6 +935,17 @@ class FakeProxmoxCluster
             return $this->upid($node, 'hareboot', $vmid);
         }
 
+        // A QEMU process that ends (or a new one) lets go of old volumes.
+        if (in_array($action, ['start', 'reboot', 'stop', 'shutdown'], true)) {
+            foreach ($this->leftoverVolumes as $storage => $volumes) {
+                foreach ($volumes as $i => $volume) {
+                    if ($volume['vmid'] === $vmid) {
+                        $this->leftoverVolumes[$storage][$i]['in_use'] = false;
+                    }
+                }
+            }
+        }
+
         if (in_array($action, ['start', 'reboot'], true)) {
             // A (re)start applies pending changes.
             foreach ($this->pending[$vmid] ?? [] as $key => $value) {
@@ -989,6 +1012,16 @@ class FakeProxmoxCluster
     {
         $this->diskMoves[] = ['vmid' => $vmid, ...$data];
         $disk = (string) $data['disk'];
+
+        if (in_array($disk, $this->refuseDiskMoves, true)) {
+            return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "can't move {$disk} now"));
+        }
+
+        $old = (string) $this->vms[$vmid]['config'][$disk];
+
+        if (str_contains($old, 'cloudinit') && $this->vms[$vmid]['status'] === 'running' && preg_match('/^([^:]+):([^,]+)/', $old, $volume) === 1) {
+            $this->leftoverVolumes[$volume[1]][] = ['volid' => "{$volume[1]}:{$volume[2]}", 'vmid' => $vmid, 'in_use' => true];
+        }
         $this->vms[$vmid]['config'][$disk] = (string) preg_replace('/^[^:]+:/', $data['storage'].':', (string) $this->vms[$vmid]['config'][$disk]);
 
         return $this->upid($node, 'qmmove', $vmid);
@@ -1183,6 +1216,12 @@ class FakeProxmoxCluster
     {
         $list = [];
 
+        foreach ($this->leftoverVolumes[$storage] ?? [] as $volume) {
+            if (($query['content'] ?? null) !== 'backup' && (! isset($query['vmid']) || (int) $query['vmid'] === $volume['vmid'])) {
+                $list[] = ['volid' => $volume['volid'], 'vmid' => $volume['vmid'], 'content' => 'images'];
+            }
+        }
+
         foreach ($this->backupVolumes[$storage] ?? [] as $volume) {
             if (! isset($query['vmid']) || (int) $query['vmid'] === $volume['vmid']) {
                 $list[] = ['volid' => $volume['volid'], 'vmid' => $volume['vmid'], 'size' => $volume['size'], 'ctime' => $volume['ctime'], 'notes' => $volume['notes'], 'content' => 'backup', 'format' => 'vma.zst'];
@@ -1194,6 +1233,18 @@ class FakeProxmoxCluster
 
     private function deleteBackupVolume(string $node, string $storage, string $volid): PromiseInterface
     {
+        foreach ($this->leftoverVolumes[$storage] ?? [] as $i => $volume) {
+            if ($volume['volid'] === $volid) {
+                if ($volume['in_use']) {
+                    return $this->upid($node, 'imgdelinuse-fail', $volume['vmid']);
+                }
+
+                unset($this->leftoverVolumes[$storage][$i]);
+                $this->leftoverVolumes[$storage] = array_values($this->leftoverVolumes[$storage]);
+
+                return $this->upid($node, 'imgdel', $volume['vmid']);
+            }
+        }
         if ($this->failBackup === null) {
             $this->deletedBackupVolumes[] = $volid;
             $this->backupVolumes[$storage] = array_values(array_filter($this->backupVolumes[$storage] ?? [], fn (array $volume) => $volume['volid'] !== $volid));
