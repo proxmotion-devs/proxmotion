@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace App\Provisioning\Pipelines;
 
+use App\Jobs\StopProxmoxTask;
+use App\Models\Server;
 use App\Models\Storage;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Stages\HandlesDeadline;
 use App\Provisioning\Stages\HasOwnDeadline;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
 use App\Provisioning\StaleVolumes;
 use App\Proxmox\Data\BootDisk;
+use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\Exceptions\ProxmoxUnreachable;
+use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
 use RuntimeException;
 
@@ -31,8 +37,11 @@ use RuntimeException;
  * while the running VM has it open: that one is deleted at the next
  * restart through the panel (StaleVolumes).
  */
-final readonly class MoveDiskPipeline implements HasOwnDeadline, StagedPipeline
+final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline, StagedPipeline
 {
+    /** How long a stopped move_disk is waited for at the deadline: Proxmox removes the half-made copy. */
+    private const int STOP_SECONDS = 300;
+
     /** Disks take minutes to hours to copy. */
     public const int DEADLINE_MINUTES = 360;
 
@@ -129,6 +138,12 @@ final readonly class MoveDiskPipeline implements HasOwnDeadline, StagedPipeline
                 throw new ProvisioningException('Could not find the boot disk of the VM.');
             }
 
+            // Also snapshots taken outside the panel (e.g. of an adopted VM): Proxmox keeps
+            // their volumes, so nothing would be freed and old copies would stay behind.
+            if (is_string($config['parent'] ?? null) && $config['parent'] !== '') {
+                throw new ProvisioningException('The VM has snapshots on Proxmox. Delete them before moving its disks.');
+            }
+
             $queue = array_keys(array_filter(self::volumes($config), fn (string $volume) => ! str_starts_with($volume, "{$target}:")));
             $task->rememberForStage(['queue' => $queue === [] ? ['-'] : $queue]);
 
@@ -156,7 +171,7 @@ final readonly class MoveDiskPipeline implements HasOwnDeadline, StagedPipeline
 
                 // Proxmox keeps a cloud-init drive's name on the target, so one left
                 // there by an earlier move (still in use by the VM) blocks it.
-                if (self::isCloudInit($from) && ! StaleVolumes::remove($client, $node, $target.':'.substr($from, strpos($from, ':') + 1))) {
+                if (self::isCloudInit($from) && ! $this->clearCloudInitOnTarget($client, $server, $node, $target, $config)) {
                     $task->rememberForStage(['skipped' => true]);
                     $queue = $this->next($task, $queue);
 
@@ -182,6 +197,9 @@ final readonly class MoveDiskPipeline implements HasOwnDeadline, StagedPipeline
                     timeoutSeconds: self::DEADLINE_MINUTES * 60,
                     pollSeconds: 30,
                 );
+            } catch (ProxmoxUnreachable $e) {
+                // Not a refusal: the move may still be running, so it is never given up on.
+                throw $e;
             } catch (ProxmoxException $e) {
                 // The server works as before with a small disk where it was (e.g. a TPM state
                 // Proxmox moves only while the VM is stopped); a disk it boots from has to move.
@@ -200,10 +218,17 @@ final readonly class MoveDiskPipeline implements HasOwnDeadline, StagedPipeline
                 return $delay;
             }
 
-            // The old volume of a running VM's cloud-init drive stays in use until it restarts.
             $from = (string) $task->stageValue('from');
+            $config = $qemu->config($server->vmid) ?? [];
 
-            if (! StaleVolumes::remove($client, $node, $from)) {
+            // The boot disk is on its new storage now, even if a later disk fails.
+            if (BootDisk::fromConfig($config)?->key === $key) {
+                self::recordStorage($server, $target);
+            }
+
+            // The old volume of a running VM's cloud-init drive stays in use until it restarts.
+            // Other disks are deleted by Proxmox itself (delete=1), or kept as unused disks.
+            if (self::isCloudInit($from) && ! StaleVolumes::remove($client, $node, $from, $config)) {
                 StaleVolumes::remember($server, $from);
             }
 
@@ -217,6 +242,107 @@ final readonly class MoveDiskPipeline implements HasOwnDeadline, StagedPipeline
         });
 
         return null;
+    }
+
+    /**
+     * Proxmox gives a cloud-init drive the same name on every storage, so one
+     * left on the target by an earlier move blocks this one. Such drives of
+     * the VM that its configuration does not name are deleted; false when
+     * Proxmox refused (still in use by the running VM).
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function clearCloudInitOnTarget(ProxmoxClient $client, Server $server, string $node, string $target, array $config): bool
+    {
+        $volumes = array_filter(
+            $client->nodes()->volumes($node, $target, $server->vmid),
+            fn (string $volume) => self::isCloudInit($volume) && StaleVolumes::belongsTo($volume, $server->vmid),
+        );
+
+        foreach ($volumes as $volume) {
+            if (! StaleVolumes::remove($client, $node, $volume, $config)) {
+                return false;
+            }
+
+            StaleVolumes::forget($server, $volume);
+        }
+
+        return true;
+    }
+
+    /** The server's boot disk is on $target: placement and moves read it from storage_id. */
+    private static function recordStorage(Server $server, string $target): void
+    {
+        $storage = Storage::query()->where('node_id', $server->node_id)->where('name', $target)->first();
+
+        if ($storage !== null) {
+            $server->forceFill(['storage_id' => $storage->id])->save();
+        }
+    }
+
+    /**
+     * A disk move past its deadline: a move_disk still running is stopped
+     * and waited for, so Proxmox never changes the VM's disks after the
+     * panel gave up (the old volume stays in use until the copy is done,
+     * so stopping loses nothing). Whatever has moved is recorded.
+     */
+    public function deadlineExceeded(Task $task, string $stage): void
+    {
+        $server = $task->server;
+        $client = $this->clients->forCluster($server->cluster);
+        $upid = $task->stageValue('upid');
+
+        if ($stage === 'move' && is_string($upid)) {
+            $upid = Upid::parse($upid);
+
+            try {
+                if (! $client->taskWaiter()->check($upid)) {
+                    $client->tasks()->stop($upid);
+                    $client->taskWaiter()->wait($upid, timeoutSeconds: self::STOP_SECONDS);
+                }
+            } catch (ProxmoxException) {
+                // Stopped, failed or unreachable: the boot disk is read below.
+            }
+        }
+
+        try {
+            $disk = BootDisk::fromConfig($client->qemu($server->node->name)->config($server->vmid) ?? []);
+        } catch (ProxmoxException) {
+            return;
+        }
+
+        if ($disk?->storage !== null) {
+            self::recordStorage($server, $disk->storage);
+        }
+    }
+
+    /**
+     * Before an administrator marks a disk move failed: a move_disk Proxmox
+     * still runs is stopped in the queue. True while it may still run.
+     */
+    public function stillRunning(Task $task): bool
+    {
+        $upid = $task->stageValue('upid');
+
+        if ($task->stage !== 'move' || ! is_string($upid)) {
+            return false;
+        }
+
+        $client = $this->clients->forCluster($task->server->cluster);
+
+        try {
+            if (! $client->taskWaiter()->check(Upid::parse($upid))) {
+                StopProxmoxTask::dispatch($task->server->cluster_id, $upid);
+
+                return true;
+            }
+        } catch (ProxmoxUnreachable) {
+            return true;
+        } catch (ProxmoxException) {
+            // Failed or stopped: nothing runs any more.
+        }
+
+        return false;
     }
 
     /**

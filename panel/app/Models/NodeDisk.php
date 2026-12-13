@@ -43,6 +43,7 @@ class NodeDisk extends Model
         return [
             'size_bytes' => 'integer',
             'wearout' => 'integer',
+            'temperature_celsius' => 'integer',
             'health' => StorageHealth::class,
             'health_problems' => 'array',
             'is_present' => 'boolean',

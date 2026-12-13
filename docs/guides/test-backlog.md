@@ -161,6 +161,36 @@ download), and node shell access for the administrator to compare.
 - [ ] **K2** — Same with `lock: clone` left by a stopped template copy → message names both
   `qm unlock` and `qm destroy`.
 
+### 2.6a Data-safety guards (after 0.1.9-rc.2)
+
+- [ ] **K3** — Move a server's disks LVM-thin → ZFS while it runs (old cloud-init copy kept),
+  restart it from Proxmox's UI, move back to LVM-thin, then restart through the panel → the
+  live cloud-init drive stays; the old copy is forgotten, not deleted.
+- [ ] **K4** — Write `Managed by Proxmotion. Server <another server's uuid>` into a test VM's
+  notes, then reinstall and terminate it from the panel → both refused (*was not created by
+  Proxmotion for this server*), the VM neither stopped nor deleted.
+- [ ] **K5** — Move a server's disks while it runs (an old cloud-init copy kept), then move the
+  server to another node or cluster → `servers.stale_volumes` is empty after the move, and
+  nothing is deleted on the new node at its next restart. Same after a reinstall.
+- [ ] **K6** — A server with a second data disk (`scsi1`) on a storage Proxmox refuses it for:
+  move its disks → the move fails after the boot disk moved; the server page names the boot
+  disk's new storage (`storage_id`).
+- [ ] **K7** — Take a snapshot of an adopted VM in Proxmox's UI (not through the panel), then
+  move its disks → refused at once (*The VM has snapshots on Proxmox*), no disk moved.
+- [ ] **K8** — A disk move of a large disk with a low bandwidth limit: *Mark as failed* while it
+  copies → refused with *The panel is stopping the move*, the `qmmove` task ends *interrupted*,
+  the VM keeps using its old disk; marked failed a few minutes later. Same at the 6-hour deadline
+  (lower it for the test): the stopped move leaves no volume on the target.
+- [ ] **K9** — *Add to pool* for a VM that is in another pool → reported failed
+  (*already a pool member*), no `vm.added_to_pool` entry, the VM stays in its pool.
+- [ ] **K10** — Move a running server's disks LVM-thin → `dir`, then back to LVM-thin, then once
+  more to `dir` → the cloud-init drive left on `dir` by the first move (`<vmid>/vm-<vmid>-cloudinit.qcow2`)
+  is found and deleted before the third move; nothing of another VM is touched.
+- [ ] **K11** — Unsuspend a server suspended with *Shutdown* after a disk move left an old
+  cloud-init copy → the copy is deleted once the VM started.
+- [ ] **K12** — Dashboard storage card with two nodes each holding an empty `local-lvm` of the
+  same size → both counted (total twice the size), each node shows its own.
+
 ### 2.7 Cluster page template copies heading
 
 - [ ] **C1** — Cluster page with a template copy running, one failed and one done → heading

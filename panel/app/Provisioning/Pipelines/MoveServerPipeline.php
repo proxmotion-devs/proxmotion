@@ -400,6 +400,8 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
                     'vmid' => $move->target_vmid,
                     // Looked at again on the next sync of its new cluster.
                     'firewall_checked_at' => null,
+                    // Left on the old node, VMID or cluster, where another VM may use the names now.
+                    'stale_volumes' => null,
                 ])->save();
 
                 if ($move->kind === ServerMoveKind::Location) {

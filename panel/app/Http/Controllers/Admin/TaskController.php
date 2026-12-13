@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Task;
 use App\Models\User;
+use App\Provisioning\Pipelines\MoveDiskPipeline;
 use App\Provisioning\Pipelines\MoveServerPipeline;
 use App\Provisioning\TaskFailer;
 use App\Proxmox\Exceptions\ProxmoxException;
@@ -24,7 +25,7 @@ class TaskController extends Controller
      * End a stuck task (queued, or running past its time limit) as failed, so
      * the server takes operations again. Proxmox is not touched.
      */
-    public function fail(Request $request, Task $task, #[CurrentUser] User $admin, TaskFailer $failer, MoveServerPipeline $moves): RedirectResponse
+    public function fail(Request $request, Task $task, #[CurrentUser] User $admin, TaskFailer $failer, MoveServerPipeline $moves, MoveDiskPipeline $diskMoves): RedirectResponse
     {
         // A move whose copy Proxmox may still be making: a failed move gives its
         // target VMID and addresses back, so the copy is stopped (or found
@@ -41,6 +42,14 @@ class TaskController extends Controller
 
                 return back();
             }
+        }
+
+        // A disk move Proxmox still runs would go on changing the VM's disks after the
+        // server takes other operations again: it is stopped in the queue first.
+        if ($task->type === TaskType::MoveDisk && $failer->canAbandon($task) && $diskMoves->stillRunning($task)) {
+            $this->toast('error', 'Proxmox may still be moving this server\'s disks. The panel is stopping the move; try again in a few minutes.');
+
+            return back();
         }
 
         // Checked again under a row lock: a task that has just finished keeps its outcome.

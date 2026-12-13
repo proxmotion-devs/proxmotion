@@ -24,10 +24,30 @@ final readonly class PoolsResource
         try {
             $this->client->put('/pools/'.rawurlencode($pool), ['vms' => (string) $vmid]);
         } catch (ProxmoxRequestFailed $e) {
-            // "VM 123 is already a pool member"
-            if (! str_contains($e->getMessage(), 'already')) {
+            // "VM 123 is already a pool member": Proxmox says so for a VM of another pool too.
+            if (! str_contains($e->getMessage(), 'already') || ! in_array($vmid, $this->members($pool), true)) {
                 throw $e;
             }
         }
+    }
+
+    /**
+     * The VMIDs of the pool's guests.
+     *
+     * @return list<int>
+     */
+    public function members(string $pool): array
+    {
+        $answer = $this->client->get('/pools/'.rawurlencode($pool));
+        $members = is_array($answer) && is_array($answer['members'] ?? null) ? $answer['members'] : [];
+        $vmids = [];
+
+        foreach ($members as $member) {
+            if (is_array($member) && is_numeric($member['vmid'] ?? null)) {
+                $vmids[] = (int) $member['vmid'];
+            }
+        }
+
+        return $vmids;
     }
 }

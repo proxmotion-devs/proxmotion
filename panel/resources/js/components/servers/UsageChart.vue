@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { linePath, nearestPoint } from '@/lib/charts';
 
 /** A point of the chart: its start (ms), for bars its end, and a value per series. */
@@ -118,6 +118,14 @@ const middle = (point: ChartPoint) =>
         : point.time;
 
 const hovered = ref<ChartPoint | null>(null);
+
+// Another range or node: a tooltip pinned by a touch would show a point no longer drawn.
+watch(
+    () => [props.from, props.to, props.points],
+    () => {
+        hovered.value = null;
+    },
+);
 
 const hover = (event: PointerEvent) => {
     const box = (event.currentTarget as SVGElement).getBoundingClientRect();

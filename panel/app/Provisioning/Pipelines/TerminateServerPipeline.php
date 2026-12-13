@@ -71,6 +71,10 @@ final readonly class TerminateServerPipeline
         $guest = $server->guest_type === GuestType::Lxc ? $client->lxc($server->node->name) : $client->qemu($server->node->name);
         $config = $guest instanceof LxcResource ? CreateContainerPipeline::ownedConfig($guest, $server) : $guest->config($server->vmid);
 
+        if (! ($guest instanceof LxcResource) && CreateServerPipeline::belongsToAnotherServer($config, $server)) {
+            throw ForeignVm::at($server->vmid);
+        }
+
         if ($config !== null
             && ! ($guest instanceof LxcResource)
             && $server->provisioned_at === null
@@ -119,7 +123,7 @@ final readonly class TerminateServerPipeline
         // Its snapshots went with the VM (docs/adr/0051 §3).
         $server->snapshots()->delete();
         // Old disk copies of a disk move are no part of the VM's config, so Proxmox leaves them.
-        $this->staleVolumes->clean($server);
+        $this->staleVolumes->clean($server, vmDeleted: true);
         $task->completeStep('destroy');
 
         $this->deleteBackups($task, $server);

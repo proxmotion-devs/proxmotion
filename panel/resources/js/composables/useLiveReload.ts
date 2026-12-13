@@ -17,8 +17,11 @@ export function useLiveReload(seconds: () => number, only: () => string[]) {
         }
 
         reloading.value = true;
+        // Async, so a form submitted meanwhile is never cancelled by the poll.
         router.reload({
             only: only(),
+            async: true,
+            showProgress: false,
             onFinish: () => {
                 reloading.value = false;
             },

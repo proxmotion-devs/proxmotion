@@ -106,7 +106,13 @@ watch(
 
         if (outside.some((vm) => vm.pool_move?.state === 'pending')) {
             pollTimer = setTimeout(
-                () => router.reload({ only: ['candidates', 'outside'] }),
+                () =>
+                    router.reload({
+                        only: ['candidates', 'outside'],
+                        // Never cancels an adoption submitted meanwhile.
+                        async: true,
+                        showProgress: false,
+                    }),
                 3000,
             );
         }

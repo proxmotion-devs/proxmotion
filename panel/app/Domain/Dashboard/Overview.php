@@ -490,12 +490,14 @@ final readonly class Overview
 
         // One entry per local storage, one per shared storage of a cluster.
         $listed = [];
+        $clusterOf = [];
         foreach ($storages as $storage) {
             $node = $nodes->get($storage->node_id);
             if ($node === null) {
                 continue;
             }
             $key = $storage->is_shared ? "shared:{$node->cluster_id}:{$storage->name}" : "local:{$storage->id}";
+            $clusterOf[$key] = $node->cluster_id;
             $row = $servers->get($storage->id);
             $count = (int) ($row?->getAttribute('servers') ?? 0);
             $mib = (int) ($row?->getAttribute('disk_mib') ?? 0);
@@ -535,20 +537,36 @@ final readonly class Overview
         // Storages of one file system (a directory storage on the root file
         // system next to `local`, an NFS export of a node's disk) report the
         // same size and use to the byte: their space counts once.
+        // Local storages are only matched on their own node (two fresh, equally
+        // sized disks of two nodes are two disks), and come first, so a shared
+        // storage on a node's disk never takes that node's room. An empty
+        // storage (nothing used yet) is never taken for another.
         $counted = [];
         $seen = [];
-        foreach ($listed as $key => $storage) {
-            if (! $storage['is_available'] || $storage['total_bytes'] === null) {
-                continue;
-            }
-            $space = "{$storage['cluster']}:{$storage['total_bytes']}:{$storage['used_bytes']}";
-            if (isset($seen[$space])) {
-                $listed[$key]['same_as'] = $seen[$space];
+        foreach ([false, true] as $sharedPass) {
+            foreach ($listed as $key => $storage) {
+                if ($storage['is_shared'] !== $sharedPass || ! $storage['is_available'] || $storage['total_bytes'] === null) {
+                    continue;
+                }
+                $cluster = $clusterOf[$key];
+                $size = "{$storage['total_bytes']}:{$storage['used_bytes']}";
+                $matchable = ($storage['used_bytes'] ?? 0) > 0;
+                $own = $storage['is_shared'] ? null : ($storage['node']['uuid'] ?? '');
+                $match = $matchable ? ($own !== null ? ($seen["{$cluster}:{$own}:{$size}"] ?? null) : ($seen["{$cluster}:*:{$size}"] ?? null)) : null;
 
-                continue;
+                if ($match !== null) {
+                    $listed[$key]['same_as'] = $match;
+
+                    continue;
+                }
+
+                if ($matchable) {
+                    $seen["{$cluster}:{$own}:{$size}"] ??= $storage['name'];
+                    // A shared storage may be the same file system as any node's local one.
+                    $seen["{$cluster}:*:{$size}"] ??= $storage['name'];
+                }
+                $counted[$key] = $storage;
             }
-            $seen[$space] = $storage['name'];
-            $counted[$key] = $storage;
         }
         $total = array_sum(array_column($counted, 'total_bytes'));
         $used = array_sum(array_column($counted, 'used_bytes'));

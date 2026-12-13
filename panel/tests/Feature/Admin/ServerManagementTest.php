@@ -925,6 +925,18 @@ class ServerManagementTest extends AdminTestCase
                 ->where('outside.0.pool_move.error', fn (string $error) => str_contains($error, 'VM.Allocate')));
     }
 
+    public function test_a_vm_of_another_pool_is_not_reported_as_added()
+    {
+        // Proxmox answers "already a pool member" for a VM of any pool.
+        $this->proxmox->addVm(251, 'other-pool', pool: 'someone-else');
+
+        (new AddVmToPool($this->cluster->id, 251))->handle(app(ProxmoxClientFactory::class));
+
+        $this->assertSame('someone-else', $this->proxmox->vms[251]['pool']);
+        $this->assertFalse(AuditLog::query()->where('action', 'vm.added_to_pool')->exists());
+        $this->assertTrue(AuditLog::query()->where('action', 'vm.add_to_pool_failed')->exists());
+    }
+
     public function test_only_vms_outside_the_pool_can_be_added_to_it()
     {
         $this->proxmox->addVm(250, 'in-pool', pool: 'proxmotion');
