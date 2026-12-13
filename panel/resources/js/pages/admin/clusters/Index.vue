@@ -186,11 +186,7 @@ const { syncing, startSync } = useClusterSync();
                                             ? 'danger'
                                             : 'warning'
                                     "
-                                    :label="
-                                        cluster.storage_health === 'critical'
-                                            ? 'Storage critical'
-                                            : 'Storage warning'
-                                    "
+                                    label="Storage needs attention"
                                 />
                             </div>
                         </td>

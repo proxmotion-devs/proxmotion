@@ -10,6 +10,7 @@ import { Copy, Gauge, Pencil, RefreshCw, ShieldCheck } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
 import { computed, ref, watch } from 'vue';
+import { toast } from 'vue-sonner';
 import ClusterFormDialog from '@/components/admin/ClusterFormDialog.vue';
 import ClusterHaSection from '@/components/admin/ClusterHaSection.vue';
 import IncomingMovesSection from '@/components/admin/IncomingMovesSection.vue';
@@ -41,7 +42,7 @@ import {
     toPercent,
     toRatio,
 } from '@/lib/overcommit';
-import { healthLabel, healthTone } from '@/lib/storageHealth';
+import { healthLabel, healthTone, storageView } from '@/lib/storageHealth';
 import {
     destroy,
     index,
@@ -65,6 +66,7 @@ import type {
     PermissionCheck,
     StatusTone,
     Storage,
+    StorageHealth,
     TemplateCopy,
 } from '@/types/admin';
 
@@ -199,10 +201,83 @@ const syncing = computed(
 );
 const startSync = () => clusterSync.startSync(props.cluster.uuid);
 
+// How full a storage is shows with its usage, not its health (storageView).
+const spaceProblems = (storage: Storage) => storageView(storage).capacity;
+const spaceTone = (storage: Storage) => {
+    const space = storageView(storage).space;
+
+    return space === null
+        ? null
+        : space.severity === 'critical'
+          ? 'text-status-danger-text'
+          : 'text-status-warning-text';
+};
+
+// What needs an administrator, as the tables show it: failing ZFS pools, Ceph and
+// disks, and storages the panel uses that are unavailable or filling up (docs/adr/0047).
+// Shared storages appear under every node and count once; nodes not online not at all.
+const storageSummary = computed(() => {
+    const problems = new Set<string>();
+    const full = new Set<string>();
+    const unavailable = new Set<string>();
+
+    for (const node of props.nodes.filter((node) => node.status === 'online')) {
+        for (const storage of node.storages) {
+            const view = storageView(storage);
+            const name = storage.is_shared
+                ? storage.name
+                : `${storage.name} (${node.name})`;
+
+            if (view.problems.length > 0) {
+                problems.add(name);
+            }
+
+            if (view.capacity.length > 0) {
+                full.add(name);
+            }
+
+            if (
+                view.unavailable &&
+                (storage.use_for_servers || storage.use_for_backups)
+            ) {
+                unavailable.add(name);
+            }
+        }
+
+        for (const disk of node.disks) {
+            if (disk.health === 'warning' || disk.health === 'critical') {
+                problems.add(`${disk.devpath} (${node.name})`);
+            }
+        }
+    }
+
+    if (
+        props.cluster.ceph_health === 'HEALTH_WARN' ||
+        props.cluster.ceph_health === 'HEALTH_ERR'
+    ) {
+        problems.add('Ceph');
+    }
+    return {
+        problems: [...problems],
+        full: [...full],
+        unavailable: [...unavailable],
+    };
+});
+
+// A refused change says why: the checkbox has no field to show an error under.
+const showRefusal = (errors: Record<string, string>) => {
+    const message = Object.values(errors)[0];
+
+    if (message) {
+        toast.error(message);
+    }
+};
+
 const toggleStorage = (storage: Storage, value: boolean | 'indeterminate') => {
     router.visit(updateStorage(storage.id), {
         data: { use_for_servers: value === true },
         preserveScroll: true,
+        onError: showRefusal,
     });
 };
 // Backups go to the ticked storage with the most free room the server's node reaches (docs/adr/0051 §4).
@@ -210,6 +285,7 @@ const toggleBackups = (storage: Storage, value: boolean | 'indeterminate') => {
     router.visit(updateStorage(storage.id), {
         data: { use_for_backups: value === true },
         preserveScroll: true,
+        onError: showRefusal,
     });
 };
 
@@ -473,13 +549,55 @@ const cephLabel = (health: string) =>
                 </div>
                 <div>
                     <dt class="text-muted-foreground">
-                        {{ $t('Storage health') }}
+                        {{ $t('Storage warnings') }}
                     </dt>
                     <dd>
-                        <StatusBadge
-                            :tone="healthTone[cluster.storage_health]"
-                            :label="healthLabel[cluster.storage_health]"
-                        />
+                        <span
+                            v-if="
+                                storageSummary.problems.length +
+                                    storageSummary.unavailable.length +
+                                    storageSummary.full.length ===
+                                0
+                            "
+                            class="text-muted-foreground"
+                            data-test="storage-summary-none"
+                            >{{ $t('None') }}</span
+                        >
+                        <p
+                            v-if="storageSummary.problems.length > 0"
+                            class="mt-1 text-xs text-muted-foreground"
+                            data-test="storage-summary-problems"
+                        >
+                            {{
+                                $t('Needs attention: :names', {
+                                    names: storageSummary.problems.join(', '),
+                                })
+                            }}
+                        </p>
+                        <p
+                            v-if="storageSummary.unavailable.length > 0"
+                            class="mt-1 text-xs text-status-danger-text"
+                            data-test="storage-summary-unavailable"
+                        >
+                            {{
+                                $t('Unavailable: :names', {
+                                    names: storageSummary.unavailable.join(
+                                        ', ',
+                                    ),
+                                })
+                            }}
+                        </p>
+                        <p
+                            v-if="storageSummary.full.length > 0"
+                            class="mt-1 text-xs text-status-warning-text"
+                            data-test="storage-summary-full"
+                        >
+                            {{
+                                $t('Nearly full: :names', {
+                                    names: storageSummary.full.join(', '),
+                                })
+                            }}
+                        </p>
                     </dd>
                 </div>
             </dl>
@@ -672,9 +790,6 @@ const cephLabel = (health: string) =>
                                         {{ $t('Usage') }}
                                     </th>
                                     <th class="px-3 py-2 font-medium">
-                                        {{ $t('Health') }}
-                                    </th>
-                                    <th class="px-3 py-2 font-medium">
                                         {{ $t('Use for servers') }}
                                     </th>
                                     <th class="px-3 py-2 font-medium">
@@ -703,7 +818,33 @@ const cephLabel = (health: string) =>
                                             v-if="!storage.is_available"
                                             tone="danger"
                                             label="Unavailable"
+                                            :title="
+                                                $t(
+                                                    'Proxmox reports this storage as not available.',
+                                                )
+                                            "
                                             class="ml-1"
+                                        />
+                                        <!-- Only a ZFS pool or Ceph has a state Proxmox reports (docs/adr/0047). -->
+                                        <StatusBadge
+                                            v-if="storage.pool_state"
+                                            :tone="
+                                                healthTone[
+                                                    storageView(storage).health
+                                                ]
+                                            "
+                                            :label="storage.pool_state"
+                                            :title="
+                                                $t(
+                                                    'State of its ZFS pool or of Ceph',
+                                                )
+                                            "
+                                            class="ml-1"
+                                        />
+                                        <HealthProblems
+                                            :problems="
+                                                storageView(storage).problems
+                                            "
                                         />
                                     </td>
                                     <td class="px-3 py-2">
@@ -724,7 +865,10 @@ const cephLabel = (health: string) =>
                                                     storage.total_bytes,
                                                 ) !== null
                                             "
-                                            class="text-muted-foreground"
+                                            :class="
+                                                spaceTone(storage) ??
+                                                'text-muted-foreground'
+                                            "
                                         >
                                             ({{
                                                 formatPercent(
@@ -753,27 +897,8 @@ const cephLabel = (health: string) =>
                                                 })
                                             }}
                                         </div>
-                                    </td>
-                                    <td class="px-3 py-2">
-                                        <div
-                                            class="flex flex-wrap items-center gap-1"
-                                        >
-                                            <StatusBadge
-                                                :tone="
-                                                    healthTone[storage.health]
-                                                "
-                                                :label="
-                                                    healthLabel[storage.health]
-                                                "
-                                            />
-                                            <span
-                                                v-if="storage.pool_state"
-                                                class="font-mono text-xs text-muted-foreground"
-                                                >{{ storage.pool_state }}</span
-                                            >
-                                        </div>
                                         <HealthProblems
-                                            :problems="storage.health_problems"
+                                            :problems="spaceProblems(storage)"
                                         />
                                     </td>
                                     <td class="px-3 py-2">
@@ -781,6 +906,17 @@ const cephLabel = (health: string) =>
                                             v-if="storage.supports_vm_disks"
                                             :model-value="
                                                 storage.use_for_servers
+                                            "
+                                            :disabled="
+                                                !storage.is_available &&
+                                                !storage.use_for_servers
+                                            "
+                                            :title="
+                                                storage.is_available
+                                                    ? undefined
+                                                    : $t(
+                                                          'Proxmox reports this storage as not available.',
+                                                      )
                                             "
                                             :aria-label="
                                                 $t(
@@ -811,6 +947,17 @@ const cephLabel = (health: string) =>
                                             :model-value="
                                                 storage.use_for_backups
                                             "
+                                            :disabled="
+                                                !storage.is_available &&
+                                                !storage.use_for_backups
+                                            "
+                                            :title="
+                                                storage.is_available
+                                                    ? undefined
+                                                    : $t(
+                                                          'Proxmox reports this storage as not available.',
+                                                      )
+                                            "
                                             :aria-label="
                                                 $t('Use :name for backups', {
                                                     name: storage.name,
@@ -834,7 +981,7 @@ const cephLabel = (health: string) =>
                                 </tr>
                                 <tr v-if="node.storages.length === 0">
                                     <td
-                                        colspan="7"
+                                        colspan="6"
                                         class="px-3 py-4 text-center text-muted-foreground"
                                     >
                                         {{ $t('No storages reported.') }}

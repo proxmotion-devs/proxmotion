@@ -47,3 +47,10 @@ Proxmox reports all of it through its API, readable with the privileges the pane
 - Ceph checks are shown in Ceph's own English; they are not translated.
 - Not covered: hardware RAID controllers (no SMART through Proxmox), storages outside Proxmox's view (NFS servers, an external Ceph cluster's own health), history or graphs of health. Moving placement away from unhealthy storages is left to administrators (*Use for servers*).
 - Nothing of this has run against a real Proxmox server; field names and units are taken from the API viewer and Proxmox's source and are tested with fixtures only.
+
+## Revision (2026-12-13)
+
+- Space, thin pool metadata and availability count only for storages the panel uses (*Use for servers* or *Use for backups* ticked, `Storage::isInUse()`): how full or reachable a storage it does not use is none of its business. Ticking or unticking a storage judges it again at once (`StorageHealthCollector::rejudge()`), without a mail. A failing ZFS pool or Ceph always counts.
+- An unavailable storage cannot be ticked; it can be unticked.
+- Disks whose model names a virtual disk (QEMU, VirtualBox, VMware, Hyper-V) are `unknown`: their SMART "OK" means nothing.
+- The cluster page shows no storage health column: a ZFS or Ceph state is a badge next to the storage's name, space problems stay under its usage, and the summary lists only what needs an administrator.

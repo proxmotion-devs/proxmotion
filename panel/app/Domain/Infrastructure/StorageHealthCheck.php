@@ -20,6 +20,12 @@ final readonly class StorageHealthCheck
     /** zpool states that still serve data, with less redundancy. */
     private const array ZFS_DEGRADED = ['DEGRADED'];
 
+    /**
+     * Models of disks a hypervisor emulates (Proxmox writes spaces as underscores):
+     * their SMART result says nothing about the hardware under them.
+     */
+    private const string VIRTUAL_DISK_MODELS = '/^(QEMU[ _]HARDDISK|VBOX[ _]HARDDISK|Virtual[ _]disk|VMware[ _]Virtual|Msft[ _]Virtual[ _]Disk)/i';
+
     /** Per cent points a level stays below its threshold once reached, so values around it do not flap. */
     public const int HYSTERESIS_POINTS = 2;
 
@@ -40,6 +46,8 @@ final readonly class StorageHealthCheck
      * @param  string|null  $zfsState  the state of its zpool, when it is a ZFS storage
      * @param  string|null  $cephHealth  the Ceph cluster's health, when it is a Ceph storage Proxmox manages
      * @param  StorageHealth  $previous  its health at the previous sync, for the hysteresis of the thresholds
+     * @param  bool  $inUse  whether the panel puts server disks or backups on it: how full or
+     *                       reachable a storage it does not use is none of its business
      * @return array{0: StorageHealth, 1: list<HealthProblem>}
      */
     public function storage(
@@ -51,14 +59,15 @@ final readonly class StorageHealthCheck
         ?int $metadataTotalBytes = null,
         ?string $cephHealth = null,
         StorageHealth $previous = StorageHealth::Ok,
+        bool $inUse = true,
     ): array {
         $problems = [];
 
-        if (! $available) {
+        if (! $available && $inUse) {
             $problems[] = self::problem(StorageHealth::Critical, 'Proxmox reports this storage as not available.');
         }
 
-        if (($percent = self::percent($usedBytes, $totalBytes)) !== null && ($health = $this->level($percent, $previous)) !== StorageHealth::Ok) {
+        if ($inUse && ($percent = self::percent($usedBytes, $totalBytes)) !== null && ($health = $this->level($percent, $previous)) !== StorageHealth::Ok) {
             $problems[] = self::problem($health, ':percent% of its space is used.', ['percent' => $percent]);
         }
 
@@ -67,7 +76,7 @@ final readonly class StorageHealthCheck
             $problems[] = self::problem($health, 'Its ZFS pool is :state.', ['state' => $zfsState]);
         }
 
-        if (($percent = self::percent($metadataUsedBytes, $metadataTotalBytes)) !== null && ($health = $this->level($percent, $previous)) !== StorageHealth::Ok) {
+        if ($inUse && ($percent = self::percent($metadataUsedBytes, $metadataTotalBytes)) !== null && ($health = $this->level($percent, $previous)) !== StorageHealth::Ok) {
             // A thin pool whose metadata is full can no longer write, whatever space is left.
             $problems[] = self::problem($health, ':percent% of its thin pool metadata is used.', ['percent' => $percent]);
         }
@@ -82,9 +91,10 @@ final readonly class StorageHealthCheck
     /**
      * @param  string|null  $smart  smartctl's overall result
      * @param  int|null  $wearout  rated life left in per cent
+     * @param  string|null  $model  the disk's model, to tell virtual disks
      * @return array{0: StorageHealth, 1: list<HealthProblem>}
      */
-    public function disk(?string $smart, ?int $wearout, bool $present = true, StorageHealth $previous = StorageHealth::Ok): array
+    public function disk(?string $smart, ?int $wearout, bool $present = true, StorageHealth $previous = StorageHealth::Ok, ?string $model = null): array
     {
         $problems = [];
 
@@ -100,8 +110,9 @@ final readonly class StorageHealthCheck
             $problems[] = self::problem($health, ':percent% of its rated life is used.', ['percent' => 100 - $wearout]);
         }
 
-        // RAID controllers and virtual disks give no SMART result.
-        $known = $present && in_array($smart, ['PASSED', 'OK', 'FAILED'], true);
+        // RAID controllers give no SMART result, and a virtual disk's "OK" measures nothing.
+        $known = $present && in_array($smart, ['PASSED', 'OK', 'FAILED'], true)
+            && ($model === null || preg_match(self::VIRTUAL_DISK_MODELS, $model) !== 1);
 
         return [self::worstOf($problems, $known ? StorageHealth::Ok : StorageHealth::Unknown), $problems];
     }

@@ -163,7 +163,7 @@ final readonly class StorageHealthCollector
             /** @var NodeDisk $disk */
             $disk = $existing->get($info->serial ?? $info->devpath) ?? $node->disks()->make();
             $before = $disk->exists ? $disk->health : StorageHealth::Unknown;
-            [$health, $problems] = $check->disk($info->smart, $info->wearout, previous: $before);
+            [$health, $problems] = $check->disk($info->smart, $info->wearout, previous: $before, model: $info->model);
 
             $disk->forceFill([
                 'devpath' => $info->devpath,
@@ -187,7 +187,7 @@ final readonly class StorageHealthCollector
 
         foreach ($existing->reject(fn (NodeDisk $disk) => in_array($disk->serial ?? $disk->devpath, $reported, true)) as $disk) {
             $before = $disk->health;
-            [$health, $problems] = $check->disk($disk->smart, $disk->wearout, present: false, previous: $before);
+            [$health, $problems] = $check->disk($disk->smart, $disk->wearout, present: false, previous: $before, model: $disk->model);
 
             $disk->forceFill(['health' => $health, 'health_problems' => $problems, 'is_present' => false])->save();
 
@@ -252,6 +252,7 @@ final readonly class StorageHealthCollector
             $metadataTotal,
             $isCeph ? $poolState : null,
             previous: $before,
+            inUse: $storage->isInUse(),
         );
 
         $storage->forceFill([
@@ -266,6 +267,31 @@ final readonly class StorageHealthCollector
             'storage' => $storage->name,
             'node' => $node->name,
         ]);
+    }
+
+    /**
+     * Judges a storage again from what the last sync read, after an
+     * administrator ticked or unticked it: a storage the panel stops using
+     * stops raising its space and availability at once. Mails nothing.
+     */
+    public function rejudge(Storage $storage): void
+    {
+        $poolState = $storage->pool_state;
+        $isCeph = $poolState !== null && str_starts_with($poolState, 'HEALTH_');
+
+        [$health, $problems] = StorageHealthCheck::fromSettings()->storage(
+            $storage->is_available,
+            $storage->used_bytes,
+            $storage->total_bytes,
+            $isCeph ? null : $poolState,
+            $storage->metadata_used_bytes,
+            $storage->metadata_total_bytes,
+            $isCeph ? $poolState : null,
+            previous: $storage->health,
+            inUse: $storage->isInUse(),
+        );
+
+        $storage->forceFill(['health' => $health, 'health_problems' => $problems])->save();
     }
 
     /**

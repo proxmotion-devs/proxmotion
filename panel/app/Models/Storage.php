@@ -149,4 +149,12 @@ class Storage extends Model
     {
         return $this->belongsTo(Node::class)->withTrashed();
     }
+
+    /**
+     * Whether the panel puts server disks or backups on it (docs/adr/0047).
+     */
+    public function isInUse(): bool
+    {
+        return $this->use_for_servers || $this->use_for_backups;
+    }
 }
