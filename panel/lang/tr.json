@@ -3123,7 +3123,6 @@
     "Drift shown again.": "Sapma yeniden gösteriliyor.",
     "Differences you chose to ignore. They stay here while they last and leave the counts and alerts; show one again to act on it.": "Yok saymayı seçtiğiniz farklar. Sürdükleri sürece burada kalır, sayılara ve uyarılara girmez; üzerinde işlem yapmak için yeniden gösterin.",
     "Outside the resource pool": "Resource pool dışındakiler",
-    "The panel can only see these: its token has no rights on them. To take one over, add it to the pool :pool in Proxmox (Datacenter → Pools); it is listed above after that.": "Panel bunları yalnızca görebilir: token'ının bunlar üzerinde yetkisi yok. Birini devralmak için Proxmox'ta :pool havuzuna ekleyin (Datacenter → Pools); ardından yukarıda listelenir.",
     "Storage capacity": "Depolama kapasitesi",
     "Used": "Kullanılan",
     ":count servers · :size allocated": ":count sunucu · :size ayrılmış",
@@ -3144,5 +3143,6 @@
     "The VM is added to the resource pool :pool on Proxmox. Nothing else changes: it keeps running, and it is not managed until you adopt it.": "VM, Proxmox'ta :pool resource pool'una eklenir. Başka hiçbir şey değişmez: çalışmaya devam eder ve devralana kadar panel onu yönetmez.",
     "VM :vmid is being added to the pool :pool.": "VM :vmid, :pool havuzuna ekleniyor.",
     "The cluster has no resource pool: every VM can be adopted already.": "Cluster'ın resource pool'u yok: her VM zaten devralınabilir.",
-    "VM :vmid is not a VM outside the resource pool.": "VM :vmid, resource pool dışındaki bir VM değil."
+    "VM :vmid is not a VM outside the resource pool.": "VM :vmid, resource pool dışındaki bir VM değil.",
+    "The panel cannot adopt these until they are in the pool :pool. Add a VM with *Add to pool*, or in Proxmox (Datacenter → Pools); it is listed above after that.": "Panel bunları :pool havuzunda olana kadar devralamaz. Bir VM'i *Havuza ekle* ile ya da Proxmox'ta (Datacenter → Pools) ekleyin; ardından yukarıda listelenir."
 }

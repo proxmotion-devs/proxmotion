@@ -277,7 +277,7 @@ const submit = () => {
                 title="Outside the resource pool"
                 :description="
                     $t(
-                        'The panel can only see these: its token has no rights on them. To take one over, add it to the pool :pool in Proxmox (Datacenter → Pools); it is listed above after that.',
+                        'The panel cannot adopt these until they are in the pool :pool. Add a VM with *Add to pool*, or in Proxmox (Datacenter → Pools); it is listed above after that.',
                         { pool: pool ?? '' },
                     )
                 "
