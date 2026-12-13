@@ -1018,7 +1018,7 @@ const restartForChanges = () =>
                 >
                 <LoaderCircle
                     v-if="item.value === 'tasks' && runningTasks.length"
-                    class="size-3.5 text-muted-foreground motion-safe:animate-spin"
+                    class="size-3.5 animate-spin text-muted-foreground motion-reduce:[animation-duration:2.5s]"
                     role="img"
                     :aria-label="$t('A task is running')"
                 />

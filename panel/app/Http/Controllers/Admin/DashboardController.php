@@ -23,6 +23,7 @@ class DashboardController extends Controller
         $node = is_string($request->query('scope')) ? Node::query()->where('uuid', $request->query('scope'))->first() : null;
         $range = in_array($request->query('range'), Overview::RANGES, true) ? (string) $request->query('range') : 'hour';
         $overview = Overview::for(nodeId: $node?->id);
+        $tasks = Overview::taskQuery($request);
 
         return Inertia::render('admin/Dashboard', [
             'scope' => $node?->uuid,
@@ -33,7 +34,9 @@ class DashboardController extends Controller
             'refreshSeconds' => max(15, min(30, (int) PanelSettings::get('dashboard_refresh_seconds'))),
             'live' => fn () => $overview->live(),
             'history' => fn () => $overview->history($range),
-            'recentTasks' => fn () => $overview->tasks(),
+            'recentTasks' => fn () => $overview->tasks($tasks['limit'], $tasks['source'], $tasks['status']),
+            'tasksQuery' => $tasks,
+            'guestTraffic' => fn () => $overview->traffic(),
             'scopedServers' => fn () => $overview->servers(),
             'top' => fn () => $overview->top(),
             'ipAddresses' => fn () => Overview::ipAddresses(),

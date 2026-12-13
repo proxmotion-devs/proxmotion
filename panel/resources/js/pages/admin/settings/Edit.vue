@@ -512,6 +512,16 @@ const sectionClass = 'flex flex-col gap-4 rounded-xl border p-4';
                             min="1"
                         />
                     </FormField>
+                </div>
+            </section>
+
+            <section :class="sectionClass" data-test="settings-terminated">
+                <Heading
+                    variant="small"
+                    title="Terminated servers"
+                    description="How long terminated servers stay in the server list. Only the list changes: their page, tasks, backups and audit log are kept, and links to them keep working."
+                />
+                <div class="grid gap-4 sm:grid-cols-2">
                     <FormField
                         label="List terminated servers for (days)"
                         for="terminated_listed_days"

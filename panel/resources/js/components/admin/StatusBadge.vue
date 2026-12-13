@@ -34,7 +34,7 @@ const classes = computed(
     >
         <LoaderCircle
             v-if="tone === 'progress'"
-            class="size-3 shrink-0 motion-safe:animate-spin"
+            class="size-3 shrink-0 animate-spin motion-reduce:[animation-duration:2.5s]"
             aria-hidden="true"
         />
         {{ $t(label) }}

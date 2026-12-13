@@ -124,6 +124,7 @@ class OverviewTest extends TestCase
         $this->assertSame('panel', $tasks[0]['source']);
         $this->assertSame('failed', $tasks[0]['status']);
         $this->assertSame($server->hostname, $tasks[0]['server']['hostname'] ?? null);
+        $this->assertFalse($tasks[0]['server']['terminated'] ?? null);
         // The backup the panel's token started is the panel's own; only root's tasks are listed.
         $this->assertSame(['qmstart', 'qmclone'], array_column(array_slice($tasks, 1), 'type'));
         $this->assertSame(['succeeded', 'failed'], array_column(array_slice($tasks, 1), 'status'));
@@ -140,6 +141,28 @@ class OverviewTest extends TestCase
 
         $this->assertSame(['uuid' => $server->uuid, 'hostname' => $server->hostname], $start['server'] ?? null);
         $this->assertNull(collect($tasks)->firstWhere('type', 'qmclone')['server'] ?? null);
+    }
+
+    public function test_tasks_are_filtered_and_listed_further_on_request(): void
+    {
+        $server = Server::factory()->create(['node_id' => $this->node('pve1')->id]);
+        foreach ([TaskStatus::Failed, TaskStatus::Succeeded] as $status) {
+            (new Task)->forceFill(['server_id' => $server->id, 'type' => TaskType::Create, 'status' => $status, 'steps' => [], 'started_at' => now()])->save();
+        }
+
+        $this->get(route('admin.dashboard', ['tasks_source' => 'panel', 'tasks_status' => 'failed', 'tasks_limit' => 9999]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('tasksQuery', ['limit' => Overview::MAX_TASKS, 'source' => 'panel', 'status' => 'failed'])
+                ->has('recentTasks', 1)
+                ->where('recentTasks.0.status', 'failed'));
+
+        $proxmox = (new Overview(Node::query()->with('cluster')->get()))->tasks(source: 'proxmox', status: 'succeeded');
+        $this->assertSame(['proxmox'], array_values(array_unique(array_column($proxmox, 'source'))));
+        $this->assertSame(['succeeded'], array_values(array_unique(array_column($proxmox, 'status'))));
+
+        $this->get(route('admin.dashboard', ['tasks_source' => 'evil', 'tasks_status' => 'x', 'tasks_limit' => -3]))
+            ->assertInertia(fn (Assert $page) => $page->where('tasksQuery', ['limit' => Overview::TASKS, 'source' => null, 'status' => null]));
     }
 
     public function test_it_counts_the_ipv4_addresses_and_the_most_sold_packages(): void

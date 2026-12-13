@@ -19,6 +19,7 @@ use App\Models\Storage;
 use App\Models\Task;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -36,6 +37,26 @@ final readonly class Overview
 
     /** How many rows the recent tasks, packages and OS templates show. */
     public const int TASKS = 15;
+
+    /** The most tasks "Show more" lists. */
+    public const int MAX_TASKS = 150;
+
+    /**
+     * The recent tasks' filters and length from the page's query.
+     *
+     * @return array{limit: int, source: string|null, status: string|null}
+     */
+    public static function taskQuery(Request $request): array
+    {
+        $source = $request->query('tasks_source');
+        $status = $request->query('tasks_status');
+
+        return [
+            'limit' => max(self::TASKS, min(self::MAX_TASKS, (int) $request->query('tasks_limit', (string) self::TASKS))),
+            'source' => in_array($source, ['panel', 'proxmox'], true) ? $source : null,
+            'status' => in_array($status, ['running', 'succeeded', 'failed'], true) ? $status : null,
+        ];
+    }
 
     public const int TOP = 5;
 
@@ -206,24 +227,31 @@ final readonly class Overview
      * tasks the panel's tokens started are left out: the panel's own task
      * stands for them.
      *
-     * @return list<array{source: string, id: string, type: string, target: string|null, server: array{uuid: string, hostname: string}|null, node: string|null, user: string|null, status: string, error: string|null, started_at: string|null, finished_at: string|null}>
+     * @return list<array{source: string, id: string, type: string, target: string|null, server: array{uuid: string, hostname: string, terminated?: bool}|null, node: string|null, user: string|null, status: string, error: string|null, started_at: string|null, finished_at: string|null}>
      */
-    public function tasks(): array
+    public function tasks(int $limit = self::TASKS, ?string $source = null, ?string $status = null): array
     {
         $nodeIds = $this->nodes->modelKeys();
+        // A filter by status: running includes the queued ones.
+        $statuses = match ($status) {
+            'running' => ['queued', 'running'],
+            'succeeded', 'failed' => [$status],
+            default => null,
+        };
 
-        $panel = Task::query()
+        $panel = $source === 'proxmox' ? collect() : Task::query()
             ->whereHas('server', fn (Builder $query) => $query->whereIn('node_id', $nodeIds))
-            ->with('server:id,uuid,hostname,node_id', 'server.node:id,name')
+            ->when($statuses !== null, fn (Builder $query) => $query->whereIn('status', $statuses))
+            ->with('server:id,uuid,hostname,node_id,status', 'server.node:id,name')
             ->latest('id')
-            ->limit(self::TASKS)
+            ->limit($limit)
             ->get()
             ->map(fn (Task $task) => [
                 'source' => 'panel',
                 'id' => $task->uuid,
                 'type' => $task->type->value,
                 'target' => null,
-                'server' => ['uuid' => $task->server->uuid, 'hostname' => $task->server->hostname],
+                'server' => ['uuid' => $task->server->uuid, 'hostname' => $task->server->hostname, 'terminated' => $task->server->status === ServerStatus::Terminated],
                 'node' => $task->server->node->name,
                 'user' => null,
                 'status' => $task->status->value,
@@ -234,7 +262,7 @@ final readonly class Overview
 
         $proxmox = [];
 
-        foreach ($this->nodes->groupBy('cluster_id') as $clusterId => $nodes) {
+        foreach ($source === 'panel' ? [] : $this->nodes->groupBy('cluster_id') as $clusterId => $nodes) {
             $nodeNames = $nodes->pluck('name')->all();
             /** @var Node $first */
             $first = $nodes->first();
@@ -272,7 +300,49 @@ final readonly class Overview
         $all = [...$panel->all(), ...$proxmox];
         usort($all, fn (array $a, array $b) => strcmp((string) $b['started_at'], (string) $a['started_at']));
 
-        return array_slice($all, 0, self::TASKS);
+        if ($statuses !== null) {
+            $all = array_values(array_filter($all, fn (array $task) => in_array($task['status'], $statuses, true)));
+        }
+
+        return array_slice($all, 0, $limit);
+    }
+
+    /**
+     * The guests with the most network traffic on the nodes shown, heaviest
+     * first, as LiveMetrics last measured them; those of the panel link to
+     * their server.
+     *
+     * @return list<array{vmid: int, name: string|null, node: string, cluster: string, in: float, out: float, server: array{uuid: string, hostname: string}|null}>
+     */
+    public function traffic(int $limit = 20): array
+    {
+        $rows = [];
+
+        foreach ($this->nodes->groupBy('cluster_id') as $clusterId => $nodes) {
+            $nodeNames = $nodes->pluck('name')->all();
+            /** @var Node $first */
+            $first = $nodes->first();
+            $guests = array_filter(LiveMetrics::cluster((int) $clusterId)['traffic'], fn (array $guest) => in_array($guest['node'] ?? null, $nodeNames, true));
+            $servers = $guests === [] ? collect() : Server::query()->where('cluster_id', (int) $clusterId)->whereIn('vmid', array_column($guests, 'vmid'))
+                ->where('status', '!=', ServerStatus::Terminated)->get(['uuid', 'hostname', 'vmid'])->keyBy('vmid');
+
+            foreach ($guests as $guest) {
+                $server = $servers->get((int) $guest['vmid']);
+                $rows[] = [
+                    'vmid' => (int) $guest['vmid'],
+                    'name' => is_string($guest['name'] ?? null) ? $guest['name'] : null,
+                    'node' => (string) $guest['node'],
+                    'cluster' => $first->cluster->name,
+                    'in' => (float) $guest['in'],
+                    'out' => (float) $guest['out'],
+                    'server' => $server === null ? null : ['uuid' => $server->uuid, 'hostname' => $server->hostname],
+                ];
+            }
+        }
+
+        usort($rows, fn (array $a, array $b) => ($b['in'] + $b['out']) <=> ($a['in'] + $a['out']));
+
+        return array_slice($rows, 0, $limit);
     }
 
     /**

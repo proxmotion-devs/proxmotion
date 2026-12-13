@@ -3237,5 +3237,15 @@
     "Show storages": "Depolamaları göster",
     ":count storages": ":count depolama",
     "Shared storages": "Paylaşımlı depolamalar",
-    "VMs the panel does not manage": "Panelin yönetmediği VM'ler"
+    "VMs the panel does not manage": "Panelin yönetmediği VM'ler",
+    "All": "Tümü",
+    "Any status": "Her durum",
+    "Show more": "Daha fazla göster",
+    "Proxmox": "Proxmox",
+    "No tasks match these filters.": "Bu filtrelere uyan görev yok.",
+    "Guests with the most traffic": "En çok trafik yapan sanal sunucular",
+    "No guest traffic measured yet: it is counted from the second reading of the live figures.": "Henüz sanal sunucu trafiği ölçülmedi: canlı verilerin ikinci okumasından itibaren sayılır.",
+    "Received and sent by each guest, averaged since the previous reading of the live figures.": "Her sanal sunucunun aldığı ve gönderdiği trafik, canlı verilerin bir önceki okumasından bu yana ortalama.",
+    "Terminated servers": "Silinmiş sunucular",
+    "How long terminated servers stay in the server list. Only the list changes: their page, tasks, backups and audit log are kept, and links to them keep working.": "Silinmiş sunucuların sunucu listesinde ne kadar kalacağı. Yalnızca liste değişir: sayfaları, görevleri, yedekleri ve denetim kayıtları kalır, onlara giden bağlantılar çalışmaya devam eder."
 }

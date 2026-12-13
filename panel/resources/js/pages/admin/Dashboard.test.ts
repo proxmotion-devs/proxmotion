@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils';
+import { router } from '@inertiajs/vue3';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import Dashboard from '@/pages/admin/Dashboard.vue';
 import type { AlertItem, LiveNode, StorageOverview } from '@/types/dashboard';
@@ -187,6 +188,8 @@ const mountDashboard = (props: Record<string, unknown> = {}) =>
             live: live(),
             history: [],
             recentTasks: [],
+            tasksQuery: { limit: 15, source: null, status: null },
+            guestTraffic: [],
             scopedServers: servers,
             top: { packages: [], os_templates: [] },
             ipAddresses: {
@@ -507,6 +510,76 @@ describe('Dashboard', () => {
         expect(
             wrapper.get('[data-test="capacity-breakdown"]').text(),
         ).toContain('Example CPU');
+    });
+
+    it('lists the guests with the most traffic under the network card', async () => {
+        const wrapper = mountDashboard({
+            guestTraffic: [
+                {
+                    vmid: 120,
+                    name: 'vps1',
+                    node: 'pve1',
+                    cluster: 'Main',
+                    in: 125000,
+                    out: 1000,
+                    server: { uuid: 's1', hostname: 'vps1.example.com' },
+                },
+            ],
+        });
+
+        await wrapper.get('[data-test="capacity-network"]').trigger('click');
+
+        const guests = wrapper.get('[data-test="guest-traffic"]');
+        expect(guests.text()).toContain('vps1.example.com');
+        expect(guests.text()).toContain('VMID 120');
+        expect(guests.text()).toContain('1 Mbps');
+    });
+
+    it('reads the tasks again with a filter or more of them', async () => {
+        // oxlint-disable-next-line typescript/unbound-method -- a mocked function
+        const reload = vi.mocked(router.reload);
+        const tasks = Array.from({ length: 15 }, (_, index) => ({
+            source: 'panel' as const,
+            id: `t${index}`,
+            type: 'create',
+            target: null,
+            server: null,
+            node: 'pve1',
+            user: null,
+            status: 'succeeded' as const,
+            error: null,
+            started_at: '2026-12-13T08:00:00+00:00',
+            finished_at: '2026-12-13T08:03:00+00:00',
+        }));
+        const wrapper = mountDashboard({ recentTasks: tasks });
+
+        await wrapper.get('[data-test="task-status-failed"]').trigger('click');
+        expect(reload).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                only: ['recentTasks', 'tasksQuery'],
+                data: {
+                    tasks_source: '',
+                    tasks_status: 'failed',
+                    tasks_limit: 15,
+                },
+            }),
+        );
+
+        await wrapper.get('[data-test="task-more"]').trigger('click');
+        expect(reload).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                data: { tasks_source: '', tasks_status: '', tasks_limit: 30 },
+            }),
+        );
+    });
+
+    it('folds the recent tasks away', async () => {
+        const wrapper = mountDashboard();
+
+        expect(wrapper.find('[data-test="recent-tasks"]').exists()).toBe(true);
+        await wrapper.get('[data-test="tasks-toggle"]').trigger('click');
+        expect(wrapper.find('[data-test="recent-tasks"]').exists()).toBe(false);
+        await wrapper.get('[data-test="tasks-toggle"]').trigger('click');
     });
 
     it('keeps the storage cards folded until a node is opened', async () => {

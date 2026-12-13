@@ -10,7 +10,12 @@ import {
     percentage,
 } from '@/lib/format';
 import { show as showNode } from '@/routes/admin/nodes';
-import type { LiveOverview, StorageOverview } from '@/types/dashboard';
+import { show as showServer } from '@/routes/admin/servers';
+import type {
+    GuestTraffic,
+    LiveOverview,
+    StorageOverview,
+} from '@/types/dashboard';
 
 /**
  * What all nodes shown have together and use right now: CPU clock, memory,
@@ -19,6 +24,8 @@ import type { LiveOverview, StorageOverview } from '@/types/dashboard';
 const props = defineProps<{
     live: LiveOverview;
     storage: StorageOverview;
+    /** The guests with the most network traffic, heaviest first. */
+    traffic?: GuestTraffic[];
 }>();
 
 type Card = 'cpu' | 'memory' | 'storage' | 'network';
@@ -281,6 +288,62 @@ const storageOf = (uuid: string) =>
                     </tr>
                 </tbody>
             </table>
+            <template v-if="open === 'network'">
+                <h3
+                    class="border-t bg-muted/30 px-4 py-2 text-xs font-medium text-muted-foreground"
+                >
+                    {{ $t('Guests with the most traffic') }}
+                </h3>
+                <p
+                    v-if="(traffic ?? []).length === 0"
+                    class="border-t px-4 py-3 text-xs text-muted-foreground"
+                    data-test="guest-traffic-empty"
+                >
+                    {{
+                        $t(
+                            'No guest traffic measured yet: it is counted from the second reading of the live figures.',
+                        )
+                    }}
+                </p>
+                <table v-else class="w-full text-sm" data-test="guest-traffic">
+                    <tbody>
+                        <tr
+                            v-for="guest in traffic"
+                            :key="`${guest.cluster}-${guest.vmid}`"
+                            class="border-t"
+                        >
+                            <td class="px-4 py-2">
+                                <Link
+                                    v-if="guest.server"
+                                    :href="showServer(guest.server.uuid)"
+                                    class="font-medium hover:underline"
+                                    >{{ guest.server.hostname }}</Link
+                                >
+                                <span v-else class="font-medium">{{
+                                    guest.name ?? guest.vmid
+                                }}</span>
+                                <span class="ml-1 text-xs text-muted-foreground"
+                                    >VMID {{ guest.vmid }} ·
+                                    {{ guest.node }}</span
+                                >
+                            </td>
+                            <td class="px-4 py-2 text-right tabular-nums">
+                                ↓ {{ formatBitRate(guest.in) }}
+                            </td>
+                            <td class="px-4 py-2 text-right tabular-nums">
+                                ↑ {{ formatBitRate(guest.out) }}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p class="border-t px-4 py-2 text-xs text-muted-foreground">
+                    {{
+                        $t(
+                            'Received and sent by each guest, averaged since the previous reading of the live figures.',
+                        )
+                    }}
+                </p>
+            </template>
             <p
                 v-if="open === 'storage'"
                 class="border-t px-4 py-2 text-xs text-muted-foreground"

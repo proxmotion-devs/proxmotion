@@ -88,13 +88,32 @@ export type RecentTask = {
     type: string;
     /** Proxmox's target, e.g. a VMID. */
     target: string | null;
-    server: { uuid: string; hostname: string } | null;
+    /** `terminated` is set for the panel's tasks of terminated servers. */
+    server: { uuid: string; hostname: string; terminated?: boolean } | null;
     node: string | null;
     user: string | null;
     status: 'queued' | 'running' | 'succeeded' | 'failed';
     error: string | null;
     started_at: string | null;
     finished_at: string | null;
+};
+
+/** The recent tasks' filters and length (Overview::taskQuery). */
+export type TasksQuery = {
+    limit: number;
+    source: 'panel' | 'proxmox' | null;
+    status: 'running' | 'succeeded' | 'failed' | null;
+};
+
+/** A running guest's network traffic in bytes per second (Overview::traffic). */
+export type GuestTraffic = {
+    vmid: number;
+    name: string | null;
+    node: string;
+    cluster: string;
+    in: number;
+    out: number;
+    server: { uuid: string; hostname: string } | null;
 };
 
 export type TopItem = { uuid: string; name: string; count: number };

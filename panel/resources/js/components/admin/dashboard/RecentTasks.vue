@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import { ref } from 'vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
@@ -8,13 +8,56 @@ import { PROXMOX_SESSION_TASKS, PROXMOX_TASK_LABELS } from '@/lib/proxmoxTasks';
 import { TASK_STATUS_LABELS, TASK_TYPE_LABELS } from '@/lib/taskTypes';
 import { show as showServer } from '@/routes/admin/servers';
 import type { StatusTone, TaskType } from '@/types/admin';
-import type { RecentTask } from '@/types/dashboard';
+import type { RecentTask, TasksQuery } from '@/types/dashboard';
 
 /**
  * The newest tasks of the panel and of Proxmox on the nodes shown
  * (docs/adr/0059 §4): a table on wide screens, cards on narrow ones.
  */
-defineProps<{ tasks: RecentTask[] }>();
+const props = defineProps<{
+    tasks: RecentTask[];
+    /** The filters and length shown; without it the list has no filters. */
+    query?: TasksQuery;
+}>();
+
+/** The most tasks "Show more" lists (Overview::MAX_TASKS). */
+const MAX_TASKS = 150;
+const STEP = 15;
+
+const loading = ref(false);
+
+/** Reads the tasks again with other filters or more of them. */
+const load = (changes: Partial<TasksQuery>) => {
+    const query = { ...props.query, ...changes } as TasksQuery;
+    router.reload({
+        only: ['recentTasks', 'tasksQuery'],
+        data: {
+            tasks_source: query.source ?? '',
+            tasks_status: query.status ?? '',
+            tasks_limit: query.limit,
+        },
+        onStart: () => (loading.value = true),
+        onFinish: () => (loading.value = false),
+    });
+};
+
+const sources = [
+    { value: null, label: 'All' },
+    { value: 'panel', label: 'Panel' },
+    { value: 'proxmox', label: 'Proxmox' },
+] as const;
+
+const statuses = [
+    { value: null, label: 'Any status' },
+    { value: 'running', label: 'Running' },
+    { value: 'succeeded', label: 'Succeeded' },
+    { value: 'failed', label: 'Failed' },
+] as const;
+
+const chip = (active: boolean) =>
+    active
+        ? 'border-primary bg-primary text-primary-foreground'
+        : 'text-muted-foreground hover:bg-muted';
 
 const { formatDateTime } = useDateTime();
 
@@ -66,11 +109,48 @@ const duration = (task: RecentTask): string | null => {
 
 <template>
     <section class="flex flex-col gap-2" data-test="recent-tasks">
+        <div
+            v-if="query"
+            class="flex flex-wrap items-center gap-2 text-xs"
+            :class="{ 'opacity-60': loading }"
+            data-test="task-filters"
+        >
+            <button
+                v-for="option in sources"
+                :key="`source-${option.value}`"
+                type="button"
+                class="rounded-full border px-2.5 py-1"
+                :class="chip(query.source === option.value)"
+                :aria-pressed="query.source === option.value"
+                :data-test="`task-source-${option.value ?? 'all'}`"
+                @click="load({ source: option.value, limit: STEP })"
+            >
+                {{ $t(option.label) }}
+            </button>
+            <span class="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+            <button
+                v-for="option in statuses"
+                :key="`status-${option.value}`"
+                type="button"
+                class="rounded-full border px-2.5 py-1"
+                :class="chip(query.status === option.value)"
+                :aria-pressed="query.status === option.value"
+                :data-test="`task-status-${option.value ?? 'any'}`"
+                @click="load({ status: option.value, limit: STEP })"
+            >
+                {{ $t(option.label) }}
+            </button>
+        </div>
+
         <p
             v-if="tasks.length === 0"
             class="rounded-xl border p-4 text-sm text-muted-foreground"
         >
-            {{ $t('No tasks yet.') }}
+            {{
+                query && (query.source || query.status)
+                    ? $t('No tasks match these filters.')
+                    : $t('No tasks yet.')
+            }}
         </p>
 
         <template v-else>
@@ -267,6 +347,12 @@ const duration = (task: RecentTask): string | null => {
                                         class="mt-2 inline-block text-xs underline-offset-4 hover:underline"
                                     >
                                         {{ $t('Open the server') }}
+                                        <span
+                                            v-if="task.server.terminated"
+                                            class="ml-1 text-muted-foreground"
+                                            data-test="task-server-terminated"
+                                            >({{ $t('Terminated') }})</span
+                                        >
                                     </Link>
                                 </td>
                             </tr>
@@ -306,5 +392,17 @@ const duration = (task: RecentTask): string | null => {
                 </li>
             </ul>
         </template>
+        <button
+            v-if="
+                query && tasks.length >= query.limit && query.limit < MAX_TASKS
+            "
+            type="button"
+            class="self-center rounded-md border px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted disabled:opacity-60"
+            :disabled="loading"
+            data-test="task-more"
+            @click="load({ limit: Math.min(MAX_TASKS, query.limit + STEP) })"
+        >
+            {{ loading ? $t('Loading…') : $t('Show more') }}
+        </button>
     </section>
 </template>
