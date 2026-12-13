@@ -83,6 +83,15 @@ final readonly class TerminateServerPipeline
             // A shutdown, backup or other job may still hold the VM lock.
             $client->taskWaiter()->waitForVm($server->node->name, $server->vmid);
 
+            // A lock no running task holds any more (e.g. a clone that was stopped) stays, and
+            // Proxmox refuses to delete the VM; only root may lift it ("only root can set 'lock'
+            // config", PVE 9.3.1, 2026-12-13), so the administrator has to, on the node.
+            $lock = $guest->config($server->vmid)['lock'] ?? null;
+
+            if (is_string($lock) && $lock !== '') {
+                throw new ProvisioningException('The VM is locked (:lock) on Proxmox, so it cannot be deleted, and only root can unlock it. Run qm unlock :vmid on node :node (pct unlock for a container), then retry.', ['lock' => $lock, 'vmid' => (string) $server->vmid, 'node' => $server->node->name]);
+            }
+
             if ($guest->status($server->vmid)['status'] === 'running') {
                 $client->taskWaiter()->wait($guest->power($server->vmid, 'stop'), timeoutSeconds: 120);
 

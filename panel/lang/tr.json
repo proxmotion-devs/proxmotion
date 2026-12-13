@@ -3137,6 +3137,7 @@
     "Storage space": "Depolama alanı",
     "Network storage": "Ağ depolaması",
     "Physical disk": "Fiziksel disk",
+    "The VM is locked (:lock) on Proxmox, so it cannot be deleted, and only root can unlock it. Run qm unlock :vmid on node :node (pct unlock for a container), then retry.": "VM Proxmox'ta kilitli (:lock), bu yüzden silinemiyor; kilidi yalnızca root açabilir. :node node'unda qm unlock :vmid çalıştırın (container için pct unlock), sonra yeniden deneyin.",
     "estimated": "tahmini",
     "Add to pool": "Havuza ekle",
     "Adding to the pool…": "Havuza ekleniyor…",

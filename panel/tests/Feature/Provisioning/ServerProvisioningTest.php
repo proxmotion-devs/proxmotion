@@ -454,6 +454,27 @@ class ServerProvisioningTest extends TestCase
         $this->assertStringContainsString(':qmstop:', $this->proxmox->polledTasks[1]);
     }
 
+    public function test_terminating_a_vm_with_a_lock_left_behind_says_how_to_lift_it()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        // A clone that was stopped leaves its lock; no task holds the VM any more.
+        $this->proxmox->vms[$server->vmid]['config']['lock'] = 'clone';
+
+        $task = app(TaskRunner::class)->start($server, TaskType::Terminate)->refresh();
+
+        $this->assertSame(ServerStatus::Error, $server->refresh()->status);
+        $this->assertStringContainsString("qm unlock {$server->vmid} on node pve1", (string) $task->error);
+        $this->assertArrayHasKey($server->vmid, $this->proxmox->vms);
+        $this->assertNotSame(0, $server->ipAddresses()->count());
+
+        // Unlocked on the node by root: the retry deletes it.
+        unset($this->proxmox->vms[$server->vmid]['config']['lock']);
+        app(TaskRunner::class)->start($server, TaskType::Terminate, allowedFrom: ServerStatus::terminatable());
+
+        $this->assertSame(ServerStatus::Terminated, $server->refresh()->status);
+        $this->assertArrayNotHasKey($server->vmid, $this->proxmox->vms);
+    }
+
     public function test_an_open_console_does_not_hold_up_operations()
     {
         $server = app(ServerCreator::class)->create($this->order());
