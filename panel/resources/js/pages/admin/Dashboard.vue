@@ -266,11 +266,20 @@ const severityText = {
                 data-test="guest-stats"
             >
                 <span class="text-sm text-muted-foreground">{{
-                    $t('Proxmox guests')
+                    $t('VMs on Proxmox')
                 }}</span>
-                <span class="text-2xl font-semibold tabular-nums">{{
-                    guests.total ?? '—'
-                }}</span>
+                <span class="text-2xl font-semibold tabular-nums">
+                    {{ guests.running ?? '—' }}
+                    <span
+                        class="text-sm font-normal text-muted-foreground"
+                        data-test="guest-running"
+                        >{{
+                            $t('/ :total running', {
+                                total: String(guests.total ?? '—'),
+                            })
+                        }}</span
+                    >
+                </span>
                 <dl class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
                     <dt class="text-muted-foreground">{{ $t('Running') }}</dt>
                     <dd class="text-right font-medium tabular-nums">
@@ -281,6 +290,13 @@ const severityText = {
                         {{ guests.stopped ?? '—' }}
                     </dd>
                 </dl>
+                <p class="mt-auto text-xs text-muted-foreground">
+                    {{
+                        $t(
+                            'Including those the panel does not manage; templates excluded.',
+                        )
+                    }}
+                </p>
             </section>
 
             <section

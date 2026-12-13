@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { RANGE_LABELS } from '@/lib/dashboard';
+import { NODE_STATUS_LABELS, RANGE_LABELS } from '@/lib/dashboard';
+import type { NodeStatus } from '@/types/admin';
 import type { DashboardRange } from '@/types/dashboard';
 
 /**
@@ -8,7 +9,12 @@ import type { DashboardRange } from '@/types/dashboard';
  */
 defineProps<{
     /** The nodes to choose from; without them only the range is offered. */
-    nodes?: { uuid: string; name: string; cluster: string }[];
+    nodes?: {
+        uuid: string;
+        name: string;
+        cluster: string;
+        status: NodeStatus;
+    }[];
     /** The node shown, or null for all. */
     scope?: string | null;
     range: DashboardRange;
@@ -23,6 +29,16 @@ const ranges = Object.keys(RANGE_LABELS) as DashboardRange[];
 
 const chip =
     'shrink-0 rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none';
+
+const selected =
+    'bg-primary font-medium text-primary-foreground shadow-xs';
+const idle = 'text-muted-foreground hover:bg-muted hover:text-foreground';
+
+const STATUS_DOTS: Record<NodeStatus, string> = {
+    online: 'bg-status-success-fill',
+    offline: 'bg-destructive',
+    unknown: 'bg-status-warning-fill',
+};
 </script>
 
 <template>
@@ -40,9 +56,7 @@ const chip =
                 type="button"
                 :class="[
                     chip,
-                    scope === null
-                        ? 'bg-muted font-medium text-foreground'
-                        : 'text-muted-foreground hover:text-foreground',
+                    scope === null ? selected : idle,
                 ]"
                 :aria-pressed="scope === null"
                 data-test="scope-all"
@@ -56,16 +70,22 @@ const chip =
                 type="button"
                 :class="[
                     chip,
-                    scope === node.uuid
-                        ? 'bg-muted font-medium text-foreground'
-                        : 'text-muted-foreground hover:text-foreground',
+                    scope === node.uuid ? selected : idle,
+                    'inline-flex items-center gap-1.5',
                 ]"
                 :title="node.cluster"
                 :aria-pressed="scope === node.uuid"
                 :data-test="`scope-${node.name}`"
                 @click="$emit('update:scope', node.uuid)"
             >
+                <span
+                    class="size-2 shrink-0 rounded-full"
+                    :class="STATUS_DOTS[node.status]"
+                    :data-test="`scope-status-${node.name}`"
+                    aria-hidden="true"
+                />
                 {{ node.name }}
+                <span class="sr-only">({{ $t(NODE_STATUS_LABELS[node.status]) }})</span>
             </button>
         </div>
 
@@ -81,9 +101,7 @@ const chip =
                 :class="[
                     chip,
                     'py-1',
-                    range === item
-                        ? 'bg-muted font-medium text-foreground'
-                        : 'text-muted-foreground hover:text-foreground',
+                    range === item ? selected : idle,
                 ]"
                 :aria-pressed="range === item"
                 :data-test="`range-${item}`"

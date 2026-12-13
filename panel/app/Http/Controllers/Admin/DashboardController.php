@@ -27,8 +27,8 @@ class DashboardController extends Controller
         return Inertia::render('admin/Dashboard', [
             'scope' => $node?->uuid,
             'range' => $range,
-            'nodeOptions' => Node::query()->with('cluster:id,name')->orderBy('cluster_id')->orderBy('name')->get(['id', 'uuid', 'name', 'cluster_id'])
-                ->map(fn (Node $option) => ['uuid' => $option->uuid, 'name' => $option->name, 'cluster' => $option->cluster->name])->values(),
+            'nodeOptions' => Node::query()->with('cluster:id,name')->orderBy('cluster_id')->orderBy('name')->get(['id', 'uuid', 'name', 'cluster_id', 'status'])
+                ->map(fn (Node $option) => ['uuid' => $option->uuid, 'name' => $option->name, 'cluster' => $option->cluster->name, 'status' => $option->status->value])->values(),
             // Reloaded every 15–30 s while the page is visible (docs/adr/0059 §4).
             'refreshSeconds' => max(15, min(30, (int) PanelSettings::get('dashboard_refresh_seconds'))),
             'live' => fn () => $overview->live(),

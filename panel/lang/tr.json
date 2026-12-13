@@ -3093,7 +3093,6 @@
     ":used used, :reserved reserved": ":used kullanımda, :reserved ayrılmış",
     ":cluster could not be read: :error": ":cluster okunamadı: :error",
     "Panel servers": "Panel sunucuları",
-    "Proxmox guests": "Proxmox misafirleri",
     "nodes online": "node çevrimiçi",
     "Sold to running guests": "Çalışan misafirlere satılan",
     "Disks of :node": ":node diskleri",
@@ -3116,5 +3115,8 @@
     "Live figures": "Canlı değerler",
     "What the nodes are doing now, read at the interval of Panel settings → Monitoring.": "Node'ların şu anki durumu; Panel ayarları → İzleme'deki aralıkla okunur.",
     "Disks": "Diskler",
-    "No storages were read on this node yet.": "Bu node'da henüz depolama okunmadı."
+    "No storages were read on this node yet.": "Bu node'da henüz depolama okunmadı.",
+    "VMs on Proxmox": "Proxmox'taki VM'ler",
+    "\/ :total running": "\/ :total çalışıyor",
+    "Including those the panel does not manage; templates excluded.": "Panelin yönetmedikleri dahil, şablonlar hariç."
 }

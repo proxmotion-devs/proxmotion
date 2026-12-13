@@ -108,7 +108,10 @@ const mountDashboard = (props: Record<string, unknown> = {}) =>
             stats,
             scope: null,
             range: 'hour',
-            nodeOptions: [{ uuid: 'n1', name: 'pve1', cluster: 'Main' }],
+            nodeOptions: [
+                { uuid: 'n1', name: 'pve1', cluster: 'Main', status: 'online' },
+                { uuid: 'n2', name: 'pve2', cluster: 'Main', status: 'offline' },
+            ],
             refreshSeconds: 30,
             live: live(),
             history: [],
@@ -272,6 +275,28 @@ describe('Dashboard', () => {
                 preserveScroll: true,
             }),
         );
+    });
+
+    it('colours the chosen scope and each node by its status', () => {
+        const wrapper = mountDashboard();
+
+        expect(wrapper.find('[data-test="scope-all"]').classes()).toContain(
+            'bg-primary',
+        );
+        expect(
+            wrapper.find('[data-test="scope-status-pve1"]').classes(),
+        ).toContain('bg-status-success-fill');
+        expect(
+            wrapper.find('[data-test="scope-status-pve2"]').classes(),
+        ).toContain('bg-destructive');
+    });
+
+    it('counts the running VMs on Proxmox out of all of them', () => {
+        const text = mountDashboard().find('[data-test="guest-stats"]').text();
+
+        expect(text).toContain('VMs on Proxmox');
+        expect(text).toContain('3/ 4 running');
+        expect(text).toContain('templates excluded');
     });
 
     it('shows the disks of the node shown instead of the nodes', () => {
