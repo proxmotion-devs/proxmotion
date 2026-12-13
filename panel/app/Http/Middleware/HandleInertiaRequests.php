@@ -7,11 +7,9 @@ use App\Domain\Settings\Branding;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbClient;
 use App\Support\Locales;
-use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Inertia\Middleware;
-use Symfony\Component\HttpFoundation\Response;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -32,27 +30,6 @@ class HandleInertiaRequests extends Middleware
     public function version(Request $request): ?string
     {
         return parent::version($request);
-    }
-
-    /**
-     * Remembers the page an Inertia visit showed as the session's previous URL.
-     *
-     * Pages are sent with `Referrer-Policy: no-referrer` (SecurityHeaders), so
-     * `back()` falls back to the session, and Laravel records only full page
-     * loads there (never XHR). Without this, saving anything on a page reached
-     * by an Inertia link went back to the last page loaded in full, e.g. a
-     * storage's checkbox on the cluster page opened the OS templates page.
-     */
-    public function handle(Request $request, Closure $next): Response
-    {
-        $response = parent::handle($request, $next);
-
-        if ($request->isMethod('GET') && $request->headers->has('X-Inertia') && ! $request->prefetch()
-            && $request->route() !== null && $request->hasSession() && $response->getStatusCode() === 200) {
-            $request->session()->setPreviousUrl($request->fullUrl());
-        }
-
-        return $response;
     }
 
     /**
