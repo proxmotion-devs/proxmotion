@@ -10,7 +10,11 @@ defineOptions({
     layout: { breadcrumbs: [{ title: 'Drift report', href: index() }] },
 });
 
-defineProps<{ drifts: Paginated<Drift> }>();
+defineProps<{
+    drifts: Paginated<Drift>;
+    /** Ignored drifts that still last, newest first. */
+    ignored: Drift[];
+}>();
 </script>
 
 <template>
@@ -31,5 +35,18 @@ defineProps<{ drifts: Paginated<Drift> }>();
         </p>
 
         <Pagination :paginator="drifts" />
+
+        <section
+            v-if="ignored.length > 0"
+            class="flex flex-col gap-3"
+            data-test="ignored-drifts"
+        >
+            <Heading
+                variant="small"
+                title="Ignored"
+                description="Differences you chose to ignore. They stay here while they last and leave the counts and alerts; show one again to act on it."
+            />
+            <DriftList :drifts="ignored" with-server ignored />
+        </section>
     </div>
 </template>

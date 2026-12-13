@@ -5,6 +5,7 @@ import {
     problemText,
     SPACE_USED,
     storageView,
+    usageProblems,
     UNAVAILABLE,
 } from '@/lib/storageHealth';
 import type { HealthProblem } from '@/types/admin';
@@ -89,5 +90,44 @@ describe('storageHealth', () => {
                 is_available: false,
             }),
         ).toMatchObject({ health: 'unknown', problems: [], unavailable: true });
+    });
+
+    it('judges usage also for storages the panel does not use', () => {
+        const storage = {
+            health_problems: [],
+            used_bytes: 95,
+            total_bytes: 100,
+            metadata_used_bytes: null,
+            metadata_total_bytes: null,
+        };
+        const thresholds = { warning: 85, critical: 95 };
+
+        expect(usageProblems(storage, thresholds)).toEqual([
+            {
+                severity: 'critical',
+                message: SPACE_USED,
+                replace: { percent: 95 },
+            },
+        ]);
+        expect(
+            usageProblems({ ...storage, used_bytes: 50 }, thresholds),
+        ).toEqual([]);
+        expect(
+            usageProblems(
+                {
+                    ...storage,
+                    used_bytes: 1,
+                    metadata_used_bytes: 9,
+                    metadata_total_bytes: 10,
+                },
+                thresholds,
+            ),
+        ).toEqual([
+            {
+                severity: 'warning',
+                message: METADATA_USED,
+                replace: { percent: 90 },
+            },
+        ]);
     });
 });

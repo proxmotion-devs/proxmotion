@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Infrastructure;
 
 use App\Domain\Notifications\AdminNotifier;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\StorageHealth;
 use App\Models\Cluster;
 use App\Models\Node;
@@ -30,8 +31,14 @@ use Illuminate\Support\Str;
  */
 final readonly class StorageHealthCollector
 {
-    /** SMART changes slowly and smartctl reads every disk, so disks are read at most this often per node. */
-    public const int DISK_INTERVAL_MINUTES = 30;
+    /**
+     * SMART changes slowly and smartctl reads every disk, so disks are read at
+     * most this often per node (Panel settings → Monitoring, at least 10 minutes).
+     */
+    public static function diskIntervalMinutes(): int
+    {
+        return max(10, (int) PanelSettings::get('disk_read_minutes'));
+    }
 
     public function __construct(private AdminNotifier $notifier) {}
 
@@ -53,7 +60,7 @@ final readonly class StorageHealthCollector
         $reportedShared = [];
 
         foreach ($nodes as $name => $node) {
-            $pools = in_array($name, $online, true) ? $this->readNode($client, $node, $check, $lines) : null;
+            $pools = in_array($name, $online, true) ? $this->readNode($client, $node, $check, $lines, $configs) : null;
 
             foreach ($node->storages as $storage) {
                 $storageLines = [];
@@ -117,12 +124,13 @@ final readonly class StorageHealthCollector
      * Reads the node's pools, and its disks when they are due, and stores its disks.
      *
      * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines
+     * @param  array<string, StorageConfig>|null  $configs
      * @return array{zfs: array<string, ZfsPoolInfo>, thin: array<string, ThinPoolInfo>}|null null when they could not be read
      */
-    private function readNode(ProxmoxClient $client, Node $node, StorageHealthCheck $check, array &$lines): ?array
+    private function readNode(ProxmoxClient $client, Node $node, StorageHealthCheck $check, array &$lines, ?array $configs = null): ?array
     {
         $diskKey = "storage-health:disks:{$node->id}";
-        $readDisks = Cache::add($diskKey, true, now()->addMinutes(self::DISK_INTERVAL_MINUTES));
+        $readDisks = Cache::add($diskKey, true, now()->addMinutes(self::diskIntervalMinutes()));
 
         try {
             $disks = $readDisks ? $client->nodes()->disks($node->name) : null;
@@ -139,7 +147,11 @@ final readonly class StorageHealthCollector
         $node->forceFill(['disk_health_error' => null])->save();
 
         if ($disks !== null) {
-            $this->storeDisks($node, $disks, $check, $lines);
+            $this->storeDisks($client, $node, $disks, $check, $lines);
+
+            if ($configs !== null) {
+                $this->mapDisks($client, $node, $configs, array_map(fn (ZfsPoolInfo $pool) => $pool->name, $zfs));
+            }
         }
 
         return [
@@ -149,13 +161,74 @@ final readonly class StorageHealthCollector
     }
 
     /**
+     * Which physical disks each storage of the node lives on, read with the
+     * disks. A layout that cannot be read keeps the last mapping.
+     *
+     * @param  array<string, StorageConfig>  $configs
+     * @param  list<string>  $zpools
+     */
+    private function mapDisks(ProxmoxClient $client, Node $node, array $configs, array $zpools): void
+    {
+        try {
+            $zfs = [];
+            foreach ($zpools as $pool) {
+                $zfs[$pool] = $client->nodes()->zfsDevices($node->name, $pool);
+            }
+            $layout = [
+                'vgs' => $client->nodes()->volumeGroups($node->name),
+                'zfs' => $zfs,
+                'mounts' => $client->nodes()->directoryMounts($node->name),
+            ];
+        } catch (ProxmoxException $e) {
+            report($e);
+
+            return;
+        }
+
+        /** @var list<array{devpath: string, serial: string|null}> $disks */
+        $disks = $node->disks()->where('is_present', true)->get(['devpath', 'serial'])
+            ->map(fn (NodeDisk $disk) => ['devpath' => $disk->devpath, 'serial' => $disk->serial])->values()->all();
+
+        foreach ($node->storages as $storage) {
+            $config = $configs[$storage->name] ?? null;
+            if ($config === null) {
+                continue;
+            }
+            $mapped = StorageDisks::resolve($config, $layout, $disks);
+            $storage->forceFill([
+                'disk_backing' => $mapped['backing'],
+                'disk_devpaths' => $mapped['devpaths'],
+                'disk_guessed' => $mapped['guessed'],
+            ])->save();
+        }
+    }
+
+    /**
+     * The disk's temperature from SMART (docs/adr/0059 §2). Disks without a
+     * SMART result (behind RAID controllers, USB) and virtual disks are not
+     * asked; one that fails or times out has none and never stops the sync.
+     */
+    private function temperature(ProxmoxClient $client, Node $node, DiskInfo $info): ?int
+    {
+        if (! StorageHealthCheck::hasRealSmart($info->smart, $info->model) || $info->type === 'usb') {
+            return null;
+        }
+
+        try {
+            return $client->nodes()->smart($node->name, $info->devpath)->temperatureCelsius;
+        } catch (ProxmoxException) {
+            return null;
+        }
+    }
+
+    /**
      * Disks are matched by serial number, which stays when Linux renames a
      * device after a reboot or a removed disk; by device path without one.
      *
      * @param  list<DiskInfo>  $disks
      * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines
      */
-    private function storeDisks(Node $node, array $disks, StorageHealthCheck $check, array &$lines): void
+    private function storeDisks(ProxmoxClient $client, Node $node, array $disks, StorageHealthCheck $check, array &$lines): void
     {
         $existing = $node->disks->keyBy(fn (NodeDisk $disk) => $disk->serial ?? $disk->devpath);
 
@@ -163,7 +236,8 @@ final readonly class StorageHealthCollector
             /** @var NodeDisk $disk */
             $disk = $existing->get($info->serial ?? $info->devpath) ?? $node->disks()->make();
             $before = $disk->exists ? $disk->health : StorageHealth::Unknown;
-            [$health, $problems] = $check->disk($info->smart, $info->wearout, previous: $before, model: $info->model);
+            $temperature = $this->temperature($client, $node, $info);
+            [$health, $problems] = $check->disk($info->smart, $info->wearout, previous: $before, model: $info->model, temperature: $temperature);
 
             $disk->forceFill([
                 'devpath' => $info->devpath,
@@ -174,6 +248,7 @@ final readonly class StorageHealthCollector
                 'used' => $info->used,
                 'smart' => $info->smart,
                 'wearout' => $info->wearout,
+                'temperature_celsius' => $temperature,
                 'health' => $health,
                 'health_problems' => $problems,
                 'is_present' => true,

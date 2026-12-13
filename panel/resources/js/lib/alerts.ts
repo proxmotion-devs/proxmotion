@@ -1,0 +1,43 @@
+import type { AlertItem, AlertSubject } from '@/types/dashboard';
+
+/** What each alert says (English keys, translated where shown). */
+export const ALERT_LABELS: Record<string, string> = {
+    'nodes-offline': 'Nodes not online',
+    'failed-tasks': 'Failed tasks in the last 24 hours',
+    'servers-error': 'Servers in error',
+    storage: 'Storages or disks that need attention',
+    memory: 'Nodes short of memory',
+    iowait: 'Nodes waiting on their disks',
+    'ip-pool': ':percent% of IPv4 addresses are in use',
+    'clusters-failing': 'Clusters that failed to sync',
+    drift: 'Differences between Proxmox and the panel',
+    usage: 'Servers over their limits',
+};
+
+/** Statuses and health values a subject's detail may hold. */
+const DETAIL_LABELS: Record<string, string> = {
+    offline: 'Offline',
+    unknown: 'Not reported',
+    warning: 'Warning',
+    critical: 'Critical',
+};
+
+/** The alerts this administrator has not ignored. */
+export const activeAlerts = (alerts: AlertItem[] | undefined): AlertItem[] =>
+    (alerts ?? []).filter((alert) => !alert.dismissed);
+
+/** Whether a subject's detail is an English key to translate. */
+export const detailKey = (
+    alert: AlertItem,
+    subject: AlertSubject,
+): string | null => {
+    if (subject.detail === null) {
+        return null;
+    }
+
+    if (alert.key === 'nodes-offline' || alert.key === 'storage') {
+        return DETAIL_LABELS[subject.detail] ?? subject.detail;
+    }
+
+    return alert.key === 'usage' ? subject.detail : null;
+};

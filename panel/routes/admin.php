@@ -92,6 +92,7 @@ Route::post('drifts/{drift}/accept', [DriftController::class, 'accept'])->name('
 Route::post('drifts/{drift}/mark-error', [DriftController::class, 'markError'])->name('drifts.mark-error');
 Route::post('drifts/{drift}/apply-power', [DriftController::class, 'applyPower'])->name('drifts.apply-power');
 Route::post('drifts/{drift}/dismiss', [DriftController::class, 'dismiss'])->name('drifts.dismiss');
+Route::post('drifts/{drift}/restore', [DriftController::class, 'restore'])->name('drifts.restore');
 
 Route::resource('locations', LocationController::class)->only(['index', 'store', 'update', 'destroy']);
 
@@ -103,6 +104,7 @@ Route::put('clusters/{cluster}/incoming', [ClusterController::class, 'updateInco
 Route::post('clusters/{cluster}/incoming/permissions', [ClusterController::class, 'checkIncomingPermissions'])->name('clusters.incoming.permissions');
 Route::put('clusters/{cluster}/overcommit', [ClusterController::class, 'updateOvercommit'])->name('clusters.overcommit');
 Route::post('proxmox-templates/{proxmoxTemplate}/copies', [TemplateCopyController::class, 'store'])->middleware('throttle:10,1')->name('proxmox-templates.copies.store');
+Route::get('nodes/{node}', [NodeController::class, 'show'])->name('nodes.show');
 Route::patch('nodes/{node}', [NodeController::class, 'update'])->name('nodes.update');
 Route::get('nodes/{node}/container-templates', [NodeController::class, 'containerTemplates'])->middleware('throttle:30,1')->name('nodes.container-templates');
 Route::delete('nodes/{node}', [NodeController::class, 'destroy'])->name('nodes.destroy');
@@ -213,6 +215,7 @@ Route::get('servers/bulk/{batch}', [ProvisioningBatchController::class, 'show'])
 Route::post('servers/bulk/{batch}/items/{position}/retry', [ProvisioningBatchController::class, 'retry'])
     ->whereNumber('position')->name('server-batches.retry');
 Route::post('servers/adopt', [AdoptionController::class, 'store'])->name('servers.adopt.store');
+Route::post('servers/adopt/pool', [AdoptionController::class, 'addToPool'])->middleware('throttle:30,1')->name('servers.adopt.pool');
 Route::post('servers/bulk-terminate', BulkTerminateController::class)->middleware('throttle:10,1')->name('servers.bulk-terminate');
 Route::resource('servers', ServerController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
 Route::post('servers/{server}/suspend', [ServerController::class, 'suspend'])->middleware('can:manageQemu,server')->name('servers.suspend');
@@ -255,6 +258,7 @@ Route::post('servers/{server}/hostname', [ServerController::class, 'changeHostna
 Route::post('servers/{server}/reset-password', [ServerController::class, 'resetPassword'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.reset-password');
 // Moving servers to other nodes, clusters and locations (docs/adr/0037).
 Route::post('servers/{server}/move', [ServerMoveController::class, 'store'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.move');
+Route::post('servers/{server}/disk-move', [ServerMoveController::class, 'disk'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.disk-move');
 Route::post('servers/{server}/moves/{move}/finish', [ServerMoveController::class, 'finish'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.moves.finish');
 Route::put('servers/{server}/test', [AppController::class, 'testServer'])->middleware('can:manageQemu,server')->name('servers.test');
 // Violations of traffic quotas and usage limits are recorded but never acted on (docs/adr/0039).

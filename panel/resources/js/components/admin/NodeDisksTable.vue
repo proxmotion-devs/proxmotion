@@ -4,16 +4,35 @@ import HealthProblems from '@/components/admin/HealthProblems.vue';
 import Notice from '@/components/admin/Notice.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { formatBytes, formatPercent } from '@/lib/format';
-import { healthLabel, healthTone, lifeUsed } from '@/lib/storageHealth';
+import { healthLabel, healthTone } from '@/lib/storageHealth';
 import { destroy } from '@/routes/admin/node-disks';
+import { serverCount, storagesOn } from '@/lib/storageDisks';
 import type { NodeDisk } from '@/types/admin';
+import type { NodeStorage } from '@/types/dashboard';
 
-/** A node's physical disks with their SMART result and wear (docs/adr/0047). */
-defineProps<{
-    disks: NodeDisk[];
-    /** Why the disks could not be read at the last sync. */
-    error: string | null;
-}>();
+/** A node's physical disks with their SMART result, temperature and life left (docs/adr/0047, 0059). */
+const props = withDefaults(
+    defineProps<{
+        disks: NodeDisk[];
+        /** Why the disks could not be read at the last sync. */
+        error: string | null;
+        /** Panel settings → Monitoring. */
+        temperatureWarning?: number;
+        temperatureCritical?: number;
+        /** The node's storages: each disk then lists those on it and their servers. */
+        storages?: NodeStorage[];
+    }>(),
+    { temperatureWarning: 60, temperatureCritical: 70, storages: () => [] },
+);
+
+const temperatureTone = (celsius: number | null) =>
+    celsius === null
+        ? 'text-muted-foreground'
+        : celsius >= props.temperatureCritical
+          ? 'font-medium text-status-danger-text'
+          : celsius >= props.temperatureWarning
+            ? 'font-medium text-status-warning-text'
+            : '';
 </script>
 
 <template>
@@ -34,7 +53,10 @@ defineProps<{
                         </th>
                         <th class="px-3 py-2 font-medium">SMART</th>
                         <th class="px-3 py-2 font-medium">
-                            {{ $t('Wearout') }}
+                            {{ $t('Temperature') }}
+                        </th>
+                        <th class="px-3 py-2 font-medium">
+                            {{ $t('Life left') }}
                         </th>
                         <th class="px-3 py-2 font-medium">
                             {{ $t('Health') }}
@@ -66,15 +88,59 @@ defineProps<{
                         </td>
                         <td class="px-3 py-2 text-xs text-muted-foreground">
                             {{ disk.used ?? '—' }}
+                            <ul
+                                v-if="
+                                    storagesOn(disk.devpath, storages).length >
+                                    0
+                                "
+                                class="mt-1 flex flex-col gap-0.5"
+                                :data-test="`disk-storages-${disk.devpath}`"
+                            >
+                                <li
+                                    v-for="storage in storagesOn(
+                                        disk.devpath,
+                                        storages,
+                                    )"
+                                    :key="storage.id"
+                                >
+                                    <span class="text-foreground">{{
+                                        storage.name
+                                    }}</span>
+                                    ·
+                                    {{
+                                        $t(':count servers', {
+                                            count: String(serverCount(storage)),
+                                        })
+                                    }}
+                                    <template v-if="storage.disk_guessed">
+                                        ({{ $t('estimated') }})
+                                    </template>
+                                </li>
+                            </ul>
                         </td>
                         <td class="px-3 py-2 font-mono text-xs">
                             {{ disk.smart ?? '—' }}
                         </td>
-                        <td class="px-3 py-2 whitespace-nowrap">
-                            <template v-if="lifeUsed(disk.wearout) !== null">{{
-                                formatPercent(lifeUsed(disk.wearout) ?? 0)
-                            }}</template>
-                            <template v-else>—</template>
+                        <td
+                            class="px-3 py-2 whitespace-nowrap tabular-nums"
+                            :class="temperatureTone(disk.temperature_celsius)"
+                            data-test="disk-temperature"
+                        >
+                            {{
+                                disk.temperature_celsius === null
+                                    ? '—'
+                                    : `${disk.temperature_celsius} °C`
+                            }}
+                        </td>
+                        <td
+                            class="px-3 py-2 whitespace-nowrap tabular-nums"
+                            data-test="disk-life"
+                        >
+                            {{
+                                disk.wearout === null
+                                    ? '—'
+                                    : formatPercent(disk.wearout)
+                            }}
                         </td>
                         <td class="px-3 py-2">
                             <div class="flex items-center gap-1">

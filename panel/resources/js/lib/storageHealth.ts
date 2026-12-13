@@ -49,6 +49,64 @@ export const SPACE_USED = ':percent% of its space is used.';
 /** A thin pool's metadata filling up: also how full it is, not how healthy. */
 export const METADATA_USED = ':percent% of its thin pool metadata is used.';
 
+/**
+ * How full a storage is, judged from its usage alone: also for storages the
+ * panel does not use, whose stored health leaves space out (docs/adr/0047
+ * revision). The stored problems win when there are any, as they keep the
+ * hysteresis of the sync.
+ */
+export function usageProblems(
+    storage: Pick<
+        Storage,
+        | 'health_problems'
+        | 'used_bytes'
+        | 'total_bytes'
+        | 'metadata_used_bytes'
+        | 'metadata_total_bytes'
+    >,
+    thresholds: { warning: number; critical: number },
+): HealthProblem[] {
+    const stored = storage.health_problems.filter(
+        (problem) =>
+            problem.message === SPACE_USED || problem.message === METADATA_USED,
+    );
+
+    if (stored.length > 0) {
+        return stored;
+    }
+
+    const problems: HealthProblem[] = [];
+    const judge = (
+        used: number | null,
+        total: number | null,
+        message: string,
+    ) => {
+        if (used === null || total === null || total <= 0) {
+            return;
+        }
+
+        const percent = Math.round((used / total) * 100);
+
+        if (percent >= thresholds.warning) {
+            problems.push({
+                severity:
+                    percent >= thresholds.critical ? 'critical' : 'warning',
+                message,
+                replace: { percent },
+            });
+        }
+    };
+
+    judge(storage.used_bytes, storage.total_bytes, SPACE_USED);
+    judge(
+        storage.metadata_used_bytes,
+        storage.metadata_total_bytes,
+        METADATA_USED,
+    );
+
+    return problems;
+}
+
 /** Proxmox not reaching a storage: shown with its name, as "Unavailable". */
 export const UNAVAILABLE = 'Proxmox reports this storage as not available.';
 

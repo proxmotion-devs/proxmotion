@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Dashboard;
 
 use App\Domain\Settings\PanelSettings;
+use App\Enums\DriftType;
 use App\Enums\NodeStatus;
 use App\Models\Cluster;
 use App\Models\Node;
+use App\Models\ServerDrift;
 use App\Proxmox\Data\ClusterTask;
 use App\Proxmox\Data\NodeRrdPoint;
 use App\Proxmox\Data\VmResource;
@@ -83,10 +85,11 @@ final class LiveMetrics
         $now = now()->getTimestamp();
         $guests = collect($client->cluster()->guests())->filter(fn (VmResource $guest) => ! $guest->template);
         $rates = $this->diskRates($cluster, $guests->all(), $now);
+        $counted = $this->counted($cluster, $guests->all());
         $nodes = [];
 
         foreach ($cluster->nodes as $node) {
-            $nodes[$node->id] = $this->node($client, $node, $guests->where('node', $node->name)->all(), $rates, $now);
+            $nodes[$node->id] = $this->node($client, $node, $guests->where('node', $node->name)->all(), $rates, $now, array_filter($counted, fn (VmResource $guest) => $guest->node === $node->name));
         }
 
         $this->remember($cluster, [
@@ -95,6 +98,28 @@ final class LiveMetrics
             'nodes' => $nodes,
             'tasks' => $this->tasks($client),
         ]);
+    }
+
+    /**
+     * The guests the VM counts show: those the drift report watches, i.e. the
+     * VMs of the cluster's resource pool (all of them without one), less the
+     * ones an administrator ignored there as not managed by the panel.
+     *
+     * @param  array<int, VmResource>  $guests
+     * @return array<int, VmResource>
+     */
+    private function counted(Cluster $cluster, array $guests): array
+    {
+        $ignored = ServerDrift::query()
+            ->where('cluster_id', $cluster->id)
+            ->where('type', DriftType::UnmanagedVm)
+            ->whereNull('resolved_at')
+            ->whereNotNull('dismissed_at')
+            ->pluck('vmid')
+            ->all();
+
+        return array_filter($guests, fn (VmResource $guest) => ($cluster->resource_pool === null || $guest->pool === $cluster->resource_pool)
+            && ! in_array($guest->vmid, $ignored, true));
     }
 
     /**
@@ -146,19 +171,22 @@ final class LiveMetrics
     /**
      * @param  array<int, VmResource>  $guests  the node's guests
      * @param  array<int, array{0: float, 1: float}>  $rates  disk reads and writes per second per VMID
+     * @param  array<int, VmResource>  $counted  the node's guests the VM counts show (counted())
      * @return array<string, mixed>
      */
-    private function node(ProxmoxClient $client, Node $node, array $guests, array $rates, int $now): array
+    private function node(ProxmoxClient $client, Node $node, array $guests, array $rates, int $now, array $counted): array
     {
+        // Sold vCPUs and memory, and disk rates, are the node's whole load.
         $running = array_filter($guests, fn (VmResource $guest) => $guest->status === 'running');
+        $countedRunning = array_filter($counted, fn (VmResource $guest) => $guest->status === 'running');
         $read = array_sum(array_map(fn (VmResource $guest) => $rates[$guest->vmid][0] ?? 0.0, $running));
         $write = array_sum(array_map(fn (VmResource $guest) => $rates[$guest->vmid][1] ?? 0.0, $running));
         $previous = self::cluster($node->cluster_id)['nodes'][$node->id] ?? [];
         $figures = [
             'online' => $node->status === NodeStatus::Online,
             'error' => null,
-            'vms_running' => count($running),
-            'vms_stopped' => count($guests) - count($running),
+            'vms_running' => count($countedRunning),
+            'vms_stopped' => count($counted) - count($countedRunning),
             'vcpus_sold' => array_sum(array_map(fn (VmResource $guest) => $guest->cpus ?? 0, $running)),
             'memory_sold' => array_sum(array_map(fn (VmResource $guest) => $guest->memoryBytes ?? 0, $running)),
             'disk_read' => $read,

@@ -15,6 +15,7 @@ use App\Models\Task;
 use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\IpAllocator;
+use App\Provisioning\StaleVolumes;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\LxcResource;
 use Illuminate\Support\Sleep;
@@ -29,6 +30,7 @@ final readonly class TerminateServerPipeline
         private ProxmoxClientFactory $clients,
         private IpAllocator $ips,
         private AppInstallations $apps,
+        private StaleVolumes $staleVolumes,
     ) {}
 
     /**
@@ -107,6 +109,8 @@ final readonly class TerminateServerPipeline
 
         // Its snapshots went with the VM (docs/adr/0051 §3).
         $server->snapshots()->delete();
+        // Old disk copies of a disk move are no part of the VM's config, so Proxmox leaves them.
+        $this->staleVolumes->clean($server);
         $task->completeStep('destroy');
 
         $this->deleteBackups($task, $server);

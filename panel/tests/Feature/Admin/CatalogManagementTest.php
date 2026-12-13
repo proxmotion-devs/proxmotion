@@ -227,7 +227,6 @@ class CatalogManagementTest extends AdminTestCase
         $this->get(route('admin.dashboard'))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('stats.clusters', 1)
-                ->where('stats.nodes', 2)
-                ->where('stats.nodes_online', 2));
+                ->where('live.totals.nodes', 2));
     }
 }

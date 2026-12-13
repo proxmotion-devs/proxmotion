@@ -226,6 +226,14 @@ return [
     'monitoring' => [
         'refresh_seconds' => (int) env('PROXMOTION_DASHBOARD_REFRESH_SECONDS', 30),
         'iowait_percent' => (int) env('PROXMOTION_ALERT_IOWAIT_PERCENT', 30),
+        'memory_percent' => (int) env('PROXMOTION_ALERT_MEMORY_PERCENT', 85),
+        'ip_pool_percent' => (int) env('PROXMOTION_ALERT_IP_POOL_PERCENT', 90),
+        // Physical disks (docs/adr/0059 §2): read at most this often; life left is Proxmox's wearout.
+        'disk_read_minutes' => (int) env('PROXMOTION_DISK_READ_MINUTES', 10),
+        'disk_life_warning_percent' => (int) env('PROXMOTION_DISK_LIFE_WARNING_PERCENT', 20),
+        'disk_life_critical_percent' => (int) env('PROXMOTION_DISK_LIFE_CRITICAL_PERCENT', 10),
+        'disk_temperature_warning' => (int) env('PROXMOTION_DISK_TEMPERATURE_WARNING', 60),
+        'disk_temperature_critical' => (int) env('PROXMOTION_DISK_TEMPERATURE_CRITICAL', 70),
     ],
 
     'storage' => [
