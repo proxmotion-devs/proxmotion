@@ -3137,5 +3137,12 @@
     "Same file system as :storage; counted once.": ":storage ile aynı dosya sistemi; bir kez sayılır.",
     "Storage space": "Depolama alanı",
     "Network storage": "Ağ depolaması",
-    "estimated": "tahmini"
+    "estimated": "tahmini",
+    "Add to pool": "Havuza ekle",
+    "Adding to the pool…": "Havuza ekleniyor…",
+    "Proxmox refused: :error The panel's token needs VM.Allocate on the VM; otherwise add it to the pool in Proxmox.": "Proxmox reddetti: :error Panelin token'ının VM üzerinde VM.Allocate yetkisi olmalı; yoksa VM'i Proxmox'ta havuza ekleyin.",
+    "The VM is added to the resource pool :pool on Proxmox. Nothing else changes: it keeps running, and it is not managed until you adopt it.": "VM, Proxmox'ta :pool resource pool'una eklenir. Başka hiçbir şey değişmez: çalışmaya devam eder ve devralana kadar panel onu yönetmez.",
+    "VM :vmid is being added to the pool :pool.": "VM :vmid, :pool havuzuna ekleniyor.",
+    "The cluster has no resource pool: every VM can be adopted already.": "Cluster'ın resource pool'u yok: her VM zaten devralınabilir.",
+    "VM :vmid is not a VM outside the resource pool.": "VM :vmid, resource pool dışındaki bir VM değil."
 }

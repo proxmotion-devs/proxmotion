@@ -7,6 +7,8 @@ namespace App\Http\Controllers\Admin;
 use App\Domain\Migration\AdoptServer;
 use App\Enums\NetworkModel;
 use App\Http\Controllers\Controller;
+use App\Jobs\AddVmToPool;
+use App\Models\AuditLog;
 use App\Models\BillingSystem;
 use App\Models\Cluster;
 use App\Models\IpAddress;
@@ -18,6 +20,7 @@ use App\Proxmox\Exceptions\ProxmoxException;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -47,6 +50,8 @@ class AdoptionController extends Controller
                     'cpus' => $vm->cpus,
                     'memory_bytes' => $vm->memoryBytes,
                     'disk_bytes' => $vm->diskBytes,
+                    // A move into the pool under way, or why it failed (AddVmToPool).
+                    'pool_move' => Cache::get(AddVmToPool::stateKey($cluster, $vm->vmid)),
                 ];
                 $unmanaged = $adopt->unmanaged($cluster);
                 $candidates = array_map($present, $unmanaged['candidates']);
@@ -77,6 +82,43 @@ class AdoptionController extends Controller
                 ->get(['id', 'address'])
                 ->map(fn (IpAddress $address) => ['value' => $address->id, 'label' => $address->address]),
         ]);
+    }
+
+    /**
+     * Put a VM outside the cluster's resource pool into it, in the queue
+     * like every change on Proxmox; once it is in, it is offered above.
+     */
+    public function addToPool(Request $request, AdoptServer $adopt, #[CurrentUser] User $admin): RedirectResponse
+    {
+        $validated = $request->validate([
+            'cluster' => ['required', 'string', Rule::exists('clusters', 'uuid')],
+            'vmid' => ['required', 'integer', 'min:100'],
+        ]);
+        $cluster = Cluster::query()->where('uuid', $validated['cluster'])->firstOrFail();
+        $vmid = (int) $validated['vmid'];
+
+        if ($cluster->resource_pool === null) {
+            throw ValidationException::withMessages(['vmid' => __('The cluster has no resource pool: every VM can be adopted already.')]);
+        }
+
+        try {
+            $outside = $adopt->unmanaged($cluster)['outside'];
+        } catch (ProxmoxException $e) {
+            throw ValidationException::withMessages(['vmid' => __('Could not connect to Proxmox: :error', ['error' => $e->getMessage()])]);
+        }
+
+        // Only VMs the panel could adopt once they are in the pool.
+        if (! collect($outside)->contains(fn (VmResource $vm) => $vm->vmid === $vmid && $vm->type === 'qemu')) {
+            throw ValidationException::withMessages(['vmid' => __('VM :vmid is not a VM outside the resource pool.', ['vmid' => (string) $vmid])]);
+        }
+
+        Cache::put(AddVmToPool::stateKey($cluster, $vmid), ['state' => 'pending', 'error' => null], AddVmToPool::SHOWN_SECONDS);
+        AuditLog::record('vm.add_to_pool_requested', $admin, $cluster, ['vmid' => $vmid, 'pool' => $cluster->resource_pool], $request->ip());
+        AddVmToPool::dispatch($cluster->id, $vmid, $admin->id, $request->ip());
+
+        $this->toast('info', 'VM :vmid is being added to the pool :pool.', ['vmid' => (string) $vmid, 'pool' => $cluster->resource_pool]);
+
+        return back();
     }
 
     public function store(Request $request, AdoptServer $adopt, #[CurrentUser] User $admin): RedirectResponse
