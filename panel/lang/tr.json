@@ -3101,5 +3101,16 @@
     "Most sold packages": "En çok satılan paketler",
     "Most installed OS templates": "En çok kurulan işletim sistemi şablonları",
     "No servers with a package yet.": "Henüz paketli sunucu yok.",
-    "Recent tasks": "Son görevler"
+    "Recent tasks": "Son görevler",
+    "Nodes short of memory": "Belleği azalan node'lar",
+    "Nodes waiting on their disks": "Disklerini bekleyen node'lar",
+    ":percent% of IPv4 addresses are in use": "IPv4 adreslerinin %:percent kadarı kullanımda",
+    "Alerts": "Uyarılar",
+    "Alerts: :count": "Uyarılar: :count",
+    ":count need attention": ":count uyarı dikkat bekliyor",
+    "The nodes, storages and tasks the panel watches look fine.": "Panelin izlediği node'lar, depolamalar ve görevler sorunsuz görünüyor.",
+    "Ignored": "Yok sayılanlar",
+    "and :count more": "ve :count tane daha",
+    "Something needs your attention now.": "Hemen ilgilenmeniz gereken bir sorun var.",
+    "Some things need attention.": "İlgilenilmesi gereken şeyler var."
 }

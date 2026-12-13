@@ -109,3 +109,24 @@ export type DashboardThresholds = {
     temperature_warning: number;
     temperature_critical: number;
 };
+
+/** One thing an alert names: a node, a server, a storage… */
+export type AlertSubject = {
+    name: string;
+    detail: string | null;
+    href: string | null;
+};
+
+/** One alert of the header's bell (App\Domain\Dashboard\Attention, docs/adr/0059 §5). */
+export type AlertItem = {
+    key: string;
+    level: 'critical' | 'warning';
+    count: number;
+    /** The IPv4 pool's use in per cent, for ip-pool. */
+    value: number | null;
+    href: string | null;
+    /** The first five things it counts. */
+    subjects: AlertSubject[];
+    /** Ignored by this administrator until what it counts changes. */
+    dismissed: boolean;
+};

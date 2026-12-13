@@ -326,7 +326,7 @@ class StorageHealthTest extends TestCase
 
         $this->actingAs(User::factory()->withTwoFactor()->create())
             ->get(route('admin.dashboard'))
-            ->assertInertia(fn (Assert $page) => $page->where('stats.storage_problems', 1));
+            ->assertInertia(fn (Assert $page) => $page->where('alerts', fn ($alerts) => collect($alerts)->firstWhere('key', 'storage')['count'] === 1));
     }
 
     public function test_shared_storages_count_once_and_nodes_not_online_not_at_all()
@@ -351,7 +351,7 @@ class StorageHealthTest extends TestCase
         $admin = User::factory()->withTwoFactor()->create();
         $this->actingAs($admin)
             ->get(route('admin.dashboard'))
-            ->assertInertia(fn (Assert $page) => $page->where('stats.storage_problems', 1));
+            ->assertInertia(fn (Assert $page) => $page->where('alerts', fn ($alerts) => collect($alerts)->firstWhere('key', 'storage')['count'] === 1));
         $this->actingAs($admin)
             ->get(route('admin.clusters.index'))
             ->assertInertia(fn (Assert $page) => $page->where('clusters.0.storage_health', 'warning'));

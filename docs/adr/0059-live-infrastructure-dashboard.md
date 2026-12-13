@@ -1,6 +1,6 @@
 # 59. Live infrastructure dashboard
 
-- **Status:** Accepted (phases 1 to 3 built 2026-12-13; the other phases follow)
+- **Status:** Accepted (phases 1 to 4 built 2026-12-13; the other phases follow)
 - **Date:** 2026-12-13
 
 ## Context

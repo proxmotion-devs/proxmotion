@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Dashboard;
 
+use App\Domain\Settings\PanelSettings;
 use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
 use App\Enums\StorageHealth;
@@ -18,40 +19,132 @@ use App\Models\Storage;
 use App\Models\Task;
 use App\Models\UsageViolation;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 /**
- * What each item of the dashboard's "Needs attention" counts, as a signature
- * of the things themselves (which tasks, which storages and how healthy…).
- * An administrator may ignore an item; it comes back once its signature
- * changes, so a new problem is never hidden by an older one being ignored.
+ * The panel's alerts, shown by the bell in every admin page's header and the
+ * dashboard's banner (docs/adr/0059 §5). Each item counts its things as a
+ * signature (which tasks, which storages and how healthy…). An administrator
+ * may ignore an item; it comes back once its signature changes, so a new
+ * problem is never hidden by an older one being ignored.
  */
 final class Attention
 {
-    /** The items, as the dashboard names them. */
-    public const array ITEMS = ['failed-tasks', 'servers-error', 'clusters-failing', 'nodes-offline', 'storage', 'drift', 'usage'];
+    /** The items, most urgent first. */
+    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'clusters-failing', 'drift', 'usage'];
+
+    /** How many things of an item are named. */
+    private const int SUBJECTS = 5;
 
     /**
      * @return array<string, string|null> the signature per item, null when it counts nothing
      */
     public function signatures(): array
     {
+        return array_map(fn (?array $item) => $item['signature'] ?? null, $this->scan());
+    }
+
+    /**
+     * The items that count something, with whether this administrator ignores them.
+     *
+     * @return list<array{key: string, level: 'critical'|'warning', count: int, value: int|null, href: string|null, subjects: list<array{name: string, detail: string|null, href: string|null}>, dismissed: bool}>
+     */
+    public function items(User $user): array
+    {
+        $scan = $this->scan();
+        $dismissed = $this->dismissed($user, array_map(fn (?array $item) => $item['signature'] ?? null, $scan));
+        $items = [];
+
+        foreach ($scan as $key => $item) {
+            if ($item === null) {
+                continue;
+            }
+
+            unset($item['signature']);
+            $items[] = ['key' => $key, ...$item, 'dismissed' => in_array($key, $dismissed, true)];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return array<string, array{signature: string, level: 'critical'|'warning', count: int, value: int|null, href: string|null, subjects: list<array{name: string, detail: string|null, href: string|null}>}|null>
+     */
+    private function scan(): array
+    {
         $online = fn ($query) => $query->withoutTrashed()->where('status', NodeStatus::Online);
         $unhealthy = [StorageHealth::Warning->value, StorageHealth::Critical->value];
+        $live = Overview::for()->live()['nodes'];
+        $memoryAlert = (int) PanelSettings::get('alert_memory_percent');
+        $node = fn (array $row, string $detail) => ['name' => $row['name'], 'detail' => $detail, 'href' => route('admin.clusters.show', $row['cluster']['uuid'])];
+
+        $failed = Task::query()->where('status', TaskStatus::Failed)->where('finished_at', '>=', now()->subDay())
+            ->with('server:id,uuid,hostname')->latest('finished_at')->get(['id', 'server_id', 'error', 'finished_at']);
+        $errors = Server::query()->where('status', ServerStatus::Error)->latest('id')->get(['id', 'uuid', 'hostname']);
+        $clusters = Cluster::query()->whereNotNull('last_sync_error')->get(['id', 'uuid', 'name', 'last_sync_error']);
+        $offline = Node::query()->where('status', '!=', NodeStatus::Online)->with('cluster:id,uuid,name')->get(['id', 'name', 'status', 'cluster_id']);
+        $storages = Storage::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node.cluster:id,uuid')->get(['id', 'name', 'health', 'node_id', 'is_shared'])
+            // A shared storage has a row per node but counts once per cluster.
+            ->unique(fn (Storage $storage) => $storage->is_shared ? "{$storage->node->cluster_id}:{$storage->name}" : "id:{$storage->id}");
+        $disks = NodeDisk::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node.cluster:id,uuid')->get(['id', 'devpath', 'health', 'node_id']);
+        $violations = UsageViolation::query()->open()->with('server:id,uuid,hostname')->latest('id')->get();
+        $drifts = ServerDrift::query()->visible()->pluck('id');
+        $memory = array_values(array_filter($live, fn (array $row) => $row['memory_total'] > 0 && $memoryAlert <= $row['memory_used'] / $row['memory_total'] * 100));
+        $iowait = array_values(array_filter($live, fn (array $row) => $row['iowait_alert']));
+        $ip = Overview::ipAddresses();
+        $ipFull = $ip['percent'] !== null && $ip['percent'] >= $ip['critical'];
+        $critical = $storages->contains(fn (Storage $storage) => $storage->health === StorageHealth::Critical)
+            || $disks->contains(fn (NodeDisk $disk) => $disk->health === StorageHealth::Critical);
 
         return [
-            'failed-tasks' => self::sign(Task::query()->where('status', TaskStatus::Failed)
-                ->where('finished_at', '>=', now()->subDay())->pluck('id')),
-            'servers-error' => self::sign(Server::query()->where('status', ServerStatus::Error)->pluck('id')),
-            'clusters-failing' => self::sign(Cluster::query()->whereNotNull('last_sync_error')->pluck('id')),
-            'nodes-offline' => self::sign(Node::query()->where('status', '!=', NodeStatus::Online)->pluck('id')),
-            'storage' => self::sign(collect([
-                ...Storage::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->get(['id', 'health'])
-                    ->map(fn (Storage $storage) => "s{$storage->id}:{$storage->health->value}"),
-                ...NodeDisk::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->get(['id', 'health'])
-                    ->map(fn (NodeDisk $disk) => "d{$disk->id}:{$disk->health->value}"),
-            ])),
-            'drift' => self::sign(ServerDrift::query()->visible()->pluck('id')),
-            'usage' => self::sign(UsageViolation::query()->open()->pluck('id')),
+            'nodes-offline' => self::item($offline->map(fn (Node $row) => $row->id), 'critical', route('admin.clusters.index'),
+                $offline->map(fn (Node $row) => ['name' => $row->name, 'detail' => $row->status->value, 'href' => route('admin.clusters.show', $row->cluster)])),
+            'failed-tasks' => self::item($failed->pluck('id'), 'critical', null,
+                $failed->map(fn (Task $task) => ['name' => $task->server->hostname, 'detail' => $task->error === null ? null : Str::limit($task->error, 120), 'href' => route('admin.servers.show', $task->server)])),
+            'servers-error' => self::item($errors->pluck('id'), 'critical', route('admin.servers.index', ['status' => 'error']),
+                $errors->map(fn (Server $server) => ['name' => $server->hostname, 'detail' => null, 'href' => route('admin.servers.show', $server)])),
+            'storage' => self::item([
+                ...$storages->map(fn (Storage $storage) => "s{$storage->id}:{$storage->health->value}"),
+                ...$disks->map(fn (NodeDisk $disk) => "d{$disk->id}:{$disk->health->value}"),
+            ], $critical ? 'critical' : 'warning', route('admin.clusters.index'), [
+                ...$storages->map(fn (Storage $storage) => ['name' => "{$storage->name} · {$storage->node->name}", 'detail' => $storage->health->value, 'href' => route('admin.clusters.show', $storage->node->cluster)]),
+                ...$disks->map(fn (NodeDisk $disk) => ['name' => "{$disk->devpath} · {$disk->node->name}", 'detail' => $disk->health->value, 'href' => route('admin.clusters.show', $disk->node->cluster)]),
+            ]),
+            'memory' => self::item(array_map(fn (array $row) => $row['uuid'], $memory), 'warning', null,
+                array_map(fn (array $row) => $node($row, (int) round($row['memory_used'] / $row['memory_total'] * 100).'%'), $memory)),
+            'iowait' => self::item(array_map(fn (array $row) => $row['uuid'], $iowait), 'warning', null,
+                array_map(fn (array $row) => $node($row, round((float) $row['iowait'], 1).'%'), $iowait)),
+            'ip-pool' => $ipFull ? self::item([(string) $ip['percent']], 'warning', route('admin.ip-pools.index'), [], (int) $ip['percent']) : null,
+            'clusters-failing' => self::item($clusters->pluck('id'), 'warning', route('admin.clusters.index'),
+                $clusters->map(fn (Cluster $cluster) => ['name' => $cluster->name, 'detail' => Str::limit((string) $cluster->last_sync_error, 120), 'href' => route('admin.clusters.show', $cluster)])),
+            'drift' => self::item($drifts, 'warning', route('admin.drifts.index'), []),
+            'usage' => self::item($violations->pluck('id'), 'warning', null,
+                $violations->map(fn (UsageViolation $violation) => ['name' => $violation->server->hostname, 'detail' => $violation->kind->label(), 'href' => route('admin.servers.show', $violation->server)])),
+        ];
+    }
+
+    /**
+     * @param  iterable<mixed>  $signed
+     * @param  'critical'|'warning'  $level
+     * @param  iterable<array{name: string, detail: string|null, href: string|null}>  $subjects
+     * @return array{signature: string, level: 'critical'|'warning', count: int, value: int|null, href: string|null, subjects: list<array{name: string, detail: string|null, href: string|null}>}|null
+     */
+    private static function item(iterable $signed, string $level, ?string $href, iterable $subjects, ?int $value = null): ?array
+    {
+        $signed = collect($signed);
+        $signature = self::sign($signed);
+
+        if ($signature === null) {
+            return null;
+        }
+
+        return [
+            'signature' => $signature,
+            'level' => $level,
+            'count' => $signed->count(),
+            'value' => $value,
+            'href' => $href,
+            'subjects' => array_values(array_slice([...$subjects], 0, self::SUBJECTS)),
         ];
     }
 

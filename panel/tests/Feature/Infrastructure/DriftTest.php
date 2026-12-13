@@ -219,7 +219,7 @@ class DriftTest extends TestCase
         $this->detect();
         $this->actingAs($this->admin);
 
-        $this->get(route('admin.dashboard'))->assertInertia(fn (Assert $page) => $page->where('stats.drifts', 1));
+        $this->get(route('admin.dashboard'))->assertInertia(fn (Assert $page) => $page->where('alerts', fn ($alerts) => collect($alerts)->firstWhere('key', 'drift')['count'] === 1));
         $this->get(route('admin.drifts.index'))->assertInertia(fn (Assert $page) => $page
             ->component('admin/drifts/Index')
             ->where('drifts.data.0.type', 'missing_vm')

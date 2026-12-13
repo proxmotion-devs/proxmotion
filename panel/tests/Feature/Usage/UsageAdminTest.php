@@ -96,7 +96,7 @@ class UsageAdminTest extends TestCase
         $this->assertSame(2, AuditLog::query()->where('action', 'server.usage_exempt_changed')->count());
     }
 
-    public function test_the_dashboard_lists_servers_over_their_limits()
+    public function test_the_alerts_name_servers_over_their_limits()
     {
         $this->violation();
         $this->violation(UsageKind::Cpu)->forceFill(['resolved_at' => now()])->save();
@@ -104,9 +104,10 @@ class UsageAdminTest extends TestCase
         $this->get(route('admin.dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('usageViolations', 1)
-                ->where('usageViolations.0.server.hostname', $this->server->hostname)
-                ->where('usageViolationCount', 1));
+                ->where('alerts.0.key', 'usage')
+                ->where('alerts.0.count', 1)
+                ->where('alerts.0.subjects.0.name', $this->server->hostname)
+                ->where('alerts.0.subjects.0.href', route('admin.servers.show', $this->server)));
     }
 
     public function test_resolved_violations_are_pruned_after_90_days()

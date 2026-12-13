@@ -39,8 +39,9 @@ final readonly class Overview
 
     /**
      * @param  Collection<int, Node>  $nodes
+     * @param  bool  $everything  whether the nodes are all of them, so servers not on a node count too
      */
-    public function __construct(private Collection $nodes) {}
+    public function __construct(private Collection $nodes, private bool $everything = false) {}
 
     /**
      * The nodes not removed from the panel, with their clusters, optionally only
@@ -53,7 +54,7 @@ final readonly class Overview
             ->when($clusterId !== null, fn (Builder $query) => $query->where('cluster_id', $clusterId))
             ->when($nodeId !== null, fn (Builder $query) => $query->whereKey($nodeId))
             ->orderBy('cluster_id')->orderBy('name')
-            ->get());
+            ->get(), $clusterId === null && $nodeId === null);
     }
 
     /**
@@ -266,7 +267,7 @@ final readonly class Overview
     {
         /** @var array<string, int> $counts */
         $counts = Server::query()->occupying()
-            ->whereIn('node_id', $this->nodes->modelKeys())
+            ->when(! $this->everything, fn (Builder $query) => $query->whereIn('node_id', $this->nodes->modelKeys()))
             ->toBase()
             ->selectRaw('status, count(*) as aggregate')
             ->groupBy('status')
