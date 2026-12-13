@@ -42,7 +42,13 @@ import {
     toPercent,
     toRatio,
 } from '@/lib/overcommit';
-import { healthLabel, healthTone, storageView } from '@/lib/storageHealth';
+import {
+    healthLabel,
+    healthTone,
+    SPACE_USED,
+    storageView,
+    usageProblems,
+} from '@/lib/storageHealth';
 import {
     destroy,
     index,
@@ -74,6 +80,9 @@ const props = defineProps<{
     cluster: Cluster;
     ha: ClusterHaSnapshot | null;
     haSyncError: string | null;
+    diskTemperature: { warning: number; critical: number };
+    /** Panel settings → Storage health: where usage turns amber and red. */
+    storageThresholds: { warning: number; critical: number };
     locations: LocationOption[];
     nodes: Node[];
     templates: ClusterTemplate[];
@@ -201,10 +210,15 @@ const syncing = computed(
 );
 const startSync = () => clusterSync.startSync(props.cluster.uuid);
 
-// How full a storage is shows with its usage, not its health (storageView).
-const spaceProblems = (storage: Storage) => storageView(storage).capacity;
+// How full a storage is shows with its usage, not its health, also for storages
+// the panel does not use (usageProblems).
+const spaceProblems = (storage: Storage) =>
+    usageProblems(storage, props.storageThresholds);
 const spaceTone = (storage: Storage) => {
-    const space = storageView(storage).space;
+    const space =
+        spaceProblems(storage).find(
+            (problem) => problem.message === SPACE_USED,
+        ) ?? null;
 
     return space === null
         ? null
@@ -994,6 +1008,8 @@ const cephLabel = (health: string) =>
                     <NodeDisksTable
                         :disks="node.disks"
                         :error="node.disk_health_error"
+                        :temperature-warning="diskTemperature.warning"
+                        :temperature-critical="diskTemperature.critical"
                     />
 
                     <div class="flex flex-wrap gap-2 text-xs">

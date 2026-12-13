@@ -58,6 +58,13 @@ export type PanelSettings = {
     storage_critical_percent: number;
     dashboard_refresh_seconds: number;
     alert_iowait_percent: number;
+    alert_memory_percent: number;
+    alert_ip_pool_percent: number;
+    disk_read_minutes: number;
+    disk_life_warning_percent: number;
+    disk_life_critical_percent: number;
+    disk_temperature_warning: number;
+    disk_temperature_critical: number;
     console_max_minutes: number;
     console_idle_minutes: number;
     docs_url: string | null;
@@ -146,6 +153,8 @@ export type NodeDisk = {
     smart: string | null;
     /** Rated life left in per cent (SSDs and NVMe). */
     wearout: number | null;
+    /** From SMART; null when it could not be read (docs/adr/0059 §2). */
+    temperature_celsius: number | null;
     health: StorageHealth;
     health_problems: HealthProblem[];
     /** False once Proxmox no longer reports it. */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Infrastructure\PermissionChecker;
+use App\Domain\Settings\PanelSettings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ClusterRequest;
 use App\Http\Requests\Admin\IncomingMovesRequest;
@@ -81,6 +82,15 @@ class ClusterController extends Controller
             'cluster' => $this->clusterProps($cluster),
             'ha' => $cluster->ha_snapshot,
             'haSyncError' => $cluster->ha_sync_error,
+            'storageThresholds' => [
+                'warning' => (int) PanelSettings::get('storage_warning_percent'),
+                'critical' => (int) PanelSettings::get('storage_critical_percent'),
+            ],
+            // Where disk temperatures turn amber and red (docs/adr/0059 §2).
+            'diskTemperature' => [
+                'warning' => (int) PanelSettings::get('disk_temperature_warning'),
+                'critical' => (int) PanelSettings::get('disk_temperature_critical'),
+            ],
             'locations' => $this->locationOptions(),
             'nodes' => $cluster->nodes->map(fn (Node $node) => [
                 'uuid' => $node->uuid,
@@ -133,6 +143,7 @@ class ClusterController extends Controller
                     'used' => $disk->used,
                     'smart' => $disk->smart,
                     'wearout' => $disk->wearout,
+                    'temperature_celsius' => $disk->temperature_celsius,
                     'health' => $disk->health,
                     'health_problems' => $disk->health_problems ?? [],
                     'is_present' => $disk->is_present,

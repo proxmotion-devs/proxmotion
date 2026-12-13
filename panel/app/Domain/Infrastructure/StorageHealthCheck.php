@@ -29,9 +29,17 @@ final readonly class StorageHealthCheck
     /** Per cent points a level stays below its threshold once reached, so values around it do not flap. */
     public const int HYSTERESIS_POINTS = 2;
 
+    /**
+     * @param  int  $lifeWarningPercent  rated life left at or below which a disk is a warning
+     * @param  int  $lifeCriticalPercent  … and critical
+     */
     public function __construct(
         private int $warningPercent,
         private int $criticalPercent,
+        private int $lifeWarningPercent = 20,
+        private int $lifeCriticalPercent = 10,
+        private int $temperatureWarning = 60,
+        private int $temperatureCritical = 70,
     ) {}
 
     public static function fromSettings(): self
@@ -39,6 +47,10 @@ final readonly class StorageHealthCheck
         return new self(
             (int) PanelSettings::get('storage_warning_percent'),
             (int) PanelSettings::get('storage_critical_percent'),
+            (int) PanelSettings::get('disk_life_warning_percent'),
+            (int) PanelSettings::get('disk_life_critical_percent'),
+            (int) PanelSettings::get('disk_temperature_warning'),
+            (int) PanelSettings::get('disk_temperature_critical'),
         );
     }
 
@@ -92,9 +104,10 @@ final readonly class StorageHealthCheck
      * @param  string|null  $smart  smartctl's overall result
      * @param  int|null  $wearout  rated life left in per cent
      * @param  string|null  $model  the disk's model, to tell virtual disks
+     * @param  int|null  $temperature  in °C, when SMART gave one
      * @return array{0: StorageHealth, 1: list<HealthProblem>}
      */
-    public function disk(?string $smart, ?int $wearout, bool $present = true, StorageHealth $previous = StorageHealth::Ok, ?string $model = null): array
+    public function disk(?string $smart, ?int $wearout, bool $present = true, StorageHealth $previous = StorageHealth::Ok, ?string $model = null, ?int $temperature = null): array
     {
         $problems = [];
 
@@ -106,15 +119,40 @@ final readonly class StorageHealthCheck
             $problems[] = self::problem(StorageHealth::Critical, 'SMART reports the disk as failing.');
         }
 
-        if ($wearout !== null && ($health = $this->level(100 - $wearout, $previous)) !== StorageHealth::Ok) {
-            $problems[] = self::problem($health, ':percent% of its rated life is used.', ['percent' => 100 - $wearout]);
+        // Proxmox's wearout is the rated life left: 98 means 98 % left.
+        if ($wearout !== null && $wearout <= $this->lifeWarningPercent) {
+            $health = $wearout <= $this->lifeCriticalPercent ? StorageHealth::Critical : StorageHealth::Warning;
+            $problems[] = self::problem($health, ':percent% of its rated life is left.', ['percent' => $wearout]);
+        }
+
+        if ($temperature !== null) {
+            // Like the percentages, a level reached is kept until it cools HYSTERESIS_POINTS degrees below it.
+            $critical = $this->temperatureCritical - ($previous === StorageHealth::Critical ? self::HYSTERESIS_POINTS : 0);
+            $warning = $this->temperatureWarning - ($previous->rank() >= StorageHealth::Warning->rank() ? self::HYSTERESIS_POINTS : 0);
+            $health = match (true) {
+                $temperature >= $critical => StorageHealth::Critical,
+                $temperature >= $warning => StorageHealth::Warning,
+                default => StorageHealth::Ok,
+            };
+
+            if ($health !== StorageHealth::Ok) {
+                $problems[] = self::problem($health, 'Its temperature is :celsius °C.', ['celsius' => $temperature]);
+            }
         }
 
         // RAID controllers give no SMART result, and a virtual disk's "OK" measures nothing.
-        $known = $present && in_array($smart, ['PASSED', 'OK', 'FAILED'], true)
-            && ($model === null || preg_match(self::VIRTUAL_DISK_MODELS, $model) !== 1);
+        $known = $present && self::hasRealSmart($smart, $model);
 
         return [self::worstOf($problems, $known ? StorageHealth::Ok : StorageHealth::Unknown), $problems];
+    }
+
+    /**
+     * Whether a disk's SMART result says something about real hardware.
+     */
+    public static function hasRealSmart(?string $smart, ?string $model): bool
+    {
+        return in_array($smart, ['PASSED', 'OK', 'FAILED'], true)
+            && ($model === null || preg_match(self::VIRTUAL_DISK_MODELS, $model) !== 1);
     }
 
     public static function ceph(?string $health): StorageHealth

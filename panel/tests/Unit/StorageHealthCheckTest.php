@@ -114,8 +114,8 @@ class StorageHealthCheckTest extends TestCase
         $this->assertSame(StorageHealth::Ok, $this->check->disk('PASSED', 97)[0]);
         $this->assertSame(StorageHealth::Ok, $this->check->disk('OK', null)[0]);
         $this->assertSame(['critical: SMART reports the disk as failing.'], self::messages($this->check->disk('FAILED', null)));
-        // Wearout is the rated life left, so 14 left is 86% used.
-        $this->assertSame(['warning: 86% of its rated life is used.'], self::messages($this->check->disk('PASSED', 14)));
+        // Wearout is the rated life left: 14 left is at or below the 20 % warning.
+        $this->assertSame(['warning: 14% of its rated life is left.'], self::messages($this->check->disk('PASSED', 14)));
         $this->assertSame(StorageHealth::Critical, $this->check->disk('PASSED', 5)[0]);
         // RAID controllers and virtual disks have no SMART result.
         $this->assertSame(StorageHealth::Unknown, $this->check->disk('UNKNOWN', null)[0]);
@@ -146,5 +146,27 @@ class StorageHealthCheckTest extends TestCase
         ]]]);
         $this->assertSame('HEALTH_WARN', $ceph->health);
         $this->assertSame([['severity' => 'HEALTH_WARN', 'message' => '1 osds down']], $ceph->checks);
+    }
+
+    public function test_wearout_is_the_life_left()
+    {
+        // 98 means 98 % left: fine.
+        $this->assertSame(StorageHealth::Ok, $this->check->disk('PASSED', 98)[0]);
+        $this->assertSame(['warning: 20% of its rated life is left.'], self::messages($this->check->disk('PASSED', 20)));
+        $this->assertSame(['critical: 10% of its rated life is left.'], self::messages($this->check->disk('PASSED', 10)));
+        $this->assertSame(['critical: 0% of its rated life is left.'], self::messages($this->check->disk('PASSED', 0)));
+
+        $strict = new StorageHealthCheck(85, 95, lifeWarningPercent: 50, lifeCriticalPercent: 30);
+        $this->assertSame(StorageHealth::Warning, $strict->disk('PASSED', 45)[0]);
+    }
+
+    public function test_temperature_warns_then_turns_critical()
+    {
+        $this->assertSame(StorageHealth::Ok, $this->check->disk('PASSED', null, temperature: 59)[0]);
+        $this->assertSame(['warning: Its temperature is 60 °C.'], self::messages($this->check->disk('PASSED', null, temperature: 60)));
+        $this->assertSame(['critical: Its temperature is 70 °C.'], self::messages($this->check->disk('PASSED', null, temperature: 70)));
+        // Cooling a degree below the threshold keeps the level reached.
+        $this->assertSame(StorageHealth::Critical, $this->check->disk('PASSED', null, previous: StorageHealth::Critical, temperature: 69)[0]);
+        $this->assertSame(StorageHealth::Warning, $this->check->disk('PASSED', null, previous: StorageHealth::Critical, temperature: 67)[0]);
     }
 }

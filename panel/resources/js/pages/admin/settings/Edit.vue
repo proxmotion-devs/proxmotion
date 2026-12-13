@@ -88,6 +88,13 @@ const form = useForm({
     storage_critical_percent: props.settings.storage_critical_percent,
     dashboard_refresh_seconds: props.settings.dashboard_refresh_seconds,
     alert_iowait_percent: props.settings.alert_iowait_percent,
+    alert_memory_percent: props.settings.alert_memory_percent,
+    alert_ip_pool_percent: props.settings.alert_ip_pool_percent,
+    disk_read_minutes: props.settings.disk_read_minutes,
+    disk_life_warning_percent: props.settings.disk_life_warning_percent,
+    disk_life_critical_percent: props.settings.disk_life_critical_percent,
+    disk_temperature_warning: props.settings.disk_temperature_warning,
+    disk_temperature_critical: props.settings.disk_temperature_critical,
     console_max_minutes: props.settings.console_max_minutes,
     console_idle_minutes: props.settings.console_idle_minutes,
     docs_url: props.settings.docs_url ?? '',
@@ -816,7 +823,7 @@ const sectionClass = 'flex flex-col gap-4 rounded-xl border p-4';
                         label="Storage warning at (%)"
                         for="storage_warning_percent"
                         :error="form.errors.storage_warning_percent"
-                        hint="A storage, a thin pool's metadata or a disk's rated life used at or above this is shown as a warning."
+                        hint="A storage or a thin pool's metadata used at or above this is shown as a warning."
                     >
                         <Input
                             id="storage_warning_percent"
@@ -887,6 +894,104 @@ const sectionClass = 'flex flex-col gap-4 rounded-xl border p-4';
                             type="number"
                             min="5"
                             max="100"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Memory alert at (%)"
+                        for="alert_memory_percent"
+                        :error="form.errors.alert_memory_percent"
+                        hint="A node whose memory in use reaches this is shown in the dashboard's alerts."
+                    >
+                        <Input
+                            id="alert_memory_percent"
+                            v-model.number="form.alert_memory_percent"
+                            type="number"
+                            min="50"
+                            max="100"
+                        />
+                    </FormField>
+                    <FormField
+                        label="IP pool alert at (%)"
+                        for="alert_ip_pool_percent"
+                        :error="form.errors.alert_ip_pool_percent"
+                        hint="IPv4 addresses taken or reserved, of all pools. The bar turns amber at 80%."
+                    >
+                        <Input
+                            id="alert_ip_pool_percent"
+                            v-model.number="form.alert_ip_pool_percent"
+                            type="number"
+                            min="50"
+                            max="100"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Read disks every (minutes)"
+                        for="disk_read_minutes"
+                        :error="form.errors.disk_read_minutes"
+                        hint="SMART results and temperatures of physical disks. Proxmox runs smartctl for every disk, so not more often than every 10 minutes."
+                    >
+                        <Input
+                            id="disk_read_minutes"
+                            v-model.number="form.disk_read_minutes"
+                            type="number"
+                            min="10"
+                            max="1440"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Disk life warning at or below (%)"
+                        for="disk_life_warning_percent"
+                        :error="form.errors.disk_life_warning_percent"
+                        hint="Proxmox's wearout is the rated life left: 98 means 98% left. SSDs and NVMe only."
+                    >
+                        <Input
+                            id="disk_life_warning_percent"
+                            v-model.number="form.disk_life_warning_percent"
+                            type="number"
+                            min="1"
+                            max="99"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Disk life critical at or below (%)"
+                        for="disk_life_critical_percent"
+                        :error="form.errors.disk_life_critical_percent"
+                        hint="Must be below the warning."
+                    >
+                        <Input
+                            id="disk_life_critical_percent"
+                            v-model.number="form.disk_life_critical_percent"
+                            type="number"
+                            min="0"
+                            max="98"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Disk temperature warning at (°C)"
+                        for="disk_temperature_warning"
+                        :error="form.errors.disk_temperature_warning"
+                        hint="A disk at or above this is shown as a warning."
+                    >
+                        <Input
+                            id="disk_temperature_warning"
+                            v-model.number="form.disk_temperature_warning"
+                            type="number"
+                            min="30"
+                            max="99"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Disk temperature critical at (°C)"
+                        for="disk_temperature_critical"
+                        :error="form.errors.disk_temperature_critical"
+                        hint="Must be above the warning."
+                    >
+                        <Input
+                            id="disk_temperature_critical"
+                            v-model.number="form.disk_temperature_critical"
+                            type="number"
+                            min="31"
+                            max="120"
                         />
                     </FormField>
                 </div>

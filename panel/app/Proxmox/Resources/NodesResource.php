@@ -7,6 +7,7 @@ namespace App\Proxmox\Resources;
 use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\BridgeInfo;
 use App\Proxmox\Data\DiskInfo;
+use App\Proxmox\Data\DiskSmart;
 use App\Proxmox\Data\NodeInfo;
 use App\Proxmox\Data\NodeRrdPoint;
 use App\Proxmox\Data\NodeStatus;
@@ -77,6 +78,15 @@ final readonly class NodesResource
             DiskInfo::fromArray(...),
             ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/disks/list')),
         );
+    }
+
+    /**
+     * One disk's SMART data: its result and temperature (Sys.Audit on the node).
+     * Proxmox runs smartctl for it, so it is asked for sparingly (docs/adr/0059 §2).
+     */
+    public function smart(string $node, string $disk): DiskSmart
+    {
+        return DiskSmart::fromArray((array) $this->client->get('/nodes/'.rawurlencode($node).'/disks/smart', ['disk' => $disk]));
     }
 
     /**
