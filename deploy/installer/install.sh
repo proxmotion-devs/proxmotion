@@ -30,17 +30,34 @@ admin_email=""
 managed_upgrade=0
 check_only=0
 compose_upgrade=0
+list_only=0
+version_only=0
+override_channel=""
+channel=""
+channel_source=""
 
 usage() {
     cat <<'USAGE'
 Usage: install.sh [options]
-       proxmotion upgrade [--check] [--version X.Y.Z] [--compose]
+       proxmotion version [--compose]
+       proxmotion upgrade [--check] [--version X.Y.Z | --stable | --rc | --beta] [--compose]
+       proxmotion upgrade --list [--stable | --rc | --beta] [--compose]
+
+  --check              Show the proposed upgrade without applying it
+  --list               List published releases, optionally filtered by channel
+  --stable             Stable releases only for this run
+  --rc                 Include release candidates for this run
+  --beta               Include release candidates and betas for this run
+  --compose            Run in the Docker Compose project directory
+
+Automatic discovery needs python3 and curl. Set PROXMOTION_CHANNEL in the
+installation .env to persist a channel. Otherwise follow the installed version.
 
   --domain NAME        The panel's host name (empty: any name, HTTP only)
   --letsencrypt        Get a Let's Encrypt certificate for --domain and serve HTTPS
                        (accepts the Let's Encrypt Subscriber Agreement)
   --email ADDRESS      Contact address for Let's Encrypt
-  --version X.Y.Z      The release to install (default: the latest release)
+  --version X.Y.Z      The release to install (fresh installs default to stable)
   --archive FILE       Install from a downloaded proxmotion-X.Y.Z.tar.gz instead
   --admin-name NAME    First administrator, without questions (first install only)
   --admin-email EMAIL  Its email address; a password is generated and shown once
@@ -106,22 +123,155 @@ release_curl() {
         --proto-redir '=https' --connect-timeout 15 "$@"
 }
 
+# ADR 0061. A tag's suffix wins over the historical GitHub Latest label.
+release_channel() {
+    case "$1" in
+        *-*) [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(rc|beta)\.[0-9]+$ ]] || return 1
+             printf '%s\n' "${BASH_REMATCH[1]}" ;;
+        *) printf 'stable\n' ;;
+    esac
+}
+
+eligible() {
+    case "$1:$2" in
+        stable:stable|rc:stable|rc:rc|beta:stable|beta:rc|beta:beta) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+resolve_channel() {
+    local current="$1" file="$PREFIX/shared/.env" line
+    local -a saved=()
+    [ "$compose_upgrade" = 0 ] || file=.env
+    if [ -n "$override_channel" ]; then
+        channel="$override_channel"
+        channel_source=flag
+        return
+    fi
+    # The panel can write its .env. Never source or evaluate its contents as root.
+    if [ -f "$file" ]; then
+        while IFS= read -r line || [ -n "$line" ]; do
+            if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?PROXMOTION_CHANNEL[[:space:]]*= ]]; then
+                [[ "${line#*=}" =~ ^[[:space:]]*(stable|rc|beta)[[:space:]]*(#.*)?$ ]] \
+                    || die "Set PROXMOTION_CHANNEL to stable, rc or beta in $file."
+                saved+=("${BASH_REMATCH[1]}")
+            fi
+        done < "$file"
+    fi
+    [ "${#saved[@]}" -le 1 ] || die "Duplicate PROXMOTION_CHANNEL in $file."
+    if [ "${#saved[@]}" = 1 ]; then
+        channel="${saved[0]}"
+        channel_source="$file"
+    else
+        channel="$(release_channel "$current")" || die "Unknown release channel for $current. Choose --stable, --rc or --beta."
+        channel_source=inferred
+    fi
+}
+
+# Only return validated tag strings and a continuation marker. Never evaluate
+# release text or follow a URL from a response. Keep the installer standalone.
+release_page() {
+    release_curl --max-time 60 --max-filesize 16777216 \
+        "https://api.github.com/repos/$REPOSITORY/releases?per_page=100&page=$1" |
+        python3 -I -B -c '
+import json, re, sys
+sys.stdout.reconfigure(newline="\n")
+try:
+    data = sys.stdin.buffer.read(16777217)
+    if len(data) > 16777216:
+        raise ValueError()
+    rows = json.loads(data)
+    if not isinstance(rows, list) or len(rows) > 100:
+        raise ValueError()
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get("draft")) is not bool:
+            raise ValueError()
+        if row["draft"] or row["published_at"] is None:
+            continue
+        if not isinstance(row["published_at"], str) or not row["published_at"]:
+            raise ValueError()
+        tag = row["tag_name"]
+        if type(row["prerelease"]) is not bool or not isinstance(tag, str):
+            raise ValueError()
+        if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-(?:rc|beta)\.[0-9]+)?", tag):
+            if not row["prerelease"] or "-" in tag:
+                print(tag[1:])
+    if len(rows) == 100:
+        print("more")
+except (ValueError, KeyError, RecursionError):
+    sys.exit("Invalid or incomplete GitHub releases response.")
+'
+}
+
+release_catalog() {
+    command -v curl >/dev/null || die "Release discovery needs curl. Install curl and retry."
+    command -v python3 >/dev/null || die "Release discovery needs Python 3. Install python3 or give --version."
+    local page=1 response candidate kind rank number rows=""
+    while :; do
+        [ "$page" -le 100 ] || die "Incomplete release catalog. Give --version."
+        response="$(release_page "$page")" || die "Could not query GitHub releases page $page. Check connectivity or rate limits, retry or give --version."
+        while IFS= read -r candidate; do
+            version_is_valid "$candidate" || continue
+            kind="$(release_channel "$candidate")" || continue
+            case "$kind" in
+                stable) rank=3; number=0 ;;
+                rc) rank=2; number="${candidate##*.}" ;;
+                beta) rank=1; number="${candidate##*.}" ;;
+            esac
+            rows+="${candidate%%-*}.$rank.$number $candidate $kind"$'\n'
+        done <<< "$response"
+        [ "${response##*$'\n'}" = more ] || break
+        page=$((page + 1))
+    done
+    # A numeric rank puts stable above RC above beta for the same core.
+    printf '%s' "$rows" | LC_ALL=C sort -u -k1,1Vr | cut -d' ' -f2-
+}
+
 latest_version() {
-    local response target
-    response="$(release_curl --max-time 60 "https://api.github.com/repos/$REPOSITORY/releases/latest")" \
-        || die "Could not query GitHub for the latest release. Retry or give --version."
-    target="$(sed -n 's/.*"tag_name":[[:space:]]*"v\([^"]*\)".*/\1/p' <<< "$response")"
-    version_is_valid "$target" && [[ "$target" != *-* ]] \
-        || die "GitHub did not return a valid stable release. Give --version."
-    printf '%s\n' "$target"
+    local requested="${1:-stable}" catalog candidate kind
+    catalog="$(release_catalog)" || return 1
+    while read -r candidate kind; do
+        if eligible "$requested" "$kind"; then
+            printf '%s\n' "$candidate"
+            return
+        fi
+    done <<< "$catalog"
+    die "No published releases for channel $requested. Choose another channel or give --version."
+}
+
+list_releases() {
+    local catalog candidate kind allowed shown=0
+    catalog="$(release_catalog)" || exit 1
+    [ -n "$catalog" ] || die "No recognized published releases."
+    printf 'Version\tChannel\tEligible\tRelease\n'
+    while read -r candidate kind; do
+        allowed=no
+        if eligible "$channel" "$kind"; then
+            allowed=yes
+        elif [ -n "$override_channel" ]; then
+            continue
+        fi
+        shown=1
+        printf '%s\t%s\t%s\thttps://github.com/%s/releases/tag/v%s\n' "$candidate" "$kind" "$allowed" "$REPOSITORY" "$candidate"
+    done <<< "$catalog"
+    [ "$shown" = 1 ] || die "No published releases for channel $channel."
+}
+
+read_only_command() {
+    [ "$check_only" = 1 ] || [ "$list_only" = 1 ] || [ "$version_only" = 1 ]
 }
 
 parse_upgrade_options() {
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --check) check_only=1; shift ;;
+            --list) list_only=1; shift ;;
+            --stable|--rc|--beta)
+                [ -z "$override_channel" ] || die "Choose only one channel."
+                override_channel="${1#--}"; shift ;;
             --compose) compose_upgrade=1; shift ;;
             --version)
+                [ -z "$version" ] || die "Choose only one version."
                 version_is_valid "${2:-}" || die "--version needs a release such as 1.2.3."
                 version="$2"
                 shift 2 ;;
@@ -129,32 +279,62 @@ parse_upgrade_options() {
             *) die "Unknown upgrade option: $1" ;;
         esac
     done
+    [ -z "$version" ] || { [ -z "$override_channel" ] && [ "$list_only" = 0 ]; } \
+        || die "Do not combine --version with --list or a channel."
+    [ "$list_only" = 0 ] || [ "$check_only" = 0 ] || die "Choose --list or --check."
 }
 
 select_upgrade_target() {
-    local current="$1" pending="$2" installed="${3:-$1}"
+    local current="$1" pending="$2" installed="${3-$1}" interrupted="" automatic=0
     version_is_valid "$current" || die "The installed version is invalid: $current"
+    printf 'Installed: %s\n' "$installed"
+    if [ "$compose_upgrade" = 1 ]; then
+        printf 'Configured: %s\n' "$current"
+    fi
     if [ -f "$pending" ]; then
-        local interrupted
         interrupted="$(cat "$pending")"
         if ! version_is_valid "$interrupted" || { [ "$interrupted" != "$current" ] && ! is_newer "$interrupted" "$current"; }; then
             die "Invalid pending upgrade in $pending."
         fi
+        printf 'Pending:   %s\n' "$interrupted"
+    fi
+    if [ "$version_only" = 1 ] || [ "$list_only" = 1 ]; then
+        resolve_channel "$current"
+        printf 'Channel:   %s (%s)\n' "$channel" "$channel_source"
+        if [ "$list_only" = 1 ]; then list_releases; fi
+        exit 0
+    fi
+    if [ -n "$interrupted" ]; then
         [ -z "$version" ] || [ "$version" = "$interrupted" ] \
             || die "Finish the pending upgrade to $interrupted before selecting another version."
-        version="$interrupted"
-    elif [ -z "$version" ]; then
-        version="$(latest_version)"
-    fi
-
-    printf 'Installed: %s\nTarget:    %s\n' "$installed" "$version"
-    [ "$check_only" = 0 ] || exit 0
-    if [ ! -f "$pending" ]; then
-        if [ "$version" = "$current" ]; then
-            log "Proxmotion is already on $current."
-            exit 0
+        if [ -n "$override_channel" ]; then
+            eligible "$override_channel" "$(release_channel "$interrupted" || true)" \
+                || die "Finish the pending upgrade to $interrupted before changing channel."
         fi
-        is_newer "$version" "$current" || die "Refusing to downgrade from $current to $version."
+        version="$interrupted"
+        printf 'Channel:   %s (pending recovery)\n' "$(release_channel "$version" || echo custom)"
+    else
+        [ "$compose_upgrade" = 0 ] || [ "$installed" = "$current" ] || die "Running and configured Compose versions differ or web is unavailable. Reconcile them before upgrading."
+        if [ -z "$version" ]; then
+            resolve_channel "$current"
+            printf 'Channel:   %s (%s)\n' "$channel" "$channel_source"
+            version="$(latest_version "$channel")" || exit 1
+            automatic=1
+        else
+            printf 'Channel:   %s (explicit version)\n' "$(release_channel "$version" || echo custom)"
+        fi
+        if ! is_newer "$version" "$current"; then
+            if [ "$version" = "$current" ] || [ "$automatic" = 1 ]; then
+                printf 'Target:    %s\nNo newer eligible release (selected %s).\n' "$current" "$version"
+                exit 0
+            fi
+            die "Refusing to downgrade from $current to $version."
+        fi
+    fi
+    printf 'Target:    %s\n' "$version"
+    if [ "$check_only" = 1 ]; then
+        if [ -n "$interrupted" ]; then echo "Resume pending upgrade."; else echo "Upgrade available."; fi
+        exit 0
     fi
 }
 
@@ -276,7 +456,7 @@ install_packages() {
     export DEBIAN_FRONTEND=noninteractive
 
     apt-get update -q
-    apt-get install -y -q --no-install-recommends ca-certificates curl gnupg
+    apt-get install -y -q --no-install-recommends ca-certificates curl gnupg python3
     install -d -m 0755 /etc/apt/keyrings
 
     # PHP 8.4: Ondřej Surý's packages, the same builds on Debian and Ubuntu.
@@ -842,7 +1022,7 @@ compose_panel_up() {
 
 upgrade_compose() {
     [ -f .env ] && [ ! -L .env ] || die "Run from the Compose project directory with a regular .env file."
-    [ "$check_only" = 1 ] || lock_compose
+    if ! read_only_command; then lock_compose; fi
 
     local current installed pending=".proxmotion-upgrade.pending"
     local -a pins
@@ -852,6 +1032,7 @@ upgrade_compose() {
     version_is_valid "$current" || die "Set exactly one unquoted PROXMOTION_VERSION in .env."
     installed="$(compose_for_version "$current" exec -T web cat /var/www/panel/VERSION 2>/dev/null)" \
         || installed="unavailable (configured $current)"
+    [ -n "$installed" ] || installed="unavailable (configured $current)"
     select_upgrade_target "$current" "$pending" "$installed"
 
     log "Pulling Proxmotion $version images"
@@ -871,16 +1052,25 @@ upgrade_compose() {
 main() {
     if [ "${0##*/}" = proxmotion ]; then
         case "${1:-}" in
-            upgrade) ;;
+            upgrade|version) ;;
             ''|-h|--help) usage; return ;;
-            *) die "Use proxmotion upgrade or proxmotion --help." ;;
+            *) die "Use proxmotion upgrade, proxmotion version or proxmotion --help." ;;
         esac
     fi
 
-    if [ "${1:-}" = upgrade ]; then
+    if [ "${1:-}" = upgrade ] || [ "${1:-}" = version ]; then
+        if [ "$1" = version ]; then version_only=1; fi
         shift
         managed_upgrade=1
-        parse_upgrade_options "$@"
+        if [ "$version_only" = 1 ]; then
+            if [ "$#" = 1 ] && [ "$1" = --compose ]; then
+                compose_upgrade=1
+            elif [ "$#" != 0 ]; then
+                die "Use proxmotion version [--compose]."
+            fi
+        else
+            parse_upgrade_options "$@"
+        fi
         if [ "$compose_upgrade" = 1 ]; then
             upgrade_compose
             return
@@ -890,7 +1080,7 @@ main() {
         parse_options "$@"
     fi
 
-    lock_native
+    if ! read_only_command; then lock_native; fi
     local pending="$PREFIX/upgrade.pending" current
     if [ "$managed_upgrade" = 1 ]; then
         current="$(cat "$PREFIX/current/panel/VERSION")"
@@ -918,8 +1108,9 @@ main() {
     else
         if [ -L "$PREFIX/current" ] && [ -z "$version" ] && [ -z "$archive" ]; then
             current="$(cat "$PREFIX/current/panel/VERSION")"
-            version="$(latest_version)"
             version_is_valid "$current" || die "The installed version is invalid: $current"
+            resolve_channel "$current"
+            version="$(latest_version "$channel")"
             [ "$version" = "$current" ] || is_newer "$version" "$current" \
                 || die "Latest ($version) is older than $current. Give --version to select a release for repair."
         fi

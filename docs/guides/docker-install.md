@@ -65,7 +65,24 @@ bash install.sh upgrade --compose --check
 bash install.sh upgrade --compose
 ```
 
-If the host already has the `proxmotion` command, use `proxmotion upgrade --compose`. The default target is the latest stable release. Use `--version X.Y.Z` to pin a target. The updater pulls the panel, nginx and console proxy images before writing `PROXMOTION_VERSION` to the project `.env`. For a failed apply, check the logs and rerun the command in the same directory to complete the same target.
+If the host already has the `proxmotion` command, use `proxmotion upgrade --compose`. Update the host installer separately when moving from 0.1.10-beta.1 or earlier. Pulling new images leaves the host script unchanged. Automatic discovery needs curl and Python 3 on the host.
+
+```bash
+bash install.sh version --compose
+bash install.sh upgrade --compose --list
+bash install.sh upgrade --compose --beta --check
+```
+
+The [channel rules](native-install.md#release-channels) also apply to Compose.
+By default the updater infers the channel from `PROXMOTION_VERSION`. Add
+`PROXMOTION_CHANNEL=stable`, `PROXMOTION_CHANNEL=rc` or `PROXMOTION_CHANNEL=beta`
+to the project `.env` to persist a preference. Use `--stable`, `--rc` or
+`--beta` for one run, or `--version X.Y.Z` to select an exact target.
+If the running web container is unavailable or reports a different version,
+reconcile it with the pin before starting a new upgrade. A pending target
+can still be resumed.
+
+The updater pulls the panel, nginx and console proxy images before writing `PROXMOTION_VERSION` to the project `.env`. For a failed apply, check the logs and rerun the command in the same directory to complete the same target.
 
 For a manual update, set the new `PROXMOTION_VERSION` in `.env`, then:
 

@@ -47,28 +47,111 @@ if [[ "$(uname -s)" == MINGW* ]]; then
     }
 fi
 
+# No network calls, even when Git Bash's restricted system PATH lacks curl.
+curl() { printf '%s' "${http_status:-200}"; }
 release_curl() {
-    if [ "$1" = --max-time ] && [[ "$3" == */releases/latest ]]; then
-        [ "${github_response:-}" != offline ] || return 7
-        printf '{"tag_name": "v%s"}\n' "${github_response:-0.1.9}"
+    if [[ "${!#}" == *'/releases?per_page=100&page='* ]]; then
+        local page="${!#}" index
+        case "${github_response:-normal}" in
+            offline) return 7 ;;
+            rate-limit) return 22 ;;
+            malformed) printf 'not JSON'; return ;;
+            empty) printf '[]'; return ;;
+        esac
+        if [[ "$page" == *'&page=2' ]]; then
+            [ "${github_response:-}" != partial ] || return 7
+            printf '[{"tag_name":"v0.1.10-beta.1","draft":false,"prerelease":true,"published_at":"today"}]'
+            return
+        fi
+        [[ "$page" == *'&page=1' ]] || fail "Unexpected page $page"
+        printf '['
+        if [ "${github_response:-}" = history ] || [ "${github_response:-}" = partial ]; then
+            # The Latest label pointed to an RC marked as a regular release.
+            release_row 0.1.9-rc.5 false
+            release_row 0.1.8 false
+            release_row 0.1.9-rc.6 true
+            for ((index=3; index<99; index++)); do printf '{"draft":true},'; done
+        else
+            release_row 0.1.9 false
+            release_row 0.1.10-rc.9 true
+            release_row 0.1.10-beta.11 true
+            release_row 0.1.10-rc.10 true
+            release_row 0.1.9 false
+            release_row 0.1.11-beta.2 true
+            release_row 9.0.0 true
+            release_row 2.0.0-alpha.1 true
+            release_row 9.9.9-rc.01 true
+            printf '{"draft":false,"published_at":null,"tag_name":"v8.0.0"},'
+        fi
+        printf '{"draft":true}]'
         return
     fi
     if [ "$1" = --max-time ]; then shift 2; fi
     [ "$1" = -o ] || fail "Missing download path"
     case "$3" in
-        *.sha256) cp "$suite/checksum" "$2" ;;
+        *.sha256) [ "${missing_checksum:-0}" = 0 ] || return 22; cp "$suite/checksum" "$2" ;;
         *.tar.gz) cp "$suite/release.tar.gz" "$2" ;;
         *) fail "Unexpected release URL $3" ;;
     esac
 }
 
-[[ "$(latest_version)" = 0.1.9 ]] || fail "Latest did not resolve"
-github_response=0.1.9-rc.1 expect_failure 'valid stable release' latest_version
-github_response=offline expect_failure 'Could not query GitHub' latest_version
+release_row() {
+    printf '{"tag_name":"v%s","draft":false,"prerelease":%s,"published_at":"today"},' "$1" "$2"
+}
+
+[[ "$(latest_version)" = 0.1.9 ]] || fail "Stable did not resolve"
+[[ "$(latest_version rc)" = 0.1.10-rc.10 ]] || fail "RC ordering"
+[[ "$(latest_version beta)" = 0.1.11-beta.2 ]] || fail "Beta ordering"
+github_response=empty expect_failure 'No published releases' latest_version
+for scenario in offline rate-limit malformed partial; do
+    github_response="$scenario" expect_failure 'Could not query GitHub' latest_version
+done
+
+preview() (
+    local installed="$1"
+    shift
+    github_response=history
+    parse_upgrade_options --check "$@"
+    select_upgrade_target "$installed" "$suite/no-pending"
+    fail "Check did not exit"
+)
+preview 0.1.9-rc.5 > "$suite/result"
+grep -Fq 'Target:    0.1.9-rc.6' "$suite/result" || fail "Inferred RC"
+preview 0.1.9-rc.5 --beta > "$suite/result"
+grep -Fq 'Target:    0.1.10-beta.1' "$suite/result" || fail "Missing second page"
+preview 0.1.9-rc.5 --stable > "$suite/result"
+grep -Fq 'No newer eligible release' "$suite/result" || fail "Automatic downgrade"
+expect_failure 'Choose only one channel' parse_upgrade_options --beta --rc
+expect_failure 'Do not combine' parse_upgrade_options --stable --version 1.2.3
+expect_failure 'Choose --list or --check' parse_upgrade_options --list --check
+expect_failure 'Do not combine' parse_upgrade_options --version 1.2.3 --list
+expect_failure 'Unknown release channel' resolve_channel 0.1.9-preview.1
+mkdir -p "$PREFIX/shared"
+printf 'PROXMOTION_CHANNEL=beta # persistent\n' > "$PREFIX/shared/.env"
+preview 0.1.8 > "$suite/result"
+grep -Fq 'Target:    0.1.10-beta.1' "$suite/result" || fail "Saved channel was ignored"
+preview 0.1.8 --rc > "$suite/result"
+grep -Fq 'Target:    0.1.9-rc.6' "$suite/result" || fail "Flag must override configuration"
+assert_file "$PREFIX/shared/.env" 'PROXMOTION_CHANNEL=beta # persistent'
+printf 'PROXMOTION_CHANNEL=rc\nPROXMOTION_CHANNEL=beta\n' > "$PREFIX/shared/.env"
+expect_failure 'Duplicate PROXMOTION_CHANNEL' resolve_channel 0.1.8
+printf 'PROXMOTION_CHANNEL=%s\n' "\$(false)" > "$PREFIX/shared/.env"
+expect_failure 'Set PROXMOTION_CHANNEL' resolve_channel 0.1.8
+printf '0.1.10-beta.1\n' > "$suite/interrupted"
+( github_response=offline; select_upgrade_target 0.1.8 "$suite/interrupted"
+  [ "$version" = 0.1.10-beta.1 ] || fail "Pending version not resumed" )
+override_channel=rc expect_failure 'Finish the pending upgrade' select_upgrade_target 0.1.8 "$suite/interrupted"
+: > "$PREFIX/shared/.env"
+( export version_only=1; github_response=offline; select_upgrade_target 0.1.9-rc.1 "$suite/no-pending" ) > "$suite/result"
+grep -Fq 'rc (inferred)' "$suite/result" || fail "Offline version"
+( parse_upgrade_options --list; select_upgrade_target 0.1.8 "$suite/no-pending" ) > "$suite/result"
+[ "$(grep -c '^0.1.9[[:space:]]' "$suite/result")" = 1 ] || fail "Duplicate release"
+grep -Fq $'0.1.11-beta.2\tbeta\tno' "$suite/result" || fail "Channel eligibility"
 expect_failure 'needs a release' parse_upgrade_options --version ../0.1.9
 expect_failure 'needs a release' parse_upgrade_options --version
 is_newer 0.1.9 0.1.9-rc.5 || fail "Stable must follow its prerelease"
 is_newer 0.1.9-rc.10 0.1.9-rc.2 || fail "RC numbers must sort numerically"
+( version=0.1.9; github_response=offline; select_upgrade_target 0.1.8 "$suite/no-pending" )
 version=0.1.7 expect_failure 'Refusing to downgrade' select_upgrade_target 0.1.9 "$suite/no-pending"
 ( version=0.1.9; select_upgrade_target 0.1.9 "$suite/no-pending"; fail "Same version should exit" )
 ( version=0.1.9; export check_only=1; select_upgrade_target 0.1.7 "$suite/no-pending"; fail "Check should exit" )
@@ -82,6 +165,7 @@ printf '%064d  proxmotion-0.1.9.tar.gz\n' 0 > "$suite/checksum"
 version=0.1.9 expect_failure 'download does not match' fetch_release
 [ ! -e "$PREFIX/releases/0.1.9" ] || fail "Checksum failure wrote a release"
 assert_file "$PREFIX/releases/0.1.2/panel/VERSION" 0.1.2
+version=0.1.9 missing_checksum=1 expect_failure 'checksum' fetch_release
 sha256sum "$suite/release.tar.gz" > "$suite/checksum"
 version=0.1.10 expect_failure 'archive holds version 0.1.9' fetch_release
 ( version=0.1.9; fetch_release )
@@ -130,7 +214,6 @@ artisan() {
     esac
 }
 switch_to_release() { printf '%s\n' "$version" > "$suite/switched"; }
-curl() { printf '%s' "${http_status:-200}"; }
 mariadb-dump() {
     [ "$*" = '--protocol=socket --single-transaction --quick --databases proxmotion' ] \
         || fail "Unexpected dump arguments"
@@ -182,6 +265,7 @@ wait_unit_active proxmotion-worker || fail "A unit that finished starting was re
 assert_file "$suite/starts" 0
 failed_unit=proxmotion-worker expect_failure 'proxmotion-worker is not active' finish_native_upgrade
 
+parse_upgrade_options --compose
 mkdir "$suite/compose"
 cd "$suite/compose"
 docker() {
@@ -196,7 +280,7 @@ docker() {
                 [ "${panel_up:-yes}" = yes ] && [ "$attempts" -ge "${up_after:-0}" ]
                 return
             fi
-            printf '%s\n' "${running:-0.1.2}" ;;
+            printf '%s\n' "${running-0.1.2}" ;;
         pull)
             [ "$PROXMOTION_VERSION" = 0.1.9 ] && [ "$*" = 'compose --env-file .env pull web nginx console-proxy' ] \
                 || fail "Unexpected images or target"
@@ -211,6 +295,16 @@ docker() {
 printf 'PROXMOTION_VERSION=0.1.2\nPROXMOTION_VERSION=\n' > .env
 expect_failure 'Set exactly one PROXMOTION_VERSION' upgrade_compose
 printf 'PROXMOTION_VERSION=0.1.2\nPANEL_SETTING=valid\n' > .env
+( version=""; parse_upgrade_options --compose --check --beta; upgrade_compose ) > "$suite/result"
+grep -Fq 'Target:    0.1.11-beta.2' "$suite/result" || fail "Compose channel"
+running=0.1.3 expect_failure 'Running and configured Compose versions differ' upgrade_compose
+running='' expect_failure 'web is unavailable' upgrade_compose
+( github_response=offline; main version --compose ) > "$suite/result"
+grep -Fq 'stable (inferred)' "$suite/result" || fail "Compose version must work offline"
+printf 'PROXMOTION_CHANNEL=rc\n' >> .env
+( version=""; main upgrade --compose --check ) > "$suite/result"
+grep -Fq 'Target:    0.1.10-rc.10' "$suite/result" || fail "Compose preference"
+grep -qx 'PROXMOTION_VERSION=0.1.2' .env || fail "Read-only command changed pin"
 if command -v flock >/dev/null; then
     (
         exec 8<.
@@ -233,6 +327,7 @@ printf '0\n' > "$suite/up_attempts"
 running=0.1.9 up_after=3 upgrade_compose
 assert_file "$suite/up_attempts" 4
 grep -qx 'PROXMOTION_VERSION=0.1.9' .env || fail "Compose did not write the target version"
+grep -qx 'PROXMOTION_CHANNEL=rc' .env || fail "Compose changed the saved channel"
 grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment setting"
 [ ! -e .proxmotion-upgrade.pending ] || fail "Completed Compose update left a pending target"
 printf '\nUpgrade security and recovery checks passed.\n'

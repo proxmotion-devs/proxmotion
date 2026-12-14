@@ -34,6 +34,32 @@ class InstallerVersionTest extends TestCase
         ];
     }
 
+    public function test_release_channels_and_semantic_ordering(): void
+    {
+        $bash = (new ExecutableFinder)->find('bash');
+        if ($bash === null) {
+            $this->markTestSkipped('No bash to run the installer functions with.');
+        }
+
+        $installer = dirname(base_path()).'/deploy/installer/install.sh';
+        $process = new Process([$bash, '-c', <<<'BASH'
+            source "$1"
+            is_newer 0.1.10-beta.1 0.1.9
+            is_newer 1.2.3-rc.1 1.2.3-beta.99
+            is_newer 1.2.3-rc.10 1.2.3-rc.9
+            is_newer 1.2.3 1.2.3-rc.10
+            if is_newer 1.2.3-beta.1 1.2.3; then exit 1; fi
+            if is_newer 1.2.3 1.2.3; then exit 1; fi
+            for release in 1.2.3 1.2.3-rc.2 1.2.3-beta.1; do
+                release_channel "$release"
+            done
+            BASH, 'test', $installer]);
+        $process->run();
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertSame("stable\nrc\nbeta\n", $process->getOutput());
+    }
+
     #[DataProvider('versions')]
     public function test_only_versions_become_release_directories(string $version, bool $valid)
     {
