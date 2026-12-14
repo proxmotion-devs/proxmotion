@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Settings\Branding;
+use App\Http\Controllers\Admin\ThemeAssetController;
 use App\Http\Controllers\BrandingFileController;
 use App\Http\ErrorPages;
 use App\Http\Middleware\AuthenticateApiToken;
@@ -35,6 +36,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->prefix('api/v1')
                 ->name('api.v1.')
                 ->group(base_path('routes/api.php'));
+
+            // Versioned static assets for guest and admin pages need no session.
+            Route::get('theme-assets/{theme}/{version}/{file}', ThemeAssetController::class)->where('file', '.*')->name('theme.asset');
 
             // Uploaded logos and favicon (docs/adr/0053), also on the sign-in pages and the customer
             // console. Without the web group: a publicly cached image must never carry a session or

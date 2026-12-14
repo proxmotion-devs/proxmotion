@@ -49,6 +49,7 @@ use App\Http\Controllers\Admin\ServerUsageController;
 use App\Http\Controllers\Admin\StorageController;
 use App\Http\Controllers\Admin\TaskController;
 use App\Http\Controllers\Admin\TemplateCopyController;
+use App\Http\Controllers\Admin\ThemeController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\WebhookEndpointController;
 use App\Http\Controllers\ConsoleController;
@@ -66,6 +67,10 @@ Route::post('dashboard/attention/{item}', [DashboardAttentionController::class, 
 Route::delete('dashboard/attention/{item}', [DashboardAttentionController::class, 'destroy'])->name('dashboard.attention.restore')
     ->whereIn('item', Attention::ITEMS);
 Route::get('help', HelpController::class)->name('help');
+Route::middleware('can:manage-themes')->group(function () {
+    Route::get('themes', [ThemeController::class, 'index'])->name('themes.index');
+    Route::post('themes', [ThemeController::class, 'store'])->middleware('throttle:30,1')->name('themes.store');
+});
 Route::get('settings', [PanelSettingsController::class, 'index'])->name('settings.index');
 Route::post('settings/notifications/test', [PanelSettingsController::class, 'test'])->name('settings.test-email')
     ->middleware('throttle:3,1');

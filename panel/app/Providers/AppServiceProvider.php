@@ -4,9 +4,9 @@ namespace App\Providers;
 
 use App\Http\Middleware\StartSession;
 use App\Models\ApiToken;
+use App\Models\User;
 use App\Support\Broadcasting\ReverbFallback;
 use App\Support\Database\SqliteConnector;
-use App\Support\ThemeBuild;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
@@ -17,8 +17,8 @@ use Illuminate\Session\Middleware\StartSession as BaseStartSession;
 use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -51,7 +51,11 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
 
-        Vite::useBuildDirectory(ThemeBuild::directory(config('proxmotion.theme'), public_path()));
+        Gate::define('manage-themes', static function (User $user): bool {
+            $admins = config('proxmotion.theme_admins');
+
+            return $admins === '*' || in_array($user->uuid, array_map('trim', explode(',', (string) $admins)), true);
+        });
 
         // Before the channels are registered (bootstrap/app.php, after boot): an unconfigured Reverb must not stop the panel.
         ReverbFallback::apply(config());

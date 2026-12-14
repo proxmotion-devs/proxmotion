@@ -136,6 +136,19 @@ final class PanelSettings
 
     private const string CACHE_KEY = 'panel-settings';
 
+    public static function theme(): string
+    {
+        $value = self::saved()['theme'] ?? config('proxmotion.theme');
+
+        return is_string($value) ? $value : 'default';
+    }
+
+    public static function selectTheme(string $key): void
+    {
+        DB::table('settings')->updateOrInsert(['key' => 'theme'], ['value' => json_encode($key, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+        Cache::forget(self::CACHE_KEY);
+    }
+
     /**
      * The saved value, else the one from config/proxmotion.php.
      */

@@ -459,7 +459,7 @@ A task is not "done" until `composer ci:check` passes and shellcheck passes (CI 
 
 ## 6. Coding Conventions
 
-- Code-based panel themes (ADR 0060): keep page state and actions in `resources/js/screens/` and use `@/components/` and `@/layouts/` for replaceable views. Build default first, then `PANEL_THEME=harbor npm run build` for the example. Deployment and contracts are in `docs/guides/panel-themes.md`.
+- Code-based panel themes (ADR 0060): keep page state and actions in `resources/js/screens/` and use `@/components/` and `@/layouts/` for replaceable views. Build default first, then `PANEL_THEME=harbor npm run build` for the bundled alternative. The Themes menu manages deployed builds and signed `.proxtheme` packages (`Domain/Settings/Themes` and `ThemePackages`). Deployment and contracts are in `docs/guides/panel-themes.md`.
 
 - Code, identifiers, comments, commit messages and **all documentation are in English**. English is canonical; a guide may also get a Turkish translation under `docs/guides/tr/` with the same file name, linked from the English one, updated in the same change, and the English text wins when they differ.
 - **UI text is always translatable; the key is the English text itself.** In templates use `{{ $t('Save changes') }}` / `:placeholder="$t('Name')"`, in scripts `trans()` from `laravel-vue-i18n`, in PHP `__('Profile updated.')`. Use placeholders instead of concatenation: `$t('Added :time', { time })`. Add every new key with its Turkish translation to `lang/tr.json` (`lang/en.json` stays empty).

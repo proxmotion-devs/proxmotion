@@ -1,11 +1,27 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import {
     useMainNavigation,
     useMainNavigationGroups,
 } from '@/composables/useMainNavigation';
 import { toUrl } from '@/lib/utils';
 
+const permissions = vi.hoisted(() => ({ manageThemes: true }));
+vi.mock('@inertiajs/vue3', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
+    usePage: () => ({ props: permissions }),
+}));
+
 describe('useMainNavigation', () => {
+    it('hides Themes when the administrator cannot manage them', () => {
+        permissions.manageThemes = false;
+        try {
+            expect(
+                useMainNavigation().value.map((item) => item.title),
+            ).not.toContain('Themes');
+        } finally {
+            permissions.manageThemes = true;
+        }
+    });
     it('links to the admin pages', () => {
         const items = useMainNavigation().value;
 
@@ -25,6 +41,7 @@ describe('useMainNavigation', () => {
             '/admin/apps',
             '/admin/billing-systems',
             '/admin/users',
+            '/admin/themes',
             '/admin/settings',
             '/admin/help',
         ]);

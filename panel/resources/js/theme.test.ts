@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vite-plus/test';
 import type { App } from 'vue';
 import { updateTheme } from '@/composables/useAppearance';
 import { installI18n } from '@/lib/i18n';
+import Themes from '@/pages/admin/Themes.vue';
 import Login from '@/pages/auth/Login.vue';
 import Appearance from '@/pages/settings/Appearance.vue';
 
@@ -13,6 +14,42 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
         template: '<form><slot :errors="{}" :processing="false" /></form>',
     },
 }));
+
+it('lists themes with one active choice and disables missing builds', async () => {
+    const base = {
+        version: '1.0.0',
+        parent: null,
+        publisher: null,
+        package: false,
+        available: true,
+        preview: null,
+    };
+    const view = mount(Themes, {
+        props: {
+            active: 'default',
+            selected: 'default',
+            forced: false,
+            feed: false,
+            inspection: null,
+            updates: null,
+            themes: [
+                { ...base, key: 'default', name: 'Default' },
+                { ...base, key: 'harbor', name: 'Harbor' },
+                { ...base, key: 'gone', name: 'Unavailable', available: false },
+            ],
+        },
+        global: { plugins: [(app: App) => installI18n(app, 'en')] },
+    });
+    const cards = view.findAll('article');
+    expect(cards).toHaveLength(3);
+    expect(cards[0].text()).toContain('Active');
+    expect(cards[1].get('button').text()).toBe('Activate');
+    expect(cards[2].get('button').attributes('disabled')).toBeDefined();
+    await view.setProps({ active: 'harbor', selected: 'harbor' });
+    expect(cards[1].text()).toContain('Active');
+    expect(cards[0].get('button').text()).toBe('Activate');
+    view.unmount();
+});
 
 it.each([
     ['en', 'Language', 'light'],
