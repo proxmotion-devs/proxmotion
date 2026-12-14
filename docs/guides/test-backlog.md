@@ -1,4 +1,4 @@
-# Test backlog (0.1.9-rc.3)
+# Test backlog (0.1.9-rc.4)
 
 Every check still to run on real systems, down to the smallest one, written on 2026-12-14
 for 0.1.9-rc.2 so that work can be picked up again by anyone (or any agent session) without
@@ -38,7 +38,7 @@ Each line: **ID** — what to do → what to expect. *Needs:* what must exist fi
 
 ## 1. How to resume
 
-- **Repository state at this release:** `main` holds 0.1.9-rc.3 (tag `v0.1.9-rc.3`). PR #111 (data-safety guards, K3–K12), PR #109
+- **Repository state at this release:** `main` holds 0.1.9-rc.4 (tag `v0.1.9-rc.4`). PR #112 (VM ownership guards, K13–K22), PR #111 (data-safety guards, K3–K12), PR #109
   (lock message on termination) and PR #110 (node evacuation, dashboard totals, banner
   *Ignore*, terminated list window) are merged. Dependabot PRs are left alone on purpose.
 - **Checks before any commit:** `composer ci:check` inside `panel/` and `shellcheck` on
