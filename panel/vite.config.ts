@@ -21,6 +21,7 @@ if (process.env.VITEST) {
 }
 
 export default defineConfig({
+    ...(process.env.THEME_PACKAGE === '1' ? { base: './' } : {}),
     cacheDir: `node_modules/.vite/${theme}`,
     resolve: {
         alias: [

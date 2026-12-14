@@ -11,12 +11,15 @@ import {
     MapPin,
     Network,
     Package,
+    Palette,
     Server,
     Settings,
     Shield,
     TriangleAlert,
     Users,
 } from '@lucide/vue';
+import { usePage } from '@inertiajs/vue3';
+import { index as themes } from '@/routes/admin/themes';
 import { computed } from 'vue';
 import type { ComputedRef } from 'vue';
 import { dashboard, help } from '@/routes/admin';
@@ -51,6 +54,7 @@ export type NavGroup = { title: string; items: NavItem[] };
  * keys, translated by the navigation components.
  */
 export function useMainNavigationGroups(): ComputedRef<NavGroup[]> {
+    const page = usePage();
     return computed(() => [
         {
             title: 'Operate',
@@ -105,6 +109,9 @@ export function useMainNavigationGroups(): ComputedRef<NavGroup[]> {
                     icon: KeyRound,
                 },
                 { title: 'Administrators', href: users(), icon: Users },
+                ...(page.props.manageThemes
+                    ? [{ title: 'Themes', href: themes(), icon: Palette }]
+                    : []),
                 {
                     title: 'Panel settings',
                     href: panelSettings(),

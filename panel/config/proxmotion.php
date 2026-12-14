@@ -11,6 +11,10 @@
 return [
 
     'theme' => env('PANEL_THEME', 'default'),
+    'force_default' => env('PANEL_THEME_FORCE_DEFAULT', false),
+    'theme_admins' => env('PANEL_THEME_ADMINS', '*'),
+    'theme_keys' => json_decode((string) env('PANEL_THEME_KEYS', '{}'), true),
+    'theme_feed' => env('PANEL_THEME_FEED'),
 
     /*
     |--------------------------------------------------------------------------

@@ -164,8 +164,15 @@ and replacing a heading inside inherited pages. The production Dockerfile
 accepts `CUSTOM_THEME` for the panel, nginx and native release targets.
 Keep custom sources in a separate checkout across upgrades.
 
-This release ships only the default build. The Themes page, prebuilt
-Harbor, package manager and emergency override are planned.
+This release ships only the default build.
+
+## Implementation after 0.1.9-rc.6
+
+The admin sidebar links to `/admin/themes`. Staff access is restricted with
+`PANEL_THEME_ADMINS`. The publisher ID selects the trusted Ed25519 public key
+in `PANEL_THEME_KEYS`. Packages target an exact panel version and bundle their
+inherited assets. The optional signed update feed announces versions for
+manual installation. See the [operator and publisher guide](../guides/panel-themes.md).
 
 ## Acceptance checks for the amendment
 

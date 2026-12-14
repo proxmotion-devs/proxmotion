@@ -84,7 +84,17 @@ export function themePlugin(chain: string[]): Plugin {
             this.emitFile({
                 type: 'asset',
                 fileName: 'theme.json',
-                source: JSON.stringify({ id: chain[0], api: themeApi }),
+                source: JSON.stringify({
+                    ...JSON.parse(
+                        readFileSync(
+                            resolve('themes', chain[0], 'theme.json'),
+                            'utf8',
+                        ),
+                    ),
+                    id: chain[0],
+                    api: themeApi,
+                    portable: process.env.THEME_PACKAGE === '1',
+                }),
             });
         },
     };

@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Domain\Dashboard\Attention;
 use App\Domain\Settings\Branding;
+use App\Domain\Settings\Themes;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbClient;
 use App\Support\Locales;
@@ -31,7 +32,12 @@ class HandleInertiaRequests extends Middleware
     public function version(Request $request): ?string
     {
         // Reload open tabs when the operator switches the selected build.
-        return Vite::manifestHash() ?? parent::version($request);
+        $themes = app(Themes::class);
+        $key = $themes->active();
+        $request->attributes->set('themePackage', $themes->entries($key));
+        Vite::useBuildDirectory($themes->directory($key));
+
+        return hash('sha256', $key.'|'.(Vite::manifestHash() ?? parent::version($request)));
     }
 
     /**
@@ -46,6 +52,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => Branding::name(),
+            'manageThemes' => $request->user()?->can('manage-themes') ?? false,
             // docs/adr/0053; the root view reads the colour and favicon from it too.
             'branding' => Branding::forPages(),
             'locale' => App::getLocale(),

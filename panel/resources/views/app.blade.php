@@ -43,7 +43,14 @@
 
         @fonts
 
-        @vite(['resources/css/app.css', 'resources/js/app.ts'])
+        @if ($package = request()->attributes->get('themePackage'))
+            @foreach ($package['styles'] as $style)
+                <link rel="stylesheet" href="{{ $style }}">
+            @endforeach
+            <script type="module" src="{{ $package['script'] }}"></script>
+        @else
+            @vite(['resources/css/app.css', 'resources/js/app.ts'])
+        @endif
 
         {{-- The colour of Panel settings > Branding (docs/adr/0053), validated as #rrggbb, in both modes.
              The focus ring (--ring) stays neutral: a pale or yellow brand colour would make keyboard focus invisible. --}}
