@@ -57,6 +57,16 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Build and test the example theme alongside default
+        if: matrix.php == '8.4'
+        env:
+          PANEL_THEME: harbor
+        run: |
+          npm run build
+          test -s public/build/manifest.json
+          test -s public/build/themes/harbor/manifest.json
+          npm test -- resources/js/theme.test.ts
+
       # Formatting, lint, type checks, frontend tests, Pint, PHPStan and Pest.
       - name: Checks
         run: composer ci:check

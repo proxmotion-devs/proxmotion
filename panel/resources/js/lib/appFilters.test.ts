@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import type { AppOsVersion } from '@/components/admin/AppSystemsPicker.vue';
+import type { AppOsVersion } from '@/lib/appFilters';
 import { matchesFilters, osFilterOptions } from '@/lib/appFilters';
 
 const versions: AppOsVersion[] = [

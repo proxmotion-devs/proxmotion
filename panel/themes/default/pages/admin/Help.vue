@@ -10,7 +10,8 @@ import { index as apps } from '@/routes/admin/apps';
 import { index as billingSystems } from '@/routes/admin/billing-systems';
 import { index as locations } from '@/routes/admin/locations';
 import { create as createServer } from '@/routes/admin/servers';
-import type { SetupProgress } from '@/types/admin';
+import type { Props } from '@/screens/admin/Help';
+import { useHelp } from '@/screens/admin/Help';
 
 /**
  * Help: questions and answers for the pages administrators ask about most.
@@ -21,18 +22,8 @@ defineOptions({
     layout: { breadcrumbs: [{ title: 'Help', href: help() }] },
 });
 
-defineProps<{
-    setup: SetupProgress;
-    docsUrl: string | null;
-}>();
-
-const topics = [
-    ['getting-started', 'Getting started'],
-    ['os-templates', 'OS templates'],
-    ['apps', 'Apps'],
-    ['billing', 'Billing systems'],
-    ['troubleshooting', 'Troubleshooting'],
-] as const;
+defineProps<Props>();
+const { topics } = useHelp();
 </script>
 
 <template>

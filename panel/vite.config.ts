@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import inertia from '@inertiajs/vite';
 import { wayfinder } from '@laravel/vite-plugin-wayfinder';
 import tailwindcss from '@tailwindcss/vite';
@@ -7,6 +8,11 @@ import i18n from 'laravel-vue-i18n/vite';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
+import { themeChain, themePlugin } from './theme';
+
+const theme = process.env.PANEL_THEME || 'default';
+const chain = themeChain(theme);
+
 // Vitest starts a Vite dev server, which laravel-vite-plugin refuses to run
 // when `CI` is set. Tests still need the plugin (it provides the `@/` alias),
 // so skip only that check, and only under Vitest.
@@ -15,9 +21,26 @@ if (process.env.VITEST) {
 }
 
 export default defineConfig({
+    cacheDir: `node_modules/.vite/${theme}`,
+    resolve: {
+        alias: [
+            {
+                find: /^@\/(pages|layouts|components)\//,
+                replacement:
+                    resolve('themes/default').replaceAll('\\', '/') + '/$1/',
+            },
+            {
+                find: '@',
+                replacement: resolve('resources/js').replaceAll('\\', '/'),
+            },
+        ],
+    },
     plugins: lazyPlugins(() => [
+        themePlugin(chain),
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.ts'],
+            buildDirectory:
+                theme === 'default' ? 'build' : `build/themes/${theme}`,
             refresh: true,
             fonts: [
                 bunny('Instrument Sans', {
@@ -58,8 +81,11 @@ export default defineConfig({
         },
     },
     test: {
+        // An inherited view can have different child imports in each build.
+        fsModuleCachePath: resolve('node_modules/.vitest-cache', theme),
+        env: { PANEL_THEME: theme },
         environment: 'happy-dom',
-        include: ['resources/js/**/*.test.ts'],
+        include: ['resources/js/**/*.test.ts', 'theme.test.ts'],
     },
     lint: {
         ignorePatterns: [
@@ -69,7 +95,7 @@ export default defineConfig({
             'bootstrap/ssr/**',
             'tailwind.config.js',
             'resources/js/actions/**',
-            'resources/js/components/ui/*',
+            'themes/default/components/ui/**',
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
         ],
@@ -88,7 +114,7 @@ export default defineConfig({
         ignorePatterns: [
             '.github/**',
             'composer.json',
-            'resources/js/components/ui/*',
+            'themes/default/components/ui/**',
             'resources/views/mail/*',
         ],
         sortTailwindcss: {

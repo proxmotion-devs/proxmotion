@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { Head, Link, setLayoutProps, usePoll } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import { KeyRound, Pencil, RefreshCw, Send } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
 import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import WebhookEndpointDialog from '@/components/admin/WebhookEndpointDialog.vue';
@@ -9,7 +8,6 @@ import Pagination from '@/components/admin/Pagination.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { usePendingVisit } from '@/lib/pendingVisit';
 import {
     Dialog,
     DialogClose,
@@ -18,68 +16,24 @@ import {
     DialogFooter,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { useDateTime } from '@/composables/useDateTime';
-import { index } from '@/routes/admin/billing-systems';
 import { redeliver } from '@/routes/admin/webhook-deliveries';
-import { destroy, ping, secret, show, update } from '@/routes/admin/webhooks';
+import { destroy, ping, update } from '@/routes/admin/webhooks';
 import { WEBHOOK_DELIVERY_TONES } from '@/types/admin';
-import type {
-    Paginated,
-    WebhookDelivery,
-    WebhookEndpoint,
-} from '@/types/admin';
+import type { Props } from '@/screens/admin/webhooks/Show';
+import { useShow } from '@/screens/admin/webhooks/Show';
 
-const props = defineProps<{
-    endpoint: WebhookEndpoint;
-    billingSystem: { uuid: string; name: string };
-    deliveries: Paginated<WebhookDelivery>;
-    events: { value: string; label: string }[];
-    /** Only right after the endpoint was created or its secret replaced. */
-    newSecret: string | null;
-}>();
-
-setLayoutProps({
-    breadcrumbs: [
-        { title: 'Billing systems', href: index() },
-        { title: props.billingSystem.name, href: index() },
-        { title: 'Webhook', href: show(props.endpoint.uuid) },
-    ],
-});
-
-const { formatDateTime } = useDateTime();
-
-// Refresh while deliveries are still being sent.
-const { start, stop } = usePoll(
-    5000,
-    { only: ['endpoint', 'deliveries'] },
-    { autoStart: false },
-);
-const sending = computed(() =>
-    props.deliveries.data.some((delivery) => delivery.status === 'pending'),
-);
-watch(sending, (value) => (value ? start() : stop()), { immediate: true });
-
-const editOpen = ref(false);
-const replaceOpen = ref(false);
-const expanded = ref<string | null>(null);
-
-// A test event and a delivery wait for the receiver's answer.
-const { pending, busy, visit } = usePendingVisit();
-const post = (key: string, action: ReturnType<typeof ping>) =>
-    visit(key, action);
-
-const replaceSecret = () =>
-    visit('secret', secret(props.endpoint.uuid), {
-        onFinish: () => (replaceOpen.value = false),
-    });
-
-const prettyPayload = (payload: string) => {
-    try {
-        return JSON.stringify(JSON.parse(payload), null, 2);
-    } catch {
-        return payload;
-    }
-};
+const props = defineProps<Props>();
+const {
+    formatDateTime,
+    editOpen,
+    replaceOpen,
+    expanded,
+    pending,
+    busy,
+    post,
+    replaceSecret,
+    prettyPayload,
+} = useShow(props);
 </script>
 
 <template>

@@ -1,12 +1,9 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { FileUp, Package, Pencil, Plus } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref, watch } from 'vue';
 import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import AppSystemsDialog from '@/components/admin/AppSystemsDialog.vue';
-import type { AppOsVersion } from '@/components/admin/AppSystemsPicker.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
@@ -14,24 +11,10 @@ import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-    matchesFilters,
-    osFilterOptions,
-    type OsFilter,
-    type PlatformFilter,
-} from '@/lib/appFilters';
-import {
-    edit,
-    importMethod as importRoute,
-    index,
-    store,
-    update,
-} from '@/routes/admin/apps';
-import {
-    remove as removePackage,
-    store as storePackage,
-} from '@/routes/admin/apps/packages';
-import type { AppText } from '@/types/admin';
+import { edit, index } from '@/routes/admin/apps';
+import { remove as removePackage } from '@/routes/admin/apps/packages';
+import type { Props } from '@/screens/admin/apps/Index';
+import { useIndex } from '@/screens/admin/apps/Index';
 
 /**
  * Apps: installed from .proxapp packages (docs/adr/0042)
@@ -42,184 +25,36 @@ defineOptions({
     layout: { breadcrumbs: [{ title: 'Apps', href: index() }] },
 });
 
-const props = defineProps<{
-    osVersions: AppOsVersion[];
-    apps: {
-        slug: string;
-        name: string;
-        source: 'bundled' | 'custom';
-        /** A bundled app an administrator edited in place. */
-        modified: boolean;
-        published: boolean;
-        draft_version: string | null;
-        /** Never published and its draft has schema errors: open it in the editor. */
-        draft_invalid: boolean;
-        version: string | null;
-        category: string;
-        description: AppText;
-        platform: string;
-        recipe_os: string[];
-        suggested_ids: number[];
-        os_version_ids: number[];
-        billing: 'free' | 'paid';
-        is_active: boolean;
-        installed_count: number;
-        /** Installations use it: it can be deactivated, not removed. */
-        in_use: boolean;
-    }[];
-}>();
-
-const page = usePage<{ locale: string }>();
-
-const describe = (text: AppText) =>
-    (page.props.locale === 'tr' ? text.tr : null) ?? text.en;
-
-// The operating system versions an app is offered on (docs/adr/0026).
-// The app whose systems are open, by slug: the props refresh after each tick.
-const systemsSlug = ref<string | null>(null);
-const systemsFor = computed(
-    () => props.apps.find((app) => app.slug === systemsSlug.value) ?? null,
-);
-const systemsOpen = computed({
-    get: () => systemsFor.value !== null,
-    set: (value: boolean) => {
-        if (!value) {
-            systemsSlug.value = null;
-        }
-    },
-});
-
-/** "Ubuntu 22.04, 24.04 · Debian 12". */
-const tickedLabel = (ids: number[]) => {
-    const bySystem = new Map<string, string[]>();
-
-    for (const version of props.osVersions) {
-        if (ids.includes(version.id)) {
-            bySystem.set(version.system, [
-                ...(bySystem.get(version.system) ?? []),
-                version.version,
-            ]);
-        }
-    }
-
-    return [...bySystem.entries()]
-        .map(([system, versions]) => `${system} ${versions.join(', ')}`)
-        .join(' · ');
-};
-
-// Filters by platform and by the systems an app is ticked for.
-const platformFilter = ref<PlatformFilter>('all');
-const osFilter = ref<OsFilter>('all');
-
-const platformFilterOptions = computed(() => [
-    { value: 'all' as const, label: trans('All platforms') },
-    { value: 'linux' as const, label: trans('Linux') },
-    { value: 'windows' as const, label: trans('Windows') },
-]);
-
-const osOptions = computed(() => [
-    { value: 'all', label: trans('All operating systems') },
-    { value: 'none', label: trans('Not offered on any system') },
-    ...osFilterOptions(
-        props.osVersions,
-        platformFilter.value,
-        trans('All versions'),
-    ),
-]);
-
-// A system of the other platform is no longer listed.
-watch(platformFilter, () => {
-    if (!osOptions.value.some((option) => option.value === osFilter.value)) {
-        osFilter.value = 'all';
-    }
-});
-
-const filteredApps = computed(() =>
-    props.apps.filter((app) =>
-        matchesFilters(
-            app,
-            platformFilter.value,
-            osFilter.value,
-            props.osVersions,
-        ),
-    ),
-);
-
-const filtered = computed(
-    () => platformFilter.value !== 'all' || osFilter.value !== 'all',
-);
-
-const clearFilters = () => {
-    platformFilter.value = 'all';
-    osFilter.value = 'all';
-};
-
-const toggle = (slug: string, active: boolean) =>
-    router.visit(update(slug), {
-        data: { is_active: active },
-        preserveScroll: true,
-    });
-
-const createOpen = ref(false);
-const createForm = useForm({ slug: '', name: '', platform: 'linux' });
-// Windows apps run PowerShell scripts (docs/adr/0029).
-const platformOptions = [
-    { value: 'linux', label: 'Linux' },
-    { value: 'windows', label: 'Windows' },
-];
-
-// Import a recipe zip as a new custom app (docs/adr/0018 §5); the panel opens its editor.
-const importOpen = ref(false);
-const importForm = useForm<{
-    archive: File | null;
-    slug: string;
-    name: string;
-}>({ archive: null, slug: '', name: '' });
-
-const openImport = () => {
-    importForm.reset();
-    importForm.clearErrors();
-    importOpen.value = true;
-};
-
-const pickArchive = (event: Event) => {
-    importForm.archive =
-        (event.target as HTMLInputElement).files?.item(0) ?? null;
-};
-
-const submitImport = () =>
-    importForm.submit(importRoute(), {
-        onSuccess: () => (importOpen.value = false),
-    });
-
-// Install an app from a .proxapp package (docs/adr/0042); the next page shows what it changes.
-const packageOpen = ref(false);
-const packageForm = useForm<{ package: File | null }>({ package: null });
-
-const openPackage = () => {
-    packageForm.reset();
-    packageForm.clearErrors();
-    packageOpen.value = true;
-};
-
-const pickPackage = (event: Event) => {
-    packageForm.package =
-        (event.target as HTMLInputElement).files?.item(0) ?? null;
-};
-
-const submitPackage = () =>
-    packageForm.submit(storePackage(), {
-        onSuccess: () => (packageOpen.value = false),
-    });
-
-const submitCreate = () =>
-    createForm.submit(store(), {
-        onSuccess: () => {
-            const slug = createForm.slug;
-            createOpen.value = false;
-            router.visit(edit(slug));
-        },
-    });
+const props = defineProps<Props>();
+const {
+    describe,
+    systemsSlug,
+    systemsFor,
+    systemsOpen,
+    tickedLabel,
+    platformFilter,
+    osFilter,
+    platformFilterOptions,
+    osOptions,
+    filteredApps,
+    filtered,
+    clearFilters,
+    toggle,
+    createOpen,
+    createForm,
+    platformOptions,
+    importOpen,
+    importForm,
+    openImport,
+    pickArchive,
+    submitImport,
+    packageOpen,
+    packageForm,
+    openPackage,
+    pickPackage,
+    submitPackage,
+    submitCreate,
+} = useIndex(props);
 </script>
 
 <template>

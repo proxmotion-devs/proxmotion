@@ -43,7 +43,7 @@
 
         @fonts
 
-        @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
+        @vite(['resources/css/app.css', 'resources/js/app.ts'])
 
         {{-- The colour of Panel settings > Branding (docs/adr/0053), validated as #rrggbb, in both modes.
              The focus ring (--ring) stays neutral: a pale or yellow brand colour would make keyboard focus invisible. --}}

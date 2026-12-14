@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { edit, update } from '@/routes/notifications';
+import { edit } from '@/routes/notifications';
+import type { Props } from '@/screens/settings/Notifications';
+import { useNotifications } from '@/screens/settings/Notifications';
 
 /**
  * The events this administrator gets email about (docs/adr/0044). Mail is
@@ -16,22 +18,8 @@ defineOptions({
     },
 });
 
-const props = defineProps<{
-    events: { value: string; label: string }[];
-    selected: string[];
-    enabled: boolean;
-    verified: boolean;
-}>();
-
-const form = useForm({ events: [...props.selected] });
-
-const toggle = (value: string, checked: boolean) => {
-    form.events = checked
-        ? [...form.events, value]
-        : form.events.filter((event) => event !== value);
-};
-
-const submit = () => form.submit(update(), { preserveScroll: true });
+const props = defineProps<Props>();
+const { form, toggle, submit } = useNotifications(props);
 </script>
 
 <template>

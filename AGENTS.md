@@ -155,7 +155,8 @@ proxmotion/
 │   │   ├── _lib/                         # proxmotion.sh (helpers: inputs, status, outputs), run.sh (runner started by systemd-run); Windows (ADR 0029): proxmotion.ps1, run.ps1, start.ps1 (registers the scheduled task), read-log.ps1; stop.sh / stop.ps1 (stop a runner, ADR 0030; written only when something is stopped)
 │   ├── lang/                             # tr.json (UI strings), en.json (empty: keys are English), {en,tr}/*.php
 │   ├── database/migrations, factories, seeders
-│   ├── resources/js/                     # Vue 3 + TS: pages/{admin,auth,console,settings}, components/, layouts/, composables/
+│   ├── resources/js/                     # Vue 3 + TS bootstrap, screens/ (typed page state and actions), composables/, lib/ and tests
+│   ├── themes/                           # default/ and harbor/ (ADR 0060), pages/, layouts/, components/, theme.css, theme.json
 │   ├── routes/web.php, api.php, channels.php
 │   └── tests/Unit, Feature, Fixtures/proxmox/*.json
 ├── deploy/
@@ -458,6 +459,8 @@ A task is not "done" until `composer ci:check` passes and shellcheck passes (CI 
 
 ## 6. Coding Conventions
 
+- Code-based panel themes (ADR 0060): keep page state and actions in `resources/js/screens/` and use `@/components/` and `@/layouts/` for replaceable views. Build default first, then `PANEL_THEME=harbor npm run build` for the example. Deployment and contracts are in `docs/guides/panel-themes.md`.
+
 - Code, identifiers, comments, commit messages and **all documentation are in English**. English is canonical; a guide may also get a Turkish translation under `docs/guides/tr/` with the same file name, linked from the English one, updated in the same change, and the English text wins when they differ.
 - **UI text is always translatable; the key is the English text itself.** In templates use `{{ $t('Save changes') }}` / `:placeholder="$t('Name')"`, in scripts `trans()` from `laravel-vue-i18n`, in PHP `__('Profile updated.')`. Use placeholders instead of concatenation: `$t('Added :time', { time })`. Add every new key with its Turkish translation to `lang/tr.json` (`lang/en.json` stays empty).
 - Page titles (`<Head title>`), layout `title`/`description`, breadcrumb titles, nav item titles and the `title`/`description`/`label`/`hint`/`submit-label` props of `Heading`, `FormField`, `FormDialog`, `StatusBadge`, `ConfirmDelete` are passed as **English keys** and translated by the component that renders them — don't wrap them in `$t()` again.
@@ -467,12 +470,12 @@ A task is not "done" until `composer ci:check` passes and shellcheck passes (CI 
 - Buttons that send a request on their own (checks, tests, retries, *Send again*) go through `usePendingVisit()` from `lib/pendingVisit.ts`: they are disabled while one runs and the pressed one shows a `Spinner`, so a slow answer never gets a second click.
 - Admin pages reuse `components/admin/*` (FormDialog, FormField, NativeSelect, ConfirmDelete, StatusBadge, Notice, Pagination, TypedConfirmDialog, HostnameConfirmField) and `useForm` + Wayfinder (`form.submit(store())`). Optional number inputs use `OptionalNumber` from `lib/forms.ts`. Visual rules (status tokens instead of palette classes, notices, typed confirmations) are in `DESIGN.md`; deleting a server from the admin panel asks for its hostname (`TypedConfirmDialog`, `Admin\DestroyServerRequest`).
 - Pages that need explaining (setup steps, OS templates, apps, billing) start with a `GuideBox` (`components/admin/GuideBox.vue`: a short how-to administrators can hide, remembered per browser, linking to a section of *Admin → Help*). *Help* (`pages/admin/Help.vue`, `HelpController`) shows the setup order with what is done, then the template guide (`TemplateGuide`: building an OS template by hand from an ISO, one tab per OS — Linux, Windows, FreeBSD (14 and 15, UFS; platform Linux with the panel's FreeBSD scripts, ADR 0048), and macOS explaining why macOS cannot be offered. It teaches what a template must provide, why, and how to check it rather than one script per distribution: Linux by distribution family (Debian/Ubuntu, RHEL family, SUSE, Arch; notes on systemd-less ones), Windows Server 2016–2025 and Windows 10/11 (a table of what differs per version: Proxmox OS type, VirtIO folder, disk, TPM, built-in Administrator) with or without Sysprep (a switch inside the tab; without Sysprep, Server 2025 and Windows 11 clones of one template cannot authenticate to each other, so it suits servers that work alone). It follows `docs/guides/iso-templates.md`, `windows-templates.md` and `freebsd-templates.md` (all with Turkish translations); `#template-guide-<os>` opens a tab, `#template-guide-windows-sysprep` / `-nosysprep` a Windows way) and questions and answers (`HelpQuestion`, opened by `#<id>` links); it links to the full guides when a documentation address is set on *Panel settings*. Keep both in step with the pages and `docs/guides/` when a flow changes.
-- Files under `resources/js/components/ui/` are generated shadcn-vue components; avoid editing them.
+- Files under `themes/default/components/ui/` are generated shadcn-vue components; avoid editing them.
 - `declare(strict_types=1);` and full parameter/return types everywhere.
 - Units are consistent: disk and RAM in **MiB**, traffic in **bytes**, port speed in **Mbps**. Conversions happen in a single helper class.
 - Use native PHP enums (`ServerStatus`, `PowerAction`, `TaskStatus`, `NetworkModel`, `ClusterType`).
 - Domain errors are explicit exception classes (`NodeUnavailable`, `InsufficientCapacity`, `IpPoolExhausted`, `NatPortRangeExhausted`, `ProxmoxTaskFailed`, `RecipeNotEligible`).
-- Frontend: Composition API + `<script setup lang="ts">`; pages under `resources/js/pages/admin/*`, shared components in `components/`, routes imported from Wayfinder (`@/routes/...`), never hard-coded URLs.
+- Frontend: Composition API + `<script setup lang="ts">`; pages under `themes/default/pages/admin/*`, shared components in `components/`, routes imported from Wayfinder (`@/routes/...`), never hard-coded URLs.
 - There are no roles: every panel user is an administrator (ADR 0007). Admin routes live in the `admin.` route group (`auth`, `verified`, `2fa`). Customers exist only in the billing system; servers carry `external_id` / `external_client_id`.
 - Avoid N+1 queries (`with()`); paginate all large lists.
 - No company-specific values (IP ranges, hostnames, provider names, branding) in code, seeds or defaults — use config or admin settings.

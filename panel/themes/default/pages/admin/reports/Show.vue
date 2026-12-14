@@ -1,65 +1,19 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, reactive, watch } from 'vue';
+import { Head, Link } from '@inertiajs/vue3';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import ReportTable from '@/components/admin/ReportTable.vue';
 import Heading from '@/components/Heading.vue';
 import { REPORTS } from '@/lib/reports';
-import type { ReportKey } from '@/lib/reports';
 import { csv, index, show } from '@/routes/admin/reports';
-import type {
-    ReportFilter,
-    ReportTable as ReportTableData,
-} from '@/types/admin';
+import type { Props } from '@/screens/admin/reports/Show';
+import { useShow } from '@/screens/admin/reports/Show';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Reports', href: index() }] },
 });
 
-const props = defineProps<{
-    report: ReportKey;
-    filters: Record<string, string | number | null>;
-    filterOptions: Record<string, ReportFilter>;
-    tables: ReportTableData[];
-}>();
-
-const page = computed(
-    () => REPORTS.find((report) => report.key === props.report) ?? REPORTS[0],
-);
-
-// '' stands for a filter's "all" choice.
-const chosen = reactive<Record<string, string | number | null>>(
-    Object.fromEntries(
-        Object.entries(props.filters).map(([key, value]) => [key, value ?? '']),
-    ),
-);
-
-const query = computed(() =>
-    Object.fromEntries(
-        Object.entries(props.filters).filter(
-            ([, value]) => value !== null && value !== '',
-        ),
-    ),
-);
-
-const options = (filter: ReportFilter) => [
-    ...(filter.all === null ? [] : [{ value: '', label: filter.all }]),
-    ...filter.options,
-];
-
-watch(chosen, () =>
-    router.get(
-        show(props.report, {
-            query: Object.fromEntries(
-                Object.entries(chosen).filter(
-                    ([, value]) => value !== null && value !== '',
-                ),
-            ),
-        }),
-        {},
-        { preserveScroll: true, preserveState: true },
-    ),
-);
+const props = defineProps<Props>();
+const { page, chosen, query, options } = useShow(props);
 </script>
 
 <template>

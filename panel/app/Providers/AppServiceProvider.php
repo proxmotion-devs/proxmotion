@@ -6,6 +6,7 @@ use App\Http\Middleware\StartSession;
 use App\Models\ApiToken;
 use App\Support\Broadcasting\ReverbFallback;
 use App\Support\Database\SqliteConnector;
+use App\Support\ThemeBuild;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
@@ -17,6 +18,7 @@ use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -48,6 +50,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+
+        Vite::useBuildDirectory(ThemeBuild::directory(config('proxmotion.theme'), public_path()));
 
         // Before the channels are registered (bootstrap/app.php, after boot): an unconfigured Reverb must not stop the panel.
         ReverbFallback::apply(config());

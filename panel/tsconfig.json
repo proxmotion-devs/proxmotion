@@ -34,8 +34,10 @@
         "moduleResolution": "bundler" /* Specify how TypeScript looks up a file from a given module specifier. */,
         // "baseUrl": "./",                                  /* Specify the base directory to resolve non-relative module names. */
         "paths": {
+            "@default/*": ["./themes/default/*"],
             /* Specify a set of entries that re-map imports to additional lookup locations. */ "@/*": [
-                "./resources/js/*"
+                "./resources/js/*",
+                "./themes/default/*"
             ]
         },
         // "rootDirs": [],                                   /* Allow multiple folders to be treated as one when resolving modules. */
@@ -122,6 +124,8 @@
         "resources/js/**/*.ts",
         "resources/js/**/*.d.ts",
         "resources/js/**/*.tsx",
-        "resources/js/**/*.vue"
+        "resources/js/**/*.vue",
+        "themes/**/*.vue",
+        "themes/**/*.ts"
     ]
 }

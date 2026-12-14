@@ -1,20 +1,17 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import DriftList from '@/components/admin/DriftList.vue';
 import Pagination from '@/components/admin/Pagination.vue';
 import Heading from '@/components/Heading.vue';
 import { index } from '@/routes/admin/drifts';
-import type { Drift, Paginated } from '@/types/admin';
+
+import type { Props } from '@/screens/admin/drifts/Index';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Drift report', href: index() }] },
 });
 
-defineProps<{
-    drifts: Paginated<Drift>;
-    /** Ignored drifts that still last, newest first. */
-    ignored: Drift[];
-}>();
+defineProps<Props>();
 </script>
 
 <template>

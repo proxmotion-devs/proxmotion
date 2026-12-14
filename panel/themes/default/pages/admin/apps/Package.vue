@@ -1,22 +1,12 @@
 <script setup lang="ts">
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { PackageCheck } from '@lucide/vue';
-import { computed, ref } from 'vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { index as appsIndex } from '@/routes/admin/apps';
-import { install as installRoute } from '@/routes/admin/apps/packages';
-import type { AppText } from '@/types/admin';
-
-type PackageStatus =
-    | 'new'
-    | 'update'
-    | 'current'
-    | 'older'
-    | 'edited'
-    | 'conflict'
-    | 'taken';
+import type { Props } from '@/screens/admin/apps/Package';
+import { usePackage } from '@/screens/admin/apps/Package';
 
 /**
  * An uploaded .proxapp package before it is installed (docs/adr/0042): what it is,
@@ -26,96 +16,9 @@ defineOptions({
     layout: { breadcrumbs: [{ title: 'Apps', href: appsIndex() }] },
 });
 
-const props = defineProps<{
-    token: string;
-    package: {
-        slug: string;
-        name: string;
-        version: string;
-        category: string;
-        platform: string;
-        description: AppText;
-        files: string[];
-    };
-    status: PackageStatus;
-    current: string | null;
-    diff: string;
-}>();
-
-const page = usePage<{ locale: string }>();
-const description = computed(
-    () =>
-        (page.props.locale === 'tr' ? props.package.description.tr : null) ??
-        props.package.description.en,
-);
-
-const statuses: Record<
-    PackageStatus,
-    {
-        label: string;
-        tone: 'success' | 'warning' | 'danger' | 'neutral';
-        installable: boolean;
-    }
-> = {
-    new: { label: 'New app', tone: 'neutral', installable: true },
-    update: { label: 'Update', tone: 'neutral', installable: true },
-    current: {
-        label: 'Installed already',
-        tone: 'neutral',
-        installable: false,
-    },
-    older: { label: 'Older version', tone: 'warning', installable: true },
-    edited: {
-        label: 'Edited by an administrator',
-        tone: 'neutral',
-        installable: true,
-    },
-    conflict: {
-        label: 'Version in use changed',
-        tone: 'danger',
-        installable: false,
-    },
-    taken: {
-        label: 'A custom app has this slug',
-        tone: 'danger',
-        installable: false,
-    },
-};
-
-const explanations: Record<PackageStatus, string> = {
-    new: 'The app is added and offered to customers at once.',
-    update: 'The app is updated to this version. Installations keep the version they were installed with.',
-    current: 'This version is installed already; there is nothing to do.',
-    older: 'This version is older than the installed one. It is stored but not offered.',
-    edited: 'An administrator edited this app in place. The version is stored for later and not offered; compare it in the editor.',
-    conflict:
-        'Installations use this version number with other content. Raise the version in the recipe to change it.',
-    taken: 'A custom app already has this slug, so the package cannot be installed.',
-};
-
-const installing = ref(false);
-
-const install = () =>
-    router.post(
-        installRoute(props.token),
-        {},
-        {
-            onStart: () => (installing.value = true),
-            onFinish: () => (installing.value = false),
-        },
-    );
-
-const lineClass = (line: string) => {
-    if (line.startsWith('+')) {
-        return 'text-status-success-foreground';
-    }
-
-    if (line.startsWith('-')) {
-        return 'text-status-danger-text';
-    }
-
-    return line.startsWith('@@') ? 'text-muted-foreground' : '';
-};
+const props = defineProps<Props>();
+const { description, statuses, explanations, installing, install, lineClass } =
+    usePackage(props);
 </script>
 
 <template>

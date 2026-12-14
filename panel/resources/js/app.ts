@@ -13,6 +13,7 @@ import { installI18n } from '@/lib/i18n';
 const appName = () => usePage().props?.name || 'Proxmotion';
 
 void createInertiaApp({
+    pages: '../../themes/default/pages',
     // Page titles are passed as English keys and translated here.
     title: (title) => (title ? `${trans(title)} - ${appName()}` : appName()),
     layout: (name) => {

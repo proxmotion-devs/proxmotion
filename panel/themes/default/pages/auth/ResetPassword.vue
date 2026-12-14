@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
-import { ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
@@ -8,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { update } from '@/routes/password';
+import type { Props } from '@/screens/auth/ResetPassword';
+import { useResetPassword } from '@/screens/auth/ResetPassword';
 
 defineOptions({
     layout: {
@@ -16,13 +17,8 @@ defineOptions({
     },
 });
 
-const props = defineProps<{
-    token: string;
-    email: string;
-    passwordRules: string;
-}>();
-
-const inputEmail = ref(props.email);
+const props = defineProps<Props>();
+const { inputEmail } = useResetPassword(props);
 </script>
 
 <template>

@@ -1,43 +1,22 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import { ref } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { index, store } from '@/routes/admin/users';
+import { index } from '@/routes/admin/users';
+import type { Props } from '@/screens/admin/users/Index';
+import { useIndex } from '@/screens/admin/users/Index';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Administrators', href: index() }] },
 });
 
-defineProps<{
-    users: {
-        uuid: string;
-        name: string;
-        email: string;
-        two_factor: boolean;
-    }[];
-}>();
-
-const dialogOpen = ref(false);
-const form = useForm({ name: '', email: '', password: '' });
-
-const openForm = () => {
-    form.reset();
-    form.clearErrors();
-    dialogOpen.value = true;
-};
-
-const submit = () => {
-    form.submit(store(), {
-        preserveScroll: true,
-        onSuccess: () => (dialogOpen.value = false),
-    });
-};
+defineProps<Props>();
+const { dialogOpen, form, openForm, submit } = useIndex();
 </script>
 
 <template>

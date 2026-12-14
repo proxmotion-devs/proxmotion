@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, setLayoutProps } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Head, Link } from '@inertiajs/vue3';
 import LiveIndicator from '@/components/admin/dashboard/LiveIndicator.vue';
 import NodeStorages from '@/components/admin/dashboard/NodeStorages.vue';
 import RecentTasks from '@/components/admin/dashboard/RecentTasks.vue';
@@ -8,116 +7,23 @@ import ResourceCharts from '@/components/admin/dashboard/ResourceCharts.vue';
 import ScopeBar from '@/components/admin/dashboard/ScopeBar.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
 import NodeEvacuationDialog from '@/components/admin/NodeEvacuationDialog.vue';
-import type {
-    EvacuationServer,
-    EvacuationTarget,
-} from '@/components/admin/NodeEvacuationDialog.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
-import { useLiveReload } from '@/composables/useLiveReload';
 import {
     NODE_STATUS_LABELS,
     NODE_STATUS_TONES,
     thresholdText,
 } from '@/lib/dashboard';
-import {
-    formatBitRate,
-    formatBytes,
-    formatPercent,
-    percentage,
-} from '@/lib/format';
-import {
-    index as clusters,
-    show as showCluster,
-} from '@/routes/admin/clusters';
-import { show as showNode } from '@/routes/admin/nodes';
+import { formatBitRate, formatBytes, formatPercent } from '@/lib/format';
+import { show as showCluster } from '@/routes/admin/clusters';
 import { index as serversIndex } from '@/routes/admin/servers';
-import type { NodeDisk, NodeStatus } from '@/types/admin';
-import type {
-    DashboardRange,
-    DashboardThresholds,
-    HistoryPoint,
-    LiveOverview,
-    NodeStorage,
-    RecentTask,
-    ServerCounts,
-} from '@/types/dashboard';
+import type { Props } from '@/screens/admin/nodes/Show';
+import { useShow } from '@/screens/admin/nodes/Show';
 
 /** One node's live figures, history, storages, disks and tasks (docs/adr/0059 §6). */
-const props = defineProps<{
-    node: {
-        uuid: string;
-        name: string;
-        status: NodeStatus;
-        is_maintenance: boolean;
-        address: string | null;
-        disk_health_error: string | null;
-        cpu_cores: number | null;
-        memory_bytes: number | null;
-        cluster: { uuid: string; name: string };
-        location: { uuid: string; name: string };
-    };
-    range: DashboardRange;
-    refreshSeconds: number;
-    live: LiveOverview;
-    history: HistoryPoint[];
-    recentTasks: RecentTask[];
-    servers: ServerCounts;
-    disks: NodeDisk[];
-    storages: NodeStorage[];
-    thresholds: DashboardThresholds;
-    storageThresholds: { warning: number; critical: number };
-    evacuation: { servers: EvacuationServer[]; targets: EvacuationTarget[] };
-}>();
-
-setLayoutProps({
-    breadcrumbs: [
-        { title: 'Clusters', href: clusters() },
-        {
-            title: props.node.cluster.name,
-            href: showCluster(props.node.cluster.uuid),
-        },
-        { title: props.node.name, href: showNode(props.node.uuid) },
-    ],
-});
-
-const LIVE_PROPS = [
-    'alerts',
-    'live',
-    'history',
-    'recentTasks',
-    'servers',
-    'disks',
-];
-
-const { reloading, reload } = useLiveReload(
-    () => props.refreshSeconds,
-    () => LIVE_PROPS,
-);
-
-const showRange = (range: DashboardRange) =>
-    router.visit(
-        showNode(props.node.uuid, {
-            query: range !== 'hour' ? { range } : {},
-        }),
-        {
-            only: ['range', ...LIVE_PROPS],
-            preserveState: true,
-            preserveScroll: true,
-            replace: true,
-        },
-    );
-
-const figures = computed(() => props.live.nodes[0] ?? null);
-
-const memoryPercent = computed(() =>
-    figures.value === null
-        ? null
-        : percentage(figures.value.memory_used, figures.value.memory_total),
-);
-
-const show = (value: number | null, format: (value: number) => string) =>
-    value === null ? '—' : format(value);
+const props = defineProps<Props>();
+const { reloading, reload, showRange, figures, memoryPercent, show } =
+    useShow(props);
 </script>
 
 <template>

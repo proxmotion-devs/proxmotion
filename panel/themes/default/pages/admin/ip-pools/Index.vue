@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import { ref } from 'vue';
 import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
 import IpPoolFormDialog from '@/components/admin/IpPoolFormDialog.vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
@@ -10,22 +9,15 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { destroy, index, show } from '@/routes/admin/ip-pools';
 import { index as locationsIndex } from '@/routes/admin/locations';
-import { NETWORK_MODELS } from '@/types/admin';
-import type { IpPool, LocationOption, Option } from '@/types/admin';
+import type { Props } from '@/screens/admin/ip-pools/Index';
+import { useIndex } from '@/screens/admin/ip-pools/Index';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'IP pools', href: index() }] },
 });
 
-defineProps<{
-    pools: IpPool[];
-    locations: LocationOption[];
-    dnsProviders: Option[];
-}>();
-
-const dialogOpen = ref(false);
-const modelLabel = (value: string) =>
-    NETWORK_MODELS.find((model) => model.value === value)?.label ?? value;
+defineProps<Props>();
+const { dialogOpen, modelLabel } = useIndex();
 </script>
 
 <template>

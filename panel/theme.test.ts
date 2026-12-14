@@ -1,0 +1,41 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, expect, it } from 'vite-plus/test';
+import { themeChain } from './theme';
+
+const root = mkdtempSync(join(tmpdir(), 'themes-'));
+function register(id: string, parent?: string, api = '^1.0') {
+    const path = join(root, id);
+    mkdirSync(path, { recursive: true });
+    writeFileSync(
+        join(path, 'theme.json'),
+        JSON.stringify({
+            id,
+            name: id,
+            version: '1.0.0',
+            api,
+            extends: parent,
+        }),
+    );
+}
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+it('resolves every parent before falling back to default', () => {
+    register('default');
+    register('first');
+    register('second', 'first');
+    expect(themeChain('second', root)).toEqual(['second', 'first', 'default']);
+});
+
+it('refuses cycles, missing parents, invalid IDs and unsupported API ranges', () => {
+    register('default');
+    register('a', 'b');
+    register('b', 'a');
+    register('orphan', 'absent');
+    register('future', undefined, '^1.1');
+    register('other', undefined, '^2.0');
+    for (const id of ['a', 'orphan', '../default', 'future', 'other']) {
+        expect(() => themeChain(id, root)).toThrow();
+    }
+});

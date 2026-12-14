@@ -1,4 +1,10 @@
-import type { AppOsVersion } from '@/components/admin/AppSystemsPicker.vue';
+/** A version an app can be ticked for (AppSystems::options()). */
+export type AppOsVersion = {
+    id: number;
+    system: string;
+    version: string;
+    platform: 'linux' | 'windows';
+};
 
 /**
  * Filters of the Apps page: by platform and by the operating system versions

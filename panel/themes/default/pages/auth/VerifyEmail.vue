@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { logout } from '@/routes';
 import { send } from '@/routes/verification';
+import type { Props } from '@/screens/auth/VerifyEmail';
 
 defineOptions({
     layout: {
@@ -14,9 +15,7 @@ defineOptions({
     },
 });
 
-defineProps<{
-    status?: string;
-}>();
+defineProps<Props>();
 </script>
 
 <template>

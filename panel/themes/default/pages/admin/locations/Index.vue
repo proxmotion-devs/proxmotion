@@ -1,64 +1,24 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import { Pencil, Plus } from '@lucide/vue';
-import { computed, ref } from 'vue';
 import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { hostnameExample } from '@/lib/hostnames';
-import { destroy, index, store, update } from '@/routes/admin/locations';
-import type { Location } from '@/types/admin';
+import { destroy, index } from '@/routes/admin/locations';
+
+import type { Props } from '@/screens/admin/locations/Index';
+import { useIndex } from '@/screens/admin/locations/Index';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Locations', href: index() }] },
 });
 
-defineProps<{ locations: Location[] }>();
-
-const dialogOpen = ref(false);
-const editing = ref<Location | null>(null);
-
-const form = useForm({
-    name: '',
-    code: '',
-    country_code: '',
-    description: '',
-    hostname_template: '',
-    protected_networks: '',
-});
-
-const templateExample = computed(() =>
-    form.hostname_template.trim() === ''
-        ? ''
-        : hostnameExample(form.hostname_template, form.code),
-);
-
-const openForm = (location: Location | null) => {
-    editing.value = location;
-    form.clearErrors();
-    form.defaults({
-        name: location?.name ?? '',
-        code: location?.code ?? '',
-        country_code: location?.country_code ?? '',
-        description: location?.description ?? '',
-        hostname_template: location?.hostname_template ?? '',
-        protected_networks: location?.protected_networks.join('\n') ?? '',
-    });
-    form.reset();
-    dialogOpen.value = true;
-};
-
-const submit = () => {
-    const action = editing.value ? update(editing.value.uuid) : store();
-
-    form.submit(action, {
-        preserveScroll: true,
-        onSuccess: () => (dialogOpen.value = false),
-    });
-};
+defineProps<Props>();
+const { dialogOpen, editing, form, templateExample, openForm, submit } =
+    useIndex();
 </script>
 
 <template>

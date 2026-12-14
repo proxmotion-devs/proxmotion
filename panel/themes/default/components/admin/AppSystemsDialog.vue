@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppSystemsPicker from '@/components/admin/AppSystemsPicker.vue';
-import type { AppOsVersion } from '@/components/admin/AppSystemsPicker.vue';
+import type { AppOsVersion } from '@/lib/appFilters';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,

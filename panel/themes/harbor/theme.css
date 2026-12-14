@@ -1,0 +1,38 @@
+:root {
+    --radius: 0.375rem;
+    --harbor-accent: #087b82;
+}
+
+.dark {
+    --harbor-accent: #53d8cc;
+}
+
+.harbor-heading {
+    border-inline-start: 3px solid var(--harbor-accent);
+    padding-inline-start: 0.75rem;
+}
+
+.harbor-login {
+    padding: 1.25rem;
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--harbor-accent);
+    border-radius: var(--radius);
+    background: var(--card);
+}
+
+.harbor-strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: color-mix(in srgb, var(--harbor-accent) 9%, var(--background));
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+}
+
+.harbor-strip strong {
+    color: var(--harbor-accent);
+    font-variant-numeric: tabular-nums;
+}

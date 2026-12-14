@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
-import { trans } from 'laravel-vue-i18n';
+import { Head } from '@inertiajs/vue3';
 import { Pencil, Plug, Plus } from '@lucide/vue';
-import { computed, ref } from 'vue';
 import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
@@ -10,72 +8,27 @@ import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { usePendingVisit } from '@/lib/pendingVisit';
 import { Input } from '@/components/ui/input';
-import {
-    destroy,
-    index,
-    store,
-    test,
-    update,
-} from '@/routes/admin/dns-providers';
-
-type Provider = {
-    uuid: string;
-    name: string;
-    driver: 'none' | 'powerdns';
-    api_url: string | null;
-    server_id: string | null;
-    has_api_key: boolean;
-    ip_pools_count: number;
-};
+import { destroy, index } from '@/routes/admin/dns-providers';
+import type { Props } from '@/screens/admin/dns-providers/Index';
+import { useIndex } from '@/screens/admin/dns-providers/Index';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'DNS providers', href: index() }] },
 });
 
-defineProps<{ providers: Provider[] }>();
-
-const driverOptions = computed(() => [
-    { value: 'none' as const, label: trans('Record only (export by hand)') },
-    { value: 'powerdns' as const, label: 'PowerDNS' },
-]);
-
-const dialogOpen = ref(false);
-const editing = ref<Provider | null>(null);
-
-const form = useForm({
-    name: '',
-    driver: 'powerdns' as Provider['driver'] | null,
-    api_url: '',
-    server_id: 'localhost',
-    api_key: '',
-});
-
-const openForm = (provider: Provider | null) => {
-    editing.value = provider;
-    form.clearErrors();
-    form.defaults({
-        name: provider?.name ?? '',
-        driver: provider?.driver ?? 'powerdns',
-        api_url: provider?.api_url ?? '',
-        server_id: provider?.server_id ?? 'localhost',
-        api_key: '',
-    });
-    form.reset();
-    dialogOpen.value = true;
-};
-
-const submit = () =>
-    form.submit(editing.value ? update(editing.value.uuid) : store(), {
-        preserveScroll: true,
-        onSuccess: () => (dialogOpen.value = false),
-    });
-
-// Asks the DNS server, which can take a while.
-const { pending, busy, visit } = usePendingVisit();
-const runTest = (provider: Provider) =>
-    visit(provider.uuid, test(provider.uuid));
+defineProps<Props>();
+const {
+    driverOptions,
+    dialogOpen,
+    editing,
+    form,
+    openForm,
+    submit,
+    pending,
+    busy,
+    runTest,
+} = useIndex();
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-type Props = {
+export type Props = {
     title: string;
     description?: string;
     variant?: 'default' | 'small';

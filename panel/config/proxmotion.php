@@ -1,7 +1,7 @@
 <?php
 
 /*
-| Everything here except version, require_admin_two_factor, trusted_proxies,
+| Everything here except theme, version, require_admin_two_factor, trusted_proxies,
 | reverb_public, console.proxy_secret, console.websocket_url and
 | console.ticket_seconds is only a default: once the Panel settings page is
 | saved, its values are used (App\Domain\Settings\PanelSettings,
@@ -9,6 +9,8 @@
 */
 
 return [
+
+    'theme' => env('PANEL_THEME', 'default'),
 
     /*
     |--------------------------------------------------------------------------

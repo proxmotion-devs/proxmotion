@@ -8,9 +8,9 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { store } from '@/routes/login';
-import { request } from '@/routes/password';
+import { login, resetPassword } from '@/screens/auth/Login';
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
+import type { Props } from '@/screens/auth/Login';
 
 defineOptions({
     layout: {
@@ -19,10 +19,7 @@ defineOptions({
     },
 });
 
-defineProps<{
-    status?: string;
-    canResetPassword: boolean;
-}>();
+defineProps<Props>();
 </script>
 
 <template>
@@ -38,7 +35,7 @@ defineProps<{
     <PasskeyVerify />
 
     <Form
-        v-bind="store.form()"
+        v-bind="login()"
         :reset-on-success="['password']"
         v-slot="{ errors, processing }"
         class="flex flex-col gap-6"
@@ -64,7 +61,7 @@ defineProps<{
                     <Label for="password">{{ $t('Password') }}</Label>
                     <TextLink
                         v-if="canResetPassword"
-                        :href="request()"
+                        :href="resetPassword()"
                         class="text-sm"
                         :tabindex="5"
                     >

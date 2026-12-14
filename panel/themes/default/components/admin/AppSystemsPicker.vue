@@ -6,13 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { systems as saveSystems } from '@/routes/admin/apps';
 
-/** A version an app can be ticked for (AppSystems::options()). */
-export type AppOsVersion = {
-    id: number;
-    system: string;
-    version: string;
-    platform: 'linux' | 'windows';
-};
+import type { AppOsVersion } from '@/lib/appFilters';
 
 /**
  * The operating system versions an app is offered on (docs/adr/0026). The

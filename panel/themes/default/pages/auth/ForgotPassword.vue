@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { login } from '@/routes';
 import { email } from '@/routes/password';
+import type { Props } from '@/screens/auth/ForgotPassword';
 
 defineOptions({
     layout: {
@@ -16,9 +17,7 @@ defineOptions({
     },
 });
 
-defineProps<{
-    status?: string;
-}>();
+defineProps<Props>();
 </script>
 
 <template>
