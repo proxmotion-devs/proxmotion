@@ -17,12 +17,13 @@ The installer adds the package repositories of Ondřej Surý (PHP 8.4) and NodeS
 
 Download the installer of the release you want from the [releases page](https://github.com/proxmotion-devs/proxmotion/releases), read it, then run it:
 
-Minimal images (Debian's cloud images among them) come without `curl`; install it first.
+Choose an installer release from GitHub and set `VERSION` to its version without the leading `v`. Pinning the initial installation also works for beta and RC releases.
 
 ```bash
-sudo apt-get update && sudo apt-get install -y curl
-curl -fsSLO https://github.com/proxmotion-devs/proxmotion/releases/latest/download/install.sh
-sudo bash install.sh --domain panel.example.com --letsencrypt --email you@example.com
+sudo apt-get update && sudo apt-get install -y curl python3
+read -r -p "Installer version (without v) " VERSION
+curl -fsSLo install.sh "https://github.com/proxmotion-devs/proxmotion/releases/download/v$VERSION/install.sh" &&
+sudo bash install.sh --version "$VERSION" --domain panel.example.com --letsencrypt --email you@example.com
 ```
 
 `--letsencrypt` accepts the Let's Encrypt Subscriber Agreement. Without it the panel is served over HTTP: use that only with a TLS proxy in front, and set `TRUSTED_PROXIES` in `.env` to its address.
@@ -38,7 +39,7 @@ When it is done, sign in at the address it prints and set up two-factor authenti
 | `--domain NAME` | The panel's host name; without it, any name over HTTP |
 | `--letsencrypt` | A Let's Encrypt certificate for `--domain`, and HTTPS |
 | `--email ADDRESS` | Contact address for Let's Encrypt |
-| `--version X.Y.Z` | The release to install (default: the latest) |
+| `--version X.Y.Z` | The release to install (fresh installs default to stable) |
 | `--archive FILE` | Install from a downloaded `proxmotion-X.Y.Z.tar.gz` |
 | `--admin-name`, `--admin-email` | The first administrator, without questions |
 
@@ -52,12 +53,48 @@ Most other settings are on *Admin → Panel settings*.
 
 ## Upgrades
 
-Check the installed version and the latest stable release, then read the release notes before upgrading:
+### Release channels
+
+The host updater follows the installed version unless you set a preference.
+Fresh installs without a version select stable. Read the target's release notes
+and check the proposed change before upgrading.
 
 ```bash
+sudo proxmotion version
+sudo proxmotion upgrade --list
 sudo proxmotion upgrade --check
 sudo proxmotion upgrade
 ```
+
+`version` works offline. `--list` shows recognized releases with links and
+channel eligibility. Neither it nor `--check` installs anything. Discovery
+requires curl and Python 3. The installer includes both on new hosts.
+
+| Flag for this run | Saved value | Eligible releases |
+| --- | --- | --- |
+| `--stable` | `stable` | Stable only |
+| `--rc` | `rc` | Stable and release candidates |
+| `--beta` | `beta` | Stable, release candidates and betas |
+
+Use `sudo proxmotion upgrade --beta --check` to preview the beta channel.
+To keep following betas after a stable upgrade, add one unquoted line
+`PROXMOTION_CHANNEL=beta` to `/opt/proxmotion/shared/.env`. The host command
+reads it on the next run. Remove the line to infer the channel each time.
+A flag overrides the saved value for one run. Without a saved value, an
+upgrade to stable makes the next run follow stable. Selecting a channel
+whose newest version is older leaves the installation unchanged.
+
+A pending upgrade takes priority. Rerun the original command without a
+conflicting override to resume. If GitHub is unreachable, rate limited or
+returns an incomplete list, discovery stops. An exact `--version` skips
+discovery but still needs access to the release files. Use it without a
+channel flag. A check only resolves the version. Download and verification
+happen during the upgrade.
+
+**Upgrading the updater.** Hosts on 0.1.10-beta.1 or earlier need one
+explicit upgrade to a release containing [ADR 0061](../adr/0061-release-channels.md).
+Install `python3` if missing and pass that release to `--version` once.
+The native upgrade replaces the host command with the target's installer.
 
 Use `sudo proxmotion upgrade --version X.Y.Z` to select a specific release. If your installation predates this command, download `install.sh` from a release that includes it and run the installer once. It installs `/usr/local/bin/proxmotion` for future upgrades. Use that target release's installer directly when the release notes require new system packages. For a database outside the default local MariaDB configuration, make your own backup before using the installer:
 
