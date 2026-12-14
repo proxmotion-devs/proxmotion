@@ -6,6 +6,8 @@ namespace App\Domain\Servers;
 
 use App\Enums\OsPlatform;
 use App\Models\Server;
+use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Support\Ssh\PublicKey;
@@ -55,7 +57,14 @@ final readonly class GuestSshKeys
      */
     public function read(Server $server): array
     {
-        $agent = $this->clients->forCluster($server->cluster)->guestAgent($server->node->name);
+        $client = $this->clients->forCluster($server->cluster);
+
+        try {
+            app(VmOwnership::class)->assertServer($client, $server);
+        } catch (ForeignVm) {
+            throw new GuestSshKeysUnavailable($server);
+        }
+        $agent = $client->guestAgent($server->node->name);
 
         if (! $agent->ping($server->vmid)) {
             throw new GuestSshKeysUnavailable($server);

@@ -9,6 +9,7 @@ use App\Domain\Apps\AppStopper;
 use App\Enums\ServerStatus;
 use App\Models\AppInstallation;
 use App\Models\AppLog;
+use App\Provisioning\Exceptions\ForeignVm;
 use App\Proxmox\Exceptions\ProxmoxException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -48,6 +49,8 @@ class StopAppScript implements ShouldQueue
 
         try {
             $stopper->stop($installation, [$this->name]);
+        } catch (ForeignVm) {
+            // The VMID holds another VM now: nothing of this server runs there.
         } catch (ProxmoxException) {
             // The agent did not answer for a moment, or the script outlived the stop: try again later.
             if ($this->attempts() < $this->tries) {

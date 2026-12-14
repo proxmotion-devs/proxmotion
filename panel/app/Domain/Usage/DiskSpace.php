@@ -6,6 +6,8 @@ namespace App\Domain\Usage;
 
 use App\Enums\GuestType;
 use App\Models\Server;
+use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Data\GuestFileSystem;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
@@ -80,11 +82,11 @@ final class DiskSpace
         }
 
         try {
-            $fileSystems = $this->clients->forCluster($server->cluster()->firstOrFail())
-                ->guestAgent($server->node->name)
-                ->fileSystems($server->vmid);
+            $client = $this->clients->forCluster($server->cluster()->firstOrFail());
+            app(VmOwnership::class)->assertServer($client, $server);
+            $fileSystems = $client->guestAgent($server->node->name)->fileSystems($server->vmid);
             $usage = ['time' => now()->getTimestampMs(), 'available' => true, 'file_systems' => self::summarize($fileSystems)];
-        } catch (ProxmoxException) {
+        } catch (ProxmoxException|ForeignVm) {
             $usage = ['time' => now()->getTimestampMs(), 'available' => false, 'file_systems' => []];
         }
 

@@ -379,7 +379,8 @@ class ServerMoveTest extends TestCase
         // Recorded where Proxmox put it.
         $this->assertSame($pveb1->id, $this->server->refresh()->node_id);
 
-        $this->other->refusePool = null;
+        // Put into the pool by hand: finished although the incoming token still may not add it.
+        $this->other->vms[$move->target_vmid]['pool'] = 'proxmotion';
         app(ServerMover::class)->finish($move, $this->admin, '127.0.0.1');
 
         $move->refresh();

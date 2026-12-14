@@ -7,7 +7,6 @@ namespace App\Provisioning\Pipelines;
 use App\Domain\Apps\AppInstallations;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\GuestType;
-use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
 use App\Jobs\DeleteBackupVolume;
 use App\Models\Server;
@@ -16,6 +15,7 @@ use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\IpAllocator;
 use App\Provisioning\StaleVolumes;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\LxcResource;
 use Illuminate\Support\Sleep;
@@ -71,16 +71,14 @@ final readonly class TerminateServerPipeline
         $guest = $server->guest_type === GuestType::Lxc ? $client->lxc($server->node->name) : $client->qemu($server->node->name);
         $config = $guest instanceof LxcResource ? CreateContainerPipeline::ownedConfig($guest, $server) : $guest->config($server->vmid);
 
-        if (! ($guest instanceof LxcResource) && CreateServerPipeline::belongsToAnotherServer($config, $server)) {
-            throw ForeignVm::at($server->vmid);
-        }
-
-        if ($config !== null
-            && ! ($guest instanceof LxcResource)
-            && $server->provisioned_at === null
-            && $server->origin === ServerOrigin::Provisioned
-            && ! CreateServerPipeline::isOwnedConfig($config, $server)) {
-            throw ForeignVm::at($server->vmid);
+        // Another server's VM, one the panel never made (another MAC) or, before the server
+        // was provisioned, one that is not its clone: never deleted in this server's name.
+        if (! ($guest instanceof LxcResource)) {
+            try {
+                app(VmOwnership::class)->assertConfig($config, $server);
+            } catch (ForeignVm) {
+                throw ForeignVm::at($server->vmid);
+            }
         }
 
         if ($config !== null) {

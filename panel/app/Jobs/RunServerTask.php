@@ -38,7 +38,9 @@ use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
 use App\Provisioning\Stages\TaskDeadlineExceeded;
 use App\Provisioning\TaskFailer;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Jobs\SyncJob;
@@ -103,6 +105,8 @@ class RunServerTask implements ShouldQueue
         }
 
         try {
+            $this->assertOwnVm($task);
+
             $staged = match ($task->type) {
                 TaskType::Create => $task->server->guest_type === GuestType::Lxc ? app(CreateContainerPipeline::class) : $create,
                 TaskType::Reinstall => $task->server->guest_type === GuestType::Lxc ? app(ReinstallContainerPipeline::class) : $reinstall,
@@ -158,6 +162,27 @@ class RunServerTask implements ShouldQueue
             ...($task->type === TaskType::Reinstall && $task->server->guest_type === GuestType::Lxc ? ['secret' => null] : []),
         ])->save();
         $failer->notify($task);
+    }
+
+    /**
+     * Refuse to touch a VM under the server's VMID that is not the server's
+     * (App\Provisioning\VmOwnership), before every run of a task. Creating,
+     * reinstalling and terminating check it themselves where they find the
+     * VM; a backup's deletion does not touch the VM. The MAC address is only
+     * compared when the task starts: a later run of a staged task may follow
+     * a restore or a move that changed it.
+     *
+     * @throws ForeignVm
+     */
+    private function assertOwnVm(Task $task): void
+    {
+        if (in_array($task->type, [TaskType::Create, TaskType::Reinstall, TaskType::Terminate, TaskType::Adopt, TaskType::DeleteBackup], true)) {
+            return;
+        }
+
+        $server = $task->server;
+        $client = app(ProxmoxClientFactory::class)->forCluster($server->cluster);
+        app(VmOwnership::class)->assertServer($client, $server, strict: $this->dispatch === 0);
     }
 
     /**

@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Provisioning;
+
+use App\Enums\GuestType;
+use App\Enums\ServerOrigin;
+use App\Enums\ServerStatus;
+use App\Models\Server;
+use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\Network\NetworkConfig;
+use App\Provisioning\Pipelines\CreateServerPipeline;
+use App\Proxmox\ProxmoxClient;
+use App\Proxmox\Resources\QemuResource;
+
+/**
+ * Whether the VM Proxmox has under a server's VMID is really that server's,
+ * before the panel changes it, runs anything inside it or shows it. A VMID
+ * can be taken again on Proxmox (a VM deleted there by hand, a restore, a
+ * move between clusters), and the panel must never power, configure,
+ * restore over, delete or open the console of another customer's VM.
+ *
+ * A VM is refused when
+ *  - its notes name another server of the panel (`Server <uuid>`, also the
+ *    `Proxmotion server <uuid>` marker of containers);
+ *  - it is not this server's while the server was never provisioned (its
+ *    notes and name are not the ones the panel gave the clone);
+ *  - with $strict, its notes do not name this server and its net0 MAC
+ *    address differs from the server's (a VM the panel never made). The MAC
+ *    check is left out where an operation of the server itself may just have
+ *    changed the MAC (the later runs of a staged task).
+ *
+ * A VMID Proxmox has no VM under passes: there is nothing to protect.
+ */
+final readonly class VmOwnership
+{
+    public function __construct(private NetworkConfig $network) {}
+
+    /**
+     * Read the QEMU config of the server's VM and refuse a foreign one.
+     *
+     * @param  array<string, mixed>|null  $config  the config, when the caller already read it
+     * @return array<string, mixed>|null the config (null when there is no VM)
+     *
+     * @throws ForeignVm
+     */
+    public function assertQemu(QemuResource $qemu, Server $server, ?array $config = null, bool $strict = true): ?array
+    {
+        $config ??= $qemu->config($server->vmid);
+        $this->assertConfig($config, $server, $strict);
+
+        return $config;
+    }
+
+    /**
+     * Refuse a foreign VM or container under the server's VMID on its node.
+     *
+     * @throws ForeignVm
+     */
+    public function assertServer(ProxmoxClient $client, Server $server, bool $strict = true): void
+    {
+        $config = $server->guest_type === GuestType::Lxc
+            ? $client->lxc($server->node->name)->config($server->vmid)
+            : $client->qemu($server->node->name)->config($server->vmid);
+
+        if ($server->guest_type === GuestType::Lxc) {
+            if ($config !== null && ! $server->matchesLxcDescription(trim(is_string($config['description'] ?? null) ? $config['description'] : ''))) {
+                throw ForeignVm::refused($server->vmid);
+            }
+
+            return;
+        }
+
+        $this->assertConfig($config, $server, $strict);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $config
+     *
+     * @throws ForeignVm
+     */
+    public function assertConfig(?array $config, Server $server, bool $strict = true): void
+    {
+        if ($config === null) {
+            return;
+        }
+
+        if (self::isTemplate($config) || CreateServerPipeline::belongsToAnotherServer($config, $server)) {
+            throw ForeignVm::refused($server->vmid);
+        }
+
+        // Never provisioned (a create that has not finished): only its own clone is its VM.
+        $unprovisioned = $server->origin === ServerOrigin::Provisioned && $server->provisioned_at === null
+            && ! in_array($server->status, [ServerStatus::Active, ServerStatus::Suspended], true);
+
+        if ($unprovisioned && ! CreateServerPipeline::isOwnedConfig($config, $server)) {
+            throw ForeignVm::refused($server->vmid);
+        }
+
+        // A clone a reinstall made and has not configured yet carries the server's VM name.
+        // Before it is provisioned, a fresh clone keeps the template's MAC until it is configured.
+        if ($strict && ! $unprovisioned && ! self::namesServer($config, $server) && ($config['name'] ?? null) !== $server->vmName() && $server->mac_address !== null) {
+            $mac = $this->network->macAddress($config);
+
+            if ($mac !== null && strcasecmp($mac, $server->mac_address) !== 0) {
+                throw ForeignVm::refused($server->vmid);
+            }
+        }
+    }
+
+    /**
+     * Whether the config is a template's (templates are never a server).
+     *
+     * @param  array<string, mixed>  $config
+     */
+    public static function isTemplate(array $config): bool
+    {
+        return (string) ($config['template'] ?? '0') === '1';
+    }
+
+    /**
+     * Whether the VM's notes name this server.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    public static function namesServer(array $config, Server $server): bool
+    {
+        $notes = is_string($config['description'] ?? null) ? $config['description'] : '';
+
+        return stripos($notes, "Server {$server->uuid}") !== false;
+    }
+}

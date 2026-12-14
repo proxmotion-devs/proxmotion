@@ -91,7 +91,7 @@ These run in the request (`ServerMover`, refusals name the check that failed and
   |---|---|---|
   | `/` | `Sys.Incoming`, `Sys.Audit` | the tunnel endpoint; `/cluster/status` to find the node |
   | `/vms` | `VM.Allocate`, `VM.Config.CPU`, `VM.Config.Memory`, `VM.Config.HWType`, `VM.Config.Options`, `VM.Config.Disk`, `VM.Config.CDROM`, `VM.Config.Network`, `VM.Config.Cloudinit` | the new VMID is in no pool yet; the tunnel's `config` command writes the copied configuration through the same update as `PUT .../config`, which checks a privilege per key (`boot` and the disks `VM.Config.Disk`, the cloud-init drive `VM.Config.CDROM`) |
-  | `/pool/<pool>` | `Pool.Allocate` | the panel puts the moved VM into the cluster's resource pool |
+  | `/pool/<pool>` | `Pool.Allocate`, `Pool.Audit` | the panel puts the moved VM into the cluster's resource pool |
   | `/storage` | `Datastore.AllocateSpace` | the copied disks |
   | `/sdn/zones/localnetwork` | `SDN.Use` | the bridges |
 

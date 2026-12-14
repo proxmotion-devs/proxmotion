@@ -7,6 +7,8 @@ namespace App\Domain\Apps;
 use App\Enums\AppInstallationStatus;
 use App\Jobs\StopAppScript;
 use App\Models\AppInstallation;
+use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Support\Facades\Cache;
@@ -45,8 +47,18 @@ final readonly class InstallationPoller
         }
 
         $server = $installation->server;
-        $agent = $this->clients->forCluster($server->cluster)->guestAgent($server->node->name);
+        $client = $this->clients->forCluster($server->cluster);
+        $agent = $client->guestAgent($server->node->name);
         $timedOut = $installation->deadline()?->isPast() ?? false;
+
+        // Nothing is read from a VM that is not the server's: as if it did not answer.
+        try {
+            app(VmOwnership::class)->assertServer($client, $server);
+        } catch (ForeignVm|ProxmoxException) {
+            $timedOut && $this->timedOut($installation);
+
+            return;
+        }
         $directory = $installation->guestDirectory();
 
         try {

@@ -97,7 +97,7 @@ final readonly class PermissionChecker
         ];
 
         if ($cluster->resource_pool !== null) {
-            $requirements[] = ["/pool/{$cluster->resource_pool}", 'Put the moved VM into the resource pool', ['Pool.Allocate'], []];
+            $requirements[] = ["/pool/{$cluster->resource_pool}", 'Put the moved VM into the resource pool', ['Pool.Allocate', 'Pool.Audit'], []];
         }
 
         return array_map(function (array $requirement) use ($access) {

@@ -9,6 +9,7 @@ use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
+use App\Models\Node;
 use App\Models\Server;
 use App\Models\Storage;
 use App\Models\Task;
@@ -77,7 +78,11 @@ final readonly class DiskMover
         return (int) Task::query()
             ->where('tasks.type', TaskType::MoveDisk)
             ->whereIn('tasks.status', [TaskStatus::Queued, TaskStatus::Running])
-            ->where('tasks.input->storage_id', $storage->id)
+            // A shared storage is one per cluster, listed once per node: moves from every node count.
+            ->whereIn('tasks.input->storage_id', $storage->is_shared
+                ? Storage::query()->where('name', $storage->name)->where('is_shared', true)
+                    ->whereIn('node_id', Node::query()->where('cluster_id', $storage->node->cluster_id)->select('id'))->pluck('id')->all()
+                : [$storage->id])
             ->join('servers', 'servers.id', '=', 'tasks.server_id')
             ->sum('servers.disk_mib');
     }

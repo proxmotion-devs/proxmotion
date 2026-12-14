@@ -319,6 +319,11 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
             return $qemu->migrate($move->source_vmid, $move->targetNode->name, $online, $keeps ? null : $storage->name, withLocalDisks: ! $keeps, bwlimitKib: $bwlimit);
         }
 
+        // Checked again right before the copy: the shutdown may have taken minutes.
+        if (! $this->target($move)->cluster()->isVmidFree($move->target_vmid)) {
+            throw new ProvisioningException('VMID :vmid is no longer free on the target cluster. Start the move again.', ['vmid' => (string) $move->target_vmid]);
+        }
+
         $cluster = $move->targetCluster;
         $endpoint = new RemoteEndpoint(
             host: $move->targetNode->apiHost() ?? throw new RuntimeException('The address of the target node is not known.'),
@@ -428,7 +433,15 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         $connection = $move->targetCluster->incomingConnection();
 
         if ($pool !== null && $connection !== null) {
-            $this->clients->make($connection)->pools()->addVm($pool, $move->target_vmid);
+            try {
+                $this->clients->make($connection)->pools()->addVm($pool, $move->target_vmid);
+            } catch (ProxmoxException $e) {
+                // A retry (*Finish the move*) finds it in the pool already, and the narrow
+                // incoming token may not read the pool: the cluster's own token can.
+                if (! in_array($move->target_vmid, $this->target($move)->pools()->members($pool), true)) {
+                    throw $e;
+                }
+            }
         }
 
         $task->completeStep('adopt', $pool === null ? null : "Resource pool {$pool}.");

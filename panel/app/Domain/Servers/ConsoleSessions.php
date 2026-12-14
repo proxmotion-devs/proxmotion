@@ -12,6 +12,8 @@ use App\Models\ApiToken;
 use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\User;
+use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Data\TerminalProxyTicket;
 use App\Proxmox\Exceptions\ProxmoxAuthenticationFailed;
 use App\Proxmox\Exceptions\ProxmoxException;
@@ -47,6 +49,16 @@ final readonly class ConsoleSessions
         $terminal = $server->guest_type === GuestType::Lxc;
         if ($recovery && ! $terminal) {
             throw new ConsoleUnavailable('The recovery console is available for LXC containers.');
+        }
+
+        // Never the console of another customer's VM under the same VMID (a container's
+        // ownership is checked by openTerminal() on its live configuration).
+        if (! $terminal) {
+            try {
+                app(VmOwnership::class)->assertServer($this->clients->forCluster($server->cluster), $server);
+            } catch (ForeignVm $e) {
+                throw new ConsoleUnavailable($e->getMessage());
+            }
         }
 
         $proxy = $terminal

@@ -2041,7 +2041,7 @@
     "Automatic": "Otomatik",
     "Certificate fingerprint (SHA-256)": "Sertifika parmak izi (SHA-256)",
     "Change token": "Token'ı değiştir",
-    "Create a separate user and token in Proxmox with Sys.Incoming and Sys.Audit on /, VM.Allocate and VM.Config.CPU, Memory, HWType, Options, Disk, CDROM, Network and Cloudinit on /vms, Datastore.AllocateSpace on /storage, SDN.Use on the bridges and Pool.Allocate on the resource pool. Leave the token ID empty to remove it.": "Proxmox'ta ayrı bir kullanıcı ve token oluşturun: / üzerinde Sys.Incoming ve Sys.Audit, /vms üzerinde VM.Allocate ile VM.Config.CPU, Memory, HWType, Options, Disk, CDROM, Network ve Cloudinit, /storage üzerinde Datastore.AllocateSpace, bridge'lerde SDN.Use ve resource pool'da Pool.Allocate. Token'ı kaldırmak için token ID'sini boş bırakın.",
+    "Create a separate user and token in Proxmox with Sys.Incoming and Sys.Audit on /, VM.Allocate and VM.Config.CPU, Memory, HWType, Options, Disk, CDROM, Network and Cloudinit on /vms, Datastore.AllocateSpace on /storage, SDN.Use on the bridges and Pool.Allocate and Pool.Audit on the resource pool. Leave the token ID empty to remove it.": "Proxmox'ta ayrı bir kullanıcı ve token oluşturun: / üzerinde Sys.Incoming ve Sys.Audit, /vms üzerinde VM.Allocate ile VM.Config.CPU, Memory, HWType, Options, Disk, CDROM, Network ve Cloudinit, /storage üzerinde Datastore.AllocateSpace, bridge'lerde SDN.Use ve resource pool'da Pool.Allocate ve Pool.Audit. Token'ı kaldırmak için token ID'sini boş bırakın.",
     "Enter the SHA-256 fingerprint as 32 hexadecimal pairs separated by colons.": "SHA-256 parmak izini iki nokta üst üste ile ayrılmış 32 onaltılık çift olarak girin.",
     "Enter the secret of the token.": "Token'ın secret'ını girin.",
     "Enter the token ID as user@realm!token.": "Token ID'sini user@realm!token biçiminde girin.",
@@ -3255,5 +3255,7 @@
     "Line: what the nodes' network cards receive and send, which is what the provider's port counts. Nodes and local network: the rest, i.e. the nodes' own traffic (cluster, storage, the panel's API calls) and what the local network sends to every port (broadcasts, traffic flooded by the switch).": "Hat: node'ların ağ kartlarının aldığı ve gönderdiği; sağlayıcının portta saydığı budur. Node'lar ve yerel ağ: geri kalanı, yani node'ların kendi trafiği (cluster, depolama, panelin API çağrıları) ve yerel ağın her porta gönderdikleri (broadcast, switch'in taşırdığı trafik).",
     "What the servers receive and send.": "Sunucuların aldığı ve gönderdiği trafik.",
     "Proxmox may still be moving this server's disks. The panel is stopping the move; try again in a few minutes.": "Proxmox bu sunucunun disklerini hâlâ taşıyor olabilir. Panel taşımayı durduruyor; birkaç dakika sonra tekrar deneyin.",
-    "The VM has snapshots on Proxmox. Delete them before moving its disks.": "VM'in Proxmox'ta snapshot'ları var. Disklerini taşımadan önce bunları silin."
+    "The VM has snapshots on Proxmox. Delete them before moving its disks.": "VM'in Proxmox'ta snapshot'ları var. Disklerini taşımadan önce bunları silin.",
+    "VM :vmid was made by Proxmotion for another server (see its notes), so it cannot be adopted.": "VM :vmid, Proxmotion tarafından başka bir sunucu için oluşturulmuş (notlarına bakın), bu yüzden sahiplenilemez.",
+    "VMID :vmid is no longer free on the target cluster. Start the move again.": "VMID :vmid hedef kümede artık boş değil. Taşımayı yeniden başlatın."
 }

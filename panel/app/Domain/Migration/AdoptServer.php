@@ -103,6 +103,17 @@ final readonly class AdoptServer
             throw new ProvisioningException('VM :vmid has no disk to boot from, so it cannot be adopted.', ['vmid' => (string) $vm->vmid]);
         }
 
+        // A VM the panel made for one of its servers (its notes say which) is that server's
+        // while the server exists; one of a server the panel no longer knows (e.g. a
+        // database restored from before it) may be adopted again.
+        $named = preg_match_all('/(?:Managed by Proxmotion\. Server|Proxmotion server) ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i', is_string($config['description'] ?? null) ? $config['description'] : '', $uuids) > 0
+            ? array_map(strtolower(...), $uuids[1])
+            : [];
+
+        if ($named !== [] && Server::query()->whereIn('uuid', $named)->where('status', '!=', ServerStatus::Terminated)->exists()) {
+            throw new ProvisioningException('VM :vmid was made by Proxmotion for another server (see its notes), so it cannot be adopted.', ['vmid' => (string) $vm->vmid]);
+        }
+
         $diskMib = $vm->diskBytes !== null ? intdiv($vm->diskBytes, 1024 ** 2) : $bootDisk->sizeMib;
         $storageId = $bootDisk->storage !== null
             ? $node->storages()->where('name', $bootDisk->storage)->value('id')

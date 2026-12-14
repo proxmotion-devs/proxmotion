@@ -12,6 +12,7 @@ use App\Enums\TaskType;
 use App\Jobs\RunServerTask;
 use App\Jobs\StopProxmoxTask;
 use App\Models\AuditLog;
+use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\Server;
 use App\Models\Snapshot;
@@ -292,6 +293,53 @@ class DiskMoveTest extends TestCase
 
         $this->assertNotSame(TaskStatus::Failed, $task->refresh()->status);
         Queue::assertPushed(StopProxmoxTask::class, fn (StopProxmoxTask $job) => $job->upid === $upid);
+    }
+
+    public function test_the_wait_for_a_disk_move_outlasts_the_tasks_deadline()
+    {
+        Queue::fake([RunServerTask::class]);
+        $this->proxmox->runningPolls['qmmove'] = 100;
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+
+        $job = new RunServerTask($task->refresh());
+        $job->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+
+        $task->refresh();
+        $this->assertSame('move', $task->stage);
+        // deadlineExceeded() stops a move that runs too long; the wait itself never gives up first.
+        $this->assertGreaterThanOrEqual(now()->getTimestamp() + MoveDiskPipeline::DEADLINE_MINUTES * 60 + 3000, $task->stageValue('upid_deadline'));
+    }
+
+    public function test_an_abandoned_disk_move_records_where_the_boot_disk_is()
+    {
+        Queue::fake([RunServerTask::class]);
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $task->forceFill(['stage' => 'move'])->save();
+        $task->rememberForStage(['upid' => "UPID:{$this->node->name}:00001234:00ABCDEF:6512ABCD:qmmove:{$this->server->vmid}:proxmotion@pve!panel:"]);
+        $this->proxmox->vms[$this->server->vmid]['config']['scsi0'] = (string) preg_replace('/^[^:]+:/', 'fast-ssd:', (string) $this->proxmox->vms[$this->server->vmid]['config']['scsi0']);
+
+        $this->assertFalse(app(MoveDiskPipeline::class)->stillRunning($task->refresh()));
+
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
+    }
+
+    public function test_moves_to_a_shared_storage_count_from_every_node_of_the_cluster()
+    {
+        Queue::fake([RunServerTask::class]);
+        $shared = fn (Node $node) => $node->storages()->forceCreate([
+            'name' => 'ceph', 'type' => 'rbd', 'content' => ['images'], 'is_shared' => true, 'is_available' => true,
+            'use_for_servers' => true, 'total_bytes' => 400 * 1024 ** 3, 'used_bytes' => 0,
+        ]);
+        $here = $shared($this->node);
+        $there = $shared(Node::factory()->for($this->cluster)->create(['name' => 'pve2']));
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $task->forceFill(['input' => [...$task->input, 'storage_id' => $here->id]])->save();
+
+        $queuedTo = new \ReflectionMethod(DiskMover::class, 'queuedTo');
+
+        $this->assertSame($this->server->disk_mib, $queuedTo->invoke(null, $there));
+        $this->assertSame(0, $queuedTo->invoke(null, $this->ssd));
     }
 
     public function test_termination_deletes_old_copies_a_disk_move_left()

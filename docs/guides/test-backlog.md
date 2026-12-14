@@ -191,6 +191,41 @@ download), and node shell access for the administrator to compare.
 - [ ] **K12** — Dashboard storage card with two nodes each holding an empty `local-lvm` of the
   same size → both counted (total twice the size), each node shows its own.
 
+### 2.6b VM ownership guards (0.1.9-rc.4)
+
+Every task (except create, reinstall, terminate, adopt and backup deletion, which have their own
+checks), the console, the app pollers and log reads, SSH key reads, the disk space card and the
+OS release check first read the VM under the server's VMID and refuse one that is not the
+server's (`App\Provisioning\VmOwnership`): a template, a VM whose notes name another server, or
+(first run of a task only) a VM with another MAC address whose notes and name do not name the
+server.
+
+- [ ] **K13** — Replace a test server's VM by hand in Proxmox (delete it, create another VM with
+  the same VMID, a new MAC and another name) → *Stop*, *Reboot*, *Apply again*, a snapshot, a
+  backup, a restore, *Change resources*, the console, *Read from the server* and terminate are
+  all refused (*was not created by Proxmotion for this server*); the VM is untouched.
+- [ ] **K14** — A server adopted before 0.1.9-rc.4 (no Proxmotion notes): power, snapshot,
+  console and app install still work (its MAC address matches).
+- [ ] **K15** — A server moved to another location (new MAC written by the move): later
+  operations still work; a restore of a backup taken before the move still works.
+- [ ] **K16** — Create a server, and before its clone starts create a VM with its VMID on the
+  other node of the cluster → the create fails at the clone with nothing deleted; the other VM is
+  untouched.
+- [ ] **K17** — A move to another cluster whose target VMID is taken on the target cluster
+  during the source's shutdown → the move fails before `remote_migrate` with *VMID … is no
+  longer free on the target cluster*.
+- [ ] **K18** — Restore a backup over a server whose VM was deleted by hand while another VM now
+  holds its VMID on another node → refused; nothing restored over the other VM.
+- [ ] **K19** — Incoming move token with `Pool.Allocate` but without `Pool.Audit` → the
+  permission check of the target cluster names `Pool.Audit` as missing; with both, *Finish the
+  move* of a move whose VM is already in the pool succeeds.
+- [ ] **K20** — Two disk moves queued at once to one shared storage (Ceph or NFS) from two
+  nodes → the second is refused when both together do not fit.
+- [ ] **K21** — Adopt a VM whose notes say `Managed by Proxmotion. Server <uuid>` of a server
+  that still exists → refused; once that server is terminated, adopting it works.
+- [ ] **K22** — A template copy whose VMID was taken on the cluster before its clone → the copy
+  fails, nothing is deleted.
+
 ### 2.7 Cluster page template copies heading
 
 - [ ] **C1** — Cluster page with a template copy running, one failed and one done → heading

@@ -263,6 +263,8 @@ test('console sessions honors maxExpiresAt cap and console link is single use', 
         '*/nodes/pve1/qemu/130/vncproxy' => Http::response([
             'data' => ['port' => 5900, 'ticket' => 'PVEVNC:abc', 'password' => 'secret'],
         ], 200),
+        // Read first: the console opens only for the server's own VM.
+        '*/nodes/pve1/qemu/130/config' => Http::response(['data' => ['name' => $server->hostname]], 200),
     ]);
 
     $cap = Carbon::now()->addMinutes(2);
