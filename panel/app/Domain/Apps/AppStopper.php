@@ -8,7 +8,7 @@ use App\Domain\Servers\GuestScriptFailed;
 use App\Enums\OsPlatform;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
-use AppProvisioningExceptionsForeignVm;
+use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
