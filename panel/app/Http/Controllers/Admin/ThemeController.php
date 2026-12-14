@@ -70,7 +70,7 @@ final class ThemeController extends Controller
         }
         AuditLog::record('theme.'.$action, $user, null, $audit, $request->ip());
         if (in_array($action, ['activate', 'install', 'remove'], true)) {
-            $this->toast('success','Themes updated.');
+            $this->toast('success', 'Themes updated.');
         }
 
         return to_route('admin.themes.index');
