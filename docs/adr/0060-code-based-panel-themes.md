@@ -53,14 +53,18 @@ interface while keeping their changes separate from panel upgrades.
    Upgrades must preserve custom theme sources. A new page can inherit its
    default view, but changes within an overridden page may require the author
    to update it.
-7. **Administrators manage installed themes under Panel settings → Themes.**
-   Require panel settings access and theme management permission. List builds
-   with their name, ID, version, parent, API compatibility and a static preview
-   when supplied. Show which theme is active and explain why an unavailable
-   or incompatible choice cannot be activated. Offer **Activate** and
-   **Restore default** in English and Turkish. Confirm that the change affects
-   everyone, including the sign-in page. Personal appearance preferences and
-   [branding](0053-branding.md) remain independent.
+7. **Give Themes its own top-level entry in the admin sidebar.** Show
+   **Themes** (Turkish **Temalar**) to administrators with panel settings
+   access and theme management permission. Enforce both on the page and
+   its actions. The menu opens the list of all installed themes directly.
+   Include bundled, operator-deployed and package-installed themes.
+   Show each theme's name, ID, version, parent, compatibility and static
+   preview when available. Mark the current theme **Active** and offer
+   **Activate** beside each compatible alternative. Explain disabled choices.
+   Confirm the panel-wide change, including sign-in, then return to the same
+   list with the new active theme marked. Include **Restore default** on
+   this page. Personal appearance preferences and [branding](0053-branding.md)
+   remain independent.
 8. **Ship both default and Harbor prebuilt** in native releases and matching
    panel and nginx images. Switching between installed builds must work
    without shell access, a rebuild or a service restart. Bundled and
@@ -68,8 +72,7 @@ interface while keeping their changes separate from panel upgrades.
 
 ## Install and manage packages
 
-Administrators with theme management permission can use **Panel settings →
-Themes → Install theme**. Enforce this permission on every management
+Administrators with theme management permission can use **Themes → Install theme**. Enforce this permission on every management
 request. Billing tokens and customers have no access. Provide English and
 Turkish labels, confirmations and validation errors throughout.
 
@@ -127,7 +130,7 @@ Resolve the theme in this order.
 
 1. An explicit emergency override (`PANEL_THEME_FORCE_DEFAULT=true`) always
    serves default, even when the saved theme breaks sign-in. Explain the
-   override on the settings page and allow administrators to restore default
+   override on the Themes page and allow administrators to restore default
    before the operator clears it.
 2. Use the saved selection, including an explicit `default` after recovery.
 3. With no saved selection, honour the existing `PANEL_THEME` setting so
@@ -161,11 +164,15 @@ and replacing a heading inside inherited pages. The production Dockerfile
 accepts `CUSTOM_THEME` for the panel, nginx and native release targets.
 Keep custom sources in a separate checkout across upgrades.
 
-This release ships only the default build. The settings page, prebuilt
+This release ships only the default build. The Themes page, prebuilt
 Harbor, package manager and emergency override are planned.
 
 ## Acceptance checks for the amendment
 
+- Open Themes directly from the sidebar in both languages. Switch between
+  two installed themes from the list and verify exactly one Active marker
+  after reload. Verify unauthorized users see no entry and cannot open
+  the page by URL.
 - On clean native and Docker installations, preview and activate Harbor,
   verify sign-in and dashboard rendering in a second session, then restore
   default. Check both languages and light and dark modes.
