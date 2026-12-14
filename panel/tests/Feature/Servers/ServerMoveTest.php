@@ -36,6 +36,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
@@ -388,6 +389,29 @@ class ServerMoveTest extends TestCase
         $this->assertCount(1, $this->proxmox->remoteMigrations, 'Proxmox moves the VM only once.');
         $this->assertSame('proxmotion', $this->other->vms[$move->target_vmid]['pool']);
         $this->assertSame(1, AuditLog::query()->where('action', 'server.move_resumed')->count());
+    }
+
+    public function test_finishing_a_move_checks_the_vm_on_the_target_not_the_reused_source_vmid()
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        $source = ['cluster_id' => $this->server->cluster_id, 'node_id' => $this->server->node_id, 'vmid' => $this->server->vmid, 'storage_id' => $this->server->storage_id];
+        $move = $this->move(new MoveTarget(node: $pveb1));
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->status, (string) $move->error);
+
+        // Stopped between the migration and its record: the VM is on the target, the panel
+        // still names the source, and another server's VM took the source VMID since.
+        $move->forceFill(['status' => ServerMoveStatus::Failed, 'recorded_at' => null, 'finished_at' => now()])->save();
+        $this->server->refresh()->forceFill($source)->save();
+        $this->proxmox->addVm($move->source_vmid, 'somebody-else');
+        $this->proxmox->vms[$move->source_vmid]['config']['description'] = 'Managed by Proxmotion. Server '.Str::uuid();
+
+        app(ServerMover::class)->finish($move, $this->admin, '127.0.0.1');
+
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->refresh()->status, (string) $move->error);
+        $this->assertSame($pveb1->id, $this->server->refresh()->node_id);
+        $this->assertSame('running', $this->proxmox->vms[$move->source_vmid]['status']);
+        $this->assertSame('somebody-else', $this->proxmox->vms[$move->source_vmid]['config']['name']);
     }
 
     public function test_a_server_moves_to_another_location_with_new_addresses()

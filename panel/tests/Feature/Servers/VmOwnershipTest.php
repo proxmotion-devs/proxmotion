@@ -21,9 +21,12 @@ use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Pipelines\CreateServerPipeline;
 use App\Provisioning\ServerCreator;
+use App\Provisioning\StaleVolumes;
 use App\Provisioning\TaskRunner;
 use App\Provisioning\VmOwnership;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
@@ -129,6 +132,30 @@ class VmOwnershipTest extends TestCase
         $this->expectException(GuestSshKeysUnavailable::class);
         $this->assertFalse(app(DiskSpace::class)->refresh($this->server)['available']);
         app(GuestSshKeys::class)->read($this->server);
+    }
+
+    public function test_reading_ssh_keys_from_an_unreachable_cluster_is_unavailable_not_an_error()
+    {
+        Http::fake(fn () => throw new ConnectionException('Connection refused'));
+
+        $this->expectException(GuestSshKeysUnavailable::class);
+
+        app(GuestSshKeys::class)->read($this->server);
+    }
+
+    public function test_old_disk_copies_are_never_deleted_from_a_vm_the_panel_never_made()
+    {
+        $this->server->forceFill(['stale_volumes' => [[
+            'volume' => "local-lvm:vm-{$this->server->vmid}-disk-9",
+            'cluster_id' => $this->server->cluster_id, 'node' => $this->node->name, 'vmid' => $this->server->vmid,
+        ]]])->save();
+        $this->replaceTheVmByHand();
+        $writes = count($this->proxmox->writes);
+
+        app(StaleVolumes::class)->clean($this->server->refresh());
+
+        $this->assertSame($writes, count($this->proxmox->writes), 'Nothing is deleted from a foreign VM.');
+        $this->assertNotNull($this->server->refresh()->stale_volumes);
     }
 
     public function test_a_vm_with_the_servers_name_but_another_servers_notes_is_not_its_own()

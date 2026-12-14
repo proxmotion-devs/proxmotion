@@ -61,9 +61,11 @@ final readonly class GuestSshKeys
 
         try {
             app(VmOwnership::class)->assertServer($client, $server);
-        } catch (ForeignVm) {
+        } catch (ForeignVm|ProxmoxException) {
+            // Not its VM, or the cluster or node cannot be reached: nothing to read.
             throw new GuestSshKeysUnavailable($server);
         }
+
         $agent = $client->guestAgent($server->node->name);
 
         if (! $agent->ping($server->vmid)) {

@@ -181,8 +181,20 @@ class RunServerTask implements ShouldQueue
         }
 
         $server = $task->server;
-        $client = app(ProxmoxClientFactory::class)->forCluster($server->cluster);
-        app(VmOwnership::class)->assertServer($client, $server, strict: $this->dispatch === 0);
+        $clients = app(ProxmoxClientFactory::class);
+
+        // Migrated but not recorded yet (*Finish the move*): the VM is on the target, under the
+        // target VMID; the source node may be offline and the source VMID taken again.
+        $move = $task->type === TaskType::Move ? $task->move : null;
+
+        if ($move !== null && $move->migrated_at !== null && $move->recorded_at === null) {
+            $config = $clients->forCluster($move->targetCluster)->qemu($move->targetNode->name)->config($move->target_vmid);
+            app(VmOwnership::class)->assertConfig($config, $server, strict: $this->dispatch === 0);
+
+            return;
+        }
+
+        app(VmOwnership::class)->assertServer($clients->forCluster($server->cluster), $server, strict: $this->dispatch === 0);
     }
 
     /**
