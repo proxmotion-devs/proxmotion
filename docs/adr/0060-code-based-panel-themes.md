@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-13
+- **Amended:** 2026-12-14 (panel theme management)
 
 ## Context
 
@@ -51,6 +52,45 @@ interface while keeping their changes separate from panel upgrades.
    Upgrades must preserve custom theme sources. A new page can inherit its
    default view, but changes within an overridden page may require the author
    to update it.
+7. **Administrators manage deployed themes under Panel settings → Themes.**
+   Use the same authorization as other panel settings. List registered builds
+   with their name, ID, version, parent, API compatibility and a static preview
+   when supplied. Show which theme is active and explain why an unavailable
+   or incompatible choice cannot be activated. Offer **Activate** and
+   **Restore default** in English and Turkish. Confirm that the change affects
+   everyone, including the sign-in page. Personal appearance preferences and
+   [branding](0053-branding.md) remain independent.
+8. **Ship both default and Harbor prebuilt** in native releases and matching
+   panel and nginx images. Switching between installed builds must work
+   without shell access, a rebuild or a service restart. Operators install,
+   update and remove custom builds through deployment. The settings page
+   never accepts executable uploads or runs a build.
+
+## Selection and recovery
+
+On each change, Laravel must recheck permissions, the registered ID, API
+compatibility and required assets before saving. Reject invalid choices
+without changing the active theme. Store only the selected ID through
+[PanelSettings](0038-panel-settings.md), audit the actor and previous and
+new IDs, invalidate shared settings caches and refresh the Inertia asset
+version. Reload the initiating browser. Other sessions pick up the change
+on their next navigation.
+
+Resolve the theme in this order.
+
+1. An explicit emergency override (`PANEL_THEME_FORCE_DEFAULT=true`) always
+   serves default, even when the saved theme breaks sign-in. Explain the
+   override on the settings page and allow administrators to restore default
+   before the operator clears it.
+2. Use the saved selection, including an explicit `default` after recovery.
+3. With no saved selection, honour the existing `PANEL_THEME` setting so
+   upgrades preserve operator choices. Fresh installations use `default`.
+
+If a selected build disappears or becomes incompatible, serve default,
+retain the selection and show a warning with the reason and a recovery
+action. Display both the saved and effective themes when they differ.
+
+## Scope
 
 The scope includes the admin panel, settings, authentication, errors and the
 browser console interface. Console sessions and transport stay in the core.
@@ -65,7 +105,7 @@ Adding `pages/admin/servers/Show.vue` can replace just the server detail page.
 A full theme can replace every view. Editing theme source requires rebuilding
 the frontend. Preserving the files alone does not guarantee compatibility.
 
-## Implementation
+## Implementation in 0.1.9-rc.6
 
 [Theme API 1.0](../guides/panel-themes.md) uses a Vite build per theme and
 `PANEL_THEME` to select a registered build. Default ships independently for
@@ -73,3 +113,16 @@ recovery. Harbor demonstrates wrapping sign-in, dashboard and server details
 and replacing a heading inside inherited pages. The production Dockerfile
 accepts `CUSTOM_THEME` for the panel, nginx and native release targets.
 Keep custom sources in a separate checkout across upgrades.
+
+This release ships only the default build. The settings page, prebuilt
+Harbor and emergency override described in the amendment are planned.
+
+## Acceptance checks for the amendment
+
+- On clean native and Docker installations, preview and activate Harbor,
+  verify sign-in and dashboard rendering in a second session, then restore
+  default. Check both languages and light and dark modes.
+- Verify that unauthorized requests and forged or incompatible IDs leave
+  settings unchanged. Check the audit log after successful changes.
+- Upgrade an existing installation with a custom environment selection.
+  Test a missing build and recover from broken JavaScript using the override.
