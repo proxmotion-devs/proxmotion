@@ -42,18 +42,19 @@ interface while keeping their changes separate from panel upgrades.
    its replaceable children through the active theme. Validate parent references
    and reject cycles before activation. Load inherited styles before child
    overrides and keep unrelated themes' styles out of the page.
-5. **Treat themes as trusted application code.** Theme JavaScript runs in the
-   signed-in browser. Operators will review and build themes with Vite as part
-   of deployment. The panel will select a registered build by ID. It will
-   provide no browser upload or code editor for executable themes. Operators
-   must be able to force the bundled default outside the UI if sign-in breaks.
+5. **Treat themes as trusted application code.** Theme JavaScript runs with
+   the signed-in user's access. Publishers review and compile themes with
+   Vite before distribution. Operators can still deploy reviewed builds
+   directly. The panel accepts signed, precompiled packages from trusted
+   publishers. It never builds uploaded source or runs installation scripts.
+   Operators must be able to force default outside the UI if sign-in breaks.
 6. **Version the theme API independently.** Document page data, actions,
    component props, events and slots. Check compatibility before activation.
    Upgrades must preserve custom theme sources. A new page can inherit its
    default view, but changes within an overridden page may require the author
    to update it.
-7. **Administrators manage deployed themes under Panel settings → Themes.**
-   Use the same authorization as other panel settings. List registered builds
+7. **Administrators manage installed themes under Panel settings → Themes.**
+   Require panel settings access and theme management permission. List builds
    with their name, ID, version, parent, API compatibility and a static preview
    when supplied. Show which theme is active and explain why an unavailable
    or incompatible choice cannot be activated. Offer **Activate** and
@@ -62,17 +63,63 @@ interface while keeping their changes separate from panel upgrades.
    [branding](0053-branding.md) remain independent.
 8. **Ship both default and Harbor prebuilt** in native releases and matching
    panel and nginx images. Switching between installed builds must work
-   without shell access, a rebuild or a service restart. Operators install,
-   update and remove custom builds through deployment. The settings page
-   never accepts executable uploads or runs a build.
+   without shell access, a rebuild or a service restart. Bundled and
+   operator-deployed builds are read-only in the theme manager.
+
+## Install and manage packages
+
+Administrators with theme management permission can use **Panel settings →
+Themes → Install theme**. Enforce this permission on every management
+request. Billing tokens and customers have no access. Provide English and
+Turkish labels, confirmations and validation errors throughout.
+
+1. **Upload and inspect.** Accept a `.proxtheme` ZIP containing a signed
+   manifest, compiled assets and an optional static PNG preview. Include the
+   theme metadata, publisher and key ID, package format, compatible panel
+   releases, entry points and SHA-256 digest of every payload file. Bundle
+   inherited views and styles so installation needs no parent download,
+   Node.js, Composer or server-side compilation.
+2. **Verify before preview.** Stage privately. Limit upload size, expanded
+   bytes and file count. Reject unsafe paths, duplicate entries, links,
+   undeclared files and server-side code. Verify the Ed25519 signature over
+   the exact manifest bytes against operator-configured publisher keys,
+   then check every digest, entry point, theme API and panel version.
+   Reject revoked or unknown keys, reserved IDs and attempts to replace
+   another publisher's theme. Packages cannot add trusted keys.
+3. **Confirm installation.** Show the verified publisher, version, size,
+   compatibility and static preview without loading theme JavaScript.
+   Explain that activation grants the theme access to administrator data.
+   A signature authenticates the publisher and contents. Operators still
+   need to trust the publisher's code. Install inactive after confirmation.
+4. **Activate or deactivate.** Let the administrator activate the installed
+   version separately. Deactivating the current theme restores default.
+5. **Check for updates.** On request, check an operator-configured publisher
+   feed for signed release metadata. Show available compatible versions
+   and changes. Support manual package updates without a feed. Require
+   confirmation and the same verification as an upload. Keep the current
+   version active until the administrator switches to the new one.
+6. **Roll back or uninstall.** Retain the previous version for rollback.
+   Recheck trust and compatibility before switching back. Confirm removal
+   of inactive package versions. Protect selected and active versions from
+   removal and explain how to switch away first.
+
+Persist the package registry and immutable versioned assets across native
+and Docker upgrades. Serve only registered assets at versioned URLs with
+fixed content types and no server-side execution. Keep staged files private.
+Serialize changes per theme and publish a version only after its files are
+complete and available to all web instances. A failed install or update
+leaves the previous version usable. Reject different contents for an existing
+ID and version. Audit management actions and failures with actor, publisher,
+theme, version and outcome. Recheck installed packages on panel upgrade or
+trust changes. A revoked publisher makes its packages unavailable.
 
 ## Selection and recovery
 
 On each change, Laravel must recheck permissions, the registered ID, API
 compatibility and required assets before saving. Reject invalid choices
-without changing the active theme. Store only the selected ID through
+without changing the active theme. Store the selected ID and package version through
 [PanelSettings](0038-panel-settings.md), audit the actor and previous and
-new IDs, invalidate shared settings caches and refresh the Inertia asset
+new IDs and versions, invalidate shared settings caches and refresh the Inertia asset
 version. Reload the initiating browser. Other sessions pick up the change
 on their next navigation.
 
@@ -115,7 +162,7 @@ accepts `CUSTOM_THEME` for the panel, nginx and native release targets.
 Keep custom sources in a separate checkout across upgrades.
 
 This release ships only the default build. The settings page, prebuilt
-Harbor and emergency override described in the amendment are planned.
+Harbor, package manager and emergency override are planned.
 
 ## Acceptance checks for the amendment
 
@@ -126,3 +173,9 @@ Harbor and emergency override described in the amendment are planned.
   settings unchanged. Check the audit log after successful changes.
 - Upgrade an existing installation with a custom environment selection.
   Test a missing build and recover from broken JavaScript using the override.
+- On native and Docker installations, upload a trusted package, preview it
+  without executing its code, install, activate, update, roll back, deactivate
+  and uninstall. Verify persistence after a restart and panel upgrade.
+- Reject tampered, unsigned, oversized and incompatible packages, unsafe
+  archives, publisher changes and unauthorized removal. Interrupt an update
+  and verify the active version still works. Revoke its key and check fallback.
