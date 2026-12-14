@@ -16,6 +16,7 @@ use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Jobs\RunServerTask;
+use App\Jobs\StopMoveMigration;
 use App\Jobs\StopProxmoxTask;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
@@ -71,7 +72,7 @@ final class TaskFailer
 
         // The server stays as it is; the move says how far it got (docs/adr/0037 §7).
         if ($task->type === TaskType::Move) {
-            $task->move?->markFailed($message);
+            $this->failMove($task, $message);
         }
 
         $this->failQueuedApp($task, $message);
@@ -82,6 +83,37 @@ final class TaskFailer
             $this->notifier->backupFailed($task);
         } else {
             $this->notifier->taskFailed($task);
+        }
+    }
+
+    /**
+     * A move that failed while Proxmox may still copy its VM (its migration
+     * started, or may have) keeps its target VMID and addresses until
+     * StopMoveMigration has found out whether the copy finished: it records
+     * a finished copy (*Finish the move*), stops one still running and
+     * releases them only once the VM is known not to have moved.
+     */
+    private function failMove(Task $task, string $message): void
+    {
+        $move = $task->move;
+
+        if ($move === null) {
+            return;
+        }
+
+        $settling = $move->migrated_at === null
+            && $task->stage === 'migrate'
+            && (is_string($task->stageValue('upid')) || $task->stageValue('start_unknown') === true);
+
+        $move->markFailed($message, $settling);
+
+        if ($settling) {
+            try {
+                StopMoveMigration::dispatch($task->id);
+            } catch (Throwable $e) {
+                // The move keeps holding its target; an administrator's *Mark as failed* queues it again.
+                report($e);
+            }
         }
     }
 

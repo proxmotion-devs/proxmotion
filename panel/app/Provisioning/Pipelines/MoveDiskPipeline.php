@@ -200,12 +200,16 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
                     pollSeconds: 30,
                 );
             } catch (ProxmoxUnreachable $e) {
-                // Not a refusal: the move may still be running, so it is never given up on.
+                // Not a refusal: the move may still be running, so the stage runs again
+                // (StageRunner::retryAfterUnreachable()) until the task's deadline stops it.
                 throw $e;
             } catch (ProxmoxException $e) {
                 // The server works as before with a small disk where it was (e.g. a TPM state
                 // Proxmox moves only while the VM is stopped); a disk it boots from has to move.
                 if (! $small) {
+                    // Placement and later moves read where the boot disk is from storage_id.
+                    $this->recordBootStorage($client, $server);
+
                     throw $e;
                 }
 

@@ -98,9 +98,10 @@ final readonly class VmOwnership
             throw ForeignVm::refused($server->vmid);
         }
 
-        // A clone a reinstall made and has not configured yet carries the server's VM name.
-        // Before it is provisioned, a fresh clone keeps the template's MAC until it is configured.
-        if ($strict && ! $unprovisioned && ! self::namesServer($config, $server) && ($config['name'] ?? null) !== $server->vmName() && $server->mac_address !== null) {
+        // A clone a reinstall made and has not configured yet keeps the template's MAC, but its
+        // notes name the server from the clone on (CreateServerPipeline::startClone()). A VM
+        // with the server's name alone is not its: another VM may carry the same hostname.
+        if ($strict && ! $unprovisioned && ! self::namesServer($config, $server) && $server->mac_address !== null) {
             $mac = $this->network->macAddress($config);
 
             if ($mac !== null && strcasecmp($mac, $server->mac_address) !== 0) {

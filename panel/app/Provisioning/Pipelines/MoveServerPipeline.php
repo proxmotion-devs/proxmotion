@@ -16,6 +16,7 @@ use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\ServerMove;
 use App\Models\Task;
+use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\IpAllocator;
 use App\Provisioning\Moves\ServerMover;
@@ -26,6 +27,7 @@ use App\Provisioning\Stages\HasOwnDeadline;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
 use App\Provisioning\VmLabels;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Data\RemoteEndpoint;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxException;
@@ -190,7 +192,22 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         try {
             // The move's deadline ends a migration that takes too long (deadlineExceeded()),
             // so its own wait is longer and never fires first.
-            $delay = $this->stages->proxmoxTask($task, $client, fn () => $this->startMigration($move), timeoutSeconds: ($this->deadlineMinutes() + 60) * 60);
+            $delay = $this->stages->proxmoxTask($task, $client, function () use ($task, $move): Upid {
+                try {
+                    return $this->startMigration($move);
+                } catch (ProxmoxUnreachable $e) {
+                    // The migration may have started without its UPID: the task fails, and the
+                    // move holds its target until StopMoveMigration has found out (TaskFailer).
+                    if ($e->maybeSent) {
+                        $task->rememberForStage(['start_unknown' => true]);
+                    }
+
+                    throw $e;
+                }
+            }, timeoutSeconds: ($this->deadlineMinutes() + 60) * 60);
+        } catch (ProxmoxUnreachable $e) {
+            // The copy may go on: run again (StageRunner::retryAfterUnreachable()), never started again here.
+            throw $e;
         } catch (ProxmoxException $e) {
             if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
                 $this->startAgain($client, $move);
@@ -221,11 +238,34 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
     {
         $move = $task->move;
 
-        if ($stage !== 'migrate' || $move === null || $move->migrated_at !== null) {
+        if ($stage !== 'migrate' || $move === null) {
+            return;
+        }
+
+        if ($move->migrated_at !== null) {
+            $move->settled();
+
             return;
         }
 
         $client = $this->source($move);
+
+        // The request that starts the migration was lost: whether it started is found out first.
+        if (! is_string($task->stageValue('upid')) && $task->stageValue('start_unknown') === true) {
+            $moved = $this->findMigration($task, $move, $client);
+
+            if ($moved === null) {
+                return;
+            }
+
+            if ($moved) {
+                $this->copied($task, $move);
+                $move->settled();
+
+                return;
+            }
+        }
+
         $upid = $task->stageValue('upid');
         $upid = is_string($upid) ? Upid::parse($upid) : null;
 
@@ -238,6 +278,7 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
                 }
 
                 $this->copied($task, $move);
+                $move->settled();
 
                 return;
             } catch (ProxmoxUnreachable) {
@@ -258,8 +299,47 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
             }
         }
 
+        $task->rememberForStage(['start_unknown' => null]);
+
         if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
             $this->startAgain($client, $move);
+        }
+
+        $move->settled();
+    }
+
+    /**
+     * After a lost request to start the migration: its Proxmox task if it
+     * runs (remembered as the stage's UPID, false), true when the VM is
+     * already at its target, false when it is still on its node and nothing
+     * moves it, null while that is not known (Proxmox unreachable).
+     */
+    private function findMigration(Task $task, ServerMove $move, ProxmoxClient $client): ?bool
+    {
+        try {
+            foreach ($client->tasks()->activeForVm($move->sourceNode->name, $move->source_vmid) as $active) {
+                if (str_contains($active->type, 'migrate')) {
+                    $task->rememberForStage(['upid' => $active->value, 'start_unknown' => null]);
+
+                    return false;
+                }
+            }
+
+            if ($client->qemu($move->sourceNode->name)->config($move->source_vmid) !== null) {
+                return false;
+            }
+
+            $config = $this->target($move)->qemu($move->targetNode->name)->config($move->target_vmid);
+
+            if ($config === null) {
+                return null;
+            }
+
+            app(VmOwnership::class)->assertConfig($config, $move->server);
+
+            return true;
+        } catch (ProxmoxException|ForeignVm) {
+            return null;
         }
     }
 

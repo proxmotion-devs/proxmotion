@@ -14,6 +14,7 @@ use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClient;
 use Closure;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
@@ -26,16 +27,64 @@ final readonly class StageRunner
     /** Seconds of work after which a run stops and queues the rest, far below a job's timeout. */
     public const RUN_BUDGET_SECONDS = 300;
 
+    /** Seconds until a stage that could not reach Proxmox is run again. */
+    public const UNREACHABLE_RETRY_SECONDS = 15;
+
+    /**
+     * A run that could not reach Proxmox (a node restarting, a network
+     * outage of a few seconds): the stage is run again after a short wait,
+     * since a Proxmox task it started goes on meanwhile and failing the task
+     * would leave the panel's state behind Proxmox's. Only while the task has
+     * time left: past its deadline it ends like any stage that has to wait.
+     *
+     * Not when a request that may have reached Proxmox was lost before its
+     * task was known (no UPID in the stage): sending it again could start a
+     * second clone, migration or disk move.
+     *
+     * @return int the seconds until the task should run again
+     *
+     * @throws ProxmoxUnreachable when trying again is not safe
+     * @throws TaskDeadlineExceeded when the task is past its deadline
+     */
+    public function retryAfterUnreachable(Task $task, StagedPipeline $pipeline, ProxmoxUnreachable $e): int
+    {
+        if ($e->maybeSent && ! is_string($task->stageValue('upid'))) {
+            throw $e;
+        }
+
+        $minutes = $this->deadlineMinutes($pipeline);
+        $deadline = $task->deadline_at ?? Carbon::now()->addMinutes($minutes);
+        $task->forceFill(['deadline_at' => $deadline, 'heartbeat_at' => Carbon::now()])->save();
+
+        if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
+            if ($pipeline instanceof HandlesDeadline) {
+                $pipeline->deadlineExceeded($task, $task->stage ?? $pipeline->stages()[0]);
+            }
+
+            throw TaskDeadlineExceeded::after($minutes);
+        }
+
+        Log::warning('A staged task could not reach Proxmox; its stage runs again.', ['task' => $task->uuid, 'stage' => $task->stage, 'error' => $e->getMessage()]);
+
+        return self::UNREACHABLE_RETRY_SECONDS;
+    }
+
+    private function deadlineMinutes(StagedPipeline $pipeline): int
+    {
+        return max(1, $pipeline instanceof HasOwnDeadline ? $pipeline->deadlineMinutes() : (int) PanelSettings::get('provisioning_deadline_minutes'));
+    }
+
     /**
      * @return int|null null once the last stage is done, else the seconds until the task should run again
      *
      * @throws TaskDeadlineExceeded when the task is past its deadline
+     * @throws ProxmoxUnreachable when a stage cannot reach Proxmox (retryAfterUnreachable())
      */
     public function advance(Task $task, StagedPipeline $pipeline): ?int
     {
         $stages = $pipeline->stages();
         $started = Carbon::now();
-        $minutes = max(1, $pipeline instanceof HasOwnDeadline ? $pipeline->deadlineMinutes() : (int) PanelSettings::get('provisioning_deadline_minutes'));
+        $minutes = $this->deadlineMinutes($pipeline);
         $stage = $task->stage ?? $stages[0];
         $index = array_search($stage, $stages, true);
 

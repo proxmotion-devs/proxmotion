@@ -86,9 +86,8 @@ final readonly class CreateServerPipeline implements StagedPipeline
     }
 
     /**
-     * Whether a Proxmox QEMU config belongs to this server: configured, its
-     * description names the server; cloned but not configured yet, it has the
-     * name the clone gave it.
+     * Whether a Proxmox QEMU config belongs to this server: its notes name
+     * the server, which the clone writes already (startClone()).
      *
      * @param  array<string, mixed>|null  $config
      */
@@ -99,9 +98,10 @@ final readonly class CreateServerPipeline implements StagedPipeline
             return false;
         }
 
+        // Not by its name: another VM may carry the same hostname; the panel's clones name
+        // their server in their notes from the start (startClone()).
         return $config === null
-            || str_contains(is_string($config['description'] ?? null) ? $config['description'] : '', "Server {$server->uuid}")
-            || ($config['name'] ?? null) === $server->vmName();
+            || str_contains(is_string($config['description'] ?? null) ? $config['description'] : '', "Server {$server->uuid}");
     }
 
     /**
@@ -346,6 +346,9 @@ final readonly class CreateServerPipeline implements StagedPipeline
             templateVmid: $template->vmid,
             newVmid: $server->vmid,
             name: $server->vmName(),
+            // The clone names its server from the start, so it is known as the server's own
+            // before the configure step writes the rest (VmOwnership, isOwnedConfig()).
+            description: VmLabels::description($server),
             storage: $server->storage?->name,
             pool: $server->cluster->resource_pool,
             targetNode: $server->node->name,

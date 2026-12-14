@@ -40,6 +40,7 @@ use App\Provisioning\Stages\TaskDeadlineExceeded;
 use App\Provisioning\TaskFailer;
 use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -105,8 +106,6 @@ class RunServerTask implements ShouldQueue
         }
 
         try {
-            $this->assertOwnVm($task);
-
             $staged = match ($task->type) {
                 TaskType::Create => $task->server->guest_type === GuestType::Lxc ? app(CreateContainerPipeline::class) : $create,
                 TaskType::Reinstall => $task->server->guest_type === GuestType::Lxc ? app(ReinstallContainerPipeline::class) : $reinstall,
@@ -122,6 +121,8 @@ class RunServerTask implements ShouldQueue
                     return;
                 }
             } else {
+                $this->assertOwnVm($task);
+
                 match ($task->type) {
                     TaskType::Suspend => $power->suspend($task),
                     TaskType::Unsuspend => $power->unsuspend($task),
@@ -169,8 +170,8 @@ class RunServerTask implements ShouldQueue
      * (App\Provisioning\VmOwnership), before every run of a task. Creating,
      * reinstalling and terminating check it themselves where they find the
      * VM; a backup's deletion does not touch the VM. The MAC address is only
-     * compared when the task starts: a later run of a staged task may follow
-     * a restore or a move that changed it.
+     * compared before the task's first stage: a later run of a staged task
+     * may follow a restore or a move that changed it.
      *
      * @throws ForeignVm
      */
@@ -189,12 +190,18 @@ class RunServerTask implements ShouldQueue
 
         if ($move !== null && $move->migrated_at !== null && $move->recorded_at === null) {
             $config = $clients->forCluster($move->targetCluster)->qemu($move->targetNode->name)->config($move->target_vmid);
-            app(VmOwnership::class)->assertConfig($config, $server, strict: $this->dispatch === 0);
+            app(VmOwnership::class)->assertConfig($config, $server, strict: $this->firstRun($task));
 
             return;
         }
 
-        app(VmOwnership::class)->assertServer($clients->forCluster($server->cluster), $server, strict: $this->dispatch === 0);
+        app(VmOwnership::class)->assertServer($clients->forCluster($server->cluster), $server, strict: $this->firstRun($task));
+    }
+
+    /** No stage has run yet: also a run queued again because Proxmox was unreachable before the first one. */
+    private function firstRun(Task $task): bool
+    {
+        return $this->dispatch === 0 || $task->stage === null;
     }
 
     /**
@@ -204,7 +211,25 @@ class RunServerTask implements ShouldQueue
      */
     private function runStages(Task $task, StagedPipeline $pipeline, StageRunner $stages): bool
     {
-        while (($delay = $stages->advance($task, $pipeline)) !== null) {
+        $owned = false;
+
+        while (true) {
+            try {
+                if (! $owned) {
+                    $this->assertOwnVm($task);
+                    $owned = true;
+                }
+
+                $delay = $stages->advance($task, $pipeline);
+            } catch (ProxmoxUnreachable $e) {
+                // A short outage of Proxmox does not end the task (StageRunner::retryAfterUnreachable()).
+                $delay = $stages->retryAfterUnreachable($task, $pipeline, $e);
+            }
+
+            if ($delay === null) {
+                return true;
+            }
+
             if ($this->job === null || $this->job instanceof SyncJob) {
                 Sleep::for($delay)->seconds();
 
@@ -227,8 +252,6 @@ class RunServerTask implements ShouldQueue
 
             return false;
         }
-
-        return true;
     }
 
     /**

@@ -34,11 +34,13 @@ final readonly class QemuResource
     /**
      * @param  string|null  $format  of a full clone's disks on a file storage (raw, qcow2); null keeps Proxmox's choice
      */
-    public function clone(int $templateVmid, int $newVmid, string $name, ?string $storage, ?string $pool, ?string $targetNode = null, bool $full = true, ?string $format = null): Upid
+    public function clone(int $templateVmid, int $newVmid, string $name, ?string $storage, ?string $pool, ?string $targetNode = null, bool $full = true, ?string $format = null, ?string $description = null): Upid
     {
         $params = array_filter([
             'newid' => $newVmid,
             'name' => $name,
+            // Replaces the template's notes (VM.Clone and VM.Allocate cover it, PVE 9 clone_vm).
+            'description' => $description,
             'full' => $full ? 1 : 0,
             'storage' => $full ? $storage : null,
             'format' => $full && $storage !== null ? $format : null,

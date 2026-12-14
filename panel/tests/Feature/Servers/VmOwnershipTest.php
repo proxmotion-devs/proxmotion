@@ -164,7 +164,31 @@ class VmOwnershipTest extends TestCase
 
         $this->assertFalse(CreateServerPipeline::isOwnedConfig($config, $this->server));
         $this->assertFalse(CreateServerPipeline::isOwnedConfig(['name' => $this->server->vmName(), 'template' => 1], $this->server));
-        $this->assertTrue(CreateServerPipeline::isOwnedConfig(['name' => $this->server->vmName()], $this->server));
+        // Its name alone never makes a VM the server's: another VM may carry the same hostname.
+        $this->assertFalse(CreateServerPipeline::isOwnedConfig(['name' => $this->server->vmName()], $this->server));
+        $this->assertTrue(CreateServerPipeline::isOwnedConfig(['name' => 'anything', 'description' => "Managed by Proxmotion. Server {$this->server->uuid}"], $this->server));
+    }
+
+    public function test_a_vm_made_by_hand_with_the_servers_name_is_never_touched()
+    {
+        $this->replaceTheVmByHand();
+        $this->proxmox->vms[$this->server->vmid]['config']['name'] = $this->server->vmName();
+
+        $task = app(ServerPower::class)->request($this->server, PowerAction::Stop, $this->admin, null)->refresh();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame('running', $this->proxmox->vms[$this->server->vmid]['status']);
+
+        $terminate = app(TaskRunner::class)->start($this->server->refresh(), TaskType::Terminate, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Failed, $terminate->status);
+        $this->assertArrayHasKey($this->server->vmid, $this->proxmox->vms, 'Not deleted for carrying the server\'s name.');
+    }
+
+    public function test_the_clone_names_its_server_in_its_notes_from_the_start()
+    {
+        $clone = collect($this->proxmox->writes)->first(fn (array $write) => str_ends_with($write['path'], '/clone'));
+
+        $this->assertNotNull($clone);
+        $this->assertStringContainsString("Server {$this->server->uuid}", (string) $clone['data']['description']);
     }
 
     public function test_an_administrators_note_mentioning_a_uuid_does_not_lock_the_server_out()

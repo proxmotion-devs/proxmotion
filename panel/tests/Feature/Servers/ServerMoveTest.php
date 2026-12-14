@@ -752,6 +752,142 @@ class ServerMoveTest extends TestCase
         $this->assertNull($move->migrated_at);
     }
 
+    /**
+     * Run the task's queued runs like a worker until it has ended.
+     */
+    private function workAll(Task $task, int $from = 0): void
+    {
+        for ($dispatch = $from; ; $dispatch++) {
+            $this->work($dispatch, $task);
+
+            if ($task->refresh()->status !== TaskStatus::Running) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * A queued move to another location (which shuts the server down first).
+     */
+    private function queuedLocationMove(): ServerMove
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $fra = Location::factory()->create(['code' => 'fra1']);
+        app(GenerateIpAddresses::class)->handle(IpPool::factory()->for($fra)->create(['network' => '198.51.100.0/29', 'gateway' => '198.51.100.1']));
+        $pvec1 = $this->otherCluster($fra);
+        Queue::fake([RunServerTask::class, StopMoveMigration::class]);
+
+        return $this->move(new MoveTarget(node: $pvec1));
+    }
+
+    public function test_a_lost_connection_while_proxmox_copies_the_vm_does_not_fail_the_move()
+    {
+        $this->proxmox->runningPolls['qmigrate'] = 1;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $this->work(0, $task);
+        $this->assertSame('migrate', $task->refresh()->stage);
+
+        // Proxmox cannot be reached for a moment while it goes on copying the VM.
+        $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#'] = 10;
+        $this->work(1, $task);
+
+        $task->refresh();
+        $this->assertSame(TaskStatus::Running, $task->status, (string) $task->error);
+        $this->assertSame('migrate', $task->stage);
+        $this->assertSame(2, $task->dispatch, 'The stage runs again later.');
+        $this->assertNotSame([], $move->reservedAddresses()->pluck('id')->all());
+
+        $this->proxmox->timeouts = [];
+        $this->workAll($task, 2);
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->refresh()->status);
+        $this->assertCount(1, $this->proxmox->remoteMigrations, 'The migration is started once.');
+        $this->assertSame('fra1', $this->server->refresh()->location->code);
+    }
+
+    public function test_a_lost_connection_past_the_deadline_stops_the_copy_and_fails_the_move()
+    {
+        config(['proxmotion.moves.deadline_minutes' => 30]);
+        $this->proxmox->runningPolls['qmigrate'] = 10;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $this->work(0, $task);
+
+        Carbon::setTestNow(Carbon::now()->addMinutes(31));
+        $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#'] = 1;
+        $this->work(1, $task);
+
+        $task->refresh();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame('The task did not finish within 30 minutes.', $task->error);
+        $this->assertNotSame([], $this->proxmox->stoppedTasks, 'The copy still running is stopped.');
+        $this->assertNull($move->refresh()->migrated_at);
+        $this->assertNull($move->settling_at, 'Proxmox said the copy is over: nothing is held any more.');
+        $this->assertSame(0, IpAddress::query()->whereNotNull('server_move_id')->count());
+    }
+
+    public function test_a_lost_start_of_the_copy_holds_the_target_until_proxmox_says_the_vm_did_not_move()
+    {
+        $this->proxmox->timeouts['POST #^/nodes/[^/]+/qemu/\d+/remote_migrate$#'] = 1;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $held = $move->reservedAddresses()->pluck('id')->all();
+
+        $this->workAll($task);
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString('the request may have been received', (string) $task->error);
+        $move->refresh();
+        $this->assertSame(ServerMoveStatus::Failed, $move->status);
+        $this->assertNotNull($move->settling_at);
+        $this->assertSame($held, $move->reservedAddresses()->pluck('id')->all(), 'Never given to another server while the VM may be moving.');
+        $this->assertContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+        $this->assertSame('stopped', $this->proxmox->vms[$move->source_vmid]['status'], 'Not started again while it may be copied.');
+
+        try {
+            app(TaskRunner::class)->start($this->server->refresh(), TaskType::Start, $this->admin);
+            $this->fail('A task started while the move was not settled.');
+        } catch (ProvisioningException $e) {
+            $this->assertStringContainsString('still finding out whether Proxmox moved this server', $e->getMessage());
+        }
+
+        Queue::assertPushed(StopMoveMigration::class, fn (StopMoveMigration $job) => $job->taskId === $task->id);
+        app()->call([Queue::pushed(StopMoveMigration::class)->sole(), 'handle']);
+
+        $move->refresh();
+        $this->assertNull($move->settling_at);
+        $this->assertNull($move->migrated_at);
+        $this->assertSame([], $move->reservedAddresses()->pluck('id')->all(), 'The VM did not move: its target is free again.');
+        $this->assertNotContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+        $this->assertSame('running', $this->proxmox->vms[$move->source_vmid]['status'], 'The server it shut down is started again.');
+        $this->assertSame($this->location->id, $this->server->refresh()->location_id);
+    }
+
+    public function test_a_lost_start_of_a_copy_proxmox_made_after_all_is_recorded_for_finishing()
+    {
+        $this->proxmox->timeouts['POST #^/nodes/[^/]+/qemu/\d+/remote_migrate$#'] = 1;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $held = $move->reservedAddresses()->pluck('id')->all();
+        $this->workAll($task);
+        $this->assertNotNull($move->refresh()->settling_at);
+
+        // Proxmox received the request and copied the VM; its answer was lost.
+        $this->other->vms[$move->target_vmid] = [...$this->proxmox->vms[$move->source_vmid], 'node' => 'pveb1'];
+        unset($this->proxmox->vms[$move->source_vmid]);
+
+        app()->call([Queue::pushed(StopMoveMigration::class)->sole(), 'handle']);
+
+        $move->refresh();
+        $this->assertNull($move->settling_at);
+        $this->assertNotNull($move->migrated_at);
+        $this->assertTrue($move->canFinish());
+        $this->assertSame($held, $move->reservedAddresses()->pluck('id')->all(), 'The moved VM keeps its new addresses.');
+        $this->assertContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+    }
+
     public function test_servers_are_moved_off_a_node_together()
     {
         $pve1 = $this->server->node;
