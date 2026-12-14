@@ -26,6 +26,7 @@ use App\Provisioning\StaleVolumes;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
@@ -253,6 +254,23 @@ class DiskMoveTest extends TestCase
         $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
         // A data disk is Proxmox's to delete (delete=1), never the panel's.
         $this->assertNull($this->server->stale_volumes);
+    }
+
+    public function test_a_lost_connection_while_a_disk_moves_does_not_fail_the_move()
+    {
+        Sleep::fake();
+        $this->proxmox->runningPolls['qmmove'] = 2;
+        $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#'] = 3;
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.servers.disk-move', $this->server), ['storage' => $this->ssd->id])
+            ->assertSessionHasNoErrors();
+
+        $task = $this->server->tasks()->where('type', TaskType::MoveDisk)->sole();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame(0, $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#']);
+        $this->assertCount(2, $this->proxmox->diskMoves, 'Each disk is moved once.');
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
     }
 
     public function test_snapshots_taken_outside_the_panel_refuse_the_move()

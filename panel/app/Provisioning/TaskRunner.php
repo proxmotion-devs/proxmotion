@@ -80,6 +80,12 @@ final class TaskRunner
             throw new ProvisioningException('The server was moved but the move is not finished. Finish the move first.');
         }
 
+        // A failed move's copy may still be running in Proxmox: nothing may act on the VM
+        // until StopMoveMigration knows where it is.
+        if (ServerMove::query()->where('server_id', $server->id)->whereNotNull('settling_at')->exists()) {
+            throw new ProvisioningException('The panel is still finding out whether Proxmox moved this server for a failed move. Try again in a few minutes.');
+        }
+
         $running = $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->lockForUpdate()->first(['id']);
 
         if ($running !== null) {

@@ -38,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property bool|null $was_running whether the VM ran when the move began; null until it is known
  * @property Carbon|null $migrated_at when Proxmox finished moving the VM
  * @property Carbon|null $recorded_at when the server was recorded at the target
+ * @property Carbon|null $settling_at since when a failed move waits to know whether Proxmox copied its VM (StopMoveMigration)
  * @property Carbon|null $finished_at
  * @property string|null $error
  * @property Carbon|null $created_at
@@ -70,6 +71,7 @@ class ServerMove extends Model
             'was_running' => 'boolean',
             'migrated_at' => 'datetime',
             'recorded_at' => 'datetime',
+            'settling_at' => 'datetime',
             'finished_at' => 'datetime',
         ];
     }
@@ -90,7 +92,7 @@ class ServerMove extends Model
                 ->whereIn('status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
                 ->orWhere(fn ($failed) => $failed
                     ->where('status', ServerMoveStatus::Failed)
-                    ->whereNotNull('migrated_at')))
+                    ->where(fn ($held) => $held->whereNotNull('migrated_at')->orWhereNotNull('settling_at'))))
             ->pluck('target_vmid')
             ->all()));
     }
@@ -100,15 +102,42 @@ class ServerMove extends Model
      * where it was, so the addresses held for it are free again; once moved,
      * they stay reserved so an administrator can finish the move (docs/adr/0037 §7).
      */
-    public function markFailed(string $message): void
+    public function markFailed(string $message, bool $settling = false): void
     {
-        $this->forceFill(['status' => ServerMoveStatus::Failed, 'error' => $message, 'finished_at' => now()])->save();
+        $this->forceFill([
+            'status' => ServerMoveStatus::Failed,
+            'error' => $message,
+            'finished_at' => now(),
+            'settling_at' => $settling && $this->migrated_at === null ? now() : null,
+        ])->save();
 
-        if ($this->migrated_at === null && $this->recorded_at === null) {
-            IpAddress::query()->where('server_move_id', $this->id)->update(['server_move_id' => null]);
+        if ($this->settling_at === null) {
+            $this->releaseUnmoved();
         }
 
         AuditLog::record('server.move_failed', $this->user, $this->server, ['hostname' => $this->server->hostname, 'kind' => $this->kind->value, 'error' => $message, 'moved' => $this->migrated_at !== null]);
+    }
+
+    /**
+     * Whether Proxmox copied the VM of a failed move is known now: moved, it
+     * keeps its target for *Finish the move*; not moved, the target VMID and
+     * the addresses held for it are free again.
+     */
+    public function settled(): void
+    {
+        if ($this->settling_at === null) {
+            return;
+        }
+
+        $this->forceFill(['settling_at' => null])->save();
+        $this->releaseUnmoved();
+    }
+
+    private function releaseUnmoved(): void
+    {
+        if ($this->migrated_at === null && $this->recorded_at === null) {
+            IpAddress::query()->where('server_move_id', $this->id)->update(['server_move_id' => null]);
+        }
     }
 
     /**

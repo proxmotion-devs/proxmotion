@@ -446,6 +446,10 @@ class FakeProxmoxCluster
                 'status' => 'stopped',
             ];
             $this->vms[$newId]['config']['name'] = $data['name'];
+
+            if (isset($data['description'])) {
+                $this->vms[$newId]['config']['description'] = (string) $data['description'];
+            }
             // A linked clone's volume names its base volume, as on thin LVM and ZFS.
             $this->vms[$newId]['config']['scsi0'] = $linked
                 ? (string) preg_replace('/^([^:]+):(base-\d+-disk-\d+)/', "\$1:\$2/vm-{$newId}-disk-0", (string) $this->vms[$vmid]['config']['scsi0'])

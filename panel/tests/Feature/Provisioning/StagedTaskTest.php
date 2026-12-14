@@ -74,6 +74,60 @@ class StagedTaskTest extends TestCase
         return collect($task->steps)->firstWhere('key', $key);
     }
 
+    public function test_a_lost_connection_while_a_clone_runs_is_tried_again()
+    {
+        $this->proxmox->runningPolls['qmclone'] = 1;
+        $server = $this->queuedCreate();
+        $this->work($this->pushed(0));
+
+        $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#'] = 10;
+        $this->work($this->pushed(1));
+
+        $task = $server->tasks()->sole();
+        $this->assertSame(TaskStatus::Running, $task->status, (string) $task->error);
+        $this->assertSame('clone', $task->stage);
+        $this->assertSame(2, $task->dispatch);
+        $this->assertSame(ServerStatus::Provisioning, $server->refresh()->status);
+
+        $this->proxmox->timeouts = [];
+
+        for ($dispatch = 2; $task->refresh()->status === TaskStatus::Running; $dispatch++) {
+            $this->work($this->pushed($dispatch));
+        }
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $clones = array_filter($this->proxmox->writePaths(), fn (string $path) => str_ends_with($path, '/clone'));
+        $this->assertCount(1, $clones, 'The clone is started once.');
+    }
+
+    public function test_a_clone_request_that_may_have_reached_proxmox_is_not_sent_again()
+    {
+        $this->proxmox->timeouts['POST #^/nodes/[^/]+/qemu/\d+/clone$#'] = 1;
+        $server = $this->queuedCreate();
+
+        $this->work($this->pushed(0));
+
+        $task = $server->tasks()->sole();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString('the request may have been received', (string) $task->error);
+        Queue::assertPushed(RunServerTask::class, 1);
+    }
+
+    public function test_proxmox_unreachable_past_the_deadline_ends_the_task()
+    {
+        $this->proxmox->runningPolls['qmclone'] = 50;
+        $server = $this->queuedCreate();
+        $this->work($this->pushed(0));
+
+        Carbon::setTestNow(Carbon::now()->addMinutes(121));
+        $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#'] = 10;
+        $this->work($this->pushed(1));
+
+        $task = $server->tasks()->sole();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame('The task did not finish within 120 minutes.', $task->error);
+    }
+
     public function test_a_clone_that_outlasts_a_run_is_checked_again_in_later_runs()
     {
         $this->proxmox->runningPolls['qmclone'] = 2;

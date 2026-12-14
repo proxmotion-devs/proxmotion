@@ -4,19 +4,26 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Enums\ServerMoveStatus;
 use App\Models\Task;
 use App\Provisioning\Pipelines\MoveServerPipeline;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Jobs\SyncJob;
+use RuntimeException;
 
 /**
- * Stops the copy of a move an administrator marks as failed and waits for
- * Proxmox to clean it up (docs/adr/0037 §7), off the HTTP request: the stop
- * and the source VM's start again may take minutes. The administrator marks
- * the task failed again once the copy is over.
+ * Stops the copy of a move off the HTTP request and the failed task, and
+ * waits for Proxmox to clean it up (docs/adr/0037 §7): the stop and the
+ * source VM's start again may take minutes. Queued when an administrator
+ * marks a move failed whose copy may still run (they mark it failed again
+ * once the copy is over), and when a move's task failed while its copy may
+ * still run (TaskFailer): the move then holds its target VMID and addresses
+ * until this job knows whether Proxmox copied the VM, and runs again while
+ * Proxmox cannot be reached.
  */
-class StopMoveMigration implements ShouldBeUnique, ShouldQueue
+class StopMoveMigration implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 
@@ -27,7 +34,14 @@ class StopMoveMigration implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 600;
 
-    public function __construct(public int $taskId) {}
+    /** Seconds between two tries while whether the VM moved is not known; after an hour, ten minutes. */
+    public const int RETRY_SECONDS = 60;
+
+    public const int SLOW_RETRY_SECONDS = 600;
+
+    private const int FAST_ATTEMPTS = 60;
+
+    public function __construct(public int $taskId, public int $attempt = 1) {}
 
     public function uniqueId(): string
     {
@@ -38,8 +52,30 @@ class StopMoveMigration implements ShouldBeUnique, ShouldQueue
     {
         $task = Task::query()->find($this->taskId);
 
-        if ($task !== null) {
-            $moves->deadlineExceeded($task, 'migrate');
+        if ($task === null) {
+            return;
         }
+
+        $moves->deadlineExceeded($task, 'migrate');
+
+        $move = $task->move?->fresh();
+
+        // Settled, or the task still runs (an administrator's *Mark as failed*: they try again).
+        if ($move === null || $move->status !== ServerMoveStatus::Failed || $move->settling_at === null) {
+            return;
+        }
+
+        // Not known yet (Proxmox unreachable, the copy still stopping): look again later. The
+        // target VMID and addresses stay held meanwhile, never given to another server.
+        if ($this->job === null || $this->job instanceof SyncJob) {
+            return;
+        }
+
+        if ($this->attempt === self::FAST_ATTEMPTS) {
+            report(new RuntimeException("Whether Proxmox copied the VM of move {$move->uuid} is still not known after an hour."));
+        }
+
+        self::dispatch($this->taskId, $this->attempt + 1)
+            ->delay($this->attempt < self::FAST_ATTEMPTS ? self::RETRY_SECONDS : self::SLOW_RETRY_SECONDS);
     }
 }

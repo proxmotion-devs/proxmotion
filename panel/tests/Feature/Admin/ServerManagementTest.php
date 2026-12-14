@@ -750,6 +750,11 @@ class ServerManagementTest extends AdminTestCase
         $second = Server::factory()->for($this->node)->status(ServerStatus::Suspended)->create(['vmid' => 302]);
         $this->proxmox->addVm($first->vmid, $first->hostname)->addVm($second->vmid, $second->hostname, status: 'stopped');
 
+        // The panel's VMs name their server in their notes from the clone on; a name alone is no proof.
+        foreach ([$first, $second] as $server) {
+            $this->proxmox->vms[$server->vmid]['config']['description'] = "Managed by Proxmotion. Server {$server->uuid}";
+        }
+
         $this->post(route('admin.servers.bulk-terminate'), [
             'servers' => [$first->uuid, $second->uuid],
             'confirmation' => 'ONAYLIYORUM',
