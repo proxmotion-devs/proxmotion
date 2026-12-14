@@ -226,6 +226,27 @@ server.
 - [ ] **K22** — A template copy whose VMID was taken on the cluster before its clone → the copy
   fails, nothing is deleted.
 
+### 2.6c Outage retries, settling moves and clone notes (0.1.9-rc.5)
+
+- [ ] **K23** — Block Proxmox API traffic for ~20 s during a running server move (`migrate`
+  stage) → the staged task retries after 15 s and finishes once Proxmox is reachable again;
+  target VMID and addresses stay reserved throughout.
+- [ ] **K24** — Block Proxmox API traffic for ~20 s during a running disk move (`move_disk`
+  stage) → the staged task retries and finishes; `servers.storage_id` points to the target
+  storage.
+- [ ] **K25** — Force a permanent failure during a multi-disk `move_disk` after the boot disk
+  moved → `servers.storage_id` is updated to the boot disk's new storage.
+- [ ] **K26** — Fail a move task while Proxmox is still copying (`migrate` stage with UPID) →
+  `server_moves.settling_at` is set, new tasks on the server are refused, target VMID and
+  addresses stay held until `StopMoveMigration` confirms the outcome (`migrated_at` set for
+  *Finish the move* if Proxmox finished, or released once stopped).
+- [ ] **K27** — Create and reinstall a server on PVE 9 with a pool-limited token (`VM.Clone` +
+  `VM.Allocate`, no extra `VM.Config.*` on clone) → the clone carries `Managed by Proxmotion.
+  Server <uuid>` in its notes immediately after cloning, before `configure` runs.
+- [ ] **K28** — Replace a test server's VM by hand in Proxmox with a VM that has the **same
+  name** (`vmName`), a new MAC address and no Proxmotion notes → stop, power, configure,
+  reinstall, rebuild and terminate are all refused; the foreign VM is untouched.
+
 ### 2.7 Cluster page template copies heading
 
 - [ ] **C1** — Cluster page with a template copy running, one failed and one done → heading
