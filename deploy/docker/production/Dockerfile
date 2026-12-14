@@ -64,7 +64,9 @@ RUN set -eux; \
     npm ci --no-audit --no-fund
 
 COPY --from=vendor /var/www/panel ./
-RUN npm run build
+# Always keep the recovery build. Both the web and nginx targets use these assets.
+ARG CUSTOM_THEME=default
+RUN npm run build && if [ "$CUSTOM_THEME" != default ]; then PANEL_THEME="$CUSTOM_THEME" npm run build; fi
 
 # php-fpm, queue workers, the scheduler and Reverb: one role per container (entrypoint.sh).
 FROM php AS panel

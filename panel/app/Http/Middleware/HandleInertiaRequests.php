@@ -9,6 +9,7 @@ use App\Support\Broadcasting\ReverbClient;
 use App\Support\Locales;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Vite;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -29,7 +30,8 @@ class HandleInertiaRequests extends Middleware
      */
     public function version(Request $request): ?string
     {
-        return parent::version($request);
+        // Reload open tabs when the operator switches the selected build.
+        return Vite::manifestHash() ?? parent::version($request);
     }
 
     /**

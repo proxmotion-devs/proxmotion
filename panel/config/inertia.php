@@ -36,7 +36,7 @@ return [
     'pages' => [
 
         'paths' => [
-            resource_path('js/pages'),
+            base_path('themes/default/pages'),
         ],
 
         'extensions' => [
