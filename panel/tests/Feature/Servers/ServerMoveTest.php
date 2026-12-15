@@ -10,6 +10,7 @@ use App\Enums\ClusterType;
 use App\Enums\NetworkModel;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
+use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Enums\WebhookEvent;
@@ -289,6 +290,23 @@ class ServerMoveTest extends TestCase
 
         $move = $this->move(new MoveTarget(node: $pve2, routedConfirmed: true));
         $this->assertSame(ServerMoveStatus::Succeeded, $move->status);
+    }
+
+    public function test_cross_cluster_move_reuses_a_terminated_target_vmid(): void
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $target = $this->otherCluster();
+        $vmid = $this->server->vmid;
+        $old = Server::factory()->for($target)->status(ServerStatus::Terminated)->create(['vmid' => $vmid]);
+
+        $move = $this->move(new MoveTarget(node: $target));
+
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->status);
+        $this->assertSame($vmid, $move->target_vmid);
+        $this->assertSame($target->cluster_id, $this->server->refresh()->cluster_id);
+        $this->assertSame($vmid, $this->server->vmid);
+        $this->assertSame(ServerStatus::Terminated, $old->refresh()->status);
+        $this->assertSame($vmid, $old->vmid);
     }
 
     public function test_a_server_moves_to_another_cluster_of_its_location()

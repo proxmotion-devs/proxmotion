@@ -148,6 +148,18 @@ class ServerProvisioningTest extends TestCase
         $this->assertSame(['203.0.113.3'], $server->ipAddresses()->pluck('address')->all());
     }
 
+    public function test_creation_reuses_a_vmid_after_termination(): void
+    {
+        $old = Server::factory()->for($this->node)->status(ServerStatus::Terminated)->create(['vmid' => 100]);
+
+        $new = app(ServerCreator::class)->create($this->order())->refresh();
+
+        $this->assertSame(100, $new->vmid);
+        $this->assertSame(ServerStatus::Active, $new->status);
+        $this->assertNotSame($old->uuid, $new->uuid);
+        $this->assertSame(100, $old->refresh()->vmid);
+    }
+
     public function test_vmids_used_outside_the_panel_are_skipped()
     {
         $this->proxmox->addVm(100, 'existing-vm', pool: null);

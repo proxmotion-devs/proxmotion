@@ -3056,7 +3056,6 @@
     "This server cannot be marked as failed while it is terminated or has a task running.": "Sunucu sonlandırılmışken veya üzerinde çalışan bir görev varken hatalı olarak işaretlenemez.",
     "Draft has errors": "Taslakta hatalar var",
     "The server was moved but the move is not finished. Finish the move first.": "Sunucu taşındı ancak taşıma tamamlanmadı. Önce taşımayı tamamlayın.",
-    "VMID :vmid belonged to a terminated server of the panel. Give the VM another VMID in Proxmox to adopt it.": "VMID :vmid panelin sonlandırılmış bir sunucusuna aitti. Benimsemek için Proxmox'ta VM'ye başka bir VMID verin.",
     "Some of the chosen IPv4 addresses are no longer free.": "Seçilen IPv4 adreslerinden bazıları artık boş değil.",
     "Shut down (from inside, the power cut after the timeout)": "Kapat (önce düzgün kapatma, süre dolarsa güç kesilir)",
     "Pause (memory kept, carries on where it was)": "Dondur (bellek korunur, askı kaldırılınca kaldığı yerden devam eder)",

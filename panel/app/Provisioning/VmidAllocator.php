@@ -16,7 +16,7 @@ use App\Proxmox\ProxmoxClientFactory;
 
 /**
  * Finds a VMID that is free both on Proxmox and in the panel. Terminated
- * servers keep their VMID in the panel's history, and moves into a cluster
+ * servers keep their VMID only as history, and moves into a cluster
  * hold their target VMID until they are recorded (docs/adr/0037 §4). Callers
  * hold the location's provisioning lock for discovery and recheck the
  * reservation under a database lock before they write it.
@@ -33,7 +33,7 @@ final readonly class VmidAllocator
     {
         Cluster::query()->whereKey($cluster->id)->lockForUpdate()->firstOrFail();
 
-        if (Server::query()->where('cluster_id', $cluster->id)->where('vmid', $vmid)->exists()
+        if (Server::query()->occupying()->where('cluster_id', $cluster->id)->where('vmid', $vmid)->exists()
             || in_array($vmid, [...ServerMove::heldVmids($cluster), ...TemplateCopy::heldVmids($cluster)], true)) {
             throw new ProvisioningException('Another order took the same service id or VMID at the same time. Try again.');
         }
@@ -75,7 +75,7 @@ final readonly class VmidAllocator
             && $preferred >= $minimum
             && ! isset($held[$preferred])
             && ! isset($occupiedOnCluster[$preferred])
-            && ! Server::query()->where('cluster_id', $cluster->id)->where('vmid', $preferred)->exists()
+            && ! Server::query()->occupying()->where('cluster_id', $cluster->id)->where('vmid', $preferred)->exists()
             && $proxmox->isVmidFree($preferred)
         ) {
             return $preferred;
@@ -85,7 +85,7 @@ final readonly class VmidAllocator
         $candidate = max($proxmox->nextVmid(), $minimum);
         $takenInPanel = array_flip(array_map(
             'intval',
-            Server::query()->where('cluster_id', $cluster->id)->where('vmid', '>=', $candidate)->pluck('vmid')->all(),
+            Server::query()->occupying()->where('cluster_id', $cluster->id)->where('vmid', '>=', $candidate)->pluck('vmid')->all(),
         ));
 
         for ($proxmoxChecks = 0; $proxmoxChecks < 50; $candidate++) {

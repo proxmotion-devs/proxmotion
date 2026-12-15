@@ -204,7 +204,7 @@ class CreateServerTest extends ApiTestCase
 
         // The database refuses a second live server for the service too.
         $this->expectException(UniqueConstraintViolationException::class);
-        $copy = Server::query()->where('status', '!=', ServerStatus::Terminated)->sole()->replicate(['uuid', 'live_external_id']);
+        $copy = Server::query()->where('status', '!=', ServerStatus::Terminated)->sole()->replicate(['uuid', 'live_external_id', 'live_vmid']);
         $copy->forceFill(['vmid' => 999])->save();
     }
 
