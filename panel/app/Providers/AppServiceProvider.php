@@ -19,7 +19,6 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -51,14 +50,6 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
-
-        $appUrl = config('app.url');
-
-        if (is_string($appUrl) && $appUrl !== '') {
-            // Pin generated URLs (password resets, verifications, signed console links) to APP_URL
-            // so untrusted Host headers can never poison links sent to admins or customers.
-            URL::forceRootUrl(rtrim($appUrl, '/'));
-        }
 
         Gate::define('manage-themes', static function (User $user): bool {
             $admins = config('proxmotion.theme_admins');

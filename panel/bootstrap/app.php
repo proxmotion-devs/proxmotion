@@ -7,6 +7,7 @@ use App\Http\ErrorPages;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\AuthenticateConsoleProxy;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
+use App\Http\Middleware\ForceAppUrl;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleIdempotency;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -60,6 +61,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Forwarded headers only from TRUSTED_PROXIES (docs/adr/0054).
         $middleware->replace(BaseTrustProxies::class, TrustProxies::class);
+        $middleware->prepend(ForceAppUrl::class);
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
         // Guest scripts (admin OS template page) are stored exactly as typed.
         $middleware->trimStrings(except: ['script']);
