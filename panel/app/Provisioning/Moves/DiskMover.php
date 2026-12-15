@@ -38,7 +38,7 @@ final readonly class DiskMover
 
     /**
      * The storages of the server's node its disk can go to: available,
-     * taking VM disks, not the one it is on.
+     * taking VM disks, including its current one only to finish a failed move.
      *
      * @return Collection<int, Storage>
      */
@@ -47,11 +47,19 @@ final readonly class DiskMover
         return Storage::query()
             ->where('node_id', $server->node_id)
             ->where('is_available', true)
-            ->when($server->storage_id !== null, fn ($query) => $query->whereKeyNot($server->storage_id))
+            ->when($server->storage_id !== null && ! self::canResume($server), fn ($query) => $query->whereKeyNot($server->storage_id))
             ->orderBy('name')
             ->get()
             ->filter(fn (Storage $storage) => $storage->supportsVmDisks())
             ->values();
+    }
+
+    private static function canResume(Server $server): bool
+    {
+        $latest = $server->tasks()->where('type', TaskType::MoveDisk)->latest('id')->first(['status', 'input']);
+
+        return $latest?->status === TaskStatus::Failed
+            && ($latest->input['storage_id'] ?? null) === $server->storage_id;
     }
 
     /**
@@ -101,7 +109,7 @@ final readonly class DiskMover
 
             // Once the boot disk moved, the storage's free space may reflect it only partially,
             // so reserve the remaining additional disks without double-counting the boot disk.
-            if ($server->storage_id !== null && in_array($server->storage_id, $storageIds, true)) {
+            if (! ($task->input['resume'] ?? false) && $server->storage_id !== null && in_array($server->storage_id, $storageIds, true)) {
                 $queued += max(0, $required - $server->disk_mib);
             } else {
                 $queued += $required;
@@ -165,6 +173,7 @@ final readonly class DiskMover
                 'storage' => $storage->name,
                 'from' => $server->storage?->name,
                 'required_mib' => $requiredMib,
+                'resume' => $server->storage_id === $storage->id,
                 // File storages keep it as qcow2, so it can take snapshots there.
                 'format' => $storage->storesImageFiles() ? 'qcow2' : null,
             ], allowedFrom: [ServerStatus::Active]);

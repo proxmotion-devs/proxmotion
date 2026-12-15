@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Tests\Feature\Servers;
 
 use App\Domain\Servers\ServerPower;
@@ -29,6 +31,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
 use Tests\TestCase;
@@ -119,7 +122,7 @@ class DiskMoveTest extends TestCase
                 ->where('server.storage_disks.disks.1.health', 'warning'));
     }
 
-    public function test_the_old_cloud_init_drive_of_a_running_server_is_deleted_at_its_next_restart()
+    public function test_a_busy_cloud_init_drive_blocks_the_return_move_until_restart(): void
     {
         $vmid = $this->server->vmid;
         $old = (string) strstr((string) $this->proxmox->vms[$vmid]['config']['ide2'], ',', true);
@@ -133,7 +136,10 @@ class DiskMoveTest extends TestCase
 
         // Moving back meanwhile leaves the cloud-init drive where it is: its name is taken.
         $back = app(DiskMover::class)->move($this->server, $this->storage, $this->admin)->refresh();
-        $this->assertSame(TaskStatus::Succeeded, $back->status, (string) $back->error);
+        $this->assertSame(TaskStatus::Failed, $back->status);
+        $this->assertStringContainsString('ide2', (string) $back->error);
+        $this->assertStringContainsString('local-lvm', (string) $back->error);
+        $this->assertSame($this->storage->id, $this->server->refresh()->storage_id);
         $this->assertStringStartsWith('local-lvm:', (string) $this->proxmox->vms[$vmid]['config']['scsi0']);
         $this->assertStringStartsWith('fast-ssd:', (string) $this->proxmox->vms[$vmid]['config']['ide2']);
 
@@ -141,25 +147,61 @@ class DiskMoveTest extends TestCase
 
         $this->assertNull($this->server->refresh()->stale_volumes);
         $this->assertSame([], $this->proxmox->leftoverVolumes['local-lvm']);
+
+        $this->proxmox->diskMoves = [];
+        $retry = app(DiskMover::class)->move($this->server, $this->storage, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $retry->status, (string) $retry->error);
+        $this->assertSame(['ide2'], array_column($this->proxmox->diskMoves, 'disk'));
     }
 
-    public function test_the_efi_disk_and_tpm_state_move_too_and_a_refused_small_disk_stays()
+    /** @return array<string, array{string, list<string>}> */
+    public static function refusedDisks(): array
+    {
+        return [
+            'EFI' => ['efidisk0', ['efidisk0', 'tpmstate0', 'ide2']],
+            'TPM' => ['tpmstate0', ['tpmstate0', 'ide2']],
+            'cloud-init' => ['ide2', ['ide2']],
+        ];
+    }
+
+    /** @param list<string> $remaining */
+    #[DataProvider('refusedDisks')]
+    public function test_a_refused_disk_fails_the_move_and_only_remaining_disks_move_after_stopping(string $key, array $remaining): void
     {
         $vmid = $this->server->vmid;
         $this->proxmox->vms[$vmid]['config']['efidisk0'] = "local-lvm:vm-{$vmid}-disk-1,efitype=4m,size=4M";
         $this->proxmox->vms[$vmid]['config']['tpmstate0'] = "local-lvm:vm-{$vmid}-disk-2,size=4M,version=v2.0";
         $this->proxmox->vms[$vmid]['config']['ide0'] = 'local:iso/installer.iso,media=cdrom';
-        $this->proxmox->refuseDiskMoves = ['tpmstate0'];
+        $this->proxmox->refuseDiskMoves = [$key];
 
         $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin)->refresh();
 
-        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
-        $this->assertSame(['scsi0', 'efidisk0', 'tpmstate0', 'ide2'], array_column($this->proxmox->diskMoves, 'disk'));
-        $this->assertStringStartsWith('fast-ssd:', (string) $this->proxmox->vms[$vmid]['config']['efidisk0']);
-        $this->assertStringStartsWith('local-lvm:', (string) $this->proxmox->vms[$vmid]['config']['tpmstate0']);
-        // An ISO in a CD-ROM drive is no disk of the VM.
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString($key, (string) $task->error);
+        $this->assertStringContainsString('fast-ssd', (string) $task->error);
+        $this->assertStringContainsString('retry', (string) $task->error);
+        $this->assertStringStartsWith('local-lvm:', (string) $this->proxmox->vms[$vmid]['config'][$key]);
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
+
+        app(ServerPower::class)->request($this->server, PowerAction::Stop, $this->admin, null);
+        $this->assertTrue(DiskMover::targets($this->server->refresh())->contains($this->ssd));
+        // Enough room for the remaining disks, but not a second boot disk.
+        $this->ssd->forceFill(['used_bytes' => 399 * 1024 ** 3])->save();
+        $this->actingAs($this->admin)->get(route('admin.servers.show', $this->server))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('diskMove.targets.0.id', $this->ssd->id)
+                ->where('diskMove.targets.0.fits', true));
+
+        $this->proxmox->refuseDiskMoves = [];
+        $this->proxmox->diskMoves = [];
+        $this->post(route('admin.servers.disk-move', $this->server), ['storage' => $this->ssd->id])
+            ->assertSessionHasNoErrors();
+
+        $retry = $this->server->tasks()->where('type', TaskType::MoveDisk)->latest('id')->firstOrFail();
+        $this->assertSame(TaskStatus::Succeeded, $retry->status, (string) $retry->error);
+        $this->assertSame($remaining, array_column($this->proxmox->diskMoves, 'disk'));
         $this->assertSame('local:iso/installer.iso,media=cdrom', $this->proxmox->vms[$vmid]['config']['ide0']);
-        $this->assertStringContainsString('Proxmox refused', (string) collect($task->steps)->firstWhere('key', 'move_disk')['message']);
+        $this->assertFalse(DiskMover::targets($this->server->refresh())->contains($this->ssd));
     }
 
     public function test_an_old_copy_whose_name_the_vm_uses_again_is_forgotten_not_deleted()
@@ -257,6 +299,25 @@ class DiskMoveTest extends TestCase
         $this->assertNull($this->server->stale_volumes);
     }
 
+    public function test_a_retry_reserves_the_full_size_of_the_remaining_data_disk(): void
+    {
+        $vmid = $this->server->vmid;
+        $this->proxmox->vms[$vmid]['config']['scsi1'] = "local-lvm:vm-{$vmid}-disk-5,size=50G";
+        $this->proxmox->refuseDiskMoves = ['scsi1'];
+        $mover = app(DiskMover::class);
+        $mover->move($this->server, $this->ssd, $this->admin);
+        $this->server->refresh();
+
+        Queue::fake([RunServerTask::class]);
+        $placer = app(NodePlacer::class);
+        $before = $placer->freeDiskMib($this->ssd, $this->node);
+        $mover->move($this->server, $this->ssd, $this->admin);
+
+        $queuedTo = new \ReflectionMethod(DiskMover::class, 'queuedTo');
+        $this->assertSame(50 * 1024, $queuedTo->invoke(null, $this->ssd));
+        $this->assertSame($before - 50 * 1024, $placer->freeDiskMib($this->ssd, $this->node));
+    }
+
     public function test_a_lost_connection_while_a_disk_moves_does_not_fail_the_move()
     {
         Sleep::fake();
@@ -283,6 +344,7 @@ class DiskMoveTest extends TestCase
 
         $this->assertSame(TaskStatus::Failed, $task->status);
         $this->assertStringContainsString('snapshots on Proxmox', (string) $task->error);
+        $this->assertFalse(DiskMover::targets($this->server->refresh())->contains($this->storage));
         $this->assertSame([], $this->proxmox->diskMoves);
         $this->assertSame($this->storage->id, $this->server->refresh()->storage_id);
     }
@@ -543,7 +605,7 @@ class DiskMoveTest extends TestCase
         Queue::assertPushed(StopProxmoxTask::class, fn (StopProxmoxTask $job) => $job->upid === $upid);
     }
 
-    public function test_start_unknown_skips_failed_small_disk_instead_of_failing_move()
+    public function test_start_unknown_fails_when_the_tpm_state_did_not_move(): void
     {
         Queue::fake([RunServerTask::class]);
         $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
@@ -552,13 +614,36 @@ class DiskMoveTest extends TestCase
         $this->proxmox->vms[$vmid]['config']['tpmstate0'] = "local-lvm:vm-{$vmid}-disk-1,size=4M";
         $task->forceFill([
             'status' => TaskStatus::Running,
+            'dispatch' => 1,
             'stage' => 'move',
             'stage_state' => ['queue' => ['tpmstate0'], 'from' => "local-lvm:vm-{$vmid}-disk-1", 'start_unknown' => true],
         ])->save();
 
-        // VM is idle and tpmstate0 is still on local-lvm: small disk is skipped instead of failing the task.
-        $this->assertNull(app(MoveDiskPipeline::class)->runStage($task->refresh(), 'move'));
-        $this->assertTrue((bool) $task->refresh()->stageValue('skipped'));
+        $job = new RunServerTask($task->refresh(), 1);
+        $job->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+        $this->assertStringContainsString('tpmstate0', (string) $task->error);
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
+        $this->assertSame([], $this->proxmox->diskMoves);
+    }
+
+    public function test_the_record_stage_rejects_an_attached_disk_left_on_the_source(): void
+    {
+        Queue::fake([RunServerTask::class]);
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $vmid = $this->server->vmid;
+        $this->proxmox->vms[$vmid]['config']['scsi0'] = "fast-ssd:vm-{$vmid}-disk-0,size=40G";
+        $task->forceFill(['stage' => 'record', 'dispatch' => 1, 'status' => TaskStatus::Running])->save();
+
+        $job = new RunServerTask($task->refresh(), 1);
+        $job->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+        $this->assertStringContainsString('ide2', (string) $task->error);
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
     }
 
     private function assertRefused(callable $move): void

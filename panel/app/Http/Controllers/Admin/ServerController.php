@@ -421,7 +421,8 @@ class ServerController extends Controller
                     'name' => $storage->name,
                     'type' => $storage->type,
                     'free_bytes' => $storage->freeBytes(),
-                    'fits' => $storage->freeBytes() === null || $storage->freeBytes() >= $server->disk_mib * 1024 * 1024,
+                    // On retry the boot disk already fits. DiskMover checks the remaining disks on submission.
+                    'fits' => $storage->id === $server->storage_id || $storage->freeBytes() === null || $storage->freeBytes() >= $server->disk_mib * 1024 * 1024,
                 ])->values(),
             ],
             // The server's firewall and the rule sets that can be applied (docs/adr/0035).

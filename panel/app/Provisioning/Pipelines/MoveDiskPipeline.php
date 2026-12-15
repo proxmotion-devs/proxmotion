@@ -233,16 +233,7 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
                 }
                 $config = $qemu->config($server->vmid) ?? [];
                 if (! str_starts_with(self::volumes($config)[$key] ?? '', "{$target}:")) {
-                    if (self::isSmallDisk($key, (string) $task->stageValue('from'))) {
-                        $task->rememberForStage(['skipped' => true, 'start_unknown' => null]);
-                        $queue = $this->next($task, $queue);
-
-                        continue;
-                    }
-
-                    $this->recordBootStorage($client, $server);
-
-                    throw new ProvisioningException('Proxmox finished the move, but the disk is not on :storage.', ['storage' => $target]);
+                    $this->failMove($client, $server, $key, $target);
                 }
                 $this->recordCopy($task, $client, $server, $key, $target, $config);
                 $task->rememberForStage(['start_unknown' => null]);
@@ -264,16 +255,13 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
                 // Proxmox keeps a cloud-init drive's name on the target, so one left
                 // there by an earlier move (still in use by the VM) blocks it.
                 if (self::isCloudInit($from) && ! $this->clearCloudInitOnTarget($client, $server, $node, $target, $config)) {
-                    $task->rememberForStage(['skipped' => true]);
-                    $queue = $this->next($task, $queue);
-
-                    continue;
+                    $this->failMove($client, $server, $key, $target);
                 }
 
                 $task->rememberForStage(['from' => $from]);
             }
 
-            $small = in_array($key, ['efidisk0', 'tpmstate0'], true) || self::isCloudInit((string) $task->stageValue('from'));
+            $small = self::isSmallDisk($key, (string) $task->stageValue('from'));
 
             try {
                 $delay = $this->stages->proxmoxTask(
@@ -302,20 +290,13 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
                 // (StageRunner::retryAfterUnreachable()) until the task's deadline stops it.
                 throw $e;
             } catch (ProxmoxException $e) {
-                // The server works as before with a small disk where it was (e.g. a TPM state
-                // Proxmox moves only while the VM is stopped); a disk it boots from has to move.
-                if (! $small) {
-                    // Placement and later moves read where the boot disk is from storage_id.
-                    $this->recordBootStorage($client, $server);
-
-                    throw $e;
+                if ($small) {
+                    $this->failMove($client, $server, $key, $target);
                 }
 
-                report($e);
-                $task->rememberForStage(['skipped' => true]);
-                $queue = $this->next($task, $queue);
+                $this->recordBootStorage($client, $server);
 
-                continue;
+                throw $e;
             }
 
             if ($delay !== null) {
@@ -326,13 +307,21 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
             $queue = $this->next($task, $queue);
         }
 
-        $task->completeStep('move_disk', match (true) {
-            (bool) $task->stageValue('skipped') => 'Some small disks (EFI disk, TPM state or cloud-init drive) stayed where they were because Proxmox refused to move them now; the server works as before.',
-            ($server->refresh()->stale_volumes ?? []) !== [] => 'An old copy is still in use by the running server; the panel deletes it at the server\'s next start or restart through the panel.',
-            default => null,
-        });
+        $task->completeStep('move_disk', ($server->refresh()->stale_volumes ?? []) !== []
+            ? 'An old copy is still in use by the running server; the panel deletes it at the server\'s next start or restart through the panel.'
+            : null);
 
         return null;
+    }
+
+    private function failMove(ProxmoxClient $client, Server $server, string $key, string $target): never
+    {
+        $this->recordBootStorage($client, $server);
+
+        throw new ProvisioningException(
+            'Disk :disk stayed on its previous storage. Stop or restart the server, then retry the disk move to :storage from the panel.',
+            ['disk' => $key, 'storage' => $target],
+        );
     }
 
     /** @param array<string, mixed> $config */
@@ -504,20 +493,27 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
         return $queue;
     }
 
-    /** The server's disk is on its new storage now. */
+    /** Verify every attached disk, even when Proxmox reported success. */
     private function record(Task $task): null
     {
         $server = $task->server;
         $target = (string) ($task->input['storage'] ?? '');
-        $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
-        $disk = BootDisk::fromConfig($qemu->config($server->vmid) ?? []);
+        $client = $this->clients->forCluster($server->cluster);
+        $qemu = $client->qemu($server->node->name);
+        $config = $qemu->config($server->vmid) ?? [];
+        $disk = BootDisk::fromConfig($config);
 
         if ($disk?->storage !== $target) {
             throw new ProvisioningException('Proxmox finished the move, but the disk is not on :storage.', ['storage' => $target]);
         }
 
-        $storage = Storage::query()->where('node_id', $server->node_id)->where('name', $target)->first();
-        $server->forceFill(['storage_id' => $storage !== null ? $storage->id : $server->storage_id])->save();
+        foreach (self::volumes($config) as $key => $volume) {
+            if (! str_starts_with($volume, "{$target}:")) {
+                $this->failMove($client, $server, $key, $target);
+            }
+        }
+
+        self::recordStorage($server, $target);
         $task->completeStep('record_disk');
 
         return null;
