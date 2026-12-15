@@ -10,6 +10,9 @@
 
 return [
 
+    'update_channel' => env('PROXMOTION_CHANNEL'),
+    'compose_version' => env('PROXMOTION_VERSION'),
+    'update_checks' => env('PROXMOTION_UPDATE_CHECKS', true),
     'theme' => env('PANEL_THEME', 'default'),
     'force_default' => env('PANEL_THEME_FORCE_DEFAULT', false),
     'theme_admins' => env('PANEL_THEME_ADMINS', '*'),

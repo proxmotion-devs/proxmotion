@@ -265,6 +265,17 @@ final class AdminNotifier
         }, "endpoint:{$delivery->webhook_endpoint_id}");
     }
 
+    public function panelUpdate(string $version): void
+    {
+        $this->send(NotificationEvent::PanelUpdate, fn () => new AdminAlert(
+            NotificationEvent::PanelUpdate,
+            'Panel version :version is available',
+            ['version' => $version],
+            [['Review the release notes and upgrade instructions on the Updates page.']],
+            route('admin.updates.index'),
+        ), "version:{$version}");
+    }
+
     public function adminCreated(User $user, User $by): void
     {
         $this->send(NotificationEvent::AdminCreated, fn () => new AdminAlert(

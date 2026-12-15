@@ -102,6 +102,11 @@ const subItem = `h-8 ${focusRing}`;
                         <Link :href="item.href">
                             <component :is="item.icon" />
                             <span>{{ $t(item.title) }}</span>
+                            <span
+                                v-if="item.badge"
+                                class="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground group-data-[collapsible=icon]:hidden"
+                                >{{ $t(item.badge) }}</span
+                            >
                         </Link>
                     </SidebarMenuButton>
                 </SidebarMenuItem>

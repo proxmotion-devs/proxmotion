@@ -73,6 +73,12 @@ bash install.sh upgrade --compose --list
 bash install.sh upgrade --compose --beta --check
 ```
 
+Use the [Updates page](native-install.md#updates-page) to compare releases.
+Choose **Docker Compose** to copy commands for the project directory.
+Recreate the panel services after changing `PROXMOTION_CHANNEL` or
+`PROXMOTION_UPDATE_CHECKS` in the project environment so web and scheduler
+see the same values. Keep the storage volume across upgrades.
+
 The [channel rules](native-install.md#release-channels) also apply to Compose.
 By default the updater infers the channel from `PROXMOTION_VERSION`. Add
 `PROXMOTION_CHANNEL=stable`, `PROXMOTION_CHANNEL=rc` or `PROXMOTION_CHANNEL=beta`

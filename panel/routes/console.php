@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Installation\PanelUpdates;
 use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\AdvanceProvisioningBatch;
@@ -19,6 +20,19 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
+
+Artisan::command('updates:check', function (PanelUpdates $updates): int {
+    if (! $updates->check()) {
+        $this->error('Update check failed or already running.');
+
+        return 1;
+    }
+    $this->info($updates->available() ?? 'No newer release detected.');
+
+    return 0;
+})->purpose('Check the panel release channel without installing an upgrade');
+
+Schedule::command('updates:check')->dailyAt('04:15')->when(fn (): bool => (bool) config('proxmotion.update_checks'))->withoutOverlapping(10);
 
 // Keep nodes, storages, bridges and templates in sync with Proxmox.
 // The lock expires: a killed run (a deploy, the OOM killer) must not stop syncs for a day (the default).

@@ -143,11 +143,31 @@ pending target. Never write an inferred channel into either environment file.
    updated standalone installer. Compose operators must also update their
    host-side installer script. Pulling an image alone cannot replace it.
    Do not advertise a specific version until the release includes the change.
-3. Later, add an English and Turkish **Updates** page showing installed and
-   available versions, channel source, release notes, last check, upgrade
-   history and a copyable command. A saved channel change needs an explicit
-   host integration. Keep the web process unprivileged. Notifications and
-   browser-triggered upgrades require separate design work.
+3. The English and Turkish **Updates** page previews all three channels.
+   A preview only changes the displayed commands. The host remains responsible
+   for channel configuration, final target selection, recovery and upgrades.
+
+## Panel checks and notifications (2026-12-15)
+
+The scheduler runs `updates:check` daily at 04:15 in the scheduler timezone
+unless `PROXMOTION_UPDATE_CHECKS=false`. A rate-limited admin POST runs the
+same check. A shared lock prevents overlapping requests. Opening the page
+or switching channels never contacts GitHub. The panel uses its configured
+channel or infers it from the running version. The host command remains
+authoritative if a Compose pin or cached configuration differs.
+
+Keep a snapshot in private persistent storage. Replace it atomically after
+successful discovery. Keep the prior catalog and mark it stale if discovery
+fails. Display plain text excerpts and links built from verified version
+syntax. Record the last 30 observed version changes. Observation times do
+not establish when an upgrade completed or whether host health checks passed.
+
+A newer eligible release raises a dismissible [dashboard alert](0059-live-infrastructure-dashboard.md)
+and sidebar badge. A different version gets a new signature. Use the existing
+administrator mail settings and a distinct optional notification event.
+Remember announcements across scheduled and manual checks. The web process
+never invokes the installer, changes the host environment or mounts a Docker
+socket. Browser-triggered upgrades require a separate decision.
 
 ## Consequences and acceptance checks
 
