@@ -96,16 +96,17 @@ class PasswordResetTest extends TestCase
     public function test_untrusted_host_header_cannot_poison_password_reset_link(): void
     {
         Notification::fake();
+        config(['app.url' => 'https://panel.example.com']);
 
         $user = User::factory()->create();
 
         $this->withHeaders(['Host' => 'attacker.example'])
-            ->post(route('password.email'), ['email' => $user->email]);
+            ->post('/forgot-password', ['email' => $user->email]);
 
         Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user) {
             $mail = $notification->toMail($user);
             $this->assertStringNotContainsString('attacker.example', (string) $mail->actionUrl);
-            $this->assertStringStartsWith(rtrim((string) config('app.url'), '/'), (string) $mail->actionUrl);
+            $this->assertStringStartsWith('https://panel.example.com/', (string) $mail->actionUrl);
 
             return true;
         });
