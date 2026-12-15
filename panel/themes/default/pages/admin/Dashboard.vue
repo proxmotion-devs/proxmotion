@@ -14,19 +14,23 @@ import StorageOverview from '@/components/admin/dashboard/StorageOverview.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
 import SetupSteps from '@/components/admin/SetupSteps.vue';
 import Heading from '@/components/Heading.vue';
-import { formatBytes, formatPercent } from '@/lib/format';
 import { dashboard } from '@/routes/admin';
 import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
 import { adopt, index as servers } from '@/routes/admin/servers';
-import { useDashboard, type DashboardProps } from '@proxmotion/theme-sdk';
+import {
+    useDashboard,
+    useFormatters,
+    type DashboardProps,
+} from '@proxmotion/theme-sdk';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Admin', href: dashboard() }] },
 });
 
 const props = defineProps<DashboardProps>();
+const { formatBytes, formatPercent } = useFormatters();
 const {
     alerts,
     setupTotal,

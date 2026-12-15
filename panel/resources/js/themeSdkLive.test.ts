@@ -5,6 +5,7 @@ import {
     useServerDetails,
     useServerStats,
     type ServerDetailsProps,
+    type Task,
 } from '@proxmotion/theme-sdk';
 
 const { poll, start, stop, reload, socket, detach } = vi.hoisted(() => ({
@@ -32,6 +33,55 @@ afterEach(() => {
     vi.unstubAllGlobals();
     vi.clearAllMocks();
     vi.useRealTimers();
+});
+
+it('keeps a single task owner after the request ends until the queued operation finishes', async () => {
+    vi.useFakeTimers();
+    poll.mockReturnValue({ start, stop });
+    const task = reactive<Task>({
+        uuid: 'task-1',
+        status: 'queued',
+        type: 'terminate',
+        steps: [],
+        error: null,
+        created_at: null,
+        finished_at: null,
+        can_fail: false,
+    });
+    const props = reactive({
+        server: { uuid: 'one', hostname: 'web', busy: false, status: 'active' },
+        apps: [],
+        tasks: [task],
+        firewall: { rules: [] },
+        sshKeys: { keys: [] },
+        snapshots: { items: [] },
+        backups: { items: [] },
+    });
+    const view = mount({
+        setup() {
+            const { busy, runningTasks } = useServerDetails(
+                props as unknown as ServerDetailsProps,
+            );
+            const summary = () =>
+                h(
+                    'span',
+                    busy.value ? runningTasks.value[0]?.status : task.status,
+                );
+            return () => h('section', [summary(), summary()]);
+        },
+    });
+    expect(view.text()).toBe('queuedqueued');
+    task.status = 'running';
+    await nextTick();
+    expect(view.text()).toBe('runningrunning');
+    expect(start).toHaveBeenCalledOnce();
+    task.status = 'failed';
+    await nextTick();
+    expect(view.text()).toBe('failedfailed');
+    expect(stop).toHaveBeenCalledOnce();
+    expect(poll).toHaveBeenCalledOnce();
+    expect(socket.private).not.toHaveBeenCalled();
+    view.unmount();
 });
 
 it('shares a stream between wrapped cards and disposes old task and stats reads on target change', async () => {

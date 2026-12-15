@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { Download, Plus, Search } from '@lucide/vue';
+import { Download, Plus } from '@lucide/vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
-import NativeSelect from '@/components/admin/NativeSelect.vue';
+import ServerListToolbar from '@/components/admin/ServerListToolbar.vue';
 import ServerStatusBadge from '@/components/admin/ServerStatusBadge.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Pagination from '@/components/admin/Pagination.vue';
@@ -14,33 +14,34 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { create as createBatch } from '@/routes/admin/server-batches';
 import { adopt, create, index, show } from '@/routes/admin/servers';
-import type { Props } from '@/screens/admin/servers/Index';
-import { useIndex } from '@/screens/admin/servers/Index';
+import {
+    useBulkTermination,
+    useServerList,
+    type ServerListProps,
+} from '@proxmotion/theme-sdk';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Servers', href: index() }] },
 });
 
-const props = defineProps<Props>();
+const props = defineProps<ServerListProps>();
+const list = useServerList(props);
+const { powerOf, table } = list;
+const { rows, empty, keyOf, selection } = table;
+const { selected, canSelectAll, canSelect, toggle } = selection;
 const {
-    powerOf,
-    statusOptions,
-    searchText,
-    eligible,
-    selected,
     targets,
-    confirming,
+    open: confirming,
     results,
-    termination,
     phrase,
-    selectionState,
-    toggleServer,
-    confirmTermination,
-    queueTermination,
-    statusFilter,
-    toggleTerminated,
-    runSearch,
-} = useIndex(props);
+    warning,
+    input,
+    processing,
+    canConfirm,
+    error,
+    choose: confirmTermination,
+    confirm: queueTermination,
+} = useBulkTermination(list);
 </script>
 
 <template>
@@ -73,77 +74,15 @@ const {
             </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-4">
-            <form
-                class="flex w-full gap-2 sm:w-auto"
-                role="search"
-                data-test="server-search"
-                @submit.prevent="runSearch"
-            >
-                <Input
-                    v-model="searchText"
-                    type="search"
-                    class="min-w-0 flex-1 sm:w-96 sm:flex-none"
-                    :placeholder="
-                        $t('Hostname, IP address, billing ID or VMID')
-                    "
-                    :aria-label="$t('Search servers')"
-                />
-                <Button
-                    type="submit"
-                    variant="outline"
-                    size="icon"
-                    :aria-label="$t('Search')"
-                >
-                    <Search class="h-4 w-4" />
-                </Button>
-            </form>
-            <NativeSelect
-                v-model="statusFilter"
-                :options="statusOptions"
-                class="w-48"
-                :aria-label="$t('Status')"
-                data-test="status-filter"
-            />
-            <!-- A chosen status already says which servers are listed. -->
-            <Label
-                v-if="!status"
-                class="flex min-h-9 items-center gap-2 font-normal"
-            >
-                <Checkbox
-                    :model-value="showTerminated"
-                    @update:model-value="toggleTerminated"
-                />
-                {{ $t('Show deleted servers') }}
-            </Label>
-        </div>
+        <ServerListToolbar :list="list" @choose="confirmTermination" />
 
-        <div v-if="eligible.length" class="flex flex-wrap items-center gap-4">
-            <Label class="flex min-h-9 items-center gap-2 font-normal">
-                <Checkbox
-                    :model-value="selectionState"
-                    @update:model-value="
-                        selected =
-                            $event === true
-                                ? eligible.map((server) => server.uuid)
-                                : []
-                    "
-                />
-                {{ $t('Select eligible servers on this page') }}
-            </Label>
-            <Button
-                v-if="selected.length"
-                variant="destructive"
-                @click="confirmTermination"
-            >
-                {{
-                    $t('Delete selected servers (:count)', {
-                        count: String(selected.length),
-                    })
-                }}
-            </Button>
-        </div>
-
+        <p
+            v-if="error && !confirming"
+            role="alert"
+            class="text-sm text-destructive"
+        >
+            {{ error }}
+        </p>
         <section
             v-if="results.length"
             class="space-y-2 rounded-xl border p-4"
@@ -158,8 +97,8 @@ const {
                 >
                     <span>{{ result.hostname ?? result.uuid }}</span>
                     <Link
-                        v-if="result.task"
-                        :href="show(result.uuid, { query: { tab: 'tasks' } })"
+                        v-if="result.taskHref"
+                        :href="result.taskHref"
                         class="underline"
                     >
                         {{ $t('Queued for deletion · View tasks') }}
@@ -174,10 +113,10 @@ const {
         <FormDialog
             v-model:open="confirming"
             title="Delete selected servers?"
-            description="This permanently deletes the selected VMs and their disks. Backups follow the panel retention setting."
+            :description="warning"
             submit-label="Queue deletion"
-            :processing="termination.processing"
-            :submit-disabled="termination.confirmation.trim() !== phrase"
+            :processing="processing"
+            :submit-disabled="!canConfirm"
             destructive
             @submit="queueTermination"
         >
@@ -186,7 +125,7 @@ const {
             >
                 <li
                     v-for="server in targets"
-                    :key="server.uuid"
+                    :key="keyOf(server)"
                     class="px-3 py-2"
                 >
                     <div class="font-medium break-all">
@@ -213,15 +152,11 @@ const {
                 }}</Label>
                 <Input
                     id="bulk-termination-confirmation"
-                    v-model="termination.confirmation"
+                    v-model="input"
+                    :disabled="processing"
                     autocomplete="off"
                 />
-                <p
-                    v-for="(error, field) in termination.errors"
-                    :key="field"
-                    class="text-sm text-destructive"
-                    role="alert"
-                >
+                <p v-if="error" class="text-sm text-destructive" role="alert">
                     {{ error }}
                 </p>
             </div>
@@ -238,18 +173,20 @@ const {
                 data-test="server-rows"
             >
                 <li
-                    v-for="server in servers.data"
-                    :key="server.uuid"
+                    v-for="server in rows"
+                    :key="keyOf(server)"
                     class="flex items-center"
                 >
                     <Checkbox
-                        v-if="server.can_terminate"
+                        v-if="canSelect(server.uuid)"
                         class="ml-4"
                         :aria-label="
                             $t('Select server :name', { name: server.hostname })
                         "
                         :model-value="selected.includes(server.uuid)"
-                        @update:model-value="toggleServer(server.uuid, $event)"
+                        @update:model-value="
+                            toggle(server.uuid, $event === true)
+                        "
                     />
                     <Link
                         :href="show(server.uuid)"
@@ -309,7 +246,7 @@ const {
                     </Link>
                 </li>
                 <li
-                    v-if="servers.data.length === 0"
+                    v-if="empty"
                     class="px-4 py-10 text-center text-muted-foreground"
                 >
                     {{
@@ -326,7 +263,7 @@ const {
                 <table class="w-full text-sm">
                     <thead class="bg-muted/50 text-left text-muted-foreground">
                         <tr>
-                            <th v-if="eligible.length" class="w-10">
+                            <th v-if="canSelectAll" class="w-10">
                                 <span class="sr-only">{{
                                     $t('Select servers')
                                 }}</span>
@@ -353,13 +290,13 @@ const {
                     </thead>
                     <tbody>
                         <tr
-                            v-for="server in servers.data"
-                            :key="server.uuid"
+                            v-for="server in rows"
+                            :key="keyOf(server)"
                             class="border-t hover:bg-muted/30"
                         >
-                            <td v-if="eligible.length" class="pl-4">
+                            <td v-if="canSelectAll" class="pl-4">
                                 <Checkbox
-                                    v-if="server.can_terminate"
+                                    v-if="canSelect(server.uuid)"
                                     :aria-label="
                                         $t('Select server :name', {
                                             name: server.hostname,
@@ -369,7 +306,7 @@ const {
                                         selected.includes(server.uuid)
                                     "
                                     @update:model-value="
-                                        toggleServer(server.uuid, $event)
+                                        toggle(server.uuid, $event === true)
                                     "
                                 />
                             </td>
@@ -443,7 +380,7 @@ const {
                                 </div>
                             </td>
                         </tr>
-                        <tr v-if="servers.data.length === 0">
+                        <tr v-if="empty">
                             <td
                                 colspan="6"
                                 class="px-4 py-10 text-center text-muted-foreground"

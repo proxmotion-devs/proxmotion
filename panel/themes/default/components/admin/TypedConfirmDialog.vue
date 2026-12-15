@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import type { Component } from 'vue';
-import { computed, ref, useId } from 'vue';
+import { actionErrors } from '@/lib/actionErrors';
+import { useTypedConfirmation } from '@/composables/useTypedConfirmation';
+import { ref, toRef, useId } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import HostnameConfirmField from '@/components/admin/HostnameConfirmField.vue';
 import { Button } from '@/components/ui/button';
@@ -30,33 +32,46 @@ const props = defineProps<{
     destructive?: boolean;
 }>();
 
-const open = ref(false);
 const form = useForm({ confirm_hostname: '' });
 const inputId = `confirm-hostname-${useId()}`;
 
-// Matched like the server does: trimmed, case-insensitive.
-const matches = computed(
+const error = ref<string | null>(null);
+const { open, choose, confirm, canConfirm, cancel } = useTypedConfirmation(
     () =>
-        form.confirm_hostname.trim().toLowerCase() ===
-        props.hostname.toLowerCase(),
+        props.disabled
+            ? null
+            : {
+                  action: props.action.method,
+                  targets: [{ id: props.action.url, name: props.hostname }],
+                  phrase: props.hostname,
+                  warning: props.description,
+              },
+    toRef(form, 'confirm_hostname'),
+    () => form.processing,
+    'hostname',
+    () => {
+        const feedback = actionErrors((message) => {
+            error.value = message;
+        });
+        form.submit(props.action, {
+            preserveScroll: true,
+            ...feedback,
+            onStart: () => {
+                error.value = null;
+            },
+            onSuccess: (page) => {
+                feedback.onFlash(page.flash ?? {});
+                if (!error.value) cancel();
+            },
+        });
+    },
 );
-
-const openDialog = () => {
+function openDialog() {
+    if (form.processing || open.value) return;
     form.clearErrors();
-    form.reset();
-    open.value = true;
-};
-
-const submit = () => {
-    if (!matches.value) {
-        return;
-    }
-
-    form.submit(props.action, {
-        preserveScroll: true,
-        onSuccess: () => (open.value = false),
-    });
-};
+    error.value = null;
+    choose();
+}
 </script>
 
 <template>
@@ -83,14 +98,14 @@ const submit = () => {
         :submit-label="submitLabel"
         :processing="form.processing"
         :destructive="destructive"
-        :submit-disabled="!matches"
-        @submit="submit"
+        :submit-disabled="!canConfirm"
+        @submit="confirm"
     >
         <HostnameConfirmField
             :id="inputId"
             v-model="form.confirm_hostname"
             :hostname="hostname"
-            :error="form.errors.confirm_hostname"
+            :error="form.errors.confirm_hostname || error || undefined"
         />
     </FormDialog>
 </template>

@@ -33,7 +33,14 @@ it('keeps the independent example on public SDK imports', () => {
         recursive: true,
         encoding: 'utf8',
     }).filter((file) => file.endsWith('.vue'));
-    expect(views.length).toBeGreaterThanOrEqual(4);
+    expect(views).toEqual(
+        expect.arrayContaining(
+            [
+                'components/admin/ServerListToolbar.vue',
+                'components/admin/Pagination.vue',
+            ].map((file) => file.split('/').join(sep)),
+        ),
+    );
     for (const file of views) {
         const source = readFileSync(resolve(root, file), 'utf8').split(
             '</script>',
@@ -55,6 +62,29 @@ it('keeps the independent example on public SDK imports', () => {
 });
 
 // Keep bootstrap, requests and subscriptions out of the entry point.
+it('uses the SDK for formatting in migrated Default views', () => {
+    const internal = [
+        '@/lib/format',
+        '@/composables/useFormatters',
+        '@/composables/useDateTime',
+    ];
+    for (const file of [
+        'themes/default/pages/admin/Dashboard.vue',
+        'themes/default/components/servers/ServerStatsCards.vue',
+    ]) {
+        const path = resolve(file);
+        const source = readFileSync(path, 'utf8').split('</script>')[0];
+        const imports = ts
+            .preProcessFile(source, true, true)
+            .importedFiles.map(({ fileName }) => resolveImport(fileName, path))
+            .filter(Boolean);
+        expect(imports, file).toContain(entry);
+        for (const name of internal) {
+            expect(imports, file).not.toContain(resolveImport(name, path));
+        }
+    }
+});
+
 it('allows only explicit named re-exports in the SDK entry', () => {
     const source = ts.createSourceFile(
         entry,

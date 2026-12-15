@@ -89,6 +89,67 @@ describe('servers/Index', () => {
         wrapper.unmount();
     });
 
+    it('keeps both layouts aligned across deferred updates, page changes and eligibility changes', async () => {
+        const wrapper = render([server()]);
+        const checks = () =>
+            wrapper.findAll('[aria-label="Select server :name"]');
+        const states = () => checks().map((c) => c.attributes('aria-checked'));
+        await checks()[1].trigger('click');
+        await wrapper.setProps({ power: { 'server-1': 'running' } });
+        expect(states()).toEqual(['true', 'true']);
+        const paginator = wrapper.props('servers');
+        await wrapper.setProps({
+            servers: { ...paginator, current_page: 2, last_page: 2 },
+        });
+        expect(states()).toEqual(['false', 'false']);
+        await checks()[0].trigger('click');
+        await wrapper.setProps({
+            servers: {
+                ...paginator,
+                current_page: 2,
+                last_page: 2,
+                data: [server({ can_terminate: false })],
+            },
+        });
+        expect(checks()).toHaveLength(0);
+        expect(
+            wrapper
+                .find('[data-test="select-all-servers"]')
+                .attributes('disabled'),
+        ).toBeDefined();
+        expect(wrapper.text()).not.toContain('Delete selected servers');
+        wrapper.unmount();
+    });
+
+    it('keeps confirmation targets fixed and discards a stale choice', async () => {
+        const wrapper = render([server()]);
+        await wrapper
+            .find('[aria-label="Select server :name"]')
+            .trigger('click');
+        await wrapper
+            .findAll('button')
+            .find((b) => b.text().includes('Delete selected servers'))!
+            .trigger('click');
+        const dialog = () =>
+            document
+                .querySelector('#bulk-termination-confirmation')
+                ?.closest('form');
+        const added = server({ uuid: 'new', hostname: 'later.example.com' });
+        const paginator = wrapper.props('servers');
+        await wrapper.setProps({
+            servers: { ...paginator, data: [added, server()] },
+        });
+        expect(dialog()?.textContent).toContain('web1.example.com');
+        expect(dialog()?.textContent).not.toContain('later.example.com');
+        await wrapper.setProps({ servers: { ...paginator, data: [added] } });
+        await nextTick();
+        expect(wrapper.text()).not.toContain('Delete selected servers');
+        expect(wrapper.getComponent({ name: 'FormDialog' }).props('open')).toBe(
+            false,
+        );
+        wrapper.unmount();
+    });
+
     it('shows the selected targets and requires the confirmation phrase', async () => {
         const wrapper = render([
             server(),

@@ -1,3 +1,53 @@
+.compass-tools,
+.compass-pager {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    padding: 1rem;
+    background: var(--card);
+}
+.compass-tools :is(button, select, input[type='search']),
+.compass-pager a {
+    max-width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 0.6rem;
+    background: var(--background);
+    padding: 0.6rem 0.9rem;
+}
+.compass-tools label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+.compass-tools input {
+    accent-color: var(--primary);
+}
+.compass-tools button:enabled,
+.compass-tools select {
+    cursor: pointer;
+}
+.compass-tools button:disabled {
+    opacity: 0.55;
+}
+.compass-tools :focus-visible,
+.compass-pager a:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+.compass-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    font-size: 0.875rem;
+    gap: 0.5rem;
+}
+.compass-pager a:hover,
+.compass-tools button:enabled:hover {
+    border-color: var(--primary);
+}
 .compass-panel {
     --compass-accent: light-dark(#076865, #61e0ce);
     color-scheme: light;
@@ -6,7 +56,57 @@
     margin-inline: auto;
     padding: clamp(1rem, 4vw, 3rem);
 }
-.dark .compass-panel {
+.dark .compass-tools,
+.compass-pager {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    padding: 1rem;
+    background: var(--card);
+}
+.compass-tools :is(button, select, input[type='search']),
+.compass-pager a {
+    max-width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 0.6rem;
+    background: var(--background);
+    padding: 0.6rem 0.9rem;
+}
+.compass-tools label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+.compass-tools input {
+    accent-color: var(--primary);
+}
+.compass-tools button:enabled,
+.compass-tools select {
+    cursor: pointer;
+}
+.compass-tools button:disabled {
+    opacity: 0.55;
+}
+.compass-tools :focus-visible,
+.compass-pager a:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+.compass-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    font-size: 0.875rem;
+    gap: 0.5rem;
+}
+.compass-pager a:hover,
+.compass-tools button:enabled:hover {
+    border-color: var(--primary);
+}
+.compass-panel {
     color-scheme: dark;
 }
 .compass-panel h1 {

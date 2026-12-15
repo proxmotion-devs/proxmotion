@@ -29,12 +29,19 @@ it('resolves every parent before falling back to default', () => {
 });
 
 it('builds legacy sources and SDK overrides against the same minor version', () => {
-    expect(themeApi).toBe('1.1');
-    register('default', undefined, '^1.1');
+    expect(themeApi).toBe('1.2');
+    register('default', undefined, '^1.2');
     register('legacy');
     register('sdk', 'legacy', '^1.1');
     expect(themeChain('sdk', root)).toEqual(['sdk', 'legacy', 'default']);
-    register('legacy', undefined, '^1.2');
+    register('current', 'sdk', '^1.2');
+    expect(themeChain('current', root)).toEqual([
+        'current',
+        'sdk',
+        'legacy',
+        'default',
+    ]);
+    register('legacy', undefined, '^1.3');
     expect(() => themeChain('sdk', root)).toThrow(/incompatible/);
 });
 
@@ -43,7 +50,7 @@ it('refuses cycles, missing parents, invalid IDs and unsupported API ranges', ()
     register('a', 'b');
     register('b', 'a');
     register('orphan', 'absent');
-    register('future', undefined, '^1.2');
+    register('future', undefined, '^1.3');
     register('other', undefined, '^2.0');
     for (const id of ['a', 'orphan', '../default', 'future', 'other']) {
         expect(() => themeChain(id, root)).toThrow();

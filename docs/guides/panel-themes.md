@@ -103,7 +103,7 @@ Start with `panel/themes/coast/theme.json`.
     "id": "coast",
     "name": "Coast",
     "version": "1.0.0",
-    "api": "^1.1",
+    "api": "^1.2",
     "extends": "harbor"
 }
 ```
@@ -111,7 +111,7 @@ Start with `panel/themes/coast/theme.json`.
 The directory and ID must match. Use up to 63 lowercase ASCII letters,
 digits and hyphens, starting with a letter. Version uses three numbers.
 API ranges use `^major.minor`, accepting that minor or later within the same
-major. Theme API 1.1 is independent of panel and billing API versions.
+major. Theme API 1.2 is independent of panel and billing API versions.
 Omit `extends` to inherit default directly. Vite checks each ancestor and
 rejects missing parents and cycles. A broken unrelated theme does not enter
 the build.
@@ -129,11 +129,13 @@ development checkout. It deliberately shows a subset of the dashboard
 and VM detail screen. Keep Default or Harbor for complete operational
 workflows. Standard release builds continue to bundle those two themes.
 
-Compass replaces four views. The dashboard uses the panel identity,
+Compass replaces six views. The dashboard uses the panel identity,
 authorized navigation, language and appearance controls and server counts.
 The VM page owns one detail controller, a native confirmation dialog and
 a live CPU card. The inherited header resolves the independent search
-and alert components. These views import only Vue, Inertia presentation
+and alert components. The server list delegates filtering and page selection to
+an independent toolbar. The compact pager uses Laravel’s previous and next
+destinations with a localized page number. These views import only Vue, Inertia presentation
 components and the public SDK. Other screens and layouts inherit Default.
 
 From `panel/`, build Default first because its build clears the output
@@ -156,15 +158,16 @@ Activation affects all staff. Use **Restore default** after testing.
 No API version bump or signed package is required for this source example.
 
 The integration tests exercise the resolved search and alert views in all
-three builds. Compass also checks dashboard branding, authorization changes,
+three builds. They also cover search submission, page links, bulk selection
+and Escape in English and Turkish with light and dark appearance. Compass also checks dashboard branding, authorization changes,
 refresh and VM confirmation invalidation. The SDK import check rejects
 private panel imports in the independent views.
 
-## Theme SDK 1.1
+## Theme SDK 1.2
 
 [ADR 0064](../adr/0064-theme-sdk-and-behaviour-separation.md) defines the
 public source entry point `@proxmotion/theme-sdk`. It includes types and
-twelve Vue composables. Declare `"api": "^1.1"` when using SDK exports.
+eighteen Vue composables. Declare `"api": "^1.2"` when using the new exports.
 Build against the target panel checkout. There is no npm package to install.
 Existing screen imports still work.
 
@@ -417,6 +420,122 @@ and core modules must not import the SDK back. Run `npm run types:check`
 and `npm test -- theme-sdk themeSdk` from `panel/` to check the contracts
 and import boundaries.
 
+## Forms, lists and formatting in 1.2
+
+[ADR 0065](../adr/0065-theme-sdk-forms-tables-and-utilities.md) adds six composables.
+Use the [Compass toolbar](../../panel/themes/compass/components/admin/ServerListToolbar.vue)
+and [compact pager](../../panel/themes/compass/components/admin/Pagination.vue)
+as independent examples. A toolbar receives an existing `ServerList`
+and emits `choose` to open the page's bulk confirmation.
+
+Call `useFormatters()` in Vue setup and format reactive values during render.
+
+```vue
+<script setup lang="ts">
+import { useFormatters } from '@proxmotion/theme-sdk'
+
+defineProps<{ cpu: number, memoryBytes: number }>()
+const { formatPercent, formatBytes } = useFormatters()
+</script>
+
+<template>
+    <span>{{ formatPercent(cpu) }} · {{ formatBytes(memoryBytes) }}</span>
+</template>
+```
+
+Pass CPU as percentage points (12.5 renders as 12.5% in English and %12,5
+in Turkish). Storage uses binary units. Traffic and rates use decimal units.
+Both rate helpers take bytes per second. `formatBitRate` converts to bits.
+Missing capacity displays an em dash and a null traffic quota displays ∞.
+Dates use UTC for server rendering and hydration, then the browser time zone.
+
+The SDK also exports `ThemeFormatters`, `ThemeForm`, `ThemeFilters`,
+`ThemePaginator`, `ThemeTable`, `ThemeSelection` and `ThemeConfirmation`
+as TypeScript types. The server list now exposes bulk confirmation through a separate controller.
+
+### Pagination and server filters
+
+Use `usePagination(() => props.paginator)` for Laravel links. Render the
+navigation only when `visible.value` is true. Translate the previous and next
+label keys. Use Inertia Link with preserve-scroll for non-null URLs and
+plain text for the current page, gaps and disabled links. Keep the original
+URLs so applied filters survive navigation.
+
+For the server list, call `useServerList(props)` once with reactive
+`ServerListProps`. It already returns `pagination`. Bind search input to
+`filters.draft.search` and submit with `filters.apply()`. Use `filters.reset()`
+to clear all filters. Display confirmed values from `filters.applied.value`
+and progress from `filters.pending.value`. Changes to `statusFilter` and
+`toggleTerminated` use the confirmed search. A status takes precedence over
+the deleted-server flag. Filter submissions start on page one.
+
+### Tables and page selection
+
+Reuse `useServerList(props).table` across cards and table rows. Render
+`rows.value` with `keyOf(row)` as the Vue key. For other screens, pass
+getters for the current rows and a stable page and filter identity.
+
+```ts
+const table = useDataTable({
+    rows: () => props.items,
+    keyOf: item => item.uuid,
+    selectable: item => item.eligible,
+    scope: () => JSON.stringify([props.page, props.appliedSearch]),
+})
+```
+
+Import `useDataTable` from `@proxmotion/theme-sdk`. Omit `selectable` for
+a table without selection controls. A null or undefined result keeps
+`empty.value` false so the screen can display loading or failure separately.
+
+Use `selection.canSelect(key)` before rendering a row checkbox. Bind it to
+`selection.selected.value.includes(key)` and call `selection.toggle(key, checked)`.
+Map `selection.state.value` to unchecked, indeterminate or checked for
+`none`, `some` or `all`. Disable select-all when `canSelectAll.value` is false.
+`toggleAll(true)` selects only the eligible keys currently on screen.
+New rows stay unselected. Changing the confirmed scope clears selection.
+
+### Location editor
+
+Call `useLocationEditor()` once in the page. Import it and the
+`LocationEditorProps` page type from `@proxmotion/theme-sdk`.
+Use `openForm(null)` to create a location or `openForm(location)` to edit.
+Bind the dialog to `dialogOpen`. Bind a discard prompt to `discardOpen`
+and call `discard()` only when the administrator confirms.
+
+Bind inputs to `form.values`, including one protected network per line.
+Show `templateExample.value` as plain text. Call `form.submit()` without
+arguments and disable editing during `form.processing.value`. A reset
+restores the current defaults and clears validation. The editor keeps
+dirty input when the same record is opened again.
+
+Render `form.errors.value` by field, including `protected_networks.*`
+messages under the networks textarea. Present `form.error.value` as a
+text summary. Watch `failure` to focus the first invalid control or the
+summary after rendering. Link messages with aria-describedby.
+When `needsRefresh.value` is true, disable submission and offer `refresh()`.
+This reads the locations list without repeating the write. Only the
+administrator can submit a new attempt.
+
+### Typed confirmation and bulk results
+
+Pass the existing list to `useBulkTermination(list)` once. Both controllers
+come from `@proxmotion/theme-sdk`. Call `choose()` to capture the selected
+IDs and names. Bind the dialog to `open` and the text field to `input`.
+Display the names from `pending.value.targets`, translate the `warning` key
+and display the already translated `phrase.value`. Disable submission
+unless `canConfirm.value` is true. Call `confirm()` without arguments.
+Changing the selection, a target name, eligibility or the required phrase
+invalidates the choice. Hostnames ignore case. Bulk phrases preserve case.
+Both checks trim surrounding whitespace.
+
+Show `error.value` as text. Closing the dialog with `cancel()` clears the
+input and leaves any submitted request alone. `processing.value` describes
+the request. For each entry in `results.value`, show the queued task ID
+and link to `taskHref` or show the individual denial reason. A queued
+task can still fail. The server details page owns live updates for its
+`Task` records. Reuse its `runningTasks` and the existing flash listener.
+
 ## View and action contracts
 
 Paths under [default](../../panel/themes/default) are the view names. The
@@ -525,17 +644,18 @@ inventory tracks future SDK work and adds no new public CRUD exports.
 | Administration | `admin/users/Index`, `admin/billing-systems/Index`, `admin/webhooks/Show` cover staff, billing integrations, tokens and webhooks. |
 | Panel and account | `admin/settings/Edit`, `admin/Themes`, `admin/Updates`, `settings/{Profile,Notifications,Security}` cover configuration, activation, upgrades and personal settings. |
 
-## Migrate from Theme API 1.0
+## Migrate from Theme API 1.0 or 1.1
 
 Theme source compatibility and deployment compatibility have different
 rules. The theme's own version, panel release and Theme API are independent.
 
-| What you have | What to do on a 1.1 panel |
+| What you have | What to do on a 1.2 panel |
 | --- | --- |
 | Source using the 1.0 contract | Leave `^1.0` in the source manifest and rebuild with the new panel. |
-| Source importing SDK functions or types | Set `api` to `^1.1` so an older builder rejects the source. Include every parent in the checkout. |
-| Compiled 1.0 assets | Rebuild from source. Vite writes the exact API `1.1` into the output registration. Editing that file cannot update old code. |
-| Signed 1.0 package or a package for another panel release | Obtain a new theme version built and signed for the exact target release and API. Inspect it before activation. A trusted key alone cannot make an incompatible package usable. |
+| Source using only the 1.1 SDK | Keep `^1.1` and rebuild. Existing exports are supported. |
+| Source using forms, lists, formatting or bulk confirmation from 1.2 | Set `api` to `^1.2`. Include every parent in the checkout. |
+| Compiled 1.0 or 1.1 assets | Rebuild from source. Vite writes the exact API `1.2` into the output registration. Editing that file cannot update old code. |
+| Signed 1.0 or 1.1 package or a package for another panel release | Obtain a new theme version built and signed for the exact target release and API. Inspect it before activation. A trusted key alone cannot make an incompatible package usable. |
 
 ### Update overrides
 

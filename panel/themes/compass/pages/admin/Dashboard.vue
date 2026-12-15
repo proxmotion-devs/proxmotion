@@ -5,6 +5,7 @@ import {
     useAuth,
     useBranding,
     useDashboard,
+    useFormatters,
     useLocale,
     useNavigation,
     usePermissions,
@@ -13,6 +14,7 @@ import {
 const props = defineProps<DashboardProps>();
 const { serverStats, reload, reloading, show } = useDashboard(props);
 const branding = useBranding();
+const { formatNumber } = useFormatters();
 const { user } = useAuth();
 const { manageThemes } = usePermissions();
 const menu = useNavigation();
@@ -60,7 +62,8 @@ const labels = { light: 'Light', dark: 'Dark', system: 'System' };
                 v-for="item in serverStats"
                 :key="item.label"
                 :href="item.href"
-                >{{ t(item.label) }}<strong>{{ item.value }}</strong></Link
+                >{{ t(item.label)
+                }}<strong>{{ formatNumber(item.value) }}</strong></Link
             >
         </div>
         <nav class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

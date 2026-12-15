@@ -1,7 +1,12 @@
 import { router, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref, watch } from 'vue';
-import { bulkTerminate, index } from '@/routes/admin/servers';
+import { computed, reactive, readonly, ref, toRef, watch } from 'vue';
+import { actionErrors } from '@/lib/actionErrors';
+import { useTypedConfirmation } from '@/composables/useTypedConfirmation';
+import { useDataTable } from '@/composables/useDataTable';
+import { usePagination } from '@/composables/usePagination';
+import type { ThemeFilters } from '@/types/theme';
+import { bulkTerminate, index, show } from '@/routes/admin/servers';
 import type { Paginated, ServerListItem, ServerStatus } from '@/types/admin';
 
 export type Props = {
@@ -22,7 +27,8 @@ export type TerminationResult = {
     reason: string | null;
 };
 
-export function useIndex(props: Readonly<Props>) {
+export type ServerFilters = Pick<Props, 'search' | 'status' | 'showTerminated'>;
+export function useServerList(props: Readonly<Props>) {
     // Deleted servers have no VM to ask about; undefined shows nothing while loading.
     const powerOf = (server: ServerListItem) =>
         server.status === 'terminated' || props.power === undefined
@@ -45,130 +51,183 @@ export function useIndex(props: Readonly<Props>) {
         ).map((option) => ({ ...option, label: trans(option.label) })),
     );
 
-    // A chosen status lists only its servers; "Show deleted servers" applies to all statuses.
-    const searchText = ref(props.search);
-
-    const eligible = computed(() =>
-        props.servers.data.filter((server) => server.can_terminate),
+    const applied = computed(() =>
+        Object.freeze({
+            search: props.search,
+            status: props.status,
+            showTerminated: props.status === null && props.showTerminated,
+        }),
     );
-    const selected = ref<string[]>([]);
-    const targets = ref<ServerListItem[]>([]);
-    const confirming = ref(false);
-    const results = ref<TerminationResult[]>([]);
-    const termination = useForm({ servers: [] as string[], confirmation: '' });
-    const phrase = computed(() => trans('I CONFIRM'));
-    const selectionState = computed(() =>
-        selected.value.length === 0
-            ? false
-            : selected.value.length === eligible.value.length ||
-              'indeterminate',
-    );
-
+    const draft = reactive({ ...applied.value });
+    const pending = ref(false);
+    // History navigation changes these primitives. Deferred power updates do not.
     watch(
         [
-            () => props.servers.current_page,
             () => props.search,
             () => props.status,
             () => props.showTerminated,
+            () => props.servers.current_page,
         ],
         () => {
-            selected.value = [];
-            confirming.value = false;
-            results.value = [];
+            Object.assign(draft, applied.value);
         },
     );
-    watch(eligible, (servers) => {
-        selected.value = selected.value.filter((uuid) =>
-            servers.some((server) => server.uuid === uuid),
-        );
-    });
 
-    const toggleServer = (uuid: string, checked: boolean | 'indeterminate') => {
-        selected.value =
-            checked === true
-                ? [...new Set([...selected.value, uuid])]
-                : selected.value.filter(
-                      (selectedUuid) => selectedUuid !== uuid,
-                  );
-    };
-
-    const confirmTermination = () => {
-        targets.value = eligible.value.filter((server) =>
-            selected.value.includes(server.uuid),
-        );
-        termination.clearErrors();
-        termination.confirmation = '';
-        termination.servers = targets.value.map((server) => server.uuid);
-        confirming.value = true;
-    };
-
-    const queueTermination = () => {
-        if (
-            termination.processing ||
-            termination.confirmation.trim() !== phrase.value
-        ) {
-            return;
-        }
-
-        termination.submit(bulkTerminate(), {
+    let latest = 0;
+    function visit({ search, status, showTerminated }: ServerFilters) {
+        const query: Record<string, string | number> = {};
+        if (search.trim()) query.search = search.trim();
+        if (status) query.status = status;
+        else if (showTerminated) query.terminated = 1;
+        const request = ++latest;
+        pending.value = true;
+        router.visit(index({ query }), {
             preserveScroll: true,
-            onSuccess: (page) => {
-                results.value = (page.flash.bulkTermination ??
-                    []) as TerminationResult[];
-                confirming.value = false;
-                selected.value = [];
+            onFinish: () => {
+                if (request === latest) pending.value = false;
             },
         });
+    }
+    const filters: ThemeFilters<ServerFilters> = {
+        draft,
+        applied,
+        pending: readonly(pending),
+        apply: () => visit(draft),
+        reset: () => {
+            Object.assign(draft, {
+                search: '',
+                status: null,
+                showTerminated: false,
+            });
+            visit(draft);
+        },
     };
-
-    const visit = (
-        status: ServerStatus | null,
-        terminated: boolean,
-        search: string = props.search,
-    ) => {
-        const query: Record<string, string | number> = {};
-
-        if (search.trim() !== '') {
-            query.search = search.trim();
-        }
-
-        if (status) {
-            query.status = status;
-        } else if (terminated) {
-            query.terminated = 1;
-        }
-
-        router.visit(index({ query }), { preserveScroll: true });
-    };
-
+    // Immediate controls use the confirmed search until the search form is submitted.
     const statusFilter = computed({
         get: (): ServerStatus | '' => props.status ?? '',
-        set: (value: ServerStatus | '') =>
-            visit(value === '' ? null : value, props.showTerminated),
+        set: (status: ServerStatus | '') =>
+            visit({ ...applied.value, status: status || null }),
     });
-
     const toggleTerminated = (value: boolean | 'indeterminate') =>
-        visit(null, value === true);
-
-    const runSearch = () =>
-        visit(props.status, props.showTerminated, searchText.value);
+        visit({ ...applied.value, showTerminated: value === true });
+    const scope = () =>
+        JSON.stringify([props.servers.current_page, applied.value]);
+    const table = useDataTable({
+        rows: () => props.servers.data,
+        keyOf: (server) => server.uuid,
+        selectable: (server) => server.can_terminate,
+        scope,
+    });
     return {
+        table,
         powerOf,
         statusOptions,
-        searchText,
-        eligible,
-        selected,
-        targets,
-        confirming,
-        results,
-        termination,
-        phrase,
-        selectionState,
-        toggleServer,
-        confirmTermination,
-        queueTermination,
+        filters,
         statusFilter,
         toggleTerminated,
-        runSearch,
+        pagination: usePagination(() => props.servers),
     };
 }
+
+export type ServerList = ReturnType<typeof useServerList>;
+
+const warning =
+    'This permanently deletes the selected VMs and their disks. Backups follow the panel retention setting.';
+
+export function useBulkTermination(list: ServerList) {
+    const { table, filters, pagination } = list;
+    const { selected, toggleAll } = table.selection;
+    const form = useForm({ servers: [] as string[], confirmation: '' });
+    const phrase = computed(() => trans('I CONFIRM'));
+    const processing = computed(() => form.processing);
+    const error = ref<string | null>(null);
+    const results = ref<(TerminationResult & { taskHref: string | null })[]>(
+        [],
+    );
+    const targets = computed(() =>
+        table.rows.value.filter((server) =>
+            selected.value.includes(server.uuid),
+        ),
+    );
+    let generation = 0;
+
+    const confirmation = useTypedConfirmation(
+        () => ({
+            action: 'bulk-terminate' as const,
+            warning,
+            phrase: phrase.value,
+            targets: targets.value
+                .map((server) => ({
+                    id: server.uuid,
+                    name: server.hostname ?? server.uuid,
+                }))
+                .sort((a, b) => a.id.localeCompare(b.id)),
+        }),
+        toRef(form, 'confirmation'),
+        () => form.processing,
+        'phrase',
+        (choice) => {
+            const request = ++generation;
+            form.servers = choice.targets.map((target) => target.id);
+            const feedback = actionErrors((message) => {
+                if (request === generation) error.value = message;
+            });
+            form.submit(bulkTerminate(), {
+                preserveScroll: true,
+                ...feedback,
+                onStart() {
+                    if (request !== generation) return;
+                    error.value = null;
+                    results.value = [];
+                },
+                onSuccess(page) {
+                    if (request !== generation) return;
+                    feedback.onFlash(page.flash ?? {});
+                    if (error.value) return;
+                    const outcomes = page.flash?.bulkTermination as
+                        | TerminationResult[]
+                        | undefined;
+                    if (!outcomes?.length) {
+                        error.value = trans('Something went wrong.');
+                        return;
+                    }
+                    results.value = outcomes.map((result) => ({
+                        ...result,
+                        taskHref: result.task
+                            ? show(result.uuid, { query: { tab: 'tasks' } }).url
+                            : null,
+                    }));
+                    confirmation.cancel();
+                    toggleAll(false);
+                },
+            });
+        },
+    );
+    watch(
+        [pagination.current, filters.applied],
+        () => {
+            generation++;
+            confirmation.cancel();
+            results.value = [];
+            error.value = null;
+        },
+        { flush: 'sync' },
+    );
+    function choose() {
+        if (form.processing || confirmation.pending.value) return;
+        form.clearErrors();
+        error.value = null;
+        confirmation.choose();
+    }
+    return {
+        ...confirmation,
+        choose,
+        targets,
+        phrase,
+        warning,
+        processing,
+        results: readonly(results),
+        error: readonly(error),
+    };
+}
+export type BulkTermination = ReturnType<typeof useBulkTermination>;

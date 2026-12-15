@@ -3,14 +3,14 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import DiskSpaceCard from '@/components/servers/DiskSpaceCard.vue';
 import Sparkline from '@/components/servers/Sparkline.vue';
-import { useServerStats } from '@proxmotion/theme-sdk';
-import {
+import { useServerStats, useFormatters } from '@proxmotion/theme-sdk';
+const {
     formatBitRate,
     formatByteRate,
     formatBytes,
     formatPercent,
     percentage,
-} from '@/lib/format';
+} = useFormatters();
 
 /**
  * KPI cards with what a server is doing right now: CPU, memory, network and

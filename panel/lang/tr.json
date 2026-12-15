@@ -3150,6 +3150,7 @@
     "Not read yet": "Henüz okunmadı",
     "Read :time": "Okundu: :time",
     "Refresh": "Yenile",
+    "The save could not be confirmed. Refresh locations before trying again.": "Kaydın tamamlandığı doğrulanamadı. Tekrar denemeden önce konumları yenileyin.",
     "Scope": "Kapsam",
     "All infrastructure": "Tüm altyapı",
     "1 h": "1 sa",
