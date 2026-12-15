@@ -20,6 +20,15 @@ use ZipArchive;
 
 class ThemesTest extends AdminTestCase
 {
+    public function test_short_pages_use_the_theme_background_across_the_viewport(): void
+    {
+        $this->get('/admin/ip-pools')
+            ->assertOk()
+            ->assertSee('background-color: var(--background, oklch(1 0 0));', false)
+            ->assertSee('background-color: var(--background, oklch(0.145 0 0));', false)
+            ->assertSee('min-height: 100dvh;', false);
+    }
+
     public function test_negative_archive_sizes_are_rejected_before_reading(): void
     {
         $this->expectException(ValidationException::class);
