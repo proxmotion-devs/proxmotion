@@ -1,38 +1,279 @@
 :root {
-    --radius: 0.375rem;
-    --harbor-accent: #087b82;
+    --radius: 0.75rem;
+    --background: #eff4f7;
+    --foreground: #102c42;
+    --card: #fff;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary: #006f70;
+    --primary-foreground: #fff;
+    --secondary: #e2edf0;
+    --secondary-foreground: #184359;
+    --muted: #e7eff3;
+    --muted-foreground: #506679;
+    --accent: #d9f3ef;
+    --accent-foreground: #095956;
+    --border: #d5e1e8;
+    --input: #b6cbd4;
+    --ring: #00827f;
+    --sidebar-primary: #0c354b;
+    --sidebar-primary-foreground: #fff;
+    --harbor-shadow: 0 3px 8px #102c4205, 0 12px 26px -18px #102c4226;
 }
-
 .dark {
-    --harbor-accent: #53d8cc;
+    --background: #091923;
+    --foreground: #e3f3f7;
+    --card: #112938;
+    --popover: #183547;
+    --primary: #69e2d1;
+    --primary-foreground: #073234;
+    --secondary: #214355;
+    --secondary-foreground: #d6edf4;
+    --muted: #193747;
+    --muted-foreground: #a6c0cc;
+    --accent: #17484e;
+    --accent-foreground: #90f4dd;
+    --border: #284858;
+    --input: #406373;
+    --ring: #5cdcca;
+    --sidebar-primary: #71e4d2;
+    --sidebar-primary-foreground: #082233;
 }
-
-.harbor-heading {
-    border-inline-start: 3px solid var(--harbor-accent);
-    padding-inline-start: 0.75rem;
+.harbor-width {
+    width: min(100% - clamp(2rem, 6vw, 7rem), 96rem);
+    margin-inline: auto;
 }
-
-.harbor-login {
-    padding: 1.25rem;
-    border: 1px solid var(--border);
-    border-top: 3px solid var(--harbor-accent);
-    border-radius: var(--radius);
+.harbor-mast {
     background: var(--card);
-}
-
-.harbor-strip {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.75rem 1rem;
-    background: color-mix(in srgb, var(--harbor-accent) 9%, var(--background));
+    box-shadow: var(--harbor-shadow);
     border-bottom: 1px solid var(--border);
-    overflow-wrap: anywhere;
-    font-size: 0.875rem;
 }
-
-.harbor-strip strong {
-    color: var(--harbor-accent);
+.harbor-brand span {
+    font-size: 1.125rem;
+    letter-spacing: -0.035em;
+    font-weight: 750;
+}
+.harbor-profile > div {
+    max-width: 10rem;
+}
+.harbor-profile > span {
+    border-radius: 50%;
+    overflow: hidden;
+}
+.harbor-profile > span > span {
+    background: var(--accent);
+    color: var(--accent-foreground);
+}
+.harbor-nav {
+    background: #0c2c43;
+    color: #d5e6ec;
+}
+.harbor-tab {
+    position: relative;
+    display: flex;
+    gap: 0.55rem;
+    align-items: center;
+    padding: 0 1.2rem;
+    min-height: 3.1rem;
+    font-weight: 550;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+.harbor-tab:hover,
+.harbor-tab[data-state='open'],
+.harbor-active {
+    color: white;
+    background: #19445b;
+}
+.harbor-active:after {
+    content: '';
+    position: absolute;
+    inset: auto 1rem 0;
+    height: 3px;
+    background: #68e5cf;
+}
+.harbor-tab:focus-visible {
+    outline: 2px solid #68e5cf;
+    outline-offset: -3px;
+}
+.harbor-new {
+    margin-left: auto;
+    border-radius: 2em;
+    background: var(--accent);
+    color: var(--accent-foreground);
+    padding: 0.125rem 0.55rem;
+    font-size: 0.75rem;
+}
+.harbor-main {
+    padding-block: 1.4rem 4rem;
+}
+.harbor-main > :where(div.p-4),
+.harbor-dashboard > div.p-4,
+.harbor-show > div.p-4 {
+    padding: 0;
+}
+.harbor-heading h1 {
+    font-size: clamp(1.55rem, 2.4vw, 2rem);
+    line-height: 1.2;
+    font-weight: 730;
+    letter-spacing: -0.04em;
+    margin-bottom: 0.375rem;
+}
+.harbor-heading h2,
+.harbor-main h2 {
+    font-weight: 650;
+    letter-spacing: -0.015em;
+}
+.harbor-main
+    :where(.rounded-xl.border:not([class*='bg-']), [data-slot='card']) {
+    background-color: var(--card);
+    box-shadow: var(--harbor-shadow);
+    border-radius: 1rem;
+}
+.harbor-main
+    :where(input, select, textarea):not(
+        [type='checkbox'],
+        [type='radio'],
+        [type='range']
+    ) {
+    background-color: var(--card);
+}
+.harbor-main thead {
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-size: 0.8rem;
+}
+.harbor-main tbody tr:hover {
+    background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.harbor-main :where(td, th) {
     font-variant-numeric: tabular-nums;
+}
+.harbor-dashboard > div > div:first-child {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 1.2rem;
+    justify-content: center;
+    padding: clamp(1.4rem, 3vw, 2.6rem);
+    border-radius: 1.25rem;
+    background: #09263e;
+    --foreground: white;
+    --muted-foreground: #d4e9f0;
+    --muted: #235169;
+    color: white;
+}
+.harbor-dashboard > div > div:first-child:before {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(60%, 34rem);
+    z-index: -1;
+    background:
+        linear-gradient(90deg, #09263e, transparent 60%),
+        url('./coast.svg') center 44%/cover;
+}
+.harbor-dashboard .harbor-heading {
+    max-width: 58%;
+}
+.harbor-dashboard .harbor-heading h1 {
+    font-size: clamp(1.65rem, 3vw, 2.6rem);
+}
+.harbor-dashboard .harbor-heading + div {
+    background: #09263ebb;
+    border: 1px solid #aad6e547;
+    border-radius: 2rem;
+    padding: 0.125rem 0.375rem 0.125rem 0.9rem;
+}
+.harbor-dashboard section.rounded-xl {
+    padding: 1.25rem;
+}
+.harbor-dashboard section.rounded-xl > a:first-child {
+    font-weight: 650;
+    color: var(--foreground);
+}
+.harbor-dashboard section.rounded-xl > a:first-child svg {
+    color: var(--primary);
+}
+.harbor-dashboard section.rounded-xl > span.text-2xl {
+    font-size: 2.1rem;
+    line-height: 1.35;
+    letter-spacing: -0.025em;
+    color: var(--primary);
+}
+.harbor-dashboard section.rounded-xl > span.text-2xl span {
+    letter-spacing: normal;
+}
+.harbor-dashboard button.rounded-xl.border:not(:hover) {
+    background-color: var(--card);
+    box-shadow: var(--harbor-shadow);
+}
+.harbor-show div:has(> div > .harbor-heading h1) {
+    padding: 1.5rem;
+    background: var(--card);
+    border-radius: 1rem;
+    border: 1px solid var(--border);
+    box-shadow: var(--harbor-shadow);
+}
+.harbor-show .harbor-heading h1 {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+}
+.harbor-show .harbor-heading h1:before {
+    content: '';
+    width: 0.42rem;
+    height: 1em;
+    flex: none;
+    border-radius: 1em;
+    background: var(--primary);
+}
+.harbor-auth {
+    display: grid;
+    min-height: 100svh;
+    grid-template-columns: 1.2fr minmax(28rem, 1fr);
+}
+.harbor-coast {
+    background: #09263e url('./coast.svg') center/cover;
+}
+.harbor-auth [role='group'] {
+    flex-shrink: 0;
+    background: var(--muted);
+}
+.harbor-auth [role='group'] button {
+    padding-inline: 0.5rem;
+    color: var(--muted-foreground);
+}
+.harbor-auth [role='group'] button[aria-pressed='true'] {
+    background: var(--card);
+    color: var(--foreground);
+}
+.harbor-auth :where(input:not([type='checkbox']), button[type='submit']) {
+    min-height: 2.85rem;
+}
+@media (max-width: 48rem) {
+    .harbor-profile > div {
+        display: none;
+    }
+    .harbor-auth {
+        grid-template-columns: 1fr;
+        grid-template-rows: clamp(8rem, 24svh, 14rem) 1fr;
+    }
+    .harbor-coast {
+        background-position: center 45%;
+    }
+    .harbor-dashboard > div > div:first-child:before {
+        inset: 0 0 0 auto;
+        width: 72%;
+        background:
+            linear-gradient(90deg, #09263e, #09263ed9 40%, #09263e22),
+            url('./coast.svg') center 46%/cover;
+    }
+    .harbor-dashboard .harbor-heading {
+        max-width: 65%;
+    }
 }

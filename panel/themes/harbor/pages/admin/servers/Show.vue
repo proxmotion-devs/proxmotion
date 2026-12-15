@@ -7,10 +7,6 @@ withDefaults(defineProps<Props>(), { agent: undefined });
 
 <template>
     <section class="harbor-show">
-        <div class="harbor-strip">
-            <span>{{ server.hostname }}</span>
-            <span>{{ $t('ID') }} <strong>{{ server.vmid }}</strong></span>
-        </div>
         <Content v-bind="$props" />
     </section>
 </template>
