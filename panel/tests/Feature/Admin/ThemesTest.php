@@ -9,6 +9,7 @@ use App\Domain\Settings\ThemePackages;
 use App\Domain\Settings\Themes;
 use App\Models\AuditLog;
 use App\Models\Server;
+use App\Support\ThemeBuild;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -55,7 +56,7 @@ class ThemesTest extends AdminTestCase
             foreach (['app.js', 'app.css', 'shared.css'] as $name) {
                 touch($dir.'/assets/'.$name);
             }
-            file_put_contents($dir.'/theme.json', json_encode(['id' => $id, 'name' => 'Fixture', 'portable' => true, 'version' => '1.0.0', 'api' => '1.0'], JSON_THROW_ON_ERROR));
+            file_put_contents($dir.'/theme.json', json_encode(['id' => $id, 'name' => 'Fixture', 'portable' => true, 'version' => '1.0.0', 'api' => ThemeBuild::API], JSON_THROW_ON_ERROR));
             file_put_contents($dir.'/manifest.json', json_encode([
                 'resources/css/app.css' => ['file' => 'assets/app.css'],
                 'resources/js/app.ts' => ['file' => 'assets/app.js', 'imports' => ['a']],
@@ -69,6 +70,13 @@ class ThemesTest extends AdminTestCase
             $data = json_decode((string) $zip->getFromName('package.json'), true, 16, JSON_THROW_ON_ERROR);
             $zip->close();
             $this->assertSame(['assets/app.css', 'assets/shared.css'], $data['styles']);
+            $this->assertSame('1.1', $data['api']);
+
+            file_put_contents($dir.'/theme.json', json_encode(['id' => $id, 'portable' => true, 'api' => '1.0'], JSON_THROW_ON_ERROR));
+            $stale = new Process([PHP_BINARY, base_path('tools/pack-theme.php'), $id, 'fixture', $dir.'/stale.proxtheme']);
+            $stale->setInput(base64_encode(sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair())))->run();
+            $this->assertFalse($stale->isSuccessful());
+            $this->assertFileDoesNotExist($dir.'/stale.proxtheme');
         } finally {
             File::deleteDirectory($dir);
         }
@@ -90,12 +98,16 @@ class ThemesTest extends AdminTestCase
         File::ensureDirectoryExists($path);
         $this->app->usePublicPath($tmp);
         try {
-            file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.0"}');
             file_put_contents("$path/manifest.json", '{"resources/js/app.ts":{"file":"app.js"},"resources/css/app.css":{"file":"app.css"}}');
+            file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.1"}');
             $payload = ['action' => 'activate', 'key' => 'harbor'];
             $this->post('/admin/themes', $payload)->assertSessionHasErrors('theme');
+            file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.0"}');
             touch("$path/app.js");
             touch("$path/app.css");
+            $this->post('/admin/themes', $payload)->assertSessionHasErrors('theme');
+            $this->assertSame('default', app(Themes::class)->active());
+            file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.1"}');
             $this->post('/admin/themes', $payload)->assertSessionHasNoErrors();
             $this->assertSame('harbor', app(Themes::class)->active());
             $this->assertTrue(AuditLog::where('action', 'theme.activate')->exists());
@@ -127,7 +139,7 @@ class ThemesTest extends AdminTestCase
         $file = fn () => new UploadedFile($path, 'demo.proxtheme', null, null, true);
         try {
             foreach (['1.0.0', '2.0.0'] as $version) {
-                $manifest = json_encode(['format' => 1, 'name' => 'Coast', 'id' => $id, 'version' => $version, 'panel' => config('proxmotion.version'), 'api' => '1.0', 'publisher' => 'fixture', 'files' => ['assets/app.js' => hash('sha256', 'ok'), 'preview.png' => hash('sha256', $preview)], 'script' => 'assets/app.js', 'styles' => []], JSON_THROW_ON_ERROR);
+                $manifest = json_encode(['format' => 1, 'name' => 'Coast', 'id' => $id, 'version' => $version, 'panel' => config('proxmotion.version'), 'api' => ThemeBuild::API, 'publisher' => 'fixture', 'files' => ['assets/app.js' => hash('sha256', 'ok'), 'preview.png' => hash('sha256', $preview)], 'script' => 'assets/app.js', 'styles' => []], JSON_THROW_ON_ERROR);
                 $signature = base64_encode(sodium_crypto_sign_detached($manifest, sodium_crypto_sign_secretkey($keys)));
                 if ($version === '2.0.0') {
                     $middle = str_replace('2.0.0', '1.5.0', $manifest);
@@ -146,6 +158,21 @@ class ThemesTest extends AdminTestCase
                 $zip->open($path);
                 $zip->addFromString('assets/app.js', 'ok');
                 $zip->close();
+                // A trusted signature cannot override either compatibility boundary.
+                if ($version === '1.0.0') {
+                    foreach ([['api' => '1.0'], ['api' => '1.2'], ['panel' => 'incompatible']] as $change) {
+                        $wrong = json_encode(array_replace(json_decode($manifest, true, 16, JSON_THROW_ON_ERROR), $change), JSON_THROW_ON_ERROR);
+                        $zip->open($path);
+                        $zip->addFromString('package.json', $wrong);
+                        $zip->addFromString('package.sig', base64_encode(sodium_crypto_sign_detached($wrong, sodium_crypto_sign_secretkey($keys))));
+                        $zip->close();
+                        $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHasErrors('theme');
+                    }
+                    $zip->open($path);
+                    $zip->addFromString('package.json', $manifest);
+                    $zip->addFromString('package.sig', $signature);
+                    $zip->close();
+                }
                 $broken = storage_path('app/private/themes/'.$id.'@9.0.0');
                 File::ensureDirectoryExists($broken);
                 try {

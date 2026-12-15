@@ -1,12 +1,8 @@
-import {
-    router,
-    setLayoutProps,
-    useHttp,
-    usePage,
-    usePoll,
-} from '@inertiajs/vue3';
+import { router, setLayoutProps, useHttp, usePage } from '@inertiajs/vue3';
+import { useTaskPolling } from '@/composables/useTaskPolling';
 import { useResizeObserver } from '@vueuse/core';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useServerPower } from '@/composables/useServerPower';
 import { useDateTime } from '@/composables/useDateTime';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import {
@@ -159,16 +155,22 @@ export type Tab =
     | 'snapshots'
     | 'tasks';
 
-export function useShow(props: Readonly<Props>) {
+export function useServerDetails(props: Readonly<Props>) {
+    const uuid = computed(() => props.server.uuid);
     // A server named from its location's template is titled by its address (docs/adr/0031).
     const title = computed(() => props.server.vm_name ?? props.server.hostname);
 
-    setLayoutProps({
-        breadcrumbs: [
-            { title: 'Servers', href: index() },
-            { title: title.value, href: show(props.server.uuid) },
-        ],
-    });
+    watch(
+        [uuid, title],
+        () =>
+            setLayoutProps({
+                breadcrumbs: [
+                    { title: 'Servers', href: index() },
+                    { title: title.value, href: show(props.server.uuid) },
+                ],
+            }),
+        { immediate: true },
+    );
 
     const { formatDateTime } = useDateTime();
 
@@ -194,28 +196,6 @@ export function useShow(props: Readonly<Props>) {
             ) || props.scriptRuns.some((run) => run.status === 'running'),
     );
 
-    // Refresh while a task runs, so progress and the power state show up live.
-    const { start, stop } = usePoll(
-        3000,
-        // drifts too: a finished task can close one (Enable anti-spoofing, docs/adr/0033).
-        // moveOptions: the move's progress and history (docs/adr/0037).
-        {
-            only: [
-                'server',
-                'tasks',
-                'power',
-                'vm',
-                'agent',
-                'apps',
-                'drifts',
-                'moveOptions',
-                'diskMove',
-                'scriptRuns',
-            ],
-        },
-        { autoStart: false },
-    );
-
     const busy = computed(
         () =>
             props.server.busy ||
@@ -237,7 +217,19 @@ export function useShow(props: Readonly<Props>) {
             ),
     );
 
-    watch(busy, (value) => (value ? start() : stop()), { immediate: true });
+    // Include drift resolution and move progress when tasks finish.
+    useTaskPolling(() => uuid.value, busy, [
+        'server',
+        'tasks',
+        'power',
+        'vm',
+        'agent',
+        'apps',
+        'drifts',
+        'moveOptions',
+        'diskMove',
+        'scriptRuns',
+    ]);
 
     // Otherwise follow Proxmox and the server more slowly, so a VM stopped,
     // started, deleted or moved there, a task a billing system started and a drift
@@ -248,11 +240,12 @@ export function useShow(props: Readonly<Props>) {
     const AGENT_EVERY = 4;
     let watchTimer: ReturnType<typeof setInterval> | null = null;
     let watchTicks = 0;
+    let cancelIdle: (() => void) | undefined;
     /** The power state when the agent was last asked: a VM just started gets its agent checked at once. */
     let agentAskedAt: string | null | undefined = undefined;
 
     const watchTick = () => {
-        if (document.visibilityState === 'hidden') {
+        if (cancelIdle || document.visibilityState === 'hidden') {
             return;
         }
 
@@ -264,7 +257,15 @@ export function useShow(props: Readonly<Props>) {
             agentAskedAt = props.power;
         }
 
+        let request: () => void;
         router.reload({
+            onCancelToken: (token) => {
+                request = token.cancel;
+                cancelIdle = request;
+            },
+            onFinish: () => {
+                if (cancelIdle === request) cancelIdle = undefined;
+            },
             only: [
                 'server',
                 'tasks',
@@ -279,6 +280,8 @@ export function useShow(props: Readonly<Props>) {
     };
 
     const stopWatching = () => {
+        cancelIdle?.();
+        cancelIdle = undefined;
         if (watchTimer !== null) {
             clearInterval(watchTimer);
             watchTimer = null;
@@ -286,8 +289,9 @@ export function useShow(props: Readonly<Props>) {
     };
 
     watch(
-        () => !busy.value && props.server.status !== 'terminated',
-        (value) => {
+        [uuid, () => !busy.value && props.server.status !== 'terminated'],
+        ([id, value], [previous]) => {
+            if (id !== previous) agentAskedAt = undefined;
             stopWatching();
 
             if (value) {
@@ -300,45 +304,13 @@ export function useShow(props: Readonly<Props>) {
 
     onBeforeUnmount(stopWatching);
 
-    const powerAction = (action: PowerAction) =>
-        powerRoute({ server: props.server.uuid, action });
-
-    // Fetched as JSON and kept only here: no page visit, and the password never
-    // becomes a page prop that Inertia keeps in the browser's history state.
-    const passwordRequest = useHttp();
-    const revealedPassword = ref<string | null>(null);
-    const passwordFailed = ref(false);
-
-    const revealPassword = async () => {
-        passwordFailed.value = false;
-
-        try {
-            const response = (await passwordRequest.submit(
-                password(props.server.uuid),
-            )) as { password: string | null };
-            revealedPassword.value = response.password;
-        } catch {
-            passwordFailed.value = true;
-        }
-    };
-
-    // A password reset, reinstall or rebuild sets a new password: the one shown is
-    // hidden again whenever such a task starts or finishes.
-    const passwordTask = computed(() => {
-        const task = props.tasks.find((candidate) =>
-            ['reset_password', 'reinstall', 'create'].includes(candidate.type),
-        );
-
-        return task ? `${task.uuid}:${task.status}` : null;
-    });
-
-    watch(passwordTask, () => (revealedPassword.value = null));
-
-    const modelLabel =
-        NETWORK_MODELS.find(
-            (model) => model.value === props.server.network_model,
-        )?.label ?? props.server.network_model;
-    const tabKey = `server-tab:${props.server.uuid}`;
+    const modelLabel = computed(
+        () =>
+            NETWORK_MODELS.find(
+                (model) => model.value === props.server.network_model,
+            )?.label ?? props.server.network_model,
+    );
+    const tabKey = () => `server-tab:${uuid.value}`;
 
     // The firewall can be changed while the server is active or suspended (docs/adr/0035).
     const hasFirewall = computed(() =>
@@ -361,7 +333,7 @@ export function useShow(props: Readonly<Props>) {
 
     const storedTab = (): Tab | null => {
         try {
-            const value = sessionStorage.getItem(tabKey);
+            const value = sessionStorage.getItem(tabKey());
 
             return value === 'overview' ||
                 (value === 'usage' && hasUsage.value) ||
@@ -381,11 +353,15 @@ export function useShow(props: Readonly<Props>) {
         new URLSearchParams(page.url.split('?')[1]).get('tab') === 'tasks'
             ? 'tasks'
             : null;
-    const tab = ref<Tab>(
+    const initialTab = (): Tab =>
         props.revealedAppOutputs
             ? 'apps'
-            : (requestedTab() ?? storedTab() ?? 'overview'),
-    );
+            : (requestedTab() ?? storedTab() ?? 'overview');
+
+    const tab = ref<Tab>(initialTab());
+    watch(uuid, () => {
+        tab.value = initialTab();
+    });
 
     // A server leaving the active or suspended states (e.g. terminated) loses the tab.
     watch(hasFirewall, (value) => {
@@ -406,7 +382,7 @@ export function useShow(props: Readonly<Props>) {
 
     watch(tab, (value) => {
         try {
-            sessionStorage.setItem(tabKey, value);
+            sessionStorage.setItem(tabKey(), value);
         } catch {
             // Private windows: the tab is simply not remembered.
         }
@@ -532,8 +508,8 @@ export function useShow(props: Readonly<Props>) {
         runningTasks.value.some((task) => task.type === 'change_ssh_keys'),
     );
     // The keys are not polled: reloaded once, when such a task has finished.
-    watch(changingSshKeys, (changing, before) => {
-        if (before && !changing) {
+    watch([uuid, changingSshKeys], ([id, changing], [previous, before]) => {
+        if (id === previous && before && !changing) {
             router.reload({ only: ['sshKeys'] });
         }
     });
@@ -553,8 +529,9 @@ export function useShow(props: Readonly<Props>) {
         runningTasks.value.some((task) => BACKUP_TASKS.includes(task.type)),
     );
     watch(
-        [snapshotBusy, backupBusy],
-        ([snapshot, backup], [before, backupBefore]) => {
+        [uuid, snapshotBusy, backupBusy],
+        ([id, snapshot, backup], [previous, before, backupBefore]) => {
+            if (id !== previous) return;
             if ((before && !snapshot) || (backupBefore && !backup)) {
                 router.reload({
                     only: ['snapshots', 'backups', 'server', 'apps'],
@@ -575,14 +552,6 @@ export function useShow(props: Readonly<Props>) {
     );
     // Operations on the VM are refused while a task runs or the VM is not where the panel recorded it.
     const vmBlocked = computed(() => busy.value || vmAway.value);
-    // The Suspend dialog opened from the power menu.
-    const suspending = ref(false);
-    // Start and Finish the move offered inside the notices that ask for them.
-    const {
-        pending: noticePending,
-        busy: noticeBusy,
-        visit: noticeVisit,
-    } = usePendingVisit();
     const finishableMove = computed(
         () => props.moveOptions.moves.find((move) => move.can_finish) ?? null,
     );
@@ -643,21 +612,6 @@ export function useShow(props: Readonly<Props>) {
         () => props.server.firewall_checked_at !== null && !firewallDrift.value,
     );
 
-    const toggleTestServer = () =>
-        router.visit(testServer(props.server.uuid), {
-            data: { is_test: !props.server.is_test },
-            preserveScroll: true,
-        });
-
-    // The restart a pending change waits for, right from its notice.
-    const confirmingReboot = ref(false);
-    const restartForChanges = () =>
-        router.visit(
-            powerAction(props.power === 'running' ? 'reboot' : 'start'),
-            {
-                preserveScroll: true,
-            },
-        );
     return {
         title,
         formatDateTime,
@@ -666,11 +620,6 @@ export function useShow(props: Readonly<Props>) {
         toolsContents,
         toolsAttention,
         busy,
-        powerAction,
-        passwordRequest,
-        revealedPassword,
-        passwordFailed,
-        revealPassword,
         modelLabel,
         hasFirewall,
         tab,
@@ -688,10 +637,6 @@ export function useShow(props: Readonly<Props>) {
         vmAway,
         vmStopped,
         vmBlocked,
-        suspending,
-        noticePending,
-        noticeBusy,
-        noticeVisit,
         finishableMove,
         vmBadge,
         agentDown,
@@ -699,8 +644,117 @@ export function useShow(props: Readonly<Props>) {
         firewallDrift,
         offerAntiSpoofing,
         antiSpoofingOn,
+    };
+}
+
+// Keep privileged actions out of the public screen state.
+export function useServerActions(props: Readonly<Props>) {
+    const powerAction = (action: PowerAction) =>
+        powerRoute({ server: props.server.uuid, action });
+
+    // Fetched as JSON and kept only here: no page visit, and the password never
+    // becomes a page prop that Inertia keeps in the browser's history state.
+    const passwordRequest = useHttp();
+    const revealedPassword = ref<string | null>(null);
+    const passwordFailed = ref(false);
+
+    let generation = 0;
+    const clearPassword = () => {
+        generation++;
+        revealedPassword.value = null;
+        passwordFailed.value = false;
+    };
+    onBeforeUnmount(clearPassword);
+
+    const revealPassword = async () => {
+        const request = ++generation;
+        passwordFailed.value = false;
+
+        try {
+            const response = (await passwordRequest.submit(
+                password(props.server.uuid),
+            )) as { password: string | null };
+            if (request === generation)
+                revealedPassword.value = response.password;
+        } catch {
+            if (request === generation) passwordFailed.value = true;
+        }
+    };
+
+    // A password reset, reinstall or rebuild sets a new password: the one shown is
+    // hidden again whenever such a task starts or finishes.
+    const passwordTask = computed(() => {
+        const task = props.tasks.find((candidate) =>
+            ['reset_password', 'reinstall', 'create'].includes(candidate.type),
+        );
+
+        return task ? `${task.uuid}:${task.status}` : null;
+    });
+
+    watch(passwordTask, clearPassword, { flush: 'sync' });
+
+    // The Suspend dialog opened from the power menu.
+    const suspending = ref(false);
+    // Start and Finish the move offered inside the notices that ask for them.
+    const {
+        pending: noticePending,
+        busy: noticeBusy,
+        visit: noticeVisit,
+    } = usePendingVisit();
+    const toggleTestServer = () =>
+        router.visit(testServer(props.server.uuid), {
+            data: { is_test: !props.server.is_test },
+            preserveScroll: true,
+        });
+
+    watch(
+        () => props.server.uuid,
+        () => {
+            clearPassword();
+
+            suspending.value = false;
+            noticePending.value = null;
+        },
+        { flush: 'sync' },
+    );
+    return {
+        powerAction,
+        passwordRequest,
+        revealedPassword,
+        passwordFailed,
+        revealPassword,
+        suspending,
+        noticePending,
+        noticeBusy,
+        noticeVisit,
         toggleTestServer,
+    };
+}
+
+// Compatibility for existing themes importing the screen directly.
+export function useShow(props: Readonly<Props>) {
+    const details = useServerDetails(props);
+    const controller = useServerPower(() => ({
+        server: props.server,
+        power: props.power,
+        vm: props.vm?.state,
+        busy: details.busy.value,
+    }));
+    const confirmingReboot = computed({
+        get: () => controller.pending.value?.value === 'reboot',
+        set: (open: boolean) =>
+            open ? controller.choose('reboot') : controller.cancel(),
+    });
+    return {
+        ...details,
         confirmingReboot,
-        restartForChanges,
+        restartForChanges: () =>
+            props.power === 'running'
+                ? controller.confirm()
+                : controller.choose('start'),
+        ...useServerActions(props),
+        get modelLabel() {
+            return details.modelLabel.value;
+        },
     };
 }

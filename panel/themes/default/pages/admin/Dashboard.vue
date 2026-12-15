@@ -20,14 +20,13 @@ import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
 import { adopt, index as servers } from '@/routes/admin/servers';
-import type { Props } from '@/screens/admin/Dashboard';
-import { useDashboard } from '@/screens/admin/Dashboard';
+import { useDashboard, type DashboardProps } from '@proxmotion/theme-sdk';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Admin', href: dashboard() }] },
 });
 
-const props = defineProps<Props>();
+const props = defineProps<DashboardProps>();
 const {
     alerts,
     setupTotal,

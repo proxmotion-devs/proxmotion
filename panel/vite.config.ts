@@ -26,6 +26,12 @@ export default defineConfig({
     resolve: {
         alias: [
             {
+                find: /^@proxmotion\/theme-sdk$/,
+                replacement: resolve(
+                    'resources/js/theme-sdk/index.ts',
+                ).replaceAll('\\', '/'),
+            },
+            {
                 find: /^@\/(pages|layouts|components)\//,
                 replacement:
                     resolve('themes/default').replaceAll('\\', '/') + '/$1/',
@@ -86,7 +92,11 @@ export default defineConfig({
         fsModuleCachePath: resolve('node_modules/.vitest-cache', theme),
         env: { PANEL_THEME: theme },
         environment: 'happy-dom',
-        include: ['resources/js/**/*.test.ts', 'theme.test.ts'],
+        include: [
+            'resources/js/**/*.test.ts',
+            'theme.test.ts',
+            'theme-sdk.test.ts',
+        ],
     },
     lint: {
         ignorePatterns: [

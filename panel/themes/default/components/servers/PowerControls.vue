@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
+import type { ServerPower, PowerAction } from '@proxmotion/theme-sdk';
+import { usePowerController } from '@/composables/useServerPower';
 import { ChevronDown, Pause, Play, Power, RotateCw, Square } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -19,7 +20,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
-import type { PowerAction } from '@/types/admin';
+
 import type { RouteDefinition } from '@/wayfinder';
 
 /**
@@ -40,99 +41,44 @@ const props = defineProps<{
     hostname?: string;
     /** Offer Suspend in the menu too: on a phone it is otherwise at the bottom of the page. */
     canSuspend?: boolean;
+    controller?: ServerPower;
 }>();
 
 const emit = defineEmits<{ suspend: [] }>();
 
-// English keys, translated in the template.
-const actions: {
-    value: PowerAction;
-    label: string;
-    question: string;
-    description: string;
-    icon: typeof Play;
-    when: 'stopped' | 'running';
-}[] = [
-    {
-        value: 'start',
-        label: 'Start',
-        question: '',
-        description: '',
-        icon: Play,
-        when: 'stopped',
-    },
-    {
-        value: 'shutdown',
-        label: 'Shut down',
-        question: 'Shut down the server?',
-        description:
-            'The operating system is asked to shut down cleanly. If it is still running after the shutdown timeout of Panel settings, its power is cut.',
-        icon: Power,
-        when: 'running',
-    },
-    {
-        value: 'reboot',
-        label: 'Reboot',
-        question: 'Reboot the server?',
-        description:
-            'The operating system is asked to restart. Running programs are stopped.',
-        icon: RotateCw,
-        when: 'running',
-    },
-    {
-        value: 'stop',
-        label: 'Stop',
-        question: 'Stop the server?',
-        description:
-            'The server is switched off immediately, like pulling the plug. Unsaved data may be lost.',
-        icon: Square,
-        when: 'running',
-    },
-];
-
-// Unknown state (also one Proxmox has no name for here): offer everything;
-// every action is safe to repeat.
-// Shown as buttons; the rest of what fits goes into the menu.
-const PRIMARY: PowerAction[] = ['start', 'reboot'];
-
-const known = computed(
-    () => props.power === 'running' || props.power === 'stopped',
-);
-const visible = computed(() =>
-    actions.filter(
-        (item) =>
-            !known.value ||
-            (item.when === 'running') === (props.power === 'running'),
-    ),
-);
-
+// Older callers only supply a Wayfinder callback. Its destination identifies the target.
+const controller =
+    props.controller ??
+    usePowerController(
+        () => ({
+            server: {
+                uuid: props.action('start').url,
+                hostname: props.hostname ?? '',
+                status: 'active',
+            },
+            power: props.power,
+            busy: props.busy,
+        }),
+        (_, action) => props.action(action),
+    );
+const {
+    options,
+    blocked,
+    processing,
+    pending: confirming,
+    error,
+    choose,
+    confirm,
+    cancel,
+} = controller;
+const icons = { start: Play, reboot: RotateCw, shutdown: Power, stop: Square };
+const primary: PowerAction[] = ['start', 'reboot'];
 const buttons = computed(() =>
-    visible.value.filter((item) => PRIMARY.includes(item.value)),
+    options.value.filter((item) => primary.includes(item.value)),
 );
 const menu = computed(() =>
-    visible.value.filter((item) => !PRIMARY.includes(item.value)),
+    options.value.filter((item) => !primary.includes(item.value)),
 );
-const confirming = ref<(typeof actions)[number] | null>(null);
-const processing = ref(false);
-
-const run = (value: PowerAction) => {
-    router.visit(props.action(value), {
-        preserveScroll: true,
-        onStart: () => (processing.value = true),
-        onFinish: () => {
-            processing.value = false;
-            confirming.value = null;
-        },
-    });
-};
-
-const choose = (item: (typeof actions)[number]) => {
-    if (item.value === 'start') {
-        run(item.value);
-    } else {
-        confirming.value = item;
-    }
-};
 </script>
 
 <template>
@@ -143,10 +89,10 @@ const choose = (item: (typeof actions)[number]) => {
             :key="item.value"
             variant="outline"
             size="sm"
-            :disabled="busy || processing"
-            @click="choose(item)"
+            :disabled="blocked || processing"
+            @click="choose(item.value)"
         >
-            <component :is="item.icon" class="h-4 w-4" />
+            <component :is="icons[item.value]" class="h-4 w-4" />
             {{ $t(item.label) }}
         </Button>
         <DropdownMenu v-if="menu.length || canSuspend">
@@ -154,7 +100,7 @@ const choose = (item: (typeof actions)[number]) => {
                 <Button
                     variant="outline"
                     size="sm"
-                    :disabled="busy || processing"
+                    :disabled="blocked || processing"
                     data-test="power-menu"
                 >
                     {{ $t('More') }}
@@ -167,9 +113,9 @@ const choose = (item: (typeof actions)[number]) => {
                     :key="item.value"
                     :variant="item.value === 'stop' ? 'destructive' : 'default'"
                     :data-test="`power-${item.value}`"
-                    @select="choose(item)"
+                    @select="choose(item.value)"
                 >
-                    <component :is="item.icon" class="h-4 w-4" />
+                    <component :is="icons[item.value]" class="h-4 w-4" />
                     {{ $t(item.label) }}
                 </DropdownMenuItem>
                 <template v-if="canSuspend">
@@ -185,18 +131,21 @@ const choose = (item: (typeof actions)[number]) => {
             </DropdownMenuContent>
         </DropdownMenu>
 
+        <p v-if="error" role="alert" class="text-sm text-destructive">
+            {{ error }}
+        </p>
         <Dialog
             :open="confirming !== null"
-            @update:open="(open) => !open && (confirming = null)"
+            @update:open="(open) => !open && cancel()"
         >
             <DialogContent v-if="confirming">
                 <DialogTitle>{{ $t(confirming.question) }}</DialogTitle>
                 <p
-                    v-if="hostname"
+                    v-if="confirming.hostname"
                     class="font-mono text-sm break-all text-muted-foreground"
                     data-test="power-confirm-hostname"
                 >
-                    {{ hostname }}
+                    {{ confirming.hostname }}
                 </p>
                 <DialogDescription>
                     {{ $t(confirming.description) }}
@@ -212,7 +161,7 @@ const choose = (item: (typeof actions)[number]) => {
                                 : 'default'
                         "
                         :disabled="processing"
-                        @click="run(confirming.value)"
+                        @click="confirm()"
                     >
                         <Spinner v-if="processing" />
                         {{ $t(confirming.label) }}

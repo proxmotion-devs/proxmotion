@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import Content from '@default/pages/admin/servers/Show.vue';
-import type { Props } from '@/screens/admin/servers/Show';
+import type { ServerDetailsProps } from '@proxmotion/theme-sdk';
 
-withDefaults(defineProps<Props>(), { agent: undefined });
+withDefaults(defineProps<ServerDetailsProps>(), { agent: undefined });
 </script>
 
 <template>

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vite-plus/test';
-import { themeChain } from './theme';
+import { themeApi, themeChain } from './theme';
 
 const root = mkdtempSync(join(tmpdir(), 'themes-'));
 function register(id: string, parent?: string, api = '^1.0') {
@@ -28,12 +28,22 @@ it('resolves every parent before falling back to default', () => {
     expect(themeChain('second', root)).toEqual(['second', 'first', 'default']);
 });
 
+it('builds legacy sources and SDK overrides against the same minor version', () => {
+    expect(themeApi).toBe('1.1');
+    register('default', undefined, '^1.1');
+    register('legacy');
+    register('sdk', 'legacy', '^1.1');
+    expect(themeChain('sdk', root)).toEqual(['sdk', 'legacy', 'default']);
+    register('legacy', undefined, '^1.2');
+    expect(() => themeChain('sdk', root)).toThrow(/incompatible/);
+});
+
 it('refuses cycles, missing parents, invalid IDs and unsupported API ranges', () => {
     register('default');
     register('a', 'b');
     register('b', 'a');
     register('orphan', 'absent');
-    register('future', undefined, '^1.1');
+    register('future', undefined, '^1.2');
     register('other', undefined, '^2.0');
     for (const id of ['a', 'orphan', '../default', 'future', 'other']) {
         expect(() => themeChain(id, root)).toThrow();

@@ -9,7 +9,7 @@ import {
     RotateCw,
     Trash2,
 } from '@lucide/vue';
-import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
+
 import CopyButton from '@/components/admin/CopyButton.vue';
 import TypedConfirmDialog from '@/components/admin/TypedConfirmDialog.vue';
 import Notice from '@/components/admin/Notice.vue';
@@ -83,11 +83,15 @@ import {
 } from '@/routes/admin/servers';
 import { finish as finishMove } from '@/routes/admin/servers/moves';
 import { reset as resetReinstalls } from '@/routes/admin/servers/reinstall-limit';
-import type { Props } from '@/screens/admin/servers/Show';
-import { useShow } from '@/screens/admin/servers/Show';
+import {
+    useServerDetails,
+    useServerPower,
+    type ServerDetailsProps,
+} from '@proxmotion/theme-sdk';
+import { useServerActions } from '@/screens/admin/servers/Show';
 
 const props = withDefaults(
-    defineProps<Props>(),
+    defineProps<ServerDetailsProps>(),
     // Vue turns a missing Boolean prop into false, which showed the agent as
     // unreachable while the deferred prop was still loading.
     { agent: undefined },
@@ -134,9 +138,14 @@ const {
     offerAntiSpoofing,
     antiSpoofingOn,
     toggleTestServer,
-    confirmingReboot,
-    restartForChanges,
-} = useShow(props);
+} = { ...useServerDetails(props), ...useServerActions(props) };
+const controller = useServerPower(() => ({
+    server: props.server,
+    power: props.power,
+    vm: props.vm?.state,
+    busy: busy.value || noticePending.value !== null,
+}));
+const { choose, processing, submitting } = controller;
 </script>
 
 <template>
@@ -144,7 +153,7 @@ const {
 
     <div class="flex flex-col gap-6 p-4">
         <!-- Whatever tab is open, a task that starts or ends is read out. -->
-        <TaskAnnouncer :tasks="tasks" />
+        <TaskAnnouncer :key="server.uuid" :tasks="tasks" />
         <!-- Who the server is, its state and the everyday controls. -->
         <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
             <div class="flex min-w-0 flex-col gap-2">
@@ -195,6 +204,7 @@ const {
                 <PowerControls
                     :power="power"
                     :busy="busy"
+                    :controller="controller"
                     :action="powerAction"
                     :hostname="server.hostname"
                     :can-suspend="server.guest_type !== 'lxc' && !vmBlocked"
@@ -235,9 +245,9 @@ const {
                         variant="outline"
                         size="sm"
                         class="bg-background"
-                        :disabled="busy"
+                        :disabled="busy || processing"
                         data-test="reboot-required-reboot"
-                        @click="confirmingReboot = true"
+                        @click="choose('reboot')"
                     >
                         <RotateCw class="h-4 w-4" />
                         {{ $t('Reboot now') }}
@@ -247,9 +257,9 @@ const {
                         variant="outline"
                         size="sm"
                         class="bg-background"
-                        :disabled="busy"
+                        :disabled="busy || processing"
                         data-test="reboot-required-start"
-                        @click="restartForChanges"
+                        @click="choose('start')"
                     >
                         <Play class="h-4 w-4" />
                         {{ $t('Start now') }}
@@ -257,18 +267,6 @@ const {
                 </template>
             </div>
         </Notice>
-        <ConfirmDialog
-            v-model:open="confirmingReboot"
-            title="Reboot the server?"
-            :description="
-                $t(
-                    'The operating system is asked to restart. Running programs are stopped.',
-                )
-            "
-            confirm-label="Reboot"
-            @confirm="restartForChanges"
-        />
-
         <Notice v-if="server.status === 'suspended'" data-test="suspension">
             <template v-if="server.suspension_cause === 'traffic'">
                 {{
@@ -336,7 +334,7 @@ const {
                     variant="outline"
                     size="sm"
                     class="bg-background"
-                    :disabled="busy || noticePending !== null"
+                    :disabled="busy || processing || noticePending !== null"
                     data-test="vm-moving-finish"
                     @click="
                         noticeVisit(
@@ -364,11 +362,11 @@ const {
                     variant="outline"
                     size="sm"
                     class="bg-background"
-                    :disabled="busy || noticePending !== null"
+                    :disabled="busy || processing || noticePending !== null"
                     data-test="vm-stopped-start"
-                    @click="noticeVisit('start', powerAction('start'))"
+                    @click="choose('start')"
                 >
-                    <Spinner v-if="noticeBusy('start')" />
+                    <Spinner v-if="submitting === 'start'" />
                     <Play v-else class="h-4 w-4" />
                     {{ $t('Start now') }}
                 </Button>

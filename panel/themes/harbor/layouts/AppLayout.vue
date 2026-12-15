@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
+import { useNavigation } from '@proxmotion/theme-sdk';
+import { Link } from '@inertiajs/vue3';
+import { useAuth } from '@proxmotion/theme-sdk';
 import { ChevronDown, Menu } from '@lucide/vue';
 import HarborLinks from '../components/HarborLinks.vue';
 import AlertBell from '@/components/admin/alerts/AlertBell.vue';
@@ -23,8 +25,8 @@ import { dashboard } from '@/routes/admin';
 import type { BreadcrumbItem } from '@/types';
 
 defineProps<{ breadcrumbs?: BreadcrumbItem[] }>();
-const page = usePage();
-const groups = useMainNavigationGroups();
+const { user } = useAuth();
+const groups = useMainNavigationGroups(useNavigation());
 const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
 </script>
 <template>
@@ -53,15 +55,15 @@ const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
             /></Link>
             <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-4">
                 <ServerQuickFind /><AlertBell />
-                <DropdownMenu>
+                <DropdownMenu v-if="user">
                     <DropdownMenuTrigger
                         class="harbor-profile flex items-center gap-2 rounded-lg"
-                        :aria-label="page.props.auth.user.name"
-                        ><UserInfo :user="page.props.auth.user" /><ChevronDown
+                        :aria-label="user.name"
+                        ><UserInfo :user="user" /><ChevronDown
                             class="hidden size-4 md:block"
                     /></DropdownMenuTrigger>
                     <DropdownMenuContent align="end" class="min-w-56"
-                        ><UserMenuContent :user="page.props.auth.user"
+                        ><UserMenuContent :user="user"
                     /></DropdownMenuContent>
                 </DropdownMenu>
             </div>

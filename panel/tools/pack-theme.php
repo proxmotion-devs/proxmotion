@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 // Run on the publisher's build machine. The signing key is supplied on stdin.
 use App\Domain\Settings\ThemePackages;
+use App\Support\ThemeBuild;
 
 require __DIR__.'/../vendor/autoload.php';
 
@@ -17,7 +18,7 @@ $build = "$root/public/build/themes/$id";
 $read = static fn (string $file): array => json_decode(file_get_contents("$build/$file"), true, 32, JSON_THROW_ON_ERROR);
 $registration = $read('theme.json');
 $manifest = $read('manifest.json');
-if ($registration['id'] !== $id || empty($registration['portable'])) {
+if (($registration['api'] ?? null) !== ThemeBuild::API || $registration['id'] !== $id || empty($registration['portable'])) {
     throw new RuntimeException('Rebuild with THEME_PACKAGE=1 and PANEL_THEME set to the theme ID.');
 }
 $key = base64_decode(trim(stream_get_contents(STDIN)), true);

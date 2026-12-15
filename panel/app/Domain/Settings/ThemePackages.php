@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Settings;
 
+use App\Support\ThemeBuild;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -38,7 +39,7 @@ final class ThemePackages
         $public = is_string($key) ? base64_decode($key, true) : false;
         $sig = base64_decode($signature, true);
         $this->check(function_exists('sodium_crypto_sign_verify_detached') && is_string($public) && strlen($public) === 32 && is_string($sig) && strlen($sig) === 64 && sodium_crypto_sign_verify_detached($sig, $raw, $public));
-        $this->check(($data['format'] ?? null) === 1 && ($data['api'] ?? null) === '1.0' && ($data['panel'] ?? null) === config('proxmotion.version'));
+        $this->check(($data['format'] ?? null) === 1 && ($data['api'] ?? null) === ThemeBuild::API && ($data['panel'] ?? null) === config('proxmotion.version'));
         foreach (['id', 'name', 'version', 'script', 'publisher'] as $field) {
             $this->check(is_string($data[$field] ?? null) && strlen($data[$field]) <= 128 && trim($data[$field]) !== '');
         }

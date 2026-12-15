@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Monitor, Moon, Sun } from '@lucide/vue';
-import { useAppearance } from '@/composables/useAppearance';
+import { useAppearance } from '@proxmotion/theme-sdk';
 
 const { appearance, updateAppearance } = useAppearance();
 

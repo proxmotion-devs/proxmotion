@@ -3,7 +3,7 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import DiskSpaceCard from '@/components/servers/DiskSpaceCard.vue';
 import Sparkline from '@/components/servers/Sparkline.vue';
-import { useServerStats } from '@/composables/useServerStats';
+import { useServerStats } from '@proxmotion/theme-sdk';
 import {
     formatBitRate,
     formatByteRate,
@@ -22,7 +22,7 @@ const props = defineProps<{
 }>();
 
 const { stats, disk, history, live, loaded, failed } = useServerStats(
-    props.serverUuid,
+    () => props.serverUuid,
 );
 
 /** Figures older than this are shown as old (Proxmox stopped answering). */
