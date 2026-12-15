@@ -102,9 +102,66 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
         return $volumes;
     }
 
-    private static function isCloudInit(string $volume): bool
+    public static function isCloudInit(string $volume): bool
     {
-        return str_contains($volume, 'cloudinit');
+        $id = explode(',', $volume, 2)[0];
+        $parts = explode(':', $id, 2);
+
+        if (count($parts) !== 2) {
+            return false;
+        }
+
+        return preg_match('/^(?:\d+\/)?vm-\d+-cloudinit(?:\.(?:qcow2|raw|vmdk))?$/', $parts[1]) === 1;
+    }
+
+    public static function isSmallDisk(string $key, string $volume): bool
+    {
+        return in_array($key, ['efidisk0', 'tpmstate0'], true) || self::isCloudInit($volume);
+    }
+
+    /**
+     * Total MiB required on $target to move every eligible volume of $config
+     * that is not already located on $target.
+     *
+     * @param  array<string, mixed>  $config
+     *
+     * @throws ProvisioningException when a non-small data disk has no readable size
+     */
+    public static function requiredMib(array $config, string $target, int $fallbackMib): int
+    {
+        $boot = BootDisk::fromConfig($config)?->key;
+        $seen = [];
+        $total = 0;
+
+        foreach (self::volumes($config) as $key => $volume) {
+            if (isset($seen[$volume]) || str_starts_with($volume, "{$target}:")) {
+                continue;
+            }
+
+            $seen[$volume] = true;
+            $raw = is_string($config[$key] ?? null) ? $config[$key] : $volume;
+            $size = BootDisk::sizeMib($raw);
+
+            if ($size !== null) {
+                $total += max(1, $size);
+
+                continue;
+            }
+
+            if (self::isSmallDisk($key, $volume)) {
+                continue;
+            }
+
+            if ($key === $boot && $fallbackMib > 0) {
+                $total += $fallbackMib;
+
+                continue;
+            }
+
+            throw new ProvisioningException('Could not determine the size of disk :disk on Proxmox.', ['disk' => $key]);
+        }
+
+        return $total;
     }
 
     private static function order(string $key, string $volume, ?string $boot): int
@@ -176,6 +233,13 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
                 }
                 $config = $qemu->config($server->vmid) ?? [];
                 if (! str_starts_with(self::volumes($config)[$key] ?? '', "{$target}:")) {
+                    if (self::isSmallDisk($key, (string) $task->stageValue('from'))) {
+                        $task->rememberForStage(['skipped' => true, 'start_unknown' => null]);
+                        $queue = $this->next($task, $queue);
+
+                        continue;
+                    }
+
                     $this->recordBootStorage($client, $server);
 
                     throw new ProvisioningException('Proxmox finished the move, but the disk is not on :storage.', ['storage' => $target]);
@@ -364,7 +428,16 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
             $server = $task->server;
             $client = $this->clients->forCluster($server->cluster);
             try {
-                if ($client->tasks()->activeForVm($server->node->name, $server->vmid) !== []) {
+                $active = $client->tasks()->activeForVm($server->node->name, $server->vmid);
+                if ($active !== []) {
+                    foreach ($active as $operation) {
+                        if ($operation->type === 'qmmove' && $operation->id === (string) $server->vmid && $operation->node === $server->node->name) {
+                            $task->rememberForStage(['upid' => $operation->value, 'start_unknown' => null]);
+                            StopProxmoxTask::dispatch($server->cluster_id, $operation->value);
+                            break;
+                        }
+                    }
+
                     return true;
                 }
                 $disk = BootDisk::fromConfig($client->qemu($server->node->name)->config($server->vmid) ?? []);

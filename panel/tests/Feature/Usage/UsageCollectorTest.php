@@ -228,4 +228,38 @@ class UsageCollectorTest extends TestCase
         $this->assertNull($sample->net_out_bytes);
         $this->assertSame(0, TrafficPeriod::query()->count());
     }
+
+    public function test_overlapping_and_stale_collections_never_double_count_traffic()
+    {
+        $this->server->forceFill([
+            'usage_counters' => [
+                'time' => now()->subMinutes(5)->getTimestamp(),
+                'uptime' => 3600,
+                'net_in' => 100,
+                'net_out' => 200,
+                'disk_read' => 0,
+                'disk_write' => 0,
+            ],
+        ])->save();
+
+        // Two overlapping collections observe the same 100 -> 160 counter jump at the same timestamp.
+        $this->counters(netin: 160, netout: 250, uptime: 3900);
+        $this->collect();
+        $this->collect();
+
+        $period = $this->period();
+        $this->assertNotNull($period);
+        $this->assertSame(60, $period->in_bytes, '100 -> 160 counts 60 bytes, never 120.');
+        $this->assertSame(50, $period->out_bytes);
+        $this->assertSame(1, UsageSample::query()->count(), 'Duplicate identical observation inserts no duplicate sample.');
+
+        // An older observation arriving later must not overwrite newer counters or increment traffic.
+        $this->travel(-10)->seconds();
+        $this->counters(netin: 130, netout: 220, uptime: 3890);
+        $this->collect();
+
+        $this->assertSame(60, $this->period()?->in_bytes);
+        $this->assertSame(160, $this->server->refresh()->usage_counters['net_in'] ?? null);
+        $this->assertSame(1, UsageSample::query()->count());
+    }
 }

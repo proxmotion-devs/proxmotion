@@ -35,14 +35,24 @@ final readonly class BootDisk
         foreach ($candidates as $key) {
             $value = $config[$key] ?? null;
 
-            if (is_string($value) && ! str_contains($value, 'media=cdrom') && preg_match('/size=([\d.]+)([KMGT]?)/', $value, $size) === 1) {
+            if (is_string($value) && ! str_contains($value, 'media=cdrom') && ($sizeMib = self::sizeMib($value)) !== null) {
                 $storage = preg_match('/^([^:,]+):/', $value, $store) === 1 ? $store[1] : null;
 
-                return new self($key, self::toMib((float) $size[1], $size[2]), $storage);
+                return new self($key, $sizeMib, $storage);
             }
         }
 
         return null;
+    }
+
+    /**
+     * Size in MiB parsed from a Proxmox disk config value's `size=...` option, or null.
+     */
+    public static function sizeMib(string $value): ?int
+    {
+        return preg_match('/size=([\d.]+)([KMGT]?)/', $value, $size) === 1
+            ? self::toMib((float) $size[1], $size[2])
+            : null;
     }
 
     private static function toMib(float $value, string $unit): int

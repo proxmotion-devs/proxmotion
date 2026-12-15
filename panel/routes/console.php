@@ -84,9 +84,34 @@ Artisan::command('moves:recheck', function (): void {
 Schedule::command('moves:recheck')->everyTenMinutes()->withoutOverlapping(10);
 
 Artisan::command('moves:release {uuid}', function (string $uuid): int {
-    $move = ServerMove::query()->where('uuid', $uuid)->where('status', ServerMoveStatus::Failed)
-        ->where('settling_at', '<=', now()->subHour())->whereNull('migrated_at')->firstOrFail();
-    $task = $move->tasks()->latest('id')->firstOrFail();
+    $move = ServerMove::query()->where('uuid', $uuid)->first();
+
+    if ($move === null) {
+        $this->error("Move {$uuid} was not found.");
+
+        return 1;
+    }
+
+    if ($move->status !== ServerMoveStatus::Failed || $move->settling_at === null || $move->migrated_at !== null) {
+        $this->error("Move {$uuid} is not a failed move waiting to settle.");
+
+        return 1;
+    }
+
+    if ($move->settling_at->greaterThan(now()->subHour())) {
+        $this->error("Move {$uuid} has been settling for less than an hour; wait for moves:recheck first.");
+
+        return 1;
+    }
+
+    $task = $move->tasks()->latest('id')->first();
+
+    if ($task === null) {
+        $this->error("Move {$uuid} has no associated task.");
+
+        return 1;
+    }
+
     if (! $this->confirm("Verified on both clusters that migration stopped and VM {$move->target_vmid} was not copied? Release the target VMID and addresses?")) {
         return 1;
     }
@@ -102,5 +127,13 @@ Artisan::command('moves:release {uuid}', function (string $uuid): int {
         return true;
     }));
 
-    return $released ? 0 : 1;
+    if ($released === false) {
+        $this->error("Move {$uuid} could not be released: another settlement check is currently running or the move already settled.");
+
+        return 1;
+    }
+
+    $this->info("Released target VMID {$move->target_vmid} and reserved addresses for move {$uuid}.");
+
+    return 0;
 })->purpose('Release a stale failed move after manually verifying that Proxmox did not copy the VM');

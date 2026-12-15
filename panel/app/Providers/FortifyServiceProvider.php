@@ -4,12 +4,16 @@ namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 
@@ -39,6 +43,34 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureActions(): void
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
+
+        // Return the same response for unknown emails as for sent links so unauthenticated
+        // callers cannot enumerate administrator email addresses.
+        $this->app->bind(FailedPasswordResetLinkRequestResponse::class, fn ($app, array $params) => new class((string) ($params['status'] ?? '')) implements FailedPasswordResetLinkRequestResponse
+        {
+            public function __construct(private readonly string $status) {}
+
+            public function toResponse($request)
+            {
+                if ($this->status === PasswordBroker::INVALID_USER) {
+                    $message = trans(PasswordBroker::RESET_LINK_SENT);
+
+                    return $request->wantsJson()
+                        ? new JsonResponse(['message' => $message], 200)
+                        : back()->with('status', $message);
+                }
+
+                if ($request->wantsJson()) {
+                    throw ValidationException::withMessages([
+                        Fortify::email() => [trans($this->status)],
+                    ]);
+                }
+
+                return back()
+                    ->withInput($request->only(Fortify::email()))
+                    ->withErrors([Fortify::email() => trans($this->status)]);
+            }
+        });
     }
 
     /**
@@ -83,6 +115,10 @@ class FortifyServiceProvider extends ServiceProvider
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
 
             return Limit::perMinute(5)->by($throttleKey);
+        });
+
+        RateLimiter::for('password-reset', function (Request $request) {
+            return Limit::perMinute(5)->by((string) $request->ip());
         });
 
         RateLimiter::for('passkeys', function (Request $request) {

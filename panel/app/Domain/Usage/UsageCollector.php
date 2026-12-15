@@ -63,14 +63,36 @@ final readonly class UsageCollector
                 continue;
             }
 
-            [$sample, $traffic, $counters] = $this->measure($server, $guest, $now->getTimestamp());
+            $time = $now->getTimestamp();
 
-            // One short transaction per server: its traffic and the counters it was
-            // counted from change together, and no lock is held across the cluster.
-            DB::transaction(function () use ($server, $traffic, $counters, $period): void {
+            // One short transaction per server: re-read its latest counters under a row
+            // lock so overlapping collections never count the same delta twice, and a
+            // server that moved or terminated mid-collection is never overwritten.
+            $recorded = DB::transaction(function () use ($server, $cluster, $guest, $time, $period): ?array {
+                $fresh = Server::query()->whereKey($server->id)->lockForUpdate()->first();
+
+                if ($fresh === null
+                    || ! in_array($fresh->status, [ServerStatus::Active, ServerStatus::Suspended], true)
+                    || $fresh->cluster_id !== $cluster->id
+                    || $fresh->vmid !== $server->vmid) {
+                    return null;
+                }
+
+                $previous = $fresh->usage_counters;
+
+                if ($previous !== null && $time < (int) $previous['time']) {
+                    return null;
+                }
+
+                [$sample, $traffic, $counters] = $this->measure($fresh, $guest, $time);
+
+                if ($previous !== null && $time === (int) $previous['time'] && $counters === $previous) {
+                    return null;
+                }
+
                 if ($traffic['in'] > 0 || $traffic['out'] > 0) {
                     TrafficPeriod::query()->insertOrIgnore([
-                        'server_id' => $server->id,
+                        'server_id' => $fresh->id,
                         'period_start' => $period,
                         'in_bytes' => 0,
                         'out_bytes' => 0,
@@ -78,16 +100,23 @@ final readonly class UsageCollector
                         'updated_at' => now(),
                     ]);
                     // Added in the database: two collections never overwrite each other's bytes.
-                    TrafficPeriod::query()->where('server_id', $server->id)->whereDate('period_start', $period)->toBase()->incrementEach(
+                    TrafficPeriod::query()->where('server_id', $fresh->id)->whereDate('period_start', $period)->toBase()->incrementEach(
                         ['in_bytes' => $traffic['in'], 'out_bytes' => $traffic['out']],
                         ['updated_at' => now()],
                     );
                 }
 
                 // Without touching updated_at: this is not a change of the server.
-                Server::query()->whereKey($server->id)->update(['usage_counters' => json_encode($counters, JSON_THROW_ON_ERROR)]);
+                Server::query()->whereKey($fresh->id)->update(['usage_counters' => json_encode($counters, JSON_THROW_ON_ERROR)]);
+
+                return [$sample, $counters];
             });
 
+            if ($recorded === null) {
+                continue;
+            }
+
+            [$sample, $counters] = $recorded;
             $samples[] = ['server_id' => $server->id, 'sampled_at' => $now, ...$sample];
             $server->usage_counters = $counters;
             $sampled->push($server);

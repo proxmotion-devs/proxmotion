@@ -7,6 +7,7 @@ use App\Http\ErrorPages;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\AuthenticateConsoleProxy;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
+use App\Http\Middleware\ForceAppUrl;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleIdempotency;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -14,6 +15,7 @@ use App\Http\Middleware\RequireApiScope;
 use App\Http\Middleware\ScopeToBillingSystem;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\ThrottlePasswordReset;
 use App\Http\Middleware\ThrottleRequestsPerRoute;
 use App\Http\Middleware\TrustProxies;
 use Illuminate\Foundation\Application;
@@ -60,6 +62,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Forwarded headers only from TRUSTED_PROXIES (docs/adr/0054).
         $middleware->replace(BaseTrustProxies::class, TrustProxies::class);
+        $middleware->prepend(ForceAppUrl::class);
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
         // Guest scripts (admin OS template page) are stored exactly as typed.
         $middleware->trimStrings(except: ['script']);
@@ -68,6 +71,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
 
         $middleware->web(append: [
+            ThrottlePasswordReset::class,
             SetLocale::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,

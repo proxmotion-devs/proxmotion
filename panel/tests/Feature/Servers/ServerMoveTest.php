@@ -1019,4 +1019,11 @@ class ServerMoveTest extends TestCase
         $this->assertSame(0, $this->server->moves()->count());
         $this->assertFalse($pve1->refresh()->is_maintenance);
     }
+
+    public function test_moves_release_prints_clear_errors_for_unknown_or_ineligible_moves()
+    {
+        $this->artisan('moves:release', ['uuid' => '00000000-0000-0000-0000-000000000000'])
+            ->expectsOutputToContain('was not found')
+            ->assertExitCode(1);
+    }
 }

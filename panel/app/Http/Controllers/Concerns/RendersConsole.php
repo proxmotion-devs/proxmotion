@@ -85,6 +85,15 @@ trait RendersConsole
             return rtrim($configured, '/');
         }
 
+        $parts = parse_url((string) config('app.url'));
+
+        if (is_array($parts) && is_string($parts['host'] ?? null) && $parts['host'] !== '') {
+            $scheme = ($parts['scheme'] ?? null) === 'https' || $request->isSecure() ? 'wss' : 'ws';
+            $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+
+            return "{$scheme}://{$parts['host']}{$port}/console-ws";
+        }
+
         return ($request->isSecure() ? 'wss' : 'ws').'://'.$request->getHttpHost().'/console-ws';
     }
 }
