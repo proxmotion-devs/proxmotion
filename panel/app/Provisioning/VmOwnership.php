@@ -104,7 +104,7 @@ final readonly class VmOwnership
         if ($strict && ! $unprovisioned && ! self::namesServer($config, $server) && $server->mac_address !== null) {
             $mac = $this->network->macAddress($config);
 
-            if ($mac !== null && strcasecmp($mac, $server->mac_address) !== 0) {
+            if ($mac === null || strcasecmp($mac, $server->mac_address) !== 0) {
                 throw ForeignVm::refused($server->vmid);
             }
         }

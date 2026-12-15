@@ -29,7 +29,9 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Moves\MoveTarget;
 use App\Provisioning\Moves\ServerMover;
+use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\ServerCreator;
+use App\Provisioning\TaskFailer;
 use App\Provisioning\TaskPlan;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,6 +40,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use RuntimeException;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
 use Tests\TestCase;
@@ -863,6 +866,79 @@ class ServerMoveTest extends TestCase
         $this->assertNotContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
         $this->assertSame('running', $this->proxmox->vms[$move->source_vmid]['status'], 'The server it shut down is started again.');
         $this->assertSame($this->location->id, $this->server->refresh()->location_id);
+    }
+
+    public function test_a_failed_move_write_cannot_leave_a_closed_task_without_reservations(): void
+    {
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $task->forceFill(['status' => TaskStatus::Running, 'stage' => 'migrate'])->save();
+        $task->rememberForStage(['start_unknown' => true]);
+        ServerMove::updating(static function (): void {
+            throw new RuntimeException('Interrupted move update');
+        });
+
+        try {
+            app(TaskFailer::class)->fail($task, 'Interrupted migration');
+            $this->fail('Expected the move write to fail.');
+        } catch (RuntimeException $error) {
+            $this->assertSame('Interrupted move update', $error->getMessage());
+        }
+
+        $this->assertSame(TaskStatus::Running, $task->refresh()->status);
+        $this->assertTrue($move->reservedAddresses()->exists());
+        Queue::assertNotPushed(StopMoveMigration::class);
+    }
+
+    public function test_settlement_reloads_a_copy_recorded_by_another_worker(): void
+    {
+        $this->proxmox->timeouts['POST #/remote_migrate$#'] = 1;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $this->workAll($task);
+        $move->refresh();
+        $held = $move->reservedAddresses()->pluck('id')->all();
+        $this->assertNotEmpty($held);
+        $other = $move->fresh();
+        $other->forceFill(['migrated_at' => now()])->save();
+        $this->assertFalse($other->canFinish());
+        $move->settled();
+        $this->assertTrue($move->refresh()->canFinish());
+        $this->assertSame($held, $move->reservedAddresses()->pluck('id')->all());
+    }
+
+    public function test_an_ambiguous_move_is_swept_and_only_released_after_confirmation(): void
+    {
+        $this->proxmox->timeouts['POST #/remote_migrate$#'] = 1;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $placer = app(NodePlacer::class);
+        $free = $placer->freeDiskMib($move->targetStorage, $move->targetNode);
+        $this->workAll($task);
+        $this->assertSame($free, $placer->freeDiskMib($move->targetStorage, $move->targetNode));
+        $job = Queue::pushed(StopMoveMigration::class)->sole();
+        $this->assertSame(30, $job->delay);
+        $this->other->vms[$move->target_vmid] = [...$this->proxmox->vms[$move->source_vmid], 'node' => 'pveb1'];
+        app()->call([$job, 'handle']);
+        $this->assertNotNull($move->refresh()->settling_at);
+        $this->travel(61)->minutes();
+        Queue::fake();
+        $this->artisan('moves:recheck')->assertSuccessful();
+        Queue::assertPushed(StopMoveMigration::class, fn ($job) => $job->taskId === $task->id);
+        $this->travel(11)->minutes();
+        config(['queue.default' => 'redis']);
+        $job->failed(new RuntimeException);
+        Queue::assertPushed(StopMoveMigration::class, fn ($job) => $job->delay === 600);
+        unset($this->other->vms[$move->target_vmid]);
+        $this->artisan('moves:release', ['uuid' => $move->uuid])
+            ->expectsConfirmation("Verified on both clusters that migration stopped and VM {$move->target_vmid} was not copied? Release the target VMID and addresses?", 'yes')
+            ->assertSuccessful();
+        $this->assertNull($move->refresh()->settling_at);
+        $this->assertFalse($move->reservedAddresses()->exists());
+        $this->assertGreaterThan($free, $placer->freeDiskMib($move->targetStorage, $move->targetNode));
+        app()->call([$job, 'handle']);
+        $this->assertSame('stopped', $this->proxmox->vms[$move->source_vmid]['status']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'server.move_released']);
     }
 
     public function test_a_lost_start_of_a_copy_proxmox_made_after_all_is_recorded_for_finishing()

@@ -148,6 +148,10 @@ resolve_channel() {
         channel_source=flag
         return
     fi
+    if [ "$compose_upgrade" = 0 ] && [ -L "$PREFIX/current" ] &&
+        { [ ! -x "$PREFIX/shared" ] || { [ -e "$file" ] && [ ! -r "$file" ]; }; }; then
+        die "Cannot read $file. Run with sudo."
+    fi
     # The panel can write its .env. Never source or evaluate its contents as root.
     if [ -f "$file" ]; then
         while IFS= read -r line || [ -n "$line" ]; do
@@ -976,11 +980,22 @@ upgrade() {
 }
 
 prune_releases() {
-    local current old
+    local current old kind rank number
     current="$(readlink -f "$PREFIX/current")"
 
     # Newest first by version; the current one always stays.
-    find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n' | sort -rV | tail -n "+$((KEEP_RELEASES + 1))" |
+    find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n' |
+        while IFS= read -r old; do
+            version_is_valid "$old" || continue
+            kind="$(release_channel "$old" || true)"
+            case "$kind" in
+                stable) rank=3; number=0 ;;
+                rc) rank=2; number="${old##*.}" ;;
+                beta) rank=1; number="${old##*.}" ;;
+                *) rank=0; number=0 ;;
+            esac
+            printf '%s.%s.%s %s\n' "${old%%-*}" "$rank" "$number" "$old"
+        done | LC_ALL=C sort -k1,1Vr -k2,2Vr | cut -d' ' -f2- | tail -n "+$((KEEP_RELEASES + 1))" |
         while read -r old; do
             [ "$PREFIX/releases/$old" = "$current" ] || rm -rf "${PREFIX:?}/releases/$old"
         done
@@ -996,7 +1011,7 @@ write_compose_version() {
     local temporary
     temporary="$(mktemp .env.proxmotion.XXXXXX)"
     if ! sed -E "s/^[[:space:]]*PROXMOTION_VERSION[[:space:]]*=.*/PROXMOTION_VERSION=$version/" .env > "$temporary" \
-        || ! chmod --reference=.env "$temporary" || ! chown --reference=.env "$temporary" \
+        || ! chmod --reference=.env "$temporary" || { [ "$EUID" -eq 0 ] && ! chown --reference=.env "$temporary"; } \
         || ! mv -T -- "$temporary" .env; then
         rm -f -- "$temporary"
         die "Could not replace the Compose .env file."

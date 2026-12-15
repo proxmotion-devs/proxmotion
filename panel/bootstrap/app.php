@@ -38,7 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->group(base_path('routes/api.php'));
 
             // Versioned static assets for guest and admin pages need no session.
-            Route::get('theme-assets/{theme}/{version}/{file}', ThemeAssetController::class)->where('file', '.*')->name('theme.asset');
+            Route::get('theme-assets/{theme}/{version}/{file}', ThemeAssetController::class)->where('file', '.*')->middleware('throttle:240,1,theme-assets')->name('theme.asset');
 
             // Uploaded logos and favicon (docs/adr/0053), also on the sign-in pages and the customer
             // console. Without the web group: a publicly cached image must never carry a session or

@@ -73,6 +73,7 @@ export function useThemes(props: Props) {
     function inspect(event: Event) {
         inspecting.value = false;
         form.package = (event.target as HTMLInputElement).files?.[0] ?? null;
+        if (input.value) input.value.value = '';
         if (form.package) submit('inspect');
     }
     return { form, inspect, input, inspecting, submit };

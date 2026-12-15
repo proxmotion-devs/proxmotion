@@ -54,6 +54,10 @@ class TaskController extends Controller
 
         // Checked again under a row lock: a task that has just finished keeps its outcome.
         $status = DB::transaction(function () use ($task, $failer): ?string {
+            if ($task->type === TaskType::Move) {
+                // Match the server-before-task lock order used by TaskRunner.
+                $task->server()->lockForUpdate()->firstOrFail();
+            }
             $locked = Task::query()->whereKey($task->id)->lockForUpdate()->first();
 
             if ($locked === null || ! $failer->canAbandon($locked)) {

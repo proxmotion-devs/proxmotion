@@ -1,16 +1,23 @@
 <?php
 
+use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\AdvanceProvisioningBatch;
 use App\Jobs\RunServerTask;
+use App\Jobs\StopMoveMigration;
 use App\Models\AppLog;
+use App\Models\AuditLog;
 use App\Models\GuestScriptLog;
 use App\Models\IdempotencyKey;
 use App\Models\ProvisioningBatch;
+use App\Models\ServerMove;
 use App\Models\UsageRollup;
 use App\Models\UsageSample;
 use App\Models\UsageViolation;
 use App\Models\WebhookDelivery;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
 // Keep nodes, storages, bridges and templates in sync with Proxmox.
@@ -60,3 +67,40 @@ Schedule::call(function (): void {
         })
         ->eachById(fn (ProvisioningBatch $batch) => AdvanceProvisioningBatch::dispatch($batch->id));
 })->name('servers:advance-bulk')->everyTenSeconds()->onOneServer();
+
+// Recover lost queue deliveries without racing a newly submitted migration.
+Artisan::command('moves:recheck', function (): void {
+    $moves = ServerMove::query()->where('status', ServerMoveStatus::Failed)
+        ->where('settling_at', '<=', now()->subMinute())->withMax('tasks', 'id');
+    foreach ($moves->lazyById() as $move) {
+        $id = $move->getAttribute('tasks_max_id');
+        if ($id !== null) {
+            $this->line("Rechecking move {$move->uuid} for VM {$move->source_vmid}.");
+            StopMoveMigration::dispatch((int) $id);
+        }
+    }
+})->purpose('Recheck failed moves still waiting for Proxmox');
+
+Schedule::command('moves:recheck')->everyTenMinutes()->withoutOverlapping(10);
+
+Artisan::command('moves:release {uuid}', function (string $uuid): int {
+    $move = ServerMove::query()->where('uuid', $uuid)->where('status', ServerMoveStatus::Failed)
+        ->where('settling_at', '<=', now()->subHour())->whereNull('migrated_at')->firstOrFail();
+    $task = $move->tasks()->latest('id')->firstOrFail();
+    if (! $this->confirm("Verified on both clusters that migration stopped and VM {$move->target_vmid} was not copied? Release the target VMID and addresses?")) {
+        return 1;
+    }
+
+    $released = Cache::lock('settle-move:'.$task->id, 660)->get(fn () => DB::transaction(function () use ($move): bool {
+        $locked = ServerMove::query()->lockForUpdate()->findOrFail($move->id);
+        if ($locked->settling_at === null || $locked->migrated_at !== null || $locked->status !== ServerMoveStatus::Failed) {
+            return false;
+        }
+        $locked->settled();
+        AuditLog::record('server.move_released', null, $locked->server, ['move' => $locked->uuid]);
+
+        return true;
+    }));
+
+    return $released ? 0 : 1;
+})->purpose('Release a stale failed move after manually verifying that Proxmox did not copy the VM');

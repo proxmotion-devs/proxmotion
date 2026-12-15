@@ -38,7 +38,7 @@ if ! command -v flock >/dev/null; then
     lock_compose() { :; }
 fi
 
-chown() { :; }
+chown() { [ "$1" != --reference=.env ] || [ "$EUID" -eq 0 ] || fail "Non-root chown"; }
 if [[ "$(uname -s)" == MINGW* ]]; then
     install() {
         # Git Bash on Windows cannot set POSIX directory permissions.
@@ -127,6 +127,25 @@ expect_failure 'Choose --list or --check' parse_upgrade_options --list --check
 expect_failure 'Do not combine' parse_upgrade_options --version 1.2.3 --list
 expect_failure 'Unknown release channel' resolve_channel 0.1.9-preview.1
 mkdir -p "$PREFIX/shared"
+(
+    mkdir -p "$PREFIX/releases/"0.1.9{,-rc.6,-beta.9,-preview.1} "$PREFIX/releases/0.1.8"
+    ln -s "$PREFIX/releases/0.1.8" "$PREFIX/current"
+    if [ "$EUID" -ne 0 ] && [[ "$(uname -s)" == Linux ]]; then
+        chmod 600 "$PREFIX/shared"
+        expect_failure 'Run with sudo' resolve_channel 0.1.8
+        chmod 750 "$PREFIX/shared"
+        touch "$PREFIX/shared/.env"
+        chmod 000 "$PREFIX/shared/.env"
+        expect_failure 'Run with sudo' resolve_channel 0.1.8
+        chmod 600 "$PREFIX/shared/.env"
+    fi
+    mkdir "$PREFIX/releases/0.1.10" "$PREFIX/releases/0.1.11"
+    prune_releases
+    [ -d "$PREFIX/releases/0.1.9" ] && [ -d "$PREFIX/releases/0.1.8" ] &&
+        [ ! -d "$PREFIX/releases/0.1.9-rc.6" ] || fail "Release precedence or current release"
+    rm "$PREFIX/current"
+    rmdir "$PREFIX/releases/"*
+)
 printf 'PROXMOTION_CHANNEL=beta # persistent\n' > "$PREFIX/shared/.env"
 preview 0.1.8 > "$suite/result"
 grep -Fq 'Target:    0.1.10-beta.1' "$suite/result" || fail "Saved channel was ignored"

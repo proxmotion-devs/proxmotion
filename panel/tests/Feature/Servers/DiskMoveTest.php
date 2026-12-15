@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Moves\DiskMover;
 use App\Provisioning\Pipelines\MoveDiskPipeline;
+use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\StaleVolumes;
 use App\Provisioning\TaskRunner;
@@ -286,6 +287,58 @@ class DiskMoveTest extends TestCase
         $this->assertSame($this->storage->id, $this->server->refresh()->storage_id);
     }
 
+    public function test_a_lost_move_response_waits_for_the_copy_without_replaying_it(): void
+    {
+        Queue::fake([RunServerTask::class]);
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $task->forceFill(['stage' => 'move'])->save();
+        $vmid = $this->server->vmid;
+        $this->proxmox->timeouts['POST #/move_disk$#'] = 1;
+        $pipeline = app(MoveDiskPipeline::class);
+        $this->assertSame(30, $pipeline->runStage($task, 'move'));
+        $this->assertTrue($task->refresh()->stageValue('start_unknown'));
+        $this->proxmox->activeTasks[$vmid] = ["UPID:{$this->node->name}:00001234:00ABCDEF:6512ABCD:qmmove:{$vmid}:proxmotion@pve!panel:"];
+        $this->assertSame(15, $pipeline->runStage($task, 'move'));
+        $this->assertSame($this->proxmox->activeTasks[$vmid][0], $task->refresh()->stageValue('upid'));
+        $this->proxmox->activeTasks[$vmid] = [];
+        $this->proxmox->vms[$vmid]['config']['scsi0'] = "fast-ssd:vm-$vmid-disk-0,size=40G";
+        $pipeline->runStage($task, 'move');
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
+        $this->assertNotContains('scsi0', array_column($this->proxmox->diskMoves, 'disk'));
+    }
+
+    public function test_a_lost_disk_reconciliation_job_can_be_abandoned_only_once_idle(): void
+    {
+        Queue::fake([RunServerTask::class]);
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $task->forceFill(['stage' => 'move', 'status' => TaskStatus::Running, 'heartbeat_at' => now()->subHours(2)])->save();
+        $task->rememberForStage(['start_unknown' => true]);
+        $vmid = $this->server->vmid;
+        $this->proxmox->activeTasks[$vmid] = ["UPID:{$this->node->name}:00001234:00ABCDEF:6512ABCD:qmmove:{$vmid}:proxmotion@pve!panel:"];
+        $this->actingAs($this->admin)->post(route('admin.tasks.fail', $task))->assertRedirect();
+        $this->assertSame(TaskStatus::Running, $task->refresh()->status);
+        $this->proxmox->activeTasks[$vmid] = [];
+        $this->proxmox->vms[$vmid]['config']['scsi0'] = "fast-ssd:vm-$vmid-disk-0,size=40G";
+        $this->post(route('admin.tasks.fail', $task))->assertRedirect();
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
+    }
+
+    public function test_a_copy_finished_before_reconciliation_is_recorded_without_a_second_request(): void
+    {
+        Queue::fake([RunServerTask::class]);
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $task->forceFill(['stage' => 'move'])->save();
+        $vmid = $this->server->vmid;
+        $this->proxmox->timeouts['POST #/move_disk$#'] = 1;
+        $pipeline = app(MoveDiskPipeline::class);
+        $this->assertSame(30, $pipeline->runStage($task, 'move'));
+        $this->proxmox->vms[$vmid]['config']['scsi0'] = "fast-ssd:vm-$vmid-disk-0,size=40G";
+        $pipeline->runStage($task->refresh(), 'move');
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
+        $this->assertNotContains('scsi0', array_column($this->proxmox->diskMoves, 'disk'));
+    }
+
     public function test_a_disk_move_past_its_deadline_records_where_the_boot_disk_is()
     {
         Queue::fake([RunServerTask::class]);
@@ -352,7 +405,16 @@ class DiskMoveTest extends TestCase
         $here = $shared($this->node);
         $there = $shared(Node::factory()->for($this->cluster)->create(['name' => 'pve2']));
         $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $placer = app(NodePlacer::class);
+        $this->node->refresh();
+        $expected = 400 * 1024 * (float) $this->node->disk_overcommit - $this->server->disk_mib;
+        $this->assertSame($expected, $placer->freeDiskMib($this->ssd, $this->node));
+        $this->assertSame($expected, $placer->preloadStorageFreeMib(collect([$this->node->refresh()]))[$this->ssd->id]);
         $task->forceFill(['input' => [...$task->input, 'storage_id' => $here->id]])->save();
+
+        $expected = 400 * 1024 * (float) $there->node->disk_overcommit - $this->server->disk_mib;
+        $this->assertSame($expected, $placer->freeDiskMib($there, $there->node));
+        $this->assertSame($expected, $placer->preloadStorageFreeMib(collect([$there->node]))[$there->id]);
 
         $queuedTo = new \ReflectionMethod(DiskMover::class, 'queuedTo');
 

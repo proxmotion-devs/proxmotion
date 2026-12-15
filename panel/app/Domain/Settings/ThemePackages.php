@@ -74,7 +74,7 @@ final class ThemePackages
             $data = $this->verify((string) file_get_contents("$dir/package.json"), (string) file_get_contents("$dir/package.sig"));
             $this->check($key === $data['id'].'@'.$data['version']);
             foreach ([$data['script'], ...$data['styles']] as $entry) {
-                $this->check(is_file("$dir/$entry"));
+                $this->check(is_file("$dir/$entry") && hash_file('sha256', "$dir/$entry") === $data['files'][$entry]);
             }
             if ($complete) {
                 foreach ($data['files'] as $name => $hash) {
@@ -86,6 +86,11 @@ final class ThemePackages
         } catch (ValidationException) {
             return null;
         }
+    }
+
+    private function checkEntrySize(mixed $size): void
+    {
+        $this->check(is_int($size) && $size >= 0 && $size <= 16777216);
     }
 
     /** @return array<string,mixed> */
@@ -104,9 +109,9 @@ final class ThemePackages
                 $this->check($stat !== false);
                 $name = $zip->getNameIndex($i);
                 $this->check(is_string($name) && ! isset($names[$name]) && $zip->getExternalAttributesIndex($i, $os, $attr) && in_array(($attr >> 16) & 0170000, [0, 0100000], true));
+                $this->checkEntrySize($stat['size']);
                 $total += $stat['size'];
                 $this->check($total <= 67108864);
-                $this->check($stat['size'] <= 16777216);
                 $names[$name] = $stat['size'];
             }
             $raw = (string) $zip->getFromName('package.json', 524289);
@@ -118,6 +123,7 @@ final class ThemePackages
             $target = $this->root().'/'.$key;
             $this->check(! file_exists($target));
             foreach (glob($this->root().'/'.$data['id'].'@*', GLOB_ONLYDIR) ?: [] as $existing) {
+                $this->check(is_file($existing.'/package.json'));
                 $old = json_decode((string) file_get_contents($existing.'/package.json'), true);
                 $this->check(is_array($old) && ($old['publisher'] ?? null) === $data['publisher']);
             }
@@ -166,16 +172,28 @@ final class ThemePackages
         $this->check(strlen($json) <= 1048576);
         $items = json_decode($json, true, 8);
         $this->check(is_array($items) && count($items) <= 50);
+        $highest = [];
+        foreach (glob($this->root().'/*@*', GLOB_ONLYDIR) ?: [] as $path) {
+            $old = $this->installed(basename($path));
+            if ($old !== null) {
+                $current = $highest[$old['id']][$old['publisher']] ?? null;
+                if ($current === null || version_compare($current, $old['version'], '<')) {
+                    $highest[$old['id']][$old['publisher']] = $old['version'];
+                }
+            }
+        }
+
         $updates = [];
         foreach ($items as $item) {
-            $this->check(is_array($item) && is_string($item['manifest'] ?? null) && is_string($item['signature'] ?? null));
-            $data = $this->verify($item['manifest'], $item['signature']);
-            foreach (glob($this->root().'/'.$data['id'].'@*', GLOB_ONLYDIR) ?: [] as $path) {
-                $old = $this->installed(basename($path));
-                if ($old && $old['publisher'] === $data['publisher'] && version_compare($old['version'], $data['version'], '<') && ! is_dir($this->root().'/'.$data['id'].'@'.$data['version'])) {
-                    $updates[] = ['name' => $data['name'], 'version' => $data['version'], 'notes' => is_string($data['notes'] ?? null) ? $data['notes'] : ''];
-                    break;
-                }
+            try {
+                $this->check(is_array($item) && is_string($item['manifest'] ?? null) && is_string($item['signature'] ?? null));
+                $data = $this->verify($item['manifest'], $item['signature']);
+            } catch (ValidationException) {
+                continue;
+            }
+            $current = $highest[$data['id']][$data['publisher']] ?? null;
+            if ($current !== null && version_compare($current, $data['version'], '<') && ! is_dir($this->root().'/'.$data['id'].'@'.$data['version'])) {
+                $updates[] = ['name' => $data['name'], 'version' => $data['version'], 'notes' => is_string($data['notes'] ?? null) ? $data['notes'] : ''];
             }
         }
 
