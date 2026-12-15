@@ -60,7 +60,7 @@ final class Themes
         if (! $data) {
             return null;
         }
-        $url = fn (string $file): string => route('theme.asset', [$data['id'], $data['version'], $file], false);
+        $url = fn (string $file): string => route('theme.asset', [$data['id'], $data['version'], $data['digest'], $file], false);
 
         return ['styles' => array_values(array_map($url, $data['styles'])), 'script' => $url($data['script'])];
     }

@@ -159,17 +159,19 @@ class ThemesTest extends AdminTestCase
                 $this->assertSame($version === '1.0.0' ? 'default' : $one, app(Themes::class)->active());
                 $this->get('/admin/themes')->assertInertia(fn (Assert $page) => $page
                     ->where('themes', fn ($items) => collect($items)->firstWhere('key', $id.'@'.$version)['preview'] === 'data:image/png;base64,'.base64_encode($preview)));
-                $this->get("/theme-assets/$id/$version/preview.png")->assertNotFound();
-                $this->get("/theme-assets/$id/$version/assets/app.js")->assertNotFound()->assertDontSee('data-page');
+                $this->get("/theme-assets/$id/$version/$digest/preview.png")->assertNotFound();
+                $this->get("/theme-assets/$id/$version/$digest/assets/app.js")->assertNotFound()->assertDontSee('data-page');
                 $this->post('/admin/themes', ['action' => 'activate', 'key' => $id.'@'.$version])->assertSessionHasNoErrors();
-                $this->get('/admin/themes')->assertSee("/theme-assets/$id/$version/assets/app.js", false);
+                $this->get('/admin/themes')->assertSee("/theme-assets/$id/$version/$digest/assets/app.js", false);
                 auth()->logout();
-                $asset = "/theme-assets/$id/$version/assets/app.js";
+                $asset = "/theme-assets/$id/$version/$digest/assets/app.js";
                 $this->get(route('login'))->assertOk()->assertSee($asset, false);
                 $this->withSession(['login.id' => $this->admin->id])->get('/two-factor-challenge')->assertOk()->assertSee($asset, false);
                 $this->get(route('console.show', Server::factory()->create()))->assertOk()->assertSee($asset, false);
-                $this->get("/theme-assets/$id/$version/assets/app.js")->assertOk()->assertHeader('X-RateLimit-Limit', '240')->assertHeader('Cache-Control', 'immutable, max-age=31536000, public');
-                $this->get("/theme-assets/$id/$version/package.json")->assertNotFound();
+                $this->get("/theme-assets/$id/$version/$digest/assets/app.js")->assertOk()->assertHeader('X-RateLimit-Limit', '240')->assertHeader('Cache-Control', 'immutable, max-age=31536000, public');
+                $this->get("/theme-assets/$id/$version/$digest/package.json")->assertNotFound();
+                $wrongDigest = str_repeat('0', 64);
+                $this->get("/theme-assets/$id/$version/$wrongDigest/assets/app.js")->assertNotFound();
                 $this->actingAs($this->admin);
             }
             $this->post('/admin/themes', ['action' => 'updates'])->assertSessionHas('themeUpdates', []);
@@ -180,6 +182,20 @@ class ThemesTest extends AdminTestCase
             $this->post('/admin/themes', ['action' => 'activate', 'key' => $one])->assertSessionHasNoErrors();
             $this->post('/admin/themes', ['action' => 'remove', 'key' => $one])->assertSessionHasErrors('theme');
             $this->post('/admin/themes', ['action' => 'remove', 'key' => $two])->assertSessionHasNoErrors();
+
+            // A publisher may reinstall the same version after removing it. Its assets get new URLs.
+            $replacement = str_replace(hash('sha256', 'ok'), hash('sha256', 'updated'), $manifest);
+            $replacementDigest = hash('sha256', $replacement);
+            $zip->open($path);
+            $zip->addFromString('package.json', $replacement);
+            $zip->addFromString('package.sig', base64_encode(sodium_crypto_sign_detached($replacement, sodium_crypto_sign_secretkey($keys))));
+            $zip->addFromString('assets/app.js', 'updated');
+            $zip->close();
+            $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $replacementDigest])->assertSessionHasNoErrors();
+            $this->post('/admin/themes', ['action' => 'activate', 'key' => $two])->assertSessionHasNoErrors();
+            $this->get($asset)->assertNotFound();
+            $this->get("/theme-assets/$id/2.0.0/$replacementDigest/assets/app.js")->assertOk();
+            $this->post('/admin/themes', ['action' => 'activate', 'key' => $one])->assertSessionHasNoErrors();
             config(['proxmotion.theme_keys' => []]);
             $this->assertSame('default', app(Themes::class)->active());
             $this->get("/theme-assets/$id/1.0.0/assets/app.js")->assertNotFound();
