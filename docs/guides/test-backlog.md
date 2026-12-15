@@ -247,6 +247,21 @@ server.
   name** (`vmName`), a new MAC address and no Proxmotion notes → stop, power, configure,
   reinstall, rebuild and terminate are all refused; the foreign VM is untouched.
 
+### 2.6d Continuation ownership, multi-disk moves, backup cancellation and host pinning (0.1.10-beta.4)
+
+- [ ] **K29** — Move a multi-disk VM (`scsi0` 40 GiB + `scsi1` 80 GiB) to a storage with
+  50 GiB free → refused before queuing; with 150 GiB free → both disks move, ISO CD-ROMs
+  whose filename contains `cloudinit` stay untouched.
+- [ ] **K30** — Cancel a running backup while `vzdump` is starting and block the first status
+  poll → `StopProxmoxTask` stops `vzdump` and deletes any untracked archive.
+- [ ] **K31** — Send `POST /forgot-password` with a forged `Host` header against a native
+  HTTPS install → nginx closes the connection (`444`), and behind a proxy Laravel pins reset
+  links to `APP_URL`, returns a uniform response for unknown emails, and throttles after
+  5 requests/minute per IP.
+- [ ] **K32** — Run two `usage:collect` processes concurrently against a live cluster →
+  traffic deltas are counted once and daily usage rollups weight partial-null hours by valid
+  observation counts.
+
 ### 2.7 Cluster page template copies heading
 
 - [ ] **C1** — Cluster page with a template copy running, one failed and one done → heading
