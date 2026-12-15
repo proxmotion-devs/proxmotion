@@ -21,6 +21,7 @@ use App\Jobs\StopProxmoxTask;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Task;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -68,11 +69,12 @@ final class TaskFailer
             'steps' => $task->stepsClosed(),
             ...($keepSecret ? [] : ['secret' => null]),
             'finished_at' => now(),
-        ])->save();
+        ]);
 
-        // The server stays as it is; the move says how far it got (docs/adr/0037 §7).
         if ($task->type === TaskType::Move) {
             $this->failMove($task, $message);
+        } else {
+            $task->save();
         }
 
         $this->failQueuedApp($task, $message);
@@ -95,21 +97,28 @@ final class TaskFailer
      */
     private function failMove(Task $task, string $message): void
     {
-        $move = $task->move;
+        // Publish the failed task and its reservations together. Dispatch only after
+        // the transaction so a lost delivery can always be recovered by the sweep.
+        $settling = DB::transaction(function () use ($task, $message): bool {
+            $task->server()->lockForUpdate()->firstOrFail();
+            $task->save();
+            $move = $task->move()->lockForUpdate()->first();
+            if ($move === null) {
+                return false;
+            }
 
-        if ($move === null) {
-            return;
-        }
+            $settling = $move->migrated_at === null
+                && $task->stage === 'migrate'
+                && (is_string($task->stageValue('upid')) || $task->stageValue('start_unknown') === true);
 
-        $settling = $move->migrated_at === null
-            && $task->stage === 'migrate'
-            && (is_string($task->stageValue('upid')) || $task->stageValue('start_unknown') === true);
+            $move->markFailed($message, $settling);
 
-        $move->markFailed($message, $settling);
+            return $settling;
+        });
 
         if ($settling) {
             try {
-                StopMoveMigration::dispatch($task->id)->delay($task->stageValue('start_unknown') === true ? 30 : 0);
+                StopMoveMigration::dispatch($task->id)->afterCommit()->delay($task->stageValue('start_unknown') === true ? 30 : 0);
             } catch (Throwable $e) {
                 // The scheduled sweep retries missed dispatches.
                 report($e);

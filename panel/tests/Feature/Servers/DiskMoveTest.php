@@ -307,6 +307,23 @@ class DiskMoveTest extends TestCase
         $this->assertNotContains('scsi0', array_column($this->proxmox->diskMoves, 'disk'));
     }
 
+    public function test_a_lost_disk_reconciliation_job_can_be_abandoned_only_once_idle(): void
+    {
+        Queue::fake([RunServerTask::class]);
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $task->forceFill(['stage' => 'move', 'status' => TaskStatus::Running, 'heartbeat_at' => now()->subHours(2)])->save();
+        $task->rememberForStage(['start_unknown' => true]);
+        $vmid = $this->server->vmid;
+        $this->proxmox->activeTasks[$vmid] = ["UPID:{$this->node->name}:00001234:00ABCDEF:6512ABCD:qmmove:{$vmid}:proxmotion@pve!panel:"];
+        $this->actingAs($this->admin)->post(route('admin.tasks.fail', $task))->assertRedirect();
+        $this->assertSame(TaskStatus::Running, $task->refresh()->status);
+        $this->proxmox->activeTasks[$vmid] = [];
+        $this->proxmox->vms[$vmid]['config']['scsi0'] = "fast-ssd:vm-$vmid-disk-0,size=40G";
+        $this->post(route('admin.tasks.fail', $task))->assertRedirect();
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+        $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
+    }
+
     public function test_a_copy_finished_before_reconciliation_is_recorded_without_a_second_request(): void
     {
         Queue::fake([RunServerTask::class]);

@@ -359,7 +359,24 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
         $upid = $task->stageValue('upid');
 
         if ($task->stageValue('start_unknown') === true) {
-            return true;
+            // A lost follow-up job must not prevent an administrator from ending
+            // an idle move. Keep the task open until the boot disk is known.
+            $server = $task->server;
+            $client = $this->clients->forCluster($server->cluster);
+            try {
+                if ($client->tasks()->activeForVm($server->node->name, $server->vmid) !== []) {
+                    return true;
+                }
+                $disk = BootDisk::fromConfig($client->qemu($server->node->name)->config($server->vmid) ?? []);
+                if ($disk?->storage === null) {
+                    return true;
+                }
+                self::recordStorage($server, $disk->storage);
+
+                return false;
+            } catch (ProxmoxException) {
+                return true;
+            }
         }
 
         if ($task->stage !== 'move' || ! is_string($upid)) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Enums\ServerMoveStatus;
+use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Provisioning\Pipelines\MoveServerPipeline;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -66,7 +67,13 @@ class StopMoveMigration implements ShouldBeUniqueUntilProcessing, ShouldQueue
     {
         $task = Task::query()->find($this->taskId);
 
-        if ($task === null || ($task->move?->status === ServerMoveStatus::Failed && $task->move->settling_at === null)) {
+        // Delayed deliveries can outlive settlement and even a later finish task.
+        $move = $task?->move;
+        if ($task === null || $move === null || $task->stage !== 'migrate') {
+            return;
+        }
+        if ($task->status !== TaskStatus::Running
+            && ! ($task->status === TaskStatus::Failed && $move->status === ServerMoveStatus::Failed && $move->settling_at !== null)) {
             return;
         }
 

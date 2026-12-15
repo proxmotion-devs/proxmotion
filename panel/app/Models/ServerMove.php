@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * One move of a server to another node, cluster or location (docs/adr/0037),
@@ -129,8 +130,16 @@ class ServerMove extends Model
             return;
         }
 
-        $this->forceFill(['settling_at' => null])->save();
-        $this->releaseUnmoved();
+        // A worker may have copied the VM since this instance was loaded.
+        DB::transaction(function (): void {
+            $current = self::query()->lockForUpdate()->findOrFail($this->id);
+            if ($current->settling_at === null) {
+                return;
+            }
+            $current->forceFill(['settling_at' => null])->save();
+            $current->releaseUnmoved();
+        });
+        $this->refresh();
     }
 
     private function releaseUnmoved(): void
@@ -146,7 +155,7 @@ class ServerMove extends Model
      */
     public function canFinish(): bool
     {
-        return $this->status === ServerMoveStatus::Failed && $this->migrated_at !== null;
+        return $this->status === ServerMoveStatus::Failed && $this->settling_at === null && $this->migrated_at !== null;
     }
 
     /**
