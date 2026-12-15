@@ -130,7 +130,7 @@ class PasswordResetTest extends TestCase
                 ->assertRedirect();
         }
 
-        $this->post(route('password.email'), ['email' => 'missing5@example.com'])
+        $this->postJson(route('password.email'), ['email' => 'missing5@example.com'])
             ->assertTooManyRequests();
     }
 }
