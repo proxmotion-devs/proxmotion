@@ -62,6 +62,10 @@ class AppServiceProvider extends ServiceProvider
 
         AboutCommand::add('Proxmotion', fn (): array => ['Version' => config('proxmotion.version')]);
 
+        // Both header endpoints share one budget across theme versions (ADR 0063).
+        RateLimiter::for('admin-search', fn (Request $request): Limit => Limit::perMinute(120)
+            ->by('admin-search:'.$request->user()?->getAuthIdentifier()));
+
         // Billing API (docs/adr/0008): per token, set by AuthenticateApiToken.
         RateLimiter::for('api', function (Request $request): Limit {
             $token = $request->attributes->get('api_token');

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchFocus from '@/components/admin/SearchFocus.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { FileUp, Package, Pencil, Plus } from '@lucide/vue';
 import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
@@ -58,6 +59,7 @@ const {
 </script>
 
 <template>
+    <SearchFocus />
     <Head title="Apps" />
 
     <div class="flex flex-col gap-6 p-4">
@@ -181,6 +183,7 @@ const {
                     <tr
                         v-for="app in filteredApps"
                         :key="app.slug"
+                        :data-search-key="app.slug"
                         class="border-t"
                     >
                         <td class="px-4 py-3">

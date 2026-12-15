@@ -88,6 +88,10 @@ Every change to Proxmox runs **in the queue**. HTTP requests never wait for Prox
 
 The admin panel is for staff. **Every panel user is an administrator**; there are no roles.
 
+**Search panel** opens with Ctrl+K or Command+K, or the magnifying glass on a phone. Type at least two characters to search servers, clusters, nodes, locations, IP pools, packages, OS templates, published apps, administrators and authorized pages. Try a hostname, IP address, VMID, billing ID or a shortcut such as `backup` or `yedek`.
+
+Use the arrow keys and Enter to open a result. With no selection, Enter searches the full server list. Escape dismisses suggestions. List-only destinations highlight the matching row. Shortcuts such as **Create server** open a page without performing an operation.
+
 ### 3.1 Sign-in and accounts
 
 - Login, password reset, email verification and **passkeys** (Laravel Fortify).

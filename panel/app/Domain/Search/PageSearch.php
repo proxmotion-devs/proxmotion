@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Search;
+
+use App\Models\User;
+
+final class PageSearch
+{
+    private const PAGES = [
+        'dashboard' => 'Dashboard', 'servers' => 'Servers', 'create' => 'Create server',
+        'clusters' => 'Clusters', 'locations' => 'Locations', 'pools' => 'IP pools',
+        'packages' => 'Packages', 'templates' => 'OS templates', 'apps' => 'Apps',
+        'users' => 'Administrators', 'reports' => 'Reports', 'drifts' => 'Drift report',
+        'placements' => 'Placement groups', 'dns' => 'DNS providers', 'firewalls' => 'Firewall rule sets',
+        'billing' => 'Billing systems', 'themes' => 'Themes', 'updates' => 'Updates', 'help' => 'Help',
+        'settings' => 'Panel settings', 'settings.servers' => 'Servers', 'settings.backups' => 'Backups',
+        'settings.network' => 'Network security', 'settings.usage' => 'Usage and quotas',
+        'settings.general' => 'Console, drift report and help', 'settings.monitoring' => 'Monitoring',
+        'settings.notifications' => 'Notifications', 'settings.branding' => 'Branding',
+        'settings.environment' => 'Set in .env only',
+    ];
+
+    /** @return list<array{key:string,label:string,context:?string,rank:int}> */
+    public function find(User $admin, string $term): array
+    {
+        $items = [];
+        foreach (self::PAGES as $key => $title) {
+            if ($key === 'themes' && ! $admin->can('manage-themes')) {
+                continue;
+            }
+            $label = (string) __($title);
+            $aliases = match ($key) {
+                'settings.backups' => ['backup', 'yedek'],
+                'create' => ['new server', 'yeni sunucu', 'sunucu oluştur'],
+                'themes' => ['theme', 'tema'],
+                'updates' => ['update', 'güncelle'],
+                default => [],
+            };
+            $rank = 3;
+            foreach ([$title, $label, ...$aliases] as $text) {
+                $pos = mb_stripos($text, $term);
+                if ($pos !== false) {
+                    $rank = min($rank, $pos === 0 ? (mb_strlen($text) === mb_strlen($term) ? 0 : 1) : 2);
+                }
+            }
+            if ($rank < 3) {
+                $items[] = ['key' => $key, 'label' => $label, 'context' => str_starts_with($key, 'settings.') ? (string) __('Panel settings') : null, 'rank' => $rank];
+            }
+        }
+        usort($items, static fn ($a, $b) => [$a['rank'], $a['label'], $a['key']] <=> [$b['rank'], $b['label'], $b['key']]);
+
+        return array_slice($items, 0, 4);
+    }
+}

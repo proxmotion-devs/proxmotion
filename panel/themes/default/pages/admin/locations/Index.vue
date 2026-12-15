@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchFocus from '@/components/admin/SearchFocus.vue';
 import { Head } from '@inertiajs/vue3';
 import { Pencil, Plus } from '@lucide/vue';
 import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
@@ -22,6 +23,7 @@ const { dialogOpen, editing, form, templateExample, openForm, submit } =
 </script>
 
 <template>
+    <SearchFocus />
     <Head title="Locations" />
 
     <div class="flex flex-col gap-6 p-4">
@@ -60,6 +62,7 @@ const { dialogOpen, editing, form, templateExample, openForm, submit } =
                     <tr
                         v-for="location in locations"
                         :key="location.uuid"
+                        :data-search-key="location.uuid"
                         class="border-t"
                     >
                         <td class="px-4 py-3">

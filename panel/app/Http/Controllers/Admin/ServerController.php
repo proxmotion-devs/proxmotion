@@ -29,6 +29,7 @@ use App\Domain\Servers\ServerLiveState;
 use App\Domain\Servers\ServerPasswords;
 use App\Domain\Servers\ServerPower;
 use App\Domain\Servers\ServerReinstaller;
+use App\Domain\Servers\ServerSearch;
 use App\Domain\Servers\ServerSshKeys;
 use App\Domain\Settings\PanelSettings;
 use App\Domain\Usage\TrafficPeriods;
@@ -91,7 +92,6 @@ use App\Provisioning\TaskFailer;
 use App\Provisioning\TaskPlan;
 use App\Provisioning\TaskRunner;
 use App\Proxmox\Exceptions\ProxmoxException;
-use App\Support\Database\Like;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -117,7 +117,7 @@ class ServerController extends Controller
         private readonly ServerPower $power,
     ) {}
 
-    public function index(Request $request, ListedPowerStates $powerStates): Response
+    public function index(Request $request, ListedPowerStates $powerStates, ServerSearch $finder): Response
     {
         $showTerminated = $request->boolean('terminated');
         // One status only, e.g. the suspended servers; unknown values list them all.
@@ -125,25 +125,13 @@ class ServerController extends Controller
         // Part of a hostname, VM name, billing service or customer ID, IP address, or a VMID.
         $search = mb_substr(trim($request->string('search')->toString()), 0, 100);
 
-        $servers = Server::query()
+        $servers = $finder->matching($search)
             ->when($status !== null, fn ($query) => $query->where('status', $status))
             ->when($status === null && ! $showTerminated, fn ($query) => $query->occupying())
             // Terminated servers leave the list after the days of Panel settings; nothing is deleted.
             ->when(($listedDays = (int) PanelSettings::get('terminated_listed_days')) > 0, fn ($query) => $query->where(
                 fn ($query) => $query->where('status', '!=', ServerStatus::Terminated)->orWhere('terminated_at', '>=', now()->subDays($listedDays))
             ))
-            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
-                $pattern = Like::contains($search);
-                $query->whereRaw("hostname like ? escape '!'", [$pattern])
-                    ->orWhereRaw("vm_name like ? escape '!'", [$pattern])
-                    ->orWhereRaw("external_id like ? escape '!'", [$pattern])
-                    ->orWhereRaw("external_client_id like ? escape '!'", [$pattern])
-                    ->orWhereHas('ipAddresses', fn ($query) => $query->whereRaw("address like ? escape '!'", [$pattern]));
-
-                if (ctype_digit($search)) {
-                    $query->orWhere('vmid', (int) $search);
-                }
-            }))
             ->with(['node:id,name', 'location:id,name', 'package:id,name', 'billingSystem:id,name', 'ipAddresses:id,server_id,address'])
             ->withExists(['tasks as has_running_task' => fn ($query) => $query->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])])
             ->withExists(['drifts as firewall_drift' => fn ($query) => $query->where('type', DriftType::FirewallMismatch)->whereNull('resolved_at')->whereNull('dismissed_at')])

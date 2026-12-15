@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchFocus from '@/components/admin/SearchFocus.vue';
 import { Head } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
@@ -20,6 +21,7 @@ const { dialogOpen, form, openForm, submit } = useIndex();
 </script>
 
 <template>
+    <SearchFocus />
     <Head title="Administrators" />
 
     <div class="flex flex-col gap-6 p-4">
@@ -46,7 +48,12 @@ const { dialogOpen, form, openForm, submit } = useIndex();
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="user in users" :key="user.uuid" class="border-t">
+                    <tr
+                        v-for="user in users"
+                        :key="user.uuid"
+                        :data-search-key="user.uuid"
+                        class="border-t"
+                    >
                         <td class="px-4 py-3 font-medium">{{ user.name }}</td>
                         <td class="px-4 py-3">{{ user.email }}</td>
                         <td class="px-4 py-3">
