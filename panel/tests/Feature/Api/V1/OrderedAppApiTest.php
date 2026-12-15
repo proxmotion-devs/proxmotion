@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Api\V1;
 
+use App\Http\Requests\Api\V1\ReinstallServerRequest;
 use App\Models\AppRecipe;
 use App\Models\Server;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\OffersApps;
 use Tests\Unit\PublicKeyTest;
 
@@ -98,6 +101,47 @@ class OrderedAppApiTest extends ApiTestCase
             'app' => 'openvpn',
             'app_inputs' => ['protocol' => 'sctp'],
         ])->assertUnprocessable()->assertJsonValidationErrors(['app_inputs.protocol']);
+    }
+
+    public function test_reinstall_reuses_the_models_loaded_during_validation(): void
+    {
+        $server = $this->provisionedServer();
+        $request = ReinstallServerRequest::create('/servers/'.$server->uuid.'/reinstall', 'POST', [
+            'os_template' => $this->osTemplate->uuid,
+            'app' => 'openvpn',
+        ]);
+        $route = new Route('POST', '/servers/{server}/reinstall', []);
+        $route->bind($request)->setParameter('server', $server);
+        $request->setRouteResolver(fn () => $route)->setContainer($this->app);
+        $request->validateResolved();
+
+        DB::enableQueryLog();
+
+        try {
+            $this->assertTrue($request->osTemplate()->is($this->osTemplate));
+            $app = $request->app();
+            $this->assertNotNull($app);
+            $this->assertSame('openvpn', $app->slug);
+            $this->assertTrue($app->relationLoaded('latestVersion'));
+            $this->assertSame([], DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+    }
+
+    public function test_reinstall_validates_app_slugs_and_input_types(): void
+    {
+        $server = $this->provisionedServer();
+        $url = '/api/v1/servers/'.$server->uuid.'/reinstall';
+
+        foreach (['no-such-app', ['openvpn']] as $app) {
+            $this->api('POST', $url, ['os_template' => $this->osTemplate->uuid, 'app' => $app])
+                ->assertUnprocessable()->assertJsonValidationErrors(['app']);
+        }
+
+        $this->api('POST', $url, ['os_template' => [$this->osTemplate->uuid]])
+            ->assertUnprocessable()->assertJsonValidationErrors(['os_template']);
     }
 
     public function test_the_catalog_lists_the_apps_for_new_systems_with_mode_order()

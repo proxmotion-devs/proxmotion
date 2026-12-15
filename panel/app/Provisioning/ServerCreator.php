@@ -144,10 +144,7 @@ final readonly class ServerCreator
             }
         }
 
-        $preFetchedClusterId = $order->node?->cluster_id;
-        $preFetchedOccupied = $order->node !== null ? $this->vmids->occupiedOnCluster($order->node->cluster) : null;
-
-        $server = Cache::lock("provisioning:location:{$order->location->id}", 30)->block(15, function () use ($order, $spec, $appInputs, $actor, $recordTask, $admit, $busyClusters, $preFetchedClusterId, $preFetchedOccupied) {
+        return Cache::lock("provisioning:location:{$order->location->id}", 30)->block(15, function () use ($order, $spec, $appInputs, $actor, $recordTask, $admit, $busyClusters) {
             // A chosen pool or primary decides the pool; the other IPv4 addresses come from the same one.
             $chosenPool = $order->ipv4Pool;
 
@@ -188,8 +185,7 @@ final readonly class ServerCreator
                 ? $this->placer->place($order->location, $spec, $order->osTemplate ?? throw ProvisioningException::noTemplate(), $bridge, $rules)
                 : $this->placer->placeContainer($order->node ?? throw ProvisioningException::noCapacity(), $order->location, $spec, $bridge, $rules);
             $cluster = $placement->node->cluster;
-            $occupied = $preFetchedClusterId === $cluster->id ? $preFetchedOccupied : null;
-            $vmid = $this->vmids->firstFree($cluster, occupiedOnCluster: $occupied);
+            $vmid = $this->vmids->firstFree($cluster);
 
             return self::recorded(fn () => DB::transaction(function () use ($order, $spec, $placement, $cluster, $vmid, $ipv4Pool, $ipv6Pool, $primary, $additional, $appInputs, $actor, $recordTask, $admit) {
                 if ($recordTask !== null) {
@@ -200,13 +196,19 @@ final readonly class ServerCreator
                     $admit($cluster);
                 }
 
+                $this->vmids->assertAvailableForReservation($cluster, $vmid);
+
                 // Chosen before the transaction (no row lock lasts outside one): still free?
                 $chosenIds = array_map(fn (IpAddress $address) => $address->id, array_filter([$primary, ...$additional]));
 
-                if ($chosenIds !== [] && IpAddress::query()->whereKey($chosenIds)
-                    ->whereNull('server_id')->whereNull('server_move_id')->where('is_reserved', false)
-                    ->lockForUpdate()->count() !== count($chosenIds)) {
-                    throw new ProvisioningException('Some of the chosen IPv4 addresses are no longer free.');
+                if ($chosenIds !== []) {
+                    $freeIds = IpAddress::query()->whereKey($chosenIds)
+                        ->whereNull('server_id')->whereNull('server_move_id')->where('is_reserved', false)
+                        ->lockForUpdate()->pluck('id')->all();
+
+                    if (array_diff($chosenIds, $freeIds) !== []) {
+                        throw new ProvisioningException('Some of the chosen IPv4 addresses are no longer free.');
+                    }
                 }
 
                 $server = $this->insertServer($order, $placement, $cluster, $vmid);
@@ -230,19 +232,12 @@ final readonly class ServerCreator
                     $this->apps->queueOrdered($server, $order->app, $appInputs, $actor, null);
                 }
 
-                if ($recordTask !== null) {
-                    $recordTask($server, $this->tasks->start($server, TaskType::Create, $actor));
-                }
+                $task = $this->tasks->start($server, TaskType::Create, $actor);
+                $recordTask?->__invoke($server, $task);
 
                 return $server;
             }));
         });
-
-        if ($recordTask === null) {
-            $this->tasks->start($server, TaskType::Create, $actor);
-        }
-
-        return $server;
     }
 
     /**

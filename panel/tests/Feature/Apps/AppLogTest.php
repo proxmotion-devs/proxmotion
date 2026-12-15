@@ -149,6 +149,29 @@ class AppLogTest extends TestCase
         $this->assertNotNull($log->completed_at);
     }
 
+    public function test_a_short_declared_secret_is_masked_in_guest_status_and_logs(): void
+    {
+        $version = AppRecipe::query()->where('slug', 'openvpn')->firstOrFail()->latestVersion;
+        $this->assertNotNull($version);
+        $definition = $version->definition;
+        foreach ($definition['inputs'] as &$input) {
+            if ($input['key'] === 'admin_password') {
+                $input['min'] = 3;
+            }
+        }
+        unset($input);
+        $version->forceFill(['definition' => $definition])->save();
+
+        $installation = $this->install('openvpn', ['admin_password' => 'xYz']);
+        $this->printed($installation, "Rejected xYz\n");
+        $this->reports($installation, ['status' => 'failed', 'progress' => 20, 'step' => 'Testing xYz', 'message' => 'Rejected xYz']);
+        $installation = $this->poll($installation);
+
+        $this->assertSame('Testing '.AppLogs::MASK, $installation->step);
+        $this->assertSame('Rejected '.AppLogs::MASK, $installation->error);
+        $this->assertSame('Rejected '.AppLogs::MASK."\n", $this->logOf($installation)->content);
+    }
+
     public function test_the_step_and_the_message_of_a_failed_installer_are_masked()
     {
         $installation = $this->install('openvpn', ['admin_password' => 'Owned-1234-abcd']);

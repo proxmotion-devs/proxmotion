@@ -109,33 +109,39 @@ final readonly class TemplateCopier
 
         // The lock new servers take their VMIDs under: no server gets the copy's.
         $copy = Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($template, $node, $storage, $admin, $cluster) {
-            // Checked again under the lock: two requests at once copy it only once.
-            $busy = TemplateCopy::query()->busy()
-                ->where('source_template_id', $template->id)
-                ->where('target_node_id', $node->id)
-                ->exists();
+            $vmid = $this->vmids->firstFree($cluster, $template->vmid + 1);
 
-            if ($busy) {
-                throw new ProvisioningException('This template is already being copied to :node.', ['node' => $node->name]);
-            }
+            return DB::transaction(function () use ($template, $node, $storage, $admin, $cluster, $vmid): TemplateCopy {
+                $this->vmids->assertAvailableForReservation($cluster, $vmid);
 
-            $copy = new TemplateCopy;
-            $copy->forceFill([
-                'cluster_id' => $cluster->id,
-                'source_template_id' => $template->id,
-                'source_node_id' => $template->node_id,
-                'source_vmid' => $template->vmid,
-                'target_node_id' => $node->id,
-                'target_storage' => $storage->name,
-                'name' => $template->name,
-                'vmid' => $this->vmids->firstFree($cluster, $template->vmid + 1),
-                'status' => TemplateCopyStatus::Queued,
-                'stage' => self::STAGES[0],
-                'user_id' => $admin->id,
-                'deadline_at' => now()->addMinutes((int) PanelSettings::get('move_deadline_minutes')),
-            ])->save();
+                // Checked again under the lock: two requests at once copy it only once.
+                $busy = TemplateCopy::query()->busy()
+                    ->where('source_template_id', $template->id)
+                    ->where('target_node_id', $node->id)
+                    ->exists();
 
-            return $copy;
+                if ($busy) {
+                    throw new ProvisioningException('This template is already being copied to :node.', ['node' => $node->name]);
+                }
+
+                $copy = new TemplateCopy;
+                $copy->forceFill([
+                    'cluster_id' => $cluster->id,
+                    'source_template_id' => $template->id,
+                    'source_node_id' => $template->node_id,
+                    'source_vmid' => $template->vmid,
+                    'target_node_id' => $node->id,
+                    'target_storage' => $storage->name,
+                    'name' => $template->name,
+                    'vmid' => $vmid,
+                    'status' => TemplateCopyStatus::Queued,
+                    'stage' => self::STAGES[0],
+                    'user_id' => $admin->id,
+                    'deadline_at' => now()->addMinutes((int) PanelSettings::get('move_deadline_minutes')),
+                ])->save();
+
+                return $copy;
+            });
         });
 
         AuditLog::record('template.copy_started', $admin, $copy, [

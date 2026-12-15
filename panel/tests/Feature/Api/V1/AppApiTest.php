@@ -71,6 +71,29 @@ class AppApiTest extends ApiTestCase
             ->assertJsonPath('data.0.outputs.0.filename', 'client.ovpn');
     }
 
+    public function test_the_catalog_hides_password_defaults_in_apps_and_actions(): void
+    {
+        $version = AppRecipe::query()->where('slug', 'wireguard')->firstOrFail()->latestVersion;
+        $this->assertNotNull($version);
+        $definition = $version->definition;
+        $secret = 'test-password-default';
+        $password = ['key' => 'password', 'type' => 'password', 'default' => $secret, 'options' => [$secret]];
+        $definition['inputs'][] = $password;
+        $definition['actions'][0]['inputs'][] = $password;
+        $version->forceFill(['definition' => $definition])->save();
+
+        $response = $this->api('GET', '/api/v1/apps')->assertOk()->assertDontSee($secret);
+        $app = collect($response->json('data'))->firstWhere('id', 'wireguard');
+
+        $input = collect($app['inputs'])->firstWhere('key', 'password');
+        $actionInput = collect($app['actions'][0]['inputs'])->firstWhere('key', 'password');
+        foreach ([$input, $actionInput] as $metadata) {
+            $this->assertSame('password', $metadata['type']);
+            $this->assertNull($metadata['default']);
+            $this->assertNull($metadata['options']);
+        }
+    }
+
     public function test_the_catalog_follows_the_versions_ticked_for_each_app()
     {
         $wireguard = AppRecipe::query()->where('slug', 'wireguard')->firstOrFail();

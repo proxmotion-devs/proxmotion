@@ -4,22 +4,27 @@ namespace App\Providers;
 
 use App\Http\Middleware\StartSession;
 use App\Models\ApiToken;
+use App\Models\Server;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbFallback;
 use App\Support\Database\SqliteConnector;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route as MatchedRoute;
 use Illuminate\Session\Middleware\StartSession as BaseStartSession;
 use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
@@ -50,6 +55,24 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+
+        Route::bind('server', static function (string $value, ?MatchedRoute $route = null): Server|string {
+            // Broadcasting also calls explicit binders, with only the value. Keep its implicit binding.
+            if ($route === null) {
+                return $value;
+            }
+
+            $token = request()->attributes->get('api_token');
+
+            if ($route->getPrefix() === 'api/v1' && $token instanceof ApiToken) {
+                $server = Str::isUuid($value) ? Server::query()->where('uuid', $value)
+                    ->where('billing_system_id', $token->billing_system_id)->first() : null;
+            } else {
+                $server = (new Server)->resolveRouteBinding($value, $route->bindingFieldFor('server'));
+            }
+
+            return $server instanceof Server ? $server : throw (new ModelNotFoundException)->setModel(Server::class, [$value]);
+        });
 
         Gate::define('manage-themes', static function (User $user): bool {
             $admins = config('proxmotion.theme_admins');

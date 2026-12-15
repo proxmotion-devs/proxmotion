@@ -121,7 +121,7 @@ trait GuestFirewall
         foreach (array_intersect([self::PROTECTED_SET, self::GATEWAYS_SET, self::ISOLATED_SET], $this->ipsetNames($vmid)) as $name) {
             if (! in_array($name, $wanted, true)) {
                 $this->syncIpset($vmid, $name, []);
-                $this->client->delete($this->path($vmid, "firewall/ipset/{$name}"));
+                $this->client->delete($this->path($vmid, 'firewall/ipset/'.rawurlencode($name)));
             }
         }
     }
@@ -317,11 +317,12 @@ trait GuestFirewall
     {
         $base = $this->path($vmid, 'firewall');
         $current = $this->ipsetEntries($vmid, $name);
+        $path = "{$base}/ipset/".rawurlencode($name);
         $wanted = array_map(Cidr::canonical(...), $entries);
 
         foreach ($current as $entry) {
             if (! in_array(Cidr::canonical($entry), $wanted, true)) {
-                $this->client->delete("{$base}/ipset/{$name}/".rawurlencode($entry));
+                $this->client->delete($path.'/'.rawurlencode($entry));
             }
         }
 
@@ -329,7 +330,7 @@ trait GuestFirewall
 
         foreach ($wanted as $entry) {
             if (! in_array($entry, $have, true)) {
-                $this->client->post("{$base}/ipset/{$name}", ['cidr' => $entry]);
+                $this->client->post($path, ['cidr' => $entry]);
             }
         }
     }

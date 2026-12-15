@@ -122,6 +122,8 @@ final readonly class AdoptServer
 
         return Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $macAddress, $billingSystem) {
             return DB::transaction(function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $macAddress, $billingSystem) {
+                Cluster::query()->whereKey($cluster->id)->lockForUpdate()->firstOrFail();
+
                 $taken = Server::query()->occupying()->where('cluster_id', $cluster->id)->where('vmid', $vm->vmid)->exists()
                     || in_array($vm->vmid, [...ServerMove::heldVmids($cluster), ...TemplateCopy::heldVmids($cluster)], true);
 

@@ -108,6 +108,8 @@ class FakeProxmoxCluster
     /** When set, config changes with tags are refused with this message (limited user tag access). */
     public ?string $refuseTags = null;
 
+    public bool $rejectCloudInitPassword = false;
+
     /** @var array<int, list<string>> UPIDs reported as running per VMID; they finish once polled */
     public array $activeTasks = [];
 
@@ -843,6 +845,12 @@ class FakeProxmoxCluster
      */
     private function updateConfig(int $vmid, array $data): PromiseInterface
     {
+        if ($this->rejectCloudInitPassword && isset($data['cipassword'])) {
+            return Create::promiseFor(new Psr7Response(400, ['Content-Type' => 'application/json'], json_encode([
+                'errors' => ['cipassword' => 'Rejected '.$data['cipassword']],
+            ], JSON_THROW_ON_ERROR)));
+        }
+
         if ($this->refuseTags !== null && array_key_exists('tags', $data)) {
             return Create::promiseFor(new Psr7Response(403, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', $this->refuseTags));
         }

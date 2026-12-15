@@ -152,7 +152,7 @@ class ProxmoxClient
 
             while (true) {
                 try {
-                    return $this->unwrap($this->send($host, $method, $path, $params));
+                    return $this->unwrap($this->send($host, $method, $path, $params), $path, $params);
                 } catch (ConnectionException $e) {
                     $lastError = $this->connectionErrorSummary($e);
                     $tlsFailedHost ??= $this->isTlsVerificationError($e) ? $host : null;
@@ -230,14 +230,15 @@ class ProxmoxClient
         return implode('&', $pairs);
     }
 
-    private function unwrap(Response $response): mixed
+    /** @param array<string, scalar|list<scalar>> $params */
+    private function unwrap(Response $response, string $path, #[SensitiveParameter] array $params): mixed
     {
         if ($response->status() === 401) {
             throw ProxmoxAuthenticationFailed::invalidToken();
         }
 
         if ($response->failed()) {
-            throw new ProxmoxRequestFailed($this->errorMessage($response), $response->status());
+            throw new ProxmoxRequestFailed($this->errorMessage($response, $path, $params), $response->status());
         }
 
         return $response->json('data');
@@ -246,25 +247,60 @@ class ProxmoxClient
     /**
      * Proxmox puts the error summary in the HTTP reason phrase and
      * per-parameter details in an "errors" object.
+     *
+     * @param  array<string, scalar|list<scalar>>  $params
      */
-    private function errorMessage(Response $response): string
+    private function errorMessage(Response $response, string $path, #[SensitiveParameter] array $params): string
     {
         $message = trim($response->reason());
         $message = $message !== '' ? $message : "HTTP {$response->status()}";
         $errors = $response->json('errors');
+        $sensitive = fn (string $field) => self::sensitiveField($field)
+            || (strtolower($field) === 'content' && str_ends_with($path, '/agent/file-write'));
 
         if (is_array($errors) && $errors !== []) {
             $details = [];
 
             foreach ($errors as $field => $error) {
-                $text = is_scalar($error) ? trim((string) $error) : (string) json_encode($error);
+                $text = is_string($field) && $sensitive($field)
+                    ? (string) __('Invalid value.')
+                    : (is_scalar($error) ? trim((string) $error) : (string) json_encode($error));
                 $details[] = is_string($field) ? "{$field}: {$text}" : $text;
             }
 
             $message .= ' ('.implode('; ', $details).')';
         }
 
-        return $message;
+        // A reason phrase or an error on another field can also repeat a submitted value.
+        $values = [$this->connection->tokenSecret];
+        foreach (array_filter($params, $sensitive, ARRAY_FILTER_USE_KEY) as $field => $value) {
+            foreach ((array) $value as $item) {
+                if (is_string($item)) {
+                    $values[] = $item;
+                    if ($field === 'input-data') {
+                        $values[] = rtrim($item, "\r\n");
+                    }
+                }
+            }
+        }
+
+        $redactions = [];
+        foreach (array_filter($values, fn (string $value) => $value !== '') as $value) {
+            $redactions[$value] = '[redacted]';
+            $redactions[rawurlencode($value)] = '[redacted]';
+            $redactions[urlencode($value)] = '[redacted]';
+            $redactions[substr(json_encode($value, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), 1, -1)] = '[redacted]';
+        }
+
+        return strtr($message, $redactions);
+    }
+
+    private static function sensitiveField(string $field): bool
+    {
+        return in_array(str_replace(['_', '-'], '', strtolower($field)), [
+            'cipassword', 'password', 'rootpassword', 'sshkeys', 'sshpublickeys',
+            'token', 'tokensecret', 'apitoken', 'secret', 'ticket', 'vncticket', 'inputdata',
+        ], true);
     }
 
     /**

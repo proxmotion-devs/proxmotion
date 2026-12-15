@@ -9,15 +9,20 @@ use App\Enums\ServerStatus;
 use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Enums\TemplateCopyStatus;
 use App\Models\IpAddress;
 use App\Models\Server;
+use App\Models\Task;
+use App\Models\TemplateCopy;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Sleep;
+use RuntimeException;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
 use Tests\TestCase;
@@ -152,6 +157,108 @@ class ServerProvisioningTest extends TestCase
         $this->assertSame(101, $server->vmid);
     }
 
+    public function test_a_chosen_nodes_vmid_lookup_holds_the_location_lock(): void
+    {
+        $lock = Cache::lock("provisioning:location:{$this->location->id}", 30);
+        $lookups = 0;
+
+        $this->proxmox->onRequest = function (string $method, string $path) use ($lock, &$lookups): void {
+            if ($method === 'GET' && $path === '/cluster/resources') {
+                $lookups++;
+                $this->assertFalse($lock->get());
+            }
+        };
+
+        app(ServerCreator::class)->create($this->order(['node' => $this->node]));
+
+        $this->assertGreaterThan(0, $lookups);
+        $this->assertTrue($lock->get());
+        $lock->release();
+    }
+
+    public function test_a_vmid_held_by_a_template_copy_is_rechecked_before_reserving_resources(): void
+    {
+        $this->proxmox->onRequest = function (string $method, string $path): void {
+            if ($method === 'GET' && $path === '/cluster/nextid' && ! TemplateCopy::query()->exists()) {
+                TemplateCopy::query()->forceCreate([
+                    'cluster_id' => $this->cluster->id,
+                    'source_node_id' => $this->node->id,
+                    'source_vmid' => 9000,
+                    'target_node_id' => $this->node->id,
+                    'target_storage' => $this->storage->name,
+                    'vmid' => 100,
+                    'status' => TemplateCopyStatus::Queued,
+                ]);
+            }
+        };
+
+        try {
+            app(ServerCreator::class)->create($this->order());
+            $this->fail('Expected the VMID reservation to be refused.');
+        } catch (ProvisioningException $error) {
+            $this->assertStringContainsString('same service id or VMID', $error->getMessage());
+        }
+
+        $this->assertDatabaseCount('template_copies', 1);
+        $this->assertDatabaseCount('servers', 0);
+        $this->assertDatabaseCount('tasks', 0);
+        $this->assertFalse(IpAddress::query()->whereNotNull('server_id')->exists());
+        $this->assertSame([], $this->proxmox->writePaths());
+    }
+
+    public function test_a_chosen_address_that_stops_being_free_is_not_assigned(): void
+    {
+        $address = '203.0.113.2';
+        $this->proxmox->onRequest = static function (string $method, string $path) use ($address): void {
+            if ($method === 'GET' && $path === '/cluster/nextid') {
+                IpAddress::query()->where('address', $address)->update(['is_reserved' => true]);
+            }
+        };
+
+        try {
+            app(ServerCreator::class)->create($this->order(['primaryIpv4' => $address]));
+            $this->fail('Expected the address reservation to be refused.');
+        } catch (ProvisioningException $error) {
+            $this->assertSame('Some of the chosen IPv4 addresses are no longer free.', $error->getMessage());
+        }
+
+        $this->assertDatabaseHas('ip_addresses', ['address' => $address, 'is_reserved' => true, 'server_id' => null]);
+        $this->assertDatabaseCount('servers', 0);
+        $this->assertDatabaseCount('tasks', 0);
+    }
+
+    public function test_a_proxmox_password_validation_error_is_safe_to_store_on_the_task(): void
+    {
+        $password = 'a-test-cloud-init-password';
+        $this->proxmox->rejectCloudInitPassword = true;
+
+        $task = app(ServerCreator::class)->create($this->order(['rootPassword' => $password]))->tasks()->sole();
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString('cipassword: Invalid value.', (string) $task->error);
+        $this->assertStringNotContainsString($password, (string) $task->error);
+        $this->assertStringNotContainsString($password, json_encode($task->steps, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_a_task_recording_failure_rolls_back_the_server_and_its_addresses(): void
+    {
+        Task::created(static function (): never {
+            throw new RuntimeException('Task recording failed.');
+        });
+
+        try {
+            app(ServerCreator::class)->create($this->order());
+            $this->fail('Expected task recording to fail.');
+        } catch (RuntimeException $error) {
+            $this->assertSame('Task recording failed.', $error->getMessage());
+        }
+
+        $this->assertDatabaseCount('servers', 0);
+        $this->assertDatabaseCount('tasks', 0);
+        $this->assertFalse(IpAddress::query()->whereNotNull('server_id')->exists());
+        $this->assertSame([], $this->proxmox->writePaths());
+    }
+
     public function test_vmids_can_start_at_a_configured_minimum()
     {
         config(['proxmotion.provisioning.min_vmid' => 5000]);
@@ -225,7 +332,7 @@ class ServerProvisioningTest extends TestCase
         // E.g. a column the database does not have yet: every save carrying it fails.
         Server::saving(function (Server $server) {
             if ($server->isDirty('mac_address')) {
-                throw new \RuntimeException('no such column: mac_address');
+                throw new RuntimeException('no such column: mac_address');
             }
         });
 

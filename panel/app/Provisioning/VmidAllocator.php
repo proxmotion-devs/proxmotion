@@ -18,12 +18,26 @@ use App\Proxmox\ProxmoxClientFactory;
  * Finds a VMID that is free both on Proxmox and in the panel. Terminated
  * servers keep their VMID in the panel's history, and moves into a cluster
  * hold their target VMID until they are recorded (docs/adr/0037 §4). Callers
- * hold the location's provisioning lock; the unique index on
- * (cluster_id, vmid) is the final guard.
+ * hold the location's provisioning lock for discovery and recheck the
+ * reservation under a database lock before they write it.
  */
 final readonly class VmidAllocator
 {
     public function __construct(private ProxmoxClientFactory $clients) {}
+
+    /**
+     * Run in the reservation transaction before writing a newly selected VMID.
+     * One cluster lock covers servers, incoming moves and template copies.
+     */
+    public function assertAvailableForReservation(Cluster $cluster, int $vmid): void
+    {
+        Cluster::query()->whereKey($cluster->id)->lockForUpdate()->firstOrFail();
+
+        if (Server::query()->where('cluster_id', $cluster->id)->where('vmid', $vmid)->exists()
+            || in_array($vmid, [...ServerMove::heldVmids($cluster), ...TemplateCopy::heldVmids($cluster)], true)) {
+            throw new ProvisioningException('Another order took the same service id or VMID at the same time. Try again.');
+        }
+    }
 
     /**
      * All VMIDs currently present on Proxmox in the cluster (single API call).

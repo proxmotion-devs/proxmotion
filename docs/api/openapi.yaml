@@ -1550,6 +1550,8 @@ components:
         1–255 visible ASCII characters, unique per operation (e.g. `whmcs-service-123-create`).
         Kept for 24 hours per token. Same key and same request: the first answer is returned
         again. Same key and another request: `422`. First request still running: `409`.
+        If the first request leaves a pending claim without an answer, the key returns
+        `409` until the claim expires under the same retention policy.
         Server errors (`5xx`) are not kept, so the request may be retried with the same key.
       schema: { type: string, minLength: 1, maxLength: 255 }
 
@@ -1992,7 +1994,7 @@ components:
               type: { type: string, enum: [string, password, integer, port, boolean, enum, slug, email, domain, url], description: "`url`: an HTTPS address the server downloads from." }
               label: { oneOf: [{ $ref: '#/components/schemas/Text' }, { type: 'null' }] }
               required: { type: boolean }
-              default: { type: [string, integer, boolean, 'null'] }
+              default: { type: [string, integer, boolean, 'null'], description: Always null for password inputs. }
               options: { type: [array, 'null'], items: { type: string }, description: Values of an `enum` input }
               min: { type: [integer, 'null'], description: 'Smallest number (integer, port) or shortest length (password)' }
               max: { type: [integer, 'null'] }

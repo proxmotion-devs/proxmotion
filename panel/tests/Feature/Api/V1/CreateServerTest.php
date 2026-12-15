@@ -287,6 +287,22 @@ class CreateServerTest extends ApiTestCase
             ->assertExactJson(['message' => 'A request with this Idempotency-Key is still being processed.']);
     }
 
+    public function test_a_pending_claim_older_than_five_minutes_is_not_reused(): void
+    {
+        $hash = hash('sha256', "POST\napi/v1/servers\n\n".json_encode($this->payload(), JSON_THROW_ON_ERROR));
+        $record = IdempotencyKey::query()->forceCreate([
+            'api_token_id' => $this->token->id, 'key' => 'aged-pending', 'request_hash' => $hash,
+            'created_at' => now()->subMinutes(6),
+        ]);
+
+        $this->api('POST', '/api/v1/servers', $this->payload(), headers: ['Idempotency-Key' => $record->key])
+            ->assertConflict();
+
+        $this->assertNull($record->refresh()->status_code);
+        $this->assertDatabaseCount('servers', 0);
+        $this->assertDatabaseCount('tasks', 0);
+    }
+
     public function test_invalid_idempotency_keys_are_refused()
     {
         $this->api('POST', '/api/v1/servers', $this->payload(), headers: ['Idempotency-Key' => str_repeat('k', 256)])->assertUnprocessable();

@@ -188,6 +188,10 @@ final readonly class ServerMover
             $vmid = $kind === ServerMoveKind::Node ? $server->vmid : $this->vmids->firstFree($placement->node->cluster, preferred: $server->vmid);
 
             return DB::transaction(function () use ($server, $placement, $kind, $vmid, $location, $ipv4Pool, $ipv6Pool, $spec, $actor, $ipAddress) {
+                if ($kind->crossesClusters()) {
+                    $this->vmids->assertAvailableForReservation($placement->node->cluster, $vmid);
+                }
+
                 $move = $this->insertMove($server, $placement, $kind, $vmid, $location, $actor);
 
                 if ($kind === ServerMoveKind::Location) {

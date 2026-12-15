@@ -24,8 +24,6 @@ class HandleIdempotency
 
     public const HEADER = 'Idempotency-Key';
 
-    private const int PENDING_TTL_MINUTES = 5;
-
     public function handle(Request $request, Closure $next): Response
     {
         $key = $request->header(self::HEADER);
@@ -81,26 +79,9 @@ class HandleIdempotency
 
             return $record;
         } catch (UniqueConstraintViolationException) {
-            // Reclaim a pending row left behind by a crashed worker after PENDING_TTL_MINUTES.
-            $deleted = IdempotencyKey::query()
-                ->where('api_token_id', $token->id)
-                ->where('key', $key)
-                ->whereNull('status_code')
-                ->where('created_at', '<', now()->subMinutes(self::PENDING_TTL_MINUTES))
-                ->delete();
-
-            if ($deleted === 0) {
-                return null;
-            }
-
-            try {
-                $record = new IdempotencyKey;
-                $record->forceFill(['api_token_id' => $token->id, 'key' => $key, 'request_hash' => $hash])->save();
-
-                return $record;
-            } catch (UniqueConstraintViolationException) {
-                return null;
-            }
+            // A pending request may still be running or may already have committed its work.
+            // Keep its claim for the same retention window as completed answers.
+            return null;
         }
     }
 

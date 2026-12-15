@@ -460,7 +460,7 @@ final readonly class GuestScripts
         $this->finishLog($log, $slot, $result);
 
         if (! $result->succeeded()) {
-            $reason = self::reason($result, $trace);
+            $reason = self::reason($result, $trace, $input);
 
             return $this->failed($task, $log, $slot, new GuestScriptFailed($slot->failedNote().$reason), $slot->failedNote().$reason);
         }
@@ -1061,12 +1061,17 @@ final readonly class GuestScripts
     /**
      * The first line of stderr (without sh -x trace lines), or the exit code.
      */
-    private static function reason(GuestExecStatus $result, bool $trace): string
+    private static function reason(GuestExecStatus $result, bool $trace, #[SensitiveParameter] ?string $input): string
     {
         // Guests in other code pages (Windows) print text that is not UTF-8; the reason
         // goes into a column and the task's JSON steps.
+        $stderr = $result->stderr;
+        if ($input !== null && ($secret = rtrim($input, "\r\n")) !== '') {
+            $stderr = str_replace($secret, '[redacted]', $stderr);
+        }
+
         $lines = array_filter(
-            array_map(trim(...), explode("\n", mb_scrub($result->stderr, 'UTF-8'))),
+            array_map(trim(...), explode("\n", mb_scrub($stderr, 'UTF-8'))),
             fn (string $line) => $line !== '' && ! ($trace && str_starts_with($line, '+')),
         );
         $line = reset($lines);

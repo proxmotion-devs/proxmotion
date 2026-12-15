@@ -5,6 +5,7 @@ namespace Tests\Feature\Api\V1;
 use App\Models\BillingSystem;
 use App\Models\Server;
 use App\Provisioning\ServerCreator;
+use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -82,11 +83,15 @@ class BillingSystemIsolationTest extends ApiTestCase
         // As in production: without the debug trace, which shows where the 404 was raised.
         config(['app.debug' => false]);
 
+        $retrieved = 'eloquent.retrieved: '.Server::class;
+        Event::fake([$retrieved]);
+
         $foreign = $this->api($method, "/api/v1/servers/{$this->foreign->uuid}{$suffix}", ['action' => 'stop']);
         $unknown = $this->api($method, "/api/v1/servers/00000000-0000-0000-0000-000000000000{$suffix}", ['action' => 'stop']);
 
         $foreign->assertNotFound();
         $unknown->assertNotFound();
+        Event::assertNotDispatched($retrieved);
         $this->assertSame(
             str_replace($this->foreign->uuid, 'ID', (string) $foreign->getContent()),
             str_replace('00000000-0000-0000-0000-000000000000', 'ID', (string) $unknown->getContent()),

@@ -12,9 +12,11 @@ use App\Models\Server;
 use App\Rules\SshKeyLimit;
 use App\Rules\SshPublicKeys;
 use App\Support\Ssh\PublicKey;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use LogicException;
 
 /**
  * POST /api/v1/servers/{id}/reinstall: an OS template the server can use
@@ -24,28 +26,40 @@ use Illuminate\Validation\Rule;
  */
 class ReinstallServerRequest extends FormRequest
 {
+    private ?OsTemplate $validatedOsTemplate = null;
+
+    private ?AppRecipe $validatedApp = null;
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         $server = $this->route('server');
-        $eligible = $server instanceof Server ? app(ServerReinstaller::class)->eligibleTemplates($server)->pluck('uuid')->all() : [];
+        $eligible = $server instanceof Server ? app(ServerReinstaller::class)->eligibleTemplates($server)->keyBy('uuid') : collect();
+        $template = $this->input('os_template');
+        $this->validatedOsTemplate = is_string($template) ? $eligible->get($template) : null;
 
         return [
-            'os_template' => ['required', 'string', Rule::in($eligible)],
+            'os_template' => ['required', 'string', Rule::in($eligible->keys()->all())],
             // Left out: the server keeps its keys; an empty list removes them (docs/adr/0049 §9).
             'ssh_keys' => ['nullable', 'array', 'max:'.ServerSshKeys::CEILING, new SshKeyLimit],
             'ssh_keys.*' => ['string', 'max:16384', new SshPublicKeys],
             // An app installed once the new system has booted (docs/adr/0016 §5); checked by the reinstaller.
-            'app' => ['nullable', 'string', Rule::exists('app_recipes', 'slug')],
+            'app' => ['bail', 'nullable', 'string', function (string $attribute, string $slug, Closure $fail): void {
+                $this->validatedApp = AppRecipe::query()->with('latestVersion')->where('slug', $slug)->first();
+
+                if ($this->validatedApp === null) {
+                    $fail('validation.exists')->translate();
+                }
+            }],
             'app_inputs' => ['nullable', 'array'],
         ];
     }
 
     public function app(): ?AppRecipe
     {
-        return $this->filled('app') ? AppRecipe::query()->with('latestVersion')->where('slug', $this->string('app'))->firstOrFail() : null;
+        return $this->validatedApp;
     }
 
     /**
@@ -58,7 +72,7 @@ class ReinstallServerRequest extends FormRequest
 
     public function osTemplate(): OsTemplate
     {
-        return OsTemplate::query()->where('uuid', $this->string('os_template'))->firstOrFail();
+        return $this->validatedOsTemplate ?? throw new LogicException('The OS template must be validated before use.');
     }
 
     /**

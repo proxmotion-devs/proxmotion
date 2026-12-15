@@ -12,10 +12,13 @@ use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\ProxmoxConnection;
 use App\Proxmox\TaskWaiter;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
+use ReflectionMethod;
 use Tests\Concerns\FakesProxmox;
 use Tests\TestCase;
 
@@ -194,6 +197,69 @@ class ProxmoxClientTest extends TestCase
             $this->assertSame(400, $e->status);
             $this->assertStringContainsString('vmid: invalid format', $e->getMessage());
         }
+    }
+
+    public function test_sensitive_request_errors_keep_only_safe_details(): void
+    {
+        $password = 'test-password/with-symbols';
+        $key = 'ssh-ed25519 a-public-key test@example.com';
+        Http::preventStrayRequests()->fake(fn () => Create::promiseFor(new Response(400, ['Content-Type' => 'application/json'], json_encode([
+            'errors' => ['cipassword' => $password, 'sshkeys' => $key, 'vmid' => 'invalid format'],
+        ], JSON_THROW_ON_ERROR), '1.1', 'Rejected '.rawurlencode($password).' using secret-token-value')));
+
+        try {
+            $this->client()->put('/nodes/pve1/qemu/100/config', ['cipassword' => $password, 'sshkeys' => $key]);
+            $this->fail('Expected an exception.');
+        } catch (ProxmoxRequestFailed $error) {
+            foreach ([$password, rawurlencode($password), $key, 'secret-token-value'] as $sensitive) {
+                $this->assertStringNotContainsString($sensitive, $error->getMessage());
+            }
+
+            $this->assertStringContainsString('cipassword: Invalid value.', $error->getMessage());
+            $this->assertStringContainsString('sshkeys: Invalid value.', $error->getMessage());
+            $this->assertStringContainsString('vmid: invalid format', $error->getMessage());
+        }
+    }
+
+    public function test_guest_agent_errors_do_not_echo_private_input_or_file_data(): void
+    {
+        $secret = 'a-test-guest-secret';
+        $encoded = base64_encode($secret);
+        Http::preventStrayRequests()->fake([
+            '*/agent/exec' => Http::response(['errors' => ['input-data' => $secret, 'command' => "Could not use {$secret}"]], 400),
+            '*/agent/file-write' => Http::response(['errors' => ['content' => $encoded]], 400),
+        ]);
+
+        $agent = $this->client()->guestAgent('pve1');
+        foreach ([
+            'input-data' => fn () => $agent->exec(100, ['test-script'], $secret."\n"),
+            'content' => fn () => $agent->writeFile(100, '/tmp/test-file', $secret),
+        ] as $field => $call) {
+            try {
+                $call();
+                $this->fail('Expected an exception.');
+            } catch (ProxmoxRequestFailed $error) {
+                $this->assertStringContainsString($field.': Invalid value.', $error->getMessage());
+                $this->assertStringNotContainsString($secret, $error->getMessage());
+                $this->assertStringNotContainsString($encoded, $error->getMessage());
+            }
+        }
+    }
+
+    public function test_ipset_changes_encode_the_name_as_one_path_segment(): void
+    {
+        $path = '/nodes/pve1/qemu/100/firewall/ipset/test%2Fset';
+        Http::preventStrayRequests()->fake([
+            '*'.$path => Http::response(['data' => [['cidr' => '192.0.2.0/24']]]),
+            '*' => Http::response(['data' => null]),
+        ]);
+
+        // Production only generates fixed names. Exercise the shared path builder with a reserved character.
+        $guest = $this->client()->qemu('pve1');
+        (new ReflectionMethod($guest, 'syncIpset'))->invoke($guest, 100, 'test/set', ['198.51.100.0/24']);
+
+        Http::assertSent(fn (Request $request) => $request->method() === 'DELETE' && str_ends_with($request->url(), $path.'/192.0.2.0%2F24'));
+        Http::assertSent(fn (Request $request) => $request->method() === 'POST' && str_ends_with($request->url(), $path));
     }
 
     public function test_it_parses_cluster_resources()

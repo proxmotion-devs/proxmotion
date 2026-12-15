@@ -392,6 +392,21 @@ class GuestScriptsTest extends TestCase
         $this->assertSame($before, $this->server->refresh()->root_password, 'No new password is stored or shown.');
     }
 
+    public function test_a_password_script_failure_redacts_the_password_before_saving_task_errors(): void
+    {
+        $secret = 'a-chosen-test-password';
+        $this->override(GuestScriptEvent::PasswordReset, "#!/bin/sh\nexit 1\n");
+        $this->proxmox->execHandler = fn (array $command) => $command === ['sh', '/usr/local/sbin/proxmotion-password']
+            ? [1, '', "chpasswd: {$secret} rejected\n"]
+            : [0, '', ''];
+
+        $task = app(TaskRunner::class)->start($this->server, TaskType::ResetPassword, $this->admin, secret: $secret)->refresh();
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame('The password reset script failed: chpasswd: [redacted] rejected', $task->error);
+        $this->assertStringNotContainsString($secret, json_encode($task->steps, JSON_THROW_ON_ERROR));
+    }
+
     public function test_windows_passwords_are_set_for_the_administrator()
     {
         $this->osTemplate->forceFill(['distribution' => 'windows'])->save();

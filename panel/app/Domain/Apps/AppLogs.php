@@ -41,9 +41,6 @@ final readonly class AppLogs
     /** What a masked value is replaced with. */
     public const string MASK = '••••••••';
 
-    /** Values shorter than this are not masked (they would hide ordinary text). */
-    private const int MIN_SECRET_LENGTH = 4;
-
     public function __construct(private ProxmoxClientFactory $clients) {}
 
     /**
@@ -189,11 +186,15 @@ final readonly class AppLogs
      */
     public static function mask(string $text, array $secrets): string
     {
-        $secrets = array_values(array_unique(array_filter($secrets, fn (string $secret) => mb_strlen($secret) >= self::MIN_SECRET_LENGTH)));
-        // Longer first, so a secret containing another is masked whole.
-        usort($secrets, fn (string $a, string $b) => strlen($b) <=> strlen($a));
+        $redactions = [];
+        foreach ($secrets as $secret) {
+            if ($secret !== '') {
+                $redactions[$secret] = self::MASK;
+            }
+        }
 
-        return $secrets === [] ? $text : str_replace($secrets, self::MASK, $text);
+        // strtr matches the longest secret first and leaves replacement text alone.
+        return strtr($text, $redactions);
     }
 
     /**
