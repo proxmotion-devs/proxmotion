@@ -102,23 +102,38 @@ describe('Console page branding', () => {
     });
 });
 
-const novnc = vi.hoisted(() => ({ urls: [] as string[] }));
+const novnc = vi.hoisted(() => ({
+    urls: [] as string[],
+    connections: [] as EventTarget[],
+    unicodeClipboard: false,
+    clipboardPasteFrom: vi.fn(),
+    sendKey: vi.fn(),
+}));
 
 vi.mock('@novnc/novnc', () => ({
-    default: class {
+    default: class extends EventTarget {
         scaleViewport = false;
         background = '';
-        addEventListener = vi.fn();
         disconnect = vi.fn();
         focus = vi.fn();
+        sendKey = novnc.sendKey;
+        clipboardPasteFrom = novnc.clipboardPasteFrom;
+        _clipboardServerCapabilitiesFormats = novnc.unicodeClipboard
+            ? { 1: true }
+            : {};
+        _clipboardServerCapabilitiesActions = novnc.unicodeClipboard
+            ? { [1 << 27]: true }
+            : {};
 
         constructor(_screen: HTMLElement, url: string) {
+            super();
             novnc.urls.push(url);
+            novnc.connections.push(this);
         }
     },
 }));
 
-const mountWithConsole = () => {
+const mountWithConsole = (keyboard: 'us' | 'tr-q' = 'us') => {
     branding.value = { name: 'Example Cloud' };
 
     return mount(Show, {
@@ -131,6 +146,7 @@ const mountWithConsole = () => {
             },
             error: null,
             idleMinutes: 15,
+            keyboard,
             backUrl: null,
         },
         global: {
@@ -143,6 +159,10 @@ const mountWithConsole = () => {
 describe('Console connection', () => {
     afterEach(() => {
         novnc.urls = [];
+        novnc.connections = [];
+        novnc.unicodeClipboard = false;
+        novnc.sendKey.mockClear();
+        novnc.clipboardPasteFrom.mockClear();
         vi.restoreAllMocks();
     });
 
@@ -171,6 +191,65 @@ describe('Console connection', () => {
         await vi.dynamicImportSettled();
 
         expect(novnc.urls).toEqual([]);
+    });
+
+    it('types pasted text using the configured guest keyboard', async () => {
+        const wrapper = mountWithConsole('tr-q');
+        await vi.dynamicImportSettled();
+        novnc.connections[0]?.dispatchEvent(new Event('connect'));
+        await flushPromises();
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Paste text')
+            ?.trigger('click');
+        expect(wrapper.get('select').element.value).toBe('tr-q');
+        await wrapper.get('textarea').setValue('ş');
+        await wrapper.get('form').trigger('submit');
+        expect(novnc.sendKey).toHaveBeenCalledWith(0x0100015f, 'Semicolon');
+        wrapper.unmount();
+    });
+
+    it('preserves Unicode when the guest advertises extended clipboard support', async () => {
+        novnc.unicodeClipboard = true;
+        const wrapper = mountWithConsole();
+        await vi.dynamicImportSettled();
+        novnc.connections[0]?.dispatchEvent(new Event('connect'));
+        await flushPromises();
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Paste text')
+            ?.trigger('click');
+        const text = 'Türkçe 日本語 العربية 😊';
+        await wrapper.get('textarea').setValue(text);
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Send to guest clipboard')
+            ?.trigger('click');
+        expect(novnc.clipboardPasteFrom).toHaveBeenCalledWith(text);
+        expect(novnc.sendKey).not.toHaveBeenCalled();
+        wrapper.unmount();
+    });
+
+    it('reports an unsupported clipboard without silently degrading Unicode', async () => {
+        const wrapper = mountWithConsole();
+        await vi.dynamicImportSettled();
+        novnc.connections[0]?.dispatchEvent(new Event('connect'));
+        await flushPromises();
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Paste text')
+            ?.trigger('click');
+        await wrapper.get('textarea').setValue('こんにちは');
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Send to guest clipboard')
+            ?.trigger('click');
+        expect(wrapper.get('[role=status]').text()).toContain(
+            'does not support the Unicode VNC clipboard',
+        );
+        expect(wrapper.get('textarea').element.value).toBe('こんにちは');
+        expect(novnc.clipboardPasteFrom).not.toHaveBeenCalled();
+        wrapper.unmount();
     });
 
     it('ignores a refused full screen request', async () => {

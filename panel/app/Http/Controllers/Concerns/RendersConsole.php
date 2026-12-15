@@ -68,6 +68,7 @@ trait RendersConsole
             'console' => $console,
             'error' => $error,
             'idleMinutes' => (int) PanelSettings::get('console_idle_minutes'),
+            'keyboard' => (string) PanelSettings::get('console_keyboard'),
             'backUrl' => $backUrl,
             ...($recovery ? ['recovery' => true] : []),
         ])->toResponse(request());

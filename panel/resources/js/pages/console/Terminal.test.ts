@@ -72,8 +72,8 @@ it('writes terminal output, counts UTF-8 input bytes and reports a rejected conn
     socket.onopen?.();
     expect(socket.send).toHaveBeenCalledWith('1:80:24:');
     const [sendInput] = display.onData.mock.calls[0];
-    sendInput('ş\r');
-    expect(socket.send).toHaveBeenLastCalledWith('0:3:ş\r');
+    sendInput('éş日🙂\r');
+    expect(socket.send).toHaveBeenLastCalledWith('0:12:éş日🙂\r');
 
     const banner = new TextEncoder().encode('container login: ');
     socket.onmessage?.({ data: banner.buffer });

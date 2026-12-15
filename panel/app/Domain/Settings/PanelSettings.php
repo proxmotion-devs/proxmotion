@@ -19,6 +19,8 @@ use InvalidArgumentException;
  */
 final class PanelSettings
 {
+    public const array CONSOLE_KEYBOARDS = ['us', 'gb', 'tr-q', 'tr-f', 'de', 'fr'];
+
     /**
      * Each setting and the config/proxmotion.php key it overrides.
      */
@@ -53,6 +55,7 @@ final class PanelSettings
         'storage_critical_percent' => 'storage.critical_percent',
         'console_max_minutes' => 'console.max_minutes',
         'console_idle_minutes' => 'console.idle_minutes',
+        'console_keyboard' => 'console.keyboard',
         'docs_url' => 'docs_url',
         'traffic_reset_day' => 'usage.traffic_reset_day',
         'traffic_counted' => 'usage.traffic_counted',
@@ -127,7 +130,7 @@ final class PanelSettings
             'usage_window_minutes',
             'usage_action',
         ],
-        'general' => ['console_max_minutes', 'console_idle_minutes', 'drift_stopped_grace_minutes', 'storage_warning_percent', 'storage_critical_percent', 'docs_url'],
+        'general' => ['console_max_minutes', 'console_idle_minutes', 'console_keyboard', 'drift_stopped_grace_minutes', 'storage_warning_percent', 'storage_critical_percent', 'docs_url'],
         'monitoring' => ['dashboard_refresh_seconds', 'alert_iowait_percent', 'alert_memory_percent', 'alert_ip_pool_percent', 'disk_read_minutes', 'disk_life_warning_percent', 'disk_life_critical_percent', 'disk_temperature_warning', 'disk_temperature_critical'],
         'notifications' => ['notifications_enabled', 'notification_recipients', 'notification_throttle_minutes'],
         'branding' => ['brand_name', 'brand_color', 'support_email', 'support_url'],
