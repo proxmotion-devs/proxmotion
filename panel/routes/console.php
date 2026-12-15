@@ -12,6 +12,7 @@ use App\Models\GuestScriptLog;
 use App\Models\IdempotencyKey;
 use App\Models\ProvisioningBatch;
 use App\Models\ServerMove;
+use App\Models\Task;
 use App\Models\UsageRollup;
 use App\Models\UsageSample;
 use App\Models\UsageViolation;
@@ -83,6 +84,32 @@ Schedule::call(function (): void {
 })->name('servers:advance-bulk')->everyTenSeconds()->onOneServer();
 
 // Recover lost queue deliveries without racing a newly submitted migration.
+Artisan::command('tasks:redispatch', function (): void {
+    $overdue = Task::query()
+        ->where('dispatch_due_at', '<=', now()->subMinute())
+        ->where(function ($query): void {
+            $query->where('status', TaskStatus::Queued)
+                ->orWhere(fn ($query) => $query->where('status', TaskStatus::Running)->whereColumn('claimed_dispatch', '<', 'dispatch'));
+        });
+
+    $overdue->lazyById()->each(function (Task $task) use ($overdue): void {
+        // Leave the marker until a worker claims the job. Throttle publication
+        // while the broker or its workers are unavailable.
+        $reserved = (clone $overdue)->whereKey($task->id)->where('dispatch', $task->dispatch)
+            ->update(['dispatch_due_at' => now()->addMinutes(4)]);
+
+        if ($reserved === 1) {
+            try {
+                RunServerTask::dispatch($task, $task->dispatch);
+            } catch (Throwable $error) {
+                report($error);
+            }
+        }
+    });
+})->purpose('Redispatch overdue server task jobs');
+
+Schedule::command('tasks:redispatch')->everyMinute()->withoutOverlapping(2);
+
 Artisan::command('moves:recheck', function (): void {
     $moves = ServerMove::query()->where('status', ServerMoveStatus::Failed)
         ->where('settling_at', '<=', now()->subMinute())->withMax('tasks', 'id');

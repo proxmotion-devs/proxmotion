@@ -146,6 +146,15 @@ mkdir -p "$PREFIX/shared"
     rm "$PREFIX/current"
     rmdir "$PREFIX/releases/"*
 )
+(
+    mkdir "$PREFIX/releases/"0.1.10{,-rc.1,-rc.2,-zeta.1}
+    ln -s "$PREFIX/releases/0.1.10" "$PREFIX/current"
+    prune_releases
+    [ -d "$PREFIX/releases/0.1.10-zeta.1" ] &&
+        [ ! -d "$PREFIX/releases/0.1.10-rc.1" ] || fail "Custom prerelease precedence"
+    rm "$PREFIX/current"
+    rmdir "$PREFIX/releases/"*
+)
 printf 'PROXMOTION_CHANNEL=beta # persistent\n' > "$PREFIX/shared/.env"
 preview 0.1.8 > "$suite/result"
 grep -Fq 'Target:    0.1.10-beta.1' "$suite/result" || fail "Saved channel was ignored"

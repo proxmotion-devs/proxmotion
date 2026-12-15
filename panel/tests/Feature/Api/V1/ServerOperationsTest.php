@@ -163,6 +163,42 @@ class ServerOperationsTest extends ApiTestCase
         $this->assertStringNotContainsString('a-very-long-password', (string) json_encode($log->properties));
     }
 
+    public function test_a_keyed_reset_rolls_back_when_its_audit_fails_and_replays_after_success(): void
+    {
+        $failAudit = true;
+        AuditLog::creating(function (AuditLog $log) use (&$failAudit): void {
+            if ($failAudit && $log->action === 'server.password_reset') {
+                throw new \RuntimeException('Audit temporarily unavailable.');
+            }
+        });
+
+        $reset = fn () => $this->api('POST', $this->url('/password'), headers: ['Idempotency-Key' => 'reset-once']);
+        $reset()->assertServerError();
+        $this->assertSame(0, $this->server->tasks()->where('type', TaskType::ResetPassword)->count());
+        $this->assertSame('a-very-long-password', $this->server->refresh()->root_password);
+
+        $failAudit = false;
+        $accepted = $reset()->assertAccepted();
+        $reset()->assertAccepted()->assertHeader('Idempotent-Replayed', 'true')->assertExactJson($accepted->json());
+        $this->assertSame(1, $this->server->tasks()->where('type', TaskType::ResetPassword)->count());
+    }
+
+    public function test_a_password_reveal_leaves_the_current_password_available_if_the_audit_fails(): void
+    {
+        $failAudit = true;
+        AuditLog::creating(function (AuditLog $log) use (&$failAudit): void {
+            if ($failAudit && $log->action === 'server.password_fetched') {
+                throw new \RuntimeException('Audit temporarily unavailable.');
+            }
+        });
+
+        $this->api('GET', $this->url('/password'))->assertServerError();
+        $this->assertTrue($this->server->refresh()->root_password_unrevealed);
+        $failAudit = false;
+        $this->api('GET', $this->url('/password'))->assertOk()->assertJsonPath('data.root_password', 'a-very-long-password');
+        $this->api('GET', $this->url('/password'))->assertGone();
+    }
+
     public function test_a_reset_password_can_be_fetched_once_more()
     {
         $this->api('GET', $this->url('/password'))->assertOk();

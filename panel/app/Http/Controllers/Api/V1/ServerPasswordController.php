@@ -6,11 +6,14 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Servers\ServerPasswords;
 use App\Enums\ServerStatus;
+use App\Http\Middleware\HandleIdempotency;
 use App\Models\AuditLog;
+use App\Models\IdempotencyKey;
 use App\Models\Server;
 use App\Provisioning\Exceptions\ProvisioningException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Root passwords (docs/adr/0007, 0008): a reset is queued like any other
@@ -31,7 +34,22 @@ class ServerPasswordController extends ApiController
         }
 
         try {
-            return $this->accepted($passwords->requestReset($server, $this->token($request), $request->ip(), $chosen));
+            $record = $request->attributes->get(HandleIdempotency::REQUEST_RECORD);
+            if (! $record instanceof IdempotencyKey) {
+                return $this->accepted($passwords->requestReset($server, $this->token($request), $request->ip(), $chosen));
+            }
+
+            return DB::transaction(function () use ($request, $server, $passwords, $chosen, $record): JsonResponse {
+                // A retry may have reclaimed a pending request before it entered this transaction.
+                if (IdempotencyKey::query()->whereKey($record->id)->lockForUpdate()->first() === null) {
+                    return response()->json(['message' => 'The first request with this Idempotency-Key failed. Try again.'], 409);
+                }
+
+                $response = $this->accepted($passwords->requestReset($server, $this->token($request), $request->ip(), $chosen));
+                $record->forceFill(['status_code' => $response->getStatusCode(), 'response' => $response->getContent()])->save();
+
+                return $response;
+            });
         } catch (ProvisioningException $e) {
             return $this->conflict($e->translatedMessage());
         }
@@ -43,20 +61,25 @@ class ServerPasswordController extends ApiController
      */
     public function show(Request $request, Server $server): JsonResponse
     {
-        $claimed = Server::query()
-            ->whereKey($server->id)
-            ->whereNotNull('root_password')
-            ->where('root_password_unrevealed', true)
-            ->update(['root_password_unrevealed' => false]);
+        $password = DB::transaction(function () use ($request, $server): ?string {
+            $current = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+            if (! $current->root_password_unrevealed || $current->root_password === null) {
+                return null;
+            }
 
-        if ($claimed === 0) {
+            $password = $current->root_password;
+            $current->forceFill(['root_password_unrevealed' => false])->save();
+            AuditLog::record('server.password_fetched', $this->token($request), $current, ['hostname' => $current->hostname], $request->ip());
+
+            return $password;
+        });
+
+        if ($password === null) {
             return response()->json(['message' => 'The root password has already been fetched. Reset it to get a new one.'], 410);
         }
 
-        AuditLog::record('server.password_fetched', $this->token($request), $server, ['hostname' => $server->hostname], $request->ip());
-
         // Never kept by a cache between the panel and the billing system.
-        return response()->json(['data' => ['root_password' => $server->refresh()->root_password]])
+        return response()->json(['data' => ['root_password' => $password]])
             ->header('Cache-Control', 'no-store, private');
     }
 }

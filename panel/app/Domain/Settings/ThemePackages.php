@@ -71,7 +71,8 @@ final class ThemePackages
             return null;
         }
         try {
-            $data = $this->verify((string) file_get_contents("$dir/package.json"), (string) file_get_contents("$dir/package.sig"));
+            $raw = (string) file_get_contents("$dir/package.json");
+            $data = $this->verify($raw, (string) file_get_contents("$dir/package.sig"));
             $this->check($key === $data['id'].'@'.$data['version']);
             foreach ([$data['script'], ...$data['styles']] as $entry) {
                 $this->check(is_file("$dir/$entry") && hash_file('sha256', "$dir/$entry") === $data['files'][$entry]);
@@ -82,7 +83,7 @@ final class ThemePackages
                 }
             }
 
-            return $data;
+            return [...$data, 'digest' => hash('sha256', $raw)];
         } catch (ValidationException) {
             return null;
         }

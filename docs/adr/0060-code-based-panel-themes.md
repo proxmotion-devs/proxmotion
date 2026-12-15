@@ -106,6 +106,8 @@ Turkish labels, confirmations and validation errors throughout.
    of inactive package versions. Protect selected and active versions from
    removal and explain how to switch away first.
 
+Signed package asset URLs include the SHA-256 digest of the verified manifest. Reinstalling the same version with different signed contents gives the browser new URLs. Relative imports keep the digest path segment.
+
 Persist the package registry and immutable versioned assets across native
 and Docker upgrades. Serve only registered assets at versioned URLs with
 fixed content types and no server-side execution. Keep staged files private.

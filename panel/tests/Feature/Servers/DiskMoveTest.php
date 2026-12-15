@@ -101,6 +101,22 @@ class DiskMoveTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('action', 'server.disk_move_requested')->exists());
     }
 
+    public function test_a_legacy_partial_success_can_be_completed_on_the_current_storage(): void
+    {
+        $mover = app(DiskMover::class);
+        $task = $mover->move($this->server, $this->ssd, $this->admin)->refresh();
+        $vmid = $this->server->vmid;
+        $this->proxmox->vms[$vmid]['config']['tpmstate0'] = "local-lvm:vm-{$vmid}-disk-2,size=4M,version=v2.0";
+        $task->completeStep('move_disk', 'Some small disks (EFI disk, TPM state or cloud-init drive) stayed where they were because Proxmox refused to move them now; the server works as before.');
+
+        $this->assertTrue(DiskMover::targets($this->server->refresh())->contains($this->ssd));
+        $this->proxmox->diskMoves = [];
+        $retry = $mover->move($this->server, $this->ssd, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $retry->status, (string) $retry->error);
+        $this->assertSame(['tpmstate0'], array_column($this->proxmox->diskMoves, 'disk'));
+        $this->assertFalse(DiskMover::targets($this->server->refresh())->contains($this->ssd));
+    }
+
     public function test_the_server_page_names_the_physical_disks_its_storage_lives_on()
     {
         $this->actingAs($this->admin)

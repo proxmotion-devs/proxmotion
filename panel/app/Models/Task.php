@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $stage_state what the current stage remembers between runs
  * @property int $dispatch how often the task was queued again; older jobs of it do nothing
  * @property int $claimed_dispatch the highest dispatch generation claimed by a worker
+ * @property Carbon|null $dispatch_due_at when an unclaimed job delivery is due
  * @property string|null $error
  * @property Carbon|null $started_at
  * @property Carbon|null $heartbeat_at when a run of the task last made progress
@@ -66,6 +67,7 @@ class Task extends Model
             'claimed_dispatch' => 'integer',
             'started_at' => 'datetime',
             'heartbeat_at' => 'datetime',
+            'dispatch_due_at' => 'datetime',
             'deadline_at' => 'datetime',
             'finished_at' => 'datetime',
         ];

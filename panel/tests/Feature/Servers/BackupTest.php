@@ -232,6 +232,40 @@ class BackupTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('action', 'server.backup_restore_requested')->exists());
     }
 
+    public function test_a_restore_that_passes_its_deadline_is_polled_and_reconciled(): void
+    {
+        $this->backups()->take($this->server, null, $this->admin, null);
+        app(ServerSnapshots::class)->take($this->server, 'later', $this->admin, null);
+        Queue::fake([RunServerTask::class]);
+        $this->proxmox->runningPolls['qmrestore'] = 2;
+
+        $task = $this->backups()->restore($this->server->refresh(), Backup::query()->sole(), $this->admin, null);
+        $work = function (int $dispatch) use ($task): void {
+            $job = Queue::pushed(RunServerTask::class, fn (RunServerTask $job) => $job->task->is($task) && $job->dispatch === $dispatch)->sole();
+            $job = unserialize(serialize($job));
+            $job->withFakeQueueInteractions();
+            app()->call([$job, 'handle']);
+        };
+        $work(0);
+        $task->refresh();
+        $this->assertSame('restore', $task->stage);
+        $task->forceFill(['deadline_at' => now()->subMinute()])->save();
+        $task->rememberForStage(['upid_deadline' => now()->subMinute()->timestamp]);
+        $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#'] = 1;
+        $work(1);
+        $this->assertSame(TaskStatus::Running, $task->refresh()->status);
+
+        $work(2);
+        $this->assertSame(TaskStatus::Running, $task->refresh()->status);
+        $this->assertFalse(app(TaskFailer::class)->canAbandon($task));
+        $this->assertSame(1, Snapshot::query()->count());
+
+        $work(3);
+        $this->assertSame(TaskStatus::Succeeded, $task->refresh()->status, (string) $task->error);
+        $this->assertSame(0, Snapshot::query()->count());
+        $this->assertCount(1, $this->proxmox->restores);
+    }
+
     public function test_a_stopped_server_stays_stopped_after_a_restore()
     {
         $this->take();

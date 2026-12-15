@@ -102,6 +102,7 @@ final class TaskRunner
             'type' => $type,
             'status' => TaskStatus::Queued,
             'steps' => [],
+            'dispatch_due_at' => $dispatch ? now() : null,
             'secret' => $secret,
             'input' => $input,
         ])->save();

@@ -20,6 +20,8 @@ use Throwable;
  */
 class HandleIdempotency
 {
+    public const REQUEST_RECORD = 'idempotency_record';
+
     public const HEADER = 'Idempotency-Key';
 
     private const int PENDING_TTL_MINUTES = 5;
@@ -45,18 +47,24 @@ class HandleIdempotency
             return $this->replay($token, $key, $hash);
         }
 
+        $request->attributes->set(self::REQUEST_RECORD, $record);
+
         try {
             $response = $next($request);
         } catch (Throwable $e) {
-            $record->delete();
+            IdempotencyKey::query()->whereKey($record->id)->whereNull('status_code')->delete();
 
             throw $e;
         }
 
         // Server errors are not stored: the client may try again with the same key.
         if ($response->getStatusCode() >= 500 || ! $response instanceof JsonResponse) {
-            $record->delete();
+            IdempotencyKey::query()->whereKey($record->id)->whereNull('status_code')->delete();
 
+            return $response;
+        }
+
+        if ($record->status_code !== null) {
             return $response;
         }
 
