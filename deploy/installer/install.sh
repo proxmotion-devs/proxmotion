@@ -980,25 +980,24 @@ upgrade() {
 }
 
 prune_releases() {
-    local current old kind rank number
+    local current old index
+    local -a newest=()
     current="$(readlink -f "$PREFIX/current")"
 
-    # Newest first by version; the current one always stays.
-    find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n' |
-        while IFS= read -r old; do
-            version_is_valid "$old" || continue
-            kind="$(release_channel "$old" || true)"
-            case "$kind" in
-                stable) rank=3; number=0 ;;
-                rc) rank=2; number="${old##*.}" ;;
-                beta) rank=1; number="${old##*.}" ;;
-                *) rank=0; number=0 ;;
-            esac
-            printf '%s.%s.%s %s\n' "${old%%-*}" "$rank" "$number" "$old"
-        done | LC_ALL=C sort -k1,1Vr -k2,2Vr | cut -d' ' -f2- | tail -n "+$((KEEP_RELEASES + 1))" |
-        while read -r old; do
-            [ "$PREFIX/releases/$old" = "$current" ] || rm -rf "${PREFIX:?}/releases/$old"
+    # Keep the same SemVer ordering as upgrades, including explicitly installed prereleases.
+    while IFS= read -r old; do
+        version_is_valid "$old" || continue
+        for ((index=0; index<${#newest[@]}; index++)); do
+            if is_newer "$old" "${newest[index]}"; then
+                break
+            fi
         done
+        newest=("${newest[@]:0:index}" "$old" "${newest[@]:index}")
+    done < <(find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n')
+
+    for old in "${newest[@]:KEEP_RELEASES}"; do
+        [ "$PREFIX/releases/$old" = "$current" ] || rm -rf "${PREFIX:?}/releases/$old"
+    done
 }
 
 compose_for_version() {
