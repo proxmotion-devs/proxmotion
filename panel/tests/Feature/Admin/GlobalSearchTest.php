@@ -73,7 +73,7 @@ final class GlobalSearchTest extends AdminTestCase
             $this->getJson(self::URL.'backup')->assertOk()->assertJsonPath('incomplete', true)
                 ->assertJsonPath('groups.0.items.0.key', 'settings.backups');
         } finally {
-            Schema::rename('unavailable_packages','packages');
+            Schema::rename('unavailable_packages', 'packages');
         }
     }
 }
