@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { foreground } from '@/lib/brandColor';
+import { CONSOLE_KEYBOARDS } from '@/lib/keysyms';
 import type { Props } from '@/screens/admin/settings/Edit';
 import { useEdit } from '@/screens/admin/settings/Edit';
 
@@ -628,6 +629,23 @@ const {
                             type="number"
                             min="1"
                             max="1440"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Default console keyboard"
+                        for="console_keyboard"
+                        :error="form.errors.console_keyboard"
+                        hint="Used when typing pasted text into a graphical console. Match the keyboard layout inside the guest."
+                    >
+                        <NativeSelect
+                            id="console_keyboard"
+                            v-model="form.console_keyboard"
+                            :options="
+                                CONSOLE_KEYBOARDS.map((option) => ({
+                                    value: option.value,
+                                    label: $t(option.label),
+                                }))
+                            "
                         />
                     </FormField>
                     <FormField

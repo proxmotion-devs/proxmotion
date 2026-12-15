@@ -87,6 +87,7 @@ class PanelSettingsRequest extends FormRequest
             'disk_temperature_warning' => ['required', 'integer', 'min:30', 'max:99'],
             'disk_temperature_critical' => ['required', 'integer', 'min:31', 'max:120', 'gt:disk_temperature_warning'],
             'console_idle_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
+            'console_keyboard' => ['required', 'string', Rule::in(PanelSettings::CONSOLE_KEYBOARDS)],
             'docs_url' => ['nullable', 'string', 'max:255', 'url:https'],
             // Traffic quotas and usage limits (docs/adr/0039); a limit left empty is off.
             'traffic_reset_day' => ['required', 'integer', 'min:1', 'max:28'],
@@ -215,6 +216,7 @@ class PanelSettingsRequest extends FormRequest
             'disk_temperature_warning' => fn () => (int) $data['disk_temperature_warning'],
             'disk_temperature_critical' => fn () => (int) $data['disk_temperature_critical'],
             'console_idle_minutes' => fn () => (int) $data['console_idle_minutes'],
+            'console_keyboard' => fn () => (string) $data['console_keyboard'],
             'docs_url' => fn () => $optionalString('docs_url'),
             'traffic_reset_day' => fn () => (int) $data['traffic_reset_day'],
             'traffic_counted' => fn () => (string) $data['traffic_counted'],

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Servers;
 
+use App\Domain\Settings\PanelSettings;
 use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Models\AuditLog;
@@ -45,6 +46,8 @@ class ConsoleTest extends TestCase
 
     public function test_admins_can_open_the_console()
     {
+        PanelSettings::save(['console_keyboard' => 'tr-q']);
+
         $this->actingAs($this->admin)
             ->get(route('admin.servers.console', $this->server))
             ->assertOk()
@@ -52,6 +55,7 @@ class ConsoleTest extends TestCase
                 ->component('console/Show')
                 ->where('server.uuid', $this->server->uuid)
                 ->where('console.password', 'fake-vnc-password')
+                ->where('keyboard', 'tr-q')
                 ->where('error', null)
                 ->where('backUrl', route('admin.servers.show', $this->server))
                 ->where('console.url', fn (string $url) => preg_match('#^ws://[^/]+/console-ws\?ticket=[A-Za-z0-9]{64}$#', $url) === 1));
