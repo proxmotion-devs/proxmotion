@@ -10,6 +10,7 @@ use App\Models\ContainerTemplate;
 use App\Models\Server;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -58,7 +59,8 @@ class CreateContainerTest extends TestCase
         $lagging = 0;
         $upid = 'UPID:pve1:0001A2B3:0C4D5E6F:6512ABCD:vzcreate:11000:proxmotion@pve!panel:';
 
-        Http::preventStrayRequests()->fake(function (Request $request) use ($upid, &$volumes, &$expectedArchive, &$config, &$firewall, &$starts, &$running, &$destroyed, &$stopLag, &$lagging) {
+        $stopAttempts = 0;
+        Http::preventStrayRequests()->fake(function (Request $request) use ($upid, &$volumes, &$expectedArchive, &$config, &$firewall, &$starts, &$running, &$destroyed, &$stopLag, &$stopAttempts, &$lagging) {
             $path = (string) parse_url($request->url(), PHP_URL_PATH);
             if (str_ends_with($path, '/storage/local/content')) {
                 return Http::response(['data' => array_map(fn (string $volume) => ['volid' => $volume], $volumes)]);
@@ -138,6 +140,9 @@ class CreateContainerTest extends TestCase
                 return Http::response(['data' => $upid]);
             }
             if (str_ends_with($path, '/status/stop')) {
+                if (++$stopAttempts === 1) {
+                    throw new ConnectionException('cURL error 7: Failed to connect');
+                }
                 $running = false;
                 $lagging = $stopLag;
 
@@ -231,6 +236,11 @@ class CreateContainerTest extends TestCase
         // Proxmox still reports it running for a moment after the stop task.
         $stopLag = 2;
         app()->call([new RunServerTask($reinstall), 'handle']);
+        if ($stopAttempts === 1) {
+            $this->assertNotTrue($reinstall->refresh()->stageValue('stopping'));
+            app()->call([new RunServerTask($reinstall), 'handle']);
+        }
+        $this->assertSame(2, $stopAttempts);
         $stopLag = 0;
         $this->assertSame(ServerStatus::Active, $server->refresh()->status, $reinstall->refresh()->error ?? '');
         $this->assertSame(1, $destroyed);

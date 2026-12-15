@@ -79,6 +79,14 @@ class VmOwnershipTest extends TestCase
         $this->proxmox->vms[$this->server->vmid]['config']['net0'] = 'virtio=BC:24:11:99:99:99,bridge=vmbr0';
     }
 
+    public function test_a_vm_without_notes_or_a_network_interface_is_foreign(): void
+    {
+        $config = $this->config();
+        unset($config['net0'], $config['description']);
+        $this->expectException(ForeignVm::class);
+        app(VmOwnership::class)->assertConfig($config, $this->server);
+    }
+
     public function test_tasks_never_touch_a_vm_of_another_server()
     {
         $this->giveTheVmToAnotherServer();

@@ -70,9 +70,10 @@ final readonly class ReinstallContainerPipeline implements StagedPipeline
                     return null;
                 }
 
+                $upid = $container->power($server->vmid, 'stop');
                 $task->rememberForStage(['stopping' => true]);
 
-                return $container->power($server->vmid, 'stop');
+                return $upid;
             }
             if ($running) {
                 throw new ProvisioningException('The LXC container is still running.');
