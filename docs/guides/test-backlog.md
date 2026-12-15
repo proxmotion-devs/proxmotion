@@ -354,6 +354,17 @@ Test Connection, product Module tab.
 
 ## 6. Proxmox topology, storage and moves
 
+### 0.1.10-beta.3 regression checks
+
+Use disposable guests in a test lab. All of these checks remain open on real Proxmox VE.
+
+- [ ] Interrupt the response to a cross-cluster migration. Check the 30-second delay, both clusters, and the target VMID, IP and capacity holds while the outcome is uncertain. Confirm that a completed copy can be finished exactly once.
+- [ ] Lose a settlement job and restart its worker. Confirm that the ten-minute sweep recovers the job and duplicate deliveries leave settled moves alone. After an hour, test the audited manual release only for a verified stopped migration with no copy. Confirm that cancellation keeps the reservations.
+- [ ] Compare placement on local and shared storage during queued and running disk copies and unsettled server moves. Verify that the destination is counted once after the boot disk moves.
+- [ ] Lose a disk move response both before and after the copy completes. Check the active task, boot storage, old cloud-init volume and absence of a second copy. Check administrator recovery after a lost follow-up job.
+- [ ] Check a hand-created VM without notes or a network interface, an adopted VM with a matching MAC, and a reinstall clone with the server in its notes. Confirm that the foreign VM remains unchanged.
+- [ ] During an LXC reinstall, interrupt connectivity before the stop is sent. Confirm that the retry stops the container and waits for it to be off before rebuilding it.
+
 *Needs:* the four-node lab of [remaining-verification.md §3](remaining-verification.md#3-the-next-test-lab).
 
 - [ ] **T1** — Ceph RBD on A–C, *Use for servers*; servers on each node from one template on
