@@ -8,6 +8,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Domain\Settings\ThemePackages;
 use App\Domain\Settings\Themes;
 use App\Models\AuditLog;
+use App\Models\Server;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -110,13 +111,14 @@ class ThemesTest extends AdminTestCase
         $trusted = ['fixture' => base64_encode(sodium_crypto_sign_publickey($keys))];
         config(['proxmotion.theme_keys' => $trusted, 'proxmotion.theme_feed' => 'https://example.test/feed']);
         $id = 'coast-'.bin2hex(random_bytes(6));
+        $preview = "\x89PNG\r\n\x1a\nfixture";
         $one = $id.'@1.0.0';
         $two = $id.'@2.0.0';
         $path = tempnam(sys_get_temp_dir(), 'theme');
         $file = fn () => new UploadedFile($path, 'demo.proxtheme', null, null, true);
         try {
             foreach (['1.0.0', '2.0.0'] as $version) {
-                $manifest = json_encode(['format' => 1, 'name' => 'Coast', 'id' => $id, 'version' => $version, 'panel' => config('proxmotion.version'), 'api' => '1.0', 'publisher' => 'fixture', 'files' => ['assets/app.js' => hash('sha256', 'ok')], 'script' => 'assets/app.js', 'styles' => []], JSON_THROW_ON_ERROR);
+                $manifest = json_encode(['format' => 1, 'name' => 'Coast', 'id' => $id, 'version' => $version, 'panel' => config('proxmotion.version'), 'api' => '1.0', 'publisher' => 'fixture', 'files' => ['assets/app.js' => hash('sha256', 'ok'), 'preview.png' => hash('sha256', $preview)], 'script' => 'assets/app.js', 'styles' => []], JSON_THROW_ON_ERROR);
                 $signature = base64_encode(sodium_crypto_sign_detached($manifest, sodium_crypto_sign_secretkey($keys)));
                 if ($version === '2.0.0') {
                     $middle = str_replace('2.0.0', '1.5.0', $manifest);
@@ -128,6 +130,7 @@ class ThemesTest extends AdminTestCase
                 $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
                 $zip->addFromString('package.json', $manifest);
                 $zip->addFromString('package.sig', $signature);
+                $zip->addFromString('preview.png', $preview);
                 $zip->addFromString('assets/app.js', 'bad');
                 $zip->close();
                 $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHasErrors('theme');
@@ -145,11 +148,20 @@ class ThemesTest extends AdminTestCase
                 $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHas('themeInspection.digest', $digest);
                 $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest])->assertSessionHasNoErrors();
                 $this->assertSame($version === '1.0.0' ? 'default' : $one, app(Themes::class)->active());
+                $this->get('/admin/themes')->assertInertia(fn (Assert $page) => $page
+                    ->where('themes', fn ($items) => collect($items)->firstWhere('key', $id.'@'.$version)['preview'] === 'data:image/png;base64,'.base64_encode($preview)));
+                $this->get("/theme-assets/$id/$version/preview.png")->assertNotFound();
                 $this->get("/theme-assets/$id/$version/assets/app.js")->assertNotFound()->assertDontSee('data-page');
                 $this->post('/admin/themes', ['action' => 'activate', 'key' => $id.'@'.$version])->assertSessionHasNoErrors();
                 $this->get('/admin/themes')->assertSee("/theme-assets/$id/$version/assets/app.js", false);
+                auth()->logout();
+                $asset = "/theme-assets/$id/$version/assets/app.js";
+                $this->get(route('login'))->assertOk()->assertSee($asset, false);
+                $this->withSession(['login.id' => $this->admin->id])->get('/two-factor-challenge')->assertOk()->assertSee($asset, false);
+                $this->get(route('console.show', Server::factory()->create()))->assertOk()->assertSee($asset, false);
                 $this->get("/theme-assets/$id/$version/assets/app.js")->assertOk()->assertHeader('X-RateLimit-Limit', '240')->assertHeader('Cache-Control', 'immutable, max-age=31536000, public');
                 $this->get("/theme-assets/$id/$version/package.json")->assertNotFound();
+                $this->actingAs($this->admin);
             }
             $this->post('/admin/themes', ['action' => 'updates'])->assertSessionHas('themeUpdates', []);
             $entry = storage_path('app/private/themes/'.$two.'/assets/app.js');
