@@ -26,7 +26,7 @@ final class ErrorPages
     public const array STATUSES = [403, 404, 500, 503];
 
     /** Paths that never answer with a page: the API, images, the console proxy. */
-    private const array SKIPPED_PATHS = ['api/*', 'branding/*', 'internal/*', 'build/*'];
+    private const array SKIPPED_PATHS = ['api/*', 'branding/*', 'theme-assets/*', 'internal/*', 'build/*'];
 
     public static function respond(Response $response, Throwable $exception, Request $request): Response
     {

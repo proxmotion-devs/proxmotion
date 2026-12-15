@@ -36,10 +36,23 @@ if (is_file("$root/themes/$id/preview.png")) {
     $assets['preview.png'] = "$root/themes/$id/preview.png";
 }
 $script = $manifest['resources/js/app.ts'];
+$styles = [$manifest['resources/css/app.css']['file']];
+$pending = ['resources/js/app.ts'];
+$seen = [];
+while ($pending !== []) {
+    $name = array_shift($pending);
+    if (isset($seen[$name])) {
+        continue;
+    }
+    $seen[$name] = true;
+    $chunk = $manifest[$name];
+    $styles = [...$styles, ...($chunk['css'] ?? [])];
+    $pending = [...$pending, ...($chunk['imports'] ?? [])];
+}
 $data = [
     'format' => 1, 'name' => $registration['name'], 'id' => $id, 'version' => $registration['version'],
     'panel' => trim(file_get_contents("$root/VERSION")), 'publisher' => $publisher, 'api' => $registration['api'],
-    'script' => $script['file'], 'styles' => [$manifest['resources/css/app.css']['file'], ...($script['css'] ?? [])],
+    'script' => $script['file'], 'styles' => array_values(array_unique($styles)),
     'files' => array_map(static fn (string $path): string => hash_file('sha256', $path), $assets),
 ];
 $raw = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);

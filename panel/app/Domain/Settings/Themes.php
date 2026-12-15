@@ -93,7 +93,9 @@ final class Themes
                 'package' => $package,
                 'available' => $this->available($key, true),
                 'preview' => $package && isset($data['files']['preview.png'])
-                    ? route('theme.asset', [$data['id'], $data['version'], 'preview.png'], false)
+                    && is_file($preview = $this->packages->root().'/'.$key.'/preview.png')
+                    && filesize($preview) <= 524288 && hash_file('sha256', $preview) === $data['files']['preview.png']
+                    ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($preview))
                     : null,
             ];
         }
