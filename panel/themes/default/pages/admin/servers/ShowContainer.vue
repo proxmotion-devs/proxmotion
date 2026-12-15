@@ -26,6 +26,7 @@ import type { PowerAction } from '@/types/admin';
 import type { Props } from '@/screens/admin/servers/ShowContainer';
 import { useShowContainer } from '@/screens/admin/servers/ShowContainer';
 
+import { useServerPower } from '@proxmotion/theme-sdk';
 const props = defineProps<Props>();
 const {
     tab,
@@ -36,12 +37,18 @@ const {
     passwordFailed,
     revealPassword,
 } = useShowContainer(props);
+const controller = useServerPower(() => ({
+    server: props.server,
+    power: props.live?.power,
+    vm: props.live?.vm,
+    busy: busy.value || !props.live,
+}));
 </script>
 
 <template>
     <Head :title="server.hostname" />
     <div class="flex flex-col gap-6 p-4">
-        <TaskAnnouncer :tasks="tasks" />
+        <TaskAnnouncer :key="server.uuid" :tasks="tasks" />
         <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
             <div class="flex min-w-0 flex-col gap-2">
                 <Heading class="mb-0!" :title="server.hostname" />
@@ -95,6 +102,7 @@ const {
                 <PowerControls
                     v-if="server.status === 'active' && live?.vm === 'present'"
                     :power="live.power"
+                    :controller="controller"
                     :busy="busy"
                     :action="
                         (action: PowerAction) =>

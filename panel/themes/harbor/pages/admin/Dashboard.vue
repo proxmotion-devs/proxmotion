@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { dashboard } from '@/routes/admin';
 import Content from '@default/pages/admin/Dashboard.vue';
-import type { Props } from '@/screens/admin/Dashboard';
+import type { DashboardProps } from '@proxmotion/theme-sdk';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Admin', href: dashboard() }] },
 });
-defineProps<Props>();
+defineProps<DashboardProps>();
 </script>
 
 <template>

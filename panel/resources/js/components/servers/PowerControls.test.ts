@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import { nextTick } from 'vue';
 import PowerControls from '@/components/servers/PowerControls.vue';
 
-vi.mock('@inertiajs/vue3', () => ({ router: { visit: vi.fn() } }));
+const visit = vi.hoisted(() => vi.fn());
+vi.mock('@inertiajs/vue3', () => ({ router: { visit } }));
 
 const render = (power: string | null | undefined) =>
     mount(PowerControls, {
@@ -65,6 +66,23 @@ describe('PowerControls', () => {
                 .querySelector('[data-test="power-confirm-hostname"]')
                 ?.textContent?.trim(),
         ).toBe('web1.example.com');
+        expect(visit).not.toHaveBeenCalled();
+        const confirm = Array.from(
+            document.body.querySelectorAll('button'),
+        ).find(
+            (button) =>
+                button.closest('[role=dialog]') &&
+                button.textContent?.trim() === 'Reboot',
+        );
+        expect(confirm).toBeDefined();
+        visit.mockImplementationOnce((_, options) => options.onStart());
+        confirm!.click();
+        confirm!.click();
+        expect(visit).toHaveBeenCalledOnce();
+        visit.mock.calls[0][1].onError({ power: 'Denied' });
+        visit.mock.calls[0][1].onFinish();
+        await nextTick();
+        expect(wrapper.get('[role=alert]').text()).toBe('Denied');
         wrapper.unmount();
         document.body.innerHTML = '';
     });

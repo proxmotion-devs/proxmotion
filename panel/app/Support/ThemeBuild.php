@@ -6,6 +6,8 @@ namespace App\Support;
 
 final class ThemeBuild
 {
+    public const API = '1.1';
+
     // Only Vite writes the registration file, after validating the complete ancestry.
     public static function directory(mixed $id, string $public): string
     {
@@ -20,7 +22,7 @@ final class ThemeBuild
         }
 
         $registration = json_decode((string) file_get_contents("{$path}/theme.json"), true);
-        if (! is_array($registration) || ($registration['id'] ?? null) !== $id || ($registration['api'] ?? null) !== '1.0') {
+        if (! is_array($registration) || ($registration['id'] ?? null) !== $id || ($registration['api'] ?? null) !== self::API) {
             return 'build';
         }
 

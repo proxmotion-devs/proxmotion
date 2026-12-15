@@ -6,12 +6,14 @@ import {
     onBeforeUnmount,
     computed,
     useId,
-    nextTick,
+    readonly,
 } from 'vue';
 import { index } from '@/routes/admin/servers';
 import { search } from '@/routes/admin';
 import { searchGroups } from '@/lib/globalSearch';
 import type { SearchOption } from '@/lib/globalSearch';
+
+export type SearchResultGroup = ReturnType<typeof searchGroups>[number];
 
 export function useServerQuickFind() {
     const query = ref('');
@@ -82,6 +84,17 @@ export function useServerQuickFind() {
             match ? match.href : index(term ? { query: { search: term } } : {}),
         );
     }
+    function openGroup(group: SearchResultGroup) {
+        const destination = groups.value.find(
+            (candidate) => candidate === group,
+        )?.more;
+        if (!destination) return;
+        close();
+        router.visit(destination);
+    }
+    function submit() {
+        find(matches.value[active.value]);
+    }
     function keys(event: KeyboardEvent) {
         if (event.isComposing) return;
         if (event.key === 'Escape' && open.value) {
@@ -104,11 +117,6 @@ export function useServerQuickFind() {
                 : active.value <= 0
                   ? count - 1
                   : active.value - 1;
-        void nextTick(() =>
-            document
-                .getElementById(listId + '-' + active.value)
-                ?.scrollIntoView({ block: 'nearest' }),
-        );
     }
     const attributes = computed(() => ({
         role: 'combobox',
@@ -129,10 +137,12 @@ export function useServerQuickFind() {
     return {
         query,
         matches,
-        groups,
-        incomplete,
-        state,
-        active,
+        groups: computed(() => groups.value),
+        incomplete: readonly(incomplete),
+        state: readonly(state),
+        active: readonly(active),
+        openGroup,
+        submit,
         listId,
         open,
         phoneOpen,

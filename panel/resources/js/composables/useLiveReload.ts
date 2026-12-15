@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/vue3';
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 
 /**
  * Reloads some props of the page every few seconds while it is visible
@@ -9,6 +9,7 @@ import { onMounted, onUnmounted, ref } from 'vue';
  */
 export function useLiveReload(seconds: () => number, only: () => string[]) {
     const reloading = ref(false);
+    let cancel: (() => void) | undefined;
     let timer: ReturnType<typeof setInterval> | null = null;
 
     const reload = () => {
@@ -22,7 +23,11 @@ export function useLiveReload(seconds: () => number, only: () => string[]) {
             only: only(),
             async: true,
             showProgress: false,
+            onCancelToken: (token) => {
+                cancel = token.cancel;
+            },
             onFinish: () => {
+                cancel = undefined;
                 reloading.value = false;
             },
         });
@@ -41,11 +46,19 @@ export function useLiveReload(seconds: () => number, only: () => string[]) {
     };
 
     onMounted(() => {
-        timer = setInterval(tick, Math.max(5, seconds()) * 1000);
+        watch(
+            seconds,
+            (interval) => {
+                if (timer !== null) clearInterval(timer);
+                timer = setInterval(tick, Math.max(5, interval) * 1000);
+            },
+            { immediate: true },
+        );
         document.addEventListener('visibilitychange', visibility);
     });
 
     onUnmounted(() => {
+        cancel?.();
         if (timer !== null) {
             clearInterval(timer);
         }

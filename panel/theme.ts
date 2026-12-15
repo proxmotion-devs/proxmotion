@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
 
-export const themeApi = '1.0';
+export const themeApi = '1.1';
 const identifier = /^[a-z][a-z0-9-]{0,62}$/;
 
 // API ranges use ^major.minor. A breaking change always bumps the major.

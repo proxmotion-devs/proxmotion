@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { CircleAlert, TriangleAlert } from '@lucide/vue';
-import { ALERT_LABELS, detailKey } from '@/lib/alerts';
-import type { AlertItem } from '@/types/dashboard';
+import {
+    ALERT_LABELS,
+    alertDetailKey as detailKey,
+    type AlertItem,
+} from '@proxmotion/theme-sdk';
 
 /** Alerts with what they count; each can be ignored or shown again. */
 defineProps<{
     alerts: AlertItem[];
     /** Ignored alerts, shown dimmed with "Show again". */
     ignored?: boolean;
+    pending?: ReadonlySet<string>;
+    failed?: ReadonlySet<string>;
+    errors?: ReadonlyMap<string, string>;
 }>();
 
 defineEmits<{ ignore: [AlertItem]; restore: [AlertItem] }>();
@@ -58,6 +64,7 @@ defineEmits<{ ignore: [AlertItem]; restore: [AlertItem] }>();
                 <button
                     type="button"
                     class="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                    :disabled="pending?.has(alert.key)"
                     :data-test="`alert-${ignored ? 'restore' : 'ignore'}-${alert.key}`"
                     @click="
                         ignored
@@ -68,6 +75,13 @@ defineEmits<{ ignore: [AlertItem]; restore: [AlertItem] }>();
                     {{ ignored ? $t('Show again') : $t('Ignore') }}
                 </button>
             </div>
+            <p
+                v-if="failed?.has(alert.key)"
+                role="alert"
+                class="text-destructive"
+            >
+                {{ errors?.get(alert.key) ?? $t('Something went wrong.') }}
+            </p>
             <ul
                 v-if="!ignored && alert.subjects.length > 0"
                 class="ml-6 flex flex-col gap-0.5 text-xs"

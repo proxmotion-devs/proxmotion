@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
+import { watch } from 'vue';
 import { createReusableTemplate, onClickOutside } from '@vueuse/core';
 import ServerStatusBadge from '@/components/admin/ServerStatusBadge.vue';
 import { Search } from '@lucide/vue';
@@ -13,7 +13,7 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
-import { useServerQuickFind } from '@/composables/useServerQuickFind';
+import { useGlobalSearch } from '@proxmotion/theme-sdk';
 const {
     query,
     open,
@@ -29,7 +29,19 @@ const {
     find,
     dismiss,
     suggest,
-} = useServerQuickFind();
+    openGroup,
+    submit,
+} = useGlobalSearch();
+watch(
+    active,
+    (position) => {
+        if (position >= 0)
+            document
+                .getElementById(listId + '-' + position)
+                ?.scrollIntoView({ block: 'nearest' });
+    },
+    { flush: 'post' },
+);
 const [DefineResults, Results] = createReusableTemplate();
 const desktop = ref<HTMLElement | null>(null);
 onClickOutside(desktop, () => {
@@ -173,7 +185,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
                     <button
                         v-if="group.more"
                         type="button"
-                        @click="router.visit(group.more)"
+                        @click="openGroup(group)"
                         class="block border-t px-3 py-2 text-sm underline"
                     >
                         {{
@@ -203,7 +215,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         role="search"
         class="relative hidden sm:block"
         data-test="server-quick-find"
-        @submit.prevent="find(matches[active])"
+        @submit.prevent="submit()"
     >
         <Search
             class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -258,11 +270,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
                     {{ $t('Search servers, infrastructure and pages') }}
                 </SheetDescription>
             </SheetHeader>
-            <form
-                role="search"
-                class="flex gap-2"
-                @submit.prevent="find(matches[active])"
-            >
+            <form role="search" class="flex gap-2" @submit.prevent="submit()">
                 <input
                     ref="phoneInput"
                     v-bind="attributes"

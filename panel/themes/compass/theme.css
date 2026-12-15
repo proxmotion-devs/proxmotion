@@ -1,0 +1,90 @@
+.compass-panel {
+    --compass-accent: light-dark(#076865, #61e0ce);
+    color-scheme: light;
+    max-width: 72rem;
+    width: 100%;
+    margin-inline: auto;
+    padding: clamp(1rem, 4vw, 3rem);
+}
+.dark .compass-panel {
+    color-scheme: dark;
+}
+.compass-panel h1 {
+    font-size: clamp(1.6rem, 4vw, 2.6rem);
+    font-weight: 650;
+    letter-spacing: -0.04em;
+    overflow-wrap: anywhere;
+}
+.compass-panel :is(button, select),
+.compass-alerts summary {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    padding: 0.45rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--card);
+}
+.compass-panel button:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+.compass-panel :is(button:hover, [aria-pressed='true'], a:hover) {
+    color: var(--compass-accent);
+    border-color: currentColor;
+}
+.compass-metrics {
+    display: grid;
+    gap: 0.8rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.compass-metrics > * {
+    padding: 1.25rem;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+}
+.compass-metrics strong {
+    display: block;
+    font-size: 1.8rem;
+    color: var(--compass-accent);
+    font-variant-numeric: tabular-nums;
+}
+.compass-panel dialog {
+    margin: auto;
+    max-width: min(28rem, 92vw);
+    background: var(--card);
+    color: var(--foreground);
+    border-radius: 0.75rem;
+    padding: 1.5rem;
+}
+.compass-panel dialog::backdrop {
+    background: #08121dcc;
+}
+.compass-popover {
+    position: absolute;
+    z-index: 50;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    width: min(24rem, 92vw);
+    max-height: 65dvh;
+    overflow: auto;
+    padding: 0.875rem;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    box-shadow: 0 0.7rem 2rem #0002;
+}
+.compass-popover button {
+    cursor: pointer;
+    padding: 0.5rem;
+}
+.compass-popover :is(button:hover, [aria-selected='true']) {
+    background: var(--accent);
+}
+@media (width < 48rem) {
+    .compass-popover {
+        position: fixed;
+        inset: 4.25rem 0.75rem auto;
+        width: auto;
+    }
+}

@@ -59,6 +59,33 @@ describe('AlertBell', () => {
         pageProps.alerts = [];
     });
 
+    it('shows the rejection for the affected alert and clears it only on retry', async () => {
+        pageProps.alerts = [alert(), alert({ key: 'drift' })];
+        const view = mountBell();
+        const button = view.get('[data-test="alert-ignore-failed-tasks"]');
+        await button.trigger('click');
+        const first = post.mock.calls[0][2];
+        first.onStart();
+        await button.trigger('click');
+        expect(post).toHaveBeenCalledOnce();
+        first.onFlash({
+            toast: { type: 'error', message: 'İşlem reddedildi.' },
+        });
+        first.onFinish();
+        await view.vm.$nextTick();
+        expect(view.get('[role=alert]').text()).toBe('İşlem reddedildi.');
+        expect(
+            view.get('[data-test="alert-drift"]').find('[role=alert]').exists(),
+        ).toBe(false);
+        await button.trigger('click');
+        const retry = post.mock.calls[1][2];
+        retry.onStart();
+        await view.vm.$nextTick();
+        expect(view.find('[role=alert]').exists()).toBe(false);
+        retry.onFinish();
+        view.unmount();
+    });
+
     it('shows no count and says all is well without alerts', () => {
         const wrapper = mountBell();
 
@@ -128,11 +155,11 @@ describe('AlertBell', () => {
         expect(post).toHaveBeenCalledWith(
             '/admin/dashboard/attention/failed-tasks',
             {},
-            { preserveScroll: true },
+            expect.objectContaining({ preserveScroll: true }),
         );
         expect(destroy).toHaveBeenCalledWith(
             '/admin/dashboard/attention/drift',
-            { preserveScroll: true },
+            expect.objectContaining({ preserveScroll: true }),
         );
     });
 });

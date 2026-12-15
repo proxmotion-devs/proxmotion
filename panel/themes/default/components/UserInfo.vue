@@ -2,10 +2,10 @@
 import { computed } from 'vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useInitials } from '@/composables/useInitials';
-import type { User } from '@/types';
+import type { StaffIdentity } from '@proxmotion/theme-sdk';
 
 type Props = {
-    user: User;
+    user: StaffIdentity;
     showEmail?: boolean;
 };
 

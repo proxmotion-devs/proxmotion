@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useNavigation } from '@proxmotion/theme-sdk';
 import { Link } from '@inertiajs/vue3';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
@@ -15,7 +16,7 @@ import {
 import { useMainNavigationGroups } from '@/composables/useMainNavigation';
 import { dashboard } from '@/routes/admin';
 
-const navGroups = useMainNavigationGroups();
+const navGroups = useMainNavigationGroups(useNavigation());
 </script>
 
 <template>

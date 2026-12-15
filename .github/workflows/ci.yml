@@ -57,15 +57,16 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      - name: Build and test the example theme alongside default
+      - name: Build and exercise Harbor and Compass alongside Default
         if: matrix.php == '8.4'
-        env:
-          PANEL_THEME: harbor
         run: |
-          npm run build
-          test -s public/build/manifest.json
-          test -s public/build/themes/harbor/manifest.json
-          npm test -- resources/js/theme.test.ts
+          for theme in harbor compass; do
+            export PANEL_THEME="$theme"
+            npm run build
+            test -s "public/build/themes/$theme/manifest.json"
+            npm test -- resources/js/theme.test.ts themeSdk theme-sdk.test.ts
+          done
+          php tools/check-theme-builds.php compass
 
       # Formatting, lint, type checks, frontend tests, Pint, PHPStan and Pest.
       - name: Checks

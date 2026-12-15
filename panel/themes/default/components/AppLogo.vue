@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { useBranding } from '@proxmotion/theme-sdk';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import BrandMark from '@/components/BrandMark.vue';
 
-const page = usePage();
-const branding = computed(() => page.props.branding);
+const branding = useBranding();
 </script>
 
 <template>

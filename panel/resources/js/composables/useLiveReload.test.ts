@@ -77,6 +77,15 @@ describe('useLiveReload', () => {
         expect(reload).toHaveBeenCalledTimes(2);
     });
 
+    it('cancels an unfinished refresh when the owner leaves', () => {
+        const wrapper = mount(Host);
+        vi.advanceTimersByTime(15_000);
+        const cancel = vi.fn();
+        reload.mock.calls[0][0].onCancelToken({ cancel });
+        wrapper.unmount();
+        expect(cancel).toHaveBeenCalledOnce();
+    });
+
     it('stops when the page is left', () => {
         const wrapper = mount(Host);
         wrapper.unmount();

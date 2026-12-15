@@ -23,6 +23,7 @@ declare module '@inertiajs/core' {
             locale: string;
             availableLocales: string[];
             auth: Auth;
+            manageThemes: boolean;
             /** Only on the pages of signed-in administrators. */
             reverb?: ReverbClient | null;
             sidebarOpen: boolean;

@@ -1,0 +1,7 @@
+{
+    "id": "compass",
+    "name": "Compass",
+    "version": "0.1.0",
+    "api": "^1.1",
+    "extends": "default"
+}

@@ -1,4 +1,5 @@
-import { setLayoutProps, useHttp, usePoll } from '@inertiajs/vue3';
+import { setLayoutProps, useHttp } from '@inertiajs/vue3';
+import { useTaskPolling } from '@/composables/useTaskPolling';
 import { computed, ref, watch } from 'vue';
 import { index, password, show } from '@/routes/admin/servers';
 import type { Option, ServerStatus, TaskProgress } from '@/types/admin';
@@ -48,14 +49,12 @@ export function useShowContainer(props: Readonly<Props>) {
         ),
     );
     const busy = computed(() => props.server.busy || hasRunningTask.value);
-    const { start, stop } = usePoll(
-        3000,
-        { only: ['server', 'tasks', 'live', 'containerTemplates'] },
-        { autoStart: false },
-    );
-    watch(hasRunningTask, (value) => (value ? start() : stop()), {
-        immediate: true,
-    });
+    useTaskPolling(() => props.server.uuid, busy, [
+        'server',
+        'tasks',
+        'live',
+        'containerTemplates',
+    ]);
 
     const elsewhere = computed(
         () => props.live?.vm === 'elsewhere' || props.live?.vm === 'moving',
