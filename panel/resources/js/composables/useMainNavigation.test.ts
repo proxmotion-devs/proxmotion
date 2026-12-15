@@ -42,6 +42,7 @@ describe('useMainNavigation', () => {
             '/admin/billing-systems',
             '/admin/users',
             '/admin/themes',
+            '/admin/updates',
             '/admin/settings',
             '/admin/help',
         ]);
@@ -55,6 +56,7 @@ describe('useMainNavigation', () => {
             'Infrastructure',
             'Catalog',
             'Administration',
+            'Panel',
         ]);
         expect(groups[0].items.map((item) => item.title)).toEqual([
             'Dashboard',

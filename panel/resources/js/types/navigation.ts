@@ -11,6 +11,7 @@ export type NavItem = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon?: LucideIcon;
     isActive?: boolean;
+    badge?: string;
     /** Sub-pages, shown under the item when it is opened in the menu. */
     items?: NavItem[];
 };

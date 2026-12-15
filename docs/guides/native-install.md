@@ -53,6 +53,28 @@ Most other settings are on *Admin → Panel settings*.
 
 ## Upgrades
 
+### Updates page
+
+Open **Panel → Updates** and choose **Check for updates** to refresh the
+public GitHub release list. Review the version and release notes, preview
+Stable, Release candidate or Beta and copy the command for your installation.
+The page never executes it. Confirm the actual target on the host with
+`--check`. Version history records when checks first saw a change.
+
+Daily checks run at 04:15 in the scheduler timezone. To turn them off, set
+`PROXMOTION_UPDATE_CHECKS=false` and refresh the panel's cached configuration.
+Manual checks remain available. Refresh the panel configuration after changing
+`PROXMOTION_CHANNEL` so the panel and the host command see the same choice.
+The last successful catalog and observed version history live under
+`storage/app/private/panel-updates.json`. Failed checks mark the catalog stale.
+
+The sidebar and bell indicate a new eligible version. Dismissing it hides
+that version for your account. For email, enable mail under **Panel settings →
+Notifications**, then select **A panel update is available** under your own
+**Settings → Notifications**. Additional panel-wide recipients also receive
+the announcement. A check never sends a second announcement for the same
+recently announced version.
+
 ### Release channels
 
 The host updater follows the installed version unless you set a preference.

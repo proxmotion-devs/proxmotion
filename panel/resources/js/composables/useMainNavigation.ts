@@ -1,5 +1,6 @@
 import {
     AppWindow,
+    Download,
     ChartColumn,
     Boxes,
     Disc3,
@@ -18,7 +19,9 @@ import {
     TriangleAlert,
     Users,
 } from '@lucide/vue';
+import type { AlertItem } from '@/types/dashboard';
 import { usePage } from '@inertiajs/vue3';
+import { index as updates } from '@/routes/admin/updates';
 import { index as themes } from '@/routes/admin/themes';
 import { computed } from 'vue';
 import type { ComputedRef } from 'vue';
@@ -109,9 +112,25 @@ export function useMainNavigationGroups(): ComputedRef<NavGroup[]> {
                     icon: KeyRound,
                 },
                 { title: 'Administrators', href: users(), icon: Users },
+            ],
+        },
+        {
+            title: 'Panel',
+            items: [
                 ...(page.props.manageThemes
                     ? [{ title: 'Themes', href: themes(), icon: Palette }]
                     : []),
+                {
+                    title: 'Updates',
+                    href: updates(),
+                    icon: Download,
+                    badge: (page.props.alerts as AlertItem[] | undefined)?.some(
+                        (alert) =>
+                            alert.key === 'panel-update' && !alert.dismissed,
+                    )
+                        ? 'New'
+                        : undefined,
+                },
                 {
                     title: 'Panel settings',
                     href: panelSettings(),

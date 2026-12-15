@@ -17,6 +17,7 @@ enum NotificationEvent: string
     case ClusterUnreachable = 'cluster_unreachable';
     case StorageUnhealthy = 'storage_unhealthy';
     case WebhookFailed = 'webhook_failed';
+    case PanelUpdate = 'panel_update';
     case AdminCreated = 'admin_created';
 
     /**
@@ -43,6 +44,7 @@ enum NotificationEvent: string
             self::ClusterUnreachable => 'A cluster cannot be reached',
             self::StorageUnhealthy => 'A storage or disk is in worse health',
             self::WebhookFailed => 'A billing system did not receive a webhook',
+            self::PanelUpdate => 'A panel update is available',
             self::AdminCreated => 'An administrator account was created',
         };
     }

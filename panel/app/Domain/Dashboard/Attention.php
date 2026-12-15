@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Dashboard;
 
+use App\Domain\Installation\PanelUpdates;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
@@ -31,7 +32,7 @@ use Illuminate\Support\Str;
 final class Attention
 {
     /** The items, most urgent first. */
-    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'clusters-failing', 'drift', 'usage'];
+    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'clusters-failing', 'drift', 'usage', 'panel-update'];
 
     /** How many things of an item are named. */
     private const int SUBJECTS = 5;
@@ -72,6 +73,7 @@ final class Attention
      */
     private function scan(): array
     {
+        $update = app(PanelUpdates::class)->available();
         $online = fn ($query) => $query->withoutTrashed()->where('status', NodeStatus::Online);
         $unhealthy = [StorageHealth::Warning->value, StorageHealth::Critical->value];
         $live = Overview::for()->live()['nodes'];
@@ -118,6 +120,8 @@ final class Attention
             'clusters-failing' => self::item($clusters->pluck('id'), 'warning', route('admin.clusters.index'),
                 $clusters->map(fn (Cluster $cluster) => ['name' => $cluster->name, 'detail' => Str::limit((string) $cluster->last_sync_error, 120), 'href' => route('admin.clusters.show', $cluster)])),
             'drift' => self::item($drifts, 'warning', route('admin.drifts.index'), []),
+            'panel-update' => $update === null ? null : self::item([$update], 'warning', route('admin.updates.index'),
+                [['name' => $update, 'detail' => null, 'href' => route('admin.updates.index')]]),
             'usage' => self::item($violations->pluck('id'), 'warning', null,
                 $violations->map(fn (UsageViolation $violation) => ['name' => $violation->server->hostname, 'detail' => $violation->kind->label(), 'href' => route('admin.servers.show', $violation->server)])),
         ];
