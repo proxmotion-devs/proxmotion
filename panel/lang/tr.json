@@ -2887,6 +2887,7 @@
     "What happens to them is set on Panel settings.": "Bu sunuculara ne olacağı Panel ayarları'ndan belirlenir.",
     "Pagination": "Sayfalama",
     "Previous": "Geri",
+    "...": "...",
     "Page :page": "Sayfa :page",
     "Hostname, IP address, billing ID or VMID": "Hostname, IP adresi, faturalama ID'si veya VMID",
     "Search servers": "Sunucularda ara",
