@@ -1,5 +1,6 @@
 # Local development environment (production: production/compose.yml, docs/adr/0054).
 # Usage (from the repository root):
+#   export CONSOLE_PROXY_SECRET="$(openssl rand -hex 32)"
 #   docker compose -f deploy/docker/compose.yml up -d
 #   docker compose -f deploy/docker/compose.yml exec app composer install
 #   docker compose -f deploy/docker/compose.yml exec app npm ci
@@ -31,7 +32,7 @@ x-app: &app
     QUEUE_CONNECTION: redis
     CACHE_STORE: redis
     SESSION_DRIVER: redis
-    CONSOLE_PROXY_SECRET: ${CONSOLE_PROXY_SECRET:-local-dev-console-secret}
+    CONSOLE_PROXY_SECRET: "${CONSOLE_PROXY_SECRET:?Set a random CONSOLE_PROXY_SECRET for the development stack}"
   depends_on:
     mariadb:
       condition: service_healthy
@@ -67,8 +68,8 @@ services:
     build:
       context: ../console-proxy
     environment:
-      PANEL_URL: http://nginx
-      CONSOLE_PROXY_SECRET: ${CONSOLE_PROXY_SECRET:-local-dev-console-secret}
+      PANEL_URL: http://nginx:8081
+      CONSOLE_PROXY_SECRET: "${CONSOLE_PROXY_SECRET:?Set a random CONSOLE_PROXY_SECRET for the development stack}"
 
   nginx:
     image: nginx:1.29-alpine

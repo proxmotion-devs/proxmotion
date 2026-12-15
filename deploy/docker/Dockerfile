@@ -11,7 +11,11 @@ RUN apt-get update \
     && docker-php-ext-install -j"$(nproc)" intl zip bcmath pcntl pdo_mysql mbstring gd \
     && pecl install redis \
     && docker-php-ext-enable redis \
-    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && curl -fsSL --proto '=https' -o /tmp/nodesource-setup-22.x \
+        https://raw.githubusercontent.com/nodesource/distributions/c6e581b0d24e5d043476ddb947d70e6fe10e83c9/scripts/deb/setup_22.x \
+    && echo '575583bbac2fccc0b5edd0dbc03e222d9f9dc8d724da996d22754d6411104fd1  /tmp/nodesource-setup-22.x' | sha256sum -c - \
+    && bash /tmp/nodesource-setup-22.x \
+    && rm /tmp/nodesource-setup-22.x \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 

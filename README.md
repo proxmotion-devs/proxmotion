@@ -75,8 +75,12 @@ Run all checks (the same ones CI runs) with `composer ci:check` inside `panel/`,
 Or with Docker:
 
 ```bash
+export CONSOLE_PROXY_SECRET="$(openssl rand -hex 32)"
 docker compose -f deploy/docker/compose.yml up -d
 ```
+
+Keep the same console proxy secret for subsequent Compose commands, for example
+by saving it in the local Compose environment for this project.
 
 The development stack publishes its ports (panel, Reverb, Vite, MariaDB with root password `root`, Redis without a password) on `127.0.0.1` only. Never publish them on a public address: reach a remote development machine through an SSH tunnel instead.
 
