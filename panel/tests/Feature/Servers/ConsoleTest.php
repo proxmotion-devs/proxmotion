@@ -7,10 +7,12 @@ use App\Enums\ServerStatus;
 use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\User;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
@@ -121,6 +123,17 @@ class ConsoleTest extends TestCase
 
         $this->postJson(route('internal.console.redeem'), ['ticket' => $ticket], $this->proxyHeaders())
             ->assertNotFound();
+    }
+
+    public function test_the_cached_console_ticket_is_an_encrypted_json_string(): void
+    {
+        $ticket = $this->openConsole();
+        $payload = Cache::get('console:ticket:'.hash('sha256', $ticket));
+        $this->assertIsString($payload);
+        $this->assertStringNotContainsString('fake-ticket', $payload);
+        $this->assertStringContainsString('fake-ticket', app(StringEncrypter::class)->decryptString($payload));
+
+        $this->postJson(route('internal.console.redeem'), ['ticket' => $ticket], $this->proxyHeaders())->assertOk();
     }
 
     public function test_tickets_expire()

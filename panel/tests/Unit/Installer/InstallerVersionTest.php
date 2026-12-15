@@ -36,14 +36,9 @@ class InstallerVersionTest extends TestCase
 
     public function test_release_channels_and_semantic_ordering(): void
     {
-        $bash = (new ExecutableFinder)->find('bash');
-        if ($bash === null) {
-            $this->markTestSkipped('No bash to run the installer functions with.');
-        }
-
-        $installer = dirname(base_path()).'/deploy/installer/install.sh';
-        $process = new Process([$bash, '-c', <<<'BASH'
-            source "$1"
+        $process = $this->runBash(<<<'BASH'
+            set -e
+            source "$PROXMOTION_TEST_INSTALLER"
             is_newer 0.1.10-beta.1 0.1.9
             is_newer 1.2.3-rc.1 1.2.3-beta.99
             is_newer 1.2.3-rc.10 1.2.3-rc.9
@@ -53,28 +48,39 @@ class InstallerVersionTest extends TestCase
             for release in 1.2.3 1.2.3-rc.2 1.2.3-beta.1; do
                 release_channel "$release"
             done
-            BASH, 'test', $installer]);
-        $process->run();
+            BASH);
 
         $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
         $this->assertSame("stable\nrc\nbeta\n", $process->getOutput());
     }
 
     #[DataProvider('versions')]
-    public function test_only_versions_become_release_directories(string $version, bool $valid)
+    public function test_only_versions_become_release_directories(string $version, bool $valid): void
     {
-        $bash = (new ExecutableFinder)->find('bash');
-
-        if ($bash === null) {
-            $this->markTestSkipped('No bash to run the installer function with.');
-        }
-
         $script = (string) file_get_contents(dirname(base_path()).'/deploy/installer/install.sh');
         $this->assertSame(1, preg_match('/^version_is_valid\(\) \{\n.*?\n\}\n/ms', $script, $function));
 
-        $process = new Process([$bash, '-c', $function[0].'version_is_valid "$1"', 'test', $version]);
-        $process->run();
+        $process = $this->runBash($function[0].'version_is_valid "$PROXMOTION_TEST_VERSION"', $version);
 
         $this->assertSame($valid ? 0 : 1, $process->getExitCode());
+    }
+
+    private function runBash(string $script, string $version = ''): Process
+    {
+        $gitBash = getenv('ProgramFiles').'/Git/bin/bash.exe';
+        $bash = PHP_OS_FAMILY === 'Windows' && is_file($gitBash) ? $gitBash : (new ExecutableFinder)->find('bash');
+
+        if ($bash === null) {
+            $this->markTestSkipped('No bash to run the installer functions with.');
+        }
+
+        // Pass the script over stdin so the Windows command shell cannot rewrite multiline arguments.
+        $process = new Process([$bash], env: [
+            'PROXMOTION_TEST_INSTALLER' => str_replace('\\', '/', dirname(base_path()).'/deploy/installer/install.sh'),
+            'PROXMOTION_TEST_VERSION' => $version,
+        ], input: $script."\n");
+        $process->run();
+
+        return $process;
     }
 }
