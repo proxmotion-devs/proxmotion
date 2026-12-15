@@ -11,19 +11,6 @@ defineProps<Props>();
 
 <template>
     <section class="harbor-dashboard">
-        <div class="harbor-strip">
-            <span
-                >{{ $t('Servers') }}
-                <strong>{{ scopedServers.total }}</strong></span
-            >
-            <span
-                >{{ $t('Nodes') }}
-                <strong
-                    >{{ live.totals.nodes_online }} /
-                    {{ live.totals.nodes }}</strong
-                ></span
-            >
-        </div>
         <Content v-bind="$props" />
     </section>
 </template>
