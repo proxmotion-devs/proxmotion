@@ -8,7 +8,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -36,17 +35,6 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
-
-        // Throttle password reset link requests per IP after Fortify registers its routes.
-        $this->app->booted(function (): void {
-            $routes = Route::getRoutes();
-            $routes->refreshNameLookups();
-            $route = $routes->getByName('password.email');
-
-            if ($route !== null) {
-                $route->middleware('throttle:password-reset');
-            }
-        });
     }
 
     /**

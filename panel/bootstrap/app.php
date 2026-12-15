@@ -15,6 +15,7 @@ use App\Http\Middleware\RequireApiScope;
 use App\Http\Middleware\ScopeToBillingSystem;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\ThrottlePasswordReset;
 use App\Http\Middleware\ThrottleRequestsPerRoute;
 use App\Http\Middleware\TrustProxies;
 use Illuminate\Foundation\Application;
@@ -70,6 +71,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
 
         $middleware->web(append: [
+            ThrottlePasswordReset::class,
             SetLocale::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
