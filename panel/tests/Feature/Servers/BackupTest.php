@@ -508,7 +508,7 @@ class BackupTest extends TestCase
     {
         Queue::fake([RunServerTask::class, StopProxmoxTask::class]);
         $this->proxmox->runningPolls['vzdump'] = 0;
-        $this->proxmox->timeouts['GET /nodes/.+/tasks/.+/status$'] = 1;
+        $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#'] = 1;
         $task = $this->backups()->take($this->server, null, $this->admin, null);
         $this->proxmox->onVzdump = fn () => $this->assertTrue(app(TaskFailer::class)->cancel($task->fresh() ?? $task, 'Cancelled by an administrator.'));
 
