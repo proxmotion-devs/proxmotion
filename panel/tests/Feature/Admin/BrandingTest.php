@@ -230,6 +230,7 @@ class BrandingTest extends AdminTestCase
 
     public function test_mail_carries_the_name()
     {
+        config(['app.name' => 'Unbranded Application']);
         PanelSettings::save(['brand_name' => 'Example Cloud']);
 
         $mail = (new AdminAlert(null, 'Test email', lines: [['This is a test.']]))->toMail(User::factory()->make());
@@ -237,6 +238,7 @@ class BrandingTest extends AdminTestCase
         $this->assertSame('[Example Cloud] Test email', $mail->subject);
         $html = (string) $mail->render();
         $this->assertStringContainsString('Example Cloud', $html);
-        $this->assertStringNotContainsString('Laravel', $html);
+        $this->assertStringContainsString('<title>Example Cloud</title>', $html);
+        $this->assertStringNotContainsString('Unbranded Application', $html);
     }
 }

@@ -20,7 +20,7 @@ use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Contracts\Cache\Repository as Cache;
-use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache as CacheFacade;
 use Illuminate\Support\Str;
@@ -36,7 +36,7 @@ final readonly class ConsoleSessions
     public function __construct(
         private ProxmoxClientFactory $clients,
         private Cache $cache,
-        private Encrypter $encrypter,
+        private StringEncrypter $encrypter,
     ) {}
 
     /**
