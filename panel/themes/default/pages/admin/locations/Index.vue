@@ -10,16 +10,50 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { destroy, index } from '@/routes/admin/locations';
 
-import type { Props } from '@/screens/admin/locations/Index';
-import { useIndex } from '@/screens/admin/locations/Index';
+import {
+    useLocationEditor,
+    type LocationEditorProps,
+} from '@proxmotion/theme-sdk';
+import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
+import { computed, watch, nextTick, ref } from 'vue';
 
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Locations', href: index() }] },
 });
 
-defineProps<Props>();
-const { dialogOpen, editing, form, templateExample, openForm, submit } =
-    useIndex();
+defineProps<LocationEditorProps>();
+const {
+    dialogOpen,
+    editing,
+    form,
+    templateExample,
+    openForm,
+    discardOpen,
+    discard,
+    failure,
+    needsRefresh,
+    refresh,
+} = useLocationEditor();
+const { values, errors, error, processing, submit } = form;
+const container = ref<HTMLElement | null>(null);
+const networkError = computed(() =>
+    Object.entries(errors.value)
+        .filter(
+            ([key]) =>
+                key === 'protected_networks' ||
+                key.startsWith('protected_networks.'),
+        )
+        .map(([, message]) => message)
+        .join(' '),
+);
+watch(failure, async () => {
+    await nextTick();
+    const root = container.value;
+    (
+        root?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+        root?.querySelector<HTMLElement>('[role="alert"]')
+    )?.focus();
+});
 </script>
 
 <template>
@@ -123,74 +157,119 @@ const { dialogOpen, editing, form, templateExample, openForm, submit } =
     <FormDialog
         v-model:open="dialogOpen"
         :title="editing ? 'Edit location' : 'Add location'"
-        :processing="form.processing"
+        :processing="processing"
+        :submit-disabled="needsRefresh"
         @submit="submit"
     >
-        <FormField label="Name" for="name" :error="form.errors.name">
-            <Input
-                id="name"
-                v-model="form.name"
-                required
-                placeholder="Frankfurt"
-            />
-        </FormField>
-        <FormField
-            label="Code"
-            for="code"
-            :error="form.errors.code"
-            hint="Short unique identifier, e.g. fra1. Lowercase letters, digits and dashes."
-        >
-            <Input id="code" v-model="form.code" required placeholder="fra1" />
-        </FormField>
-        <FormField
-            label="Country code"
-            for="country_code"
-            :error="form.errors.country_code"
-            hint="Two-letter ISO code, e.g. DE."
-        >
-            <Input
-                id="country_code"
-                v-model="form.country_code"
-                maxlength="2"
-                placeholder="DE"
-            />
-        </FormField>
-        <FormField
-            label="Description"
-            for="description"
-            :error="form.errors.description"
-        >
-            <Input id="description" v-model="form.description" />
-        </FormField>
-        <FormField
-            label="Hostname template"
-            for="hostname_template"
-            :error="form.errors.hostname_template"
-            hint="Names servers ordered without a hostname, and becomes the PTR of their primary addresses; their Proxmox VM is named after the address. {ip} is the primary IPv4 address with dashes, {vmid} the VMID, {location} the location code. Empty: a hostname is required."
-        >
-            <Input
-                id="hostname_template"
-                v-model="form.hostname_template"
-                class="font-mono"
-                placeholder="ip-{ip}.example.com"
-            />
-            <p v-if="templateExample" class="text-xs text-muted-foreground">
-                {{ $t('Example: :hostname', { hostname: templateExample }) }}
+        <div ref="container" class="grid gap-4">
+            <p
+                v-if="error"
+                role="alert"
+                tabindex="-1"
+                class="text-sm text-destructive"
+            >
+                {{ error }}
             </p>
-        </FormField>
-        <FormField
-            label="Protected networks"
-            for="protected_networks"
-            :error="form.errors.protected_networks"
-            hint="Servers of this location cannot open connections to these networks, e.g. a management network or the panel. One address or CIDR per line. The Proxmox nodes are always protected."
-        >
-            <textarea
-                id="protected_networks"
-                v-model="form.protected_networks"
-                rows="3"
-                class="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-                placeholder="198.51.100.0/24"
-            />
-        </FormField>
+            <Button
+                v-if="needsRefresh"
+                type="button"
+                variant="outline"
+                :disabled="processing"
+                @click="refresh"
+                >{{ $t('Refresh') }}</Button
+            >
+            <fieldset :disabled="processing" class="grid min-w-0 gap-4">
+                <FormField label="Name" for="name" :error="errors.name">
+                    <Input
+                        id="name"
+                        v-model="values.name"
+                        required
+                        placeholder="Frankfurt"
+                    />
+                </FormField>
+                <FormField
+                    label="Code"
+                    for="code"
+                    :error="errors.code"
+                    hint="Short unique identifier, e.g. fra1. Lowercase letters, digits and dashes."
+                >
+                    <Input
+                        id="code"
+                        v-model="values.code"
+                        required
+                        placeholder="fra1"
+                    />
+                </FormField>
+                <FormField
+                    label="Country code"
+                    for="country_code"
+                    :error="errors.country_code"
+                    hint="Two-letter ISO code, e.g. DE."
+                >
+                    <Input
+                        id="country_code"
+                        v-model="values.country_code"
+                        maxlength="2"
+                        placeholder="DE"
+                    />
+                </FormField>
+                <FormField
+                    label="Description"
+                    for="description"
+                    :error="errors.description"
+                >
+                    <Input id="description" v-model="values.description" />
+                </FormField>
+                <FormField
+                    label="Hostname template"
+                    for="hostname_template"
+                    :error="errors.hostname_template"
+                    hint="Names servers ordered without a hostname, and becomes the PTR of their primary addresses; their Proxmox VM is named after the address. {ip} is the primary IPv4 address with dashes, {vmid} the VMID, {location} the location code. Empty: a hostname is required."
+                >
+                    <Input
+                        id="hostname_template"
+                        v-model="values.hostname_template"
+                        class="font-mono"
+                        placeholder="ip-{ip}.example.com"
+                    />
+                    <p
+                        v-if="templateExample"
+                        class="text-xs text-muted-foreground"
+                    >
+                        {{
+                            $t('Example: :hostname', {
+                                hostname: templateExample,
+                            })
+                        }}
+                    </p>
+                </FormField>
+                <FormField
+                    label="Protected networks"
+                    for="protected_networks"
+                    :error="networkError"
+                    hint="Servers of this location cannot open connections to these networks, e.g. a management network or the panel. One address or CIDR per line. The Proxmox nodes are always protected."
+                >
+                    <textarea
+                        id="protected_networks"
+                        v-model="values.protected_networks"
+                        rows="3"
+                        class="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+                        placeholder="198.51.100.0/24"
+                    />
+                </FormField>
+            </fieldset>
+        </div>
     </FormDialog>
+    <ConfirmDialog
+        v-model:open="discardOpen"
+        title="Leave without saving?"
+        :description="
+            $t(
+                'The changes on this page are not saved yet. They are lost when you leave it.',
+            )
+        "
+        confirm-label="Discard changes"
+        destructive
+        @confirm="discard"
+    />
 </template>

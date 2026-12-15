@@ -49,6 +49,36 @@ describe('TypedConfirmDialog', () => {
         document.body.innerHTML = '';
     });
 
+    it.each(['target', 'hostname', 'eligibility'])(
+        'discards a typed choice on %s changes',
+        async (kind) => {
+            const wrapper = mountDialog();
+            await wrapper.get('[data-test="server-delete"]').trigger('click');
+            await nextTick();
+            const input = document.querySelector<HTMLInputElement>(
+                'input[id^="confirm-hostname-"]',
+            )!;
+            input.value = 'web1.example.com';
+            input.dispatchEvent(new Event('input'));
+            await nextTick();
+            const form = input.closest('form')!;
+            if (kind === 'target')
+                await wrapper.setProps({
+                    action: { method: 'delete', url: '/admin/servers/other' },
+                });
+            if (kind === 'hostname')
+                await wrapper.setProps({ hostname: 'renamed.example.com' });
+            if (kind === 'eligibility')
+                await wrapper.setProps({ disabled: true });
+            form.dispatchEvent(new Event('submit'));
+            expect(submit).not.toHaveBeenCalled();
+            expect(
+                wrapper.getComponent({ name: 'FormDialog' }).props('open'),
+            ).toBe(false);
+            wrapper.unmount();
+        },
+    );
+
     it('passes attributes to its trigger button', () => {
         const wrapper = mountDialog();
 

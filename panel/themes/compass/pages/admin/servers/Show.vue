@@ -2,6 +2,7 @@
 import { Head } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
 import {
+    useFormatters,
     useServerDetails,
     useServerPower,
     useServerStats,
@@ -12,6 +13,7 @@ const props = withDefaults(defineProps<ServerDetailsProps>(), {
     agent: undefined,
 });
 const { t } = useLocale();
+const { formatPercent } = useFormatters();
 const { title, busy, vmAway, vmBadge, runningTasks, modelLabel } =
     useServerDetails(props);
 const { stats, failed, loaded } = useServerStats(() =>
@@ -58,7 +60,9 @@ watch(
             <div>
                 {{ t('CPU')
                 }}<strong>{{
-                    stats?.cpu_percent != null ? stats.cpu_percent + '%' : '—'
+                    stats?.cpu_percent != null
+                        ? formatPercent(stats.cpu_percent)
+                        : '—'
                 }}</strong>
             </div>
             <div>

@@ -2,6 +2,32 @@
  * Public source contracts for panel themes (ADR 0064).
  * Keep this entry point independent of views and free of initialization.
  */
+export { useDataTable } from '@/composables/useDataTable';
+export type { TableSource } from '@/composables/useDataTable';
+export { usePagination } from '@/composables/usePagination';
+export type { ThemePagination } from '@/composables/usePagination';
+export {
+    useServerList,
+    useBulkTermination,
+} from '@/screens/admin/servers/Index';
+export type {
+    Props as ServerListProps,
+    BulkTermination,
+    TerminationResult,
+    ServerFilters,
+    ServerList,
+} from '@/screens/admin/servers/Index';
+export type { ServerListItem, Task, TaskStatus, TaskType } from '@/types/admin';
+export { useFormatters } from '@/composables/useFormatters';
+export type { ThemeFormatters } from '@/composables/useFormatters';
+export type {
+    ThemeForm,
+    ThemeFilters,
+    ThemePaginator,
+    ThemeTable,
+    ThemeSelection,
+    ThemeConfirmation,
+} from '@/types/theme';
 export { useServerStats } from '@/composables/useServerStats';
 export type {
     ServerStats,
@@ -30,6 +56,13 @@ export {
     useBranding,
     usePermissions,
 } from '@/composables/usePanelContext';
+export { useLocationEditor } from '@/screens/admin/locations/Index';
+export type {
+    Props as LocationEditorProps,
+    LocationEditor,
+    LocationValues,
+} from '@/screens/admin/locations/Index';
+export type { Location } from '@/types/admin';
 export { useLocale } from '@/composables/useLocale';
 export { useAppearance } from './appearance';
 

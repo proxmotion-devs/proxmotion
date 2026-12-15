@@ -6,7 +6,7 @@ namespace App\Support;
 
 final class ThemeBuild
 {
-    public const API = '1.1';
+    public const API = '1.2';
 
     // Only Vite writes the registration file, after validating the complete ancestry.
     public static function directory(mixed $id, string $public): string
