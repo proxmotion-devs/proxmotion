@@ -38,7 +38,7 @@ final readonly class DiskMover
 
     /**
      * The storages of the server's node its disk can go to: available,
-     * taking VM disks, including its current one only to finish a failed move.
+     * taking VM disks, including its current one only to finish an incomplete move.
      *
      * @return Collection<int, Storage>
      */
@@ -56,10 +56,21 @@ final readonly class DiskMover
 
     private static function canResume(Server $server): bool
     {
-        $latest = $server->tasks()->where('type', TaskType::MoveDisk)->latest('id')->first(['status', 'input']);
+        $latest = $server->tasks()->where('type', TaskType::MoveDisk)->latest('id')->first(['status', 'input', 'steps']);
 
-        return $latest?->status === TaskStatus::Failed
-            && ($latest->input['storage_id'] ?? null) === $server->storage_id;
+        if ($latest === null || ($latest->input['storage_id'] ?? null) !== $server->storage_id) {
+            return false;
+        }
+
+        if ($latest->status === TaskStatus::Failed) {
+            return true;
+        }
+
+        // Older releases could report success even though an attached disk was left behind.
+        return $latest->status === TaskStatus::Succeeded && collect($latest->steps)->contains(
+            fn (array $step): bool => $step['key'] === 'move_disk'
+                && str_starts_with($step['message'] ?? '', 'Some small disks (EFI disk, TPM state or cloud-init drive) stayed where they were'),
+        );
     }
 
     /**
