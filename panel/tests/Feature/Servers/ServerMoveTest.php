@@ -29,6 +29,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Moves\MoveTarget;
 use App\Provisioning\Moves\ServerMover;
+use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskPlan;
 use App\Provisioning\TaskRunner;
@@ -863,6 +864,37 @@ class ServerMoveTest extends TestCase
         $this->assertNotContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
         $this->assertSame('running', $this->proxmox->vms[$move->source_vmid]['status'], 'The server it shut down is started again.');
         $this->assertSame($this->location->id, $this->server->refresh()->location_id);
+    }
+
+    public function test_an_ambiguous_move_is_swept_and_only_released_after_confirmation(): void
+    {
+        $this->proxmox->timeouts['POST #/remote_migrate$#'] = 1;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $placer = app(NodePlacer::class);
+        $free = $placer->freeDiskMib($move->targetStorage, $move->targetNode);
+        $this->workAll($task);
+        $this->assertSame($free, $placer->freeDiskMib($move->targetStorage, $move->targetNode));
+        $job = Queue::pushed(StopMoveMigration::class)->sole();
+        $this->assertSame(30, $job->delay);
+        $this->other->vms[$move->target_vmid] = [...$this->proxmox->vms[$move->source_vmid], 'node' => 'pveb1'];
+        app()->call([$job, 'handle']);
+        $this->assertNotNull($move->refresh()->settling_at);
+        $this->travel(61)->minutes();
+        Queue::fake();
+        $this->artisan('moves:recheck')->assertSuccessful();
+        Queue::assertPushed(StopMoveMigration::class, fn ($job) => $job->taskId === $task->id);
+        $this->travel(11)->minutes();
+        config(['queue.default' => 'redis']);
+        $job->failed(new \RuntimeException);
+        Queue::assertPushed(StopMoveMigration::class, fn ($job) => $job->delay === 600);
+        unset($this->other->vms[$move->target_vmid]);
+        $this->artisan('moves:release', ['uuid' => $move->uuid])
+            ->expectsConfirmation("Verified on both clusters that migration stopped and VM {$move->target_vmid} was not copied? Release the target VMID and addresses?", 'yes')
+            ->assertSuccessful();
+        $this->assertNull($move->refresh()->settling_at);
+        $this->assertFalse($move->reservedAddresses()->exists());
+        $this->assertGreaterThan($free, $placer->freeDiskMib($move->targetStorage, $move->targetNode));
     }
 
     public function test_a_lost_start_of_a_copy_proxmox_made_after_all_is_recorded_for_finishing()

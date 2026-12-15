@@ -68,6 +68,8 @@ Before adding a dependency, check whether existing ones already cover it. Every 
 
 ## 3. Architecture
 
+Failed moves still settling are rechecked every ten minutes by `moves:recheck`. After an hour, a host administrator who verified on both clusters that the migration stopped and no copy was made can run `php artisan moves:release <move-uuid>`. This audited command releases the target VMID and reserved addresses.
+
 ### 3.1 High-level flow
 
 ```
@@ -465,7 +467,7 @@ A task is not "done" until `composer ci:check` passes and shellcheck passes (CI 
 - **UI text is always translatable; the key is the English text itself.** In templates use `{{ $t('Save changes') }}` / `:placeholder="$t('Name')"`, in scripts `trans()` from `laravel-vue-i18n`, in PHP `__('Profile updated.')`. Use placeholders instead of concatenation: `$t('Added :time', { time })`. Add every new key with its Turkish translation to `lang/tr.json` (`lang/en.json` stays empty).
 - Page titles (`<Head title>`), layout `title`/`description`, breadcrumb titles, nav item titles and the `title`/`description`/`label`/`hint`/`submit-label` props of `Heading`, `FormField`, `FormDialog`, `StatusBadge`, `ConfirmDelete` are passed as **English keys** and translated by the component that renders them — don't wrap them in `$t()` again.
 - Flash messages: `$this->toast('success', 'Location created.')` in controllers (English key, translated server-side).
-- Browser errors (403, 404, 503, and 500 unless `APP_DEBUG`) render `pages/errors/Show.vue` through `App\Http\ErrorPages` (registered in `bootstrap/app.php`); an expired page (419) and too many requests (429) go back with a toast; the API, `branding/*` and `internal/*` keep their own responses (`ErrorPagesTest`).
+- Browser errors (403, 404, 503, and 500 unless `APP_DEBUG`) render `pages/errors/Show.vue` through `App\Http\ErrorPages` (registered in `bootstrap/app.php`); an expired page (419) and too many requests (429) go back with a toast; the API, `branding/*`, `theme-assets/*` and `internal/*` keep their own responses (`ErrorPagesTest`).
 - Pages and components whose edits are lost when the page is left (forms, script editors, the recipe editor, the server wizard) call `useUnsavedChanges(() => form.isDirty)` from `lib/unsavedChanges.ts`; `UnsavedChangesGuard` in the app layouts then asks before a visit to another page (never before submits, prefetches or polling) and the browser asks before the tab is closed or reloaded.
 - Buttons that send a request on their own (checks, tests, retries, *Send again*) go through `usePendingVisit()` from `lib/pendingVisit.ts`: they are disabled while one runs and the pressed one shows a `Spinner`, so a slow answer never gets a second click.
 - Admin pages reuse `components/admin/*` (FormDialog, FormField, NativeSelect, ConfirmDelete, StatusBadge, Notice, Pagination, TypedConfirmDialog, HostnameConfirmField) and `useForm` + Wayfinder (`form.submit(store())`). Optional number inputs use `OptionalNumber` from `lib/forms.ts`. Visual rules (status tokens instead of palette classes, notices, typed confirmations) are in `DESIGN.md`; deleting a server from the admin panel asks for its hostname (`TypedConfirmDialog`, `Admin\DestroyServerRequest`).

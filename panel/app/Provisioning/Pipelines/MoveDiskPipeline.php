@@ -159,6 +159,34 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
         while ($queue !== []) {
             $key = $queue[0];
 
+            if ($task->stageValue('start_unknown') === true) {
+                // A lost response does not authorize a second copy. Wait for the VM
+                // to be idle, then use its configuration as the result of the request.
+                $active = $client->tasks()->activeForVm($node, $server->vmid);
+                if ($active !== []) {
+                    foreach ($active as $operation) {
+                        if ($operation->type === 'qmmove' && $operation->id === (string) $server->vmid && $operation->node === $node) {
+                            // The normal deadline handler can now stop the copy if needed.
+                            $task->rememberForStage(['upid' => $operation->value, 'start_unknown' => null]);
+                            break;
+                        }
+                    }
+
+                    return 15;
+                }
+                $config = $qemu->config($server->vmid) ?? [];
+                if (! str_starts_with(self::volumes($config)[$key] ?? '', "{$target}:")) {
+                    $this->recordBootStorage($client, $server);
+
+                    throw new ProvisioningException('Proxmox finished the move, but the disk is not on :storage.', ['storage' => $target]);
+                }
+                $this->recordCopy($task, $client, $server, $key, $target, $config);
+                $task->rememberForStage(['start_unknown' => null]);
+                $queue = $this->next($task, $queue);
+
+                continue;
+            }
+
             if ($task->stageValue('upid') === null) {
                 $config = $qemu->config($server->vmid) ?? [];
                 $from = self::volumes($config)[$key] ?? null;
@@ -200,6 +228,12 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
                     pollSeconds: 30,
                 );
             } catch (ProxmoxUnreachable $e) {
+                if ($e->maybeSent && $task->stageValue('upid') === null) {
+                    $task->rememberForStage(['start_unknown' => true]);
+
+                    return 30;
+                }
+
                 // Not a refusal: the move may still be running, so the stage runs again
                 // (StageRunner::retryAfterUnreachable()) until the task's deadline stops it.
                 throw $e;
@@ -224,20 +258,7 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
                 return $delay;
             }
 
-            $from = (string) $task->stageValue('from');
-            $config = $qemu->config($server->vmid) ?? [];
-
-            // The boot disk is on its new storage now, even if a later disk fails.
-            if (BootDisk::fromConfig($config)?->key === $key) {
-                self::recordStorage($server, $target);
-            }
-
-            // The old volume of a running VM's cloud-init drive stays in use until it restarts.
-            // Other disks are deleted by Proxmox itself (delete=1), or kept as unused disks.
-            if (self::isCloudInit($from) && ! StaleVolumes::remove($client, $node, $from, $config)) {
-                StaleVolumes::remember($server, $from);
-            }
-
+            $this->recordCopy($task, $client, $server, $key, $target, $qemu->config($server->vmid) ?? []);
             $queue = $this->next($task, $queue);
         }
 
@@ -248,6 +269,21 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
         });
 
         return null;
+    }
+
+    /** @param array<string, mixed> $config */
+    private function recordCopy(Task $task, ProxmoxClient $client, Server $server, string $key, string $target, array $config): void
+    {
+        $from = (string) $task->stageValue('from');
+        // Record the boot disk even if a later disk fails.
+        if (BootDisk::fromConfig($config)?->key === $key) {
+            self::recordStorage($server, $target);
+        }
+
+        // A running VM can keep its old cloud-init drive in use until it restarts.
+        if (self::isCloudInit($from) && ! StaleVolumes::remove($client, $server->node->name, $from, $config)) {
+            StaleVolumes::remember($server, $from);
+        }
     }
 
     /**
@@ -321,6 +357,10 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
     public function stillRunning(Task $task): bool
     {
         $upid = $task->stageValue('upid');
+
+        if ($task->stageValue('start_unknown') === true) {
+            return true;
+        }
 
         if ($task->stage !== 'move' || ! is_string($upid)) {
             return false;

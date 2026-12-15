@@ -109,9 +109,9 @@ final class TaskFailer
 
         if ($settling) {
             try {
-                StopMoveMigration::dispatch($task->id);
+                StopMoveMigration::dispatch($task->id)->delay($task->stageValue('start_unknown') === true ? 30 : 0);
             } catch (Throwable $e) {
-                // The move keeps holding its target; an administrator's *Mark as failed* queues it again.
+                // The scheduled sweep retries missed dispatches.
                 report($e);
             }
         }

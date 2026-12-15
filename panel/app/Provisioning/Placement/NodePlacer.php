@@ -419,6 +419,7 @@ final class NodePlacer
             ->whereNull('server_moves.recorded_at')
             ->where(fn ($q) => $q
                 ->whereIn('server_moves.status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+                ->orWhereNotNull('server_moves.settling_at')
                 ->orWhere(fn ($failed) => $failed
                     ->where('server_moves.status', ServerMoveStatus::Failed)
                     ->whereNotNull('server_moves.migrated_at')))
@@ -496,6 +497,7 @@ final class NodePlacer
                 ->whereNull('server_moves.recorded_at')
                 ->where(fn ($q) => $q
                     ->whereIn('server_moves.status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+                    ->orWhereNotNull('server_moves.settling_at')
                     ->orWhere(fn ($failed) => $failed
                         ->where('server_moves.status', ServerMoveStatus::Failed)
                         ->whereNotNull('server_moves.migrated_at')))
@@ -533,6 +535,7 @@ final class NodePlacer
                 ->whereNull('server_moves.recorded_at')
                 ->where(fn ($q) => $q
                     ->whereIn('server_moves.status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+                    ->orWhereNotNull('server_moves.settling_at')
                     ->orWhere(fn ($failed) => $failed
                         ->where('server_moves.status', ServerMoveStatus::Failed)
                         ->whereNotNull('server_moves.migrated_at')))
@@ -554,7 +557,7 @@ final class NodePlacer
             }
         }
 
-        foreach ($this->pendingDiskGrowth() as $row) {
+        foreach ($this->pendingDiskReservations() as $row) {
             if (in_array($row['storage_id'], $localStorageIds, true)) {
                 $localBooked[$row['storage_id']] = ($localBooked[$row['storage_id']] ?? 0) + $row['extra_mib'];
             }
@@ -696,6 +699,7 @@ final class NodePlacer
             ->whereNull('server_moves.recorded_at')
             ->where(fn ($q) => $q
                 ->whereIn('server_moves.status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+                ->orWhereNotNull('server_moves.settling_at')
                 ->orWhere(fn ($failed) => $failed
                     ->where('server_moves.status', ServerMoveStatus::Failed)
                     ->whereNotNull('server_moves.migrated_at')))
@@ -718,7 +722,7 @@ final class NodePlacer
 
         $growth = 0;
 
-        foreach ($this->pendingDiskGrowth() as $row) {
+        foreach ($this->pendingDiskReservations() as $row) {
             if ($storage->is_shared ? ($row['cluster_id'] === $node->cluster_id && $row['storage_name'] === $storage->name) : $row['storage_id'] === $storage->id) {
                 $growth += $row['extra_mib'];
             }
@@ -728,14 +732,33 @@ final class NodePlacer
     }
 
     /**
-     * Disk growth of resource changes still queued or running: servers.disk_mib
+     * Incoming disk copies and disk growth of resource changes still queued or running: servers.disk_mib
      * changes only once the disk grew, but the storage is promised already.
      *
      * @return list<array{storage_id: int, cluster_id: int, storage_name: string, extra_mib: int}>
      */
-    private function pendingDiskGrowth(): array
+    private function pendingDiskReservations(): array
     {
         $rows = [];
+
+        $copies = Task::query()
+            ->where('type', TaskType::MoveDisk)
+            ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
+            ->with('server:id,storage_id,cluster_id,disk_mib')
+            ->get(['id', 'server_id', 'input']);
+        $targets = Storage::query()->whereIn('id', $copies->pluck('input.storage_id'))->get(['id', 'name', 'is_shared'])->keyBy('id');
+        foreach ($copies as $copy) {
+            $storage = $targets->get($copy->input['storage_id'] ?? 0);
+            $server = $copy->server;
+            if ($storage !== null && $server->storage_id !== $storage->id) {
+                $rows[] = [
+                    'storage_id' => $storage->id,
+                    'cluster_id' => $server->cluster_id,
+                    'storage_name' => $storage->is_shared ? $storage->name : '',
+                    'extra_mib' => $server->disk_mib,
+                ];
+            }
+        }
 
         foreach (Task::query()
             ->where('type', TaskType::ChangeResources)
@@ -776,6 +799,7 @@ final class NodePlacer
             ->whereNull('server_moves.recorded_at')
             ->where(fn ($q) => $q
                 ->whereIn('server_moves.status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+                ->orWhereNotNull('server_moves.settling_at')
                 ->orWhere(fn ($failed) => $failed
                     ->where('server_moves.status', ServerMoveStatus::Failed)
                     ->whereNotNull('server_moves.migrated_at')))

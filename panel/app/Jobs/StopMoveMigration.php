@@ -11,7 +11,9 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Jobs\SyncJob;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
+use Throwable;
 
 /**
  * Stops the copy of a move off the HTTP request and the failed task, and
@@ -48,11 +50,23 @@ class StopMoveMigration implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return (string) $this->taskId;
     }
 
+    public function failed(?Throwable $error): void
+    {
+        if (! $this->job instanceof SyncJob && config('queue.default') !== 'sync') {
+            self::dispatch($this->taskId, $this->attempt + 1)->delay(self::SLOW_RETRY_SECONDS);
+        }
+    }
+
     public function handle(MoveServerPipeline $moves): void
+    {
+        Cache::lock('settle-move:'.$this->taskId, 660)->get(fn () => $this->settle($moves));
+    }
+
+    private function settle(MoveServerPipeline $moves): void
     {
         $task = Task::query()->find($this->taskId);
 
-        if ($task === null) {
+        if ($task === null || ($task->move?->status === ServerMoveStatus::Failed && $task->move->settling_at === null)) {
             return;
         }
 

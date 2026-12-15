@@ -326,6 +326,10 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
             }
 
             if ($client->qemu($move->sourceNode->name)->config($move->source_vmid) !== null) {
+                if ($move->kind->crossesClusters() && $this->target($move)->qemu($move->targetNode->name)->config($move->target_vmid) !== null) {
+                    return null;
+                }
+
                 return false;
             }
 
