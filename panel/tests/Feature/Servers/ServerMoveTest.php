@@ -927,7 +927,7 @@ class ServerMoveTest extends TestCase
         Queue::assertPushed(StopMoveMigration::class, fn ($job) => $job->taskId === $task->id);
         $this->travel(11)->minutes();
         config(['queue.default' => 'redis']);
-        $job->failed(new \RuntimeException);
+        $job->failed(new RuntimeException);
         Queue::assertPushed(StopMoveMigration::class, fn ($job) => $job->delay === 600);
         unset($this->other->vms[$move->target_vmid]);
         $this->artisan('moves:release', ['uuid' => $move->uuid])
