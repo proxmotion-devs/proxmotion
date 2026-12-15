@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchFocus from '@/components/admin/SearchFocus.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { FileCode, Pencil, Plus, ScanSearch } from '@lucide/vue';
 import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
@@ -48,6 +49,7 @@ const {
 </script>
 
 <template>
+    <SearchFocus />
     <Head title="OS templates" />
 
     <div class="flex flex-col gap-6 p-4">
@@ -223,6 +225,7 @@ const {
                     <tr
                         v-for="template in templates"
                         :key="template.uuid"
+                        :data-search-key="template.uuid"
                         class="border-t"
                     >
                         <td class="px-4 py-3">

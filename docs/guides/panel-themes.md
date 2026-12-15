@@ -150,6 +150,8 @@ page. Pages without input or local state can use shared components directly.
 | `components/Heading` | Required title key, optional description key and variant (default or small). Render an h1 or h2 respectively. |
 | `components/admin/FormField` | Label key, optional for, hint and error, default slot for the input. Keep the accessible error and hint associations. |
 | `components/admin/FormDialog` | Bind `v-model:open`, supply a title and default slot, handle `submit`. Respect processing and submitDisabled. |
+| `components/admin/ServerQuickFind` | Default and Harbor share the grouped combobox. Bind `useServerQuickFind()` to both layouts, use the supplied positions and route objects, and keep the full server search available. A server-only override can still use `admin.servers.search`. |
+| `components/admin/SearchFocus` | Mount once on the locations, packages, OS templates, apps and administrators lists. Put `data-search-key` on each row with its public UUID or app slug so a `focus` query can highlight it. |
 | `components/admin/ConfirmDialog` | Bind `v-model:open`, pass title, translated description, confirmLabel and optional destructive. Emit `confirm` before closing. Keep hostname checks in TypedConfirmDialog for destructive server actions. |
 
 For other components the corresponding default SFC declares its props,

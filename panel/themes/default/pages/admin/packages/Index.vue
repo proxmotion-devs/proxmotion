@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchFocus from '@/components/admin/SearchFocus.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { Pencil, Plus } from '@lucide/vue';
 import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
@@ -45,6 +46,7 @@ const {
 </script>
 
 <template>
+    <SearchFocus />
     <Head title="Packages" />
 
     <div class="flex flex-col gap-6 p-4">
@@ -128,6 +130,7 @@ const {
                     <tr
                         v-for="pkg in packages"
                         :key="pkg.uuid"
+                        :data-search-key="pkg.uuid"
                         class="border-t"
                     >
                         <td class="px-4 py-3">
