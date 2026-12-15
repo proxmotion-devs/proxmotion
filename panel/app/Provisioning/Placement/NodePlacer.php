@@ -756,7 +756,7 @@ final class NodePlacer
             }
 
             $required = is_numeric($copy->input['required_mib'] ?? null) ? (int) $copy->input['required_mib'] : $server->disk_mib;
-            $extra = $server->storage_id === $storage->id ? max(0, $required - $server->disk_mib) : $required;
+            $extra = $server->storage_id === $storage->id && ! ($copy->input['resume'] ?? false) ? max(0, $required - $server->disk_mib) : $required;
 
             if ($extra > 0) {
                 $rows[] = [
