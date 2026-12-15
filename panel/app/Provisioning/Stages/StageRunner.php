@@ -56,7 +56,7 @@ final readonly class StageRunner
         $deadline = $task->deadline_at ?? Carbon::now()->addMinutes($minutes);
         $task->forceFill(['deadline_at' => $deadline, 'heartbeat_at' => Carbon::now()])->save();
 
-        if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
+        if (Carbon::now()->greaterThanOrEqualTo($deadline) && ! $this->waitsForRemoteCompletion($task, $pipeline)) {
             if ($pipeline instanceof HandlesDeadline) {
                 $pipeline->deadlineExceeded($task, $task->stage ?? $pipeline->stages()[0]);
             }
@@ -67,6 +67,11 @@ final readonly class StageRunner
         Log::warning('A staged task could not reach Proxmox; its stage runs again.', ['task' => $task->uuid, 'stage' => $task->stage, 'error' => $e->getMessage()]);
 
         return self::UNREACHABLE_RETRY_SECONDS;
+    }
+
+    private function waitsForRemoteCompletion(Task $task, StagedPipeline $pipeline): bool
+    {
+        return $pipeline instanceof WaitsForRemoteCompletion && $pipeline->waitsForRemoteCompletion($task);
     }
 
     private function deadlineMinutes(StagedPipeline $pipeline): int
@@ -104,7 +109,7 @@ final readonly class StageRunner
             $task->forceFill(['heartbeat_at' => Carbon::now()])->save();
 
             if ($delay !== null) {
-                if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
+                if (Carbon::now()->greaterThanOrEqualTo($task->deadline_at ?? $deadline) && ! $this->waitsForRemoteCompletion($task, $pipeline)) {
                     if ($pipeline instanceof HandlesDeadline) {
                         $pipeline->deadlineExceeded($task, $stage);
                     }
@@ -182,7 +187,7 @@ final readonly class StageRunner
         return $pollSeconds;
     }
 
-    public function proxmoxTask(Task $task, ProxmoxClient $client, Closure $start, int $timeoutSeconds, int $pollSeconds = 2): ?int
+    public function proxmoxTask(Task $task, ProxmoxClient $client, Closure $start, ?int $timeoutSeconds, int $pollSeconds = 2): ?int
     {
         $value = $task->stageValue('upid');
 
@@ -193,7 +198,7 @@ final readonly class StageRunner
                 return null;
             }
 
-            $task->rememberForStage(['upid' => $upid->value, 'upid_deadline' => Carbon::now()->addSeconds($timeoutSeconds)->getTimestamp()]);
+            $task->rememberForStage(['upid' => $upid->value, 'upid_deadline' => $timeoutSeconds === null ? null : Carbon::now()->addSeconds($timeoutSeconds)->getTimestamp()]);
         } else {
             $upid = Upid::parse($value);
         }
@@ -208,7 +213,7 @@ final readonly class StageRunner
 
         $deadline = $task->stageValue('upid_deadline');
 
-        if (is_int($deadline) && Carbon::now()->getTimestamp() >= $deadline) {
+        if ($timeoutSeconds !== null && is_int($deadline) && Carbon::now()->getTimestamp() >= $deadline) {
             throw ProxmoxTaskFailed::timedOut($upid, $timeoutSeconds);
         }
 

@@ -18,6 +18,7 @@ use App\Provisioning\GuestRefresh;
 use App\Provisioning\Stages\HasOwnDeadline;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
+use App\Provisioning\Stages\WaitsForRemoteCompletion;
 use App\Provisioning\StaleVolumes;
 use App\Provisioning\VmLabels;
 use App\Provisioning\VmOwnership;
@@ -40,7 +41,7 @@ use RuntimeException;
  * Cloud-init settings stay as the backup has them. The restore deletes the
  * VM's snapshots. Staged (docs/adr/0032) with the backup deadline.
  */
-final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipeline
+final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipeline, WaitsForRemoteCompletion
 {
     public function __construct(
         private ProxmoxClientFactory $clients,
@@ -60,6 +61,11 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
     public function deadlineMinutes(): int
     {
         return (int) PanelSettings::get('backup_deadline_minutes');
+    }
+
+    public function waitsForRemoteCompletion(Task $task): bool
+    {
+        return $task->stage === 'restore' && is_string($task->stageValue('upid'));
     }
 
     public function runStage(Task $task, string $stage): ?int
@@ -168,7 +174,7 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
                         allowIdentityMismatch: $mismatchAllowed,
                     );
                 },
-                timeoutSeconds: $this->deadlineMinutes() * 60,
+                timeoutSeconds: null,
                 pollSeconds: 15,
             );
         } catch (ProxmoxTaskFailed $e) {
@@ -189,6 +195,11 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
 
         if ($delay !== null) {
             return $delay;
+        }
+
+        // Give the remaining stages time to reconcile the guest after a late restore.
+        if ($task->deadline_at?->isPast()) {
+            $task->forceFill(['deadline_at' => now()->addMinutes($this->deadlineMinutes())])->save();
         }
 
         // The restore replaced the VM's disks, and its snapshots with them.

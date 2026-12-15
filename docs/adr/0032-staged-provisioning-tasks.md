@@ -39,9 +39,11 @@ A single run also stops after about 5 minutes of work and queues the rest at onc
 
 Every time the task is queued again, `tasks.dispatch` is incremented and the job carries that number. A job whose number is not the task's current one, or that finds the task no longer `running` (an administrator marked it as failed), returns without doing anything; its `failed()` does not touch the task either. Before a task is marked as succeeded, its status is read again, so a task an administrator ended stays failed.
 
+TaskRunner records the initial job's due time in `tasks.dispatch_due_at`. A staged job writes the next generation and its due time together before publishing it. The scheduler republishes overdue, unclaimed deliveries after a minute of grace and spaces out subsequent attempts. A worker clears the due time when it claims the job. A duplicate still has to pass the status and generation checks.
+
 ### 4. Time limits
 
-- A staged task has a **deadline** (`tasks.deadline_at`, `PROXMOTION_PROVISIONING_DEADLINE_MINUTES`, default 120 minutes from its start). A task past it fails with *The task did not finish within :minutes minutes.* and the server is in `error`, retryable as before.
+- A staged task has a **deadline** (`tasks.deadline_at`, `PROXMOTION_PROVISIONING_DEADLINE_MINUTES`, default 120 minutes from its start). A task past it fails with *The task did not finish within :minutes minutes.* and the server is in `error`, retryable as before. A backup restore with a recorded UPID keeps polling past the panel deadline because Proxmox may still replace the guest's disks. Once a late restore succeeds, it gets a fresh time budget to reconcile the guest and the panel.
 - Each run of a task records a **heartbeat** (`tasks.heartbeat_at`), also after each stage. *Mark as failed* is offered for a running task without a heartbeat for longer than a job may run (`RunServerTask::TIMEOUT`), or past its deadline. Tasks that are not staged record their heartbeat when they start, which keeps the old rule for them.
 - The queue's **`retry_after`** defaults to 1860 seconds for the database, Redis and Beanstalkd connections (`DB_QUEUE_RETRY_AFTER`, `REDIS_QUEUE_RETRY_AFTER`, `BEANSTALKD_QUEUE_RETRY_AFTER`), longer than `RunServerTask::TIMEOUT`, as Laravel requires. Jobs whose worker died are therefore retried only after 31 minutes; none of the panel's jobs depends on a quicker retry.
 

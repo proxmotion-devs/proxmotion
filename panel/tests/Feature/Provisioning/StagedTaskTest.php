@@ -334,6 +334,47 @@ class StagedTaskTest extends TestCase
         $this->assertTrue($failer->canAbandon($task), 'Past its deadline.');
     }
 
+    public function test_an_unpublished_first_job_is_dispatched_after_its_grace_period(): void
+    {
+        $this->proxmox->runningPolls['qmclone'] = 5;
+        $server = $this->queuedCreate();
+        $task = $server->tasks()->sole();
+        $this->assertNotNull($task->dispatch_due_at);
+        Queue::fake([RunServerTask::class]);
+
+        $task->forceFill(['dispatch_due_at' => now()->subMinutes(2)])->save();
+        $this->artisan('tasks:redispatch')->assertSuccessful();
+        $this->artisan('tasks:redispatch')->assertSuccessful();
+        Queue::assertPushed(RunServerTask::class, 1);
+
+        $this->work($this->pushed(0));
+        $this->assertSame(TaskStatus::Running, $task->refresh()->status);
+        $this->assertSame(1, $task->dispatch);
+    }
+
+    public function test_an_unpublished_continuation_is_dispatched_after_its_grace_period(): void
+    {
+        $this->proxmox->runningPolls['qmclone'] = 5;
+        $server = $this->queuedCreate();
+        $this->work($this->pushed(0));
+        $task = $server->tasks()->sole();
+        $this->assertNotNull($task->dispatch_due_at);
+
+        // Lost delivery after the task row advanced, while a duplicate may still arrive later.
+        Queue::fake([RunServerTask::class]);
+        $this->artisan('tasks:redispatch')->assertSuccessful();
+        Queue::assertNothingPushed();
+
+        $task->forceFill(['dispatch_due_at' => now()->subMinutes(2)])->save();
+        $this->artisan('tasks:redispatch')->assertSuccessful();
+        $this->work($this->pushed(1));
+        $this->artisan('tasks:redispatch')->assertSuccessful();
+
+        $this->assertSame(2, $task->refresh()->dispatch);
+        $this->assertSame(1, $task->claimed_dispatch);
+        Queue::assertPushed(RunServerTask::class, 2);
+    }
+
     public function test_duplicate_continuation_for_the_same_dispatch_runs_only_once()
     {
         $this->proxmox->runningPolls['qmclone'] = 5;

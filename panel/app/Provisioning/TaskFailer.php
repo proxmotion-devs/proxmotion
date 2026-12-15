@@ -247,6 +247,11 @@ final class TaskFailer
             return false;
         }
 
+        if ($task->type === TaskType::RestoreBackup && $task->stage === 'restore' && is_string($task->stageValue('upid'))) {
+            // The restore can still replace the guest after the panel gives up.
+            return false;
+        }
+
         $progress = $task->heartbeat_at ?? $task->started_at;
 
         return $progress === null

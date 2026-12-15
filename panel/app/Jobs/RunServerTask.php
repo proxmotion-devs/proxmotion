@@ -86,7 +86,7 @@ class RunServerTask implements ShouldQueue
             $claimed = Task::query()
                 ->whereKey($task->id)
                 ->where('status', TaskStatus::Queued)
-                ->update(['status' => TaskStatus::Running, 'started_at' => now(), 'heartbeat_at' => now(), 'claimed_dispatch' => 0]);
+                ->update(['status' => TaskStatus::Running, 'started_at' => now(), 'heartbeat_at' => now(), 'claimed_dispatch' => 0, 'dispatch_due_at' => null]);
 
             if ($claimed === 0) {
                 return;
@@ -101,7 +101,7 @@ class RunServerTask implements ShouldQueue
                 ->where('status', TaskStatus::Running)
                 ->where('dispatch', $this->dispatch)
                 ->where('claimed_dispatch', '<', $this->dispatch)
-                ->update(['claimed_dispatch' => $this->dispatch, 'heartbeat_at' => now()]);
+                ->update(['claimed_dispatch' => $this->dispatch, 'heartbeat_at' => now(), 'dispatch_due_at' => null]);
 
             if ($claimed === 0) {
                 return;
@@ -250,7 +250,7 @@ class RunServerTask implements ShouldQueue
                 ->whereKey($task->id)
                 ->where('status', TaskStatus::Running)
                 ->where('dispatch', $this->dispatch)
-                ->update(['dispatch' => $next]);
+                ->update(['dispatch' => $next, 'dispatch_due_at' => now()->addSeconds($delay)]);
 
             if ($advanced === 0) {
                 return false;
@@ -261,13 +261,8 @@ class RunServerTask implements ShouldQueue
             try {
                 self::dispatch($task, $next)->delay($delay);
             } catch (Throwable $e) {
-                Task::query()
-                    ->whereKey($task->id)
-                    ->where('dispatch', $next)
-                    ->where('claimed_dispatch', '<', $next)
-                    ->update(['dispatch' => $this->dispatch]);
-
-                throw $e;
+                // The pending generation remains in the database for tasks:redispatch.
+                report($e);
             }
 
             return false;
