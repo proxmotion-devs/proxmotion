@@ -15,20 +15,26 @@ use App\Models\Storage;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Pipelines\MoveDiskPipeline;
 use App\Provisioning\TaskRunner;
+use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Moving a server's boot disk to another storage of its node, e.g. from a
+ * Moving a server's disks to another storage of its node, e.g. from a
  * full disk to an emptier one, or from a slow one to an SSD. Proxmox copies
- * it (`move_disk`, live while the VM runs) and deletes the old volume once
+ * them (`move_disk`, live while the VM runs) and deletes the old volume once
  * the copy is in use; the VM keeps its node, VMID, addresses and
  * configuration. A move_disk task (MoveDiskPipeline).
  */
 final readonly class DiskMover
 {
-    public function __construct(private TaskRunner $tasks) {}
+    public function __construct(
+        private TaskRunner $tasks,
+        private ProxmoxClientFactory $clients,
+    ) {}
 
     /**
      * The storages of the server's node its disk can go to: available,
@@ -70,25 +76,56 @@ final readonly class DiskMover
     }
 
     /**
-     * MiB of disks that queued or running disk moves are still bringing to
-     * $storage: its free room does not show them yet.
+     * MiB of disks that queued or running disk moves and resource changes are
+     * still bringing to $storage: its free room does not show them yet.
      */
     private static function queuedTo(Storage $storage): int
     {
-        return (int) Task::query()
-            ->where('tasks.type', TaskType::MoveDisk)
-            ->whereIn('tasks.status', [TaskStatus::Queued, TaskStatus::Running])
-            // A shared storage is one per cluster, listed once per node: moves from every node count.
-            ->whereIn('tasks.input->storage_id', $storage->is_shared
-                ? Storage::query()->where('name', $storage->name)->where('is_shared', true)
-                    ->whereIn('node_id', Node::query()->where('cluster_id', $storage->node->cluster_id)->select('id'))->pluck('id')->all()
-                : [$storage->id])
-            ->join('servers', 'servers.id', '=', 'tasks.server_id')
-            ->sum('servers.disk_mib');
+        $storageIds = $storage->is_shared
+            ? Storage::query()->where('name', $storage->name)->where('is_shared', true)
+                ->whereIn('node_id', Node::query()->where('cluster_id', $storage->node->cluster_id)->select('id'))
+                ->pluck('id')
+                ->all()
+            : [$storage->id];
+
+        $queued = 0;
+
+        foreach (Task::query()
+            ->where('type', TaskType::MoveDisk)
+            ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
+            ->whereIn('input->storage_id', $storageIds)
+            ->with('server:id,storage_id,disk_mib')
+            ->get(['id', 'server_id', 'input']) as $task) {
+            $server = $task->server;
+            $required = is_numeric($task->input['required_mib'] ?? null) ? (int) $task->input['required_mib'] : $server->disk_mib;
+
+            // Once the boot disk moved, the storage's free space may reflect it only partially,
+            // so reserve the remaining additional disks without double-counting the boot disk.
+            if ($server->storage_id !== null && in_array($server->storage_id, $storageIds, true)) {
+                $queued += max(0, $required - $server->disk_mib);
+            } else {
+                $queued += $required;
+            }
+        }
+
+        foreach (Task::query()
+            ->where('type', TaskType::ChangeResources)
+            ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
+            ->with('server:id,storage_id,disk_mib')
+            ->get(['id', 'server_id', 'input']) as $task) {
+            $server = $task->server;
+            $target = (int) ($task->input['target_disk_mib'] ?? 0);
+
+            if ($server->storage_id !== null && in_array($server->storage_id, $storageIds, true) && $target > $server->disk_mib) {
+                $queued += $target - $server->disk_mib;
+            }
+        }
+
+        return $queued;
     }
 
     /**
-     * Queue the move of the server's boot disk to $storage.
+     * Queue the move of the server's disks to $storage.
      *
      * @throws ProvisioningException
      */
@@ -102,10 +139,22 @@ final readonly class DiskMover
             throw new ProvisioningException('The disk cannot be moved to this storage: choose an available storage of the server\'s node that takes VM disks.');
         }
 
+        try {
+            $config = $this->clients->forCluster($server->cluster)->qemu($server->node->name)->config($server->vmid);
+        } catch (ProxmoxException) {
+            throw new ProvisioningException('Could not read the VM configuration from Proxmox to check disk sizes.');
+        }
+
+        if ($config === null) {
+            throw new ProvisioningException('Could not find the VM on Proxmox.');
+        }
+
+        $requiredMib = MoveDiskPipeline::requiredMib($config, $storage->name, $server->disk_mib);
+
         // Under the location's lock, so two moves to one storage never both count its free room.
-        $task = Cache::lock("provisioning:location:{$server->location_id}", 30)->block(15, function () use ($server, $storage, $actor) {
+        $task = Cache::lock("provisioning:location:{$server->location_id}", 30)->block(15, function () use ($server, $storage, $actor, $requiredMib) {
             $free = $storage->freeBytes();
-            $needed = ($server->disk_mib + self::queuedTo($storage)) * 1024 * 1024;
+            $needed = ($requiredMib + self::queuedTo($storage)) * 1024 * 1024;
 
             if ($free !== null && $free < $needed) {
                 throw new ProvisioningException('The storage :storage has too little free room for the server\'s disk.', ['storage' => $storage->name]);
@@ -115,6 +164,7 @@ final readonly class DiskMover
                 'storage_id' => $storage->id,
                 'storage' => $storage->name,
                 'from' => $server->storage?->name,
+                'required_mib' => $requiredMib,
                 // File storages keep it as qcow2, so it can take snapshots there.
                 'format' => $storage->storesImageFiles() ? 'qcow2' : null,
             ], allowedFrom: [ServerStatus::Active]);

@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string $resolution hour or day
  * @property Carbon $starts_at in the panel's time zone
  * @property int $samples
+ * @property array<string, int>|null $metric_counts valid observation count per averaged metric
  * @property float|null $cpu_percent
  * @property float|null $memory_percent
  * @property float|null $net_in_rate bytes per second
@@ -52,6 +53,7 @@ class UsageRollup extends Model
         return [
             'starts_at' => 'datetime',
             'samples' => 'integer',
+            'metric_counts' => 'array',
             'cpu_percent' => 'float',
             'memory_percent' => 'float',
             'net_in_rate' => 'float',

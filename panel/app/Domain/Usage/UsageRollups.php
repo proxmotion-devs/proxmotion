@@ -30,7 +30,7 @@ final class UsageRollups
         $at = self::local($at ?? now());
         $from = $at->startOfHour()->subHour();
         $until = $at->startOfHour()->addHour();
-        $updated = [...self::AVERAGED, 'samples', 'in_bytes', 'out_bytes'];
+        $updated = [...self::AVERAGED, 'samples', 'metric_counts', 'in_bytes', 'out_bytes'];
 
         foreach (array_chunk($serverIds, 100) as $chunk) {
             $hours = UsageSample::query()
@@ -42,6 +42,7 @@ final class UsageRollups
                 ->map(fn ($samples, string $key) => $this->row($key, UsageRollup::HOUR, $samples->map(fn (UsageSample $sample) => [
                     ...$sample->only(self::AVERAGED),
                     'weight' => 1,
+                    'counts' => null,
                     'in_bytes' => $sample->net_in_bytes ?? 0,
                     'out_bytes' => $sample->net_out_bytes ?? 0,
                 ])->all()))
@@ -68,6 +69,7 @@ final class UsageRollups
                     ->map(fn ($rows, string $key) => $this->row($key, UsageRollup::DAY, $rows->map(fn (UsageRollup $hour) => [
                         ...$hour->only(self::AVERAGED),
                         'weight' => $hour->samples,
+                        'counts' => $hour->metric_counts,
                         'in_bytes' => $hour->in_bytes,
                         'out_bytes' => $hour->out_bytes,
                     ])->all()))
@@ -90,9 +92,10 @@ final class UsageRollups
     }
 
     /**
-     * One rollup row from weighted items: averages over the items that have a value, bytes summed.
+     * One rollup row from weighted items: averages over the items that have a value,
+     * weighted by each metric's valid observation count, bytes summed.
      *
-     * @param  array<int, array<string, float|int|null>>  $items
+     * @param  array<int, array<string, mixed>>  $items
      * @return array<string, mixed>
      */
     private function row(string $key, string $resolution, array $items): array
@@ -107,19 +110,36 @@ final class UsageRollups
             'out_bytes' => (int) array_sum(array_column($items, 'out_bytes')),
         ];
 
+        $metricCounts = [];
+
         foreach (self::AVERAGED as $figure) {
             $sum = 0.0;
             $weight = 0;
 
             foreach ($items as $item) {
-                if ($item[$figure] !== null && $item['weight'] > 0) {
-                    $sum += (float) $item[$figure] * (int) $item['weight'];
-                    $weight += (int) $item['weight'];
+                $value = $item[$figure] ?? null;
+
+                if ($value === null) {
+                    continue;
+                }
+
+                // Historical rollups written before metric_counts fall back to total samples.
+                $counts = $item['counts'] ?? null;
+                $itemWeight = is_array($counts) && array_key_exists($figure, $counts)
+                    ? (int) $counts[$figure]
+                    : (int) $item['weight'];
+
+                if ($itemWeight > 0) {
+                    $sum += (float) $value * $itemWeight;
+                    $weight += $itemWeight;
                 }
             }
 
+            $metricCounts[$figure] = $weight;
             $row[$figure] = $weight === 0 ? null : round($sum / $weight, 1);
         }
+
+        $row['metric_counts'] = json_encode($metricCounts, JSON_THROW_ON_ERROR);
 
         return $row;
     }

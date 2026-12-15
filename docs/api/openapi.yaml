@@ -431,7 +431,7 @@ paths:
                     port_speed_mbps: { type: integer, minimum: 1, maximum: 400000 }
                     traffic_bytes: { type: integer, minimum: 1 }
                     snapshot_slots: { type: integer, minimum: 0, maximum: 100, description: "How many snapshots it may have (docs/adr/0051); 0: none" }
-                    backup_slots: { type: integer, minimum: 0, maximum: 100, description: How many backups it may have; 0: none }
+                    backup_slots: { type: integer, minimum: 0, maximum: 100, description: "How many backups it may have; 0: none" }
                 reboot: { type: boolean, default: false }
       responses:
         '202': { $ref: '#/components/responses/TaskAccepted' }

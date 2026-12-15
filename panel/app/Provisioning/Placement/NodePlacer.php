@@ -750,12 +750,20 @@ final class NodePlacer
         foreach ($copies as $copy) {
             $storage = $targets->get($copy->input['storage_id'] ?? 0);
             $server = $copy->server;
-            if ($storage !== null && $server->storage_id !== $storage->id) {
+
+            if ($storage === null) {
+                continue;
+            }
+
+            $required = is_numeric($copy->input['required_mib'] ?? null) ? (int) $copy->input['required_mib'] : $server->disk_mib;
+            $extra = $server->storage_id === $storage->id ? max(0, $required - $server->disk_mib) : $required;
+
+            if ($extra > 0) {
                 $rows[] = [
                     'storage_id' => $storage->id,
                     'cluster_id' => $server->cluster_id,
                     'storage_name' => $storage->is_shared ? $storage->name : '',
-                    'extra_mib' => $server->disk_mib,
+                    'extra_mib' => $extra,
                 ];
             }
         }

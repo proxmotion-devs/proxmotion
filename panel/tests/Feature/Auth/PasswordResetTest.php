@@ -92,4 +92,44 @@ class PasswordResetTest extends TestCase
 
         $response->assertSessionHasErrors('email');
     }
+
+    public function test_untrusted_host_header_cannot_poison_password_reset_link(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+
+        $this->withHeaders(['Host' => 'attacker.example'])
+            ->post(route('password.email'), ['email' => $user->email]);
+
+        Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user) {
+            $mail = $notification->toMail($user);
+            $this->assertStringNotContainsString('attacker.example', (string) $mail->actionUrl);
+            $this->assertStringStartsWith(rtrim((string) config('app.url'), '/'), (string) $mail->actionUrl);
+
+            return true;
+        });
+    }
+
+    public function test_unknown_email_returns_generic_status_and_endpoint_is_rate_limited(): void
+    {
+        Notification::fake();
+
+        $response = $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => 'missing@example.com']);
+
+        $response
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', trans('passwords.sent'));
+
+        // Five requests per minute per IP; the sixth is throttled.
+        for ($i = 0; $i < 4; $i++) {
+            $this->post(route('password.email'), ['email' => "missing{$i}@example.com"])
+                ->assertRedirect();
+        }
+
+        $this->post(route('password.email'), ['email' => 'missing5@example.com'])
+            ->assertTooManyRequests();
+    }
 }

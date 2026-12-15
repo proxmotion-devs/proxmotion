@@ -82,25 +82,32 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
             return 5;
         }
 
-        $delay = $this->stages->proxmoxTask($task, $client, function () use ($task, $client, $server, $node) {
-            return $client->nodes()->vzdump(
-                $node,
-                $server->vmid,
-                (string) ($task->input['storage'] ?? ''),
-                // Proxmox Backup Server compresses on its own.
-                compress: ($task->input['storage_type'] ?? null) !== 'pbs',
-                notes: self::notes($server, (string) ($task->input['backup'] ?? '')),
-            );
-        }, timeoutSeconds: $this->deadlineMinutes() * 60, pollSeconds: self::POLL_SECONDS);
+        $cancelled = false;
 
-        // An administrator who cancelled while vzdump was being started found no task
-        // to stop (TaskFailer::cancel()): stop it here, now that it is known, and
-        // delete what it wrote (it may even have finished at the first check).
-        $upid = $task->stageValue('upid');
+        try {
+            $delay = $this->stages->proxmoxTask($task, $client, function () use ($task, $client, $server, $node) {
+                return $client->nodes()->vzdump(
+                    $node,
+                    $server->vmid,
+                    (string) ($task->input['storage'] ?? ''),
+                    // Proxmox Backup Server compresses on its own.
+                    compress: ($task->input['storage_type'] ?? null) !== 'pbs',
+                    notes: self::notes($server, (string) ($task->input['backup'] ?? '')),
+                );
+            }, timeoutSeconds: $this->deadlineMinutes() * 60, pollSeconds: self::POLL_SECONDS);
+        } finally {
+            // An administrator who cancelled while vzdump was being started found no task
+            // to stop (TaskFailer::cancel()): stop it here, now that it is known, and
+            // delete what it wrote (even when the first status check threw an exception).
+            $upid = $task->stageValue('upid');
 
-        if ($starting && is_string($upid) && $task->fresh()?->status !== TaskStatus::Running) {
-            StopProxmoxTask::forBackup($task, $upid);
+            if ($starting && is_string($upid) && $task->fresh()?->status !== TaskStatus::Running) {
+                $cancelled = true;
+                StopProxmoxTask::forBackup($task, $upid);
+            }
+        }
 
+        if ($cancelled) {
             throw new RuntimeException('The backup was cancelled.');
         }
 

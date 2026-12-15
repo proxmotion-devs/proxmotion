@@ -504,6 +504,31 @@ class BackupTest extends TestCase
         $this->assertSame(0, Backup::query()->count());
     }
 
+    public function test_a_backup_cancelled_while_vzdump_starts_still_cleans_up_when_status_check_times_out()
+    {
+        Queue::fake([RunServerTask::class, StopProxmoxTask::class]);
+        $this->proxmox->runningPolls['vzdump'] = 0;
+        $this->proxmox->timeouts['GET /nodes/.+/tasks/.+/status$'] = 1;
+        $task = $this->backups()->take($this->server, null, $this->admin, null);
+        $this->proxmox->onVzdump = fn () => $this->assertTrue(app(TaskFailer::class)->cancel($task->fresh() ?? $task, 'Cancelled by an administrator.'));
+
+        $job = Queue::pushed(RunServerTask::class, fn (RunServerTask $job) => $job->task->is($task))->sole();
+        $job = unserialize(serialize($job));
+        $job->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+        $this->assertSame('Cancelled by an administrator.', $task->error);
+
+        // Even though the first status check timed out, finally scheduled StopProxmoxTask to delete the archive.
+        $stop = Queue::pushed(StopProxmoxTask::class)->sole();
+        $this->assertStringContainsString(':vzdump:', $stop->upid);
+        $stop->withFakeQueueInteractions();
+        app()->call([$stop, 'handle']);
+        $this->assertSame([], $this->proxmox->backupVolumes['backup-nfs']);
+        $this->assertSame(0, Backup::query()->count());
+    }
+
     public function test_a_backup_failing_while_it_prunes_stops_no_task()
     {
         Queue::fake([RunServerTask::class, StopProxmoxTask::class]);

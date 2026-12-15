@@ -481,6 +481,86 @@ class DiskMoveTest extends TestCase
             ->assertSessionHasErrors('storage');
     }
 
+    public function test_iso_files_containing_cloudinit_are_not_classified_as_cloud_init_drives()
+    {
+        $volumes = MoveDiskPipeline::volumes([
+            'scsi0' => 'local-lvm:vm-100-disk-0,size=40G',
+            'ide0' => 'local:iso/cloudinit-tools.iso,media=cdrom',
+            'ide1' => 'local:iso/cloudinit.iso,media=cdrom',
+            'ide2' => 'local-lvm:vm-100-cloudinit,media=cdrom',
+            'ide3' => 'local:iso/installer.iso,media=cdrom',
+        ]);
+
+        $this->assertSame([
+            'scsi0' => 'local-lvm:vm-100-disk-0',
+            'ide2' => 'local-lvm:vm-100-cloudinit',
+        ], $volumes);
+
+        $this->assertTrue(MoveDiskPipeline::isCloudInit('local-lvm:vm-100-cloudinit,media=cdrom'));
+        $this->assertTrue(MoveDiskPipeline::isCloudInit('nfs:100/vm-100-cloudinit.qcow2,media=cdrom'));
+        $this->assertFalse(MoveDiskPipeline::isCloudInit('local:iso/cloudinit-tools.iso,media=cdrom'));
+        $this->assertFalse(MoveDiskPipeline::isCloudInit('cloudinit-store:vm-100-disk-0'));
+    }
+
+    public function test_multi_disk_move_refuses_target_without_room_for_all_disks_and_reserves_total_size()
+    {
+        $vmid = $this->server->vmid;
+        $this->proxmox->vms[$vmid]['config']['scsi0'] = "local-lvm:vm-{$vmid}-disk-0,size=40G";
+        $this->proxmox->vms[$vmid]['config']['scsi1'] = "local-lvm:vm-{$vmid}-disk-1,size=80G";
+
+        // 50 GiB free is enough for 40 GiB boot disk alone, but not for 40 + 80 = 120 GiB.
+        $this->ssd->forceFill(['total_bytes' => 50 * 1024 ** 3, 'used_bytes' => 0])->save();
+        $this->assertRefused(fn () => app(DiskMover::class)->move($this->server, $this->ssd, $this->admin));
+
+        // 150 GiB free fits both disks and records the combined 120 GiB reservation.
+        Queue::fake([RunServerTask::class]);
+        $this->ssd->forceFill(['total_bytes' => 150 * 1024 ** 3, 'used_bytes' => 0])->save();
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $this->assertSame(120 * 1024, $task->input['required_mib']);
+
+        // Disk already on the target is excluded from requiredMib.
+        $this->assertSame(40 * 1024, MoveDiskPipeline::requiredMib([
+            'scsi0' => "local-lvm:vm-{$vmid}-disk-0,size=40G",
+            'scsi1' => "fast-ssd:vm-{$vmid}-disk-1,size=80G",
+        ], 'fast-ssd', $this->server->disk_mib));
+    }
+
+    public function test_still_running_stops_active_qmmove_when_start_unknown_is_set()
+    {
+        Queue::fake([RunServerTask::class, StopProxmoxTask::class]);
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $upid = "UPID:{$this->node->name}:00000001:00000001:00000001:qmmove:{$this->server->vmid}:root@pam:";
+        $this->proxmox->activeTasks[$this->server->vmid] = [$upid];
+        $task->forceFill([
+            'status' => TaskStatus::Running,
+            'stage' => 'move',
+            'stage_state' => ['queue' => ['scsi0'], 'start_unknown' => true],
+        ])->save();
+
+        $this->assertTrue(app(MoveDiskPipeline::class)->stillRunning($task->refresh()));
+        $this->assertSame($upid, $task->refresh()->stageValue('upid'));
+        $this->assertNull($task->stageValue('start_unknown'));
+        Queue::assertPushed(StopProxmoxTask::class, fn (StopProxmoxTask $job) => $job->upid === $upid);
+    }
+
+    public function test_start_unknown_skips_failed_small_disk_instead_of_failing_move()
+    {
+        Queue::fake([RunServerTask::class]);
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $vmid = $this->server->vmid;
+        $this->proxmox->vms[$vmid]['config']['scsi0'] = "fast-ssd:vm-{$vmid}-disk-0,size=40G";
+        $this->proxmox->vms[$vmid]['config']['tpmstate0'] = "local-lvm:vm-{$vmid}-disk-1,size=4M";
+        $task->forceFill([
+            'status' => TaskStatus::Running,
+            'stage' => 'move',
+            'stage_state' => ['queue' => ['tpmstate0'], 'from' => "local-lvm:vm-{$vmid}-disk-1", 'start_unknown' => true],
+        ])->save();
+
+        // VM is idle and tpmstate0 is still on local-lvm: small disk is skipped instead of failing the task.
+        $this->assertNull(app(MoveDiskPipeline::class)->runStage($task->refresh(), 'move'));
+        $this->assertTrue((bool) $task->refresh()->stageValue('skipped'));
+    }
+
     private function assertRefused(callable $move): void
     {
         try {

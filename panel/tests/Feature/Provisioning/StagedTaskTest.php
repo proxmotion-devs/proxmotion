@@ -333,4 +333,30 @@ class StagedTaskTest extends TestCase
         $task->forceFill(['heartbeat_at' => now()->subMinute(), 'deadline_at' => now()->subMinute()])->save();
         $this->assertTrue($failer->canAbandon($task), 'Past its deadline.');
     }
+
+    public function test_duplicate_continuation_for_the_same_dispatch_runs_only_once()
+    {
+        $this->proxmox->runningPolls['qmclone'] = 5;
+        $server = $this->queuedCreate();
+        $this->work($this->pushed(0));
+
+        $task = $server->tasks()->sole();
+        $this->assertSame(1, $task->dispatch);
+        $this->assertSame(0, $task->claimed_dispatch);
+
+        // Two workers receive the same continuation (dispatch 1): only the first claims and polls.
+        $first = $this->pushed(1);
+        $duplicate = $this->pushed(1);
+        $pollsBefore = count($this->proxmox->polledTasks);
+
+        $this->work($first);
+        $this->work($duplicate);
+
+        $task->refresh();
+        $this->assertSame(TaskStatus::Running, $task->status);
+        $this->assertSame(2, $task->dispatch, 'Dispatch advances from 1 to 2, never to 3.');
+        $this->assertSame(1, $task->claimed_dispatch);
+        $this->assertCount($pollsBefore + 1, $this->proxmox->polledTasks, 'Only one worker polled Proxmox.');
+        Queue::assertPushed(RunServerTask::class, 3);
+    }
 }

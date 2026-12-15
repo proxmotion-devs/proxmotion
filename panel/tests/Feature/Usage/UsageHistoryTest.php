@@ -222,4 +222,28 @@ class UsageHistoryTest extends TestCase
         $this->actingAs($admin)->getJson(route('admin.servers.usage', ['server' => $this->server, 'range' => 'decade']))
             ->assertUnprocessable();
     }
+
+    public function test_daily_rollups_weight_each_metric_by_its_valid_sample_count()
+    {
+        // Hour 1 (10:00): cpu [null, 100], memory [40, 60]
+        // Hour 2 (11:00): cpu [0, 0], memory [null, null]
+        UsageSample::query()->insert([
+            ['server_id' => $this->server->id, 'sampled_at' => '2026-10-15 10:05:00', 'status' => 'running', 'cpu_percent' => null, 'memory_percent' => 40.0, 'net_in_bytes' => 100, 'net_out_bytes' => 50],
+            ['server_id' => $this->server->id, 'sampled_at' => '2026-10-15 10:10:00', 'status' => 'running', 'cpu_percent' => 100.0, 'memory_percent' => 60.0, 'net_in_bytes' => 200, 'net_out_bytes' => 50],
+            ['server_id' => $this->server->id, 'sampled_at' => '2026-10-15 11:05:00', 'status' => 'running', 'cpu_percent' => 0.0, 'memory_percent' => null, 'net_in_bytes' => 300, 'net_out_bytes' => 100],
+            ['server_id' => $this->server->id, 'sampled_at' => '2026-10-15 11:10:00', 'status' => 'running', 'cpu_percent' => 0.0, 'memory_percent' => null, 'net_in_bytes' => 400, 'net_out_bytes' => 100],
+        ]);
+
+        app(UsageRollups::class)->roll([$this->server->id], now()->setTime(11, 15));
+
+        $day = $this->rollup(UsageRollup::DAY, '2026-10-15 00:00:00');
+        $this->assertSame(4, $day->samples);
+        // (100 + 0 + 0) / 3 = 33.3 (not (100*2 + 0*2)/4 = 50.0).
+        $this->assertSame(33.3, $day->cpu_percent);
+        $this->assertSame(50.0, $day->memory_percent);
+        $this->assertSame(3, $day->metric_counts['cpu_percent'] ?? null);
+        $this->assertSame(2, $day->metric_counts['memory_percent'] ?? null);
+        $this->assertSame(1000, $day->in_bytes);
+        $this->assertSame(300, $day->out_bytes);
+    }
 }

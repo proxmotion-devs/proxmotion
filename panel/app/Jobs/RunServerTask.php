@@ -86,7 +86,7 @@ class RunServerTask implements ShouldQueue
             $claimed = Task::query()
                 ->whereKey($task->id)
                 ->where('status', TaskStatus::Queued)
-                ->update(['status' => TaskStatus::Running, 'started_at' => now(), 'heartbeat_at' => now()]);
+                ->update(['status' => TaskStatus::Running, 'started_at' => now(), 'heartbeat_at' => now(), 'claimed_dispatch' => 0]);
 
             if ($claimed === 0) {
                 return;
@@ -94,15 +94,20 @@ class RunServerTask implements ShouldQueue
 
             $task->refresh();
         } else {
-            $claimed = Task::query()->whereKey($task->id)
-                ->where('status', TaskStatus::Running)->where('dispatch', $this->dispatch)
-                ->update(['heartbeat_at' => now()]);
+            // Exclusive ownership for this continuation generation: at most one worker
+            // can advance claimed_dispatch to $this->dispatch.
+            $claimed = Task::query()
+                ->whereKey($task->id)
+                ->where('status', TaskStatus::Running)
+                ->where('dispatch', $this->dispatch)
+                ->where('claimed_dispatch', '<', $this->dispatch)
+                ->update(['claimed_dispatch' => $this->dispatch, 'heartbeat_at' => now()]);
 
-            // A stale task may have been closed while this continuation was waiting.
-            // MySQL can report no changed rows when the heartbeat is in the same second.
-            if ($claimed === 0 && ! $this->isCurrent($task->refresh())) {
+            if ($claimed === 0) {
                 return;
             }
+
+            $task->refresh();
         }
 
         try {
@@ -145,15 +150,19 @@ class RunServerTask implements ShouldQueue
                 };
             }
         } catch (Throwable $e) {
-            // An administrator may have ended the task meanwhile: it stays as they left it.
-            if ($task->fresh()?->status === TaskStatus::Running) {
+            // An administrator may have ended the task meanwhile, or a newer dispatch replaced this one.
+            $fresh = $task->fresh();
+
+            if ($fresh !== null && $fresh->status === TaskStatus::Running && $fresh->dispatch === $this->dispatch) {
                 $failer->fail($task, $this->messageFor($e));
             }
 
             return;
         }
 
-        if ($task->fresh()?->status !== TaskStatus::Running) {
+        $fresh = $task->fresh();
+
+        if ($fresh === null || $fresh->status !== TaskStatus::Running || $fresh->dispatch !== $this->dispatch) {
             return;
         }
 
@@ -236,16 +245,27 @@ class RunServerTask implements ShouldQueue
                 continue;
             }
 
-            if ($task->fresh()?->status !== TaskStatus::Running) {
+            $next = $this->dispatch + 1;
+            $advanced = Task::query()
+                ->whereKey($task->id)
+                ->where('status', TaskStatus::Running)
+                ->where('dispatch', $this->dispatch)
+                ->update(['dispatch' => $next]);
+
+            if ($advanced === 0) {
                 return false;
             }
 
-            $task->increment('dispatch');
+            $task->forceFill(['dispatch' => $next])->syncOriginalAttribute('dispatch');
 
             try {
-                self::dispatch($task, $task->dispatch)->delay($delay);
+                self::dispatch($task, $next)->delay($delay);
             } catch (Throwable $e) {
-                $task->decrement('dispatch');
+                Task::query()
+                    ->whereKey($task->id)
+                    ->where('dispatch', $next)
+                    ->where('claimed_dispatch', '<', $next)
+                    ->update(['dispatch' => $this->dispatch]);
 
                 throw $e;
             }
@@ -255,14 +275,14 @@ class RunServerTask implements ShouldQueue
     }
 
     /**
-     * Whether this job should run: the first run of a queued task, or the
-     * latest run of a staged task that is still running.
+     * Whether this job should run: the first run of a queued task, or an
+     * unclaimed latest continuation of a staged task that is still running.
      */
     private function isCurrent(Task $task): bool
     {
         return $this->dispatch === 0
             ? $task->status === TaskStatus::Queued
-            : $task->status === TaskStatus::Running && $task->dispatch === $this->dispatch;
+            : $task->status === TaskStatus::Running && $task->dispatch === $this->dispatch && $task->claimed_dispatch < $this->dispatch;
     }
 
     /**
