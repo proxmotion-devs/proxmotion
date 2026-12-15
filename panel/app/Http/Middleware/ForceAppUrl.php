@@ -19,12 +19,15 @@ final class ForceAppUrl
     public function handle(Request $request, Closure $next): Response
     {
         $appUrl = config('app.url');
-        $trustedHost = is_string($appUrl) ? parse_url($appUrl, PHP_URL_HOST) : null;
+        $parts = is_string($appUrl) ? parse_url($appUrl) : false;
+        $trustedHost = is_array($parts) && is_string($parts['host'] ?? null) ? $parts['host'] : null;
 
-        if (is_string($trustedHost) && $trustedHost !== '' && strcasecmp($request->getHost(), $trustedHost) !== 0) {
+        if ($trustedHost !== null && $trustedHost !== '' && strcasecmp($request->getHost(), $trustedHost) !== 0) {
             URL::forceRootUrl(rtrim((string) $appUrl, '/'));
+            URL::forceScheme(is_string($parts['scheme'] ?? null) ? $parts['scheme'] : null);
         } else {
             URL::forceRootUrl(null);
+            URL::forceScheme(null);
         }
 
         return $next($request);

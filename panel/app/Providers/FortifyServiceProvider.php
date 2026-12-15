@@ -39,7 +39,9 @@ class FortifyServiceProvider extends ServiceProvider
 
         // Throttle password reset link requests per IP after Fortify registers its routes.
         $this->app->booted(function (): void {
-            $route = Route::getRoutes()->getByName('password.email');
+            $routes = Route::getRoutes();
+            $routes->refreshNameLookups();
+            $route = $routes->getByName('password.email');
 
             if ($route !== null) {
                 $route->middleware('throttle:password-reset');
