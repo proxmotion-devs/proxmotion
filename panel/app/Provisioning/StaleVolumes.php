@@ -33,9 +33,18 @@ final readonly class StaleVolumes
      * reinstall, restore or disk move may have created a live disk under the
      * same name, and a file storage deletes a file in use without a word.
      *
+     * Deleting through the storage needs `Datastore.Allocate` on it, which
+     * the panel's token does not have (PVE 9.3.1, 2026-12-16). With
+     * $detachFrom, a volume of that VM Proxmox refused this way is attached
+     * to it as an unused disk and deleted through its configuration, which
+     * `VM.Config.Disk` on the VM allows. Only when the VM's QEMU process
+     * cannot have the volume open (the VM is stopped, or was started after
+     * the volume was left): a volume in use fails the deletion after
+     * Proxmox recorded the unused disk as a pending change.
+     *
      * @param  array<string, mixed>|null  $config  the VM's current configuration, when it still exists
      */
-    public static function remove(ProxmoxClient $client, string $node, string $volume, ?array $config = null): bool
+    public static function remove(ProxmoxClient $client, string $node, string $volume, ?array $config = null, ?int $detachFrom = null): bool
     {
         $storage = strstr($volume, ':', true);
 
@@ -53,6 +62,42 @@ final readonly class StaleVolumes
             if ($upid !== null) {
                 $client->taskWaiter()->wait($upid, timeoutSeconds: 120);
             }
+        } catch (ProxmoxException) {
+            return $detachFrom !== null && $config !== null && self::removeThroughVm($client, $node, $volume, $config, $detachFrom);
+        }
+
+        return true;
+    }
+
+    /**
+     * Attach $volume to VM $vmid as its first free unusedN and delete that:
+     * Proxmox then frees the volume under the VM's own privileges.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private static function removeThroughVm(ProxmoxClient $client, string $node, string $volume, array $config, int $vmid): bool
+    {
+        // Never another VM's volume: deleting the unused disk frees whatever it names.
+        if (! self::belongsTo($volume, $vmid)) {
+            return false;
+        }
+
+        $key = null;
+        for ($index = 0; $index < 256; $index++) {
+            if (! array_key_exists("unused{$index}", $config)) {
+                $key = "unused{$index}";
+                break;
+            }
+        }
+
+        if ($key === null) {
+            return false;
+        }
+
+        try {
+            $qemu = $client->qemu($node);
+            $qemu->updateConfig($vmid, [$key => $volume]);
+            $qemu->updateConfig($vmid, [], [$key]);
         } catch (ProxmoxException) {
             return false;
         }
@@ -183,7 +228,8 @@ final readonly class StaleVolumes
                 && $entry['node'] === $server->node->name
                 && $entry['vmid'] === $server->vmid
                 && self::belongsTo($entry['volume'], $server->vmid)
-                && ! self::remove($client, $server->node->name, $entry['volume'], $config),
+                // Called once the VM was started again or deleted: its QEMU process no longer has the volume open.
+                && ! self::remove($client, $server->node->name, $entry['volume'], $config, $vmDeleted ? null : $server->vmid),
         ));
 
         $server->forceFill(['stale_volumes' => $left === [] ? null : $left])->save();

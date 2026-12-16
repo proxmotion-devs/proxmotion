@@ -256,6 +256,13 @@ class FakeProxmoxCluster
      */
     public array $leftoverVolumes = [];
 
+    /**
+     * As for the panel's pool-limited token (PVE 9.3.1): deleting a disk
+     * image through the storage needs Datastore.Allocate on it, which the
+     * token lacks; the VM's own configuration (delete=unusedN) still frees it.
+     */
+    public bool $storageDeletesNeedAllocate = false;
+
     /** @var list<string> move_disk requests refused, by config key */
     public array $refuseDiskMoves = [];
 
@@ -860,6 +867,20 @@ class FakeProxmoxCluster
         }
 
         foreach (array_filter(explode(',', (string) ($data['delete'] ?? ''))) as $key) {
+            // Deleting an unused disk frees its volume, unless the running VM still has it open.
+            if (str_starts_with($key, 'unused') && is_string($volid = $this->vms[$vmid]['config'][$key] ?? null)) {
+                $storage = (string) strstr($volid, ':', true);
+                foreach ($this->leftoverVolumes[$storage] ?? [] as $i => $volume) {
+                    if ($volume['volid'] === $volid && $volume['in_use']) {
+                        return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "lvremove '{$volid}' error: Logical volume in use."));
+                    }
+                    if ($volume['volid'] === $volid) {
+                        unset($this->leftoverVolumes[$storage][$i]);
+                        $this->leftoverVolumes[$storage] = array_values($this->leftoverVolumes[$storage]);
+                    }
+                }
+            }
+
             unset($this->vms[$vmid]['config'][$key]);
         }
 
@@ -1257,6 +1278,10 @@ class FakeProxmoxCluster
     {
         foreach ($this->leftoverVolumes[$storage] ?? [] as $i => $volume) {
             if ($volume['volid'] === $volid) {
+                if ($this->storageDeletesNeedAllocate) {
+                    return Create::promiseFor(new Psr7Response(403, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "Permission check failed (/storage/{$storage}, Datastore.Allocate)"));
+                }
+
                 if ($volume['in_use']) {
                     return $this->upid($node, 'imgdelinuse-fail', $volume['vmid']);
                 }
