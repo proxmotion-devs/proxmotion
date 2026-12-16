@@ -6,7 +6,7 @@ who picks up real-system testing without the history of earlier conversations. K
 current: update the *State* and *Next* sections whenever you finish or start a group.
 
 - Rules, architecture and commands: [AGENTS.md](../../AGENTS.md). Read it first.
-- Every open check, with an ID: [test-backlog.md](test-backlog.md).
+- Every reconciliation status and open check, with an ID: [test-backlog.md](test-backlog.md).
 - What is verified on real systems: [AGENTS.md §10](../../AGENTS.md#not-yet-verified-against-real-systems)
   and [Features.md §17](../wiki/Features.md).
 - The test lab of the maintainers' workstation is described in a **local, uncommitted** file,
@@ -15,8 +15,11 @@ current: update the *State* and *Next* sections whenever you finish or start a g
 
 ## 1. State at 1.0.3
 
-**Released:** `v1.0.3` on `main` (notes in [docs/releases/1.0.3.md](../releases/1.0.3.md)).
-No pull request of the lab work is open.
+**Tagged version:** v1.0.3 on main. The [release notes](../releases/1.0.3.md)
+describe the scale fixes. The [release workflow](https://github.com/proxmotion-devs/proxmotion/actions/runs/49896224955)
+failed during image build setup and skipped the native archive. Confirm publication
+before planning a release-artifact upgrade. The [1.0.3 reconciliation](test-backlog.md#103-reconciliation)
+records existing evidence through 2026-12-17.
 
 **Verified on a real Proxmox VE 9.3.1 lab** (nested, three-node cluster with Ceph RBD, HA and
 ZFS replication, plus a standalone node), in the runs of 2026-12-06 to 2026-12-16:
@@ -36,27 +39,29 @@ The details, with dates, are struck through in AGENTS.md §10 and listed in Feat
 
 ## 2. Next, in order
 
-The IDs refer to [test-backlog.md](test-backlog.md). Section 2 of the backlog was written for
-0.1.9-rc.2; some of its items were covered by later lab runs without being ticked there.
-Search AGENTS.md §10 for the feature before you run one again, and tick what you find covered.
+The IDs refer to [test-backlog.md](test-backlog.md). Start with the first open eligible
+item in the list below. The 1.0.3 review found that E1 still needs the complete selection
+list and power-state assertions. Leave verified items closed and retain the individual
+prerequisites of partial and open items.
 
-1. **No preparation needed** (lab as it is):
+1. **Existing lab first**, as each check's prerequisites allow:
    - backlog §2 (new features: E, D, N, T, A, K, R items);
-   - §3 regression G1–G16;
-   - §6 topology T10–T17 (`remote_migrate` offline and on ZFS, linked clones on Ceph, disk
-     moves on shared storage and of a stopped server);
-   - §8 networking NW1–NW6, §10 Linux and FreeBSD L1–L10 (FreeBSD ISO path), §11 recipes
-     R1–R6 (certbot);
+   - §3 regression G1–G15, with TLS and Windows portions following their preparation groups;
+   - §6 topology TM1–TM6 and remaining T10–T17, including disk moves on shared storage
+     and of a stopped server, subject to each storage and hardware prerequisite;
+   - §8 networking, §10 Linux and FreeBSD (including the FreeBSD ISO path), and §11
+     recipes with available prerequisites;
    - §12 backups B1–B7, §13 dashboard U1–U6, §17 S2 (24-hour scheduler run) and S4
      (dashboard with 50 Proxmox tasks).
 2. **Small preparation:**
    - Proxmox Backup Server with a pool-limited token (B-items);
-   - PowerDNS PTR right after creation;
-   - native upgrade with `sudo proxmotion upgrade` from 1.0.2 to 1.0.3, Let's Encrypt and the
-     console through TLS (I1–I7);
+   - prepare the PowerDNS reverse zone for the remaining Windows PTR case;
+   - native upgrade with `sudo proxmotion upgrade` from 1.0.2 to 1.0.3 after the archive is
+     published, Let's Encrypt and the console through TLS;
    - Reverb over `wss://` with 2FA;
    - IPv6 V1–V7 (needs an IPv6 block on the lab).
-3. **Windows, last** (the maintainers want it done last): M1–M7 on the Server 2022 template.
+3. **Windows, last** (the maintainers want it done last): M1–M7 on the Server 2022 template
+   and Windows portions of earlier groups, including NW5.
 4. **Needs systems or decisions the maintainers must provide:**
    - WHMCS W1–W11 (a real WHMCS 8/9; this decides production readiness);
    - WISECP P1–P6;
@@ -64,6 +69,42 @@ Search AGENTS.md §10 for the feature before you run one again, and tick what yo
    - MariaDB 10.11 and MySQL 8 with existing data (DB1–DB3);
    - public GHCR images for the Docker path;
    - arm64 and CloudLinux hardware or licences.
+
+### Next eligible check E1
+
+This checklist is ready for a future maintainer-authorised session. E2 and E8 show that
+running and stopped guests were selected in the prior run. E1 needs the selection list
+compared against an independent inventory.
+
+- [ ] Confirm authorisation for E1 on the dedicated lab and record the claim in the
+  local claims file before preparing fixtures or changing shared lab state. Use a test
+  administrator and the dedicated test pool. Use disposable panel-managed guests and
+  keep the cluster and inventories stable during comparison. Record the version actually
+  installed on the test panel and the Proxmox version on the test nodes.
+- [ ] Prepare or identify at least three non-terminated test guests on source node A,
+  including a running and a stopped guest. Identify a terminated panel record from A and
+  an active guest assigned to peer node B as exclusion controls. Have B and a matching
+  storage available for the evacuation dialog. Verify the fixtures in the panel inventory
+  and confirm running/stopped state in Proxmox using its UI or read-only API.
+- [ ] Open the source node's admin page and choose **Move servers to another node**. Compare the dialog
+  against the inventory. Each non-terminated guest assigned to A must appear exactly
+  once with its current state. The terminated record and the guest on B must be absent.
+  Close the dialog without submitting a move. Confirm no move task or evacuation audit
+  event was created and node maintenance state stayed as it was.
+- [ ] Record UTC date and time, panel version/commit, Proxmox version, topology and
+  storage type, token role scope, and an anonymised expected/actual list with each
+  guest's node, panel lifecycle state and Proxmox power state. Capture a redacted
+  screenshot or transcription of the dialog and the before/after task and audit check.
+  Keep credentials, actual IPs and hostnames, identifiers that expose the lab, and
+  customer data out of evidence. Reference E1, PR #137 for the earlier partial context,
+  and the resulting evidence PR.
+- [ ] If a prerequisite is missing, record the reason and leave E1 open. If an assertion
+  fails, record the exact observable discrepancy and leave E1 open. On a full pass, date
+  the result in AGENTS.md §10, tick E1 in the backlog and update the verification summary
+  at the next release. Remove the claim when the session ends.
+
+Follow [AGENTS.md §7](../../AGENTS.md#7-security-rules-important) and the shared-lab rules
+below. E1 uses the panel and read-only evidence from Proxmox. It requires no host shell.
 
 ## 3. How to work here
 
