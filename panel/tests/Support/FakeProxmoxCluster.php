@@ -111,6 +111,15 @@ class FakeProxmoxCluster
     /** When set, clone tasks of this VMID fail with this exit status. */
     public ?string $failClone = null;
 
+    /**
+     * Clone tasks that fail this many times more on the target storage's lock, as Proxmox's
+     * do when many clones allocate on one storage at once; like Proxmox, they leave no VM.
+     */
+    public int $storageLockTimeouts = 0;
+
+    /** Disk resizes that fail this many times more on the storage's lock, changing nothing. */
+    public int $resizeLockTimeouts = 0;
+
     /** When set, linked clone requests (full=0) are refused with this message. */
     public ?string $refuseLinkedClone = null;
 
@@ -496,6 +505,12 @@ class FakeProxmoxCluster
 
             if ($linked && $this->refuseLinkedClone !== null) {
                 return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', $this->refuseLinkedClone));
+            }
+
+            if ($this->storageLockTimeouts > 0) {
+                $this->storageLockTimeouts--;
+
+                return $this->upid($node, 'qmclonelock-fail', $vmid);
             }
 
             $this->vms[$newId] = [
@@ -890,6 +905,8 @@ class FakeProxmoxCluster
             str_contains($upid, ':qmigrate-fail:') => $this->failMigration,
             (bool) preg_match('/:qm(snapshot|rollback|delsnapshot)-fail:/', $upid) => $this->failSnapshot,
             str_contains($upid, ':qmreboot-fail:') => $this->rebootFailure,
+            str_contains($upid, ':resizelock-fail:') => "can't lock file '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout",
+            str_contains($upid, ':qmclonelock-fail:') => "clone failed: can't lock file '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout",
             str_contains($upid, ':qmrestoreid-fail:') => "backup belongs to another guest: its uid 'aaaa' differs from uid 'bbbb' of the existing VM - use 'allow-identity-mismatch' to overwrite the VM anyway",
             str_contains($upid, ':imgdelinuse-fail:') => "lvremove 'pve/vm-cloudinit' error:   Logical volume in use.",
             (bool) preg_match('/:(vzdump|qmrestore|imgdel)-fail:/', $upid) => $this->failBackup,
@@ -961,6 +978,13 @@ class FakeProxmoxCluster
     private function resize(int $vmid, array $data): PromiseInterface
     {
         $disk = (string) $data['disk'];
+
+        if ($this->resizeLockTimeouts > 0) {
+            $this->resizeLockTimeouts--;
+
+            return $this->upid((string) $this->vms[$vmid]['node'], 'resizelock-fail', $vmid);
+        }
+
         $this->vms[$vmid]['config'][$disk] = preg_replace('/size=[^,]+/', 'size='.$data['size'], (string) $this->vms[$vmid]['config'][$disk]);
 
         return $this->ok(null);

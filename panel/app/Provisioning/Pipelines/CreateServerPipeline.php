@@ -316,7 +316,8 @@ final readonly class CreateServerPipeline implements StagedPipeline
 
         if ($delay === null) {
             $message = $task->stageValue('message');
-            $task->completeStep('clone', is_string($message) ? $message : null);
+            $retries = $task->stageValue('lock_retries');
+            $task->completeStep('clone', trim((is_string($message) ? $message : '').(is_int($retries) ? " Started again {$retries} time(s) after Proxmox's storage lock timed out." : '')) ?: null);
         }
 
         return $delay;

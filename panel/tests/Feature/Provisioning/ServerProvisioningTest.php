@@ -319,6 +319,44 @@ class ServerProvisioningTest extends TestCase
         $this->assertSame('VM already exists.', $server->tasks()->latest('id')->first()->steps[0]['message']);
     }
 
+    public function test_a_clone_failed_on_the_storage_lock_is_started_again()
+    {
+        // Proxmox fails clones that waited too long for a busy storage's lock and leaves no VM.
+        $this->proxmox->storageLockTimeouts = 2;
+        Sleep::fake(syncWithCarbon: true);
+
+        $server = app(ServerCreator::class)->create($this->order());
+
+        $this->assertSame(ServerStatus::Active, $server->refresh()->status);
+        $clones = array_filter($this->proxmox->writePaths(), fn ($write) => str_ends_with($write, '/clone'));
+        $this->assertCount(3, $clones);
+        $this->assertStringContainsString("Started again 2 time(s) after Proxmox's storage lock timed out.", (string) $server->tasks()->sole()->steps[0]['message']);
+    }
+
+    public function test_a_resize_failed_on_the_storage_lock_runs_again()
+    {
+        $this->proxmox->resizeLockTimeouts = 1;
+        Sleep::fake(syncWithCarbon: true);
+
+        $server = app(ServerCreator::class)->create($this->order());
+
+        $this->assertSame(ServerStatus::Active, $server->refresh()->status);
+        $this->assertStringContainsString('size='.$server->disk_mib.'M', (string) $this->proxmox->vms[$server->vmid]['config']['scsi0']);
+    }
+
+    public function test_a_clone_failing_on_the_storage_lock_again_and_again_fails_the_task()
+    {
+        $this->proxmox->storageLockTimeouts = 10;
+        Sleep::fake(syncWithCarbon: true);
+
+        $server = app(ServerCreator::class)->create($this->order());
+
+        $this->assertSame(ServerStatus::Error, $server->refresh()->status);
+        $this->assertStringContainsString("can't lock file '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout", (string) $server->tasks()->sole()->error);
+        $clones = array_filter($this->proxmox->writePaths(), fn ($write) => str_ends_with($write, '/clone'));
+        $this->assertCount(6, $clones, 'Started once and again five times.');
+    }
+
     public function test_rerunning_configuration_keeps_the_mac_address()
     {
         $server = app(ServerCreator::class)->create($this->order());

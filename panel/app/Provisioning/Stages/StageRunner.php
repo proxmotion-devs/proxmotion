@@ -30,6 +30,9 @@ final readonly class StageRunner
     /** Seconds until a stage that could not reach Proxmox is run again. */
     public const UNREACHABLE_RETRY_SECONDS = 15;
 
+    /** How often a stage whose Proxmox task timed out on its storage's lock runs again. */
+    public const STORAGE_LOCK_RETRIES = 5;
+
     /**
      * A run that could not reach Proxmox (a node restarting, a network
      * outage of a few seconds): the stage is run again after a short wait,
@@ -207,8 +210,12 @@ final readonly class StageRunner
         // stage's state as it moves on): a backup cancelled in between still
         // finds the vzdump that wrote its archive (TaskFailer::stopBackup()).
         // A stage run again checks the finished task instead of starting one.
-        if ($client->taskWaiter()->check($upid)) {
-            return null;
+        try {
+            if ($client->taskWaiter()->check($upid)) {
+                return null;
+            }
+        } catch (ProxmoxTaskFailed $e) {
+            return $this->retryAfterStorageLock($task, $e);
         }
 
         $deadline = $task->stageValue('upid_deadline');
@@ -218,5 +225,26 @@ final readonly class StageRunner
         }
 
         return $pollSeconds;
+    }
+
+    /**
+     * Many tasks on one storage at once wait for its lock, and Proxmox fails those that
+     * wait longer than its timeout before they change anything ("can't lock file
+     * '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout": clones and resizes of
+     * 100 servers ordered within a minute, PVE 9.3.1, 2026-12-16). The stage runs again,
+     * later each time, a few times; it checks what exists before it starts the task again.
+     */
+    private function retryAfterStorageLock(Task $task, ProxmoxTaskFailed $failure): int
+    {
+        $retries = $task->stageValue('lock_retries');
+        $retries = is_int($retries) ? $retries : 0;
+
+        if ($retries >= self::STORAGE_LOCK_RETRIES || ! preg_match("/can't lock file '[^']*\/pve-storage-[^']*' - got timeout/", $failure->getMessage())) {
+            throw $failure;
+        }
+
+        $task->rememberForStage(['upid' => null, 'upid_deadline' => null, 'lock_retries' => $retries + 1]);
+
+        return 15 * ($retries + 1);
     }
 }
