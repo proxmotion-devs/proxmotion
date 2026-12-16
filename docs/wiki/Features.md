@@ -775,7 +775,9 @@ In the evening of 11 December (0.1.8-rc.7): console links kept out of nginx's ac
 
 On 13 December (0.1.8): moving a running Debian 13 server's disks between LVM-thin and ZFS (live, about 61 s each, old volumes deleted), its cloud-init drive included (instance ID, SSH host keys and hostname unchanged after a restart; the old copy the VM still held deleted by a restart through the panel), *Add to pool* for a VM outside the resource pool, and the physical disk of a server's storage on its page (with a token holding every privilege on `/`).
 
-**Not yet checked on real systems** (among others): IPv6 inside the guest, the provider side of routed addresses, Ceph, Let's Encrypt in the native installer, the host upgrader (`proxmotion upgrade`) on a real server, certbot inside the bundled apps, the WHMCS module, most of the WISECP module, and the published Docker images.
+On 16 December (1.0.2): a three-node Proxmox VE 9.3.1 cluster with Ceph RBD, HA and ZFS replication next to a standalone node. Checked there: placement and moves on Ceph, moves between the cluster and the standalone node both ways (fixed: the cluster's root CA is accepted as the incoming fingerprint), a node failing under HA, Ceph and storage health, the dashboard's figures (fixed: guest traffic rates), reboots of guests that ignore them (fixed: stopped and started), disk moves with a pool-limited token (fixed: old copies deleted through the VM), syncs of several clusters, VMID reuse after termination and across moves, idempotent API writes, the console's keyboard layouts and the Harbor theme. Also fixed: a write pveproxy could not forward in time is treated as possibly received, a server on a node that is down is no longer shown stopped, and a container no longer inherits the firewall file a VM moved away left under its VMID.
+
+**Not yet checked on real systems** (among others): IPv6 inside the guest, the provider side of routed addresses, Let's Encrypt in the native installer, the host upgrader (`proxmotion upgrade`) on a real server, certbot inside the bundled apps, the WHMCS module, most of the WISECP module, and the published Docker images.
 
 ---
 
