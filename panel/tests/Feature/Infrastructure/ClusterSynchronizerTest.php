@@ -15,7 +15,9 @@ use App\Proxmox\Exceptions\ProxmoxAuthenticationFailed;
 use App\Proxmox\Exceptions\ProxmoxException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Tests\Concerns\FakesProxmox;
 use Tests\TestCase;
 
@@ -54,6 +56,42 @@ class ClusterSynchronizerTest extends TestCase
         $this->assertSame($snapshot, $cluster->ha_snapshot);
         $this->assertSame('permission', $cluster->ha_sync_error);
         $this->assertNull($cluster->last_sync_error);
+    }
+
+    public function test_a_sync_skips_the_cluster_while_another_sync_of_it_keeps_running(): void
+    {
+        // The scheduled infra:sync and a SyncCluster job at the same time each recorded
+        // the drifts the other had just found, so every drift was listed (and mailed) twice.
+        $this->fakeProxmox();
+        Sleep::fake(syncWithCarbon: true);
+        $cluster = Cluster::factory()->create();
+        $other = Cache::lock('cluster-sync:'.$cluster->id, 240);
+        $this->assertTrue($other->get());
+
+        $this->assertFalse(app(ClusterSynchronizer::class)->sync($cluster));
+
+        $this->assertNull($cluster->refresh()->last_synced_at);
+        Http::assertNothingSent();
+        $this->assertFalse(Cache::lock('cluster-sync:'.$cluster->id, 240)->get(), 'the other sync keeps its lock');
+
+        $other->release();
+        $this->assertTrue(app(ClusterSynchronizer::class)->sync($cluster));
+        $this->assertNotNull($cluster->refresh()->last_synced_at);
+        $this->assertTrue(Cache::lock('cluster-sync:'.$cluster->id, 240)->get(), 'the lock is released after the sync');
+    }
+
+    public function test_a_failed_sync_releases_the_cluster(): void
+    {
+        $this->fakeProxmox(['*/version' => Http::response(['data' => null], 500)]);
+        $cluster = Cluster::factory()->create();
+
+        try {
+            app(ClusterSynchronizer::class)->sync($cluster);
+            $this->fail('The sync should have failed.');
+        } catch (ProxmoxException) {
+        }
+
+        $this->assertTrue(Cache::lock('cluster-sync:'.$cluster->id, 240)->get());
     }
 
     public function test_it_mirrors_the_cluster_in_the_database()

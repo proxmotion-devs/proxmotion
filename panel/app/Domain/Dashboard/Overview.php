@@ -244,9 +244,12 @@ final readonly class Overview
         };
 
         $panel = $source === 'proxmox' ? collect() : Task::query()
-            ->whereHas('server', fn (Builder $query) => $query->whereIn('node_id', $nodeIds))
+            // The node a task ran on, or the server's for tasks queued before that was recorded.
+            ->where(fn (Builder $query) => $query->whereIn('node_id', $nodeIds)
+                ->orWhere(fn (Builder $query) => $query->whereNull('node_id')
+                    ->whereHas('server', fn (Builder $query) => $query->whereIn('node_id', $nodeIds))))
             ->when($statuses !== null, fn (Builder $query) => $query->whereIn('status', $statuses))
-            ->with('server:id,uuid,hostname,node_id,status', 'server.node:id,name')
+            ->with('node:id,name', 'server:id,uuid,hostname,node_id,status', 'server.node:id,name')
             ->latest('id')
             ->limit($limit)
             ->get()
@@ -256,7 +259,7 @@ final readonly class Overview
                 'type' => $task->type->value,
                 'target' => null,
                 'server' => ['uuid' => $task->server->uuid, 'hostname' => $task->server->hostname, 'terminated' => $task->server->status === ServerStatus::Terminated],
-                'node' => $task->server->node->name,
+                'node' => ($task->node ?? $task->server->node)->name,
                 'user' => null,
                 'status' => $task->status->value,
                 'error' => $task->error === null ? null : Str::limit($task->error, 200),

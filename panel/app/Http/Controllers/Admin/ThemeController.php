@@ -18,6 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,6 +33,8 @@ final class ThemeController extends Controller
             'themes' => $themes->listing(), 'active' => $themes->active(), 'selected' => PanelSettings::theme(),
             'forced' => (bool) config('proxmotion.force_default'),
             'feed' => filled(config('proxmotion.theme_feed')),
+            // A Vite development server (public/hot) serves the theme it was started with.
+            'devServer' => Vite::isRunningHot(),
             'inspection' => $request->session()->get('themeInspection'),
             'updates' => $request->session()->get('themeUpdates'),
         ]);
