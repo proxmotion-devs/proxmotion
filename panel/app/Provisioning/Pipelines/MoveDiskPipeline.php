@@ -333,8 +333,9 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
             self::recordStorage($server, $target);
         }
 
-        // A running VM can keep its old cloud-init drive in use until it restarts.
-        if (self::isCloudInit($from) && ! StaleVolumes::remove($client, $server->node->name, $from, $config)) {
+        // A running VM can keep its old cloud-init drive in use until it restarts; a stopped one cannot.
+        $stopped = $client->qemu($server->node->name)->status($server->vmid)['status'] !== 'running';
+        if (self::isCloudInit($from) && ! StaleVolumes::remove($client, $server->node->name, $from, $config, $stopped ? $server->vmid : null)) {
             StaleVolumes::remember($server, $from);
         }
     }
@@ -354,8 +355,11 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
             fn (string $volume) => self::isCloudInit($volume) && StaleVolumes::belongsTo($volume, $server->vmid),
         );
 
+        // A copy the server left while it ran stays open until the VM restarts; others are not open.
+        $open = array_column(StaleVolumes::entries($server), 'volume');
+
         foreach ($volumes as $volume) {
-            if (! StaleVolumes::remove($client, $node, $volume, $config)) {
+            if (! StaleVolumes::remove($client, $node, $volume, $config, in_array($volume, $open, true) ? null : $server->vmid)) {
                 return false;
             }
 
