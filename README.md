@@ -77,7 +77,16 @@ Or with Docker:
 ```bash
 export CONSOLE_PROXY_SECRET="$(openssl rand -hex 32)"
 docker compose -f deploy/docker/compose.yml up -d
+cp panel/.env.example panel/.env
+docker compose -f deploy/docker/compose.yml exec app composer install
+docker compose -f deploy/docker/compose.yml exec app npm ci
+docker compose -f deploy/docker/compose.yml exec app php artisan key:generate
+docker compose -f deploy/docker/compose.yml exec app php artisan migrate --seed
+docker compose -f deploy/docker/compose.yml exec app npm run build
+docker compose -f deploy/docker/compose.yml exec -e PANEL_THEME=harbor app npm run build
 ```
+
+The panel is then at `http://localhost:8000`, serving the built assets of the theme chosen under *Themes*. For changes to the frontend, start the Vite development server too (`docker compose -f deploy/docker/compose.yml --profile vite up -d vite`): while it runs it serves the theme it was started with (`PANEL_THEME`, default `default`), and on Docker Desktop the first page load takes up to a minute. Stopping it (`… --profile vite stop vite`) returns the panel to the built assets.
 
 Keep the same console proxy secret for subsequent Compose commands, for example
 by saving it in the local Compose environment for this project.
