@@ -365,6 +365,31 @@ class PowerTest extends TestCase
         $this->assertLiveState(null, ['state' => 'elsewhere', 'node' => 'pve2'], null);
     }
 
+    public function test_a_vm_ha_restarted_on_another_node_is_not_reported_stopped()
+    {
+        // The server's node went down and HA started the VM on pve2. Proxmox still answers
+        // status/current for the dead node, with "stopped" (PVE 9.3.1, 2026-12-16).
+        $this->proxmox->vms[100]['node'] = 'pve2';
+        $this->proxmox->offlineNodes = ['pve1'];
+
+        $this->assertLiveState(null, ['state' => 'elsewhere', 'node' => 'pve2'], null);
+        $this->assertNotContains('POST /nodes/pve1/qemu/100/agent/ping', $this->proxmox->writePaths());
+    }
+
+    public function test_the_power_state_of_a_vm_on_a_node_that_is_down_is_unknown()
+    {
+        $this->proxmox->offlineNodes = ['pve1'];
+
+        $this->assertLiveState(null, ['state' => 'present', 'node' => null], null);
+    }
+
+    public function test_a_stopped_vm_on_its_node_is_still_reported_stopped()
+    {
+        $this->proxmox->vms[100]['status'] = 'stopped';
+
+        $this->assertLiveState('stopped', ['state' => 'present', 'node' => null], null);
+    }
+
     public function test_a_move_the_panel_has_not_recorded_is_not_reported_as_missing()
     {
         unset($this->proxmox->vms[100]);

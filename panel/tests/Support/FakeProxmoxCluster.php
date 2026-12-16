@@ -284,6 +284,14 @@ class FakeProxmoxCluster
     /** @var list<int> VMIDs that answer "does not exist" on every node but their own, as Proxmox does after a migration */
     public array $strictNode = [];
 
+    /**
+     * @var list<string> nodes that are down. As on PVE 9.3.1 (2026-12-16), status/current asked for
+     *                   a VM on such a node answers "stopped" from the node that got the request, even
+     *                   when HA has started the VM on another node, and /cluster/resources lists the
+     *                   VMs still on it as "unknown".
+     */
+    public array $offlineNodes = [];
+
     /** @var array<string, self> the clusters by API host, when several are installed (installAll()) */
     private array $network = [];
 
@@ -443,6 +451,10 @@ class FakeProxmoxCluster
 
         if ($vm !== null && in_array($vmid, $this->strictNode, true) && $vm['node'] !== $node) {
             $vm = null;
+        }
+
+        if ($vm !== null && $suffix === '/status/current' && in_array($node, $this->offlineNodes, true)) {
+            return $this->ok(['vmid' => $vmid, 'status' => 'stopped', 'qmpstatus' => 'stopped', 'uptime' => 0]);
         }
 
         if ($suffix === '/clone' && $method === 'POST') {
@@ -1507,7 +1519,7 @@ class FakeProxmoxCluster
                 'type' => 'qemu',
                 'name' => $vm['config']['name'],
                 'template' => $vm['template'] ? 1 : 0,
-                'status' => $vm['status'],
+                'status' => in_array($vm['node'], $this->offlineNodes, true) ? 'unknown' : $vm['status'],
                 'pool' => $vm['pool'],
                 // Proxmox lists a config lock (verified PVE 9.3.1, 2026-12-13).
                 ...(isset($vm['config']['lock']) ? ['lock' => $vm['config']['lock']] : []),
