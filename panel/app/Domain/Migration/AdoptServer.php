@@ -186,6 +186,7 @@ final readonly class AdoptServer
                 $task = new Task;
                 $task->forceFill([
                     'server_id' => $server->id,
+                    'node_id' => $server->node_id,
                     'user_id' => $actor?->id,
                     'type' => TaskType::Adopt,
                     'status' => TaskStatus::Succeeded,

@@ -17,6 +17,7 @@ use App\Models\Package;
 use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
+use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\FakesProxmox;
@@ -129,6 +130,33 @@ class OverviewTest extends TestCase
         $this->assertSame(['qmstart', 'qmclone'], array_column(array_slice($tasks, 1), 'type'));
         $this->assertSame(['succeeded', 'failed'], array_column(array_slice($tasks, 1), 'status'));
         $this->assertSame('unable to create VM 102 - storage full', $tasks[2]['error']);
+    }
+
+    public function test_panel_tasks_stay_under_the_node_they_ran_on_after_a_move(): void
+    {
+        [$pve1, $pve2] = [$this->node('pve1'), $this->node('pve2')];
+        $server = Server::factory()->create(['node_id' => $pve1->id, 'cluster_id' => $pve1->cluster_id]);
+        $ran = app(TaskRunner::class)->start($server, TaskType::Reboot, dispatch: false);
+        $this->assertSame($pve1->id, $ran->node_id);
+        // A task queued before the node was recorded follows the server.
+        $older = new Task;
+        $older->forceFill(['server_id' => $server->id, 'type' => TaskType::Create, 'status' => TaskStatus::Succeeded, 'steps' => [], 'started_at' => now()->subHour()])->save();
+        $ran->forceFill(['status' => TaskStatus::Succeeded])->save();
+
+        $server->forceFill(['node_id' => $pve2->id])->save();
+
+        $all = collect((new Overview(Node::query()->with('cluster')->get()))->tasks(source: 'panel'));
+        $this->assertSame([$ran->uuid => 'pve1', $older->uuid => 'pve2'], $all->pluck('node', 'id')->all());
+
+        $onPve1 = (new Overview(Node::query()->with('cluster')->whereKey($pve1->id)->get()))->tasks(source: 'panel');
+        $this->assertSame([$ran->uuid], array_column($onPve1, 'id'));
+        $onPve2 = (new Overview(Node::query()->with('cluster')->whereKey($pve2->id)->get()))->tasks(source: 'panel');
+        $this->assertSame([$older->uuid], array_column($onPve2, 'id'));
+
+        // A node removed later still names its tasks.
+        $pve1->delete();
+        $all = collect((new Overview(Node::query()->withTrashed()->with('cluster')->get()))->tasks(source: 'panel'));
+        $this->assertSame('pve1', $all->firstWhere('id', $ran->uuid)['node'] ?? null);
     }
 
     public function test_proxmox_tasks_of_the_panels_servers_link_to_them(): void
