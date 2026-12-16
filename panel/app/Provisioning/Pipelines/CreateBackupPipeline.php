@@ -118,25 +118,17 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
         return $delay;
     }
 
-    /**
-     * Find the volume vzdump wrote: by the uuid in its notes, else the
-     * newest one of the VM since the task started that no backup records.
-     */
     private function record(Task $task, Server $server): null
     {
         $uuid = (string) ($task->input['backup'] ?? '');
         $storage = (string) ($task->input['storage'] ?? '');
         $client = $this->clients->forCluster($server->cluster);
         $volumes = $client->nodes()->backups($server->node->name, $storage, $server->vmid);
-        $known = $server->backups()->where('uuid', '!=', $uuid)->pluck('volume')->all();
-        $since = ($task->started_at ?? now())->getTimestamp() - 60;
-
-        $volume = collect($volumes)->first(fn (BackupVolume $volume) => str_contains($volume->notes, $uuid))
-            ?? collect($volumes)
-                ->filter(fn (BackupVolume $volume) => ! in_array($volume->volume, $known, true) && ($volume->createdAt ?? 0) >= $since)
-                ->sortByDesc(fn (BackupVolume $volume) => $volume->createdAt)
-                ->first()
-            ?? throw new ProvisioningException('Proxmox finished the backup, but it is not on its backup storage.');
+        // A VMID can be reused while archives from a previous server still exist.
+        $volume = collect($volumes)->first(fn (BackupVolume $volume) => $uuid !== ''
+            && str_starts_with($volume->notes, "Proxmotion backup {$uuid} of ")
+            && str_ends_with(rtrim($volume->notes), "(server {$server->uuid})"))
+            ?? throw new ProvisioningException('No Proxmox archive matches this backup. No archive was linked to the server.');
 
         $backup = Backup::query()->where('uuid', $uuid)->first() ?? new Backup;
         $backup->forceFill([
