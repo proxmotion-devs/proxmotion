@@ -346,6 +346,88 @@ class ServerMoveTest extends TestCase
         $this->assertSame(['check', 'migrate', 'record', 'adopt', 'firewall', 'verify'], array_column($task->steps, 'key'));
     }
 
+    public function test_a_saved_root_ca_fingerprint_lets_servers_move_to_any_node_of_the_cluster()
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        [$ca, $caKey] = self::certificate('Proxmox Virtual Environment');
+        [$node] = self::certificate('pveb1.example.com', $ca, $caKey);
+        $this->other->certificates['pveb1'] = [
+            ['filename' => 'pve-root-ca.pem', 'pem' => $ca],
+            ['filename' => 'pve-ssl.pem', 'pem' => $node],
+        ];
+        $pveb1->cluster->forceFill(['tls_fingerprint' => self::fingerprint($ca)])->save();
+
+        $task = $this->move(new MoveTarget(node: $pveb1))->tasks()->sole();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        // The source checks the certificate the node presents, not the CA's.
+        $this->assertStringEndsWith(',fingerprint='.self::fingerprint($node), $this->proxmox->remoteMigrations[0]['target-endpoint']);
+    }
+
+    public function test_a_fingerprint_that_fits_neither_the_node_nor_its_ca_fails_the_move_before_anything_changes()
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        [$ca, $caKey] = self::certificate('Proxmox Virtual Environment');
+        [$node] = self::certificate('pveb1.example.com', $ca, $caKey);
+        [$other] = self::certificate('pveb2.example.com', $ca, $caKey);
+        // A CA that did not sign the node's certificate is refused too.
+        [$forged] = self::certificate('Proxmox Virtual Environment');
+        $this->other->certificates['pveb1'] = [
+            ['filename' => 'pve-root-ca.pem', 'pem' => $forged],
+            ['filename' => 'pve-ssl.pem', 'pem' => $node],
+        ];
+
+        foreach ([self::fingerprint($other), self::fingerprint($forged)] as $saved) {
+            $pveb1->cluster->forceFill(['tls_fingerprint' => $saved])->save();
+            $move = $this->move(new MoveTarget(node: $pveb1));
+            $task = $move->tasks()->sole();
+
+            $this->assertSame(TaskStatus::Failed, $task->status);
+            $this->assertStringContainsString('pve-root-ca.pem', (string) $task->error);
+            $this->assertSame([], $this->proxmox->remoteMigrations, 'Nothing was copied.');
+            $this->assertSame('running', $this->proxmox->vms[$this->server->vmid]['status'], 'The server keeps running where it was.');
+        }
+    }
+
+    public function test_the_fingerprint_of_the_node_itself_is_still_accepted()
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        [$node] = self::certificate('pveb1.example.com');
+        $this->other->certificates['pveb1'] = [['filename' => 'pve-ssl.pem', 'pem' => $node]];
+        $pveb1->cluster->forceFill(['tls_fingerprint' => strtolower(self::fingerprint($node))])->save();
+
+        $task = $this->move(new MoveTarget(node: $pveb1))->tasks()->sole();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertStringEndsWith(',fingerprint='.self::fingerprint($node), $this->proxmox->remoteMigrations[0]['target-endpoint']);
+    }
+
+    /**
+     * A self-signed certificate, or one signed by $issuer.
+     *
+     * @return array{string, \OpenSSLAsymmetricKey}
+     */
+    private static function certificate(string $commonName, ?string $issuer = null, ?\OpenSSLAsymmetricKey $issuerKey = null): array
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        assert($key instanceof \OpenSSLAsymmetricKey);
+        $request = openssl_csr_new(['commonName' => $commonName], $key, ['digest_alg' => 'sha256']);
+        assert($request !== false && ! is_bool($request));
+        $certificate = openssl_csr_sign($request, $issuer, $issuerKey ?? $key, 30, ['digest_alg' => 'sha256'], random_int(1, PHP_INT_MAX));
+        assert($certificate !== false);
+        openssl_x509_export($certificate, $pem);
+
+        return [$pem, $key];
+    }
+
+    private static function fingerprint(string $pem): string
+    {
+        return implode(':', str_split(strtoupper((string) openssl_x509_fingerprint($pem, 'sha256')), 2));
+    }
+
     public function test_a_taken_vmid_on_the_target_gives_the_server_a_new_one()
     {
         config(['proxmotion.moves.cross_cluster' => true]);

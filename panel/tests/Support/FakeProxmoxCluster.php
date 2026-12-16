@@ -262,6 +262,9 @@ class FakeProxmoxCluster
     /** @var list<array<string, mixed>> remote_migrate requests, the endpoint included */
     public array $remoteMigrations = [];
 
+    /** @var array<string, list<array{filename: string, pem: string}>> per node: GET /nodes/{node}/certificates/info */
+    public array $certificates = [];
+
     /** @var array<string, string> per API host: the node that answers there (remote migrations land on it) */
     public array $hostNodes = [];
 
@@ -388,6 +391,7 @@ class FakeProxmoxCluster
             (bool) preg_match('#^/nodes/([^/]+)/tasks/(.+)/status$#', $path, $m) => $this->taskStatus(urldecode($m[2])),
             (bool) preg_match('#^/nodes/([^/]+)/tasks/([^/]+)$#', $path, $m) && $method === 'DELETE' => $this->stopTask(urldecode($m[2])),
             // Backups (docs/adr/0051 §4).
+            (bool) preg_match('#^/nodes/([^/]+)/certificates/info$#', $path, $m) => $this->ok($this->certificates[urldecode($m[1])] ?? []),
             (bool) preg_match('#^/nodes/([^/]+)/vzdump$#', $path, $m) && $method === 'POST' => $this->vzdump($m[1], $data),
             (bool) preg_match('#^/nodes/([^/]+)/storage/([^/]+)/content$#', $path, $m) && $method === 'GET' => $this->backupList(urldecode($m[2]), $query),
             (bool) preg_match('#^/nodes/([^/]+)/storage/([^/]+)/content/(.+)$#', $path, $m) && $method === 'DELETE' => $this->deleteBackupVolume($m[1], urldecode($m[2]), urldecode($m[3])),

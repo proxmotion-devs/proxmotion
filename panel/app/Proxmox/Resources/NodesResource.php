@@ -8,6 +8,7 @@ use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\BridgeInfo;
 use App\Proxmox\Data\DiskInfo;
 use App\Proxmox\Data\DiskSmart;
+use App\Proxmox\Data\NodeCertificate;
 use App\Proxmox\Data\NodeInfo;
 use App\Proxmox\Data\NodeRrdPoint;
 use App\Proxmox\Data\NodeStatus;
@@ -51,6 +52,19 @@ final readonly class NodesResource
     public function status(string $node): NodeStatus
     {
         return NodeStatus::fromArray((array) $this->client->get('/nodes/'.rawurlencode($node).'/status'));
+    }
+
+    /**
+     * The node's certificates with their PEM (Sys.Audit on the node).
+     *
+     * @return list<NodeCertificate>
+     */
+    public function certificates(string $node): array
+    {
+        return array_map(
+            NodeCertificate::fromArray(...),
+            ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/certificates/info')),
+        );
     }
 
     /**
