@@ -9,6 +9,7 @@ use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Proxmox\Data\Upid;
+use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\Exceptions\ProxmoxTaskFailed;
 use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClient;
@@ -29,6 +30,9 @@ final readonly class StageRunner
 
     /** Seconds until a stage that could not reach Proxmox is run again. */
     public const UNREACHABLE_RETRY_SECONDS = 15;
+
+    /** How often a stage whose Proxmox task timed out on its storage's lock runs again. */
+    public const STORAGE_LOCK_RETRIES = 5;
 
     /**
      * A run that could not reach Proxmox (a node restarting, a network
@@ -192,7 +196,15 @@ final readonly class StageRunner
         $value = $task->stageValue('upid');
 
         if (! is_string($value)) {
-            $upid = $start();
+            try {
+                $upid = $start();
+            } catch (ProxmoxRequestFailed $e) {
+                if (! self::workerNotStarted($e)) {
+                    throw $e;
+                }
+
+                return $this->retryAfterStorageLock($task, $e);
+            }
 
             if ($upid === null) {
                 return null;
@@ -207,8 +219,12 @@ final readonly class StageRunner
         // stage's state as it moves on): a backup cancelled in between still
         // finds the vzdump that wrote its archive (TaskFailer::stopBackup()).
         // A stage run again checks the finished task instead of starting one.
-        if ($client->taskWaiter()->check($upid)) {
-            return null;
+        try {
+            if ($client->taskWaiter()->check($upid)) {
+                return null;
+            }
+        } catch (ProxmoxTaskFailed $e) {
+            return $this->retryAfterStorageLock($task, $e);
         }
 
         $deadline = $task->stageValue('upid_deadline');
@@ -218,5 +234,38 @@ final readonly class StageRunner
         }
 
         return $pollSeconds;
+    }
+
+    /**
+     * Many tasks on one storage at once wait for its lock, and Proxmox fails those that
+     * wait longer than its timeout before they change anything ("can't lock file
+     * '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout": clones and resizes of
+     * 100 servers ordered within a minute, PVE 9.3.1, 2026-12-16). The stage runs again,
+     * later each time, a few times; it checks what exists before it starts the task again.
+     */
+    private function retryAfterStorageLock(Task $task, ProxmoxTaskFailed|ProxmoxRequestFailed $failure): int
+    {
+        $retries = $task->stageValue('lock_retries');
+        $retries = is_int($retries) ? $retries : 0;
+        $transient = $failure instanceof ProxmoxRequestFailed
+            || preg_match("/can't lock file '[^']*\/pve-storage-[^']*' - got timeout/", $failure->getMessage()) === 1;
+
+        if ($retries >= self::STORAGE_LOCK_RETRIES || ! $transient) {
+            throw $failure;
+        }
+
+        $task->rememberForStage(['upid' => null, 'upid_deadline' => null, 'lock_retries' => $retries + 1]);
+
+        return 15 * ($retries + 1);
+    }
+
+    /**
+     * Proxmox answers "got no worker upid - start worker failed" when the worker it forked
+     * died before it began its task (seen once among 130 clones at once, PVE 9.3.1): no
+     * task ran, so the request can be sent again.
+     */
+    public static function workerNotStarted(ProxmoxRequestFailed $failure): bool
+    {
+        return str_contains($failure->getMessage(), 'got no worker upid - start worker failed');
     }
 }
