@@ -185,7 +185,8 @@ class DiskMoveTest extends TestCase
 
         // Still in use by the running VM: Proxmox could not delete it.
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
-        $this->assertSame([['cluster_id' => $this->server->cluster_id, 'node' => $this->node->name, 'vmid' => $vmid, 'volume' => $old]], StaleVolumes::entries($this->server->refresh()));
+        $pid = $this->proxmox->vms[$vmid]['pid'];
+        $this->assertSame([['cluster_id' => $this->server->cluster_id, 'node' => $this->node->name, 'vmid' => $vmid, 'volume' => $old, 'pid' => $pid]], StaleVolumes::entries($this->server->refresh()));
         $this->assertStringContainsString('next start or restart', (string) collect($task->steps)->firstWhere('key', 'move_disk')['message']);
 
         // Moving back meanwhile leaves the cloud-init drive where it is: its name is taken.
@@ -206,6 +207,47 @@ class DiskMoveTest extends TestCase
         $retry = app(DiskMover::class)->move($this->server, $this->storage, $this->admin)->refresh();
         $this->assertSame(TaskStatus::Succeeded, $retry->status, (string) $retry->error);
         $this->assertSame(['ide2'], array_column($this->proxmox->diskMoves, 'disk'));
+    }
+
+    public function test_a_restart_outside_the_panel_frees_the_old_copy_for_the_return_move(): void
+    {
+        $this->proxmox->storageDeletesNeedAllocate = true;
+        $vmid = $this->server->vmid;
+        $old = (string) strstr((string) $this->proxmox->vms[$vmid]['config']['ide2'], ',', true);
+
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame([$old], array_column(StaleVolumes::entries($this->server->refresh()), 'volume'));
+
+        // Restarted from Proxmox's UI: a new QEMU process, nothing the panel saw.
+        $client = app(ProxmoxClientFactory::class)->forCluster($this->server->cluster);
+        $client->qemu($this->node->name)->power($vmid, 'reboot');
+        $this->assertNotNull($this->server->refresh()->stale_volumes);
+
+        $this->proxmox->diskMoves = [];
+        $back = app(DiskMover::class)->move($this->server, $this->storage, $this->admin)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $back->status, (string) $back->error);
+        $this->assertSame(['scsi0', 'ide2'], array_column($this->proxmox->diskMoves, 'disk'));
+        $this->assertStringStartsWith('local-lvm:', (string) $this->proxmox->vms[$vmid]['config']['ide2']);
+        $this->assertSame([], preg_grep('/^unused/', array_keys($this->proxmox->vms[$vmid]['config'])));
+        // The copy of the new move to fast-ssd is open again; the old one is gone.
+        $this->assertSame([], array_values(array_filter(
+            StaleVolumes::entries($this->server->refresh()),
+            fn (array $entry) => str_starts_with($entry['volume'], 'local-lvm:'),
+        )));
+    }
+
+    public function test_an_old_copy_counts_as_open_only_in_the_process_that_left_it(): void
+    {
+        $entry = ['pid' => 4100];
+
+        $this->assertTrue(StaleVolumes::mayBeOpen($entry, ['status' => 'running', 'pid' => 4100]));
+        $this->assertFalse(StaleVolumes::mayBeOpen($entry, ['status' => 'running', 'pid' => 4200]));
+        $this->assertFalse(StaleVolumes::mayBeOpen($entry, ['status' => 'stopped', 'pid' => null]));
+        // Unknown on either side: still treated as open while the VM runs.
+        $this->assertTrue(StaleVolumes::mayBeOpen(['pid' => null], ['status' => 'running', 'pid' => 4100]));
+        $this->assertTrue(StaleVolumes::mayBeOpen($entry, ['status' => 'running', 'pid' => null]));
     }
 
     /** @return array<string, array{string, list<string>}> */
