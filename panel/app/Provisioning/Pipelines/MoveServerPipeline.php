@@ -120,11 +120,11 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         $qemu = $this->source($move)->qemu($move->sourceNode->name);
 
         if ($qemu->config($move->source_vmid) === null) {
-            throw new RuntimeException('The VM of the server is no longer on its node.');
+            throw new ProvisioningException('The VM of the server is no longer on its node.');
         }
 
         if ($move->kind->crossesClusters() && ! $this->target($move)->cluster()->isVmidFree($move->target_vmid)) {
-            throw new RuntimeException("VMID {$move->target_vmid} is taken on the target cluster.");
+            throw new ProvisioningException('VMID :vmid is no longer free on the target cluster. Start the move again.', ['vmid' => (string) $move->target_vmid]);
         }
 
         $move->forceFill(['was_running' => $qemu->status($move->source_vmid)['status'] === 'running'])->save();

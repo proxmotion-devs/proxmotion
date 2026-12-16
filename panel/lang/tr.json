@@ -2158,6 +2158,7 @@
     "The address of the target node is not known yet: sync its cluster, or set its API address on the node.": "Hedef node'un adresi henüz bilinmiyor: cluster'ını senkronize edin ya da node'da API adresini girin.",
     "The target location has no IPv6 pool for this server on the same bridge and VLAN.": "Hedef lokasyonda bu sunucu için aynı bridge ve VLAN üzerinde IPv6 havuzu yok.",
     "The VM of this server is not on its node.": "Bu sunucunun VM'i kendi node'unda değil.",
+    "The VM of the server is no longer on its node.": "Sunucunun VM'i artık node'unda değil.",
     "The VM has snapshots: delete them before moving the server.": "VM'in snapshot'ları var: sunucuyu taşımadan önce silin.",
     "The server is a linked clone on local storage and cannot be moved to another node yet.": "Sunucu yerel storage'da bir linked clone olduğundan henüz başka bir node'a taşınamaz.",
     "The VM uses local devices (:devices) that keep it on its node.": "VM, onu kendi node'una bağlayan yerel aygıtlar kullanıyor (:devices).",

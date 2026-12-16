@@ -360,6 +360,44 @@ class ServerMoveTest extends TestCase
         $this->assertSame('somebody-else', $this->other->vms[$move->source_vmid]['config']['name']);
     }
 
+    public function test_a_target_vmid_of_a_live_server_not_yet_on_proxmox_is_skipped()
+    {
+        // A server being created on the target holds its VMID before Proxmox lists it.
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        $vmid = $this->server->vmid;
+        $pending = Server::factory()->for($pveb1)->status(ServerStatus::Pending)->create(['vmid' => $vmid]);
+
+        $move = $this->move(new MoveTarget(node: $pveb1));
+
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->status, (string) $move->error);
+        $this->assertNotSame($vmid, $move->target_vmid);
+        $this->assertSame($vmid, $pending->refresh()->vmid);
+        $this->assertArrayNotHasKey($vmid, $this->other->vms);
+    }
+
+    public function test_a_target_vmid_taken_after_the_move_was_reserved_stops_it_before_the_copy()
+    {
+        // Somebody creates a VM with the held VMID on the target between the request and the copy.
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        Queue::fake([RunServerTask::class]);
+
+        $move = $this->move(new MoveTarget(node: $pveb1));
+        $this->other->addVm($move->target_vmid, 'made-by-hand', 'pveb1');
+        $this->work(0);
+
+        $task = $move->tasks()->sole();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame("VMID {$move->target_vmid} is no longer free on the target cluster. Start the move again.", $task->error);
+        $this->assertSame(ServerMoveStatus::Failed, $move->refresh()->status);
+        $this->assertSame([], $this->proxmox->remoteMigrations);
+        $this->assertSame('made-by-hand', $this->other->vms[$move->target_vmid]['config']['name']);
+        $this->assertNotNull($this->proxmox->vms[$this->server->vmid] ?? null, 'The source VM stays.');
+        $this->assertSame($this->cluster->id, $this->server->refresh()->cluster_id);
+        $this->assertSame([], ServerMove::heldVmids($pveb1->cluster));
+    }
+
     public function test_the_incoming_token_needs_the_vm_config_privileges_on_vms()
     {
         // A real move with only VM.Allocate on /vms was refused after the copy (PVE 9.3.1, 2026-12-06).
