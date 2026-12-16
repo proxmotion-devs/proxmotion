@@ -108,6 +108,39 @@ class PowerTest extends TestCase
         $this->assertSame('running', $this->proxmox->vms[100]['status']);
     }
 
+    public function test_a_guest_that_ignores_a_reboot_is_stopped_and_started_again()
+    {
+        PanelSettings::save(['shutdown_timeout_seconds' => 45]);
+        $this->proxmox->vms[100]['pid'] = 1234;
+        $this->proxmox->ignoresReboot = [100];
+
+        $this->power('reboot');
+
+        $task = Task::query()->sole();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame('The guest did not shut down within 45 seconds, so it was stopped and started again.', collect($task->steps)->firstWhere('key', 'reboot')['message'] ?? null);
+        $reboot = collect($this->proxmox->writes)->firstWhere('path', '/nodes/pve1/qemu/100/status/reboot');
+        $this->assertEquals(45, $reboot['data']['timeout'], 'The shutdown timeout of the panel applies to reboots too.');
+        $paths = $this->proxmox->writePaths();
+        $this->assertSame(['POST /nodes/pve1/qemu/100/status/reboot', 'POST /nodes/pve1/qemu/100/status/stop', 'POST /nodes/pve1/qemu/100/status/start'], array_values(array_filter($paths, fn (string $path) => str_contains($path, '/status/'))));
+        $this->assertSame('running', $this->proxmox->vms[100]['status']);
+        $this->assertNotSame(1234, $this->proxmox->vms[100]['pid']);
+    }
+
+    public function test_a_reboot_that_fails_for_another_reason_never_stops_the_vm()
+    {
+        $this->proxmox->ignoresReboot = [100];
+        $this->proxmox->rebootFailure = 'VM is locked (backup)';
+
+        $this->power('reboot');
+
+        $task = Task::query()->sole();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString('VM is locked (backup)', (string) $task->error);
+        $this->assertNotContains('POST /nodes/pve1/qemu/100/status/stop', $this->proxmox->writePaths());
+        $this->assertSame('running', $this->proxmox->vms[100]['status']);
+    }
+
     public function test_a_reboot_of_a_vm_managed_by_proxmox_ha_waits_for_the_new_process()
     {
         Sleep::fake();

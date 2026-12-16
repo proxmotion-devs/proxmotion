@@ -177,7 +177,9 @@ final readonly class QemuResource
     /**
      * A shutdown is forced (hard stop) after $timeout seconds (60 by default)
      * unless $forceStop is false; then it waits up to $timeout seconds (120 by
-     * default) and fails if the guest is still on. `suspend` pauses the VM with
+     * default) and fails if the guest is still on. `reboot` waits up to
+     * $timeout seconds (120 by default) for the guest to shut down and fails
+     * if it does not, the VM left running. `suspend` pauses the VM with
      * its memory kept, `resume` lets a paused VM carry on (docs/adr/0058).
      *
      * @param  'start'|'stop'|'shutdown'|'reboot'|'suspend'|'resume'  $action
@@ -186,7 +188,7 @@ final readonly class QemuResource
     {
         $params = match ($action) {
             'shutdown' => $forceStop ? ['forceStop' => 1, 'timeout' => $timeout ?? 60] : ['timeout' => $timeout ?? 120],
-            'reboot' => ['timeout' => 120],
+            'reboot' => ['timeout' => $timeout ?? 120],
             default => [],
         };
 
