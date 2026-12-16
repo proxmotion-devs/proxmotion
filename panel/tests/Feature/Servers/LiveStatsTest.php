@@ -150,9 +150,13 @@ class LiveStatsTest extends TestCase
         $this->assertSame(2, $this->statusRequests());
     }
 
-    public function test_the_last_hour_comes_with_history()
+    public function test_the_last_hour_comes_with_history_for_this_server_only()
     {
+        $this->server->forceFill(['created_at' => now()->setTimestamp(1_790_000_000)])->save();
+
         $this->proxmox->rrd[100] = [
+            // The previous guest used the same VMID.
+            ['time' => 1_789_999_940, 'cpu' => 0.9, 'mem' => 512, 'netin' => 50, 'netout' => 25, 'diskread' => 100, 'diskwrite' => 200],
             ['time' => 1_790_000_060, 'cpu' => 0.5, 'mem' => 1024 ** 3, 'netin' => 1250.5, 'netout' => 10, 'diskread' => 0, 'diskwrite' => 4096],
             ['time' => 1_790_000_000, 'cpu' => 0.1, 'mem' => 512 * 1024 ** 2, 'netin' => 100, 'netout' => 20, 'diskread' => 0, 'diskwrite' => 0],
             // A minute without data (the VM was stopped).
