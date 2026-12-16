@@ -151,7 +151,7 @@ class BackupApiTest extends ApiTestCase
         $task = $this->api('POST', $this->url(), ['label' => 'Lost'])->assertAccepted()->json('data.id');
 
         $error = $this->api('GET', "/api/v1/tasks/{$task}")->assertJsonPath('data.status', 'failed')->json('data.error');
-        $this->assertSame('Proxmox finished the backup, but it is not on its backup storage.', $error);
+        $this->assertSame('No Proxmox archive matches this backup. No archive was linked to the server.', $error);
         $this->assertStringNotContainsString('backup-nfs', (string) $error);
     }
 }
