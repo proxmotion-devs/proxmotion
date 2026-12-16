@@ -48,17 +48,22 @@ services:
   app:
     <<: *app
 
+  # queue:restart, proxmotion:upgrade and reverb:restart end these processes on purpose:
+  # Docker starts them again, as in production/compose.yml.
   worker:
     <<: *app
     command: php artisan queue:work
+    restart: unless-stopped
 
   scheduler:
     <<: *app
     command: php artisan schedule:work
+    restart: unless-stopped
 
   reverb:
     <<: *app
     command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
 
