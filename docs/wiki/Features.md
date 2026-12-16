@@ -779,7 +779,16 @@ On 16 December (1.0.2): a three-node Proxmox VE 9.3.1 cluster with Ceph RBD, HA 
 
 On 16 December (1.0.3): a scale test on the same lab ordered up to 161 small servers through the billing API, 30 to 60 at once, and terminated them all. No VMID or address was given twice, Proxmox and the panel agreed on every server, and nothing was left behind. Fixed: clones failing on Proxmox's storage lock (at most three clones per storage now, and the stage runs again), a volume left by such a failed clone named with how to delete it, and a VM deletion failing while an RBD pool was listed sent again.
 
-**Not yet checked on real systems** (among others): IPv6 inside the guest, the provider side of routed addresses, Let's Encrypt in the native installer, the host upgrader (`proxmotion upgrade`) on a real server, certbot inside the bundled apps, the WHMCS module, most of the WISECP module, and the published Docker images.
+The [1.0.3 verification reconciliation](../guides/test-backlog.md#103-reconciliation)
+counts 38 verified of 172 unique checks (22.1%) with the billing modules and their
+dependent checks outside the scope. The scale run completed S1. S2 still needs the
+24-hour scheduler run, and S4 needs response timings and pagination with 50 Proxmox
+tasks per cluster under the stated server load.
+
+Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
+Encrypt, the host upgrader, certbot inside bundled apps, and published Docker images.
+The [handoff](../guides/agent-handoff.md#next-eligible-check-e1) starts with the
+node evacuation selection list.
 
 ---
 
