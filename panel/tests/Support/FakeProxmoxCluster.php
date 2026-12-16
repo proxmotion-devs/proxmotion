@@ -75,6 +75,15 @@ class FakeProxmoxCluster
     public array $timeouts = [];
 
     /**
+     * Requests that Proxmox carries out but answers 596 "Connection timed out"
+     * for, as pveproxy does when forwarding to another node takes longer than
+     * its 30 s (PVE 9.3.1): "METHOD path pattern" to how many of them do.
+     *
+     * @var array<string, int>
+     */
+    public array $proxyTimeouts = [];
+
+    /**
      * Called with the method and path of every request before it is answered.
      *
      * @var (callable(string, string): void)|null
@@ -342,6 +351,26 @@ class FakeProxmoxCluster
     }
 
     private function handle(Request $request): PromiseInterface
+    {
+        $method = $request->method();
+        $path = (string) preg_replace('#^/api2/json#', '', (string) parse_url($request->url(), PHP_URL_PATH));
+
+        foreach ($this->proxyTimeouts as $key => $count) {
+            [$timeoutMethod, $pattern] = explode(' ', $key, 2);
+
+            if ($count > 0 && $timeoutMethod === $method && preg_match($pattern, $path) === 1) {
+                $this->proxyTimeouts[$key]--;
+                // The node goes on with the request; only its answer is lost.
+                $this->answer($request);
+
+                return Create::promiseFor(new Psr7Response(596, ['Content-Type' => 'application/json'], '', '1.1', 'Connection timed out'));
+            }
+        }
+
+        return $this->answer($request);
+    }
+
+    private function answer(Request $request): PromiseInterface
     {
         $method = $request->method();
         $url = parse_url($request->url());

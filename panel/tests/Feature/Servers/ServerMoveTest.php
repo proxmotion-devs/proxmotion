@@ -849,6 +849,32 @@ class ServerMoveTest extends TestCase
         $this->assertSame(0, IpAddress::query()->whereNotNull('server_move_id')->count());
     }
 
+    public function test_a_start_of_the_copy_cut_off_by_pveproxy_holds_the_target_until_proxmox_says_the_vm_moved(): void
+    {
+        // pveproxy gave up forwarding after 30 s, but the source node started the migration
+        // (PVE 9.3.1, 2026-12-16): the move must not be reported as refused.
+        $this->proxmox->proxyTimeouts['POST #^/nodes/[^/]+/qemu/\d+/remote_migrate$#'] = 1;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $held = $move->reservedAddresses()->pluck('id')->all();
+
+        $this->workAll($task);
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString('did not answer while it contacted the target', (string) $task->error);
+        $this->assertStringContainsString('the request may have been received', (string) $task->error);
+        $move->refresh();
+        $this->assertNotNull($move->settling_at);
+        $this->assertSame($held, $move->reservedAddresses()->pluck('id')->all());
+        $this->assertSame(1, collect($this->proxmox->writePaths())->filter(fn (string $path) => str_ends_with($path, '/remote_migrate'))->count(), 'Never sent twice.');
+
+        app()->call([Queue::pushed(StopMoveMigration::class)->sole(), 'handle']);
+
+        $move->refresh();
+        $this->assertNull($move->settling_at);
+        $this->assertNotNull($move->migrated_at, 'The VM moved: Finish the move records it.');
+    }
+
     public function test_a_lost_start_of_the_copy_holds_the_target_until_proxmox_says_the_vm_did_not_move()
     {
         $this->proxmox->timeouts['POST #^/nodes/[^/]+/qemu/\d+/remote_migrate$#'] = 1;

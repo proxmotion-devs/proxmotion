@@ -11,6 +11,7 @@ use App\Proxmox\Data\Upid;
 use App\Proxmox\Data\VmStats;
 use App\Proxmox\Data\VncProxyTicket;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
+use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClient;
 use SensitiveParameter;
 
@@ -256,8 +257,18 @@ final readonly class QemuResource
 
         try {
             return $this->upid($this->client->post($this->path($vmid, 'remote_migrate'), $params));
+        } catch (ProxmoxUnreachable $e) {
+            if (! $e->maybeSent) {
+                throw $e;
+            }
+
+            // Proxmox asks the target for its /cluster/status before it starts the migration and
+            // answers, waiting up to 60 s for it, while its API gives up on a request after 30 s
+            // (PVE 9.3.1, 2026-12-16): an unreachable target looks like an unreachable source.
+            throw ProxmoxUnreachable::noAnswer("Proxmox on {$this->node} did not answer while it contacted the target {$endpoint->host}:{$endpoint->port}; the migration may have started once the target answered");
         } catch (ProxmoxRequestFailed $e) {
-            throw new ProxmoxRequestFailed($endpoint->mask($e->getMessage()), $e->status);
+            // Proxmox's reason alone ("Connection timed out") does not say which connection.
+            throw new ProxmoxRequestFailed("Proxmox on {$this->node} could not start the migration to {$endpoint->host}:{$endpoint->port}: ".$endpoint->mask($e->getMessage()), $e->status);
         }
     }
 
