@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import inertia from '@inertiajs/vite';
 import { wayfinder } from '@laravel/vite-plugin-wayfinder';
 import tailwindcss from '@tailwindcss/vite';
@@ -7,11 +8,44 @@ import laravel from 'laravel-vite-plugin';
 import i18n from 'laravel-vue-i18n/vite';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig, lazyPlugins } from 'vite-plus';
+import type { Plugin } from 'vite';
 
 import { themeChain, themePlugin } from './theme';
 
 const theme = process.env.PANEL_THEME || 'default';
 const chain = themeChain(theme);
+
+/**
+ * The default theme builds into public/build and the others into
+ * public/build/themes/<theme>. Vite empties its output folder before a build,
+ * so every `npm run build` of the default theme deleted Harbor and every other
+ * built theme, and the Themes page then reported them missing. Empty
+ * public/build for the default theme without its themes folder instead.
+ */
+function keepThemeBuilds(): Plugin {
+    let ssr = false;
+
+    return {
+        name: 'proxmotion:keep-theme-builds',
+        apply: 'build',
+        configResolved(config) {
+            ssr = Boolean(config.build.ssr);
+        },
+        buildStart() {
+            const dir = resolve('public/build');
+
+            if (theme !== 'default' || ssr || !existsSync(dir)) {
+                return;
+            }
+
+            for (const entry of readdirSync(dir)) {
+                if (entry !== 'themes') {
+                    rmSync(join(dir, entry), { recursive: true, force: true });
+                }
+            }
+        },
+    };
+}
 
 // Vitest starts a Vite dev server, which laravel-vite-plugin refuses to run
 // when `CI` is set. Tests still need the plugin (it provides the `@/` alias),
@@ -42,7 +76,10 @@ export default defineConfig({
             },
         ],
     },
+    // Emptied by keepThemeBuilds() instead, which keeps public/build/themes.
+    ...(theme === 'default' ? { build: { emptyOutDir: false } } : {}),
     plugins: lazyPlugins(() => [
+        keepThemeBuilds(),
         themePlugin(chain),
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.ts'],
