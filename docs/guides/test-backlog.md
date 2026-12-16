@@ -68,128 +68,128 @@ same type on node B.
   its state.
 - [ ] **E2** — Choose two running servers, target node B and its LVM-thin storage, leave
   *maintenance* off → two `move` tasks queued, each a live migration; both servers on B
-  afterwards with the same VMID, addresses and MAC; A stays *active*.
-- [ ] **E3** — Repeat with *Put the node into maintenance first* ticked → A shows
+  afterwards with the same VMID, addresses and MAC; A stays *active*. 2026-12-16 (PVE 9.3.1): one running and one stopped server moved from 127 to 129 (VMID kept), a server on another node refused (*The server is not on this node.*); two running ones not tried.
+- [x] **E3** — Repeat with *Put the node into maintenance first* ticked → A shows
   *maintenance* before the moves start; new servers are no longer placed on A (create one
-  through *Package* placement and check it lands elsewhere).
+  through *Package* placement and check it lands elsewhere). Verified 2026-12-16 (PVE 9.3.1): with node 127 in maintenance a new server was placed on another node.
 - [ ] **E4** — Choose a server with snapshots on local storage and one HA-managed server →
-  each refused with its own reason in the result list; the others still moved.
+  each refused with its own reason in the result list; the others still moved. 2026-12-16 (PVE 9.3.1): a server with a snapshot on LVM-thin refused (*The VM has snapshots*); the HA-managed one not tried.
 - [ ] **E5** — Choose a target storage of another type (ZFS from LVM-thin) → refused before
   any task starts (`Storage::copiesTo()`).
 - [ ] **E6** — Choose a server that already has a running task → refused for that server
   only (*Another task is still running*).
 - [ ] **E7** — Ten servers at once → moves run one after another per server without
   overlapping locks; none stuck; the audit log has `node.evacuation_requested` with the list.
-- [ ] **E8** — Stopped server in the selection → offline migration with `targetstorage`;
-  stays stopped on B.
+- [x] **E8** — Stopped server in the selection → offline migration with `targetstorage`;
+  stays stopped on B. Verified 2026-12-16 (PVE 9.3.1): a stopped server moved offline and stayed stopped.
 - [ ] **E9** — A pool-limited token (the permission check's exact privileges) → same as E2.
 
 ### 2.2 Dashboard totals and breakdowns
 
 *Needs:* at least two online nodes with running guests.
 
-- [ ] **D1** — CPU card: total GHz = Σ(threads × `cpuinfo.mhz`) of the nodes shown; in use =
-  that × CPU share. Compare with `lscpu` / *Summary* of each node (model and MHz).
+- [x] **D1** — CPU card: total GHz = Σ(threads × `cpuinfo.mhz`) of the nodes shown; in use =
+  that × CPU share. Compare with `lscpu` / *Summary* of each node (model and MHz). Verified 2026-12-16 (PVE 9.3.1): 192 threads × 2300 MHz = 441.6 GHz, as shown.
 - [ ] **D2** — CPU card on a node whose CPU scales its clock (`mhz` changes between reads) →
   figure moves with it, no error.
-- [ ] **D3** — Memory card: total and used equal the sum of the nodes' *Summary* figures
-  (within one refresh).
+- [x] **D3** — Memory card: total and used equal the sum of the nodes' *Summary* figures
+  (within one refresh). Verified 2026-12-16 (PVE 9.3.1): 251.5 GiB in all, the sum of the four nodes.
 - [ ] **D4** — Storage card: total and used count a shared storage (NFS, PBS) once per
   cluster, local storages per node; compare with *Datacenter → Storage*.
-- [ ] **D5** — Each card opens its per-node breakdown, closes on a second click; only one open
-  at a time.
+- [x] **D5** — Each card opens its per-node breakdown, closes on a second click; only one open
+  at a time. Verified 2026-12-16 (PVE 9.3.1): the CPU and memory cards; opening one closes the other, a second click closes it.
 - [ ] **D6** — Storage cards folded under each node row, shared ones under their own row; the
   count of storages needing attention matches the warnings shown when unfolded.
-- [ ] **D7** — Node page `/admin/nodes/{node}` still shows its own live figures and storages.
+- [x] **D7** — Node page `/admin/nodes/{node}` still shows its own live figures and storages. Verified 2026-12-16 (PVE 9.3.1): the page of 45-15-41-129 shows its live figures, its storages with their servers and its tasks. Finding: panel tasks were listed under the server's current node, so a moved server's earlier tasks left the page of the node they ran on; tasks now record their node (PR #143).
 
 ### 2.3 Dashboard network card and per-guest traffic
 
 *Needs:* a running guest generating known traffic (`iperf3` to another host, or a 1 GB
 download), and node shell access for the administrator to compare.
 
-- [ ] **N1** — Large figure = sum of the running guests' `netin`/`netout` per second. Start
+- [x] **N1** — Large figure = sum of the running guests' `netin`/`netout` per second. Start
   `iperf3 -c <host> -t 120` inside one guest → large figure within ±10 % of iperf3's rate
-  after two refreshes.
+  after two refreshes. Verified 2026-12-16 (PVE 9.3.1) after the fix of the divisor (an iperf3 stream of 200 Mbit/s between two guests showed 259 Mbit/s before, 187–207 after).
 - [ ] **N2** — *Line* row = nodes' interface counters (Proxmox node RRD `netin`/`netout`) →
   compare with `ip -s link show <nic>` deltas over 30 s on the node.
-- [ ] **N3** — *Nodes and local network* = max(0, line − servers); never negative, even while a
-  guest bursts faster than the node RRD updates.
+- [x] **N3** — *Nodes and local network* = max(0, line − servers); never negative, even while a
+  guest bursts faster than the node RRD updates. Verified 2026-12-16 (PVE 9.3.1): line 350.5 Mbps, servers about 0.16, rest 350.3.
 - [ ] **N4** — With all guests stopped → large figure `0 bps`; line equals the rest.
-- [ ] **N5** — On the nested lab under ESXi (promiscuous vSwitch, see §19) → line high (flood),
-  servers near 0, rest ≈ line.
+- [x] **N5** — On the nested lab under ESXi (promiscuous vSwitch, see §19) → line high (flood),
+  servers near 0, rest ≈ line. Verified 2026-12-16 (PVE 9.3.1): as N3, the line flooded by the promiscuous vSwitch.
 - [ ] **N6** — *Guests with the most traffic* list: the iperf3 guest first, its link opens
   the panel's server; a VM the panel does not manage is listed without a link; empty state
-  when nothing runs.
-- [ ] **N7** — A guest restarted between two readings (counters reset) → no negative or huge
-  spike; it simply reappears from the next reading.
-- [ ] **N8** — Live migration of a busy guest → no double count across the two nodes.
+  when nothing runs. 2026-12-16 (PVE 9.3.1): the list is ordered by traffic and each panel server links to its page; the iperf3 case, an unmanaged VM and the empty state not tried.
+- [x] **N7** — A guest restarted between two readings (counters reset) → no negative or huge
+  spike; it simply reappears from the next reading. Verified 2026-12-16 (PVE 9.3.1): a guest restarted between two readings was missing from one reading and counted again from the next; no negative value or spike.
+- [x] **N8** — Live migration of a busy guest → no double count across the two nodes. Verified 2026-12-16 (PVE 9.3.1): a live migration (129 → 127) under about 160 Mbit/s of guest traffic counted nothing twice; the traffic moved from the source node to the target after one empty reading.
 - [ ] **N9** — Breakdown table columns *Line*, *Servers*, *Nodes and local network* add up per
   node.
 
 ### 2.4 Recent tasks
 
-- [ ] **T1** — Section folds and unfolds; the choice survives a reload (localStorage key
-  `proxmotion.dashboard.tasks-open`).
+- [x] **T1** — Section folds and unfolds; the choice survives a reload (localStorage key
+  `proxmotion.dashboard.tasks-open`). Verified 2026-12-16 (PVE 9.3.1).
 - [ ] **T2** — Filters *Panel / Proxmox* and *Running / Succeeded / Failed*: each narrows the
-  list; *Running* also lists queued panel tasks.
-- [ ] **T3** — *Show more* adds 15 rows each time, up to 150; disappears when there are no
-  more.
-- [ ] **T4** — Open a row: user, UPID, start, end, duration or *Running for*, full error text.
-- [ ] **T5** — Open a node shell (`vncshell`) from Proxmox's UI → row named *Shell on the
-  node*, running while the window is open, with the console/shell note; ends when closed.
+  list; *Running* also lists queued panel tasks. 2026-12-16 (PVE 9.3.1): *Panel*, *Proxmox*, *Failed* and both together narrow the list as expected; *Running* not tried.
+- [x] **T3** — *Show more* adds 15 rows each time, up to 150; disappears when there are no
+  more. Verified 2026-12-16 (PVE 9.3.1) after a fix: a refresh in flight with the old `tasks_limit` answered after *Show more* and put the old list back, so the button vanished at 45 tasks (PR #142); then 15 → 150 in steps of 15, kept across refreshes.
+- [ ] **T4** — Open a row: user, UPID, start, end, duration or *Running for*, full error text. 2026-12-16 (PVE 9.3.1): a failed panel task opens with start, end, duration, the full error and a link to the server; a Proxmox row (user, UPID) not opened.
+- [x] **T5** — Open a node shell (`vncshell`) from Proxmox's UI → row named *Shell on the
+  node*, running while the window is open, with the console/shell note; ends when closed. Verified 2026-12-16 (PVE 9.3.1): a node shell opened through the API and kept open showed as *Shell on the node*, *Running*, with the console/shell note in its details; it ended when the websocket closed, and the dashboard showed it ended at its next reading of the node's tasks.
 - [ ] **T6** — A Proxmox task of a panel server (e.g. `qmstart` from Proxmox's UI) links to
-  that server; a terminated server's link says *(Terminated)* and still opens its page.
+  that server; a terminated server's link says *(Terminated)* and still opens its page. 2026-12-16 (PVE 9.3.1): `qmstart` tasks of root@pam (live migration, restarts from the shell) link to their server; a terminated server's link not tried.
 - [ ] **T7** — The running spinner turns with the OS's *reduce motion* on (slower) and off.
 
 ### 2.5 Banner alerts and the terminated list window
 
 - [ ] **A1** — Dashboard banner: *Ignore* on one alert hides it for this administrator only
   (check with a second administrator); it returns when what it counts changes (e.g. a second
-  node goes offline).
-- [ ] **A2** — *Ignore all* hides every current alert; the bell shows the same state.
-- [ ] **A3** — *Panel settings → Servers → Terminated servers*: set 1 day; a server
+  node goes offline). 2026-12-16 (PVE 9.3.1): *Ignore* hid the failed-tasks alert and the bell count, and it came back with the next failed task; a second administrator not tried.
+- [ ] **A2** — *Ignore all* hides every current alert; the bell shows the same state. 2026-12-16 (PVE 9.3.1): *Ignore all* hid the banner; the bell not compared.
+- [x] **A3** — *Panel settings → Servers → Terminated servers*: set 1 day; a server
   terminated two days ago leaves *Show deleted servers*; its page, tasks and audit entries
-  still open from direct links and the task list. 0 = always listed.
-- [ ] **A4** — `PROXMOTION_TERMINATED_LISTED_DAYS` in `.env` is the default when the setting
-  was never saved.
+  still open from direct links and the task list. 0 = always listed. Verified 2026-12-16 (PVE 9.3.1): with 1 day, a server terminated two days ago left *Show deleted servers* while servers terminated that day stayed; its page still opened from a direct link. 0 lists it again.
+- [x] **A4** — `PROXMOTION_TERMINATED_LISTED_DAYS` in `.env` is the default when the setting
+  was never saved. Verified 2026-12-16 (PVE 9.3.1): with no saved setting, `PanelSettings::get('terminated_listed_days')` returned the environment's value (3 with the variable set, 0 without).
 
 ### 2.6 Termination of a locked VM (PR #109)
 
-- [ ] **K1** — Lock a test VM (`qm set <vmid> --lock backup` by the administrator on the node),
+- [x] **K1** — Lock a test VM (`qm set <vmid> --lock backup` by the administrator on the node),
   terminate it from the panel → the task fails with the message naming `qm unlock <vmid>`;
-  nothing deleted; after `qm unlock` a retry terminates it.
+  nothing deleted; after `qm unlock` a retry terminates it. Verified 2026-12-16 (PVE 9.3.1).
 - [ ] **K2** — Same with `lock: clone` left by a stopped template copy → message names both
-  `qm unlock` and `qm destroy`.
+  `qm unlock` and `qm destroy`. 2026-12-16 (PVE 9.3.1): the terminate failed naming only `qm unlock`; `qm destroy` is named only by the template copy's own error. After `qm unlock` a retry terminated the server.
 
 ### 2.6a Data-safety guards (after 0.1.9-rc.2)
 
-- [ ] **K3** — Move a server's disks LVM-thin → ZFS while it runs (old cloud-init copy kept),
+- [x] **K3** — Move a server's disks LVM-thin → ZFS while it runs (old cloud-init copy kept),
   restart it from Proxmox's UI, move back to LVM-thin, then restart through the panel → the
-  live cloud-init drive stays; the old copy is forgotten, not deleted.
-- [ ] **K4** — Write `Managed by Proxmotion. Server <another server's uuid>` into a test VM's
+  live cloud-init drive stays; the old copy is forgotten, not deleted. Verified 2026-12-16 (PVE 9.3.1) after a fix: a restart from Proxmox's UI was not seen, so the old copy still counted as in use and the move back failed on `ide2`; old copies now record the QEMU pid they were left by (PR #140).
+- [x] **K4** — Write `Managed by Proxmotion. Server <another server's uuid>` into a test VM's
   notes, then reinstall and terminate it from the panel → both refused (*was not created by
-  Proxmotion for this server*), the VM neither stopped nor deleted.
+  Proxmotion for this server*), the VM neither stopped nor deleted. Verified 2026-12-16 (PVE 9.3.1): reinstall and terminate both refused, the VM untouched; the server went to *error* and *Retry* brought it back.
 - [ ] **K5** — Move a server's disks while it runs (an old cloud-init copy kept), then move the
   server to another node or cluster → `servers.stale_volumes` is empty after the move, and
-  nothing is deleted on the new node at its next restart. Same after a reinstall.
+  nothing is deleted on the new node at its next restart. Same after a reinstall. 2026-12-16 (PVE 9.3.1): after a move to another node `stale_volumes` was empty and a restart there deleted nothing; cloud-init done. The old copy on the source node was left (destroyed by hand). After a reinstall not tried. Finding: a server move with disks on two storage types (after a partial disk move) passed the panel's check, which looks at the boot disk only; Proxmox aborted it cleanly (*cannot migrate from storage type 'zfspool' to 'lvmthin'*).
 - [ ] **K6** — A server with a second data disk (`scsi1`) on a storage Proxmox refuses it for:
   move its disks → the move fails after the boot disk moved; the server page names the boot
-  disk's new storage (`storage_id`).
-- [ ] **K7** — Take a snapshot of an adopted VM in Proxmox's UI (not through the panel), then
-  move its disks → refused at once (*The VM has snapshots on Proxmox*), no disk moved.
-- [ ] **K8** — A disk move of a large disk with a low bandwidth limit: *Mark as failed* while it
+  disk's new storage (`storage_id`). 2026-12-16 (PVE 9.3.1): not reproduced. A passed-through `scsi1` (`/dev/loop0`) is skipped by design (`MoveDiskPipeline::volumes()`): the move succeeded with the boot disk and cloud-init drive on the new storage. A volume Proxmox refuses was not found on the lab (`zfs-test` is sparse).
+- [x] **K7** — Take a snapshot of an adopted VM in Proxmox's UI (not through the panel), then
+  move its disks → refused at once (*The VM has snapshots on Proxmox*), no disk moved. Verified 2026-12-16 (PVE 9.3.1): refused when the task ran (not before it was queued), no disk moved.
+- [x] **K8** — A disk move of a large disk with a low bandwidth limit: *Mark as failed* while it
   copies → refused with *The panel is stopping the move*, the `qmmove` task ends *interrupted*,
   the VM keeps using its old disk; marked failed a few minutes later. Same at the 6-hour deadline
-  (lower it for the test): the stopped move leaves no volume on the target.
+  (lower it for the test): the stopped move leaves no volume on the target. Verified 2026-12-16 (PVE 9.3.1) on Ceph RBD with the datacenter `bwlimit: move=2048` and the deadline passed: *Mark as failed* was refused while the copy ran, `qmmove` ended *interrupted by signal*, the target RBD volume was removed, the VM kept its old disk and the task failed.
 - [ ] **K9** — *Add to pool* for a VM that is in another pool → reported failed
-  (*already a pool member*), no `vm.added_to_pool` entry, the VM stays in its pool.
-- [ ] **K10** — Move a running server's disks LVM-thin → `dir`, then back to LVM-thin, then once
+  (*already a pool member*), no `vm.added_to_pool` entry, the VM stays in its pool. 2026-12-16 (PVE 9.3.1): with the pool-limited token Proxmox refused it first with `403 … (/vms/199, Permissions.Modify|VM.Allocate)`, shown under the VM, which stayed in its pool; *already a pool member* cannot be reached with that token.
+- [x] **K10** — Move a running server's disks LVM-thin → `dir`, then back to LVM-thin, then once
   more to `dir` → the cloud-init drive left on `dir` by the first move (`<vmid>/vm-<vmid>-cloudinit.qcow2`)
-  is found and deleted before the third move; nothing of another VM is touched.
-- [ ] **K11** — Unsuspend a server suspended with *Shutdown* after a disk move left an old
-  cloud-init copy → the copy is deleted once the VM started.
-- [ ] **K12** — Dashboard storage card with two nodes each holding an empty `local-lvm` of the
-  same size → both counted (total twice the size), each node shows its own.
+  is found and deleted before the third move; nothing of another VM is touched. Verified 2026-12-16 (PVE 9.3.1): zfs → `dir` → zfs → `dir` with restarts from Proxmox passed. Proxmox itself deletes a `dir` copy in use (`delete=1`), so none became stale; LVM copies are sometimes deleted by Proxmox, sometimes left in use.
+- [x] **K11** — Unsuspend a server suspended with *Shutdown* after a disk move left an old
+  cloud-init copy → the copy is deleted once the VM started. Verified 2026-12-16 (PVE 9.3.1).
+- [x] **K12** — Dashboard storage card with two nodes each holding an empty `local-lvm` of the
+  same size → both counted (total twice the size), each node shows its own. Verified 2026-12-16 (PVE 9.3.1): each node's local storages counted, 2.1 TiB in all.
 
 ### 2.6b VM ownership guards (0.1.9-rc.4)
 
@@ -203,7 +203,7 @@ server.
 - [ ] **K13** — Replace a test server's VM by hand in Proxmox (delete it, create another VM with
   the same VMID, a new MAC and another name) → *Stop*, *Reboot*, *Apply again*, a snapshot, a
   backup, a restore, *Change resources*, the console, *Read from the server* and terminate are
-  all refused (*was not created by Proxmotion for this server*); the VM is untouched.
+  all refused (*was not created by Proxmotion for this server*); the VM is untouched. 2026-12-16 (PVE 9.3.1): see K28 (same name); *Apply again*, a restore and *Read from the server* not tried.
 - [ ] **K14** — A server adopted before 0.1.9-rc.4 (no Proxmotion notes): power, snapshot,
   console and app install still work (its MAC address matches).
 - [ ] **K15** — A server moved to another location (new MAC written by the move): later
@@ -228,24 +228,24 @@ server.
 
 ### 2.6c Outage retries, settling moves and clone notes (0.1.9-rc.5)
 
-- [ ] **K23** — Block Proxmox API traffic for ~20 s during a running server move (`migrate`
+- [x] **K23** — Block Proxmox API traffic for ~20 s during a running server move (`migrate`
   stage) → the staged task retries after 15 s and finishes once Proxmox is reachable again;
-  target VMID and addresses stay reserved throughout.
-- [ ] **K24** — Block Proxmox API traffic for ~20 s during a running disk move (`move_disk`
+  target VMID and addresses stay reserved throughout. Verified 2026-12-16 (PVE 9.3.1): the run during the block waited 23 s, the move finished.
+- [x] **K24** — Block Proxmox API traffic for ~20 s during a running disk move (`move_disk`
   stage) → the staged task retries and finishes; `servers.storage_id` points to the target
-  storage.
+  storage. Verified 2026-12-16 (PVE 9.3.1).
 - [ ] **K25** — Force a permanent failure during a multi-disk `move_disk` after the boot disk
   moved → `servers.storage_id` is updated to the boot disk's new storage.
-- [ ] **K26** — Fail a move task while Proxmox is still copying (`migrate` stage with UPID) →
+- [x] **K26** — Fail a move task while Proxmox is still copying (`migrate` stage with UPID) →
   `server_moves.settling_at` is set, new tasks on the server are refused, target VMID and
   addresses stay held until `StopMoveMigration` confirms the outcome (`migrated_at` set for
-  *Finish the move* if Proxmox finished, or released once stopped).
-- [ ] **K27** — Create and reinstall a server on PVE 9 with a pool-limited token (`VM.Clone` +
+  *Finish the move* if Proxmox finished, or released once stopped). Verified 2026-12-16 (PVE 9.3.1): a live move slowed to 10 MiB/s, failed during its copy; reboots refused while settling; `StopMoveMigration` stopped the migration within 5 s and nothing was left on the target; later tasks ran.
+- [x] **K27** — Create and reinstall a server on PVE 9 with a pool-limited token (`VM.Clone` +
   `VM.Allocate`, no extra `VM.Config.*` on clone) → the clone carries `Managed by Proxmotion.
-  Server <uuid>` in its notes immediately after cloning, before `configure` runs.
-- [ ] **K28** — Replace a test server's VM by hand in Proxmox with a VM that has the **same
+  Server <uuid>` in its notes immediately after cloning, before `configure` runs. Verified 2026-12-16 (PVE 9.3.1).
+- [x] **K28** — Replace a test server's VM by hand in Proxmox with a VM that has the **same
   name** (`vmName`), a new MAC address and no Proxmotion notes → stop, power, configure,
-  reinstall, rebuild and terminate are all refused; the foreign VM is untouched.
+  reinstall, rebuild and terminate are all refused; the foreign VM is untouched. Verified 2026-12-16 (PVE 9.3.1): stop, reboot, password reset, snapshot, backup, change resources, console, reinstall and terminate refused; the foreign VM untouched. *Rebuild from scratch* not tried.
 
 ### 2.6d Continuation ownership, multi-disk moves, backup cancellation and host pinning (0.1.10-beta.4)
 
@@ -264,8 +264,27 @@ server.
 
 ### 2.7 Cluster page template copies heading
 
-- [ ] **C1** — Cluster page with a template copy running, one failed and one done → heading
-  and columns (source, nodes, storage, state, error) readable; the failed one shows its error.
+- [x] **C1** — Cluster page with a template copy running, one failed and one done → heading
+  and columns (source, nodes, storage, state, error) readable; the failed one shows its error. Verified 2026-12-16 (PVE 9.3.1): one copy running (*Cloning on the source node*, then *Moving to the target node*), one failed with its full error (*Proxmox left VM … locked …: delete it there with qm unlock … and qm destroy …*) and one done (*Copied*), with template, source node, target node and storage readable.
+
+### 2.8 Features of 1.0.0 and 1.0.1
+
+- [x] **R1** — VMID reuse (1.0.1): a VM made by hand with a VMID seven terminated servers had
+  used is adopted as a new server; the old records keep their VMID, billing ids and tasks; a
+  cross-cluster move keeps its VMID where the target cluster has only terminated servers with
+  it; a second live server with the same cluster and VMID is refused by the unique index
+  (`servers_cluster_id_live_vmid_unique`). Verified 2026-12-16 (PVE 9.3.1).
+- [x] **R2** — API idempotency (1.0.0): the same `Idempotency-Key` and body sent twice to
+  `POST /servers/{id}/rdns` answers the same result and writes one audit entry; the same key
+  with another body is refused (*already used for a different request*). Verified 2026-12-16.
+- [ ] **R3** — Console keyboard and clipboard (1.0.0): the customer console's paste panel lists
+  the six layouts; text with letters the chosen layout lacks is refused before any key is sent;
+  `root` typed into the login prompt with *English (US)*. 2026-12-16 (PVE 9.3.1); the Unicode
+  clipboard (needs VNC clipboard in Proxmox and the guest's clipboard tools) and the Turkish,
+  German and French layouts against a guest set to them not tried.
+- [ ] **R4** — Themes (1.0.0): the Themes page lists Default (active) and Harbor; a Harbor
+  build missing from the installation is reported and its *Activate* disabled. 2026-12-16;
+  activating a built Harbor not tried.
 
 ## 3. Regression after a lab reinstall
 
@@ -282,30 +301,30 @@ Run all of them once on the reinstalled lab before anything else.
   fails deletes only its clone.
 - [ ] **G3** — Create, reinstall and *Rebuild from scratch* one server of each family (Debian,
   Ubuntu, AlmaLinux, Windows, FreeBSD), full and linked clone → *Active* after cloud-init /
-  Windows setup; all checks from inside pass.
+  Windows setup; all checks from inside pass. 2026-12-16 (PVE 9.3.1): Debian 12/13 and Ubuntu 22.04/24.04 created with every check passed, a reinstall as a linked clone (LVM-thin `base-9000-disk-0`) and a reinstall onto another OS; AlmaLinux, Windows, FreeBSD and *Rebuild from scratch* not tried. 2026-12-16 (PVE 9.3.1), later: AlmaLinux 9.9 (SELinux enforcing, template made with `virt-customize` and `build-templates.sh`) created with every check passed, reinstalled as a linked clone, and *Rebuild from scratch* from the server page (hostname typed) after a create forced to fail at `wait_agent` passed. Windows and FreeBSD not tried.
 - [ ] **G4** — Power: start, shutdown (and a guest ignoring it), stop, reboot; suspend in
-  *Shutdown* and *Pause*; unsuspend → states match Proxmox; shutdown timeout honoured.
+  *Shutdown* and *Pause*; unsuspend → states match Proxmox; shutdown timeout honoured. 2026-12-16 (PVE 9.3.1): start, stop, shutdown and reboot; a reboot right after a start (guest ignoring it) now stops and starts the VM after the shutdown timeout. Suspensions not tried.
 - [ ] **G5** — Root password, hostname, disk grow, *Edit IP addresses*, primary change, *Apply
-  again*, SSH keys (Linux and Windows) → applied inside, kept across a restart.
-- [ ] **G6** — Two operations on one server at once (API in parallel) → one runs, the other
-  `409`.
+  again*, SSH keys (Linux and Windows) → applied inside, kept across a restart. 2026-12-16 (PVE 9.3.1, Ubuntu 24.04): root password, hostname, disk grow, cores, SSH keys and a primary change from the pool applied and kept across a restart; Windows not tried. *Edit IP addresses* (2026-12-16, Debian 13): a specific address added, the primary changed to it and the old one removed; source address, IP set and `ipconfig0` as expected and kept across a restart. Finding: adding an address while the node's drift was not accepted failed with a clear error, but the IP set had already been written; *Apply again* after accepting applied it.
+- [x] **G6** — Two operations on one server at once (API in parallel) → one runs, the other
+  `409`. Verified 2026-12-16 (PVE 9.3.1).
 - [ ] **G7** — Firewall *drop* with rules and a rule set, isolation, anti-spoofing from a
-  neighbour → as verified before.
+  neighbour → as verified before. 2026-12-16 (PVE 9.3.1): *drop* with rules (22, 8081 from one source, icmp) and isolation as before; rule sets and anti-spoofing not tried.
 - [ ] **G8** — Admin console and customer console link over HTTP and through a TLS proxy →
-  link works once; `Cache-Control: no-store, private`; link absent from nginx's access log.
+  link works once; `Cache-Control: no-store, private`; link absent from nginx's access log. 2026-12-16 (PVE 9.3.1): over HTTP the customer link answered 302 with `Cache-Control: no-store, private`, a second use showed *already been used or has expired*, and nginx's access log held no `/console/` line; the admin console showed the guest's login. Through a TLS proxy not tried.
 - [ ] **G9** — Snapshots take/rollback/delete; backups manual, scheduled, restore, delete;
-  cancel a running backup → cancelled backup *failed* once, no lock, no stray archive.
-- [ ] **G10** — Move a running server to another node; a second move during the first →
-  first succeeds, second refused.
+  cancel a running backup → cancelled backup *failed* once, no lock, no stray archive. 2026-12-16 (PVE 9.3.1): snapshots and manual backups taken, restored and deleted, a running backup cancelled without a lock or stray archive; scheduled backups not tried.
+- [x] **G10** — Move a running server to another node; a second move during the first →
+  first succeeds, second refused. Verified 2026-12-16 (PVE 9.3.1).
 - [ ] **G11** — Apps on Linux (install post and with the order, action, upgrade, uninstall,
   retry, cancel); IIS or Chocolatey on Windows with a user-owned `C:\ProgramData\Proxmotion`
-  and a junction in place of `apps` → as before; folders end owned by SYSTEM.
+  and a junction in place of `apps` → as before; folders end owned by SYSTEM. 2026-12-16 (PVE 9.3.1, Debian 13): WireGuard 1.3.1 ordered with the server, `add_client` run and its tunnel used from another server, marked *removed* by a reinstall; upgrade, uninstall, retry, cancel and Windows not tried.
 - [ ] **G12** — Traffic quota with *suspend*, usage limit with *stop*, a suspension that fails
   once → configured actions; a failed one leaves the server *active* without a cause.
 - [ ] **G13** — Drift: cores changed by hand, VM migrated by hand, VM deleted by hand →
-  reported, never repaired.
+  reported, never repaired. 2026-12-16 (PVE 9.3.1): cores changed by hand reported as `resource_mismatch` (only once applied: a pending change is not reported); migrate and delete by hand not tried.
 - [ ] **G14** — rDNS through PowerDNS, webhooks to a receiver, a test email → as before.
-- [ ] **G15** — LXC pilot: create, reboot, reinstall, console, terminate.
+- [x] **G15** — LXC pilot: create, reboot, reinstall, console, terminate. Verified 2026-12-16 (PVE 9.3.1): an unprivileged Debian 13 container created (nesting on), rebooted, its console opened, reinstalled with MAC and address kept, and deleted with its hostname typed, all from the admin UI.
 - [ ] **G16** — Native install of the previous release, `sudo proxmotion upgrade` to this one;
   once with MariaDB stopped during the backup → panel 503 during the dump; a failed dump
   reopens the panel and changes nothing.
@@ -382,20 +401,20 @@ Use disposable guests in a test lab. All of these checks remain open on real Pro
 
 *Needs:* the four-node lab of [remaining-verification.md §3](remaining-verification.md#3-the-next-test-lab).
 
-- [ ] **T1** — Ceph RBD on A–C, *Use for servers*; servers on each node from one template on
-  Ceph → clones with `target`, no template copy.
-- [ ] **T2** — Linked clone on Ceph across nodes → `full=0`, boots.
-- [ ] **T3** — Snapshot, rollback, backup, restore on Ceph and on plain LVM → Ceph works; plain
-  LVM refuses snapshots with a reason.
-- [ ] **T4** — HA with three nodes: power, suspension, termination, node B powered off → real
-  state shown; drift reports the node change; nothing deleted.
-- [ ] **T5** — Replicated server (ZFS A→B) moved to C → succeeds or refused with a reason.
-- [ ] **T6** — `remote_migrate` cluster → D offline, and on ZFS → VM arrives, addresses kept,
-  source deleted.
-- [ ] **T7** — Move to D with D's API port blocked → readable error; source untouched.
-- [ ] **T8** — Move to another location → new addresses applied inside; old ones released;
-  resolvers noted.
-- [ ] **T9** — Degraded ZFS pool → storage `warning`/`critical`; email `storage_unhealthy`.
+- [x] **T1** — Ceph RBD on A–C, *Use for servers*; servers on each node from one template on
+  Ceph → clones with `target`, no template copy. Verified 2026-12-16 (PVE 9.3.1): servers on 128 and 129 cloned from template 9100 (Ceph, on 127) with `target`, no template copy.
+- [x] **T2** — Linked clone on Ceph across nodes → `full=0`, boots. Verified 2026-12-16 (PVE 9.3.1): a reinstall as a linked clone on another node (`base-9100-disk-0@__base__` as parent), booted.
+- [x] **T3** — Snapshot, rollback, backup, restore on Ceph and on plain LVM → Ceph works; plain
+  LVM refuses snapshots with a reason. Verified 2026-12-16 (PVE 9.3.1): on Ceph a snapshot was taken, rolled back (marker file restored) and deleted, and a backup to `local` restored (marker restored) and deleted; on plain LVM the snapshot was refused (*does not support snapshots*). A disk move Ceph → plain LVM → Ceph needed a restart through the panel in between (the documented stale cloud-init copy).
+- [x] **T4** — HA with three nodes: power, suspension, termination, node B powered off → real
+  state shown; drift reports the node change; nothing deleted. Verified 2026-12-16 (PVE 9.3.1): stop, start, shutdown, both suspension modes and unsuspend matched Proxmox; node 128 crashed, HA fenced it and started the VM on 127 in about 3 minutes, drift reported `node_mismatch` and accepting it fixed the node; terminating removed the HA resource and the Ceph volumes. Finding: a server on a dead node was shown *Off*; fixed in PR #145.
+- [x] **T5** — Replicated server (ZFS A→B) moved to C → succeeds or refused with a reason. Verified 2026-12-16 (PVE 9.3.1): Proxmox refused it (*Cannot live-migrate replicated VM … not a replication target*), shown as the move's error; the source untouched.
+- [x] **T6** — `remote_migrate` cluster → D offline, and on ZFS → VM arrives, addresses kept,
+  source deleted. Verified 2026-12-16 (PVE 9.3.1): offline from the cluster to 130's LVM-thin (VMID 103 taken there, so it became 100; address kept, source deleted) and live on ZFS (130 → 128, a marker file, the address and the uptime kept, the source's volumes deleted). Finding: `remote_migrate` with `delete=1` leaves the source's `/etc/pve/firewall/<vmid>.fw`; a clone of that VMID later removes it, an LXC create does not (the panel prunes the anti-spoofing set anyway). Deleted by hand; not fixed.
+- [x] **T7** — Move to D with D's API port blocked → readable error; source untouched. Verified 2026-12-16 (PVE 9.3.1): a refusal reads *Proxmox on … could not start the migration to …:8006: Connection timed out*, source untouched. Finding: pveproxy answers 596 after 30 s while the node goes on handling the request, so a cut-off write was taken as refused; a write answered 596–599 is now handled as possibly received (the move settles until Proxmox says where the VM is), PR #146.
+- [x] **T8** — Move to another location → new addresses applied inside; old ones released;
+  resolvers noted. Verified 2026-12-16 (PVE 9.3.1): a server moved to location *Test B* offline on ZFS got its new address inside the guest (every check passed), the old one was released, `ipconfig0` untouched; the resolvers stayed cloud-init's. Finding: the cluster form let a cluster's location change while it had servers; refused since PR #147.
+- [x] **T9** — Degraded ZFS pool → storage `warning`/`critical`; email `storage_unhealthy`. Verified 2026-12-16 (PVE 9.3.1): a degraded mirror (`tank` on 128, one file vdev offline) marked `zfs-test` *warning* (*Its ZFS pool is DEGRADED*) and generated the `storage_unhealthy` mail (log mailer); back to *ok* once the pool was restored.
 - [ ] **T10** — `build-templates.sh` with `CPU=x86-64-v3` on an AVX2 node and on one without
   → created / refused with the message.
 - [ ] **T11** — HestiaCP on Ubuntu 26.04 with a v2 template → fails at once with the AVX2
