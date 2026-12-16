@@ -17,7 +17,9 @@ use App\Proxmox\ProxmoxClientFactory;
  * ("Logical volume … in use", PVE 9.3.1, 2026-12-13); after a restart
  * through Proxmox (a new QEMU process) it can. The panel keeps such volumes
  * on the server and deletes them at its next start or restart through the
- * panel, and when it is terminated.
+ * panel, and when it is terminated. Each entry also records the QEMU
+ * process that had the volume open, so a later disk move sees a restart
+ * made outside the panel (mayBeOpen()).
  *
  * Each entry names the cluster, node and VMID it was left on. An entry is
  * only ever deleted there: a server moved to another node or cluster (where
@@ -135,11 +137,16 @@ final readonly class StaleVolumes
         return preg_match('/^[^:]+:(?:'.$vmid.'\/|(?:[^\/]*\/)?(?:vm|base)-'.$vmid.'-)/', $volume) === 1;
     }
 
-    /** Remember a volume of the server's current cluster, node and VMID to delete later. */
-    public static function remember(Server $server, string $volume): void
+    /**
+     * Remember a volume of the server's current cluster, node and VMID to
+     * delete later, with the process id of the QEMU process that still has
+     * it open (null when unknown).
+     */
+    public static function remember(Server $server, string $volume, ?int $pid = null): void
     {
-        $entry = ['cluster_id' => $server->cluster_id, 'node' => $server->node->name, 'vmid' => $server->vmid, 'volume' => $volume];
-        $entries = array_values(array_filter(self::entries($server), fn (array $kept) => $kept != $entry));
+        $entry = ['cluster_id' => $server->cluster_id, 'node' => $server->node->name, 'vmid' => $server->vmid, 'volume' => $volume, 'pid' => $pid];
+        $entries = array_values(array_filter(self::entries($server), fn (array $kept) => $kept['volume'] !== $volume
+            || $kept['cluster_id'] !== $entry['cluster_id'] || $kept['node'] !== $entry['node'] || $kept['vmid'] !== $entry['vmid']));
 
         $server->forceFill(['stale_volumes' => [...$entries, $entry]])->save();
     }
@@ -160,10 +167,30 @@ final readonly class StaleVolumes
     }
 
     /**
+     * Whether the VM's QEMU process may still have the entry's volume open:
+     * the VM runs, and the copy was left by this very process or by one the
+     * panel did not record. A VM restarted since (a new process id, also
+     * after a restart outside the panel) or stopped has let go of it.
+     *
+     * @param  array{pid?: int|null}  $entry
+     * @param  array{status: string, pid: int|null}  $status  the VM's status/current
+     */
+    public static function mayBeOpen(array $entry, array $status): bool
+    {
+        if ($status['status'] !== 'running') {
+            return false;
+        }
+
+        $pid = $entry['pid'] ?? null;
+
+        return $pid === null || $status['pid'] === null || $pid === $status['pid'];
+    }
+
+    /**
      * The server's entries; plain volume ids of earlier versions count as
      * left on its current cluster, node and VMID.
      *
-     * @return list<array{cluster_id: int|null, node: string, vmid: int|null, volume: string}>
+     * @return list<array{cluster_id: int|null, node: string, vmid: int|null, volume: string, pid: int|null}>
      */
     public static function entries(Server $server): array
     {
@@ -171,13 +198,14 @@ final readonly class StaleVolumes
 
         foreach ($server->stale_volumes ?? [] as $entry) {
             if (is_string($entry)) {
-                $entries[] = ['cluster_id' => $server->cluster_id, 'node' => $server->node->name, 'vmid' => $server->vmid, 'volume' => $entry];
+                $entries[] = ['cluster_id' => $server->cluster_id, 'node' => $server->node->name, 'vmid' => $server->vmid, 'volume' => $entry, 'pid' => null];
             } elseif (is_string($entry['volume'] ?? null)) {
                 $entries[] = [
                     'cluster_id' => is_int($entry['cluster_id'] ?? null) ? $entry['cluster_id'] : null,
                     'node' => is_string($entry['node'] ?? null) ? $entry['node'] : '',
                     'vmid' => is_int($entry['vmid'] ?? null) ? $entry['vmid'] : null,
                     'volume' => $entry['volume'],
+                    'pid' => is_int($entry['pid'] ?? null) ? $entry['pid'] : null,
                 ];
             }
         }

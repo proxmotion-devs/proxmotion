@@ -334,9 +334,10 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
         }
 
         // A running VM can keep its old cloud-init drive in use until it restarts; a stopped one cannot.
-        $stopped = $client->qemu($server->node->name)->status($server->vmid)['status'] !== 'running';
+        $status = $client->qemu($server->node->name)->status($server->vmid);
+        $stopped = $status['status'] !== 'running';
         if (self::isCloudInit($from) && ! StaleVolumes::remove($client, $server->node->name, $from, $config, $stopped ? $server->vmid : null)) {
-            StaleVolumes::remember($server, $from);
+            StaleVolumes::remember($server, $from, $stopped ? null : $status['pid']);
         }
     }
 
@@ -355,8 +356,13 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
             fn (string $volume) => self::isCloudInit($volume) && StaleVolumes::belongsTo($volume, $server->vmid),
         );
 
-        // A copy the server left while it ran stays open until the VM restarts; others are not open.
-        $open = array_column(StaleVolumes::entries($server), 'volume');
+        // A copy the server left while it ran stays open until the VM restarts, also one
+        // outside the panel (a new QEMU process); others are not open.
+        $status = $client->qemu($node)->status($server->vmid);
+        $open = array_column(array_filter(
+            StaleVolumes::entries($server),
+            fn (array $entry) => StaleVolumes::mayBeOpen($entry, $status),
+        ), 'volume');
 
         foreach ($volumes as $volume) {
             if (! StaleVolumes::remove($client, $node, $volume, $config, in_array($volume, $open, true) ? null : $server->vmid)) {
