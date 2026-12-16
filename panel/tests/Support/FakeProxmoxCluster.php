@@ -239,6 +239,12 @@ class FakeProxmoxCluster
     /** @var array<int, array{exitcode: int, out: string, err: string, polls: int, signal?: int, hanging?: bool, marker?: string|null}> */
     private array $processes = [];
 
+    /** @var list<int> VMs whose guest ignores the reboot request: Proxmox's reboot task times out and the VM keeps running. */
+    public array $ignoresReboot = [];
+
+    /** The exit status of the reboot task of the VMs in $ignoresReboot. */
+    public string $rebootFailure = 'VM quit/powerdown failed - got timeout';
+
     /** When set, migrations (migrate, remote_migrate) fail with this exit status and move nothing. */
     public ?string $failMigration = null;
 
@@ -842,6 +848,7 @@ class FakeProxmoxCluster
         $failure = match (true) {
             str_contains($upid, ':qmigrate-fail:') => $this->failMigration,
             (bool) preg_match('/:qm(snapshot|rollback|delsnapshot)-fail:/', $upid) => $this->failSnapshot,
+            str_contains($upid, ':qmreboot-fail:') => $this->rebootFailure,
             str_contains($upid, ':qmrestoreid-fail:') => "backup belongs to another guest: its uid 'aaaa' differs from uid 'bbbb' of the existing VM - use 'allow-identity-mismatch' to overwrite the VM anyway",
             str_contains($upid, ':imgdelinuse-fail:') => "lvremove 'pve/vm-cloudinit' error:   Logical volume in use.",
             (bool) preg_match('/:(vzdump|qmrestore|imgdel)-fail:/', $upid) => $this->failBackup,
@@ -975,6 +982,10 @@ class FakeProxmoxCluster
             $this->haRebooting[$vmid] = $this->haReboots[$vmid];
 
             return $this->upid($node, 'hareboot', $vmid);
+        }
+
+        if ($action === 'reboot' && in_array($vmid, $this->ignoresReboot, true)) {
+            return $this->upid($node, 'qmreboot-fail', $vmid);
         }
 
         // A QEMU process that ends (or a new one) lets go of old volumes.
