@@ -15,6 +15,7 @@ type Visit = { prefetch: boolean; headers?: Record<string, string> };
 type VisitListener = (event: { detail: { visit: Visit } }) => void;
 const listeners: Record<string, VisitListener[]> = { start: [], finish: [] };
 const off = vi.fn();
+let remover: typeof off | undefined = off;
 
 vi.mock('@inertiajs/vue3', () => ({
     router: {
@@ -22,7 +23,7 @@ vi.mock('@inertiajs/vue3', () => ({
         on: (type: string, listener: VisitListener) => {
             listeners[type]?.push(listener);
 
-            return off;
+            return remover;
         },
     },
 }));
@@ -52,6 +53,7 @@ describe('useLiveReload', () => {
         vi.useFakeTimers();
         reload.mockReset();
         off.mockReset();
+        remover = off;
         listeners.start = [];
         listeners.finish = [];
         setHidden(false);
@@ -142,6 +144,13 @@ describe('useLiveReload', () => {
         wrapper.unmount();
 
         expect(off).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves a page whose router returns no listener remover', () => {
+        remover = undefined;
+        const wrapper = mount(Host);
+
+        expect(() => wrapper.unmount()).not.toThrow();
     });
 
     it('stops when the page is left', () => {

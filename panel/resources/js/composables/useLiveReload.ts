@@ -90,7 +90,12 @@ export function useLiveReload(seconds: () => number, only: () => string[]) {
     });
 
     onUnmounted(() => {
-        stopListening.forEach((stop) => stop());
+        // A mocked router (themes' tests) may return nothing.
+        stopListening.forEach((stop) => {
+            if (typeof stop === 'function') {
+                stop();
+            }
+        });
         cancel?.();
         if (timer !== null) {
             clearInterval(timer);
