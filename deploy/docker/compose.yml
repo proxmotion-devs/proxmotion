@@ -4,6 +4,8 @@
 #   docker compose -f deploy/docker/compose.yml up -d
 #   docker compose -f deploy/docker/compose.yml exec app composer install
 #   docker compose -f deploy/docker/compose.yml exec app npm ci
+#   docker compose -f deploy/docker/compose.yml exec app npm run build
+#   docker compose -f deploy/docker/compose.yml exec -e PANEL_THEME=harbor app npm run build
 #   docker compose -f deploy/docker/compose.yml exec app php artisan migrate --seed
 # Ports are published on 127.0.0.1 only: MariaDB (root/root) and Redis (no password) are
 # not safe on a public address. On a remote machine, use an SSH tunnel.
