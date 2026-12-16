@@ -660,6 +660,16 @@ Everything above was tested with faked HTTP only (`FakeProxmoxCluster`, `FakesPr
 
 ---
 
+### Optional panel extensions (proposal only)
+
+Keep this as a planning item until maintainers explicitly request implementation. Write an ADR before choosing the runtime, trust model or packaging format. The first candidates are [proxmotion-IPMI](https://github.com/proxmotion-devs/proxmotion-IPMI) and [proxmotion-QNAP](https://github.com/proxmotion-devs/proxmotion-QNAP). Each should have its own repository and release cycle. Keep billing modules on billing servers and guest app recipes inside their existing workflow.
+
+- **Admin experience.** A staff-only Extensions page should list available and installed versions, compatibility, permissions, dependencies, health and release notes. Authorized administrators can install, configure, enable, disable, update and uninstall without shell access. Require fresh authentication for sensitive changes and audit each action.
+- **Integration.** Define a versioned interface for node and storage references, settings, scoped permissions, translated dashboard cards, scheduled collectors and alerts. Keep vendor credentials encrypted and limited to their extension. Start with read-only telemetry. Correlate NAS failures with affected backup jobs and hardware events with the relevant node. Deduplicate notifications by incident and owner. Keep provisioning usable when an extension is missing or offline.
+- **Installation and updates.** Start with an approved catalog and signed, versioned packages. Verify publisher, digest, panel compatibility and requested permissions before activation. Reject untrusted packages and require approval for expanded permissions. Stage changes through a restricted installer, serialize operations and check health before switching versions. Avoid giving the web process host privileges. Plan for both Docker and native deployments, including container replacement.
+- **Recovery and removal.** Check extension compatibility before panel upgrades. Back up affected data before migrations and define a tested recovery path for irreversible schema changes. Disablement stops polling and drains jobs. Uninstall removes runtime access and credentials while retaining history by default. Purging retained data requires separate confirmation. Never delete external backups or alter device settings on removal.
+- **Delivery order.** First validate the lifecycle with a sample extension, then pilot IPMI and QNAP independently, then test them together. Cover interrupted upgrades, invalid signatures, duplicate jobs, rollback, removal and reinstall with fixtures before device pilots. No release version is committed.
+
 ## 11. How Agents Should Work
 
 - Before a large change, write a short plan; if a solution needs to bend the architecture (Section 3) or security rules (Section 7), ask the user first.
