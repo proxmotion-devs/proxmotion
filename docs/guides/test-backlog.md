@@ -557,14 +557,32 @@ Use disposable guests in a test lab. All of these checks remain open on real Pro
 
 ## 17. Scale and long runs
 
-- [ ] **S1** — 100+ small Linux servers created through the API in bursts → no duplicate
-  VMIDs or addresses; queue drains; no stuck tasks.
+- [x] ~~**S1** — 100+ small Linux servers created through the API in bursts → no duplicate
+  VMIDs or addresses; queue drains; no stuck tasks.~~ (verified 2026-12-16, PVE 9.3.1, three
+  cluster nodes and a standalone node, development stack with four workers: 161 servers at
+  peak in waves of 30–60 requests at once, 1 vCPU / 512 MiB, linked clones from a private pool
+  on an isolated bridge. No VMID or address was given twice, Proxmox and the panel agreed on
+  every server, and no drift was reported. A create took about 2 minutes in the median and
+  7 minutes at most with 60 at once. Two waves of 161 and 60 terminations left no VM or
+  volume.) Findings: many clones onto one LVM-thin storage failed on Proxmox's storage lock
+  (`can't lock file … pve-storage-local-lvm' - got timeout`, 21 of 60 at 30 at once), and a
+  failed clone could leave its cloud-init volume, which failed every later clone under that
+  VMID. The panel now runs at most three of its clones onto one storage at once and runs such a
+  stage again (#152). 1 of 161 terminations failed with `rbd: listing images failed`; the
+  deletion is now sent again (#153). After both fixes, 30 and then 60 servers at once all
+  became active without a retry.
 - [ ] **S2** — `usage:collect`, `infra:sync`, `servers:stats`, `nodes:stats` over 24 h with
-  100+ servers → each run finishes before the next.
+  100+ servers → each run finishes before the next. Single runs with 161 servers on the
+  development stack (2026-12-16, about 2 s of it artisan's start on Docker Desktop):
+  `usage:collect` 4.7 s, `infra:sync` 9.1 s, `nodes:stats` 3.1 s, `servers:stats` 2.2 s;
+  the 24-hour run is still open.
 - [ ] **S3** — Two queue workers and the scheduler on the native install for a week → no
   unexpected failed jobs.
 - [ ] **S4** — Dashboard with 100+ servers and 50 Proxmox tasks per cluster → page answers in
   under 2 s; *Show more* up to 150.
+  With 161 servers (2026-12-16, development stack): the dashboard answered in 1.4–1.7 s
+  (45 queries), the server list in 1.5–1.8 s (23 queries), a server page in about 2.3 s (120
+  queries, some repeated per storage); 50 Proxmox tasks and *Show more* are still open.
 
 ## 18. Deferred or blocked
 
