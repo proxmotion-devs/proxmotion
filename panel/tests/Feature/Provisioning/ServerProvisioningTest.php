@@ -540,6 +540,32 @@ class ServerProvisioningTest extends TestCase
         $this->assertSame(0, IpAddress::query()->whereNotNull('server_id')->count());
     }
 
+    public function test_terminating_deletes_the_vm_again_after_a_failed_rbd_listing()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        $this->proxmox->destroyListFailures = 2;
+        Sleep::fake();
+
+        app(TaskRunner::class)->start($server, TaskType::Terminate);
+
+        $this->assertSame(ServerStatus::Terminated, $server->refresh()->status, (string) $server->tasks()->latest('id')->first()->error);
+        $this->assertArrayNotHasKey($server->vmid, $this->proxmox->vms);
+        Sleep::assertSleptTimes(2);
+    }
+
+    public function test_terminating_stops_after_three_failed_rbd_listings()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        $this->proxmox->destroyListFailures = 3;
+        Sleep::fake();
+
+        app(TaskRunner::class)->start($server, TaskType::Terminate);
+
+        $this->assertSame(ServerStatus::Error, $server->refresh()->status);
+        $this->assertStringContainsString('rbd: listing images failed', (string) $server->tasks()->latest('id')->first()->error);
+        $this->assertArrayHasKey($server->vmid, $this->proxmox->vms);
+    }
+
     public function test_terminating_waits_until_a_vm_managed_by_proxmox_ha_is_off()
     {
         $server = app(ServerCreator::class)->create($this->order());

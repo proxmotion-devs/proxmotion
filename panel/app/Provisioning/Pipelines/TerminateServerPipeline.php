@@ -16,8 +16,11 @@ use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\IpAllocator;
 use App\Provisioning\StaleVolumes;
 use App\Provisioning\VmOwnership;
+use App\Proxmox\Exceptions\ProxmoxTaskFailed;
+use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\LxcResource;
+use App\Proxmox\Resources\QemuResource;
 use Illuminate\Support\Sleep;
 
 /**
@@ -109,7 +112,7 @@ final readonly class TerminateServerPipeline
             if ($guest instanceof LxcResource) {
                 CreateContainerPipeline::ownedConfig($guest, $server);
             }
-            $client->taskWaiter()->wait($guest->destroy($server->vmid), timeoutSeconds: 600);
+            $this->destroy($client, $guest, $server);
         } elseif (! $client->cluster()->isVmidFree($server->vmid)) {
             throw new ProvisioningException($server->guest_type === GuestType::Lxc
                 ? 'The LXC VMID is still in use. Check its location before releasing its addresses.'
@@ -134,5 +137,31 @@ final readonly class TerminateServerPipeline
             'terminated_at' => now(),
             'root_password' => null,
         ])->save();
+    }
+
+    /**
+     * Delete the VM. Proxmox looks for disks no config names on every storage of the node
+     * (destroy-unreferenced-disks), and listing an RBD pool while other images of it are
+     * deleted can fail ("rbd error: rbd: listing images failed: (2) No such file or
+     * directory", 1 of 161 servers terminated at once, PVE 9.3.1, 2026-12-16), as can a
+     * storage lock that timed out. While the VM is still there it is deleted again.
+     */
+    private function destroy(ProxmoxClient $client, QemuResource|LxcResource $guest, Server $server): void
+    {
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                $client->taskWaiter()->wait($guest->destroy($server->vmid), timeoutSeconds: 600);
+
+                return;
+            } catch (ProxmoxTaskFailed $e) {
+                $transient = preg_match("/rbd: listing images failed|can't lock file '[^']*\/pve-storage-[^']*' - got timeout/", $e->getMessage()) === 1;
+
+                if (! $transient || $attempt >= 3 || $guest->config($server->vmid) === null) {
+                    throw $e;
+                }
+
+                Sleep::for(10 * $attempt)->seconds();
+            }
+        }
     }
 }
