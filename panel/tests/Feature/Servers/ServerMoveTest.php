@@ -1136,11 +1136,14 @@ class ServerMoveTest extends TestCase
         $second = app(ServerCreator::class)->create($this->order(['hostname' => 'web2.example.com']))->refresh();
         $pve2->update(['is_maintenance' => false]);
         $this->assertSame($pve1->id, $second->node_id);
+        $this->proxmox->vms[$this->server->vmid]['status'] = 'running';
 
         $this->actingAs($this->admin)->get(route('admin.nodes.show', $pve1))
             ->assertInertia(fn ($page) => $page
                 ->where('evacuation.servers.0.hostname', 'web1.example.com')
                 ->where('evacuation.servers.0.refusal', null)
+                ->where('evacuation.servers.0.power', 'running')
+                ->where('evacuation.servers.1.power', null)
                 ->where('evacuation.targets.0.value', $pve2->uuid)
                 ->where('evacuation.targets.0.storages.0.name', 'local-lvm'));
 
