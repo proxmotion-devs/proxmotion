@@ -40,9 +40,9 @@ The details, with dates, are struck through in AGENTS.md §10 and listed in Feat
 ## 2. Next, in order
 
 The IDs refer to [test-backlog.md](test-backlog.md). Start with the first open eligible
-item in the list below. The 1.0.3 review found that E1 still needs the complete selection
-list and power-state assertions. Leave verified items closed and retain the individual
-prerequisites of partial and open items.
+item in the list below. E1, E2, E4 and E6 passed on the PVE 9.3.1 lab. E5 needs an available
+ZFS target. E7 needs capacity for ten disposable guests. Retain the individual
+prerequisites of each open item.
 
 1. **Existing lab first**, as each check's prerequisites allow:
    - backlog §2 (new features: E, D, N, T, A, K, R items);
@@ -70,11 +70,10 @@ prerequisites of partial and open items.
    - public GHCR images for the Docker path;
    - arm64 and CloudLinux hardware or licences.
 
-### Next eligible check E1
+### E1 selection checklist
 
-This checklist is ready for a future maintainer-authorised session. E2 and E8 show that
-running and stopped guests were selected in the prior run. E1 needs the selection list
-compared against an independent inventory.
+E1 passed after the power-state fix. The checklist records how E1 was verified
+and can be reused for a future regression.
 
 - [ ] Confirm authorisation for E1 on the dedicated lab and record the claim in the
   local claims file before preparing fixtures or changing shared lab state. Use a test

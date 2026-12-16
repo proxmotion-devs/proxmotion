@@ -51,12 +51,12 @@ Each line: **ID** — what to do → what to expect. *Needs:* what must exist fi
   verified, and `docs/releases/<version>.md`; then tag `v<version>` on `main`, which runs
   `.github/workflows/release.yml`.
 - **Order of work:** follow [handoff §2](agent-handoff.md#2-next-in-order) and the
-  [next eligible check](agent-handoff.md#next-eligible-check-e1).
+  [E1 selection checklist](agent-handoff.md#e1-selection-checklist).
 
 ### 1.0.3 reconciliation
 
 This baseline uses GitHub evidence available through 2026-12-17 for the tagged 1.0.3
-state and earlier runs. The evidence key gives each run's date and environment. A historical
+state and earlier runs, with the subsequent E1–E6 lab reconciliation. The evidence key gives each run's date and environment. A historical
 pass retains the scope of its run. The reinstall regression requires evidence on the reinstalled lab.
 
 - **VERIFIED** means the recorded real run meets the acceptance criteria. Its checkbox is checked.

@@ -573,8 +573,8 @@ Each phase must be usable on its own and complete with passing tests. Do not ski
 Automated coverage uses faked HTTP. The dated entries below record real-system evidence for individual scenarios. Before customers use the panel, check these on a test Proxmox VE 9.x in the `proxmotion-test` pool — step by step in [docs/guides/real-proxmox-verification.md](docs/guides/real-proxmox-verification.md) — and turn what you can into integration tests. The plan for the next round and a readiness estimate are in [docs/guides/remaining-verification.md](docs/guides/remaining-verification.md). Every open check, down to the smallest, is listed with IDs in [docs/guides/test-backlog.md](docs/guides/test-backlog.md). Strike an item through with the date and Proxmox version once it is verified.
 
 The [1.0.3 backlog reconciliation](docs/guides/test-backlog.md#103-reconciliation) records
-38 verified of 172 unique in-scope checks, excluding WHMCS, WISECP and dependent scenarios.
-The next eligible check is [E1, the node evacuation selection list](docs/guides/agent-handoff.md#next-eligible-check-e1).
+42 verified of 172 unique in-scope checks, excluding WHMCS, WISECP and dependent scenarios.
+E1, E2, E4 and E6 subsequently passed. E5 still needs its ZFS case and E7 needs ten disposable guests.
 
 **1.0.3 scale**
 
