@@ -46,6 +46,7 @@ class SecurityController extends Controller
             $request->ensureStateIsValid();
 
             $props['twoFactorEnabled'] = $user->hasEnabledTwoFactorAuthentication();
+            $props['twoFactorRequired'] = (bool) config('proxmotion.require_admin_two_factor') && ! $props['twoFactorEnabled'];
             $props['requiresConfirmation'] = Features::optionEnabled(Features::twoFactorAuthentication(), 'confirm');
         }
 

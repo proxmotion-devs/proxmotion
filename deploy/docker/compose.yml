@@ -32,6 +32,11 @@ x-app: &app
     QUEUE_CONNECTION: redis
     CACHE_STORE: redis
     SESSION_DRIVER: redis
+    # The Vite dev server's address as browsers reach it (127.0.0.1:5173 below); without it
+    # public/hot names 0.0.0.0, which browsers refuse to load, and every page stays blank.
+    VITE_HMR_HOST: localhost
+    # File events do not cross a Docker Desktop bind mount: Vite polls for changes instead.
+    VITE_USE_POLLING: "1"
     CONSOLE_PROXY_SECRET: "${CONSOLE_PROXY_SECRET:?Set a random CONSOLE_PROXY_SECRET for the development stack}"
   depends_on:
     mariadb:
@@ -57,9 +62,23 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
 
+  # Optional (docker compose --profile vite up -d): without it the panel serves the built
+  # assets of every theme, which load at once and follow the theme chosen under Themes.
+  # While it runs it writes public/hot, which sends every page to it. Vite did not remove
+  # the file when the container stopped (the signal never reached it through npm and vp),
+  # and every page stayed blank once Vite was gone: the shell removes it instead.
   vite:
     <<: *app
-    command: npm run dev -- --host 0.0.0.0
+    profiles: [vite]
+    # The php-fpm image stops with SIGQUIT, which the shell's trap below does not catch.
+    stop_signal: SIGTERM
+    command:
+      - sh
+      - -c
+      - >-
+        trap 'kill $$vite 2>/dev/null; rm -f public/hot; exit 0' TERM INT;
+        node_modules/.bin/vp dev --host 0.0.0.0 & vite=$$!;
+        wait $$vite; rm -f public/hot
     ports:
       - "127.0.0.1:5173:5173"
 
