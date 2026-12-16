@@ -673,6 +673,7 @@ Keep this as a planning item until maintainers explicitly request implementation
 
 ## 11. How Agents Should Work
 
+- **Picking up testing or lab work?** Start with [docs/guides/agent-handoff.md](docs/guides/agent-handoff.md): what is verified, what is next, and how several agents share this workstation and its lab (a local `.lab/LAB.md`, never committed, describes the lab).
 - Before a large change, write a short plan; if a solution needs to bend the architecture (Section 3) or security rules (Section 7), ask the user first.
 - Significant design decisions (NAT gateway, snippet delivery, placement scoring, etc.) are recorded as ADRs in `docs/adr/NNNN-title.md`.
 - Schema changes go in a **new migration**; never edit a migration that has been released.

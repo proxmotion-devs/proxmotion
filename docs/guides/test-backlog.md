@@ -1,4 +1,4 @@
-# Test backlog (0.1.9-rc.4)
+# Test backlog (1.0.3)
 
 Every check still to run on real systems, down to the smallest one, written on 2026-12-14
 for 0.1.9-rc.2 so that work can be picked up again by anyone (or any agent session) without
@@ -38,17 +38,15 @@ Each line: **ID** — what to do → what to expect. *Needs:* what must exist fi
 
 ## 1. How to resume
 
-- **Repository state at this release:** `main` holds 0.1.9-rc.4 (tag `v0.1.9-rc.4`). PR #112 (VM ownership guards, K13–K22), PR #111 (data-safety guards, K3–K12), PR #109
-  (lock message on termination) and PR #110 (node evacuation, dashboard totals, banner
-  *Ignore*, terminated list window) are merged. Dependabot PRs are left alone on purpose.
+- **Repository state:** `main` holds 1.0.3 (tag `v1.0.3`). Where testing stands, what comes next and how agents share the lab: [agent-handoff.md](agent-handoff.md).
 - **Checks before any commit:** `composer ci:check` inside `panel/` and `shellcheck` on
   changed scripts. Locally, four image tests (`ImageMetadataTest`, two in `BrandingTest`)
   fail without GD/Imagick support for WebP/JPEG metadata; CI passes them.
 - **Never** run `php artisan test` inside the development `app` container without the
   in-memory SQLite settings: it migrates the development MariaDB from scratch.
-- **Real Proxmox:** only the test cluster, only when a maintainer asks; never SSH to a
-  hypervisor from the panel or an agent (AGENTS.md §3.3 rule 8). Commands on a node shell are
-  run by the administrator.
+- **Real Proxmox:** only the test lab, only when a maintainer asks. The panel never uses SSH
+  (AGENTS.md §3.3 rule 8); an agent may use a node's shell only on the lab nodes and with the
+  key the maintainers set up for it (see the local `.lab/LAB.md`).
 - **Release steps:** `panel/VERSION`, `deploy/docker/production/.env.example`, the status
   line of `README.md` and `PRODUCT.md`, `docs/wiki/Features.md` §17 when something was
   verified, and `docs/releases/<version>.md`; then tag `v<version>` on `main`, which runs
