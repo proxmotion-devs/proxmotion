@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\ServerMoveStatus;
+use App\Enums\ServerStatus;
 use App\Models\Cluster;
 use App\Models\Location;
+use App\Models\ServerMove;
 use App\Rules\Host;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class ClusterRequest extends FormRequest
 {
@@ -39,6 +44,38 @@ class ClusterRequest extends FormRequest
             'resource_pool' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z][A-Za-z0-9_-]*$/'],
             'is_active' => ['required', 'boolean'],
         ];
+    }
+
+    /**
+     * A cluster's servers keep the location they were created in: its IP pools, its
+     * hostname template and the lock their VMIDs and addresses are reserved under. While
+     * any server that is not terminated, or a move that is not settled, belongs to the
+     * cluster, its location stays; its servers are moved instead (docs/adr/0037).
+     *
+     * @return list<Closure(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $cluster = $this->route('cluster');
+
+            if (! $cluster instanceof Cluster || $validator->errors()->has('location')
+                || $cluster->location->uuid === $this->string('location')->toString()) {
+                return;
+            }
+
+            $servers = $cluster->servers()->where('status', '!=', ServerStatus::Terminated)->count();
+            $moves = ServerMove::query()
+                ->where(fn ($query) => $query->where('source_cluster_id', $cluster->id)->orWhere('target_cluster_id', $cluster->id))
+                ->where(fn ($query) => $query->whereIn('status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])->orWhereNotNull('settling_at'))
+                ->count();
+
+            if ($servers > 0) {
+                $validator->errors()->add('location', __(':count servers of this cluster are in its location. Move them before you change it.', ['count' => (string) $servers]));
+            } elseif ($moves > 0) {
+                $validator->errors()->add('location', __('A server move from or to this cluster is not finished. Change its location once it is.'));
+            }
+        }];
     }
 
     /**
