@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
+import Notice from '@/components/admin/Notice.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
@@ -29,6 +30,22 @@ const props = defineProps<Props>();
     <Head title="Security settings" />
 
     <h1 class="sr-only">{{ $t('Security settings') }}</h1>
+
+    <!-- Sent here because two-factor authentication is required: set it up first. -->
+    <template v-if="twoFactorRequired">
+        <Notice>
+            {{
+                $t(
+                    'Set up two-factor authentication to open the admin panel. Changing your password and adding passkeys can wait.',
+                )
+            }}
+        </Notice>
+        <ManageTwoFactor
+            :canManageTwoFactor="canManageTwoFactor"
+            :requiresConfirmation="requiresConfirmation"
+            :twoFactorEnabled="twoFactorEnabled"
+        />
+    </template>
 
     <div class="space-y-6">
         <Heading
@@ -105,6 +122,7 @@ const props = defineProps<Props>();
     </div>
 
     <ManageTwoFactor
+        v-if="!twoFactorRequired"
         :canManageTwoFactor="canManageTwoFactor"
         :requiresConfirmation="requiresConfirmation"
         :twoFactorEnabled="twoFactorEnabled"

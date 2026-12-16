@@ -12,6 +12,8 @@ import {
 } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyConfirmationController';
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
 
+defineProps<{ hasPasskeys?: boolean }>();
+
 defineOptions({
     layout: {
         title: 'Confirm password',
@@ -25,6 +27,7 @@ defineOptions({
     <Head title="Confirm password" />
 
     <PasskeyVerify
+        v-if="hasPasskeys"
         :routes="{
             options: confirmOptions(),
             submit: confirmStore(),
