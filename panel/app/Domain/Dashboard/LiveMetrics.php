@@ -329,6 +329,14 @@ final class LiveMetrics
      * collection. Counters start again when a guest restarts: such a guest
      * counts from the next collection.
      *
+     * Proxmox renews the counters of /cluster/resources only every ten seconds
+     * or so (pvestatd), together with the guest's uptime. The change is divided
+     * by the change of that uptime, the time between the two readings Proxmox
+     * made, not by the time between the panel's collections: a collection eight
+     * seconds after the previous one that saw one ten-second step showed a
+     * quarter more than the guest sent. A guest whose counters Proxmox has not
+     * renewed since keeps its previous reading and rates.
+     *
      * @param  array<int, VmResource>  $guests
      * @return array<int, array{0: float, 1: float, 2: float, 3: float}>
      */
@@ -346,15 +354,34 @@ final class LiveMetrics
                 continue;
             }
 
-            $counters[$guest->vmid] = [$guest->diskRead, $guest->diskWrite, $guest->uptime ?? 0, $guest->netIn ?? 0, $guest->netOut ?? 0];
+            $uptime = $guest->uptime ?? 0;
             $before = $previous['guests'][$guest->vmid] ?? null;
+            $counters[$guest->vmid] = [$guest->diskRead, $guest->diskWrite, $uptime, $guest->netIn ?? 0, $guest->netOut ?? 0];
 
-            if ($elapsed > 0 && is_array($before) && $guest->diskRead >= $before[0] && $guest->diskWrite >= $before[1] && ($guest->uptime ?? 0) >= $before[2]) {
-                // Network counters of an older collection may be missing: counted from the next one.
-                $in = is_int($before[3] ?? null) && ($guest->netIn ?? 0) >= $before[3] ? (($guest->netIn ?? 0) - $before[3]) / (float) $elapsed : 0.0;
-                $out = is_int($before[4] ?? null) && ($guest->netOut ?? 0) >= $before[4] ? (($guest->netOut ?? 0) - $before[4]) / (float) $elapsed : 0.0;
-                $rates[$guest->vmid] = [($guest->diskRead - $before[0]) / (float) $elapsed, ($guest->diskWrite - $before[1]) / (float) $elapsed, $in, $out];
+            if ($elapsed <= 0 || ! is_array($before) || $guest->diskRead < $before[0] || $guest->diskWrite < $before[1] || $uptime < $before[2]) {
+                continue;
             }
+
+            // Not renewed by Proxmox since the previous collection: keep that reading and its rates.
+            if ($uptime === $before[2] && $guest->diskRead === $before[0] && $guest->diskWrite === $before[1] && ($guest->netIn ?? 0) === ($before[3] ?? null) && ($guest->netOut ?? 0) === ($before[4] ?? null)) {
+                $counters[$guest->vmid] = $before;
+
+                $kept = $before[5] ?? null;
+
+                if (is_array($kept) && count($kept) === 4) {
+                    $rates[$guest->vmid] = [(float) $kept[0], (float) $kept[1], (float) $kept[2], (float) $kept[3]];
+                }
+
+                continue;
+            }
+
+            // Collections stored before the uptime was the divisor: the time between collections.
+            $seconds = (float) ($uptime > $before[2] ? $uptime - $before[2] : $elapsed);
+            // Network counters of an older collection may be missing: counted from the next one.
+            $in = is_int($before[3] ?? null) && ($guest->netIn ?? 0) >= $before[3] ? (($guest->netIn ?? 0) - $before[3]) / $seconds : 0.0;
+            $out = is_int($before[4] ?? null) && ($guest->netOut ?? 0) >= $before[4] ? (($guest->netOut ?? 0) - $before[4]) / $seconds : 0.0;
+            $rates[$guest->vmid] = [($guest->diskRead - $before[0]) / $seconds, ($guest->diskWrite - $before[1]) / $seconds, $in, $out];
+            $counters[$guest->vmid][5] = $rates[$guest->vmid];
         }
 
         Cache::put($key, ['at' => $now, 'guests' => $counters], self::KEEP_SECONDS);
