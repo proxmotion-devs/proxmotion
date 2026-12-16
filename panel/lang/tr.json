@@ -2129,7 +2129,6 @@
     "Moves the server to another node. With moves to other clusters turned on, also to another cluster or location.": "Sunucuyu başka bir node'a taşır. Diğer cluster'lara taşıma açıksa başka bir cluster'a ya da lokasyona da.",
     "Moves to other clusters and locations are turned off. Administrators can allow them under Panel settings.": "Diğer cluster'lara ve lokasyonlara taşıma kapalı. Yöneticiler Panel ayarları'ndan izin verebilir.",
     "Moving the server…": "Sunucu taşınıyor…",
-    "Needed when the certificate of this cluster is not publicly trusted: the source cluster checks it.": "Bu cluster'ın sertifikası genel olarak güvenilir değilse gerekir: kaynak cluster onu kontrol eder.",
     "Receives no servers": "Sunucu almıyor",
     "Receives servers": "Sunucu alıyor",
     "Servers can no longer be moved into this cluster.": "Bu cluster'a artık sunucu taşınamaz.",
@@ -3342,6 +3341,8 @@
     "The VM has snapshots on Proxmox. Delete them before moving its disks.": "VM'in Proxmox'ta snapshot'ları var. Disklerini taşımadan önce bunları silin.",
     "VM :vmid was made by Proxmotion for another server (see its notes), so it cannot be adopted.": "VM :vmid, Proxmotion tarafından başka bir sunucu için oluşturulmuş (notlarına bakın), bu yüzden sahiplenilemez.",
     "VMID :vmid is no longer free on the target cluster. Start the move again.": "VMID :vmid hedef kümede artık boş değil. Taşımayı yeniden başlatın.",
+    "Needed when the certificate of this cluster is not publicly trusted: the source cluster checks it. Enter the fingerprint of pve-root-ca.pem (node, System, Certificates) to allow moves to every node; a node's own fingerprint allows moves to that node only.": "Bu cluster'ın sertifikası genel olarak güvenilir değilse gerekir: kaynak cluster onu kontrol eder. Tüm node'lara taşımaya izin vermek için pve-root-ca.pem'in parmak izini girin (node, System, Certificates); bir node'un kendi parmak izi yalnızca o node'a taşımaya izin verir.",
+    "The certificate fingerprint saved for moves into :cluster is neither the certificate of node :node nor the root CA that signed it. Save the fingerprint of pve-root-ca.pem to allow moves to every node of the cluster.": ":cluster cluster'ına taşımalar için kaydedilen sertifika parmak izi ne :node node'unun sertifikasına ne de onu imzalayan kök CA'ya ait. Cluster'ın tüm node'larına taşımaya izin vermek için pve-root-ca.pem'in parmak izini kaydedin.",
     "A Vite development server is running. It shows the theme it was started with (PANEL_THEME) until it stops; the selection here applies to built assets.": "Bir Vite geliştirme sunucusu çalışıyor. Durdurulana kadar başlatıldığı temayı (PANEL_THEME) gösterir; buradaki seçim derlenmiş dosyalar için geçerlidir.",
     "Set up two-factor authentication to open the admin panel. Changing your password and adding passkeys can wait.": "Yönetim paneline girmek için iki faktörlü doğrulamayı kurun. Parola değiştirme ve passkey ekleme sonra da yapılabilir."
 }
