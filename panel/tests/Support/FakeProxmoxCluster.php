@@ -120,6 +120,9 @@ class FakeProxmoxCluster
     /** Clone requests Proxmox answers this many times more without starting a worker. */
     public int $workerStartFailures = 0;
 
+    /** VM deletions that fail this many times more while listing an RBD pool, deleting nothing. */
+    public int $destroyListFailures = 0;
+
     /** Disk resizes that fail this many times more on the storage's lock, changing nothing. */
     public int $resizeLockTimeouts = 0;
 
@@ -915,6 +918,7 @@ class FakeProxmoxCluster
             (bool) preg_match('/:qm(snapshot|rollback|delsnapshot)-fail:/', $upid) => $this->failSnapshot,
             str_contains($upid, ':qmreboot-fail:') => $this->rebootFailure,
             str_contains($upid, ':resizelock-fail:') => "can't lock file '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout",
+            str_contains($upid, ':qmdestroyrbd-fail:') => 'rbd error: rbd: listing images failed: (2) No such file or directory',
             str_contains($upid, ':qmclonelock-fail:') => "clone failed: can't lock file '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout",
             str_contains($upid, ':qmrestoreid-fail:') => "backup belongs to another guest: its uid 'aaaa' differs from uid 'bbbb' of the existing VM - use 'allow-identity-mismatch' to overwrite the VM anyway",
             str_contains($upid, ':imgdelinuse-fail:') => "lvremove 'pve/vm-cloudinit' error:   Logical volume in use.",
@@ -1435,6 +1439,12 @@ class FakeProxmoxCluster
     {
         if (is_string($lock = $this->vms[$vmid]['config']['lock'] ?? null)) {
             return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "VM {$vmid} is locked ({$lock})"));
+        }
+
+        if ($this->destroyListFailures > 0) {
+            $this->destroyListFailures--;
+
+            return $this->upid($node, 'qmdestroyrbd-fail', $vmid);
         }
 
         if (($this->vms[$vmid]['status'] ?? null) === 'running') {
