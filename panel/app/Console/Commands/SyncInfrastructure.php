@@ -29,8 +29,11 @@ class SyncInfrastructure extends Command
 
         foreach ($query->get() as $cluster) {
             try {
-                $synchronizer->sync($cluster);
-                $this->components->info("Synced {$cluster->name}.");
+                if ($synchronizer->sync($cluster)) {
+                    $this->components->info("Synced {$cluster->name}.");
+                } else {
+                    $this->components->warn("{$cluster->name}: skipped, another sync of it is still running.");
+                }
             } catch (ProxmoxException $e) {
                 $failed = true;
                 $this->components->error("{$cluster->name}: {$e->getMessage()}");
