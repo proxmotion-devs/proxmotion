@@ -8,6 +8,7 @@ use App\Domain\Dashboard\Overview;
 use App\Domain\Infrastructure\ContainerCatalog;
 use App\Domain\Infrastructure\NodeNotRemovable;
 use App\Domain\Infrastructure\NodeRemover;
+use App\Domain\Servers\ListedPowerStates;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\GuestType;
 use App\Enums\NodeStatus;
@@ -33,7 +34,7 @@ class NodeController extends Controller
     /**
      * One node's live figures, history, storages, disks and tasks (docs/adr/0059 §6).
      */
-    public function show(Request $request, Node $node): Response
+    public function show(Request $request, Node $node, ListedPowerStates $powerStates): Response
     {
         $node->load(['cluster:id,uuid,name,location_id', 'cluster.location:id,uuid,name', 'storages' => fn ($query) => $query->orderBy('name')]);
         $range = in_array($request->query('range'), Overview::RANGES, true) ? (string) $request->query('range') : 'hour';
@@ -80,7 +81,7 @@ class NodeController extends Controller
             ])->values(),
             'thresholds' => Overview::thresholds(),
             'storageThresholds' => Overview::storageThresholds(),
-            'evacuation' => fn () => self::evacuation($node),
+            'evacuation' => fn () => self::evacuation($node, $powerStates),
         ]);
     }
 
@@ -90,9 +91,10 @@ class NodeController extends Controller
      *
      * @return array<string, mixed>
      */
-    private static function evacuation(Node $node): array
+    private static function evacuation(Node $node, ListedPowerStates $powerStates): array
     {
         $servers = Server::query()->occupying()->where('node_id', $node->id)->orderBy('hostname')->get();
+        $power = $powerStates->read($servers);
         $targets = Node::query()
             ->where('cluster_id', $node->cluster_id)
             ->whereKeyNot($node->id)
@@ -101,7 +103,7 @@ class NodeController extends Controller
             ->get();
 
         return [
-            'servers' => $servers->map(function (Server $server): array {
+            'servers' => $servers->map(function (Server $server) use ($power): array {
                 $refusal = $server->guest_type === GuestType::Lxc ? 'Containers are not moved with the others.' : ServerMover::serverRefusal($server);
 
                 return [
@@ -109,6 +111,7 @@ class NodeController extends Controller
                     'hostname' => $server->hostname,
                     'vmid' => $server->vmid,
                     'status' => $server->status,
+                    'power' => $power[$server->uuid] ?? null,
                     'routed' => ServerMover::hasRoutedAddresses($server),
                     'refusal' => $refusal === null ? null : __($refusal),
                 ];

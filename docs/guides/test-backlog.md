@@ -162,16 +162,25 @@ Backlog §18 and handoff §2. Maintainer prerequisites. [PR #156](https://github
 *Needs:* a cluster of at least two nodes, three or more servers on node A, a storage of the
 same type on node B.
 
-- [ ] **E1** — Open `/admin/nodes/{A}` → *Move servers to another node*; the dialog lists
+- [x] **E1** — Open `/admin/nodes/{A}` → *Move servers to another node*; the dialog lists
   only A's servers that are not terminated → every running and stopped server listed, with
-  its state.
-  - **PARTIALLY_VERIFIED** — E2 and E8 exercised running and stopped selections. The complete list, displayed
-    power states, and exclusion of terminated and other-node guests are unrecorded. [lab-16](#lab-16)
-- [ ] **E2** — Choose two running servers, target node B and its LVM-thin storage, leave
+  its state. Verified 2026-12-16 UTC (2026-12-17 locally), PVE 9.3.1, 1.0.3 plus
+  [PR #158](https://github.com/proxmotion-devs/proxmotion/pull/158). The patched controller
+  returned three unique source guests with power states matching Proxmox: running,
+  running and stopped. The peer guest and terminated records were excluded. The dialog
+  uses the existing power badge for those values. The lab check exercised the controller
+  and live Proxmox data. No browser screenshot or evacuation was made.
+  - **VERIFIED** — Source membership and observed power matched on the real lab. See PR #158.
+- [x] **E2** — Choose two running servers, target node B and its LVM-thin storage, leave
   *maintenance* off → two `move` tasks queued, each a live migration; both servers on B
-  afterwards with the same VMID, addresses and MAC; A stays *active*. 2026-12-16 (PVE 9.3.1): one running and one stopped server moved from 127 to 129 (VMID kept), a server on another node refused (*The server is not on this node.*); two running ones not tried.
-  - **PARTIALLY_VERIFIED** — One running and one stopped guest moved. Two simultaneous live evacuations and
-    all identity and maintenance assertions remain open. [lab-16](#lab-16)
+  afterwards with the same VMID, addresses and MAC; A stays *active*. 2026-12-16 (PVE 9.3.1): one running and one stopped server moved from 127 to 129 (VMID kept) and a server on another node was refused (*The server is not on this node.*).
+  Verified 2026-12-16 UTC (2026-12-17 locally), PVE 9.3.1, 1.0.3 with the
+  [E1 follow-up, PR #158](https://github.com/proxmotion-devs/proxmotion/pull/158).
+  The evacuation service queued two live moves together with maintenance off.
+  Both running Debian guests reached the peer node on LVM-thin, with the same
+  VMIDs, MAC addresses and assigned IPs. Both tasks succeeded. The source node
+  stayed out of maintenance.
+  - **VERIFIED** — Both live evacuation tasks passed on the real lab. See PR #158.
 - [x] **E3** — Repeat with *Put the node into maintenance first* ticked → A shows
   *maintenance* before the moves start; new servers are no longer placed on A (create one
   through *Package* placement and check it lands elsewhere). Verified 2026-12-16 (PVE 9.3.1): with node 127 in maintenance a new server was placed on another node.

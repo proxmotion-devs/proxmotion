@@ -587,6 +587,17 @@ The next eligible check is [E1, the node evacuation selection list](docs/guides/
   [PR #154](https://github.com/proxmotion-devs/proxmotion/pull/154) and
   [PR #142](https://github.com/proxmotion-devs/proxmotion/pull/142)).
 
+**Node evacuation**
+
+- [x] ~~E1: source-node selection, excluding terminated and peer-node records, with each
+  guest's Proxmox power state~~ (2026-12-16 UTC, PVE 9.3.1, 1.0.3 plus
+  [PR #158](https://github.com/proxmotion-devs/proxmotion/pull/158)). See
+  [backlog §2.1](docs/guides/test-backlog.md#21-node-evacuation-move-servers-to-another-node-node-page).
+
+- [x] ~~E2: evacuate two running guests to a peer node on LVM-thin with maintenance off~~
+  (2026-12-16 UTC, PVE 9.3.1, [PR #158](https://github.com/proxmotion-devs/proxmotion/pull/158)).
+  Both live moves succeeded and kept VMID, MAC and assigned addresses.
+
 **Proxmox API and permissions**
 - [ ] Token with exactly the privileges the permission check asks for (incl. `VM.Console`, `VM.GuestAgent.Unrestricted`) can do every operation, and the excess-privilege warning is right. ~~The permission check passes for a pool-limited token (built-in `PVEVMAdmin` + `PVEPoolAdmin` on the pool, `PVEAuditor` on /, `PVEDatastoreUser` on /storage, `PVESDNUser`) and reads pool-inherited privileges correctly~~ (verified 2026-10-16, PVE 9.2.2, `PermissionTest`; it found that `/access/permissions` values are propagate flags). Still open: the operations themselves. The token of the 2026-12-09 runs on the two-node test cluster had all 47 privileges on `/` (root-equivalent), so those runs say nothing about a pool-limited token. ~~A pool-limited token (`PVEAuditor` on `/`, a role with exactly the privileges the check asks for on the pool, `Datastore.AllocateSpace` on `/storage`, `SDN.Use` on the zone; nothing missing or excess) created, powered, reinstalled, resized, firewalled, snapshotted (take, roll back, delete), backed up and restored (the VM kept in the pool), moved live within the cluster and terminated a server, reset its root password, read `status/current` and `rrddata`, opened consoles, and created, rebooted and terminated an unprivileged container~~ (verified 2026-12-09, PVE 9.3.1). Finding: without `Pool.Audit` on the pool (part of `PVEPoolAdmin`, not of a role made by hand) Proxmox leaves `pool` out of `/cluster/resources`, so adoption and the drift report saw no VM in the pool; the permission check asks for it now.
 - [ ] `/cluster/resources?type=vm` fields used by sync, adoption and drift: ~~`pool`, `maxcpu`, `maxmem`, `maxdisk` are present~~ (verified 2026-10-16, PVE 9.2.2, `ConnectionTest`). `DriftTest` found `maxdisk: 0` for a stopped, freshly cloned VM: it is now treated as unknown (drift skips the disk, adoption reads the boot disk from the config), and it lags the config by a few seconds. For a running single-disk VM it matched the boot disk; ~~with a second 5 GiB disk it stayed the 25 GiB of the boot disk, not the sum~~ (verified 2026-12-09, PVE 9.3.1).
