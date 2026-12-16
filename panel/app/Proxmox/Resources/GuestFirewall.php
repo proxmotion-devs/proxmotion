@@ -309,6 +309,51 @@ trait GuestFirewall
     }
 
     /**
+     * Firewall options Proxmox stores per guest; deleting them gives its defaults.
+     */
+    private const GUEST_FIREWALL_OPTIONS = ['dhcp', 'enable', 'ipfilter', 'log_level_in', 'log_level_out', 'macfilter', 'ndp', 'policy_in', 'policy_out', 'radv'];
+
+    /**
+     * Empty what a deleted guest with the same VMID left in the firewall file
+     * of a new guest: Proxmox keeps /etc/pve/firewall/<vmid>.fw after a remote
+     * migration with delete=1, and creating a container does not replace it
+     * (a clone does). Run on a new guest before the panel writes its own
+     * firewall: rules it did not write, IP sets other than its own and every
+     * alias are deleted, and stored options go back to Proxmox's defaults.
+     * The panel's own rules, IP sets and options are made exact right after.
+     */
+    public function removeLeftoverFirewall(int $vmid): void
+    {
+        $base = $this->path($vmid, 'firewall');
+
+        $foreign = array_filter($this->firewallRules($vmid), fn (array $rule) => ! str_starts_with((string) ($rule['comment'] ?? ''), self::PANEL_RULE_PREFIX));
+        $positions = array_map(fn (array $rule) => (int) ($rule['pos'] ?? 0), $foreign);
+        rsort($positions);
+
+        // From the bottom up, so the positions of the others stay right.
+        foreach ($positions as $pos) {
+            $this->client->delete("{$base}/rules/{$pos}");
+        }
+
+        foreach (array_diff($this->ipsetNames($vmid), ['ipfilter-net0', self::PROTECTED_SET, self::GATEWAYS_SET, self::ISOLATED_SET]) as $name) {
+            $this->syncIpset($vmid, $name, []);
+            $this->client->delete("{$base}/ipset/".rawurlencode($name));
+        }
+
+        foreach ((array) $this->client->get("{$base}/aliases") as $alias) {
+            if (is_array($alias) && isset($alias['name'])) {
+                $this->client->delete("{$base}/aliases/".rawurlencode((string) $alias['name']));
+            }
+        }
+
+        $stored = array_values(array_intersect(self::GUEST_FIREWALL_OPTIONS, array_keys($this->firewallOptions($vmid))));
+
+        if ($stored !== []) {
+            $this->client->put("{$base}/options", ['delete' => implode(',', $stored)]);
+        }
+    }
+
+    /**
      * Make one IP set's entries exactly $entries.
      *
      * @param  list<string>  $entries
