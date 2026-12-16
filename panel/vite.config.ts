@@ -77,13 +77,35 @@ export default defineConfig({
         include: ['laravel-echo', 'pusher-js'],
     },
     server: {
+        // Inside a container Vite listens on 0.0.0.0 and laravel-vite-plugin
+        // writes that address into public/hot. Browsers refuse to load from
+        // 0.0.0.0 (ERR_ADDRESS_INVALID), so the page stayed blank; name the
+        // address browsers reach instead (deploy/docker/compose.yml).
+        ...(process.env.VITE_HMR_HOST
+            ? { hmr: { host: process.env.VITE_HMR_HOST } }
+            : {}),
         watch: {
+            // A Docker Desktop bind mount (Windows, macOS) passes no file events into the
+            // container, so edits were never seen and stale pages were served; poll there
+            // (deploy/docker/compose.yml sets it).
+            ...(process.env.VITE_USE_POLLING
+                ? { usePolling: true, interval: 1000 }
+                : {}),
             ignored: [
                 '**/.agents/**',
                 '**/.claude/**',
                 '**/.cursor/**',
                 '**/.junie/**',
                 '**/vendor/**',
+                // Build output, logs, caches and tests: never part of a page, and
+                // costly to poll through a bind mount.
+                '**/public/**',
+                '**/storage/**',
+                '**/bootstrap/cache/**',
+                '**/tests/**',
+                '**/database/**',
+                '**/app/**',
+                '**/config/**',
             ],
         },
     },
@@ -92,6 +114,9 @@ export default defineConfig({
         fsModuleCachePath: resolve('node_modules/.vitest-cache', theme),
         env: { PANEL_THEME: theme },
         environment: 'happy-dom',
+        // The SDK tests import or read its whole module graph: about 20 s through a
+        // Docker Desktop bind mount, beyond the 5 s default.
+        testTimeout: 60_000,
         include: [
             'resources/js/**/*.test.ts',
             'theme.test.ts',

@@ -95,7 +95,7 @@ Use the arrow keys and Enter to open a result. With no selection, Enter searches
 ### 3.1 Sign-in and accounts
 
 - Login, password reset, email verification and **passkeys** (Laravel Fortify).
-- **TOTP two-factor authentication is mandatory**: an administrator must set it up before any admin page opens. (`PROXMOTION_REQUIRE_ADMIN_2FA=false` exists for local development only.)
+- **TOTP two-factor authentication is mandatory**: an administrator must set it up before any admin page opens. Left unset it is required everywhere except a local development install (`APP_ENV=local`); the installers and the production `.env.example` set `PROXMOTION_REQUIRE_ADMIN_2FA=true`. Right after a password sign-in the administrator is sent straight to the setup, which comes first on the page, without typing the password again.
 - **No public registration.** Administrators are created by other administrators (*Admin → Users*); creating one is audited.
 - Administrators cannot delete their own account.
 - Each user picks a UI language (English or Turkish).
@@ -818,7 +818,7 @@ The **scheduler** and a **queue worker** must run; `composer dev` starts both lo
 
 | Variable | Meaning |
 |---|---|
-| `PROXMOTION_REQUIRE_ADMIN_2FA` | Enforce TOTP for administrators (default `true`; turn off for local development only) |
+| `PROXMOTION_REQUIRE_ADMIN_2FA` | Enforce TOTP for administrators (unset: `true` unless `APP_ENV=local`; turn off for local development only) |
 | `CONSOLE_PROXY_SECRET`, `CONSOLE_WEBSOCKET_URL` | Shared secret and public address of the console proxy |
 | `BROADCAST_CONNECTION`, `REVERB_*`, `REVERB_PUBLIC_*` | `reverb` and its settings push live server figures (`REVERB_PUBLIC_*`: where browsers reach it, sent with each page, ADR 0054); `log` makes the server page poll instead |
 
