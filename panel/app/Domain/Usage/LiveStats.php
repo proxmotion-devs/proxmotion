@@ -165,6 +165,10 @@ final class LiveStats
             return [];
         }
 
+        // Proxmox keeps RRD history by VMID, which can outlive the server that used it.
+        $createdAt = $server->created_at?->getTimestamp();
+        $points = array_values(array_filter($points, fn (RrdPoint $point) => $createdAt === null || $point->time >= $createdAt));
+
         return array_map(fn (RrdPoint $point) => [
             'time' => $point->time * 1000,
             'cpu_percent' => $point->cpu === null ? null : round($point->cpu * 100, 1),
