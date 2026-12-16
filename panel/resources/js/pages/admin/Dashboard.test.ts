@@ -22,6 +22,7 @@ vi.mock('@inertiajs/vue3', () => ({
         delete: vi.fn(),
         visit: (...args: unknown[]) => visit(...args),
         reload: vi.fn(),
+        on: vi.fn(() => vi.fn()),
     },
 }));
 
