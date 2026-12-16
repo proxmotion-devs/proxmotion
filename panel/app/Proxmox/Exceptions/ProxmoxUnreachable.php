@@ -17,6 +17,15 @@ class ProxmoxUnreachable extends ProxmoxException
         return $exception;
     }
 
+    /** A write Proxmox may have carried out, with what is known about it. */
+    public static function noAnswer(string $message): self
+    {
+        $exception = new self($message.' (the request may have been received)');
+        $exception->maybeSent = true;
+
+        return $exception;
+    }
+
     /**
      * @param  list<string>  $hosts
      */

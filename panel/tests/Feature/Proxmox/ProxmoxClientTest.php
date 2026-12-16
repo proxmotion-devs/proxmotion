@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Proxmox;
 
+use App\Proxmox\Data\RemoteEndpoint;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxAuthenticationFailed;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
@@ -146,6 +147,58 @@ class ProxmoxClientTest extends TestCase
         }
 
         $this->assertSame(1, $attempts, 'The request may have reached Proxmox: never send it twice.');
+    }
+
+    public function test_a_remote_migration_names_its_target_when_it_is_refused_or_not_answered(): void
+    {
+        $endpoint = new RemoteEndpoint('pve9.example.com', 8006, 'in@pve!move', 'incoming-secret');
+        $answers = [
+            Http::response(['data' => null], 500, ['Content-Type' => 'application/json']),
+            // pveproxy gives up after 30 s; Proxmox waits up to 60 s for the target (PVE 9.3.1).
+            Http::response('', 596, ['Content-Type' => 'application/json']),
+        ];
+        Http::fake(function () use (&$answers) {
+            return array_shift($answers);
+        });
+
+        try {
+            $this->client()->qemu('pve1')->remoteMigrate(100, $endpoint, 100, 'local-lvm', 'vmbr0', online: true);
+            $this->fail('The refused migration was not reported.');
+        } catch (ProxmoxRequestFailed $e) {
+            $this->assertStringStartsWith('Proxmox on pve1 could not start the migration to pve9.example.com:8006: ', $e->getMessage());
+            $this->assertStringNotContainsString('incoming-secret', $e->getMessage());
+        }
+
+        try {
+            $this->client()->qemu('pve1')->remoteMigrate(100, $endpoint, 100, 'local-lvm', 'vmbr0', online: true);
+            $this->fail('The lost answer was not reported.');
+        } catch (ProxmoxUnreachable $e) {
+            $this->assertTrue($e->maybeSent);
+            $this->assertStringStartsWith('Proxmox on pve1 did not answer while it contacted the target pve9.example.com:8006', $e->getMessage());
+        }
+    }
+
+    public function test_a_write_pveproxy_could_not_forward_may_have_been_received(): void
+    {
+        $sent = [];
+
+        Http::fake(function (Request $request) use (&$sent) {
+            $sent[] = $request->method().' '.parse_url($request->url(), PHP_URL_HOST);
+
+            return Http::response('', 596, ['Content-Type' => 'application/json']);
+        });
+
+        try {
+            $this->client(['pve1.example.com', 'pve2.example.com'])->post('/nodes/pve2/qemu/100/status/start');
+            $this->fail('The lost answer was not reported.');
+        } catch (ProxmoxUnreachable $e) {
+            $this->assertTrue($e->maybeSent);
+        }
+
+        $this->assertSame(['POST pve1.example.com'], $sent, 'Never sent again, nor to another host.');
+
+        $this->expectException(ProxmoxRequestFailed::class);
+        $this->client()->get('/nodes/pve2/qemu/100/status/current');
     }
 
     public function test_it_reports_when_no_host_is_reachable()

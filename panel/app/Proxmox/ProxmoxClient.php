@@ -152,7 +152,18 @@ class ProxmoxClient
 
             while (true) {
                 try {
-                    return $this->unwrap($this->send($host, $method, $path, $params), $path, $params);
+                    $response = $this->send($host, $method, $path, $params);
+
+                    // pveproxy forwards a request for another node with a fixed 30 s limit and
+                    // answers 596-599 when that forwarding fails or times out, while the node
+                    // may still be working on it (PVE 9.3.1: a remote migration started after
+                    // its 596, 2026-12-16). A write is then as unknown as one whose answer was
+                    // lost, and is never sent again or to another host.
+                    if ($method !== 'GET' && $response->status() >= 596 && $response->status() <= 599) {
+                        throw ProxmoxUnreachable::afterSending($host, $this->errorMessage($response, $path, $params).' (Proxmox lost the connection to the node that handles the request)');
+                    }
+
+                    return $this->unwrap($response, $path, $params);
                 } catch (ConnectionException $e) {
                     $lastError = $this->connectionErrorSummary($e);
                     $tlsFailedHost ??= $this->isTlsVerificationError($e) ? $host : null;
