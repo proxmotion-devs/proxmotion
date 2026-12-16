@@ -87,6 +87,8 @@
     "Edit VM template": "VM şablonunu düzenle",
     "Linux / FreeBSD": "Linux / FreeBSD",
     "Choose a platform": "Bir platform seçin",
+    "Choose a version": "Bir sürüm seçin",
+    "Choose a package": "Bir paket seçin",
     "No operating system versions are available for this platform.": "Bu platform için işletim sistemi sürümü bulunamadı.",
     "No operating system versions are available for LXC.": "LXC için uygun işletim sistemi sürümü bulunamadı.",
     "Unsupported for LXC": "LXC için desteklenmiyor",
