@@ -70,12 +70,24 @@ same type on node B.
 - [x] **E3** — Repeat with *Put the node into maintenance first* ticked → A shows
   *maintenance* before the moves start; new servers are no longer placed on A (create one
   through *Package* placement and check it lands elsewhere). Verified 2026-12-16 (PVE 9.3.1): with node 127 in maintenance a new server was placed on another node.
-- [ ] **E4** — Choose a server with snapshots on local storage and one HA-managed server →
-  each refused with its own reason in the result list; the others still moved. 2026-12-16 (PVE 9.3.1): a server with a snapshot on LVM-thin refused (*The VM has snapshots*); the HA-managed one not tried.
+- [x] **E4** — Choose a server with snapshots on local storage and one HA-managed server →
+  each refused with its own reason in the result list; the others still moved. 2026-12-16 (PVE 9.3.1): a server with a snapshot on LVM-thin was refused (*The VM has snapshots*).
+  Verified in a further run on 2026-12-16 at 22:50 UTC (2026-12-17 locally), PVE 9.3.1,
+  panel 1.0.3. One evacuation batch selected four running Debian guests on LVM-thin.
+  The snapshot and HA guests got their respective refusal messages, had no move records
+  and stayed running on the source. Both eligible guests completed live moves to the
+  peer's LVM-thin with unchanged VMIDs, MACs and assigned addresses. One evacuation audit
+  entry contained all four selections.
 - [ ] **E5** — Choose a target storage of another type (ZFS from LVM-thin) → refused before
-  any task starts (`Storage::copiesTo()`).
-- [ ] **E6** — Choose a server that already has a running task → refused for that server
-  only (*Another task is still running*).
+  any task starts (`Storage::copiesTo()`). Partial on 2026-12-16 UTC (PVE 9.3.1):
+  LVM-thin → Ceph RBD was refused with the incompatible-storage reason before a move or
+  task was created. The guest stayed on the source. ZFS was unavailable in the lab, so
+  the original LVM-thin → ZFS case remains open.
+- [x] **E6** — Choose a server that already has a running task → refused for that server
+  only (*Another task is still running*). Verified 2026-12-16 UTC (PVE 9.3.1). A real reboot task
+  was running when the two-guest evacuation service request was sent. The busy guest
+  received that refusal, completed its reboot and stayed on the source. The second guest
+  completed its live move and was running on the peer.
 - [ ] **E7** — Ten servers at once → moves run one after another per server without
   overlapping locks; none stuck; the audit log has `node.evacuation_requested` with the list.
 - [x] **E8** — Stopped server in the selection → offline migration with `targetstorage`;
