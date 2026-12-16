@@ -76,7 +76,7 @@ outside the denominator. BLOCKED has its own column.
 
 | Category | Unique | Verified | Partial | Untested | Blocked | Failed | Duplicates | Complete |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| §2 Features and guards | 72 | 25 | 20 | 26 | 0 | 1 | 1 | 34.7% |
+| §2 Features and guards | 72 | 29 | 18 | 24 | 0 | 1 | 1 | 40.3% |
 | §3 Reinstalled-lab regression | 16 | 3 | 11 | 1 | 1 | 0 | 0 | 18.8% |
 | §6 Topology, storage and moves | 23 | 9 | 6 | 7 | 0 | 1 | 0 | 39.1% |
 | §7 IPv6 | 7 | 0 | 2 | 0 | 5 | 0 | 0 | 0.0% |
@@ -91,7 +91,7 @@ outside the denominator. BLOCKED has its own column.
 | §16 Email, webhooks and rDNS | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0.0% |
 | §17 Scale and long runs | 4 | 1 | 2 | 1 | 0 | 0 | 0 | 25.0% |
 | §18 Deferred checks | 4 | 0 | 0 | 0 | 4 | 0 | 2 | 0.0% |
-| **Total** | 172 | 38 | 55 | 56 | 21 | 2 | 7 | 22.1% |
+| **Total** | 172 | 42 | 53 | 54 | 21 | 2 | 7 | 24.4% |
 
 #### Remaining work and prerequisites
 
@@ -186,18 +186,27 @@ same type on node B.
   through *Package* placement and check it lands elsewhere). Verified 2026-12-16 (PVE 9.3.1): with node 127 in maintenance a new server was placed on another node.
   - **VERIFIED** — Evacuation with maintenance and subsequent package placement off the source were recorded.
     [lab-16](#lab-16)
-- [ ] **E4** — Choose a server with snapshots on local storage and one HA-managed server →
-  each refused with its own reason in the result list; the others still moved. 2026-12-16 (PVE 9.3.1): a server with a snapshot on LVM-thin refused (*The VM has snapshots*); the HA-managed one not tried.
-  - **PARTIALLY_VERIFIED** — The snapshot refusal was observed. The HA-managed refusal and continuation of
-    other selections in the same batch need evidence. [lab-16](#lab-16)
+- [x] **E4** — Choose a server with snapshots on local storage and one HA-managed server →
+  each refused with its own reason in the result list; the others still moved. 2026-12-16 (PVE 9.3.1): a server with a snapshot on LVM-thin was refused (*The VM has snapshots*).
+  Verified in a further run on 2026-12-16 at 22:50 UTC (2026-12-17 locally), PVE 9.3.1,
+  panel 1.0.3. One evacuation batch selected four running Debian guests on LVM-thin.
+  The snapshot and HA guests got their respective refusal messages, had no move records
+  and stayed running on the source. Both eligible guests completed live moves to the
+  peer's LVM-thin with unchanged VMIDs, MACs and assigned addresses. One evacuation audit
+  entry contained all four selections.
+  - **VERIFIED** — Both controls were refused and both suitable guests moved. See PR #160.
 - [ ] **E5** — Choose a target storage of another type (ZFS from LVM-thin) → refused before
-  any task starts (`Storage::copiesTo()`).
-  - **NOT_TESTED** — Storage-type refusal on ordinary moves/template copies does not establish the evacuation
-    result. [PR #110](https://github.com/proxmotion-devs/proxmotion/pull/110)
-- [ ] **E6** — Choose a server that already has a running task → refused for that server
-  only (*Another task is still running*).
-  - **NOT_TESTED** — G6 and G10 cover different entry points. No evacuation with a busy selection is recorded.
-    [PR #110](https://github.com/proxmotion-devs/proxmotion/pull/110)
+  any task starts (`Storage::copiesTo()`). Partial on 2026-12-16 UTC (PVE 9.3.1):
+  LVM-thin → Ceph RBD was refused with the incompatible-storage reason before a move or
+  task was created. The guest stayed on the source. ZFS was unavailable in the lab, so
+  the original LVM-thin → ZFS case remains open.
+  - **PARTIALLY_VERIFIED** — RBD refusal passed. ZFS was unavailable. See PR #160.
+- [x] **E6** — Choose a server that already has a running task → refused for that server
+  only (*Another task is still running*). Verified 2026-12-16 UTC (PVE 9.3.1). A real reboot task
+  was running when the two-guest evacuation service request was sent. The busy guest
+  received that refusal, completed its reboot and stayed on the source. The second guest
+  completed its live move and was running on the peer.
+  - **VERIFIED** — The busy guest alone was refused in the live batch. See PR #160.
 - [ ] **E7** — Ten servers at once → moves run one after another per server without
   overlapping locks; none stuck; the audit log has `node.evacuation_requested` with the list.
   - **NOT_TESTED** — No ten-guest evacuation, lock/queue reconciliation and audit entry are recorded. [PR
