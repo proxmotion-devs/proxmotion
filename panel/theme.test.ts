@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, expect, it } from 'vite-plus/test';
-import { themeApi, themeChain } from './theme';
+import { themeApi, themeChain, themePlugin } from './theme';
 
 const root = mkdtempSync(join(tmpdir(), 'themes-'));
 function register(id: string, parent?: string, api = '^1.0') {
@@ -55,4 +55,21 @@ it('refuses cycles, missing parents, invalid IDs and unsupported API ranges', ()
     for (const id of ['a', 'orphan', '../default', 'future', 'other']) {
         expect(() => themeChain(id, root)).toThrow();
     }
+});
+
+it('adds the theme sources to the stylesheet also when a <link> asks for it', () => {
+    // The dev server loads the stylesheet of a <link> as app.css?direct.
+    const plugin = themePlugin(['harbor', 'default']);
+    const load = plugin.load as (id: string) => string | undefined;
+    for (const id of [
+        resolve('resources/css/app.css'),
+        `${resolve('resources/css/app.css')}?direct`,
+    ]) {
+        const css = load(id);
+        expect(css).toContain("@source '../../themes/default';");
+        expect(css).toContain("@source '../../themes/harbor';");
+    }
+    expect(
+        load(`${resolve('resources/css/other.css')}?direct`),
+    ).toBeUndefined();
 });

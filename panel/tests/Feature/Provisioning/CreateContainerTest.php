@@ -108,6 +108,9 @@ class CreateContainerTest extends TestCase
 
                 return Http::response(['data' => $firewall['rules']]);
             }
+            if (str_ends_with($path, '/firewall/aliases')) {
+                return Http::response(['data' => []]);
+            }
             if (str_ends_with($path, '/firewall/ipset')) {
                 if ($request->method() === 'POST') {
                     $firewall['sets'][(string) $request['name']] = [];

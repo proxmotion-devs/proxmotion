@@ -67,7 +67,12 @@ export function themePlugin(chain: string[]): Plugin {
                     return candidate.replaceAll('\\', '/');
             }
         },
-        load(file) {
+        load(id) {
+            // The dev server asks for the stylesheet of a <link> as
+            // app.css?direct: compare the path without its query, or that
+            // request got app.css without the themes' @source lines and
+            // every utility used only in themes/ was missing.
+            const [file] = id.split('?');
             if (resolve(file) !== resolve('resources/css/app.css')) return;
             let css = readFileSync(file, 'utf8');
             for (const id of chain.slice(0, -1).reverse()) {

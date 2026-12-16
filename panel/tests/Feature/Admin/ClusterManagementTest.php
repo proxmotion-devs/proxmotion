@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Domain\Infrastructure\ClusterSynchronizer;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
+use App\Enums\ServerStatus;
 use App\Enums\StorageHealth;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\SyncCluster;
@@ -130,6 +131,48 @@ class ClusterManagementTest extends AdminTestCase
         $this->assertSame('renamed', $cluster->name);
         $this->assertSame('stored-secret', $cluster->token_secret);
         Http::assertSent(fn (Request $request) => $request->hasHeader('Authorization', 'PVEAPIToken=proxmotion@pve!panel=stored-secret'));
+    }
+
+    public function test_the_location_of_a_cluster_with_servers_cannot_change(): void
+    {
+        Queue::fake();
+        $this->fakeProxmox();
+        $server = Server::factory()->create();
+        $cluster = $server->cluster;
+        $original = $cluster->location;
+        $other = Location::factory()->create();
+
+        $this->put(route('admin.clusters.update', $cluster), $this->payload($other, ['token_secret' => '']))
+            ->assertSessionHasErrors(['location' => '1 servers of this cluster are in its location. Move them before you change it.']);
+        $this->assertTrue($cluster->refresh()->location->is($original));
+
+        // Other fields still change with the same location.
+        $this->put(route('admin.clusters.update', $cluster), $this->payload($original, ['name' => 'renamed', 'token_secret' => '']))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('renamed', $cluster->refresh()->name);
+
+        // Terminated servers keep their own location and do not hold the cluster's.
+        $server->forceFill(['status' => ServerStatus::Terminated])->save();
+        $this->put(route('admin.clusters.update', $cluster), $this->payload($other, ['token_secret' => '']))
+            ->assertSessionHasNoErrors();
+        $this->assertTrue($cluster->refresh()->location->is($other));
+    }
+
+    public function test_the_location_of_a_cluster_an_unfinished_move_goes_to_cannot_change(): void
+    {
+        Queue::fake();
+        $this->fakeProxmox();
+        $target = Cluster::factory()->create();
+        $move = $this->moveTo($target, ServerMoveStatus::Running);
+        $move->server->forceFill(['status' => ServerStatus::Terminated])->save();
+        $other = Location::factory()->create();
+
+        $this->put(route('admin.clusters.update', $target), $this->payload($other, ['token_secret' => '']))
+            ->assertSessionHasErrors('location');
+
+        $move->forceFill(['status' => ServerMoveStatus::Succeeded])->save();
+        $this->put(route('admin.clusters.update', $target), $this->payload($other, ['token_secret' => '']))
+            ->assertSessionHasNoErrors();
     }
 
     public function test_the_secret_is_never_sent_to_the_browser()

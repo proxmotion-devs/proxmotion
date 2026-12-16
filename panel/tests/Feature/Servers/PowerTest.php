@@ -108,6 +108,39 @@ class PowerTest extends TestCase
         $this->assertSame('running', $this->proxmox->vms[100]['status']);
     }
 
+    public function test_a_guest_that_ignores_a_reboot_is_stopped_and_started_again()
+    {
+        PanelSettings::save(['shutdown_timeout_seconds' => 45]);
+        $this->proxmox->vms[100]['pid'] = 1234;
+        $this->proxmox->ignoresReboot = [100];
+
+        $this->power('reboot');
+
+        $task = Task::query()->sole();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame('The guest did not shut down within 45 seconds, so it was stopped and started again.', collect($task->steps)->firstWhere('key', 'reboot')['message'] ?? null);
+        $reboot = collect($this->proxmox->writes)->firstWhere('path', '/nodes/pve1/qemu/100/status/reboot');
+        $this->assertEquals(45, $reboot['data']['timeout'], 'The shutdown timeout of the panel applies to reboots too.');
+        $paths = $this->proxmox->writePaths();
+        $this->assertSame(['POST /nodes/pve1/qemu/100/status/reboot', 'POST /nodes/pve1/qemu/100/status/stop', 'POST /nodes/pve1/qemu/100/status/start'], array_values(array_filter($paths, fn (string $path) => str_contains($path, '/status/'))));
+        $this->assertSame('running', $this->proxmox->vms[100]['status']);
+        $this->assertNotSame(1234, $this->proxmox->vms[100]['pid']);
+    }
+
+    public function test_a_reboot_that_fails_for_another_reason_never_stops_the_vm()
+    {
+        $this->proxmox->ignoresReboot = [100];
+        $this->proxmox->rebootFailure = 'VM is locked (backup)';
+
+        $this->power('reboot');
+
+        $task = Task::query()->sole();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString('VM is locked (backup)', (string) $task->error);
+        $this->assertNotContains('POST /nodes/pve1/qemu/100/status/stop', $this->proxmox->writePaths());
+        $this->assertSame('running', $this->proxmox->vms[100]['status']);
+    }
+
     public function test_a_reboot_of_a_vm_managed_by_proxmox_ha_waits_for_the_new_process()
     {
         Sleep::fake();
@@ -330,6 +363,31 @@ class PowerTest extends TestCase
         $this->proxmox->strictNode = [100];
 
         $this->assertLiveState(null, ['state' => 'elsewhere', 'node' => 'pve2'], null);
+    }
+
+    public function test_a_vm_ha_restarted_on_another_node_is_not_reported_stopped()
+    {
+        // The server's node went down and HA started the VM on pve2. Proxmox still answers
+        // status/current for the dead node, with "stopped" (PVE 9.3.1, 2026-12-16).
+        $this->proxmox->vms[100]['node'] = 'pve2';
+        $this->proxmox->offlineNodes = ['pve1'];
+
+        $this->assertLiveState(null, ['state' => 'elsewhere', 'node' => 'pve2'], null);
+        $this->assertNotContains('POST /nodes/pve1/qemu/100/agent/ping', $this->proxmox->writePaths());
+    }
+
+    public function test_the_power_state_of_a_vm_on_a_node_that_is_down_is_unknown()
+    {
+        $this->proxmox->offlineNodes = ['pve1'];
+
+        $this->assertLiveState(null, ['state' => 'present', 'node' => null], null);
+    }
+
+    public function test_a_stopped_vm_on_its_node_is_still_reported_stopped()
+    {
+        $this->proxmox->vms[100]['status'] = 'stopped';
+
+        $this->assertLiveState('stopped', ['state' => 'present', 'node' => null], null);
     }
 
     public function test_a_move_the_panel_has_not_recorded_is_not_reported_as_missing()

@@ -124,13 +124,53 @@ class LiveMetricsTest extends TestCase
         $this->assertSame(0.0, LiveMetrics::cluster($this->cluster->id)['nodes'][$node]['disk_read']);
     }
 
+    /**
+     * Proxmox renews the counters of /cluster/resources about every ten
+     * seconds, with the guest's uptime: a collection eight seconds after the
+     * previous one that sees one such step divides by those ten seconds.
+     */
+    public function test_rates_use_the_time_between_proxmoxs_readings_not_between_collections()
+    {
+        $reading = [0, 100];
+        $this->fake(['*/api2/json/cluster/resources?type=vm' => function () use (&$reading) {
+            [$bytes, $uptime] = $reading;
+
+            return Http::response(['data' => [
+                ['vmid' => 101, 'name' => 'busy', 'node' => 'pve1', 'type' => 'qemu', 'status' => 'running', 'template' => 0, 'diskread' => $bytes, 'diskwrite' => 0, 'uptime' => $uptime, 'netin' => $bytes, 'netout' => 2 * $bytes],
+            ]]);
+        }]);
+        $node = $this->pve1()->id;
+
+        $this->travelTo(now());
+        app(LiveMetrics::class)->collect($this->cluster->refresh());
+
+        $this->travel(8)->seconds();
+        $reading = [250000000, 110];
+        app(LiveMetrics::class)->collect($this->cluster);
+        $pve1 = LiveMetrics::cluster($this->cluster->id)['nodes'][$node];
+        $this->assertSame(25000000.0, $pve1['guest_net_in']);
+        $this->assertSame(50000000.0, $pve1['guest_net_out']);
+        $this->assertSame(25000000.0, $pve1['disk_read']);
+
+        // Not renewed yet: the same reading keeps its rates instead of showing nothing.
+        $this->travel(8)->seconds();
+        app(LiveMetrics::class)->collect($this->cluster);
+        $this->assertSame(25000000.0, LiveMetrics::cluster($this->cluster->id)['nodes'][$node]['guest_net_in']);
+
+        // The next step is counted from the reading Proxmox made, not from the skipped collection.
+        $this->travel(8)->seconds();
+        $reading = [350000000, 120];
+        app(LiveMetrics::class)->collect($this->cluster);
+        $this->assertSame(10000000.0, LiveMetrics::cluster($this->cluster->id)['nodes'][$node]['guest_net_in']);
+    }
+
     public function test_the_guests_with_the_most_traffic_are_kept_heaviest_first()
     {
         $bytes = 0;
         $this->fake(['*/api2/json/cluster/resources?type=vm' => function () use (&$bytes) {
             return Http::response(['data' => [
-                ['vmid' => 101, 'name' => 'quiet', 'node' => 'pve1', 'type' => 'qemu', 'status' => 'running', 'template' => 0, 'diskread' => 0, 'diskwrite' => 0, 'uptime' => 100 + $bytes, 'netin' => $bytes, 'netout' => 0],
-                ['vmid' => 102, 'name' => 'busy', 'node' => 'pve1', 'type' => 'qemu', 'status' => 'running', 'template' => 0, 'diskread' => 0, 'diskwrite' => 0, 'uptime' => 100 + $bytes, 'netin' => 10 * $bytes, 'netout' => 3 * $bytes],
+                ['vmid' => 101, 'name' => 'quiet', 'node' => 'pve1', 'type' => 'qemu', 'status' => 'running', 'template' => 0, 'diskread' => 0, 'diskwrite' => 0, 'uptime' => $bytes > 0 ? 110 : 100, 'netin' => $bytes, 'netout' => 0],
+                ['vmid' => 102, 'name' => 'busy', 'node' => 'pve1', 'type' => 'qemu', 'status' => 'running', 'template' => 0, 'diskread' => 0, 'diskwrite' => 0, 'uptime' => $bytes > 0 ? 110 : 100, 'netin' => 10 * $bytes, 'netout' => 3 * $bytes],
                 ['vmid' => 103, 'name' => 'off', 'node' => 'pve1', 'type' => 'qemu', 'status' => 'stopped', 'template' => 0],
             ]]);
         }]);

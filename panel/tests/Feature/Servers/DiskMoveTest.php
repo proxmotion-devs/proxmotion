@@ -27,6 +27,7 @@ use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\StaleVolumes;
 use App\Provisioning\TaskRunner;
+use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -136,6 +137,43 @@ class DiskMoveTest extends TestCase
                 ->where('server.storage_disks.disks.0.model', 'Disk A')
                 ->where('server.storage_disks.disks.1.devpath', '/dev/sdb')
                 ->where('server.storage_disks.disks.1.health', 'warning'));
+    }
+
+    public function test_old_copies_are_deleted_through_the_vm_when_the_token_may_not_delete_from_the_storage(): void
+    {
+        $this->proxmox->storageDeletesNeedAllocate = true;
+        $vmid = $this->server->vmid;
+        $old = (string) strstr((string) $this->proxmox->vms[$vmid]['config']['ide2'], ',', true);
+
+        $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame([$old], array_column(StaleVolumes::entries($this->server->refresh()), 'volume'));
+        // Still open: no unused disk is attached to the running VM.
+        $this->assertSame([], preg_grep('/^unused/', array_keys($this->proxmox->vms[$vmid]['config'])));
+
+        app(ServerPower::class)->request($this->server, PowerAction::Reboot, $this->admin, null);
+
+        $this->assertNull($this->server->refresh()->stale_volumes);
+        $this->assertSame([], $this->proxmox->leftoverVolumes['local-lvm'], 'Freed through the VM once it restarted.');
+        $this->assertSame([], preg_grep('/^unused/', array_keys($this->proxmox->vms[$vmid]['config'])));
+
+        // The return move is no longer blocked by the old copy.
+        $this->proxmox->diskMoves = [];
+        $back = app(DiskMover::class)->move($this->server, $this->storage, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $back->status, (string) $back->error);
+    }
+
+    public function test_an_old_copy_of_another_vm_is_never_attached_to_the_server(): void
+    {
+        $this->proxmox->storageDeletesNeedAllocate = true;
+        $vmid = $this->server->vmid;
+        $config = $this->proxmox->vms[$vmid]['config'];
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => 'local-lvm:vm-4242-disk-0', 'vmid' => 4242, 'in_use' => false];
+
+        $client = app(ProxmoxClientFactory::class)->forCluster($this->server->cluster);
+        $this->assertFalse(StaleVolumes::remove($client, $this->node->name, 'local-lvm:vm-4242-disk-0', $config, $vmid));
+        $this->assertContains('local-lvm:vm-4242-disk-0', array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
+        $this->assertSame([], preg_grep('/^unused/', array_keys($this->proxmox->vms[$vmid]['config'])));
     }
 
     public function test_a_busy_cloud_init_drive_blocks_the_return_move_until_restart(): void

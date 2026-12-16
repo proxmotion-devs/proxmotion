@@ -16,6 +16,7 @@ vi.mock('@inertiajs/vue3', () => ({
     router: {
         visit: (...args: unknown[]) => visit(...args),
         reload: vi.fn(),
+        on: vi.fn(() => vi.fn()),
     },
 }));
 

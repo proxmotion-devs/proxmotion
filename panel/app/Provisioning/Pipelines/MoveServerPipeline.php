@@ -20,6 +20,7 @@ use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\IpAllocator;
 use App\Provisioning\Moves\ServerMover;
+use App\Provisioning\Moves\TargetFingerprint;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
 use App\Provisioning\Stages\HandlesDeadline;
@@ -66,6 +67,7 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         private GuestScripts $guestScripts,
         private ServerVerifier $verifier,
         private ServerMover $mover,
+        private TargetFingerprint $fingerprints,
     ) {}
 
     public function stages(): array
@@ -120,11 +122,16 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         $qemu = $this->source($move)->qemu($move->sourceNode->name);
 
         if ($qemu->config($move->source_vmid) === null) {
-            throw new RuntimeException('The VM of the server is no longer on its node.');
+            throw new ProvisioningException('The VM of the server is no longer on its node.');
         }
 
         if ($move->kind->crossesClusters() && ! $this->target($move)->cluster()->isVmidFree($move->target_vmid)) {
-            throw new RuntimeException("VMID {$move->target_vmid} is taken on the target cluster.");
+            throw new ProvisioningException('VMID :vmid is no longer free on the target cluster. Start the move again.', ['vmid' => (string) $move->target_vmid]);
+        }
+
+        // Before a shutdown: a fingerprint that does not fit the target node fails the copy anyway.
+        if ($move->kind->crossesClusters()) {
+            $this->fingerprints->for($move->targetCluster, $move->targetNode, $this->target($move));
         }
 
         $move->forceFill(['was_running' => $qemu->status($move->source_vmid)['status'] === 'running'])->save();
@@ -414,7 +421,7 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
             port: $cluster->port,
             tokenId: (string) $cluster->incoming_token_id,
             tokenSecret: (string) $cluster->incoming_token_secret,
-            fingerprint: $cluster->tls_fingerprint,
+            fingerprint: $this->fingerprints->for($cluster, $move->targetNode, $this->target($move)),
         );
 
         return $qemu->remoteMigrate(

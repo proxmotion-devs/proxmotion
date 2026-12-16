@@ -141,7 +141,7 @@ const checkPermissions = () =>
                 label="Certificate fingerprint (SHA-256)"
                 for="tls_fingerprint"
                 :error="form.errors.tls_fingerprint"
-                hint="Needed when the certificate of this cluster is not publicly trusted: the source cluster checks it."
+                hint="Needed when the certificate of this cluster is not publicly trusted: the source cluster checks it. Enter the fingerprint of pve-root-ca.pem (node, System, Certificates) to allow moves to every node; a node's own fingerprint allows moves to that node only."
             >
                 <Input
                     id="tls_fingerprint"

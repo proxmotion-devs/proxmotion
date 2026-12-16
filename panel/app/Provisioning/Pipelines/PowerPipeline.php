@@ -17,6 +17,7 @@ use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\GuestRefresh;
 use App\Provisioning\Network\LxcBootGuard;
 use App\Provisioning\StaleVolumes;
+use App\Proxmox\Exceptions\ProxmoxTaskFailed;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\LxcResource;
 use App\Proxmox\Resources\QemuResource;
@@ -111,8 +112,25 @@ final readonly class PowerPipeline
         } elseif ($action === PowerAction::Reboot) {
             // Rebooting a stopped VM starts it.
             $started = Carbon::now();
-            $waiter->wait($qemu->power($server->vmid, $running ? 'reboot' : 'start'), timeoutSeconds: 300);
-            $back = $running
+            $timeout = self::shutdownTimeout();
+            $forced = false;
+
+            try {
+                $waiter->wait($qemu->power($server->vmid, $running ? 'reboot' : 'start', timeout: $timeout), timeoutSeconds: max(300, $timeout + 60));
+            } catch (ProxmoxTaskFailed $failed) {
+                // A guest that ignores the request (e.g. one still booting) is cut off like a shutdown is
+                // (docs/adr/0058); never for another failure, such as a VM locked by a backup.
+                if (! $running || ! str_contains($failed->getMessage(), 'got timeout') || $qemu->status($server->vmid)['status'] !== 'running') {
+                    throw $failed;
+                }
+
+                $waiter->wait($qemu->power($server->vmid, 'stop'), timeoutSeconds: 120);
+                $this->stopped($qemu, $server->vmid, 120);
+                $waiter->wait($qemu->power($server->vmid, 'start'), timeoutSeconds: 300);
+                $forced = true;
+            }
+
+            $back = $running && ! $forced
                 ? $this->waitForRestart($qemu, $server->vmid, $status, $started, self::REBOOT_START_SECONDS)
                 : $this->waitForState($qemu, $server->vmid, true, self::REBOOT_START_SECONDS);
 
@@ -121,9 +139,15 @@ final readonly class PowerPipeline
 
                 return;
             }
+
+            if ($forced) {
+                $task->completeStep($action->value, 'The guest did not shut down within '.$timeout.' seconds, so it was stopped and started again.');
+            }
         }
 
-        $task->completeStep($action->value);
+        if (! ($forced ?? false)) {
+            $task->completeStep($action->value);
+        }
 
         if ($action === PowerAction::Start || $action === PowerAction::Reboot) {
             $this->clearRebootRequired($server, $qemu);
