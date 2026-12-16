@@ -9,6 +9,7 @@ use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Proxmox\Data\Upid;
+use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\Exceptions\ProxmoxTaskFailed;
 use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClient;
@@ -195,7 +196,15 @@ final readonly class StageRunner
         $value = $task->stageValue('upid');
 
         if (! is_string($value)) {
-            $upid = $start();
+            try {
+                $upid = $start();
+            } catch (ProxmoxRequestFailed $e) {
+                if (! self::workerNotStarted($e)) {
+                    throw $e;
+                }
+
+                return $this->retryAfterStorageLock($task, $e);
+            }
 
             if ($upid === null) {
                 return null;
@@ -234,17 +243,29 @@ final readonly class StageRunner
      * 100 servers ordered within a minute, PVE 9.3.1, 2026-12-16). The stage runs again,
      * later each time, a few times; it checks what exists before it starts the task again.
      */
-    private function retryAfterStorageLock(Task $task, ProxmoxTaskFailed $failure): int
+    private function retryAfterStorageLock(Task $task, ProxmoxTaskFailed|ProxmoxRequestFailed $failure): int
     {
         $retries = $task->stageValue('lock_retries');
         $retries = is_int($retries) ? $retries : 0;
+        $transient = $failure instanceof ProxmoxRequestFailed
+            || preg_match("/can't lock file '[^']*\/pve-storage-[^']*' - got timeout/", $failure->getMessage()) === 1;
 
-        if ($retries >= self::STORAGE_LOCK_RETRIES || ! preg_match("/can't lock file '[^']*\/pve-storage-[^']*' - got timeout/", $failure->getMessage())) {
+        if ($retries >= self::STORAGE_LOCK_RETRIES || ! $transient) {
             throw $failure;
         }
 
         $task->rememberForStage(['upid' => null, 'upid_deadline' => null, 'lock_retries' => $retries + 1]);
 
         return 15 * ($retries + 1);
+    }
+
+    /**
+     * Proxmox answers "got no worker upid - start worker failed" when the worker it forked
+     * died before it began its task (seen once among 130 clones at once, PVE 9.3.1): no
+     * task ran, so the request can be sent again.
+     */
+    public static function workerNotStarted(ProxmoxRequestFailed $failure): bool
+    {
+        return str_contains($failure->getMessage(), 'got no worker upid - start worker failed');
     }
 }

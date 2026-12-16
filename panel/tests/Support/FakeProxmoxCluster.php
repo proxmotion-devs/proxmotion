@@ -117,6 +117,9 @@ class FakeProxmoxCluster
      */
     public int $storageLockTimeouts = 0;
 
+    /** Clone requests Proxmox answers this many times more without starting a worker. */
+    public int $workerStartFailures = 0;
+
     /** Disk resizes that fail this many times more on the storage's lock, changing nothing. */
     public int $resizeLockTimeouts = 0;
 
@@ -496,6 +499,12 @@ class FakeProxmoxCluster
         }
 
         if ($suffix === '/clone' && $method === 'POST') {
+            if ($this->workerStartFailures > 0) {
+                $this->workerStartFailures--;
+
+                return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', 'got no worker upid - start worker failed'));
+            }
+
             $newId = (int) $data['newid'];
             $linked = (string) ($data['full'] ?? '1') === '0';
 

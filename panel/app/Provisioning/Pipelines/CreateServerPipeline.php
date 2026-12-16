@@ -15,6 +15,7 @@ use App\Enums\GuestScriptEvent;
 use App\Enums\OsPlatform;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
+use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\ProxmoxTemplate;
 use App\Models\Server;
@@ -34,7 +35,9 @@ use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\GuestAgentException;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
+use App\Proxmox\Exceptions\ProxmoxTaskFailed;
 use App\Proxmox\ProxmoxClientFactory;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 /**
@@ -51,6 +54,14 @@ final readonly class CreateServerPipeline implements StagedPipeline
 {
     /** The stages that build and set up a server; reinstalling runs them too. */
     public const BUILD_STAGES = ['clone', 'configure', 'resize', 'firewall', 'start', 'wait_agent', 'name_guest', 'name_guest_wait', 'guest_scripts', 'verify'];
+
+    /**
+     * Clones the panel runs at once onto one storage. Proxmox allocates every new
+     * volume under the storage's lock and fails tasks that wait for it too long;
+     * with 30 clones at once onto one LVM-thin storage some failed, and a failed
+     * clone could leave its cloud-init volume behind (PVE 9.3.1, 2026-12-16).
+     */
+    public const CLONES_PER_STORAGE = 3;
 
     public function __construct(
         private ProxmoxClientFactory $clients,
@@ -312,7 +323,13 @@ final readonly class CreateServerPipeline implements StagedPipeline
             throw ForeignVm::refused($server->vmid);
         }
 
-        $delay = $this->stages->proxmoxTask($task, $client, fn () => $this->startClone($task, $server), timeoutSeconds: 1800);
+        try {
+            $delay = $task->stageValue('upid') === null
+                ? $this->startWithinStorageSlots($task, $server, fn () => $this->stages->proxmoxTask($task, $client, fn () => $this->startClone($task, $server), timeoutSeconds: 1800))
+                : $this->stages->proxmoxTask($task, $client, fn () => $this->startClone($task, $server), timeoutSeconds: 1800);
+        } catch (ProxmoxTaskFailed $e) {
+            throw self::leftVolumeBehind($e, $server) ?? $e;
+        }
 
         if ($delay === null) {
             $message = $task->stageValue('message');
@@ -321,6 +338,62 @@ final readonly class CreateServerPipeline implements StagedPipeline
         }
 
         return $delay;
+    }
+
+    /**
+     * Start the clone only while fewer than CLONES_PER_STORAGE clones of the panel run
+     * onto the same storage (shared storages count across their cluster), else wait.
+     *
+     * @param  \Closure(): ?int  $start
+     */
+    private function startWithinStorageSlots(Task $task, Server $server, \Closure $start): ?int
+    {
+        $storage = $server->storage()->first();
+
+        if ($storage === null) {
+            return $start();
+        }
+
+        $key = $storage->is_shared ? "cluster:{$server->cluster_id}:{$storage->name}" : "storage:{$storage->id}";
+        $lock = Cache::lock("proxmotion:clone-slots:{$key}", 60);
+
+        if (! $lock->get()) {
+            return 5;
+        }
+
+        try {
+            $running = Task::query()
+                ->whereKeyNot($task->id)
+                ->where('status', TaskStatus::Running)
+                ->where('stage', 'clone')
+                ->whereNotNull('stage_state->upid')
+                ->whereHas('server.storage', fn ($query) => $storage->is_shared
+                    ? $query->where('name', $storage->name)->whereHas('node', fn ($node) => $node->where('cluster_id', $server->cluster_id))
+                    : $query->whereKey($storage->id))
+                ->count();
+
+            return $running >= self::CLONES_PER_STORAGE ? 10 : $start();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * A clone Proxmox failed may leave a volume it had made, which no VM owns and
+     * which fails every later clone under that VMID ("lvcreate 'pve/vm-163-cloudinit'
+     * error: Logical Volume ... already exists", after a storage lock timeout,
+     * PVE 9.3.1). The panel's token may not delete it, so name it for an administrator.
+     */
+    private static function leftVolumeBehind(ProxmoxTaskFailed $failure, Server $server): ?ProvisioningException
+    {
+        if (! preg_match('/(vm-'.$server->vmid.'-[A-Za-z0-9_.-]+)"? already exists/', $failure->getMessage(), $match)) {
+            return null;
+        }
+
+        return new ProvisioningException(
+            'Proxmox left the volume :volume of an earlier failed clone on :storage, and no VM owns it. Delete it on node :node (pvesm free :storage::volume), then retry.',
+            ['volume' => $match[1], 'storage' => (string) $server->storage?->name, 'node' => $server->node->name],
+        );
     }
 
     /**
@@ -370,6 +443,10 @@ final readonly class CreateServerPipeline implements StagedPipeline
                     $upid = $clone(false);
                     $message = "Linked clone of template {$template->vmid}.";
                 } catch (ProxmoxRequestFailed $e) {
+                    if (StageRunner::workerNotStarted($e)) {
+                        throw $e;
+                    }
+
                     $reason = "Proxmox refused a linked clone: {$e->getMessage()}";
                 }
             }
