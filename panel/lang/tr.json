@@ -3234,7 +3234,7 @@
     "VM :vmid is being added to the pool :pool.": "VM :vmid, :pool havuzuna ekleniyor.",
     "The cluster has no resource pool: every VM can be adopted already.": "Cluster'ın resource pool'u yok: her VM zaten devralınabilir.",
     "VM :vmid is not a VM outside the resource pool.": "VM :vmid, resource pool dışındaki bir VM değil.",
-    "The panel cannot adopt these until they are in the pool :pool. Add a VM with *Add to pool*, or in Proxmox (Datacenter → Pools); it is listed above after that.": "Panel bunları :pool havuzunda olana kadar devralamaz. Bir VM'i *Havuza ekle* ile ya da Proxmox'ta (Datacenter → Pools) ekleyin; ardından yukarıda listelenir.",
+    "The panel cannot adopt these until they are in the pool :pool. Add a VM with the Add to pool button next to it, or in Proxmox (Datacenter → Pools); it is listed above after that.": "Panel bunları :pool havuzunda olana kadar devralamaz. Bir VM'i yanındaki Havuza ekle düğmesiyle ya da Proxmox'ta (Datacenter → Pools) ekleyin; ardından yukarıda listelenir.",
     "Move disk": "Diski taşı",
     "Move the disk": "Diski taşı",
     "Record the new storage": "Yeni depolamayı kaydet",
