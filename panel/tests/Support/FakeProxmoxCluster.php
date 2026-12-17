@@ -215,6 +215,9 @@ class FakeProxmoxCluster
     /** @var array<int, bool> VMIDs that /cluster/resources lists with maxdisk 0, as Proxmox can for stopped VMs */
     public array $unknownDiskSize = [];
 
+    /** @var array<int, bool> VMIDs that /cluster/resources lists with maxmem 0, as Proxmox can right after a VM was created */
+    public array $unknownMemory = [];
+
     /** @var array<int, array<string, string>> files inside each guest, by path */
     public array $guestFiles = [];
 
@@ -1613,7 +1616,7 @@ class FakeProxmoxCluster
                 ...(isset($vm['config']['lock']) ? ['lock' => $vm['config']['lock']] : []),
                 // Taken from the config where the panel set it, like Proxmox does.
                 'maxcpu' => (int) ($vm['config']['cores'] ?? 2),
-                'maxmem' => (int) ($vm['config']['memory'] ?? 2048) * 1024 ** 2,
+                'maxmem' => ($this->unknownMemory[$vmid] ?? false) ? 0 : (int) ($vm['config']['memory'] ?? 2048) * 1024 ** 2,
                 'maxdisk' => ($this->unknownDiskSize[$vmid] ?? false) ? 0 : (preg_match('/size=(\d+)M/', (string) ($vm['config']['scsi0'] ?? ''), $size) === 1 ? (int) $size[1] * 1024 ** 2 : 20 * 1024 ** 3),
                 // What the VM is doing (cpu, mem, netin, uptime, …), as for status/current (docs/adr/0039).
                 ...array_diff_key($this->stats[$vmid] ?? [], ['status' => true]),
