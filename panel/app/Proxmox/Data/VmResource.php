@@ -50,7 +50,8 @@ final readonly class VmResource
             status: $string('status'),
             pool: $string('pool'),
             cpus: $int('maxcpu'),
-            memoryBytes: $int('maxmem'),
+            // 0 means "not known yet" (seen on PVE 9.3.1 seconds after a VM was created).
+            memoryBytes: $int('maxmem') ?: null,
             // 0 means "not known yet" (seen on PVE 9.2.2 for a stopped, freshly cloned VM).
             diskBytes: $int('maxdisk') ?: null,
             cpu: is_numeric($data['cpu'] ?? null) ? (float) $data['cpu'] : null,

@@ -466,6 +466,23 @@ class ServerManagementTest extends AdminTestCase
         $this->assertSame(3072, Server::query()->sole()->disk_mib);
     }
 
+    public function test_adoption_reads_the_memory_from_the_config_when_cluster_resources_does_not_know_it()
+    {
+        // Seen on PVE 9.3.1: a VM adopted seconds after `qm create` was listed with maxmem 0.
+        $this->proxmox->addVm(262, 'new-vm');
+        $this->proxmox->vms[262]['config']['memory'] = 'current=3072';
+        $this->proxmox->unknownMemory[262] = true;
+
+        $this->post(route('admin.servers.adopt.store'), [
+            'cluster' => $this->cluster->uuid,
+            'vmid' => 262,
+            'package' => '',
+            'network_model' => 'bridged',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(3072, Server::query()->sole()->memory_mib);
+    }
+
     public function test_the_password_is_only_shown_on_request()
     {
         $this->post(route('admin.servers.store'), $this->payload(['root_password' => 'chosen-password-123']));

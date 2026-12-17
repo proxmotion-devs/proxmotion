@@ -115,13 +115,15 @@ final readonly class AdoptServer
         }
 
         $diskMib = $vm->diskBytes !== null ? intdiv($vm->diskBytes, 1024 ** 2) : $bootDisk->sizeMib;
+        // /cluster/resources may not know the memory yet (maxmem 0 right after a VM was created): the config does.
+        $memoryMib = $vm->memoryBytes !== null ? intdiv($vm->memoryBytes, 1024 ** 2) : self::configMemoryMib($config);
         $storageId = $bootDisk->storage !== null
             ? $node->storages()->where('name', $bootDisk->storage)->value('id')
             : null;
         $macAddress = $this->network->macAddress($config);
 
-        return Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $macAddress, $billingSystem) {
-            return DB::transaction(function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $macAddress, $billingSystem) {
+        return Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem) {
+            return DB::transaction(function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem) {
                 Cluster::query()->whereKey($cluster->id)->lockForUpdate()->firstOrFail();
 
                 $taken = Server::query()->occupying()->where('cluster_id', $cluster->id)->where('vmid', $vm->vmid)->exists()
@@ -164,7 +166,7 @@ final readonly class AdoptServer
                     'network_model' => $networkModel,
                     // Record what the VM really has; the package is what the customer pays for.
                     'cpu_cores' => $vm->cpus ?? $package->cpu_cores ?? 1,
-                    'memory_mib' => $vm->memoryBytes !== null ? intdiv($vm->memoryBytes, 1024 ** 2) : ($package->memory_mib ?? 0),
+                    'memory_mib' => $memoryMib ?? $package->memory_mib ?? 0,
                     'disk_mib' => $diskMib,
                     'port_speed_mbps' => $package?->port_speed_mbps,
                     'traffic_bytes' => $package?->traffic_bytes,
@@ -198,5 +200,24 @@ final readonly class AdoptServer
                 return $server;
             });
         });
+    }
+
+    /**
+     * The memory a VM's config gives it, in MiB: `memory` is a number or a property string
+     * (`current=2048`, PVE 8+); Proxmox's default is 512 when it is not set.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private static function configMemoryMib(array $config): ?int
+    {
+        $memory = $config['memory'] ?? null;
+
+        if ($memory === null) {
+            return 512;
+        }
+
+        return preg_match('/^(?:current=)?(\d+)/', (string) (is_scalar($memory) ? $memory : ''), $match) === 1 && (int) $match[1] > 0
+            ? (int) $match[1]
+            : null;
     }
 }
