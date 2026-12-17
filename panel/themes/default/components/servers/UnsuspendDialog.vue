@@ -1,28 +1,13 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { Play } from '@lucide/vue';
-import { ref } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import { Button } from '@/components/ui/button';
-import type { RouteDefinition } from '@/wayfinder';
-
-/**
- * Unsuspend a server after a confirmation: it is started again and becomes
- * active once its guest agent answers.
- */
-const props = defineProps<{
-    action: RouteDefinition<'post'>;
-    disabled?: boolean;
-}>();
-
-const open = ref(false);
-const form = useForm({});
-
-const submit = () =>
-    form.submit(props.action, {
-        preserveScroll: true,
-        onSuccess: () => (open.value = false),
-    });
+import {
+    useServerUnsuspend,
+    type ServerUnsuspendProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ServerUnsuspendProps>();
+const { open, form, submit } = useServerUnsuspend(props);
 </script>
 
 <template>

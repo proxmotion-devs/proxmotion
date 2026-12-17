@@ -2,10 +2,14 @@
 import { trans } from 'laravel-vue-i18n';
 import { TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
-import { formatMib } from '@/lib/format';
-import { groupFit, nodeProblems, nodeStorages } from '@/lib/serverWizard';
-import type { FitProblem, ServerSize } from '@/lib/serverWizard';
-import type { PlacementGroupOption, PlacementNode } from '@/types/admin';
+import { useFormatters } from '@proxmotion/theme-sdk';
+const { formatMib } = useFormatters();
+import { groupFit, nodeProblems, nodeStorages } from '@proxmotion/theme-sdk';
+import type { FitProblem, ServerSize } from '@proxmotion/theme-sdk';
+import type {
+    PlacementGroupOption,
+    PlacementNode,
+} from '@proxmotion/theme-sdk';
 
 /**
  * Whether a server of this size fits where it is placed: the free capacity

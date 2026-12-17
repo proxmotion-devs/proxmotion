@@ -10,9 +10,10 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { foreground } from '@/lib/brandColor';
-import type { Props } from '@/screens/admin/settings/Edit';
-import { useEdit } from '@/screens/admin/settings/Edit';
+import {
+    usePanelSettings,
+    type PanelSettingsProps as Props,
+} from '@proxmotion/theme-sdk';
 
 /**
  * One page of Panel settings (docs/adr/0038), opened from its entry under
@@ -22,6 +23,7 @@ import { useEdit } from '@/screens/admin/settings/Edit';
  */
 const props = defineProps<Props>();
 const {
+    foreground,
     current,
     form,
     branding,
@@ -41,7 +43,7 @@ const {
     passwordExampleText,
     passwordSkipsCloudInit,
     sectionClass,
-} = useEdit(props);
+} = usePanelSettings(props);
 </script>
 
 <template>

@@ -96,6 +96,7 @@ export default defineConfig({
             'resources/js/**/*.test.ts',
             'theme.test.ts',
             'theme-sdk.test.ts',
+            'themeSdkCoverage.test.ts',
         ],
     },
     lint: {

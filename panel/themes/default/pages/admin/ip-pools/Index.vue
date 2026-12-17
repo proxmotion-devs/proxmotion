@@ -1,23 +1,29 @@
 <script setup lang="ts">
+import {
+    useIpPools,
+    type IpPoolsProps,
+    networkRemoval,
+    networkLinks,
+    screenLinks,
+} from '@proxmotion/theme-sdk';
 import { Head, Link } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import IpPoolFormDialog from '@/components/admin/IpPoolFormDialog.vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
-import { destroy, index, show } from '@/routes/admin/ip-pools';
-import { index as locationsIndex } from '@/routes/admin/locations';
-import type { Props } from '@/screens/admin/ip-pools/Index';
-import { useIndex } from '@/screens/admin/ip-pools/Index';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'IP pools', href: index() }] },
+    layout: {
+        breadcrumbs: [{ title: 'IP pools', href: screenLinks.ipPools() }],
+    },
 });
 
-defineProps<Props>();
-const { dialogOpen, modelLabel } = useIndex();
+defineProps<IpPoolsProps>();
+const { dialogOpen, modelLabel } = useIpPools();
+const removeItem = networkRemoval.pool;
 </script>
 
 <template>
@@ -73,7 +79,7 @@ const { dialogOpen, modelLabel } = useIndex();
             class="rounded-lg border border-dashed p-4 text-sm text-muted-foreground"
         >
             {{ $t('Create a location before adding an IP pool.') }}
-            <Link :href="locationsIndex()" class="font-medium underline">
+            <Link :href="screenLinks.locations()" class="font-medium underline">
                 {{ $t('Locations') }}
             </Link>
         </p>
@@ -106,7 +112,7 @@ const { dialogOpen, modelLabel } = useIndex();
                     >
                         <td class="px-4 py-3">
                             <Link
-                                :href="show(pool.uuid)"
+                                :href="networkLinks.ipPool(pool.uuid)"
                                 class="font-medium hover:underline"
                             >
                                 {{ pool.name }}
@@ -154,12 +160,17 @@ const { dialogOpen, modelLabel } = useIndex();
                         <td class="px-4 py-3">
                             <div class="flex justify-end gap-1">
                                 <Button variant="outline" size="sm" as-child>
-                                    <Link :href="show(pool.uuid)">
+                                    <Link
+                                        :href="networkLinks.ipPool(pool.uuid)"
+                                    >
                                         {{ $t('Details') }}
                                     </Link>
                                 </Button>
-                                <ConfirmDelete
-                                    :action="destroy(pool.uuid)"
+                                <DeletePrompt
+                                    :submit="
+                                        (finish) =>
+                                            removeItem(pool.uuid, finish)
+                                    "
                                     :name="pool.name"
                                     description="The pool and all of its addresses are deleted."
                                 />

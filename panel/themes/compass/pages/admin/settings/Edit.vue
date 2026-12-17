@@ -1,0 +1,113 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import {
+    usePanelSettings,
+    type PanelSettingsProps,
+} from '@proxmotion/theme-sdk';
+import BrandingImage from '../../../components/admin/BrandingImage.vue';
+const props = defineProps<PanelSettingsProps>();
+const {
+    current,
+    form,
+    branding,
+    submit,
+    sendingTest,
+    sendTestEmail,
+    countedOptions,
+    trafficActionOptions,
+    suspendModeOptions,
+    usageActionOptions,
+    passwordCharacterOptions,
+    passwordExampleText,
+} = usePanelSettings(props);
+type Field = keyof ReturnType<typeof form.data>;
+const fields = computed(() =>
+    props.fields.filter((key): key is Field => Object.hasOwn(form.data(), key)),
+);
+const options = computed<
+    Partial<Record<Field, { value: string; label: string }[]>>
+>(() => ({
+    traffic_counted: countedOptions.value,
+    traffic_action: trafficActionOptions.value,
+    suspend_mode: suspendModeOptions.value,
+    usage_action: usageActionOptions.value,
+    password_characters: passwordCharacterOptions.value,
+}));
+const images = ['logo', 'logo_dark', 'favicon'] as const;
+</script>
+<template>
+    <section>
+        <h1>{{ $t(current.title) }}</h1>
+        <dl v-if="category === 'environment'">
+            <template v-for="(value, key) in environment" :key="key"
+                ><dt>{{ key }}</dt>
+                <dd>{{ value }}</dd></template
+            >
+        </dl>
+        <section v-if="category === 'branding'">
+            <BrandingImage
+                v-for="image in images"
+                :key="image"
+                :image="image"
+                :label="
+                    $t(
+                        image === 'logo'
+                            ? 'Logo'
+                            : image === 'logo_dark'
+                              ? 'Logo in dark mode'
+                              : 'Favicon',
+                    )
+                "
+                hint=""
+                :url="branding[`${image}_url`]"
+            />
+        </section>
+        <form v-if="fields.length" @submit.prevent="submit">
+            <label v-for="key in fields" :key="key"
+                >{{ key.replaceAll('_', ' ') }}
+                <select v-if="options[key]" v-model="form[key]">
+                    <option
+                        v-for="item in options[key]"
+                        :key="item.value"
+                        :value="item.value"
+                    >
+                        {{ item.label }}
+                    </option>
+                </select>
+                <input
+                    v-else-if="typeof form[key] === 'boolean'"
+                    type="checkbox"
+                    v-model="form[key]"
+                />
+                <textarea
+                    v-else-if="
+                        key === 'protected_networks' ||
+                        key === 'notification_recipients'
+                    "
+                    v-model="form[key]"
+                />
+                <input
+                    v-else
+                    v-model="form[key]"
+                    :type="
+                        typeof settings[key] === 'number' ? 'number' : 'text'
+                    "
+                />
+                <span role="alert" v-if="form.errors[key]">{{
+                    form.errors[key]
+                }}</span></label
+            >
+            <output v-if="fields.includes('password_length')">{{
+                passwordExampleText
+            }}</output>
+            <button :disabled="form.processing">{{ $t('Save') }}</button>
+        </form>
+        <button
+            v-if="category === 'notifications'"
+            :disabled="sendingTest"
+            @click="sendTestEmail"
+        >
+            {{ $t('Send a test email') }}
+        </button>
+    </section>
+</template>

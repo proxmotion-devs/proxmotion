@@ -25,7 +25,8 @@ vi.mock('@xterm/addon-fit', () => ({
         fit() {}
     },
 }));
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async (original) => ({
+    ...(await original<typeof import('@inertiajs/vue3')>()),
     Head: { template: '<div />' },
     Link: { template: '<a><slot /></a>' },
     router: { reload: vi.fn() },
@@ -59,7 +60,7 @@ it('writes terminal output, counts UTF-8 input bytes and reports a rejected conn
             server: { uuid: 'container', hostname: 'ct.example.com' },
             console: {
                 url: 'ws://localhost/console-ws?ticket=panel-ticket',
-                expires_at: '2026-12-01T00:00:00Z',
+                expires_at: new Date(Date.now() + 60000).toISOString(),
             },
             error: null,
             idleMinutes: 15,
@@ -67,6 +68,7 @@ it('writes terminal output, counts UTF-8 input bytes and reports a rejected conn
         },
         global: { mocks: { $t: (key: string) => key } },
     });
+    await vi.dynamicImportSettled();
     const socket = FakeSocket.current;
     socket.readyState = FakeSocket.OPEN;
     socket.onopen?.();
@@ -103,7 +105,7 @@ it('ignores a refused full screen request', async () => {
             server: { uuid: 'container', hostname: 'ct.example.com' },
             console: {
                 url: 'ws://localhost/console-ws?ticket=panel-ticket',
-                expires_at: '2026-12-01T00:00:00Z',
+                expires_at: new Date(Date.now() + 60000).toISOString(),
             },
             error: null,
             idleMinutes: 15,

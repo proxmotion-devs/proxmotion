@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { Trash2 } from '@lucide/vue';
-import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -13,30 +11,12 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
-import type { RouteDefinition } from '@/wayfinder';
-
-/**
- * Removes one additional address of a server after confirmation
- * (docs/adr/0028): the same request as the edit dialog, with only this address.
- */
-const props = defineProps<{
-    action: RouteDefinition<'post'>;
-    address: string;
-    disabled?: boolean;
-}>();
-
-const open = ref(false);
-const form = useForm({ remove: [props.address] });
-// The server reports why it refused under "addresses".
-const errors = computed(
-    () => form.errors as Record<string, string | undefined>,
-);
-
-const confirm = () =>
-    form.submit(props.action, {
-        preserveScroll: true,
-        onSuccess: () => (open.value = false),
-    });
+import {
+    useRemoveAddress,
+    type RemoveAddressProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<RemoveAddressProps>();
+const { open, form, errors, confirm } = useRemoveAddress(props);
 </script>
 
 <template>

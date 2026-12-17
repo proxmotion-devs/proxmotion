@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { type ServerStatus, type StatusTone } from '@proxmotion/theme-sdk';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
-import type { ServerStatus, StatusTone } from '@/types/admin';
 
 defineProps<{ status: ServerStatus }>();
 

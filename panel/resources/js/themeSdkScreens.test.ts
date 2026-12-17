@@ -7,6 +7,8 @@ import {
     type DashboardProps,
     type ServerDetailsProps,
 } from '@proxmotion/theme-sdk';
+import { ref } from 'vue';
+import { useServerAccess } from '@proxmotion/theme-sdk';
 import { useServerActions } from '@/screens/admin/servers/Show';
 
 const { reload, layout, poll, submit, visit } = vi.hoisted(() => ({
@@ -67,7 +69,13 @@ it('updates the dashboard scope, links and refresh interval after partial visits
 });
 
 function server(uuid: string, network_model = 'nat') {
-    return { uuid, hostname: uuid, status: 'active', network_model };
+    return {
+        uuid,
+        hostname: uuid,
+        status: 'active',
+        network_model,
+        has_password: true,
+    };
 }
 
 it('switches breadcrumbs, tabs and network labels without completing another server’s task', async () => {
@@ -108,10 +116,15 @@ it('switches breadcrumbs, tabs and network labels without completing another ser
 
 it('discards a late password and clears dialogs on a target change', async () => {
     const props = reactive({ server: server('one'), tasks: [] });
-    let actions!: ReturnType<typeof useServerActions>;
+    let actions!: ReturnType<typeof useServerActions> &
+        ReturnType<typeof useServerAccess>;
     const view = mount({
         setup() {
-            actions = useServerActions(props as unknown as ServerDetailsProps);
+            const target = props as unknown as ServerDetailsProps;
+            actions = {
+                ...useServerActions(target),
+                ...useServerAccess(target, ref('overview')),
+            };
             return () => null;
         },
     });

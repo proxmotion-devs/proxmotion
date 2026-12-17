@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
+import { overview, useLocale } from '@proxmotion/theme-sdk';
 import { computed, ref, watch } from 'vue';
-import { linePath, nearestPoint } from '@/lib/charts';
+const { linePath, nearestPoint } = overview;
 
 /** A point of the chart: its start (ms), for bars its end, and a value per series. */
 export type ChartPoint = {
@@ -32,7 +32,7 @@ const props = defineProps<{
 const WIDTH = 600;
 const HEIGHT = 160;
 
-const page = usePage();
+const { locale } = useLocale();
 
 const span = computed(() => Math.max(1, props.to - props.from));
 
@@ -103,7 +103,7 @@ const bars = computed(() =>
 );
 
 const formatTime = (time: number) =>
-    new Intl.DateTimeFormat(page.props.locale, props.timeFormat).format(
+    new Intl.DateTimeFormat(locale.value, props.timeFormat).format(
         new Date(time),
     );
 

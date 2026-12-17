@@ -4,13 +4,14 @@ import { TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
-import { formatMib } from '@/lib/format';
-import { automaticFit } from '@/lib/serverWizard';
+import { useFormatters } from '@proxmotion/theme-sdk';
+const { formatMib } = useFormatters();
+import { automaticFit } from '@proxmotion/theme-sdk';
 import type {
     PackageOption,
     PlacementGroupOption,
     PlacementNode,
-} from '@/types/admin';
+} from '@proxmotion/theme-sdk';
 
 /**
  * A server from a package: its resources, shown read-only, and where it

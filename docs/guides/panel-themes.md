@@ -129,14 +129,14 @@ development checkout. It deliberately shows a subset of the dashboard
 and VM detail screen. Keep Default or Harbor for complete operational
 workflows. Standard release builds continue to bundle those two themes.
 
-Compass replaces six views. The dashboard uses the panel identity,
-authorized navigation, language and appearance controls and server counts.
-The VM page owns one detail controller, a native confirmation dialog and
-a live CPU card. The inherited header resolves the independent search
-and alert components. The server list delegates filtering and page selection to
-an independent toolbar. The compact pager uses Laravel’s previous and next
-destinations with a localized page number. These views import only Vue, Inertia presentation
-components and the public SDK. Other screens and layouts inherit Default.
+Compass supplies independent templates for all 45 pages, three layouts
+and seven shared controls in the [inventory](../../panel/resources/js/themeCoverage.ts).
+Its staff layout includes navigation, search, alerts, account actions and
+a discard prompt. Its guest layout reads only public branding, language
+and home links. The server list uses a single filter and selection controller.
+The console pages mount the core renderers themselves. These replacements
+import only Vue, Inertia presentation components and the public SDK.
+Default remains the parent for components outside this inventory.
 
 From `panel/`, build Default first because its build clears the output
 directory. Then build the two overrides and check the contracts.
@@ -162,6 +162,396 @@ three builds. They also cover search submission, page links, bulk selection
 and Escape in English and Turkish with light and dark appearance. Compass also checks dashboard branding, authorization changes,
 refresh and VM confirmation invalidation. The SDK import check rejects
 private panel imports in the independent views.
+
+## Screen coverage and layout preview
+
+These additions are available on the development branch and are outside
+the released Theme API 1.2 contract. Import `AppLayoutProps`, `AuthLayoutProps`,
+`BreadcrumbItem`, `LayoutLinks` and `useLayoutLinks` from the SDK.
+Call `useLayoutLinks()` during setup. Pass its `home` and `dashboard`
+destinations directly to Inertia Link. Iterate over the computed `settings`
+list, translate each `title`, bind `href` and set `aria-current="page"` for the
+active entry. `isActive(href, true)` matches descendants on path segment
+boundaries and ignores query strings. Use `useNavigation()` for the main menu.
+
+From `panel/`, run `npm test -- themeSdkCoverage` to check the
+[screen inventory](../../panel/resources/js/themeCoverage.ts) and
+[dependency report](../../panel/theme-private-imports.txt). Review changes
+to props, routes, nested imports and actions before regenerating the report
+with `npm test -- themeSdkCoverage -u`. Review the resulting diff in CI.
+Static checks cannot establish workflow parity. A covered screen also needs
+independent theme and behavior tests under [ADR 0066](../adr/0066-theme-sdk-screen-coverage.md).
+
+### Phase 2 screen contracts (development preview)
+
+Import all names below from `@proxmotion/theme-sdk`. The contracts are
+additive source changes. Build against the matching checkout. The released
+1.2 package does not include them. Compass demonstrates alternative markup
+and omits some read-only detail such as charts and long installation examples.
+
+| Page | Public contract |
+| --- | --- |
+| Dashboard | Create one `useDashboard(props)` with `DashboardProps`. Use `useSetupSteps(props)`, `dismissDashboardAlerts(alerts)` and `useRecentTasks({ get query() { return props.tasksQuery } })` for the checklist, ordered dismissals and task filters. Confirm the disk name before calling `forgetMissingDisk(disk, finish)`. Only absent disks qualify. |
+| Help | `HelpProps` supplies setup and the optional documentation URL. Use `useHelp()` for ordered topics and `questionsFor(id)`. Keep each question ID on its element for search links. `useTemplateGuide()` tracks OS and Windows choices from the fragment and removes the listener on unmount. |
+| Reports | `useReports(props)` exposes report destinations, filter choices and CSV links. `useReportCells()` formats typed rows. Render only tables supplied by Laravel. The download endpoint checks authorization. |
+| Errors | `useErrorPage(props)` with `ErrorPageProps` provides translation keys, a nullable staff recovery link and a guarded retry for 500 and 503. |
+| Appearance | Use `useLocale()` and `useAppearance()` with `screenLinks.appearanceSettings()` for the breadcrumb. |
+| Notifications | `useNotifications(props)` initializes the selection from `NotificationsProps.selected`, including server defaults. Render both delivery warnings. Call `toggle(value, checked)` and `submit()`. |
+| Profile | `useProfile()` exposes editable `form.name` and `form.email`, `submit()`, the nullable `verification` Link destination and the `sent` flag. Both settings forms expose `processing`, `errors` and `saved` on `form`. |
+
+Use `screenLinks` for breadcrumbs and drill-down links, `overview` for
+chart, storage health and task display helpers, `useFormatters()` for
+localized values and `mergeClasses` for optional class overrides.
+
+For example, replace route imports in a reports override with this pattern.
+The CSV uses the applied filters even while a new selection is pending.
+
+```vue
+<script setup lang="ts">
+import { useReports, type ReportsProps } from '@proxmotion/theme-sdk'
+const props = defineProps<ReportsProps>()
+const { csvHref } = useReports(props)
+</script>
+
+<template>
+    <a v-for="table in tables" :key="table.key" download :href="csvHref(table)">
+        {{ table.title }} · {{ $t('CSV') }}
+    </a>
+</template>
+```
+
+### Phase 3 infrastructure contracts (development preview)
+
+The [Compass infrastructure pages](../../panel/themes/compass/pages/admin)
+exercise six more page contracts. Use a matching source checkout. The API
+1.2 release does not include these additions. Import the names below from
+`@proxmotion/theme-sdk`.
+
+| Props | What the view owns and how to call the SDK |
+| --- | --- |
+| `LocationEditorProps` | Retain the existing location editor and its discard and uncertain-write handling. Use `screenLinks.locations()` and confirm removal separately. |
+| `ClusterListProps` | Call `useClusterList()` once for sync and timestamps. Bind the create dialog to `dialogOpen` and pass a null cluster and the live locations list to `useClusterEditor`. Link to `screenLinks.showCluster(uuid)`. |
+| `ClusterDetailsProps` | Call `useClusterDetails(props)` once for refresh, range, sync, permission checks, template copy polling, capacity, node changes and storage toggles. Use `useClusterEditor(props, editOpen)` and `useIncomingMoves` for the separate credentials. Render both sets of permission results. Disable copying unless `canCopy` is true. |
+| `NodeDetailsProps` | Use `useNodeDetails(props)` for live readings and `useNodeEvacuation` for the move dialog. Show refusals and individual results. Only enable submission when `canSubmit` is true. Confirm missing disks before calling `forgetMissingDisk`. Node editing and removal are on the cluster detail page. |
+| `PlacementGroupsProps` | Call `usePlacementGroups(props)` and bind the editor to `form`. Select from `locationNodes` and the storages of `chosenNodes`. Changing location or node membership drops invalid selections. |
+| `DriftsProps` | Pass the visible list and its ignored flag to `useDriftActions`. Use `choices(row)` and `resolve(row, action)`, disable actions while pending, and confirm the expected addresses before enabling anti-spoofing. Use `usePagination` on the open list. Compass filters the current page locally. |
+
+Use reactive getters when a parent replaces a nested prop during polling.
+For example, a node override can connect the evacuation form as follows.
+
+```ts
+import { useNodeEvacuation, type NodeDetailsProps } from '@proxmotion/theme-sdk'
+
+const props = defineProps<NodeDetailsProps>()
+const { start, form, toggle, routedChosen, canSubmit, submit, results } =
+    useNodeEvacuation({
+        get node() { return props.node },
+        get servers() { return props.evacuation.servers },
+        get targets() { return props.evacuation.targets },
+    })
+```
+
+Call `start()` before selecting servers. Bind the routing acknowledgement
+to `form.routed_confirmed`. Changing destination clears the storage and
+routing acknowledgement. Keep secrets out of history and local storage.
+The cluster editors clear secret inputs on close. Render validation messages
+from each form's errors and use its processing flag to disable repeat clicks.
+
+After confirmation, call `infrastructureRemoval.location(uuid, finish)`,
+`.cluster(uuid, finish)`, `.group(uuid, finish)` or `.node(node, finish)`.
+Only a node with status `unknown` is eligible. The finish callback releases
+the pending UI even on refusal. Laravel checks current dependencies and
+sends the outcome through the panel toast. Keep the row until the server
+returns an updated list.
+
+### Phase 9 authentication and account security (development preview)
+
+The six guest views use `useLogin`, `useConfirmPassword`, `useForgotPassword`, `useResetPassword`, `useTwoFactorChallenge` and `useVerifyEmail`. Bind inputs to the returned form, display its errors, disable submission while processing and call `submit()`. Use the reset page's original email and token. Call `toggleRecoveryMode()` to switch challenge methods. Never persist credentials or codes.
+
+Use `usePasskeyChallenge('login')` or `usePasskeyChallenge('confirm')` and invoke `verify` directly on a user click. Keep the password fallback visible. For account settings, use `useAccountSecurity`, `usePasskeyManagement` and `usePasskeyRegistration`. Respect the page's management flags. Call `useTwoFactorSettings(props)` once per settings screen. Its children can access the same state with `useTwoFactorControls()`. Bind the setup dialog to `open` and use `toggleCodes()` to show or discard recovery codes.
+
+### Phase 8 administration (development preview)
+
+Use `useAdministrators` for staff creation. Bind the dialog to `dialogOpen` so closing it clears the password. `useBillingSystems` and `useWebhook` expose `newToken` and `newSecret` only for the matching system or endpoint. Offer `dismissToken()` and `dismissSecret()` and never persist these values. Use `useWebhookEditor` for endpoint creation and editing.
+
+Render only the current category's fields with `usePanelSettings`. Images use `useBrandingImage` independently of the settings form. For `useThemes`, pass the file change event to `inspect`, show the package publisher and digest, then call `submit('install')` or `cancel()`. Activate an available previous version to roll back. Use `useUpdates().commands` to show the selected channel and deployment commands. A failed check suppresses the upgrade command.
+
+### Phase 7 server activity (development preview)
+
+Call `useServerDetails` for KVM or `useContainerDetails` for LXC once at page setup.
+The page owns task polling. Children read the same reactive tasks without starting another poll.
+
+```ts
+import {
+    useContainerDetails,
+    useServerTaskHistory,
+    type ContainerDetailsProps,
+} from '@proxmotion/theme-sdk';
+
+const props = defineProps<ContainerDetailsProps>();
+const { tab, tabs, busyReason, vmState, blocked, notice } = useContainerDetails(props);
+const { stepRows, stepState, stepLabel, remaining } = useServerTaskHistory(props);
+```
+
+- Bind navigation to stable tab IDs. A supported link such as `?tab=tasks` takes precedence over the tab stored per server UUID in session storage. Tabs that become unavailable fall back to the overview.
+- `busyReason` identifies queued or running work (`task`), application activity (`app`, KVM only), another server lock (`server`) or no lock (`null`). On LXC, `vmState` starts as `null` until live data arrives. Respect `blocked` and translate a non-null notice with `t(notice.label, notice.params)`.
+- On KVM, `checkAgain` requests a verification. Wait for updated server data before reporting success. The end of the request only clears `verifying`.
+- Render task steps with `useServerTaskHistory`. Select an eligible task in `failing` or `cancelling` and ask for confirmation before calling `markFailed` or `stopScript`. The controller clears stale selections. A queued operation still needs a final task result.
+- Use `useServerFailure(props)` for the failure headline and retry hint. Render `useServerTaskAnnouncements(props)` in a polite live region in a component keyed by server UUID.
+- For custom charts, `serverStatsChart` supplies `HISTORY_MS`, `linePath` and `nearestPoint`. Reuse the statistics subscription from `useServerStats` and release it when switching targets.
+
+### Phase 7 resources and networking (development preview)
+
+For KVM, mount each editor in a child keyed by the server UUID. Key per-address
+editors by UUID and IP together. Pass reactive props so a new task can block
+an already open dialog. The controller ignores submits to a changed target.
+For example, mount this component for an active VM with `server.uuid`,
+`resourceOptions` and `vmBlocked` as its server, options and disabled props.
+
+```ts
+import { useServerResources, type ServerResourcesProps } from '@proxmotion/theme-sdk';
+
+const props = defineProps<ServerResourcesProps>();
+const { form, open, openDialog, packageOptions, choosePackage, smallerDisk, submit } =
+    useServerResources(props);
+```
+
+Open the editor before choosing a package. A selection fills the fields and still
+allows overrides. Show the disk warning when `smallerDisk` is true. The existing
+disk keeps its size. Use the form's errors and processing state during submission.
+
+| SDK controller | What to render |
+| --- | --- |
+| `useServerAddresses` | Add, remove and select primary IPv4 and IPv6 addresses in one change. Use the pool choices and row errors supplied by the controller. |
+| `useRemoveAddress`, `useReapplyAddresses` | Confirm removal of a secondary address or reapplication of the current addresses. Disable reapplication for an empty list. |
+| `useServerHostname`, `useServerRdns` | Keep the hostname and reboot choice separate from the PTR per address. An empty PTR removes the record. |
+| `useServerAntiSpoofing`, `useAntiSpoofingPrompt` | Show the address list when `offerAntiSpoofing` is true. Pass the submit callback to the prompt and disable while busy. |
+| `useServerFirewall`, `useFirewallRuleEditor` | When `hasFirewall` is true, edit policy and ordered rules or apply a rule set in append or replace mode. Keep the editor mounted across tabs. |
+| `useServerSshKeys` | For active guests pass `changingSshKeys` as changing and `vmBlocked || agentDown` as disabled. Compare managed and guest keys before adopting, adding or deleting keys. |
+
+Use `useServerDetails` for `poolUrl(address)` and `canEditRdns(address)`.
+The latter checks the address pool, falling back to the server network model
+for older payloads. NAT pools cannot publish PTR records. The panel has no
+NAT port-forwarding endpoint. LXC exposes resource values and address strings
+for display only. Keep the KVM editors off the container page.
+
+### Phase 7 applications, usage and recovery (development preview)
+
+The KVM detail page owns task polling. Mount the editors below in children
+keyed by server UUID, passing reactive props. A successful submit can mean
+work has been queued. Read the refreshed tasks and inventory for the outcome.
+The LXC detail payload does not supply these editors.
+
+| Controller | How to use it |
+| --- | --- |
+| `useServerApps` | Pass the installations, eligible options, unavailable options and server UUID. Disable installation when inactive or the guest agent is down. Call `resetInputs` after changing the selection. Confirm upgrades, uninstallations and cancellations separately. |
+| `useServerEntitlements` | Grant one of the offered paid apps or confirm revocation of an active right. |
+| `useAppOutputs` | Render only the matching revealed app outputs. Keep passwords, file contents and action inputs out of persistent storage. |
+| `useAppLog` | Pass the heading and log options plus the open ref. Bind the attempt selector to `selected` and the scrolling element to `view`. Closing clears the output. The controller stops polling on close or unmount. |
+| `useServerUsage` | Show counted traffic and the capped percentage. A null percentage means no gauge. Use `toggleExempt` to change enforcement. |
+| `useUsageHistory` | Pass `serverUuid` and bind `range` to the day, week, month or year selector. Use `points` for line series and `trafficBars` for buckets. Changing the target or range cancels the prior request. |
+| `useServerSnapshots` | Disable while the VM is blocked or a backup is busy. Check available slots before creation. Rollback needs a matching hostname. |
+| `useServerBackups` | Disable while the VM is blocked or a snapshot is busy. An empty schedule choice inherits the package setting. After termination only deletion of retained backups is available. |
+
+For example, a custom restore dialog can use the public controller directly.
+
+```ts
+import { useServerBackups, type ServerBackupsProps } from '@proxmotion/theme-sdk';
+
+const props = defineProps<ServerBackupsProps>();
+const { items, startRestore, restoreOpen, restoreForm, restore, confirmsHostname } =
+    useServerBackups(props);
+```
+
+Call `startRestore(backup)` on a restorable item, show the data-loss warning,
+and bind the input to `restoreForm.confirm_hostname`. Enable submission when
+`confirmsHostname(restoreForm.confirm_hostname, props.hostname)` passes.
+Call `restore()` after explicit confirmation. For snapshot or backup deletion
+ask separately before calling `remove(id, finish)`. The callback closes the
+prompt when the request ends.
+
+### Phase 7 lifecycle and access (development preview)
+
+The Default KVM and LXC pages now use public SDK controllers. Compass
+demonstrates independent markup for both, with representative editors.
+Use the details controller once per page. Keep server-bound forms in keyed
+children so changes of server discard their drafts. Pass reactive props
+for availability, busy state and selections. The server authorizes every write.
+
+```ts
+import {
+    useContainerDetails,
+    useServerAccess,
+    useServerPower,
+    type ContainerDetailsProps,
+} from '@proxmotion/theme-sdk';
+
+const props = defineProps<ContainerDetailsProps>();
+const { tab, blocked } = useContainerDetails(props);
+const access = useServerAccess(props, tab);
+const controls = useServerPower(() => ({
+    server: props.server,
+    power: props.live?.power,
+    vm: props.live?.vm,
+    busy: blocked.value,
+}));
+```
+
+- Render a console link only for a non-null `consoleUrl`. The LXC
+  `recoveryUrl` also requires a running, present, idle container.
+  Open links in a new tab with `rel="noopener noreferrer"`. Console
+  renderers and signed customer entry are covered in phase 10.
+- Call `revealPassword()` on explicit request and `hidePassword()` when
+  closing the display. Never persist the value. Leaving Overview, switching
+  server, credential task changes and disposal invalidate pending results.
+- Use `controls.available`, `choose`, `pending`, `confirm` and `cancel`
+  for power actions. Bind `useServerRetry` to the server's retry capability.
+- Use `useServerConfirmation` for `terminate`, `rebuild` or `trial-reset`.
+  Mount only the actions offered for the current server. Provide the server
+  UUID, hostname, warning as `description` and reactive disabled state.
+  Call `openDialog()`, bind `form.confirm_hostname` and allow `confirm()`
+  only while `canConfirm` is true. Changing the target invalidates the
+  confirmation. LXC supports termination, with its own eligibility flag.
+- Use `useContainerReinstall` for an eligible LXC archive and
+  `useServerReinstall` for KVM templates, public keys and ordered apps.
+  Both require typed hostname confirmation. Display form errors on refusal.
+  `useServerReinstallLimit` controls billing reinstall limits and counters.
+- KVM provides `useServerSuspend` with an open ref, `useServerUnsuspend`,
+  `useServerPasswordReset` and `useServerScripts`. Respect agent and VM
+  availability. Confirm the script and target before running it.
+- Use `useServerMove` to choose a node or placement group and confirm
+  routed traffic and hostname where required. Use `useServerDiskMove`
+  for disk storage and `useServerMoveHistory` for recorded moves.
+  `useServerActions` exposes the cluster link, storage labels, test-server
+  toggle and completion of a move that the server reports as finishable.
+  Never resubmit a queued action from the task refresh handler.
+
+### Phase 6 server list and provisioning (development preview)
+
+The [Compass server pages](../../panel/themes/compass/pages/admin/servers)
+use the same public controllers as Default. Import these names from
+`@proxmotion/theme-sdk`. Pass reactive page props to each controller once
+in setup. Use `screenLinks` for destinations, including `createServer()`,
+`adopt()`, `createBatch()`, `showBatch(uuid)` and `serverTasks(uuid)`.
+
+- **List** — pass `ServerListProps` to `useServerList`. Use its filters,
+  table selection and pagination. `powerOf(row)` returns undefined before
+  the deferred read and for deleted servers, and null for unknown power.
+  Pass the same list to `useBulkTermination`. Display the exact targets,
+  warning and confirmation phrase before calling `confirm()`. Show each
+  outcome and its task link or failure reason.
+- **Create** — pass `ServerCreateProps` to `useServerCreate`. Render
+  `WIZARD_STEPS` and bind `stepHeading` for focus. `submit()` advances the
+  current step and queues provisioning on the final step. Use `go()` to
+  revisit reached steps. Keep passwords and app inputs in the form only.
+  For LXC show loading, failure and empty template states separately.
+  Increment `reloadTemplates` to retry a failed template read.
+- **Creation fields** — give `useServerPlacement`, `useServerIpv4` and
+  `useOrderedApp` reactive option props and writable field refs. Pass
+  placement, group, node and storage refs in that order, pool and address
+  refs for IPv4, and app and input refs for the ordered app. Use
+  `automaticFit`, `groupFit`, `nodeProblems` and `nodeStorages` for capacity
+  hints. The panel rechecks availability when it reserves resources.
+- **Adopt** — pass `ServerAdoptionProps` to `useServerAdoption`. Call
+  `chooseCluster` for discovery. Confirm pool moves separately with
+  `openPoolMove` and `submitPoolMove`. Use `openAdopt` and `submit` for an
+  eligible VM. Show locks, pending moves, errors and the current VMID.
+- **Batch creation** — pass `ServerBatchCreateProps` to `useServerBatchCreate`.
+  Call `review()` to check capacity. Show `summary`, `partial`, validation
+  errors and preview failures. Request explicit confirmation before
+  `submit()`. A changed form needs a fresh preview. The controller keeps
+  the request UUID and discards stale capacity responses.
+- **Batch progress** — pass `ServerBatchProgressProps` to
+  `useServerBatchProgress`. The controller polls unfinished items.
+  Show each item's status, error and task link. For a changed configuration
+  offer `batch.newBatchUrl`. Call `retryItem(position)` only when the
+  panel permits it and disable retries while processing.
+
+### Phase 5 catalog contracts (development preview)
+
+Import the following controllers from `@proxmotion/theme-sdk`. Create them in
+setup with reactive props and keep one instance per page or keyed editor.
+
+| Screen | Props and controller | Related actions |
+| --- | --- | --- |
+| VM and LXC templates | `OsTemplatesProps`, `useOsTemplates` | Use `useOperatingSystems` for systems and versions, `useContainerTemplates` for archives and `useOsReleaseCheck` for verification. `catalogLinks` supplies section, script and server creation links. |
+| Template scripts | `TemplateScriptsProps`, `useTemplateScripts` | Key each `useCustomScript` by UUID. Call the page's `follow` callback after a trial. `useGuestScriptRuns` loads output on demand. |
+| Apps | `AppCatalogProps`, `useAppCatalog` | Keep archive imports and package inspection separate. `useAppSystems` saves eligibility changes immediately. |
+| Recipe editor | `RecipeEditorProps`, `useRecipeEditor` | Call `switchTab('yaml')` before editing YAML. Check `yamlError`, server errors and draft validation before publishing. Close `trialOpen` to clear inputs. `diffFailed` distinguishes failed comparisons from empty diffs. |
+| Package inspection | `AppPackageProps`, `useAppPackage` | Display the status, files and diff. Offer `install` only for an installable status. |
+
+For a draft run on a server outside the test pool, display the warning and
+bind the hostname input to `draftRun.confirm_hostname`. Disable submission
+while processing or until `matches` is true. Call `draftRun.submit(close)`
+with a callback that closes the confirmation. The controller retains the
+request target and payload. Laravel verifies the hostname again.
+
+Compass uses native text areas. Default calls `loadCodeEditor()` on mount
+to load Monaco on demand. Both use the same script and recipe actions.
+
+#### Packages
+
+Use `usePackageCatalog(defineProps<PackageCatalogProps>())` once per page.
+Call `openForm(null)` to create a package or pass an existing package to edit it.
+Bind the editable fields to `form`, display `form.errors` and disable submission
+while `form.processing` is true. The controller converts optional quotas and
+clears the reinstall period when the limit is empty. Use `toggleGroup` and
+`toggleTemplate` for restrictions. Confirm deletion before calling
+`remove(uuid, finish)`. The panel checks dependencies on submission.
+
+### Phase 4 network contracts (development preview)
+
+Use the matching source checkout for these additions. The published 1.2
+SDK predates them. All names below come from `@proxmotion/theme-sdk`.
+
+| Page | Contract |
+| --- | --- |
+| IP pools | `IpPoolsProps` and `useIpPools()` supply the list and creation dialog state. Use `screenLinks.ipPools()` and `networkLinks.ipPool(uuid)`. Disable creation without a location. |
+| IP pool details | Call `useIpPoolDetails(props)` once with `IpPoolDetailsProps`. It owns the breadcrumb, search, counts, page selection, bulk actions, address editing and reverse DNS actions. Use `usePagination(() => props.addresses)` for page destinations. |
+| DNS providers | Use `DnsProvidersProps`, `useDnsProviders()` and `networkLinks.dnsProviders()`. Show the PowerDNS fields and connection test only for that driver. Disable test buttons while `pending` is set. |
+| Firewall rule sets | Use `FirewallRulesetsProps`, `useFirewallRulesets()` and `networkLinks.firewallRulesets()`. Show the default policy, package dependencies and the remote access warning when `opensRemoteAccess` is false. |
+
+For pool creation, call `useIpPoolEditor({ pool: null, locations, dnsProviders }, dialogOpen)`.
+Use live getters for lists that may change. For editing, supply the current
+pool, the details controller's locations and its `editOpen` ref. Keep the
+location, IP version and CIDR fixed on edit. The network model remains
+editable. Use the supplied add modes. Generating a whole network is only
+available for IPv4 and only appropriate when the entire block belongs to
+the operator. Display protected addresses and the server's reasons.
+
+Use `toggleAll`, `toggleOne` and `runBulk` for current-page operations.
+Selection clears when the server replaces the rows. Clearly distinguish
+adding a list from `submitKeep()`, which removes unassigned addresses
+outside the list across the **entire pool**. Pass the current row to
+`removeAddress(row, finish)`. Laravel checks assignments and pending moves
+again. Offer the CSV link only when `exportHref` is present. Call
+`markApplied()` only after the operator has applied pending records manually.
+
+A provider exposes `has_api_key` without returning the stored key. Leave the
+password field blank to keep the current PowerDNS key. Never persist the
+draft to history. Closing the dialog or switching away from PowerDNS clears
+the typed key. Show field errors on failure.
+
+For an independent rule editor, bind the same rules array to the form
+and the ordered editing helpers. Read errors through a getter so a new
+validation response replaces the old messages.
+
+```ts
+import { toRef } from 'vue'
+import { useFirewallRulesets, useFirewallRuleEditor } from '@proxmotion/theme-sdk'
+
+const { form, openForm, submit, opensRemoteAccess } = useFirewallRulesets()
+const editor = useFirewallRuleEditor(toRef(form, 'rules'), {
+    get errors() { return form.errors },
+})
+```
+
+Use `add()`, `update(index, changes)`, `move(index, -1 | 1)`, `remove(index)`
+and `rowErrors(index)`. Respect the 50-rule limit. Selecting ICMP clears
+the port. Confirm deletion before calling `networkRemoval.pool`,
+`.provider` or `.ruleset` with the UUID and a finish callback. Use that
+callback to clear pending state. Keep the server's dependency feedback
+and wait for the updated list before removing a row.
 
 ## Theme SDK 1.2
 
@@ -629,20 +1019,69 @@ Keep the other fields, cancellation rules and success handling of the
 original dialog. Clear stale validation when opening a different record.
 Avoid persisting passwords, API tokens or revealed values in form history.
 
-### Remaining resource inventory
+### Phase 10 consoles (development preview)
 
-These paths are relative to [the screen directory](../../panel/resources/js/screens).
-They still use their current screen modules and component handlers. This
-inventory tracks future SDK work and adds no new public CRUD exports.
+Use `useKvmConsole(props)` for `console/Show` and `useLxcTerminal(props)` for `console/Terminal`. Bind `container` to the full-screen wrapper and `screen` to an empty, sized, stable display element. Keep the element mounted during loading. The SDK loads the renderer and its styles on demand. It owns sizing, inactivity, expiry and teardown. A replacement target needs a fresh ticket. Never log or persist console props.
 
-| Area | Screens and remaining operations |
-| --- | --- |
-| Infrastructure | `admin/locations/Index`, `admin/clusters/{Index,Show}`, `admin/nodes/Show`, `admin/placement-groups/Index`, `admin/drifts/Index` cover configuration, membership, maintenance and drift resolution. |
-| Network | `admin/ip-pools/{Index,Show}`, `admin/dns-providers/Index`, `admin/firewall-rulesets/Index` cover pools, addresses, DNS and rules. |
-| Catalog | `admin/packages/Index`, `admin/os-templates/{Index,Scripts}`, `admin/apps/{Index,Edit,Package}` cover plans, templates, scripts, recipes and package operations. |
-| Servers | `admin/servers/{Index,Create,Adopt,bulk/Create,bulk/Show}` cover provisioning and bulk actions. `Show` and `ShowContainer` still have resource changes, credentials, storage, networking, reinstall and lifecycle forms beyond power controls. |
-| Administration | `admin/users/Index`, `admin/billing-systems/Index`, `admin/webhooks/Show` cover staff, billing integrations, tokens and webhooks. |
-| Panel and account | `admin/settings/Edit`, `admin/Themes`, `admin/Updates`, `settings/{Profile,Notifications,Security}` cover configuration, activation, upgrades and personal settings. |
+Render `stateLabels[state]` through the translator. Offer `reconnect()` when `canReconnect` is true, `disconnect()` for a local close and `toggleFullscreen()` on a user click. Use the supplied `backUrl` only for staff. A null back URL means a customer console. Render only the server-provided hostname and support link, without admin navigation or subscriptions. On a connected recovery terminal, show the password reset and shell exit instructions.
+
+For example, a terminal view can bind its mount point and controls like this.
+
+```vue
+<script setup lang="ts">
+import { useLxcTerminal, type LxcTerminalProps } from '@proxmotion/theme-sdk';
+
+const props = defineProps<LxcTerminalProps>();
+const { container, screen, state, stateLabels, canReconnect, reconnect } =
+    useLxcTerminal(props);
+</script>
+
+<template>
+    <main ref="container">
+        <output>{{ $t(stateLabels[state]) }}</output>
+        <p v-if="error" role="alert">{{ error }}</p>
+        <div ref="screen" style="height: 75dvh"></div>
+        <button :disabled="!canReconnect" @click="reconnect">{{ $t('Reconnect') }}</button>
+    </main>
+</template>
+```
+
+See the complete [KVM](../../panel/themes/compass/pages/console/Show.vue) and [LXC](../../panel/themes/compass/pages/console/Terminal.vue) examples for customer support, recovery and failure states.
+
+### Phase 11 shared layouts and controls (development preview)
+
+The [dependency report](../../panel/theme-private-imports.txt) covers 45
+Inertia pages and 10 shared views. A private dependency in any of these
+views fails the SDK coverage test. The check follows local imports. The
+inventory also records the matching Compass view and interaction tests.
+
+- Give the skip link a focusable target such as `<main id="main-content" tabindex="-1">`.
+  Render the staff menu only for a non-null `useAuth().user.value`.
+  `useNavigation()` provides the authorized groups. Pass them to
+  `useMainNavigationGroups()` to attach the panel icons. Use
+  `useLayoutLinks().sidebarOpen` for the initial sidebar state.
+- Bind `useAccountMenu().profile` and `logout` to Inertia links.
+  Render logout as a button and call `beforeLogout` on click to clear the
+  prefetch cache. `useInitials()` supplies the avatar fallback.
+- Mount one `useUnsavedChangesGuard()` per staff layout. Bind the prompt
+  to `open`, call `leave()` on confirmation and `cancel()` on dismissal,
+  including Escape. An editor registers its own dirty predicate with
+  `useUnsavedChanges(() => form.isDirty)`. The guard ignores polling,
+  prefetches and form submissions.
+- Pass the existing `useServerList()` result to `useServerListToolbar(list)`
+  so the toolbar shares page selection, filters and pending requests.
+  `useGlobalSearch()` handles keyboard selection and grouped results.
+- The internal `TypedConfirmDialog` now takes a server ID and operation
+  in place of a route object. Use `useServerConfirmation(props)` with
+  `terminate`, `rebuild` or `trial-reset`. Show the hostname separately,
+  bind the input to `form.confirm_hostname` and disable submit until
+  `canConfirm` is true. Changes to the server, hostname, operation,
+  warning or eligibility invalidate the open confirmation.
+
+See the [staff layout](../../panel/themes/compass/layouts/AppLayout.vue)
+and [guest layout](../../panel/themes/compass/layouts/AuthLayout.vue)
+for working examples. Build these preview contracts from the same checkout.
+The published 1.2 SDK does not contain the new exports.
 
 ## Migrate from Theme API 1.0 or 1.1
 

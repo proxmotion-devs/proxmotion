@@ -1,22 +1,25 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
-import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { edit } from '@/routes/security';
 import ManagePasskeys from '@/components/ManagePasskeys.vue';
 import ManageTwoFactor from '@/components/ManageTwoFactor.vue';
-import type { Props } from '@/screens/settings/Security';
 
+import { Head } from '@inertiajs/vue3';
+import {
+    securityLink,
+    useAccountSecurity,
+    type AccountSecurityProps as Props,
+} from '@proxmotion/theme-sdk';
+const { form, submit } = useAccountSecurity();
 defineOptions({
     layout: {
         breadcrumbs: [
             {
                 title: 'Security settings',
-                href: edit(),
+                href: securityLink(),
             },
         ],
     },
@@ -37,20 +40,7 @@ const props = defineProps<Props>();
             description="Ensure your account is using a long, random password to stay secure"
         />
 
-        <Form
-            v-bind="SecurityController.update.form()"
-            :options="{
-                preserveScroll: true,
-            }"
-            reset-on-success
-            :reset-on-error="[
-                'password',
-                'password_confirmation',
-                'current_password',
-            ]"
-            class="space-y-6"
-            v-slot="{ errors, processing }"
-        >
+        <form method="post" class="space-y-6" @submit.prevent="submit">
             <div class="grid gap-2">
                 <Label for="current_password">{{
                     $t('Current password')
@@ -58,11 +48,12 @@ const props = defineProps<Props>();
                 <PasswordInput
                     id="current_password"
                     name="current_password"
+                    v-model="form.current_password"
                     class="mt-1 block w-full"
                     autocomplete="current-password"
                     :placeholder="$t('Current password')"
                 />
-                <InputError :message="errors.current_password" />
+                <InputError :message="form.errors.current_password" />
             </div>
 
             <div class="grid gap-2">
@@ -70,12 +61,13 @@ const props = defineProps<Props>();
                 <PasswordInput
                     id="password"
                     name="password"
+                    v-model="form.password"
                     class="mt-1 block w-full"
                     autocomplete="new-password"
                     :placeholder="$t('New password')"
                     :passwordrules="props.passwordRules"
                 />
-                <InputError :message="errors.password" />
+                <InputError :message="form.errors.password" />
             </div>
 
             <div class="grid gap-2">
@@ -85,23 +77,24 @@ const props = defineProps<Props>();
                 <PasswordInput
                     id="password_confirmation"
                     name="password_confirmation"
+                    v-model="form.password_confirmation"
                     class="mt-1 block w-full"
                     autocomplete="new-password"
                     :placeholder="$t('Confirm password')"
                     :passwordrules="props.passwordRules"
                 />
-                <InputError :message="errors.password_confirmation" />
+                <InputError :message="form.errors.password_confirmation" />
             </div>
 
             <div class="flex items-center gap-4">
                 <Button
-                    :disabled="processing"
+                    :disabled="form.processing"
                     data-test="update-password-button"
                 >
                     {{ $t('Save') }}
                 </Button>
             </div>
-        </Form>
+        </form>
     </div>
 
     <ManageTwoFactor

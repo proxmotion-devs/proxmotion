@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { useLayoutLinks, type AuthLayoutProps } from '@proxmotion/theme-sdk';
 import { Link } from '@inertiajs/vue3';
 import AppLogo from '@/components/AppLogo.vue';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
-import { home } from '@/routes';
-defineProps<{ title?: string; description?: string }>();
+
+const { home } = useLayoutLinks();
+defineProps<AuthLayoutProps>();
 </script>
 <template>
     <div class="harbor-auth">
@@ -11,7 +13,7 @@ defineProps<{ title?: string; description?: string }>();
         <div class="relative flex flex-col bg-card">
             <div class="flex items-center justify-between gap-2 p-4 sm:p-8">
                 <Link
-                    :href="home()"
+                    :href="home"
                     class="harbor-brand flex min-w-0 items-center gap-2"
                     ><AppLogo
                 /></Link>

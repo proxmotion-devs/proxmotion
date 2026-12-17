@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import {
+    overview,
+    useFormatters,
+    forgetMissingDisk,
+    type NodeDisk,
+    type NodeStorage,
+} from '@proxmotion/theme-sdk';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import HealthProblems from '@/components/admin/HealthProblems.vue';
 import Notice from '@/components/admin/Notice.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
-import { formatBytes, formatPercent } from '@/lib/format';
-import { healthLabel, healthTone } from '@/lib/storageHealth';
-import { destroy } from '@/routes/admin/node-disks';
-import { serverCount, storagesOn } from '@/lib/storageDisks';
-import type { NodeDisk } from '@/types/admin';
-import type { NodeStorage } from '@/types/dashboard';
+const { healthLabel, healthTone, serverCount, storagesOn } = overview;
+const { formatBytes, formatPercent } = useFormatters();
 
 /** A node's physical disks with their SMART result, temperature and life left (docs/adr/0047, 0059). */
 const props = withDefaults(
@@ -148,9 +151,12 @@ const temperatureTone = (celsius: number | null) =>
                                     :tone="healthTone[disk.health]"
                                     :label="healthLabel[disk.health]"
                                 />
-                                <ConfirmDelete
+                                <DeletePrompt
                                     v-if="!disk.is_present"
-                                    :action="destroy(disk.id)"
+                                    :submit="
+                                        (finish) =>
+                                            forgetMissingDisk(disk, finish)
+                                    "
                                     :name="disk.devpath"
                                     description="Only the panel forgets this disk, e.g. after it was replaced. Nothing is changed on Proxmox."
                                 />

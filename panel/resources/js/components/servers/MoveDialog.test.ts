@@ -92,7 +92,7 @@ const options = (overrides: Partial<MoveOptions> = {}): MoveOptions => ({
 const mountDialog = (moveOptions: MoveOptions = options()) =>
     mount(MoveDialog, {
         props: {
-            action: { url: '/admin/servers/x/move', method: 'post' },
+            server: 'x',
             options: moveOptions,
             hostname: 'web1.example.com',
         },

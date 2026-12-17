@@ -32,7 +32,7 @@ vi.mock('@inertiajs/vue3', async () => {
 const mountDialog = (takeOver = false) =>
     mount(SuspendDialog, {
         props: {
-            action: { url: '/admin/servers/x/suspend', method: 'post' },
+            server: 'x',
             takeOver,
         },
         global: {

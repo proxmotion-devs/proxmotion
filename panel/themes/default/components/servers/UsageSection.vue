@@ -1,36 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { Checkbox } from '@/components/ui/checkbox';
-import { useDateTime } from '@/composables/useDateTime';
-import { formatTraffic, formatUsageValue, percentage } from '@/lib/format';
-import { usePendingVisit } from '@/lib/pendingVisit';
-import type { ServerUsage, UsageViolation } from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
+import { computed } from 'vue';
+import { useServerUsage, type ServerUsageProps } from '@proxmotion/theme-sdk';
+const props = defineProps<ServerUsageProps>();
 
-/**
- * Traffic of the current period against the server's quota, and the latest
- * times it went over its quota or a usage limit (docs/adr/0039).
- */
-const props = defineProps<{
-    usage: ServerUsage;
-    exempt: boolean;
-    exemptAction: RouteDefinition<'put'>;
-}>();
-
-const { formatDateTime } = useDateTime();
-
-const traffic = computed(() => props.usage.traffic);
-
-const percent = computed(() => {
-    const used = percentage(
-        traffic.value.counted_bytes,
-        traffic.value.quota_bytes,
-    );
-
-    return used === null ? null : Math.min(100, used);
-});
-
+const {
+    traffic,
+    percent,
+    actions,
+    amount,
+    toggleExempt,
+    formatDateTime,
+    formatTraffic,
+    pending,
+} = useServerUsage(props);
 const barClass = computed(() =>
     percent.value === null || percent.value < 80
         ? 'bg-primary'
@@ -38,22 +22,6 @@ const barClass = computed(() =>
           ? 'bg-status-warning-fill'
           : 'bg-destructive',
 );
-
-// English keys, translated in the template.
-const actions: Record<UsageViolation['action'], string> = {
-    none: 'Recorded only',
-    stop: 'Stopped',
-    suspend: 'Suspended',
-};
-
-const amount = (violation: UsageViolation, value: number): string =>
-    formatUsageValue(violation.unit, value);
-
-const { pending, visit } = usePendingVisit();
-const toggleExempt = () =>
-    visit('exempt', props.exemptAction, {
-        data: { usage_exempt: !props.exempt },
-    });
 </script>
 
 <template>

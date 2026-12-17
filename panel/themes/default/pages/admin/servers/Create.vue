@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import {
+    screenLinks,
+    WIZARD_STEPS,
+    catalogLinks,
+    useServerCreate,
+    type ServerCreateProps as Props,
+} from '@proxmotion/theme-sdk';
 import { Head, Link } from '@inertiajs/vue3';
 import { Check } from '@lucide/vue';
 import FormField from '@/components/admin/FormField.vue';
@@ -15,17 +22,12 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { WIZARD_STEPS } from '@/lib/serverWizard';
-import { create, index } from '@/routes/admin/servers';
-import { index as osTemplatesIndex } from '@/routes/admin/os-templates';
-import type { Props } from '@/screens/admin/servers/Create';
-import { useCreate } from '@/screens/admin/servers/Create';
 
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: 'Servers', href: index() },
-            { title: 'Create server', href: create() },
+            { title: 'Servers', href: screenLinks.servers() },
+            { title: 'Create server', href: screenLinks.createServer() },
         ],
     },
 });
@@ -60,7 +62,7 @@ const {
     go,
     summary,
     submit,
-} = useCreate(props);
+} = useServerCreate(props);
 </script>
 
 <template>
@@ -246,9 +248,7 @@ const {
                             )
                         }}
                         <Link
-                            :href="
-                                osTemplatesIndex({ query: { section: 'lxc' } })
-                            "
+                            :href="catalogLinks.templates('lxc')"
                             target="_blank"
                             class="underline"
                         >

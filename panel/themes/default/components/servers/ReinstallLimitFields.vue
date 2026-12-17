@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import FormField from '@/components/admin/FormField.vue';
 import { Input } from '@/components/ui/input';
-import { toOptionalNumber } from '@/lib/forms';
-import type { OptionalNumber } from '@/lib/forms';
+import { toOptionalNumber, type OptionalNumber } from '@proxmotion/theme-sdk';
 
 /**
  * How often billing systems may reinstall a server within a rolling window

@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { useFormatters, type IpAddressUse } from '@proxmotion/theme-sdk';
 import { computed } from 'vue';
-import { formatPercent } from '@/lib/format';
-import type { IpAddressUse } from '@/types/dashboard';
+const { formatPercent } = useFormatters();
 
 /** How many IPv4 addresses of all pools are taken or reserved (docs/adr/0059 §4). */
 const props = defineProps<{ ip: IpAddressUse }>();

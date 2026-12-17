@@ -1,3 +1,4 @@
+import { fields } from '../infrastructure';
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
@@ -46,7 +47,7 @@ export function useIndex(props: Readonly<Props>) {
 
     // Nodes and storages of another location (or of nodes no longer chosen) are dropped.
     watch(
-        () => [form.location, form.node_ids],
+        () => [form.location, form.node_ids, props.nodes],
         () => {
             const nodeIds = locationNodes.value.map((node) => node.id);
             const nodes = form.node_ids.filter((id) => nodeIds.includes(id));
@@ -111,6 +112,7 @@ export function useIndex(props: Readonly<Props>) {
     };
 
     const submit = () => {
+        if (!dialogOpen.value || form.processing) return;
         const action = editing.value ? update(editing.value.uuid) : store();
 
         form.submit(action, {
@@ -121,7 +123,13 @@ export function useIndex(props: Readonly<Props>) {
     return {
         dialogOpen,
         editing,
-        form,
+        form: fields(form, [
+            'name',
+            'description',
+            'location',
+            'node_ids',
+            'storage_ids',
+        ]),
         locationNodes,
         chosenNodes,
         toggled,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,11 +8,16 @@ import {
     InputOTPGroup,
     InputOTPSlot,
 } from '@/components/ui/input-otp';
-import { store } from '@/routes/two-factor/login';
-import { useTwoFactorChallenge } from '@/screens/auth/TwoFactorChallenge';
 
-const { showRecoveryInput, code, authConfigContent, toggleRecoveryMode } =
-    useTwoFactorChallenge();
+import { useTwoFactorChallenge } from '@proxmotion/theme-sdk';
+
+const {
+    form,
+    submit,
+    showRecoveryInput,
+    authConfigContent,
+    toggleRecoveryMode,
+} = useTwoFactorChallenge();
 </script>
 
 <template>
@@ -20,23 +25,17 @@ const { showRecoveryInput, code, authConfigContent, toggleRecoveryMode } =
 
     <div class="space-y-6">
         <template v-if="!showRecoveryInput">
-            <Form
-                v-bind="store.form()"
-                class="space-y-4"
-                reset-on-error
-                @error="code = ''"
-                #default="{ errors, processing, clearErrors }"
-            >
-                <input type="hidden" name="code" :value="code" />
+            <form method="post" @submit.prevent="submit" class="space-y-4">
+                <input type="hidden" name="code" :value="form.code" />
                 <div
                     class="flex flex-col items-center justify-center space-y-3 text-center"
                 >
                     <div class="flex w-full items-center justify-center">
                         <InputOTP
                             id="otp"
-                            v-model="code"
+                            v-model="form.code"
                             :maxlength="6"
-                            :disabled="processing"
+                            :disabled="form.processing"
                             autofocus
                         >
                             <InputOTPGroup>
@@ -48,54 +47,56 @@ const { showRecoveryInput, code, authConfigContent, toggleRecoveryMode } =
                             </InputOTPGroup>
                         </InputOTP>
                     </div>
-                    <InputError :message="errors.code" />
+                    <InputError :message="form.errors.code" />
                 </div>
-                <Button type="submit" class="w-full" :disabled="processing">{{
-                    $t('Continue')
-                }}</Button>
+                <Button
+                    type="submit"
+                    class="w-full"
+                    :disabled="form.processing"
+                    >{{ $t('Continue') }}</Button
+                >
                 <div class="text-center text-sm text-muted-foreground">
                     <span>{{ $t('or you can') }} </span>
                     <button
                         type="button"
                         class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
-                        @click="() => toggleRecoveryMode(clearErrors)"
+                        @click="toggleRecoveryMode"
                     >
                         {{ $t(authConfigContent.buttonText) }}
                     </button>
                 </div>
-            </Form>
+            </form>
         </template>
 
         <template v-else>
-            <Form
-                v-bind="store.form()"
-                class="space-y-4"
-                reset-on-error
-                #default="{ errors, processing, clearErrors }"
-            >
+            <form method="post" @submit.prevent="submit" class="space-y-4">
                 <Input
                     name="recovery_code"
+                    v-model="form.recovery_code"
                     type="text"
                     :placeholder="$t('Enter recovery code')"
                     v-focus
                     required
                 />
-                <InputError :message="errors.recovery_code" />
-                <Button type="submit" class="w-full" :disabled="processing">{{
-                    $t('Continue')
-                }}</Button>
+                <InputError :message="form.errors.recovery_code" />
+                <Button
+                    type="submit"
+                    class="w-full"
+                    :disabled="form.processing"
+                    >{{ $t('Continue') }}</Button
+                >
 
                 <div class="text-center text-sm text-muted-foreground">
                     <span>{{ $t('or you can') }} </span>
                     <button
                         type="button"
                         class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
-                        @click="() => toggleRecoveryMode(clearErrors)"
+                        @click="toggleRecoveryMode"
                     >
                         {{ $t(authConfigContent.buttonText) }}
                     </button>
                 </div>
-            </Form>
+            </form>
         </template>
     </div>
 </template>

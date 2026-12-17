@@ -1,8 +1,14 @@
 <script setup lang="ts">
+import {
+    type OsTemplatesProps as Props,
+    useOsTemplates,
+    catalogLinks,
+    screenLinks,
+} from '@proxmotion/theme-sdk';
 import SearchFocus from '@/components/admin/SearchFocus.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { FileCode, Pencil, Plus, ScanSearch } from '@lucide/vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
@@ -16,18 +22,19 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { index as clustersIndex } from '@/routes/admin/clusters';
-import { destroy, index, scripts } from '@/routes/admin/os-templates';
-import type { Props } from '@/screens/admin/os-templates/Index';
-import { useIndex } from '@/screens/admin/os-templates/Index';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'OS templates', href: index() }] },
+    layout: {
+        breadcrumbs: [
+            { title: 'OS templates', href: catalogLinks.templates() },
+        ],
+    },
 });
 
 const props = defineProps<Props>();
 const {
     templatesByName,
+    remove,
     mappedLabel,
     systemOf,
     platform,
@@ -45,7 +52,7 @@ const {
     checking,
     checkOpen,
     submit,
-} = useIndex(props);
+} = useOsTemplates(props);
 </script>
 
 <template>
@@ -75,14 +82,7 @@ const {
                     { value: 'systems', label: 'Operating systems' },
                 ]"
                 :key="item.value"
-                :href="
-                    index({
-                        query: {
-                            section:
-                                item.value === 'vm' ? undefined : item.value,
-                        },
-                    })
-                "
+                :href="catalogLinks.templates(item.value)"
                 :aria-current="section === item.value ? 'page' : undefined"
                 class="shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground"
             >
@@ -269,7 +269,11 @@ const {
                                     "
                                     :title="$t('Scripts')"
                                 >
-                                    <Link :href="scripts(template.uuid)">
+                                    <Link
+                                        :href="
+                                            catalogLinks.scripts(template.uuid)
+                                        "
+                                    >
                                         <FileCode class="h-4 w-4" />
                                     </Link>
                                 </Button>
@@ -300,8 +304,11 @@ const {
                                 >
                                     <Pencil class="h-4 w-4" />
                                 </Button>
-                                <ConfirmDelete
-                                    :action="destroy(template.uuid)"
+                                <DeletePrompt
+                                    :submit="
+                                        (finish) =>
+                                            remove(template.uuid, finish)
+                                    "
                                     :name="template.name"
                                 />
                             </div>
@@ -360,7 +367,7 @@ const {
                     )
                 }}
                 <Link
-                    :href="index({ query: { section: 'systems' } })"
+                    :href="catalogLinks.templates('systems')"
                     class="underline"
                 >
                     {{ $t('Operating systems') }}
@@ -394,9 +401,11 @@ const {
                         'No VM templates found yet. Create a cloud-init template on Proxmox and sync the cluster.',
                     )
                 }}
-                <Link :href="clustersIndex()" class="font-medium underline">{{
-                    $t('Clusters')
-                }}</Link>
+                <Link
+                    :href="screenLinks.clusters()"
+                    class="font-medium underline"
+                    >{{ $t('Clusters') }}</Link
+                >
             </p>
             <div v-else class="flex flex-col divide-y rounded-lg border">
                 <Label

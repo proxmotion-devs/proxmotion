@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { ref } from 'vue';
+import { ref, onScopeDispose } from 'vue';
 import { store } from '@/routes/admin/themes';
 
 export type Theme = {
@@ -38,8 +38,60 @@ export function useThemes(props: Props) {
     });
     const inspecting = ref(false);
     const input = ref<HTMLInputElement>();
-    function submit(action: string, key = '') {
+    let reviewed: { file: File; digest: string } | undefined;
+    function clear() {
+        reviewed = undefined;
+        inspecting.value = false;
+        form.defaults({ action: '', key: '', package: null, digest: '' });
+        form.reset();
+        form.clearErrors();
+        if (input.value) input.value.value = '';
+    }
+    function cancel() {
+        if (!form.processing) clear();
+    }
+    onScopeDispose(clear);
+    function submit(
+        action: 'inspect' | 'install' | 'activate' | 'updates' | 'remove',
+        key = '',
+    ) {
         if (form.processing) return;
+        const theme = props.themes.find((item) => item.key === key);
+        switch (action) {
+            case 'inspect':
+                if (!form.package) return;
+                break;
+            case 'install':
+                if (
+                    !reviewed ||
+                    reviewed.file !== form.package ||
+                    reviewed.digest !== props.inspection?.digest
+                )
+                    return;
+                break;
+            case 'updates':
+                if (!props.feed) return;
+                break;
+            case 'activate':
+                if (
+                    !theme?.available ||
+                    (props.forced && key !== 'default') ||
+                    (props.active === key && props.selected === key)
+                )
+                    return;
+                break;
+            case 'remove':
+                if (
+                    !theme?.package ||
+                    props.active === key ||
+                    props.selected === key
+                )
+                    return;
+                break;
+            default:
+                return;
+        }
+        const file = form.package;
         if (
             action === 'activate' &&
             !window.confirm(
@@ -58,23 +110,33 @@ export function useThemes(props: Props) {
         form.key = key;
         form.digest =
             action === 'install' ? (props.inspection?.digest ?? '') : '';
-        if (!['inspect', 'install'].includes(action)) form.package = null;
+        if (action !== 'inspect' && action !== 'install') {
+            reviewed = undefined;
+            inspecting.value = false;
+            form.package = null;
+        }
         form.post(store().url, {
             preserveScroll: true,
-            onSuccess: () => {
-                inspecting.value = action === 'inspect';
-                if (action !== 'inspect') {
-                    form.reset();
-                    if (input.value) input.value.value = '';
-                }
+            onSuccess: (page) => {
+                const inspection = page.props.inspection as Props['inspection'];
+                if (
+                    action === 'inspect' &&
+                    file &&
+                    file === form.package &&
+                    inspection?.digest
+                ) {
+                    reviewed = { file, digest: inspection.digest };
+                    inspecting.value = true;
+                } else clear();
             },
         });
     }
     function inspect(event: Event) {
-        inspecting.value = false;
+        if (form.processing) return;
+        clear();
         form.package = (event.target as HTMLInputElement).files?.[0] ?? null;
         if (input.value) input.value.value = '';
         if (form.package) submit('inspect');
     }
-    return { form, inspect, input, inspecting, submit };
+    return { cancel, form, inspect, input, inspecting, submit };
 }

@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { router, useForm } from '@inertiajs/vue3';
 import { KeyRound, ShieldCheck } from '@lucide/vue';
-import { ref } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import PermissionList from '@/components/admin/PermissionList.vue';
@@ -9,48 +7,14 @@ import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { incoming } from '@/routes/admin/clusters';
-import { permissions as incomingPermissions } from '@/routes/admin/clusters/incoming';
-import type { Cluster, PermissionCheck } from '@/types/admin';
+import {
+    useIncomingMoves,
+    type IncomingMovesProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<IncomingMovesProps>();
 
-/**
- * The token servers from other clusters are moved in with (docs/adr/0037 §5):
- * a separate, narrow token with Sys.Incoming, never the panel's own. Its
- * secret is handed to the source cluster's Proxmox during each move.
- */
-const props = defineProps<{
-    cluster: Cluster;
-    permissionCheck: PermissionCheck | null;
-}>();
-
-const open = ref(false);
-const form = useForm({
-    incoming_token_id: '',
-    incoming_token_secret: '',
-    tls_fingerprint: '',
-});
-
-const openDialog = () => {
-    form.clearErrors();
-    form.defaults({
-        incoming_token_id: props.cluster.incoming_token_id ?? '',
-        incoming_token_secret: '',
-        tls_fingerprint: props.cluster.tls_fingerprint ?? '',
-    });
-    form.reset();
-    open.value = true;
-};
-
-const submit = () =>
-    form.submit(incoming(props.cluster.uuid), {
-        preserveScroll: true,
-        onSuccess: () => (open.value = false),
-    });
-
-const checkPermissions = () =>
-    router.visit(incomingPermissions(props.cluster.uuid), {
-        preserveScroll: true,
-    });
+const { form, open, openDialog, submit, checkPermissions } =
+    useIncomingMoves(props);
 </script>
 
 <template>

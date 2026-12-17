@@ -17,8 +17,8 @@ import {
     SidebarMenuSubItem,
     useSidebar,
 } from '@/components/ui/sidebar';
-import { useCurrentUrl } from '@/composables/useCurrentUrl';
-import type { NavGroup } from '@/composables/useMainNavigation';
+import { useCurrentUrl } from '@proxmotion/theme-sdk';
+import type { NavGroup } from '@proxmotion/theme-sdk';
 
 defineProps<{
     groups: NavGroup[];

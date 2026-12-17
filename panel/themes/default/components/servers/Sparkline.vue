@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
-import { HISTORY_MS } from '@/composables/useServerStats';
-import { linePath, nearestPoint } from '@/lib/charts';
-import type { ServerStatsPoint } from '@/types/admin';
-
+import { computed, ref, watch } from 'vue';
+import {
+    serverStatsChart,
+    useLocale,
+    type ServerStatsPoint,
+} from '@proxmotion/theme-sdk';
+const { HISTORY_MS, linePath, nearestPoint } = serverStatsChart;
 type Key = Exclude<keyof ServerStatsPoint, 'time'>;
 
 /**
@@ -26,7 +27,7 @@ const HEIGHT = 40;
 /** A longer gap between two points breaks the line (Proxmox had no data). */
 const GAP_MS = 3 * 60 * 1000;
 
-const page = usePage();
+const { locale } = useLocale();
 
 const start = computed(() => props.end - HISTORY_MS);
 const visible = computed(() =>
@@ -58,6 +59,9 @@ const paths = computed(() =>
 
 const hovered = ref<ServerStatsPoint | null>(null);
 
+watch(visible, (points) => {
+    if (hovered.value && !points.includes(hovered.value)) hovered.value = null;
+});
 const hover = (event: PointerEvent) => {
     const box = (event.currentTarget as SVGElement).getBoundingClientRect();
     const time =
@@ -69,7 +73,7 @@ const hover = (event: PointerEvent) => {
 const hoverTime = computed(() =>
     hovered.value === null
         ? ''
-        : new Intl.DateTimeFormat(page.props.locale, {
+        : new Intl.DateTimeFormat(locale.value, {
               timeStyle: 'medium',
           }).format(new Date(hovered.value.time)),
 );

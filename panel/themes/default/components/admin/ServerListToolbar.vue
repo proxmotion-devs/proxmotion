@@ -5,13 +5,20 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { ServerList } from '@proxmotion/theme-sdk';
+import { useServerListToolbar, type ServerList } from '@proxmotion/theme-sdk';
 const props = defineProps<{ list: ServerList }>();
 const emit = defineEmits<{ choose: [] }>();
-const { statusOptions, filters, statusFilter, toggleTerminated, table } =
-    props.list;
-const { rows } = table;
-const { selected, state, canSelectAll, toggleAll } = table.selection;
+const {
+    filters,
+    statusOptions,
+    statusFilter,
+    toggleTerminated,
+    rows,
+    selected,
+    state,
+    canSelectAll,
+    toggleAll,
+} = useServerListToolbar(props.list);
 const { applied } = filters;
 </script>
 <template>

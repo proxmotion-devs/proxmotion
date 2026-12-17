@@ -6,6 +6,7 @@ import type { NodeStorage } from '@/types/dashboard';
 
 vi.mock('@inertiajs/vue3', () => ({
     Link: { props: ['href'], template: '<a><slot /></a>' },
+    usePage: () => ({ props: { locale: 'en' } }),
     useForm: () => ({ delete: vi.fn(), processing: false }),
     router: { delete: vi.fn() },
 }));

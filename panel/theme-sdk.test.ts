@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { resolve, sep } from 'node:path';
+import { dirname, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { expect, it } from 'vite-plus/test';
 
@@ -50,6 +50,15 @@ it('keeps the independent example on public SDK imports', () => {
             .importedFiles.map((item) => item.fileName);
         expect(imports, file).toContain('@proxmotion/theme-sdk');
         for (const name of imports) {
+            // Only another Compass SFC audited by this same loop may be imported locally.
+            if (name.startsWith('.') && name.endsWith('.vue')) {
+                const child = relative(
+                    root,
+                    resolve(dirname(resolve(root, file)), name),
+                );
+                expect(views, file).toContain(child);
+                continue;
+            }
             expect(
                 ['vue', '@inertiajs/vue3', '@proxmotion/theme-sdk'],
                 file,
@@ -103,6 +112,46 @@ it('allows only explicit named re-exports in the SDK entry', () => {
     }
 });
 
+// Console styling belongs to the on-demand renderer, never the SDK entry.
+const terminalStyle = '@xterm/xterm/css/xterm.css';
+function lazyTerminalStyle(source: string, position: number) {
+    const tree = ts.createSourceFile(
+        'Terminal.ts',
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+    );
+    function visit(node: ts.Node): boolean {
+        if (
+            ts.isCallExpression(node) &&
+            node.expression.kind === ts.SyntaxKind.ImportKeyword
+        ) {
+            const target = node.arguments[0];
+            if (
+                target &&
+                ts.isStringLiteral(target) &&
+                target.text === terminalStyle &&
+                target.getStart() <= position &&
+                position < target.end
+            ) {
+                return !!ts.findAncestor(node, ts.isFunctionLike);
+            }
+        }
+        return ts.forEachChild(node, visit) || false;
+    }
+    return visit(tree);
+}
+it('requires the terminal stylesheet to load inside a function', () => {
+    for (const [source, allowed] of [
+        [`import '${terminalStyle}'`, false],
+        [`void import('${terminalStyle}')`, false],
+        [`async function connect(){await import('${terminalStyle}')}`, true],
+    ] as const) {
+        const [edge] = ts.preProcessFile(source, true, true).importedFiles;
+        expect(lazyTerminalStyle(source, edge.pos)).toBe(allowed);
+    }
+});
+
 // Follow local dependencies, including type imports, re-exports and dynamic imports.
 // A view pulled in through a helper would couple every theme to that view.
 it('keeps the SDK dependency graph inside the frontend core', () => {
@@ -113,9 +162,19 @@ it('keeps the SDK dependency graph inside the frontend core', () => {
         if (visited.has(file)) return;
         visited.add(file);
         const source = readFileSync(file, 'utf8');
-        for (const { fileName: name } of ts.preProcessFile(source, true, true)
-            .importedFiles) {
+        for (const { fileName: name, pos } of ts.preProcessFile(
+            source,
+            true,
+            true,
+        ).importedFiles) {
             const edge = file + ' imports ' + name;
+            if (
+                name === terminalStyle &&
+                file === resolve('resources/js/screens/console/Terminal.ts')
+            ) {
+                expect(lazyTerminalStyle(source, pos), edge).toBe(true);
+                continue;
+            }
             expect(name, edge).not.toMatch(
                 /^(?:@default\/|@\/(?:components|layouts|pages)\/)|\.(?:vue|css)(?:\?|$)/,
             );

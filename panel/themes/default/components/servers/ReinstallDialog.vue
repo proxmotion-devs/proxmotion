@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { RefreshCw } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref, watch } from 'vue';
 import FormField from '@/components/admin/FormField.vue';
 import HostnameConfirmField from '@/components/admin/HostnameConfirmField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
@@ -18,74 +15,12 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
-import type { OrderedAppOption } from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
-
-/**
- * Choose an OS, keep or change the SSH keys and pick an app installed on the
- * new system, type the hostname, and wipe the server. The keys start as the
- * server's current ones (docs/adr/0049): the new system gets exactly the
- * keys in the field.
- */
-const props = defineProps<{
-    action: RouteDefinition<'post'>;
-    hostname: string;
-    options: {
-        osTemplates: { value: string; label: string }[];
-        /** The template the server runs now, when it is still offered. */
-        current?: string | null;
-        apps: OrderedAppOption[];
-    };
-    /** The name of the system the server runs now, shown above the choice. */
-    currentSystem?: string | null;
-    /** The server's current public keys, one per line. */
-    sshKeys?: string;
-    disabled?: boolean;
-}>();
-
-const open = ref(false);
-
-// The system it runs now unless someone picks another: never silently the first one listed.
-const initialTemplate = () =>
-    props.options.current ?? props.options.osTemplates[0]?.value ?? null;
-
-const templateOptions = computed(() =>
-    props.options.osTemplates.map((option) =>
-        option.value === props.options.current
-            ? {
-                  ...option,
-                  label: trans(':name (current)', { name: option.label }),
-              }
-            : option,
-    ),
-);
-
-const form = useForm({
-    os_template: initialTemplate(),
-    ssh_keys: props.sshKeys ?? '',
-    confirm_hostname: '',
-    app: '',
-    app_inputs: {} as Record<string, string | number | boolean>,
-});
-
-// Each time it opens, the keys the server has now (they may have changed
-// since) and its current system again.
-watch(open, (value) => {
-    if (value) {
-        form.clearErrors();
-        form.ssh_keys = props.sshKeys ?? '';
-        form.os_template = initialTemplate();
-    }
-});
-
-const submit = () =>
-    form.submit(props.action, {
-        preserveScroll: true,
-        onSuccess: () => {
-            open.value = false;
-            form.reset('confirm_hostname', 'app', 'app_inputs');
-        },
-    });
+import {
+    useServerReinstall,
+    type ServerReinstallProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ServerReinstallProps>();
+const { open, templateOptions, form, submit } = useServerReinstall(props);
 </script>
 
 <template>

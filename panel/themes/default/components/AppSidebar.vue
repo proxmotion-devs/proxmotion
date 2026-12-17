@@ -13,8 +13,8 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { useMainNavigationGroups } from '@/composables/useMainNavigation';
-import { dashboard } from '@/routes/admin';
+import { useMainNavigationGroups, useLayoutLinks } from '@proxmotion/theme-sdk';
+const { dashboard } = useLayoutLinks();
 
 const navGroups = useMainNavigationGroups(useNavigation());
 </script>
@@ -25,7 +25,7 @@ const navGroups = useMainNavigationGroups(useNavigation());
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton size="lg" as-child>
-                        <Link :href="dashboard()">
+                        <Link :href="dashboard">
                             <AppLogo />
                         </Link>
                     </SidebarMenuButton>

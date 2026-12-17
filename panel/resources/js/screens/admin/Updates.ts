@@ -42,10 +42,28 @@ export function useUpdates(props: Props) {
             : 'sudo proxmotion upgrade';
         return prefix + ' --' + selected.value;
     });
+    const commands = computed(() => {
+        const checkOnly = command.value + ' --check';
+        return result.value?.available && !props.failed
+            ? [checkOnly, command.value]
+            : [checkOnly];
+    });
     const date = (value: string) =>
         formatDateTime(value, getActiveLanguage() || 'en');
     function refresh() {
+        if (form.processing) return;
         form.post(check().url, { preserveScroll: true });
     }
-    return { selected, docker, result, latest, command, form, date, refresh };
+    return {
+        labels,
+        commands,
+        selected,
+        docker,
+        result,
+        latest,
+        command,
+        form,
+        date,
+        refresh,
+    };
 }

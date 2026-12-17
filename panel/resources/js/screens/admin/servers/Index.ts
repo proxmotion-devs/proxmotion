@@ -231,3 +231,21 @@ export function useBulkTermination(list: ServerList) {
     };
 }
 export type BulkTermination = ReturnType<typeof useBulkTermination>;
+
+/** Reuse the page's filter draft and current-page selection without starting a second list. */
+export function useServerListToolbar(list: ServerList) {
+    const { filters, statusFilter, statusOptions, toggleTerminated, table } =
+        list;
+    const { selected, state, canSelectAll, toggleAll } = table.selection;
+    return {
+        filters,
+        statusFilter,
+        statusOptions,
+        toggleTerminated,
+        rows: table.rows,
+        selected,
+        state,
+        canSelectAll,
+        toggleAll,
+    };
+}

@@ -39,7 +39,8 @@ vi.mock('@/composables/useDateTime', () => ({
     useDateTime: () => ({ formatDateTime: (iso: string) => iso }),
 }));
 
-vi.mock('@/routes/admin/servers/snapshots', () => ({
+vi.mock('@/routes/admin/servers/snapshots', async (original) => ({
+    ...(await original<typeof import('@/routes/admin/servers/snapshots')>()),
     store: (server: string) => ({
         url: `/admin/servers/${server}/snapshots`,
         method: 'post',

@@ -1,24 +1,29 @@
 <script setup lang="ts">
+import {
+    screenLinks,
+    type ClusterListProps,
+    useClusterList,
+    infrastructureRemoval,
+} from '@proxmotion/theme-sdk';
+
 import { Head, Link } from '@inertiajs/vue3';
 import { Plus, RefreshCw } from '@lucide/vue';
 import ClusterFormDialog from '@/components/admin/ClusterFormDialog.vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
-import { destroy, index, show } from '@/routes/admin/clusters';
-import { index as locationsIndex } from '@/routes/admin/locations';
-
-import type { Props } from '@/screens/admin/clusters/Index';
-import { useIndex } from '@/screens/admin/clusters/Index';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Clusters', href: index() }] },
+    layout: {
+        breadcrumbs: [{ title: 'Clusters', href: screenLinks.clusters() }],
+    },
 });
 
-defineProps<Props>();
-const { formatDateTime, dialogOpen, syncing, startSync } = useIndex();
+defineProps<ClusterListProps>();
+const { formatDateTime, dialogOpen, syncing, startSync } = useClusterList();
+const removeCluster = infrastructureRemoval.cluster;
 </script>
 
 <template>
@@ -81,7 +86,7 @@ const { formatDateTime, dialogOpen, syncing, startSync } = useIndex();
             class="rounded-lg border border-dashed p-4 text-sm text-muted-foreground"
         >
             {{ $t('Create a location before adding a cluster.') }}
-            <Link :href="locationsIndex()" class="font-medium underline">
+            <Link :href="screenLinks.locations()" class="font-medium underline">
                 {{ $t('Locations') }}
             </Link>
         </p>
@@ -115,7 +120,7 @@ const { formatDateTime, dialogOpen, syncing, startSync } = useIndex();
                     >
                         <td class="px-4 py-3">
                             <Link
-                                :href="show(cluster.uuid)"
+                                :href="screenLinks.showCluster(cluster.uuid)"
                                 class="font-medium hover:underline"
                             >
                                 {{ cluster.name }}
@@ -204,12 +209,21 @@ const { formatDateTime, dialogOpen, syncing, startSync } = useIndex();
                                     {{ $t('Sync now') }}
                                 </Button>
                                 <Button variant="outline" size="sm" as-child>
-                                    <Link :href="show(cluster.uuid)">
+                                    <Link
+                                        :href="
+                                            screenLinks.showCluster(
+                                                cluster.uuid,
+                                            )
+                                        "
+                                    >
                                         {{ $t('Details') }}
                                     </Link>
                                 </Button>
-                                <ConfirmDelete
-                                    :action="destroy(cluster.uuid)"
+                                <DeletePrompt
+                                    :submit="
+                                        (finish) =>
+                                            removeCluster(cluster.uuid, finish)
+                                    "
                                     :name="cluster.name"
                                     description="The cluster is only removed from the panel. Nothing is changed on Proxmox."
                                 />

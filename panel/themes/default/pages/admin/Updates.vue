@@ -11,16 +11,29 @@ import {
 import Heading from '@/components/Heading.vue';
 import CopyButton from '@/components/admin/CopyButton.vue';
 import { Button } from '@/components/ui/button';
-import { index } from '@/routes/admin/updates';
-import { labels, useUpdates } from '@/screens/admin/Updates';
-import type { Props } from '@/screens/admin/Updates';
 
+import {
+    screenLinks,
+    useUpdates,
+    type UpdatesProps as Props,
+} from '@proxmotion/theme-sdk';
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Updates', href: index() }] },
+    layout: {
+        breadcrumbs: [{ title: 'Updates', href: screenLinks.updates() }],
+    },
 });
 const props = defineProps<Props>();
-const { selected, docker, result, latest, command, form, date, refresh } =
-    useUpdates(props);
+const {
+    selected,
+    docker,
+    result,
+    latest,
+    labels,
+    commands,
+    form,
+    date,
+    refresh,
+} = useUpdates(props);
 </script>
 <template>
     <Head title="Updates" />
@@ -236,9 +249,7 @@ const { selected, docker, result, latest, command, form, date, refresh } =
                         }}
                     </p>
                     <div
-                        v-for="line in result?.available && !failed
-                            ? [command + ' --check', command]
-                            : [command + ' --check']"
+                        v-for="line in commands"
                         :key="line"
                         class="flex items-center justify-between gap-2 rounded-md bg-muted p-3"
                     >

@@ -1,11 +1,16 @@
 <script setup lang="ts">
+import {
+    overview,
+    useFormatters,
+    type DashboardRange,
+    type HistoryPoint,
+} from '@proxmotion/theme-sdk';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import type { ChartPoint } from '@/components/servers/UsageChart.vue';
 import UsageChart from '@/components/servers/UsageChart.vue';
-import { gapFor, RANGE_MS, RANGE_TIME_FORMAT } from '@/lib/dashboard';
-import { formatBitRate, formatByteRate, formatPercent } from '@/lib/format';
-import type { DashboardRange, HistoryPoint } from '@/types/dashboard';
+const { gapFor, RANGE_MS, RANGE_TIME_FORMAT } = overview;
+const { formatBitRate, formatByteRate, formatPercent } = useFormatters();
 
 /**
  * CPU with I/O wait, memory, network and disk I/O of the nodes shown, two by

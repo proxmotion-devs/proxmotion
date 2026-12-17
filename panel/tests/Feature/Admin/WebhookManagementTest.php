@@ -45,10 +45,14 @@ class WebhookManagementTest extends AdminTestCase
                 ->where('endpoint.url', $endpoint->url)
                 ->missing('endpoint.secret')
                 ->where('billingSystem.name', 'WHMCS')
-                ->where('newSecret', $endpoint->secret)
+                ->missing('newSecret')->hasFlash('newWebhookSecret.secret', $endpoint->secret)
                 ->has('events', count(WebhookEvent::subscribable())));
 
-        $this->get(route('admin.webhooks.show', $endpoint))->assertInertia(fn (Assert $page) => $page->where('newSecret', null));
+        $this->get(route('admin.webhooks.show', $endpoint))->assertInertia(fn (Assert $page) => $page->missing('newSecret')->missingFlash('newWebhookSecret'));
+
+        $this->withSession(['new_webhook_secret' => ['endpoint' => 'another', 'secret' => 'hidden']])
+            ->get(route('admin.webhooks.show', $endpoint))
+            ->assertInertia(fn (Assert $page) => $page->missing('newSecret')->missingFlash('newWebhookSecret'));
 
         $log = AuditLog::query()->where('action', 'webhook_endpoint.created')->sole();
         $this->assertStringNotContainsString($endpoint->secret, (string) json_encode($log->properties));
@@ -119,7 +123,7 @@ class WebhookManagementTest extends AdminTestCase
 
         $new = $endpoint->refresh()->secret;
         $this->assertNotSame($old, $new);
-        $this->get(route('admin.webhooks.show', $endpoint))->assertInertia(fn (Assert $page) => $page->where('newSecret', $new));
+        $this->get(route('admin.webhooks.show', $endpoint))->assertInertia(fn (Assert $page) => $page->missing('newSecret')->hasFlash('newWebhookSecret.secret', $new));
         $this->assertSame(1, AuditLog::query()->where('action', 'webhook_endpoint.secret_replaced')->count());
     }
 

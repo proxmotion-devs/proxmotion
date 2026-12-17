@@ -36,7 +36,6 @@ const task = (overrides: Partial<TaskProgress> = {}): TaskProgress => ({
 });
 
 const retry = { url: '/admin/servers/s1/retry', method: 'post' as const };
-const rebuild = { url: '/admin/servers/s1/rebuild', method: 'post' as const };
 
 const render = (
     tasks: TaskProgress[],
@@ -47,8 +46,8 @@ const render = (
             tasks,
             hostname: 'web1.example.com',
             canRetry,
-            retry,
-            rebuild: canRebuild ? rebuild : null,
+            server: 's1',
+            rebuild: canRebuild,
         },
         global: { mocks: { $t: (key: string) => key } },
     });

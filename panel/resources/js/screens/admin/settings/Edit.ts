@@ -2,6 +2,7 @@ import { router, setLayoutProps, useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import {
+    foreground,
     isBrandColor,
     lowContrastModes,
     resemblesStatus,
@@ -133,12 +134,15 @@ export function useEdit(props: Readonly<Props>) {
     // Email notifications (docs/adr/0044): a test mail through the mailer of .env.
     const sendingTest = ref(false);
 
-    const sendTestEmail = () =>
+    const sendTestEmail = () => {
+        if (props.category !== 'notifications' || sendingTest.value) return;
+        sendingTest.value = true;
         router.visit(testEmail(), {
             preserveScroll: true,
-            onStart: () => (sendingTest.value = true),
+
             onFinish: () => (sendingTest.value = false),
         });
+    };
 
     // Mailers that never deliver: notifications only end up in the log.
     const mailerDelivers = computed(
@@ -176,33 +180,36 @@ export function useEdit(props: Readonly<Props>) {
         { value: 'suspend', label: trans('Suspend the server') },
     ]);
 
-    const submit = () =>
-        form
-            .transform((data) => {
-                const values: Record<string, unknown> = {
-                    ...data,
-                    move_bwlimit_kib: optionalNumber(data.move_bwlimit_kib),
-                    usage_cpu_percent: optionalNumber(data.usage_cpu_percent),
-                    usage_memory_percent: optionalNumber(
-                        data.usage_memory_percent,
-                    ),
-                    usage_disk_mb_s: optionalNumber(data.usage_disk_mb_s),
-                    usage_network_mbps: optionalNumber(data.usage_network_mbps),
-                };
+    const category = props.category;
+    const submit = () => {
+        if (
+            form.processing ||
+            category !== props.category ||
+            !props.fields.length
+        )
+            return;
+        form.transform((data) => {
+            const values: Record<string, unknown> = {
+                ...data,
+                move_bwlimit_kib: optionalNumber(data.move_bwlimit_kib),
+                usage_cpu_percent: optionalNumber(data.usage_cpu_percent),
+                usage_memory_percent: optionalNumber(data.usage_memory_percent),
+                usage_disk_mb_s: optionalNumber(data.usage_disk_mb_s),
+                usage_network_mbps: optionalNumber(data.usage_network_mbps),
+            };
 
-                // Only this page's settings; the others keep their values.
-                return Object.fromEntries(
-                    props.fields.map((field) => [field, values[field]]),
-                );
-            })
-            .submit(update(props.category), {
-                preserveScroll: true,
-                onSuccess: () => {
-                    form.defaults();
-                    form.reset();
-                },
-            });
-
+            // Only this page's settings; the others keep their values.
+            return Object.fromEntries(
+                props.fields.map((field) => [field, values[field]]),
+            );
+        }).submit(update(props.category), {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.defaults();
+                form.reset();
+            },
+        });
+    };
     // Generated root passwords (docs/adr/0038): the format and an example of it.
     const passwordCharacterOptions = computed(() => [
         { value: 'lower', label: trans('Lowercase letters and digits') },
@@ -231,6 +238,7 @@ export function useEdit(props: Readonly<Props>) {
 
     const sectionClass = 'flex flex-col gap-4 rounded-xl border p-4';
     return {
+        foreground,
         current,
         form,
         branding,

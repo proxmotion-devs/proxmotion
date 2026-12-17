@@ -1,88 +1,34 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { Camera, LoaderCircle, Plus, RotateCcw } from '@lucide/vue';
-import { computed, ref } from 'vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import HostnameConfirmField from '@/components/admin/HostnameConfirmField.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useDateTime } from '@/composables/useDateTime';
-import { confirmsHostname } from '@/lib/hostname';
 import {
-    destroy as destroyRoute,
-    rollback as rollbackRoute,
-    store as storeRoute,
-} from '@/routes/admin/servers/snapshots';
-import type { ServerSnapshot, ServerSnapshots } from '@/types/admin';
+    useServerSnapshots,
+    type ServerSnapshotsProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ServerSnapshotsProps>();
 
-/**
- * Snapshots of a server's disk and configuration, without RAM
- * (docs/adr/0051 §3), on their own tab of the server page. Taking, rolling
- * back and deleting are tasks; the list follows once they succeeded. A
- * rollback is confirmed by typing the hostname, like a reinstall.
- */
-const props = defineProps<{
-    server: string;
-    hostname: string;
-    snapshots: ServerSnapshots;
-    /** A snapshot task is queued or running. */
-    busy?: boolean;
-    disabled?: boolean;
-}>();
-
-const { formatDateTime } = useDateTime();
-
-const items = computed(() => props.snapshots.items);
-const full = computed(() => items.value.length >= props.snapshots.slots);
-
-const takeForm = useForm({ label: '' });
-const taking = ref(false);
-
-const openTake = () => {
-    takeForm.reset();
-    takeForm.clearErrors();
-    taking.value = true;
-};
-
-const take = () =>
-    takeForm.submit(storeRoute(props.server), {
-        preserveScroll: true,
-        onSuccess: () => (taking.value = false),
-    });
-
-const rollbackForm = useForm({ confirm_hostname: '' });
-const rollingBack = ref<ServerSnapshot | null>(null);
-const rollbackOpen = computed({
-    get: () => rollingBack.value !== null,
-    set: (open: boolean) => {
-        if (!open) {
-            rollingBack.value = null;
-        }
-    },
-});
-
-const startRollback = (snapshot: ServerSnapshot) => {
-    rollbackForm.reset();
-    rollbackForm.clearErrors();
-    rollingBack.value = snapshot;
-};
-
-const rollback = () => {
-    const snapshot = rollingBack.value;
-
-    if (snapshot !== null) {
-        rollbackForm.submit(
-            rollbackRoute({ server: props.server, snapshot: snapshot.id }),
-            {
-                preserveScroll: true,
-                onSuccess: () => (rollingBack.value = null),
-            },
-        );
-    }
-};
+const {
+    items,
+    full,
+    takeForm,
+    taking,
+    openTake,
+    take,
+    rollbackForm,
+    rollingBack,
+    rollbackOpen,
+    startRollback,
+    rollback,
+    formatDateTime,
+    confirmsHostname,
+    remove,
+} = useServerSnapshots(props);
 </script>
 
 <template>
@@ -168,13 +114,9 @@ const rollback = () => {
                         <RotateCcw class="h-4 w-4" />
                         {{ $t('Roll back') }}
                     </Button>
-                    <ConfirmDelete
-                        :action="
-                            destroyRoute({
-                                server: server,
-                                snapshot: snapshot.id,
-                            })
-                        "
+                    <DeletePrompt
+                        v-if="!disabled && !busy"
+                        :submit="(finish) => remove(snapshot.id, finish)"
                         :name="snapshot.label ?? $t('No label')"
                         description="The snapshot is deleted from Proxmox. The server itself does not change."
                     />

@@ -3,10 +3,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import ServerChecks from '@/components/servers/ServerChecks.vue';
 import type { ServerVerification } from '@/types/admin';
 
-const visit = vi.fn();
-
 vi.mock('@inertiajs/vue3', () => ({
-    router: { visit: (...args: unknown[]) => visit(...args) },
     usePage: () => ({ props: { locale: 'en' } }),
 }));
 
@@ -44,7 +41,7 @@ const verification: ServerVerification = {
 
 const render = (props: {
     verification: ServerVerification | null;
-    action?: { url: string; method: 'post' };
+    action?: () => void;
 }) => mount(ServerChecks, { props, global: { mocks: { $t } } });
 
 describe('ServerChecks', () => {
@@ -108,15 +105,12 @@ describe('ServerChecks', () => {
     });
 
     it('checks again through the given action', async () => {
-        const action = {
-            url: '/admin/servers/1/verify',
-            method: 'post' as const,
-        };
+        const action = vi.fn();
 
         await render({ verification, action })
             .find('[data-test="server-check-again"]')
             .trigger('click');
 
-        expect(visit).toHaveBeenCalledWith(action, expect.any(Object));
+        expect(action).toHaveBeenCalledOnce();
     });
 });

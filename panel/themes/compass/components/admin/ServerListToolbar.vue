@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import type { ServerList } from '@proxmotion/theme-sdk';
+import { useServerListToolbar, type ServerList } from '@proxmotion/theme-sdk';
 const props = defineProps<{ list: ServerList }>();
 const emit = defineEmits<{ choose: [] }>();
-const { filters, statusFilter, statusOptions, toggleTerminated, table } =
-    props.list;
+const {
+    filters,
+    statusOptions,
+    statusFilter,
+    toggleTerminated,
+    rows,
+    selected,
+    state,
+    canSelectAll,
+    toggleAll,
+} = useServerListToolbar(props.list);
 const { applied, draft, pending } = filters;
-const { selected, state, canSelectAll, toggleAll } = table.selection;
 </script>
 <template>
     <section class="compass-tools" data-compass="server-tools">
@@ -57,7 +65,7 @@ const { selected, state, canSelectAll, toggleAll } = table.selection;
             >
         </div>
         <div
-            v-if="table.rows.value.length"
+            v-if="rows.length"
             class="flex flex-wrap items-center justify-between gap-3 border-t pt-3"
         >
             <label

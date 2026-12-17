@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
 import { useClipboard } from '@vueuse/core';
 import { Check, Copy, ScanLine } from '@lucide/vue';
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
@@ -20,10 +19,11 @@ import {
 } from '@/components/ui/input-otp';
 import { Spinner } from '@/components/ui/spinner';
 import { useAppearance } from '@proxmotion/theme-sdk';
-import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
-import { confirm } from '@/routes/two-factor';
-import type { TwoFactorConfigContent } from '@/types';
 
+import {
+    useTwoFactorControls,
+    type TwoFactorConfigContent,
+} from '@proxmotion/theme-sdk';
 type Props = {
     requiresConfirmation: boolean;
     twoFactorEnabled: boolean;
@@ -32,14 +32,18 @@ type Props = {
 const { resolvedAppearance } = useAppearance();
 
 const props = defineProps<Props>();
-const isOpen = defineModel<boolean>('isOpen');
 
 const { copy, copied } = useClipboard();
-const { qrCodeSvg, manualSetupKey, clearSetupData, fetchSetupData, errors } =
-    useTwoFactorAuth();
+const {
+    open: isOpen,
+    qrCodeSvg,
+    manualSetupKey,
+    verification,
+    verify,
+    errors,
+} = useTwoFactorControls();
 
 const showVerificationStep = ref(false);
-const code = ref<string>('');
 
 const pinInputContainerRef = useTemplateRef('pinInputContainerRef');
 
@@ -80,33 +84,12 @@ const handleModalNextStep = () => {
         return;
     }
 
-    clearSetupData();
     isOpen.value = false;
 };
 
-const resetModalState = () => {
-    if (props.twoFactorEnabled) {
-        clearSetupData();
-    }
-
-    showVerificationStep.value = false;
-    code.value = '';
-};
-
-watch(
-    () => isOpen.value,
-    async (isOpen) => {
-        if (!isOpen) {
-            resetModalState();
-
-            return;
-        }
-
-        if (!qrCodeSvg.value) {
-            await fetchSetupData();
-        }
-    },
-);
+watch(isOpen, (open) => {
+    if (!open) showVerificationStep.value = false;
+});
 </script>
 
 <template>
@@ -237,15 +220,12 @@ watch(
                 </template>
 
                 <template v-else>
-                    <Form
-                        v-bind="confirm.form()"
-                        error-bag="confirmTwoFactorAuthentication"
-                        reset-on-error
-                        @finish="code = ''"
-                        @success="isOpen = false"
-                        v-slot="{ errors, processing }"
-                    >
-                        <input type="hidden" name="code" :value="code" />
+                    <form @submit.prevent="verify">
+                        <input
+                            type="hidden"
+                            name="code"
+                            :value="verification.code"
+                        />
                         <div
                             ref="pinInputContainerRef"
                             class="relative w-full space-y-3"
@@ -255,9 +235,9 @@ watch(
                             >
                                 <InputOTP
                                     id="otp"
-                                    v-model="code"
+                                    v-model="verification.code"
                                     :maxlength="6"
-                                    :disabled="processing"
+                                    :disabled="verification.processing"
                                     autofocus
                                 >
                                     <InputOTPGroup>
@@ -268,7 +248,9 @@ watch(
                                         />
                                     </InputOTPGroup>
                                 </InputOTP>
-                                <InputError :message="errors?.code" />
+                                <InputError
+                                    :message="verification.errors.code"
+                                />
                             </div>
 
                             <div class="flex w-full items-center space-x-5">
@@ -277,20 +259,23 @@ watch(
                                     variant="outline"
                                     class="w-auto flex-1"
                                     @click="showVerificationStep = false"
-                                    :disabled="processing"
+                                    :disabled="verification.processing"
                                 >
                                     {{ $t('Back') }}
                                 </Button>
                                 <Button
                                     type="submit"
                                     class="w-auto flex-1"
-                                    :disabled="processing || code.length < 6"
+                                    :disabled="
+                                        verification.processing ||
+                                        verification.code.length < 6
+                                    "
                                 >
                                     {{ $t('Confirm') }}
                                 </Button>
                             </div>
                         </div>
-                    </Form>
+                    </form>
                 </template>
             </div>
         </DialogContent>

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3';
+import {
+    ALERT_LABELS,
+    dismissDashboardAlerts as ignore,
+    type AlertItem,
+} from '@proxmotion/theme-sdk';
+import { Link } from '@inertiajs/vue3';
 import { CircleAlert, TriangleAlert, X } from '@lucide/vue';
 import { computed } from 'vue';
-import { ALERT_LABELS } from '@/lib/alerts';
-import { dismiss as dismissAlert } from '@/routes/admin/dashboard/attention';
-import type { AlertItem } from '@/types/dashboard';
 
 /**
  * The dashboard's banner (docs/adr/0059 §5): red while an alert is critical,
@@ -12,18 +14,6 @@ import type { AlertItem } from '@/types/dashboard';
  * each can be ignored here as in the bell, until what it counts changes.
  */
 const props = defineProps<{ alerts: AlertItem[] }>();
-
-const ignore = (alerts: AlertItem[]) => {
-    const [first, ...rest] = alerts;
-
-    if (first !== undefined) {
-        router.post(
-            dismissAlert(first.key).url,
-            {},
-            { preserveScroll: true, onSuccess: () => ignore(rest) },
-        );
-    }
-};
 
 const critical = computed(() =>
     props.alerts.some((alert) => alert.level === 'critical'),

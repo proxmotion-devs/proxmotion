@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import CopyButton from '@/components/admin/CopyButton.vue';
-import type { ServerAddress } from '@/types/admin';
+import type { ServerAddress } from '@proxmotion/theme-sdk';
 
 /**
  * Who the server is, in the order a ticket names it: its primary addresses

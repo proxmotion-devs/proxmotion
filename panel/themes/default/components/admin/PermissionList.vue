@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { AlertTriangle, CircleCheck, CircleX } from '@lucide/vue';
-import type { PermissionCheck } from '@/types/admin';
+import type { PermissionCheck } from '@proxmotion/theme-sdk';
 
 /**
  * What a token permission check found: per path, the privileges missing and

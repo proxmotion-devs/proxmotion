@@ -1,21 +1,16 @@
 <script setup lang="ts">
+import {
+    useFormatters,
+    screenLinks,
+    type GuestTraffic,
+    type LiveOverview,
+    type StorageOverview,
+} from '@proxmotion/theme-sdk';
 import { Link } from '@inertiajs/vue3';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import {
-    formatBitRate,
-    formatBytes,
-    formatNumber,
-    formatPercent,
-    percentage,
-} from '@/lib/format';
-import { show as showNode } from '@/routes/admin/nodes';
-import { show as showServer } from '@/routes/admin/servers';
-import type {
-    GuestTraffic,
-    LiveOverview,
-    StorageOverview,
-} from '@/types/dashboard';
+const { formatBitRate, formatBytes, formatNumber, formatPercent, percentage } =
+    useFormatters();
 
 /**
  * What all nodes shown have together and use right now: CPU clock, memory,
@@ -265,7 +260,7 @@ const storageOf = (uuid: string) =>
                     >
                         <td class="px-4 py-2">
                             <Link
-                                :href="showNode(node.uuid)"
+                                :href="screenLinks.showNode(node.uuid)"
                                 class="font-medium hover:underline"
                                 >{{ node.name }}</Link
                             >
@@ -378,7 +373,11 @@ const storageOf = (uuid: string) =>
                             <td class="px-4 py-2">
                                 <Link
                                     v-if="guest.server"
-                                    :href="showServer(guest.server.uuid)"
+                                    :href="
+                                        screenLinks.showServer(
+                                            guest.server.uuid,
+                                        )
+                                    "
                                     class="font-medium hover:underline"
                                     >{{ guest.server.hostname }}</Link
                                 >

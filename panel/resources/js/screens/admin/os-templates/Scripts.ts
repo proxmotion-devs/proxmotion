@@ -1,3 +1,6 @@
+import { draftConfirmation, useDraftRun } from './confirmation';
+import { fields } from '../infrastructure';
+import { destroy, discard, publish } from '@/routes/admin/os-templates/scripts';
 import { router, setLayoutProps, useForm, usePoll } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, reactive, ref, watch } from 'vue';
@@ -17,7 +20,6 @@ import type {
     OsPlatform,
     ScriptServerOption,
 } from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
 
 export type Props = {
     template: {
@@ -190,6 +192,7 @@ export function useScripts(props: Readonly<Props>) {
     };
 
     const save = (event: GuestScriptEvent) => {
+        if (forms[event].processing) return;
         forms[event].submit(update([props.template.uuid, event]), {
             preserveScroll: true,
             onSuccess: () => resync(event),
@@ -197,13 +200,20 @@ export function useScripts(props: Readonly<Props>) {
     };
 
     const visit = (
-        route: Parameters<typeof router.visit>[0],
+        operation: 'publish' | 'discard' | 'destroy',
         event: GuestScriptEvent,
     ) => {
-        router.visit(route, {
-            preserveScroll: true,
-            onSuccess: () => resync(event),
-        });
+        if (operation === 'publish' && forms[event].isDirty) return;
+        router.visit(
+            { publish, discard, destroy }[operation]([
+                props.template.uuid,
+                event,
+            ]),
+            {
+                preserveScroll: true,
+                onSuccess: () => resync(event),
+            },
+        );
     };
 
     // Trials are queued: follow the runs until a new one has shown up and
@@ -256,17 +266,12 @@ export function useScripts(props: Readonly<Props>) {
     );
 
     // A draft runs on a server that is not a test server only with its hostname typed again.
-    const draftRun = ref<{
-        action: RouteDefinition<'post'>;
-        hostname: string;
-        data: Record<string, unknown>;
-        started: () => void;
-    } | null>(null);
+    const { draftRun, requestConfirmation, clear } = useDraftRun();
     const draftRunOpen = computed({
         get: () => draftRun.value !== null,
         set: (value: boolean) => {
             if (!value) {
-                draftRun.value = null;
+                clear();
             }
         },
     });
@@ -281,13 +286,32 @@ export function useScripts(props: Readonly<Props>) {
         };
         const server = props.servers.find((item) => item.value === data.server);
 
-        if (data.draft && server && !server.test) {
-            draftRun.value = {
-                action,
-                hostname: server.hostname,
-                data,
-                started: () => follow(slot.event, after),
-            };
+        if (!slot.can_be_tried || !server || forms[slot.event].isDirty) return;
+        if (data.draft && !server.test) {
+            const hostname = server.hostname;
+            const draft = slot.draft;
+            const templateId = props.template.uuid;
+            requestConfirmation(
+                draftConfirmation(server.hostname, action, data, () =>
+                    follow(slot.event, after),
+                ),
+                () =>
+                    props.template.uuid === templateId &&
+                    props.scripts.some(
+                        (s) =>
+                            s.event === slot.event &&
+                            s.can_be_tried &&
+                            s.draft === draft,
+                    ) &&
+                    !forms[slot.event].isDirty &&
+                    tryOn[slot.event] === data.server &&
+                    props.servers.some(
+                        (s) =>
+                            s.value === data.server &&
+                            s.hostname === hostname &&
+                            !s.test,
+                    ),
+            );
 
             return;
         }
@@ -396,6 +420,7 @@ export function useScripts(props: Readonly<Props>) {
     };
 
     const saveSettings = () => {
+        if (settings.processing) return;
         const script = editing.value;
 
         settings
@@ -424,7 +449,18 @@ export function useScripts(props: Readonly<Props>) {
         eventDescriptions,
         stageGroups,
         timeLimit,
-        forms,
+        forms: Object.fromEntries(
+            props.scripts.map(({ event }) => [
+                event,
+                fields(forms[event], ['script', 'isDirty']),
+            ]),
+        ) as Record<
+            GuestScriptEvent,
+            Pick<
+                (typeof forms)[GuestScriptEvent],
+                'script' | 'isDirty' | 'processing' | 'errors'
+            >
+        >,
         tryOn,
         trace,
         save,
@@ -442,7 +478,7 @@ export function useScripts(props: Readonly<Props>) {
         events,
         settingsOpen,
         editing,
-        settings,
+        settings: fields(settings, ['name', 'manual', 'events', 'script']),
         openSettings,
         toggleEvent,
         saveSettings,

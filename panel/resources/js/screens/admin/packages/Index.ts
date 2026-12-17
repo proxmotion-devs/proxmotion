@@ -1,4 +1,6 @@
-import { useForm } from '@inertiajs/vue3';
+import { destroy } from '@/routes/admin/packages';
+import { fields } from '../infrastructure';
+import { router, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import type { BackupSchedule } from '@/lib/backupSchedules';
@@ -173,7 +175,10 @@ export function useIndex(props: Readonly<Props>) {
             .join(' '),
     );
 
+    const remove = (uuid: string, finish: () => void) =>
+        router.visit(destroy(uuid), { preserveScroll: true, onFinish: finish });
     const submit = () => {
+        if (form.processing) return;
         form.transform((data) => ({
             ...data,
             traffic_gb: optionalNumber(data.traffic_gb),
@@ -203,7 +208,32 @@ export function useIndex(props: Readonly<Props>) {
         toggleTemplate,
         dialogOpen,
         editing,
-        form,
+        remove,
+        form: fields(form, [
+            'name',
+            'cpu_cores',
+            'memory_mib',
+            'disk_gib',
+            'traffic_gb',
+            'port_speed_mbps',
+            'cpu_limit',
+            'cpu_units',
+            'disk_mb_s',
+            'disk_iops',
+            'reinstall_limit',
+            'reinstall_period_days',
+            'ipv4_count',
+            'ipv6_count',
+            'snapshot_slots',
+            'backup_slots',
+            'backup_schedule',
+            'network_models',
+            'is_active',
+            'sort_order',
+            'placement_group_ids',
+            'os_template_ids',
+            'firewall_ruleset',
+        ]),
         openForm,
         toggleModel,
         networkModelErrors,

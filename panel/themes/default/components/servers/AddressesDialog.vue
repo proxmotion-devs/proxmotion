@@ -1,229 +1,37 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { ListPlus, Network, X } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import Notice from '@/components/admin/Notice.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import type { AddressPoolOption, ServerAddress } from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
-
-/**
- * Edit a server's addresses in one change (docs/adr/0028): remove some, add
- * the next free or a specific address of a pool on the server's network, and
- * choose the primary of each IP version: an address the server keeps (a swap)
- * or one being added (with the old one removed, a replacement).
- */
-const props = defineProps<{
-    action: RouteDefinition<'post'>;
-    addresses: ServerAddress[];
-    pools: AddressPoolOption[];
-    disabled?: boolean;
-}>();
-
-type Version = 4 | 6;
-type Row = {
-    /** Stable while rows are added and removed; "row:<id>" chooses it as the primary. */
-    id: number;
-    ip_version: Version;
-    pool: string;
-    specific: boolean;
-    address: string;
-};
-
-const ROW = 'row:';
-
-const open = ref(false);
-const removed = ref<string[]>([]);
-/** Per version: an address the server keeps, or "row:<id>" of an added one. */
-const primary = ref<Record<Version, string | null>>({ 4: null, 6: null });
-const rows = ref<Row[]>([]);
-let nextRowId = 1;
-
-const form = useForm({
-    add: [] as {
-        ip_version: Version;
-        pool: string | null;
-        address: string | null;
-        primary: boolean;
-    }[],
-    remove: [] as string[],
-    primary_ipv4: null as string | null,
-    primary_ipv6: null as string | null,
-});
-
-const VERSIONS: Version[] = [4, 6];
-
-const currentPrimary = (version: Version) =>
-    props.addresses.find(
-        (address) => address.version === version && address.primary,
-    )?.address ?? null;
-
-const poolVersions = computed(() =>
-    VERSIONS.filter((version) =>
-        props.pools.some((pool) => pool.version === version),
-    ),
-);
-const versionOptions = computed(() =>
-    poolVersions.value.map((version) => ({
-        value: String(version),
-        label: `IPv${version}`,
-    })),
-);
-const poolOptions = (version: Version) => [
-    { value: '', label: trans('Any pool of this network') },
-    ...props.pools
-        .filter((pool) => pool.version === version)
-        .map((pool) => ({
-            value: pool.value,
-            label:
-                pool.free === null
-                    ? pool.label
-                    : trans(':pool, :count free', {
-                          pool: pool.label,
-                          count: String(pool.free),
-                      }),
-        })),
-];
-const freeAddresses = (row: Row) =>
-    props.pools
-        .filter(
-            (pool) =>
-                pool.version === row.ip_version &&
-                (row.pool === '' || pool.value === row.pool),
-        )
-        .flatMap((pool) => pool.addresses);
-
-/** What the server would have of a version: the addresses it keeps and those being added. */
-const primaryOptions = (version: Version) => [
-    ...props.addresses
-        .filter(
-            (address) =>
-                address.version === version &&
-                !removed.value.includes(address.address),
-        )
-        .map((address) => ({ value: address.address, label: address.address })),
-    ...rows.value
-        .filter((row) => row.ip_version === version)
-        .map((row) => ({
-            value: `${ROW}${row.id}`,
-            label:
-                row.specific && row.address.trim() !== ''
-                    ? trans(':address (added)', { address: row.address.trim() })
-                    : trans('Next free address (added)'),
-        })),
-];
-
-const versionsShown = computed(() =>
-    VERSIONS.filter(
-        (version) =>
-            props.addresses.some((address) => address.version === version) ||
-            rows.value.some((row) => row.ip_version === version),
-    ),
-);
-
-/** A removed primary needs another one of its version. */
-const missingPrimary = (version: Version) => {
-    const chosen = primary.value[version];
-
-    return (
-        chosen === null ||
-        !primaryOptions(version).some((option) => option.value === chosen)
-    );
-};
-
-const toggleRemove = (address: string) => {
-    removed.value = removed.value.includes(address)
-        ? removed.value.filter((other) => other !== address)
-        : [...removed.value, address];
-};
-
-const addRow = () =>
-    rows.value.push({
-        id: nextRowId++,
-        ip_version: poolVersions.value[0] ?? 4,
-        pool: '',
-        specific: false,
-        address: '',
-    });
-
-/** A row that leaves its version is no longer its primary. */
-const unchoose = (row: Row) => {
-    if (primary.value[row.ip_version] === `${ROW}${row.id}`) {
-        primary.value[row.ip_version] = currentPrimary(row.ip_version);
-    }
-};
-
-const removeRow = (row: Row) => {
-    unchoose(row);
-    rows.value = rows.value.filter((other) => other.id !== row.id);
-};
-
-const setVersion = (row: Row, value: string | null) => {
-    unchoose(row);
-    row.ip_version = value === '6' ? 6 : 4;
-    row.pool = '';
-    row.address = '';
-};
-
-const openDialog = () => {
-    form.clearErrors();
-    removed.value = [];
-    rows.value = [];
-    primary.value = { 4: currentPrimary(4), 6: currentPrimary(6) };
-    open.value = true;
-};
-
-const changed = computed(
-    () =>
-        removed.value.length > 0 ||
-        rows.value.length > 0 ||
-        VERSIONS.some(
-            (version) => primary.value[version] !== currentPrimary(version),
-        ),
-);
-
-const submit = () => {
-    if (!changed.value) {
-        open.value = false;
-
-        return;
-    }
-
-    const primaryFor = (version: Version) => {
-        const chosen = primary.value[version];
-
-        return chosen !== currentPrimary(version) && !chosen?.startsWith(ROW)
-            ? chosen
-            : null;
-    };
-
-    form.add = rows.value.map((row) => ({
-        ip_version: row.ip_version,
-        pool: row.pool === '' ? null : row.pool,
-        address: row.specific ? row.address.trim() || null : null,
-        primary: primary.value[row.ip_version] === `${ROW}${row.id}`,
-    }));
-    form.remove = [...removed.value];
-    form.primary_ipv4 = primaryFor(4);
-    form.primary_ipv6 = primaryFor(6);
-
-    form.submit(props.action, {
-        preserveScroll: true,
-        onSuccess: () => (open.value = false),
-    });
-};
-
-// The server reports rule failures under "addresses" and rows as "add.<n>.…".
-const errors = computed(
-    () => form.errors as Record<string, string | undefined>,
-);
-
-const rowError = (index: number) =>
-    errors.value[`add.${index}.address`] ?? errors.value[`add.${index}.pool`];
+import {
+    useServerAddresses,
+    type ServerAddressesProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ServerAddressesProps>();
+const {
+    open,
+    removed,
+    primary,
+    rows,
+    form,
+    currentPrimary,
+    versionOptions,
+    poolOptions,
+    freeAddresses,
+    primaryOptions,
+    versionsShown,
+    missingPrimary,
+    toggleRemove,
+    addRow,
+    removeRow,
+    setVersion,
+    openDialog,
+    submit,
+    errors,
+    rowError,
+} = useServerAddresses(props);
 </script>
 
 <template>

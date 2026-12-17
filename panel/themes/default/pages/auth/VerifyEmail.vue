@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { logout } from '@/routes';
-import { send } from '@/routes/verification';
-import type { Props } from '@/screens/auth/VerifyEmail';
 
 defineOptions({
     layout: {
@@ -15,7 +12,12 @@ defineOptions({
     },
 });
 
+import {
+    useVerifyEmail,
+    type VerifyEmailProps as Props,
+} from '@proxmotion/theme-sdk';
 defineProps<Props>();
+const { form, submit, logout } = useVerifyEmail();
 </script>
 
 <template>
@@ -32,17 +34,14 @@ defineProps<Props>();
         }}
     </div>
 
-    <Form
-        v-bind="send.form()"
-        class="space-y-6 text-center"
-        v-slot="{ processing }"
-    >
-        <Button :disabled="processing" variant="secondary">
-            <Spinner v-if="processing" /> {{ $t('Resend verification email') }}
+    <form method="post" @submit.prevent="submit" class="space-y-6 text-center">
+        <Button :disabled="form.processing" variant="secondary">
+            <Spinner v-if="form.processing" />
+            {{ $t('Resend verification email') }}
         </Button>
 
         <TextLink :href="logout()" as="button" class="mx-auto block text-sm">
             {{ $t('Log out') }}
         </TextLink>
-    </Form>
+    </form>
 </template>

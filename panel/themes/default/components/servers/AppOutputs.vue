@@ -1,28 +1,11 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
 import { Download } from '@lucide/vue';
 import CopyButton from '@/components/admin/CopyButton.vue';
 import { Button } from '@/components/ui/button';
-import { useDateTime } from '@/composables/useDateTime';
-import type { AppText, RevealedAppOutputs } from '@/types/admin';
+import { useAppOutputs, type AppOutputsProps } from '@proxmotion/theme-sdk';
+defineProps<AppOutputsProps>();
 
-/**
- * What an installed app reported (docs/adr/0015): text values to copy and
- * files to download, then the outputs of its latest actions (e.g. a new VPN
- * client). Shown once after Show details; nothing is kept in the browser.
- */
-defineProps<{ revealed: RevealedAppOutputs }>();
-
-const page = usePage<{ locale: string }>();
-const { formatDateTime } = useDateTime();
-
-const text = (value: AppText | null, fallback: string) =>
-    value
-        ? ((page.props.locale === 'tr' ? value.tr : null) ?? value.en)
-        : fallback;
-
-const fileHref = (contentBase64: string) =>
-    `data:application/octet-stream;base64,${contentBase64}`;
+const { text, fileHref, formatDateTime } = useAppOutputs();
 </script>
 
 <template>

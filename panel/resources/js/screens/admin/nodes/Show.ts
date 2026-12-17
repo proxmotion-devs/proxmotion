@@ -1,9 +1,6 @@
 import { router, setLayoutProps } from '@inertiajs/vue3';
 import { computed } from 'vue';
-import type {
-    EvacuationServer,
-    EvacuationTarget,
-} from '@/components/admin/NodeEvacuationDialog.vue';
+import type { EvacuationServer, EvacuationTarget } from './Evacuation';
 import { useLiveReload } from '@/composables/useLiveReload';
 import { percentage } from '@/lib/format';
 import {

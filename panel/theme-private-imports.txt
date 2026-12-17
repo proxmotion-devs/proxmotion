@@ -1,0 +1,312 @@
+Pages: 45/45 covered, 0 partial, 0 private
+Shared: 10/10 covered, 0 partial, 0 private
+
+Phase 2 | pages/admin/Dashboard.vue | covered
+Counts, ranges, alerts, setup progress, refresh and drill-down links.
+Inputs: scope, range, nodeOptions, refreshSeconds, live, history, recentTasks, tasksQuery, guestTraffic, scopedServers, top, ipAddresses, disks, storage, storageThresholds, thresholds, setup, stats
+Controller routes: @/routes/admin/servers:index | @/routes/admin:dashboard
+Page test: resources/js/pages/admin/Dashboard.test.ts
+SDK imports: ALERT_LABELS, AlertItem, DashboardProps, DashboardRange, DashboardThresholds, GuestTraffic, HealthProblem, HistoryPoint, IpAddressUse, LiveNode, LiveOverview, NodeDisk, NodeStatus, NodeStorage, RecentTask, SetupProgress, StatusTone, StorageOverview, TaskType, TasksQuery, TopItem, dismissDashboardAlerts, forgetMissingDisk, mergeClasses, overview, screenLinks, useDashboard, useFormatters, useLocale, useRecentTasks, useSetupSteps
+
+Phase 2 | pages/admin/Help.vue | covered
+Setup state, help topics, contextual links and search destinations.
+Inputs: setup, docsUrl
+Controller routes: @/routes/admin/apps:index | @/routes/admin/billing-systems:index | @/routes/admin/locations:index
+SDK imports: HelpProps, SetupProgress, screenLinks, useHelp, useSetupSteps, useTemplateGuide
+
+Phase 2 | pages/admin/reports/Show.vue | covered
+Report selection, filters, typed columns and authorized CSV downloads.
+Inputs: report, filters, filterOptions, tables
+Controller routes: @/routes/admin/reports:csv,show
+SDK imports: ReportTable, ReportsProps, ServerStatus, StatusTone, mergeClasses, screenLinks, useReportCells, useReports
+
+Phase 2 | pages/errors/Show.vue | covered
+Status, translated recovery actions and safe guest navigation.
+Inputs: status
+Controller routes: @/routes/admin:dashboard
+SDK imports: ErrorPageProps, useErrorPage
+
+Phase 2 | pages/settings/Appearance.vue | covered
+Locale, appearance, saved preferences and settings navigation.
+Inputs: shared context or local props
+SDK imports: screenLinks, useAppearance, useLocale
+
+Phase 2 | pages/settings/Notifications.vue | covered
+Event choices, defaults and save feedback.
+Inputs: events, selected, enabled, verified
+Controller routes: @/routes/notifications:update
+SDK imports: NotificationsProps, screenLinks, useNotifications
+
+Phase 2 | pages/settings/Profile.vue | covered
+Profile edits, verification state and available account actions.
+Inputs: shared context or local props
+Controller routes: @/routes/profile:update | @/routes/verification:send
+SDK imports: screenLinks, useProfile
+
+Phase 3 | pages/admin/locations/Index.vue | covered
+Finish the 1.2 editor pilot with deletion, dependency failures and list links.
+Inputs: locations
+Controller routes: @/routes/admin/locations:store,update
+SDK imports: LocationEditorProps, infrastructureRemoval, screenLinks, useLocationEditor
+
+Phase 3 | pages/admin/clusters/Index.vue | covered
+Connections, credential edits, checks and synchronization.
+Inputs: clusters, locations
+SDK imports: ClusterEditorProps, ClusterListProps, StatusTone, infrastructureRemoval, mergeClasses, screenLinks, useClusterEditor, useClusterList
+
+Phase 3 | pages/admin/clusters/Show.vue | covered
+Membership, health, sync feedback and node actions.
+Inputs: cluster, ha, haSyncError, diskTemperature, storageThresholds, locations, nodes, templates, templateCopies, permissionCheck, incomingPermissionCheck, range, refreshSeconds, live, history, thresholds
+Controller routes: @/routes/admin/clusters:index,overcommit,permissions,show | @/routes/admin/nodes:update | @/routes/admin/proxmox-templates/copies:store | @/routes/admin/storages:update
+SDK imports: ClusterDetailsProps, ClusterEditorProps, ClusterHaSnapshot, DashboardRange, DashboardThresholds, HealthProblem, HistoryPoint, IncomingMovesProps, LiveNode, NodeDisk, NodeStatus, NodeStorage, OvercommitCapacity, PermissionCheck, StatusTone, forgetMissingDisk, infrastructureRemoval, mergeClasses, overview, screenLinks, useClusterDetails, useClusterEditor, useFormatters, useIncomingMoves, useLocale
+
+Phase 3 | pages/admin/nodes/Show.vue | covered
+Capacity, storage and disk health, maintenance and removal guards.
+Inputs: node, range, refreshSeconds, live, history, recentTasks, servers, disks, storages, thresholds, storageThresholds, evacuation
+Controller routes: @/routes/admin/clusters:index,show | @/routes/admin/nodes:show
+Page test: resources/js/pages/admin/nodes/Show.test.ts
+SDK imports: DashboardRange, HealthProblem, HistoryPoint, NodeDetailsProps, NodeDisk, NodeEvacuationProps, NodeStatus, NodeStorage, RecentTask, StatusTone, TaskType, TasksQuery, forgetMissingDisk, mergeClasses, overview, screenLinks, useFormatters, useLocale, useNodeDetails, useNodeEvacuation, useRecentTasks
+
+Phase 3 | pages/admin/placement-groups/Index.vue | covered
+Membership, eligible nodes and storages, dependency checks.
+Inputs: groups, locations, nodes
+Controller routes: @/routes/admin/placement-groups:store,update
+SDK imports: PlacementGroupsProps, infrastructureRemoval, mergeClasses, screenLinks, useFormatters, usePlacementGroups
+
+Phase 3 | pages/admin/drifts/Index.vue | covered
+Filters, observed differences, resolution choices and task outcomes.
+Inputs: drifts, ignored
+Controller routes: @/routes/admin/drifts:accept,applyPower,dismiss,markError,restore | @/routes/admin/servers:enableAntiSpoofing
+SDK imports: AntiSpoofingPromptProps, Drift, DriftsProps, ThemePaginator, screenLinks, useAntiSpoofingPrompt, useDriftActions, usePagination
+
+Phase 4 | pages/admin/ip-pools/Index.vue | covered
+Network model, pool creation and deletion restrictions.
+Inputs: pools, locations, dnsProviders
+SDK imports: IpPoolEditorProps, IpPoolsProps, StatusTone, mergeClasses, networkLinks, networkRemoval, screenLinks, useIpPoolEditor, useIpPools
+
+Phase 4 | pages/admin/ip-pools/Show.vue | covered
+Address generation, reservations, assignment state and per-address actions.
+Inputs: pool, counts, search, protected, addresses, dnsProviders, rdns
+Controller routes: @/routes/admin/ip-addresses:bulk,destroy,keepOnly,store,update | @/routes/admin/ip-pools:index,rdnsExport,rdnsMarkApplied,show
+SDK imports: IpPoolDetailsProps, IpPoolEditorProps, StatusTone, ThemePaginator, mergeClasses, networkRemoval, screenLinks, useIpPoolDetails, useIpPoolEditor, usePagination
+
+Phase 4 | pages/admin/dns-providers/Index.vue | covered
+Driver-specific fields, masked credentials and changes.
+Inputs: providers
+Controller routes: @/routes/admin/dns-providers:store,test,update
+SDK imports: DnsProvidersProps, mergeClasses, networkLinks, networkRemoval, useDnsProviders
+
+Phase 4 | pages/admin/firewall-rulesets/Index.vue | covered
+Policies, ordered rules, validation and dependencies.
+Inputs: rulesets
+Controller routes: @/routes/admin/firewall-rulesets:store,update
+SDK imports: FirewallRuleValues, FirewallRulesetsProps, StatusTone, mergeClasses, networkLinks, networkRemoval, useFirewallRuleEditor, useFirewallRulesets
+
+Phase 5 | pages/admin/packages/Index.vue | covered
+Resources, quotas, placement and template restrictions.
+Inputs: packages, placementGroups, osTemplates, firewallRulesets
+Controller routes: @/routes/admin/packages:destroy | @/routes/admin/packages:store,update
+SDK imports: NETWORK_MODELS, OptionalNumber, PackageCatalogProps, StatusTone, backupScheduleOptions, mergeClasses, screenLinks, toOptionalNumber, useFormatters, usePackageCatalog
+
+Phase 5 | pages/admin/os-templates/Index.vue | covered
+Operating systems, mappings, clone choices and verification.
+Inputs: templates, proxmoxTemplates, found, systems, section, containerTemplates, containerArchives
+Controller routes: @/routes/admin/os-templates:destroy,store,update
+Page test: resources/js/pages/admin/os-templates/Index.test.ts
+SDK imports: ContainerTemplatesProps, OperatingSystem, OsReleaseCheckDialogProps, OsTemplatesProps, StatusTone, catalogLinks, mergeClasses, screenLinks, useContainerTemplates, useOperatingSystems, useOsReleaseCheck, useOsTemplates
+
+Phase 5 | pages/admin/os-templates/Scripts.vue | covered
+Script editing, ordering, drafts, trials and results.
+Inputs: template, scripts, logs, customScripts, customLogs, servers, maxBytes, canTrace
+Controller routes: @/routes/admin/os-templates/custom-scripts:store,update | @/routes/admin/os-templates/scripts:destroy,discard,publish | @/routes/admin/os-templates/scripts:run,update | @/routes/admin/os-templates:index,scripts
+SDK imports: CustomScript, CustomScriptCardProps, DraftConfirmation, GuestScriptRun, StatusTone, TemplateScriptsProps, kernelFamilyLabels, loadCodeEditor, mergeClasses, screenLinks, useCustomScript, useGuestScriptRuns, useTemplateScripts
+
+Phase 5 | pages/admin/apps/Index.vue | covered
+Recipe listing, eligibility, import, export and lifecycle actions.
+Inputs: osVersions, apps
+Controller routes: @/routes/admin/apps/packages:remove | @/routes/admin/apps/packages:store | @/routes/admin/apps:edit,importMethod,store,update
+SDK imports: AppCatalogProps, AppOsVersion, AppSystemsPickerProps, StatusTone, catalogLinks, mergeClasses, screenLinks, useAppCatalog, useAppSystems
+
+Phase 5 | pages/admin/apps/Edit.vue | covered
+Drafts, versions, validation, trial runs, logs and publishing.
+Inputs: app, draft, published, versions, osVersions, systems, library, trials, testServers, trialInputs
+Controller routes: @/routes/admin/apps/draft:discard,importMethod,save | @/routes/admin/apps:copy,diff,exportMethod,publish,revert,trial | @/routes/admin/apps:destroy
+SDK imports: AppInput, AppSystemsPickerProps, AppText, CATEGORIES, INPUT_TYPES, OUTPUT_TYPES, RecipeEditorProps, RecipeInput, RecipeOutput, RecipeTab, StatusTone, languageOf, loadCodeEditor, mergeClasses, screenLinks, useAppSystems, useFormatters, useLocale, useRecipeEditor
+
+Phase 5 | pages/admin/apps/Package.vue | covered
+Package inspection, differences, installation and removal.
+Inputs: token, package, status, current, diff
+Controller routes: @/routes/admin/apps/packages:install
+SDK imports: AppPackageProps, StatusTone, mergeClasses, screenLinks, useAppPackage
+
+Phase 6 | pages/admin/servers/Index.vue | covered
+Finish filters, power reads, selection, individual links and bulk outcomes.
+Inputs: servers, showTerminated, status, search, power?
+Controller routes: @/routes/admin/servers:bulkTerminate,index,show
+Page test: resources/js/pages/admin/servers/Index.test.ts
+SDK imports: ServerList, ServerListProps, ServerStatus, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBulkTermination, usePagination, useServerList, useServerListToolbar
+
+Phase 6 | pages/admin/servers/Create.vue | covered
+Placement, guest type, resources, networking, apps and validation.
+Inputs: billingSystems, locations, packages, placementGroups, ipv4Pools, osTemplates, selectedOsTemplate?, apps, nodes
+Controller routes: @/routes/admin/nodes:containerTemplates | @/routes/admin/servers:store
+SDK imports: AppInput, AppText, FitProblem, Ipv4FieldsProps, NewServerResources, OptionalNumber, OrderedAppFieldsProps, PackageOption, PlacementFieldsProps, PlacementGroupOption, PlacementNode, ServerCreateProps, ServerSize, WIZARD_STEPS, automaticFit, catalogLinks, groupFit, mergeClasses, nodeProblems, nodeStorages, screenLinks, toOptionalNumber, useFormatters, useLocale, useOrderedApp, useServerCreate, useServerIpv4, useServerPlacement
+
+Phase 6 | pages/admin/servers/Adopt.vue | covered
+Discovery, conflicts and adoption confirmation.
+Inputs: clusters, cluster, candidates, outside, error, billingSystems, packages, addresses
+Controller routes: @/routes/admin/servers/adopt:pool,store | @/routes/admin/servers:adopt
+SDK imports: ServerAdoptionProps, StatusTone, mergeClasses, screenLinks, useFormatters, useServerAdoption
+
+Phase 6 | pages/admin/servers/bulk/Create.vue | covered
+Batch inputs, per-row errors and duplicate prevention.
+Inputs: requestUuid, maxQuantity, locations, packages, templates, recent, initial
+Controller routes: @/routes/admin/server-batches:preview,store
+SDK imports: ServerBatchCreateProps, mergeClasses, screenLinks, useServerBatchCreate
+
+Phase 6 | pages/admin/servers/bulk/Show.vue | covered
+Progress, per-item results, available retries and server links.
+Inputs: batch, items
+Controller routes: @/routes/admin/server-batches:retry
+SDK imports: ServerBatchProgressProps, screenLinks, useServerBatchProgress
+
+Phase 7 | pages/admin/servers/Show.vue | covered
+All VM tabs, notices, dialogs and lifecycle actions. See section 3.
+Inputs: server, tasks, revealedAppOutputs, reinstallOptions, reinstallLimit, resourceOptions, moveOptions, diskMove, firewall, sshKeys, snapshots, backups, addressPools, drifts, usage, power?, vm?, agent?, apps, appOptions, unavailableApps, entitlements, entitlementOptions, scripts, scriptRuns
+Controller routes: @/routes/admin/clusters:show | @/routes/admin/ip-pools:show | @/routes/admin/servers/moves:finish | @/routes/admin/servers:index,show,test,verify
+SDK imports: AntiSpoofingPromptProps, AppInput, AppLogProps, AppOutputsProps, AppText, Drift, FirewallRuleValues, GuestScriptRun, OptionalNumber, OrderedAppFieldsProps, PowerAction, ReapplyAddressesProps, RemoveAddressProps, ServerAddress, ServerAddressesProps, ServerAntiSpoofingProps, ServerAppsProps, ServerBackupsProps, ServerConfirmationProps, ServerDetailsProps, ServerDiskMoveProps, ServerDiskUsage, ServerEntitlementsProps, ServerFirewallProps, ServerHostnameProps, ServerMoveHistoryProps, ServerMoveProps, ServerPasswordResetProps, ServerPower, ServerRdnsProps, ServerReinstallLimitProps, ServerReinstallProps, ServerResourcesProps, ServerScriptsProps, ServerSnapshotsProps, ServerSshKeysProps, ServerStatsPoint, ServerStatus, ServerSuspendProps, ServerUnsuspendProps, ServerUsageProps, ServerVerification, StatusTone, TaskProgress, UsageHistoryProps, mergeClasses, overview, screenLinks, serverStatsChart, toOptionalNumber, useAntiSpoofingPrompt, useAppLog, useAppOutputs, useDriftActions, useFirewallRuleEditor, useFormatters, useGuestScriptRuns, useLocale, useOrderedApp, useReapplyAddresses, useRemoveAddress, useServerAccess, useServerActions, useServerAddresses, useServerAntiSpoofing, useServerApps, useServerBackups, useServerConfirmation, useServerDetails, useServerDiskMove, useServerEntitlements, useServerFailure, useServerFirewall, useServerHostname, useServerMove, useServerMoveHistory, useServerPasswordReset, useServerPower, useServerRdns, useServerReinstall, useServerReinstallLimit, useServerResources, useServerRetry, useServerScripts, useServerSnapshots, useServerSshKeys, useServerStats, useServerSuspend, useServerTaskAnnouncements, useServerTaskHistory, useServerUnsuspend, useServerUsage, useUsageHistory
+
+Phase 7 | pages/admin/servers/ShowContainer.vue | covered
+LXC resources, templates, power, credentials, tasks, recovery and terminal access.
+Inputs: server, tasks, containerTemplates, live?
+Controller routes: @/routes/admin/servers:index,show
+SDK imports: ContainerDetailsProps, ContainerReinstallProps, PowerAction, ServerConfirmationProps, ServerPower, ServerStatus, StatusTone, TaskProgress, mergeClasses, useContainerDetails, useContainerReinstall, useFormatters, useServerAccess, useServerConfirmation, useServerFailure, useServerPower, useServerRetry, useServerTaskAnnouncements, useServerTaskHistory
+
+Phase 8 | pages/admin/users/Index.vue | covered
+Staff management, account state and protected actions.
+Inputs: users
+Controller routes: @/routes/admin/users:store
+SDK imports: AdministratorsProps, StatusTone, mergeClasses, screenLinks, useAdministrators
+
+Phase 8 | pages/admin/billing-systems/Index.vue | covered
+Integrations, token scopes, one-time display and revocation.
+Inputs: billingSystems, scopes, webhookEvents
+Controller routes: @/routes/admin/api-tokens:destroy | @/routes/admin/billing-systems/tokens:store | @/routes/admin/billing-systems:store,update | @/routes/admin/webhooks:show
+SDK imports: BillingSystemsProps, StatusTone, WebhookEditorProps, mergeClasses, screenLinks, useBillingSystems, useWebhookEditor
+
+Phase 8 | pages/admin/webhooks/Show.vue | covered
+Configuration, secrets, deliveries and retry controls.
+Inputs: endpoint, billingSystem, deliveries, events
+Controller routes: @/routes/admin/billing-systems:index | @/routes/admin/webhook-deliveries:redeliver | @/routes/admin/webhooks:destroy,ping,secret,show
+SDK imports: StatusTone, ThemePaginator, WebhookEditorProps, WebhookProps, mergeClasses, usePagination, useWebhook, useWebhookEditor
+
+Phase 8 | pages/admin/settings/Edit.vue | covered
+Every category including branding, uploads, secrets and defaults.
+Inputs: category, fields, settings, unsaved, environment
+Controller routes: @/routes/admin/settings:edit,index,testEmail,update
+Page test: resources/js/pages/admin/settings/Edit.test.ts
+SDK imports: BrandingImageProps, PanelSettingsProps, StatusTone, mergeClasses, useBrandingImage, usePanelSettings
+
+Phase 8 | pages/admin/Themes.vue | covered
+Inspection, installation, activation, updates, rollback and recovery.
+Inputs: themes, selected, active, forced, feed, inspection, updates
+Controller routes: @/routes/admin/themes:store
+SDK imports: ThemesProps, screenLinks, useThemes
+
+Phase 8 | pages/admin/Updates.vue | covered
+Version, release channels, availability and deployment-specific instructions.
+Inputs: current, channel, configured, automatic, compose, checked, failed, channels, history
+Controller routes: @/routes/admin/updates:check
+Page test: resources/js/pages/admin/Updates.test.ts
+SDK imports: UpdatesProps, screenLinks, useUpdates
+
+Phase 9 | pages/auth/Login.vue | covered
+Password and passkey login, remember choice, recovery and errors.
+Inputs: status?, canResetPassword
+SDK imports: LoginProps, mergeClasses, useLogin, usePasskeyChallenge
+
+Phase 9 | pages/auth/ConfirmPassword.vue | covered
+Password and passkey reauthentication and intended destination.
+Inputs: shared context or local props
+SDK imports: mergeClasses, useConfirmPassword, usePasskeyChallenge
+
+Phase 9 | pages/auth/ForgotPassword.vue | covered
+Reset request and existing disclosure-safe feedback.
+Inputs: status?
+SDK imports: ForgotPasswordProps, useForgotPassword
+
+Phase 9 | pages/auth/ResetPassword.vue | covered
+Token-bound reset, validation and sensitive field cleanup.
+Inputs: token, email, passwordRules
+SDK imports: ResetPasswordProps, mergeClasses, useResetPassword
+
+Phase 9 | pages/auth/TwoFactorChallenge.vue | covered
+TOTP and recovery code modes, retry and cancellation.
+Inputs: shared context or local props
+Controller routes: @/routes/two-factor/login:store
+SDK imports: useTwoFactorChallenge
+
+Phase 9 | pages/auth/VerifyEmail.vue | covered
+Verification status, resend and sign-out.
+Inputs: status?
+SDK imports: VerifyEmailProps, useVerifyEmail
+
+Phase 9 | pages/settings/Security.vue | covered
+Password rotation, two-factor enrollment, recovery codes and passkeys.
+Inputs: shared context or local props
+Controller routes: @/actions/App/Http/Controllers/Settings/SecurityController:default | @/actions/Laravel/Passkeys/Http/Controllers/PasskeyRegistrationController:destroy | @/routes/security:edit | @/routes/two-factor:confirm,disable,enable,regenerateRecoveryCodes
+SDK imports: AccountSecurityProps, ManagePasskeysProps, ManageTwoFactorProps, Passkey, TwoFactorConfigContent, mergeClasses, securityLink, useAccountSecurity, useAppearance, usePasskeyManagement, usePasskeyRegistration, useTwoFactorControls, useTwoFactorSettings
+
+Phase 10 | pages/console/Show.vue | covered
+KVM console, staff and signed customer entry, expiry, idle and disconnect.
+Inputs: shared context or local props
+Page test: resources/js/pages/console/Show.test.ts
+SDK imports: KvmConsoleProps, useBranding, useKvmConsole
+
+Phase 10 | pages/console/Terminal.vue | covered
+LXC terminal, recovery mode, sizing, expiry and disconnect.
+Inputs: shared context or local props
+Page test: resources/js/pages/console/Terminal.test.ts
+SDK imports: LxcTerminalProps, useBranding, useLxcTerminal
+
+Shared | layouts/AppLayout.vue | covered
+Breadcrumbs, authorized navigation, account actions, skip link and dirty guard
+SDK imports: ALERT_LABELS, AlertItem, AppLayoutProps, AppVariant, BreadcrumbItem, NavGroup, ServerStatus, StaffIdentity, StatusTone, alertDetailKey, mergeClasses, useAccountMenu, useAdminAlerts, useAuth, useBranding, useCurrentUrl, useGlobalSearch, useInitials, useLayoutLinks, useMainNavigationGroups, useNavigation, useUnsavedChangesGuard
+
+Shared | layouts/AuthLayout.vue | covered
+Guest destinations, branding and locale
+SDK imports: AuthLayoutProps, useBranding, useLayoutLinks, useLocale
+
+Shared | layouts/settings/Layout.vue | covered
+Settings destinations and active section
+SDK imports: useLayoutLinks
+
+Shared | components/admin/ServerQuickFind.vue | covered
+Grouped search, keyboard selection and navigation
+SDK imports: ServerStatus, StatusTone, mergeClasses, useGlobalSearch
+
+Shared | components/admin/alerts/AlertBell.vue | covered
+List, dismiss and restore administrator alerts
+SDK imports: ALERT_LABELS, AlertItem, alertDetailKey, useAdminAlerts
+
+Shared | components/admin/ServerListToolbar.vue | covered
+Server filters and selection on the current page
+SDK imports: ServerList, mergeClasses, useServerListToolbar
+
+Shared | components/admin/Pagination.vue | covered
+Page destinations, disabled links and translated labels
+SDK imports: ThemePaginator, usePagination
+
+Shared | components/UnsavedChangesGuard.vue | covered
+Discard prompt and navigation guard
+SDK imports: useUnsavedChangesGuard
+
+Shared | components/UserMenuContent.vue | covered
+Account links and logout
+SDK imports: StaffIdentity, useAccountMenu, useInitials
+
+Shared | components/admin/TypedConfirmDialog.vue | covered
+Hostname confirmation
+SDK imports: useServerConfirmation
+
+Private dependencies by view

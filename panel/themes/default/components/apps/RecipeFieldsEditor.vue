@@ -4,8 +4,8 @@ import NativeSelect from '@/components/admin/NativeSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { INPUT_TYPES, OUTPUT_TYPES } from '@/lib/recipes';
-import type { RecipeInput, RecipeOutput } from '@/lib/recipes';
+import { INPUT_TYPES, OUTPUT_TYPES } from '@proxmotion/theme-sdk';
+import type { RecipeInput, RecipeOutput } from '@proxmotion/theme-sdk';
 
 /**
  * Rows of a recipe's (or an action's) inputs or outputs: key, type,

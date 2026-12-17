@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
@@ -8,9 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { login, resetPassword } from '@/screens/auth/Login';
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
-import type { Props } from '@/screens/auth/Login';
 
 defineOptions({
     layout: {
@@ -19,7 +17,9 @@ defineOptions({
     },
 });
 
-defineProps<Props>();
+import { useLogin, type LoginProps as Props } from '@proxmotion/theme-sdk';
+const props = defineProps<Props>();
+const { form, submit, resetPassword, loginForm } = useLogin(props);
 </script>
 
 <template>
@@ -34,10 +34,9 @@ defineProps<Props>();
 
     <PasskeyVerify />
 
-    <Form
-        v-bind="login()"
-        :reset-on-success="['password']"
-        v-slot="{ errors, processing }"
+    <form
+        v-bind="loginForm"
+        @submit.prevent="submit"
         class="flex flex-col gap-6"
     >
         <div class="grid gap-6">
@@ -47,13 +46,14 @@ defineProps<Props>();
                     id="email"
                     type="email"
                     name="email"
+                    v-model="form.email"
                     required
                     v-focus
                     :tabindex="1"
                     autocomplete="email"
                     placeholder="email@example.com"
                 />
-                <InputError :message="errors.email" />
+                <InputError :message="form.errors.email" />
             </div>
 
             <div class="grid gap-2">
@@ -61,7 +61,7 @@ defineProps<Props>();
                     <Label for="password">{{ $t('Password') }}</Label>
                     <TextLink
                         v-if="canResetPassword"
-                        :href="resetPassword()"
+                        :href="resetPassword()!"
                         class="text-sm"
                         :tabindex="5"
                     >
@@ -71,17 +71,23 @@ defineProps<Props>();
                 <PasswordInput
                     id="password"
                     name="password"
+                    v-model="form.password"
                     required
                     :tabindex="2"
                     autocomplete="current-password"
                     :placeholder="$t('Password')"
                 />
-                <InputError :message="errors.password" />
+                <InputError :message="form.errors.password" />
             </div>
 
             <div class="flex items-center justify-between">
                 <Label for="remember" class="flex items-center space-x-3">
-                    <Checkbox id="remember" name="remember" :tabindex="3" />
+                    <Checkbox
+                        id="remember"
+                        name="remember"
+                        v-model="form.remember"
+                        :tabindex="3"
+                    />
                     <span>{{ $t('Remember me') }}</span>
                 </Label>
             </div>
@@ -90,11 +96,11 @@ defineProps<Props>();
                 type="submit"
                 class="mt-4 w-full"
                 :tabindex="4"
-                :disabled="processing"
+                :disabled="form.processing"
                 data-test="login-button"
             >
-                <Spinner v-if="processing" /> {{ $t('Log in') }}
+                <Spinner v-if="form.processing" /> {{ $t('Log in') }}
             </Button>
         </div>
-    </Form>
+    </form>
 </template>

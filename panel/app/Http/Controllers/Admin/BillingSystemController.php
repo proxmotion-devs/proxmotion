@@ -29,7 +29,8 @@ class BillingSystemController extends Controller
     {
         // A secret shown once: on HTTPS (Web Crypto needs a secure context) keep it out
         // of the browser's history state in plain text.
-        if (request()->secure() && session()->has('new_api_token')) {
+        $token = session()->pull('new_api_token');
+        if (request()->secure() && $token !== null) {
             Inertia::encryptHistory();
         }
 
@@ -64,10 +65,13 @@ class BillingSystemController extends Controller
                 ]),
             'webhookEvents' => WebhookEndpointController::eventOptions(),
             'scopes' => array_map(fn (ApiScope $scope) => ['value' => $scope->value, 'label' => $scope->label()], ApiScope::cases()),
-            'newToken' => session('new_api_token'),
         ]);
 
-        return $this->secretPage($page, session()->has('new_api_token'));
+        if ($token !== null) {
+            $page->flash('newToken', $token);
+        }
+
+        return $this->secretPage($page, $token !== null);
     }
 
     public function store(Request $request, #[CurrentUser] User $admin): RedirectResponse

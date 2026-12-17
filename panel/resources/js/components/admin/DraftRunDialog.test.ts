@@ -1,45 +1,11 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { nextTick, reactive } from 'vue';
+import { nextTick } from 'vue';
 import DraftRunDialog from '@/components/admin/DraftRunDialog.vue';
 
-const { submit, sent } = vi.hoisted(() => ({
-    submit: vi.fn(),
-    sent: { value: null as Record<string, unknown> | null },
-}));
-
-vi.mock('@inertiajs/vue3', () => ({
-    useForm: (data: Record<string, string>) => {
-        const form = reactive({
-            ...data,
-            errors: {} as Record<string, string>,
-            processing: false,
-            clearErrors: () => {},
-            reset: () => Object.assign(form, data),
-            transform: (
-                callback: (
-                    values: Record<string, unknown>,
-                ) => Record<string, unknown>,
-            ) => ({
-                submit: (
-                    action: unknown,
-                    options: { onSuccess: () => void },
-                ) => {
-                    sent.value = callback({
-                        confirm_hostname: (
-                            form as unknown as { confirm_hostname: string }
-                        ).confirm_hostname,
-                    });
-                    submit(action);
-                    options.onSuccess();
-                },
-            }),
-        });
-
-        return form;
-    },
-}));
-
+import { draftConfirmation } from '@/screens/admin/os-templates/confirmation';
+const { submit } = vi.hoisted(() => ({ submit: vi.fn() }));
+vi.mock('@inertiajs/vue3', () => ({ router: { visit: submit } }));
 const submitButton = () =>
     Array.from(document.body.querySelectorAll('button')).find(
         (button) => button.getAttribute('type') === 'submit',
@@ -52,17 +18,18 @@ describe('DraftRunDialog', () => {
     });
 
     it('runs the draft only once the hostname is typed again', async () => {
+        const started = vi.fn();
+        const form = draftConfirmation(
+            'web1.example.com',
+            { url: '/admin/os-templates/t/scripts/x/run', method: 'post' },
+            { server: 'abc', draft: true, trace: false },
+            started,
+        );
+        submit.mockImplementationOnce((_, options) => options.onSuccess());
         const wrapper = mount(DraftRunDialog, {
             props: {
                 open: true,
-                'onUpdate:open': (value: boolean) =>
-                    wrapper.setProps({ open: value }),
-                action: {
-                    url: '/admin/os-templates/t/scripts/x/run',
-                    method: 'post' as const,
-                },
-                hostname: 'web1.example.com',
-                data: { server: 'abc', draft: true, trace: false },
+                form,
             },
             global: { mocks: { $t: (key: string) => key } },
             attachTo: document.body,
@@ -87,14 +54,14 @@ describe('DraftRunDialog', () => {
         await nextTick();
 
         expect(submit).toHaveBeenCalledOnce();
-        expect(sent.value).toEqual({
+        expect(submit.mock.calls[0][1].data).toEqual({
             server: 'abc',
             draft: true,
             trace: false,
             confirm_hostname: 'WEB1.example.com ',
         });
-        expect(wrapper.emitted('started')).toHaveLength(1);
-        expect(wrapper.props('open')).toBe(false);
+        expect(started).toHaveBeenCalledOnce();
+        expect(wrapper.emitted('update:open')).toEqual([[false]]);
         wrapper.unmount();
     });
 });

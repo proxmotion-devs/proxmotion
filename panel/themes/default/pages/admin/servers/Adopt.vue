@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import {
+    screenLinks,
+    useFormatters,
+    useServerAdoption,
+    type ServerAdoptionProps as Props,
+} from '@proxmotion/theme-sdk';
 import { Head } from '@inertiajs/vue3';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import Notice from '@/components/admin/Notice.vue';
@@ -10,16 +16,12 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatBytes } from '@/lib/format';
-import { adopt, index } from '@/routes/admin/servers';
-import type { Props } from '@/screens/admin/servers/Adopt';
-import { useAdopt } from '@/screens/admin/servers/Adopt';
 
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: 'Servers', href: index() },
-            { title: 'Adopt existing VM', href: adopt() },
+            { title: 'Servers', href: screenLinks.servers() },
+            { title: 'Adopt existing VM', href: screenLinks.adopt() },
         ],
     },
 });
@@ -45,7 +47,8 @@ const {
     openAdopt,
     toggleAddress,
     submit,
-} = useAdopt(props);
+} = useServerAdoption(props);
+const { formatBytes } = useFormatters();
 </script>
 
 <template>

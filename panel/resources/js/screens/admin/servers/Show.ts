@@ -1,4 +1,12 @@
-import { router, setLayoutProps, useHttp, usePage } from '@inertiajs/vue3';
+import { formatBytes, formatMib, formatTraffic } from '@/lib/format';
+import { backingName } from '@/lib/storageDisks';
+import { healthLabel, healthTone } from '@/lib/storageHealth';
+import { show as showCluster } from '@/routes/admin/clusters';
+import { finish as finishMove } from '@/routes/admin/servers/moves';
+import { useServerAccess } from './Access';
+import { appBusy } from './ServerApps';
+import { useServerActivity, useServerTab } from './activity';
+import { router, setLayoutProps } from '@inertiajs/vue3';
 import { useTaskPolling } from '@/composables/useTaskPolling';
 import { useResizeObserver } from '@vueuse/core';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
@@ -7,11 +15,11 @@ import { useDateTime } from '@/composables/useDateTime';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import {
     index,
-    password,
-    power as powerRoute,
     show,
+    verify,
     test as testServer,
 } from '@/routes/admin/servers';
+import { show as showPool } from '@/routes/admin/ip-pools';
 import { NETWORK_MODELS } from '@/types/admin';
 import type {
     AddressPoolOption,
@@ -23,7 +31,6 @@ import type {
     NetworkModel,
     Option,
     OsPlatform,
-    PowerAction,
     ServerVerification,
     Drift,
     GuestScriptRun,
@@ -196,25 +203,8 @@ export function useServerDetails(props: Readonly<Props>) {
             ) || props.scriptRuns.some((run) => run.status === 'running'),
     );
 
-    const busy = computed(
-        () =>
-            props.server.busy ||
-            props.tasks.some(
-                (task) => task.status === 'queued' || task.status === 'running',
-            ) ||
-            props.apps.some(
-                (app) =>
-                    [
-                        'queued',
-                        'installing',
-                        'uninstalling',
-                        'upgrading',
-                    ].includes(app.status) ||
-                    app.runs.some(
-                        (run) =>
-                            run.status === 'queued' || run.status === 'running',
-                    ),
-            ),
+    const { busy, busyReason, runningTasks } = useServerActivity(props, () =>
+        props.apps.some(appBusy),
     );
 
     // Include drift resolution and move progress when tasks finish.
@@ -304,13 +294,16 @@ export function useServerDetails(props: Readonly<Props>) {
 
     onBeforeUnmount(stopWatching);
 
+    const poolUrl = (address: ServerAddress) => showPool.url(address.pool.uuid);
+    const canEditRdns = (address: Pick<ServerAddress, 'rdns_available'>) =>
+        props.server.status === 'active' &&
+        (address.rdns_available ?? props.server.network_model !== 'nat');
     const modelLabel = computed(
         () =>
             NETWORK_MODELS.find(
                 (model) => model.value === props.server.network_model,
             )?.label ?? props.server.network_model,
     );
-    const tabKey = () => `server-tab:${uuid.value}`;
 
     // The firewall can be changed while the server is active or suspended (docs/adr/0035).
     const hasFirewall = computed(() =>
@@ -331,63 +324,19 @@ export function useServerDetails(props: Readonly<Props>) {
                 props.backups.items.length > 0),
     );
 
-    const storedTab = (): Tab | null => {
-        try {
-            const value = sessionStorage.getItem(tabKey());
-
-            return value === 'overview' ||
-                (value === 'usage' && hasUsage.value) ||
-                value === 'apps' ||
-                value === 'tasks' ||
-                (value === 'firewall' && hasFirewall.value) ||
-                (value === 'ssh-keys' && hasSshKeys.value) ||
-                (value === 'snapshots' && hasSnapshots.value)
-                ? value
-                : null;
-        } catch {
-            return null;
-        }
-    };
-    const page = usePage();
-    const requestedTab = (): Tab | null =>
-        new URLSearchParams(page.url.split('?')[1]).get('tab') === 'tasks'
-            ? 'tasks'
-            : null;
-    const initialTab = (): Tab =>
-        props.revealedAppOutputs
-            ? 'apps'
-            : (requestedTab() ?? storedTab() ?? 'overview');
-
-    const tab = ref<Tab>(initialTab());
-    watch(uuid, () => {
-        tab.value = initialTab();
-    });
-
-    // A server leaving the active or suspended states (e.g. terminated) loses the tab.
-    watch(hasFirewall, (value) => {
-        if (!value && tab.value === 'firewall') {
-            tab.value = 'overview';
-        }
-    });
-    watch(hasSshKeys, (value) => {
-        if (!value && tab.value === 'ssh-keys') {
-            tab.value = 'overview';
-        }
-    });
-    watch(hasSnapshots, (value) => {
-        if (!value && tab.value === 'snapshots') {
-            tab.value = 'overview';
-        }
-    });
-
-    watch(tab, (value) => {
-        try {
-            sessionStorage.setItem(tabKey(), value);
-        } catch {
-            // Private windows: the tab is simply not remembered.
-        }
-    });
-
+    const tab = useServerTab<Tab>(
+        () => uuid.value,
+        'overview',
+        (value): value is Tab =>
+            value === 'overview' ||
+            value === 'apps' ||
+            value === 'tasks' ||
+            (value === 'usage' && hasUsage.value) ||
+            (value === 'firewall' && hasFirewall.value) ||
+            (value === 'ssh-keys' && hasSshKeys.value) ||
+            (value === 'snapshots' && hasSnapshots.value),
+        () => (props.revealedAppOutputs ? 'apps' : null),
+    );
     const tabs = computed(() => [
         { value: 'overview' as Tab, label: 'Overview', count: null },
         ...(hasUsage.value
@@ -497,12 +446,6 @@ export function useServerDetails(props: Readonly<Props>) {
         }),
     );
 
-    const runningTasks = computed(() =>
-        props.tasks.filter(
-            (task) => task.status === 'queued' || task.status === 'running',
-        ),
-    );
-
     // The keys change once this task succeeded (docs/adr/0049).
     const changingSshKeys = computed(() =>
         runningTasks.value.some((task) => task.type === 'change_ssh_keys'),
@@ -552,6 +495,27 @@ export function useServerDetails(props: Readonly<Props>) {
     );
     // Operations on the VM are refused while a task runs or the VM is not where the panel recorded it.
     const vmBlocked = computed(() => busy.value || vmAway.value);
+    const verifying = ref(false);
+    let verification = 0;
+    watch(
+        uuid,
+        () => {
+            verification++;
+            verifying.value = false;
+        },
+        { flush: 'sync' },
+    );
+    function checkAgain() {
+        if (!active.value || vmBlocked.value || verifying.value) return;
+        const request = ++verification;
+        verifying.value = true;
+        router.visit(verify(uuid.value), {
+            preserveScroll: true,
+            onFinish: () => {
+                if (verification === request) verifying.value = false;
+            },
+        });
+    }
     const finishableMove = computed(
         () => props.moveOptions.moves.find((move) => move.can_finish) ?? null,
     );
@@ -620,7 +584,10 @@ export function useServerDetails(props: Readonly<Props>) {
         toolsContents,
         toolsAttention,
         busy,
+        busyReason,
         modelLabel,
+        poolUrl,
+        canEditRdns,
         hasFirewall,
         tab,
         tabs,
@@ -637,6 +604,8 @@ export function useServerDetails(props: Readonly<Props>) {
         vmAway,
         vmStopped,
         vmBlocked,
+        verifying,
+        checkAgain,
         finishableMove,
         vmBadge,
         agentDown,
@@ -649,50 +618,6 @@ export function useServerDetails(props: Readonly<Props>) {
 
 // Keep privileged actions out of the public screen state.
 export function useServerActions(props: Readonly<Props>) {
-    const powerAction = (action: PowerAction) =>
-        powerRoute({ server: props.server.uuid, action });
-
-    // Fetched as JSON and kept only here: no page visit, and the password never
-    // becomes a page prop that Inertia keeps in the browser's history state.
-    const passwordRequest = useHttp();
-    const revealedPassword = ref<string | null>(null);
-    const passwordFailed = ref(false);
-
-    let generation = 0;
-    const clearPassword = () => {
-        generation++;
-        revealedPassword.value = null;
-        passwordFailed.value = false;
-    };
-    onBeforeUnmount(clearPassword);
-
-    const revealPassword = async () => {
-        const request = ++generation;
-        passwordFailed.value = false;
-
-        try {
-            const response = (await passwordRequest.submit(
-                password(props.server.uuid),
-            )) as { password: string | null };
-            if (request === generation)
-                revealedPassword.value = response.password;
-        } catch {
-            if (request === generation) passwordFailed.value = true;
-        }
-    };
-
-    // A password reset, reinstall or rebuild sets a new password: the one shown is
-    // hidden again whenever such a task starts or finishes.
-    const passwordTask = computed(() => {
-        const task = props.tasks.find((candidate) =>
-            ['reset_password', 'reinstall', 'create'].includes(candidate.type),
-        );
-
-        return task ? `${task.uuid}:${task.status}` : null;
-    });
-
-    watch(passwordTask, clearPassword, { flush: 'sync' });
-
     // The Suspend dialog opened from the power menu.
     const suspending = ref(false);
     // Start and Finish the move offered inside the notices that ask for them.
@@ -702,6 +627,8 @@ export function useServerActions(props: Readonly<Props>) {
         visit: noticeVisit,
     } = usePendingVisit();
     const toggleTestServer = () =>
+        !props.server.billing_system &&
+        props.server.status !== 'terminated' &&
         router.visit(testServer(props.server.uuid), {
             data: { is_test: !props.server.is_test },
             preserveScroll: true,
@@ -710,23 +637,31 @@ export function useServerActions(props: Readonly<Props>) {
     watch(
         () => props.server.uuid,
         () => {
-            clearPassword();
-
             suspending.value = false;
             noticePending.value = null;
         },
         { flush: 'sync' },
     );
     return {
-        powerAction,
-        passwordRequest,
-        revealedPassword,
-        passwordFailed,
-        revealPassword,
         suspending,
         noticePending,
         noticeBusy,
-        noticeVisit,
+        finishPendingMove: (id: string) => {
+            if (
+                !props.server.busy &&
+                props.moveOptions.moves.some(
+                    (move) => move.uuid === id && move.can_finish,
+                )
+            )
+                noticeVisit('finish', finishMove([props.server.uuid, id]));
+        },
+        clusterUrl: computed(() => showCluster.url(props.server.cluster.uuid)),
+        formatBytes,
+        formatMib,
+        formatTraffic,
+        backingName,
+        healthLabel,
+        healthTone,
         toggleTestServer,
     };
 }
@@ -753,6 +688,7 @@ export function useShow(props: Readonly<Props>) {
                 ? controller.confirm()
                 : controller.choose('start'),
         ...useServerActions(props),
+        ...useServerAccess(props, details.tab),
         get modelLabel() {
             return details.modelLabel.value;
         },
