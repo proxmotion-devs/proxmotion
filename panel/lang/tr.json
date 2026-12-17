@@ -3242,6 +3242,7 @@
     "Move the disk": "Diski taşı",
     "Record the new storage": "Yeni depolamayı kaydet",
     "Only the disks of KVM servers can be moved.": "Yalnızca KVM sunucularının diskleri taşınabilir.",
+    "Only KVM servers can be moved.": "Yalnızca KVM sunucuları taşınabilir.",
     "Only the disk of an active server can be moved.": "Yalnızca aktif bir sunucunun diski taşınabilir.",
     "Delete the server's snapshots before moving its disk: Proxmox keeps the old disk while snapshots use it.": "Diski taşımadan önce sunucunun snapshot'larını silin: snapshot'lar kullandıkça Proxmox eski diski tutar.",
     "The disk cannot be moved to this storage: choose an available storage of the server's node that takes VM disks.": "Disk bu depolamaya taşınamaz: sunucunun node'unda VM diski alan, kullanılabilir bir depolama seçin.",
