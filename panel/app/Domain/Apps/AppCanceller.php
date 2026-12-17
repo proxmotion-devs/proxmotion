@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Cache;
  * with the usual webhooks, and StopAppScript stops it inside the server.
  * Under the pollers' lock, so a poll that just found it finished wins.
  * Nothing the script did is undone; retry, uninstall or a reinstall clean up.
+ * A script that had already finished successfully keeps that success once
+ * the stop job finds it (LateFinishes).
  */
 final readonly class AppCanceller
 {
@@ -51,7 +53,7 @@ final readonly class AppCanceller
         });
 
         AuditLog::record('app.install_cancelled', $actor, $installation->server, ['app' => $installation->recipe->slug, 'installation' => $installation->uuid], $ipAddress);
-        StopAppScript::dispatch($installation->id, AppGuest::installName($installation->uuid, $installation->attempts), $log?->id);
+        StopAppScript::dispatch($installation->id, AppGuest::installName($installation->uuid, $installation->attempts), $log?->id, cancelledAttempt: $installation->attempts);
 
         return $installation;
     }
@@ -81,7 +83,7 @@ final readonly class AppCanceller
             'run' => $run->uuid,
             'kind' => $run->kind->value,
         ], $ipAddress);
-        StopAppScript::dispatch($installation->id, AppGuest::runName($run->uuid), $run->log?->id);
+        StopAppScript::dispatch($installation->id, AppGuest::runName($run->uuid), $run->log?->id, cancelledRunId: $run->id);
 
         return $run;
     }
