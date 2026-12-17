@@ -346,7 +346,9 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
             .'Its VMID, addresses and capacity stay held until it is gone.';
 
         if (! str_contains((string) $move->error, $note)) {
-            $move->forceFill(['error' => trim($move->error.' '.$note)])->save();
+            $error = rtrim((string) $move->error);
+            $glue = $error === '' ? '' : (preg_match('/[.!?]$/', $error) === 1 ? ' ' : '. ');
+            $move->forceFill(['error' => $error.$glue.$note])->save();
         }
 
         return false;
