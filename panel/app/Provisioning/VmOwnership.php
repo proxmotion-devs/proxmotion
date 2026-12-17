@@ -86,7 +86,7 @@ final readonly class VmOwnership
             return;
         }
 
-        if (self::isTemplate($config) || CreateServerPipeline::belongsToAnotherServer($config, $server)) {
+        if (self::isTemplate($config) || self::namesAnotherServer($config, $server)) {
             throw ForeignVm::refused($server->vmid);
         }
 
@@ -108,6 +108,31 @@ final readonly class VmOwnership
                 throw ForeignVm::refused($server->vmid);
             }
         }
+    }
+
+    /**
+     * Whether the VM's notes say it was made for another server. An adopted
+     * server may have been adopted with notes of a server that was terminated
+     * or that the panel no longer knows (AdoptServer allows that): for it only
+     * a server that still lives counts, as for adoption itself, and its MAC
+     * address still has to be the one recorded when it was adopted.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private static function namesAnotherServer(array $config, Server $server): bool
+    {
+        if (! CreateServerPipeline::belongsToAnotherServer($config, $server)) {
+            return false;
+        }
+
+        if ($server->origin !== ServerOrigin::Adopted) {
+            return true;
+        }
+
+        return Server::query()
+            ->whereIn('uuid', CreateServerPipeline::namedServers($config))
+            ->where('status', '!=', ServerStatus::Terminated)
+            ->exists();
     }
 
     /**

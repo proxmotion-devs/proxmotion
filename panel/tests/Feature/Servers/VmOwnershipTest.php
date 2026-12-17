@@ -237,6 +237,39 @@ class VmOwnershipTest extends TestCase
         app(AdoptServer::class)->adopt($this->cluster, 160, $this->package, NetworkModel::Bridged, $free->pluck('id')->all());
     }
 
+    public function test_a_vm_adopted_with_notes_of_a_terminated_server_can_be_used()
+    {
+        // Adoption allows notes of a server that is gone; tasks must then accept them too.
+        $this->proxmox->addVm(160, 'copy-of-web1');
+        $this->proxmox->vms[160]['config']['description'] = "Managed by Proxmotion. Server {$this->server->uuid}";
+        $this->server->forceFill(['status' => ServerStatus::Terminated])->save();
+        $free = $this->ipv4Pool->addresses()->whereNull('server_id')->where('is_reserved', false)->orderBy('id')->take(1)->get();
+
+        $adopted = app(AdoptServer::class)->adopt($this->cluster, 160, $this->package, NetworkModel::Bridged, $free->pluck('id')->all());
+        $task = app(ServerPower::class)->request($adopted, PowerAction::Stop, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame('stopped', $this->proxmox->vms[160]['status']);
+
+        // Another MAC address under its VMID is still not its VM.
+        $this->proxmox->vms[160]['config']['net0'] = 'virtio=BC:24:11:99:99:99,bridge=vmbr0';
+        $this->expectException(ForeignVm::class);
+        app(VmOwnership::class)->assertConfig($this->proxmox->vms[160]['config'], $adopted->refresh());
+    }
+
+    public function test_an_adopted_server_still_refuses_a_vm_a_living_server_owns()
+    {
+        $this->proxmox->addVm(160, 'copy-of-web1');
+        $free = $this->ipv4Pool->addresses()->whereNull('server_id')->where('is_reserved', false)->orderBy('id')->take(1)->get();
+        $adopted = app(AdoptServer::class)->adopt($this->cluster, 160, $this->package, NetworkModel::Bridged, $free->pluck('id')->all());
+
+        $config = $this->proxmox->vms[160]['config'];
+        $config['description'] = "Managed by Proxmotion. Server {$this->server->uuid}";
+
+        $this->expectException(ForeignVm::class);
+        app(VmOwnership::class)->assertConfig($config, $adopted);
+    }
+
     public function test_foreign_vm_errors_say_what_happened()
     {
         $this->assertStringContainsString('left it alone', ForeignVm::refused(5)->getMessage());
