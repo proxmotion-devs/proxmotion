@@ -574,7 +574,7 @@ Automated coverage uses faked HTTP. The dated entries below record real-system e
 
 The [1.0.3 backlog reconciliation](docs/guides/test-backlog.md#103-reconciliation) records
 42 verified of 172 unique in-scope checks, excluding WHMCS, WISECP and dependent scenarios.
-E1, E2, E4 and E6 subsequently passed. E5 still needs its ZFS case and E7 needs ten disposable guests.
+E1, E2, E4, E5 and E6 subsequently passed (E5 with its ZFS case on 2026-12-17). E7 needs ten disposable guests.
 
 **1.0.3 scale**
 
