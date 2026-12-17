@@ -639,6 +639,24 @@ class BackupTest extends TestCase
         );
     }
 
+    public function test_a_termination_deletes_the_backups_while_the_token_can_still_reach_them()
+    {
+        // A pool-limited token reaches backups only through their VM, which leaves the pool
+        // with its deletion: deleted afterwards, every archive stayed on its storage.
+        $this->proxmox->backupsNeedTheirVm = true;
+        $this->take();
+        $volume = Backup::query()->sole()->volume;
+
+        $terminate = app(TaskRunner::class)->start($this->server->refresh(), TaskType::Terminate, $this->admin)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $terminate->status, (string) $terminate->error);
+        $this->assertSame([$volume], $this->proxmox->deletedBackupVolumes);
+        $this->assertSame([], $this->proxmox->backupVolumes['backup-nfs']);
+        $this->assertSame(0, Backup::query()->count());
+        $keys = array_column($terminate->steps, 'key');
+        $this->assertLessThan(array_search('destroy', $keys, true), array_search('delete_backups', $keys, true), 'Deleted before the VM.');
+    }
+
     public function test_a_backup_that_cannot_be_deleted_does_not_hold_up_a_termination()
     {
         $this->take();

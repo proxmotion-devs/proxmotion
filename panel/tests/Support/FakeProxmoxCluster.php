@@ -50,6 +50,12 @@ class FakeProxmoxCluster
     /** @var list<string> volume ids of backups deleted through the storage content */
     public array $deletedBackupVolumes = [];
 
+    /**
+     * Like a pool-limited token: Proxmox reaches a backup only through VM.Backup on its VM,
+     * so the backups of a VMID with no VM are neither listed nor deletable (PVE 9.3.1).
+     */
+    public bool $backupsNeedTheirVm = false;
+
     /** When set, backups, restores and deletes of backups fail with this exit status. */
     public ?string $failBackup = null;
 
@@ -1355,6 +1361,10 @@ class FakeProxmoxCluster
         }
 
         foreach ($this->backupVolumes[$storage] ?? [] as $volume) {
+            if ($this->backupsNeedTheirVm && ! isset($this->vms[$volume['vmid']])) {
+                continue;
+            }
+
             if (! isset($query['vmid']) || (int) $query['vmid'] === $volume['vmid']) {
                 $list[] = ['volid' => $volume['volid'], 'vmid' => $volume['vmid'], 'size' => $volume['size'], 'ctime' => $volume['ctime'], 'notes' => $volume['notes'], 'content' => 'backup', 'format' => 'vma.zst'];
             }
@@ -1381,6 +1391,12 @@ class FakeProxmoxCluster
                 return $this->upid($node, 'imgdel', $volume['vmid']);
             }
         }
+        $owner = collect($this->backupVolumes[$storage] ?? [])->firstWhere('volid', $volid);
+
+        if ($this->backupsNeedTheirVm && $owner !== null && ! isset($this->vms[$owner['vmid']])) {
+            return Create::promiseFor(new Psr7Response(403, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "Permission check failed (/vms/{$owner['vmid']}, VM.Backup)"));
+        }
+
         if ($this->failBackup === null) {
             $this->deletedBackupVolumes[] = $volid;
             $this->backupVolumes[$storage] = array_values(array_filter($this->backupVolumes[$storage] ?? [], fn (array $volume) => $volume['volid'] !== $volid));

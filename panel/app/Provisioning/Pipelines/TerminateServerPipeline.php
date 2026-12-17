@@ -9,6 +9,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Jobs\DeleteBackupVolume;
+use App\Models\Backup;
 use App\Models\Server;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ForeignVm;
@@ -21,7 +22,9 @@ use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\LxcResource;
 use App\Proxmox\Resources\QemuResource;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
+use Throwable;
 
 /**
  * Stops and deletes the VM with its disks and backups, then frees its IP addresses.
@@ -34,19 +37,25 @@ final readonly class TerminateServerPipeline
         private IpAllocator $ips,
         private AppInstallations $apps,
         private StaleVolumes $staleVolumes,
+        private DeleteBackupPipeline $backupDeleter,
     ) {}
 
     /**
-     * Backups of terminated servers are deleted at once (docs/adr/0051 §4),
-     * each by a job of its own: deleting one can take minutes, and the
-     * termination must not wait for all of them in one run. A backup that
-     * cannot be deleted never stops the termination (DeleteBackupVolume).
-     * With *Keep backups of terminated servers* they stay until
-     * backups:prune deletes them (docs/adr/0051 §6).
+     * Backups of terminated servers are deleted at once (docs/adr/0051 §4).
+     * Proxmox lets a token reach a backup only through VM.Backup on its VM
+     * (/vms/<vmid>), which a pool-limited token holds through the pool: once
+     * the VM is deleted it is out of the pool, Proxmox lists none of its
+     * backups to that token and refuses to delete them, so a deletion after
+     * the VM left every archive on its storage (PVE 9.3.1, 2026-12-17). While
+     * the VM is there they are deleted in this run, one after another; a
+     * backup that cannot be deleted never stops the termination and keeps its
+     * row. Without the VM (already gone) each is left to a job of its own
+     * (DeleteBackupVolume), as before. With *Keep backups of terminated
+     * servers* they stay until backups:prune deletes them (docs/adr/0051 §6).
      */
-    private function deleteBackups(Task $task, Server $server): void
+    private function deleteBackups(Task $task, Server $server, bool $vmPresent): void
     {
-        $backups = $server->backups()->pluck('id');
+        $backups = $server->backups()->with(['cluster', 'node'])->get();
 
         if ($backups->isEmpty()) {
             return;
@@ -60,11 +69,36 @@ final readonly class TerminateServerPipeline
             return;
         }
 
-        foreach ($backups as $id) {
-            DeleteBackupVolume::dispatch($id);
+        if (! $vmPresent) {
+            foreach ($backups as $backup) {
+                DeleteBackupVolume::dispatch($backup->id);
+            }
+
+            $task->completeStep('delete_backups', 'Its backups are being deleted from their storage: '.$backups->count().'.');
+
+            return;
         }
 
-        $task->completeStep('delete_backups', 'Its backups are being deleted from their storage: '.$backups->count().'.');
+        $kept = $backups->reject(function (Backup $backup): bool {
+            try {
+                $this->backupDeleter->remove($backup);
+
+                return true;
+            } catch (Throwable $e) {
+                Log::warning('A backup of a terminated server could not be deleted from its storage.', [
+                    'backup' => $backup->uuid,
+                    'storage' => $backup->storage,
+                    'volume' => $backup->volume,
+                    'error' => $e->getMessage(),
+                ]);
+
+                return false;
+            }
+        });
+
+        $task->completeStep('delete_backups', $kept->isEmpty()
+            ? 'Its backups were deleted from their storage: '.$backups->count().'.'
+            : 'Its backups were deleted from their storage: '.($backups->count() - $kept->count()).'. Kept, as they could not be deleted: '.$kept->count().'.');
     }
 
     public function run(Task $task): void
@@ -109,6 +143,9 @@ final readonly class TerminateServerPipeline
 
             $task->completeStep('stop');
 
+            // While the VM is still in the pool, or Proxmox no longer lets the token reach them.
+            $this->deleteBackups($task, $server, vmPresent: true);
+
             if ($guest instanceof LxcResource) {
                 CreateContainerPipeline::ownedConfig($guest, $server);
             }
@@ -127,7 +164,9 @@ final readonly class TerminateServerPipeline
         $this->staleVolumes->clean($server, vmDeleted: true);
         $task->completeStep('destroy');
 
-        $this->deleteBackups($task, $server);
+        if ($config === null) {
+            $this->deleteBackups($task, $server, vmPresent: false);
+        }
 
         $this->ips->release($server);
         $task->completeStep('release_ips');
