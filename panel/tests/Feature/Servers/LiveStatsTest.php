@@ -136,6 +136,28 @@ class LiveStatsTest extends TestCase
             ->assertJsonPath('stats.disk_read', null);
     }
 
+    public function test_a_running_vms_cpu_of_exactly_zero_is_unknown_rather_than_idle()
+    {
+        // A pveproxy worker's first answer for a VM says cpu 0, whatever the guest does.
+        $this->proxmox->stats[100] = ['cpu' => 0] + $this->sample(netin: 0, netout: 0, diskread: 0, diskwrite: 0, uptime: 3600);
+        $this->stats()->assertJsonPath('stats.cpu_percent', null);
+
+        $this->travel(20)->seconds();
+        $this->proxmox->stats[100] = ['cpu' => 0.997] + $this->sample(netin: 0, netout: 0, diskread: 0, diskwrite: 0, uptime: 3620);
+        $this->stats()->assertJsonPath('stats.cpu_percent', 99.7);
+
+        // Another worker's first answer: the previous figure of this run stays.
+        $this->travel(20)->seconds();
+        $this->proxmox->stats[100] = ['cpu' => 0] + $this->sample(netin: 0, netout: 0, diskread: 0, diskwrite: 0, uptime: 3640);
+        $this->stats()->assertJsonPath('stats.cpu_percent', 99.7);
+
+        // A stopped VM really uses no CPU.
+        $this->travel(20)->seconds();
+        $this->proxmox->vms[100]['status'] = 'stopped';
+        $this->proxmox->stats[100] = ['cpu' => 0] + $this->sample(netin: 0, netout: 0, diskread: 0, diskwrite: 0, uptime: 0);
+        $this->stats()->assertJsonPath('stats.status', 'stopped')->assertJsonPath('stats.cpu_percent', 0);
+    }
+
     public function test_a_fresh_sample_is_answered_without_asking_proxmox_again()
     {
         $this->stats();
