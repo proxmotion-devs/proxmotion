@@ -995,6 +995,47 @@ class ServerMoveTest extends TestCase
         $this->assertNotNull($move->migrated_at, 'The VM moved: Finish the move records it.');
     }
 
+    public function test_a_stopped_copy_that_left_a_vm_at_the_target_keeps_the_target_held_until_it_is_gone(): void
+    {
+        // PVE 9.3.1, 2026-12-17: pveproxy cut off the start, the source started the remote
+        // migration once the target answered, the panel stopped it, and the target kept the
+        // incoming VM locked, which only root may remove.
+        $this->proxmox->proxyTimeouts['POST #^/nodes/[^/]+/qemu/\d+/remote_migrate$#'] = 1;
+        $this->proxmox->runningPolls['qmigrate'] = 100;
+        $this->proxmox->stoppedMigrationLeavesTarget = true;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $held = $move->reservedAddresses()->pluck('id')->all();
+        $this->workAll($task);
+        $this->assertNotNull($move->refresh()->settling_at);
+        // Proxmox lists the migration it started once the target answered.
+        $this->proxmox->activeTasks[$move->source_vmid] = ["UPID:{$move->sourceNode->name}:00001234:00ABCDEF:6512ABCD:qmigrate:{$move->source_vmid}:proxmotion@pve!panel:"];
+
+        $job = Queue::pushed(StopMoveMigration::class)->sole();
+        app()->call([$job, 'handle']);
+
+        $move->refresh();
+        $this->assertNotSame([], $this->proxmox->stoppedTasks, 'The copy is stopped.');
+        $this->assertSame('migrate', $this->other->vms[$move->target_vmid]['config']['lock'] ?? null);
+        $this->assertNull($move->migrated_at);
+        $this->assertNotNull($move->settling_at, 'Not settled while the target keeps a VM.');
+        $this->assertSame($held, $move->reservedAddresses()->pluck('id')->all());
+        $this->assertContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+        $this->assertStringContainsString("The stopped migration left VM {$move->target_vmid} on pveb1", (string) $move->error);
+
+        app()->call([$job, 'handle']);
+        $this->assertSame(1, substr_count((string) $move->refresh()->error, 'The stopped migration left'), 'Named once.');
+
+        // An administrator removed it as root.
+        unset($this->other->vms[$move->target_vmid]);
+        app()->call([$job, 'handle']);
+
+        $move->refresh();
+        $this->assertNull($move->settling_at);
+        $this->assertSame([], $move->reservedAddresses()->pluck('id')->all());
+        $this->assertNotContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+    }
+
     public function test_a_lost_start_of_the_copy_holds_the_target_until_proxmox_says_the_vm_did_not_move()
     {
         $this->proxmox->timeouts['POST #^/nodes/[^/]+/qemu/\d+/remote_migrate$#'] = 1;
