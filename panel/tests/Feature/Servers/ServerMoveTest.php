@@ -7,6 +7,7 @@ use App\Domain\Networking\GenerateIpAddresses;
 use App\Domain\Servers\MoveOptions;
 use App\Enums\AppInstallationStatus;
 use App\Enums\ClusterType;
+use App\Enums\GuestType;
 use App\Enums\NetworkModel;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
@@ -198,6 +199,16 @@ class ServerMoveTest extends TestCase
         // A linked clone's disk names the template's base image, which only its node has.
         $this->proxmox->vms[$this->server->vmid]['config']['scsi0'] = "local-lvm:base-9000-disk-0/vm-{$this->server->vmid}-disk-0,size=40960M";
         $this->assertRefused(new MoveTarget(node: $pve2), 'The server is a linked clone on local storage and cannot be moved to another node yet.');
+    }
+
+    public function test_a_container_is_refused_before_proxmox_is_asked()
+    {
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+        $this->server->forceFill(['guest_type' => GuestType::Lxc])->save();
+
+        $this->assertSame('Only KVM servers can be moved.', ServerMover::serverRefusal($this->server));
+        $this->assertRefused(new MoveTarget(node: $pve2), 'Only KVM servers can be moved.');
+        $this->assertSame(0, ServerMove::query()->count());
     }
 
     public function test_disks_go_only_to_a_storage_proxmox_can_copy_them_to()
