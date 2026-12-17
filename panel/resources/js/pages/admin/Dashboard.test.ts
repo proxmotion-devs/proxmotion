@@ -545,6 +545,22 @@ describe('Dashboard', () => {
         expect(guests.text()).toContain('1 Mbps');
     });
 
+    it('says why the guest list is empty', async () => {
+        const measuring = mountDashboard();
+        await measuring.get('[data-test="capacity-network"]').trigger('click');
+        expect(
+            measuring.get('[data-test="guest-traffic-empty"]').text(),
+        ).toContain('No guest traffic measured yet');
+
+        const idle = live();
+        idle.totals.vms_running = 0;
+        const stopped = mountDashboard({ live: idle });
+        await stopped.get('[data-test="capacity-network"]').trigger('click');
+        expect(stopped.get('[data-test="guest-traffic-empty"]').text()).toBe(
+            'No guest is running, so there is no guest traffic.',
+        );
+    });
+
     it('reads the tasks again with a filter or more of them', async () => {
         // oxlint-disable-next-line typescript/unbound-method -- a mocked function
         const reload = vi.mocked(router.reload);
