@@ -65,6 +65,9 @@ class FakeProxmoxCluster
     /** @var array<int, array{0: array<string, mixed>, 1: self, 2: int}> remote migrations a stop undoes, by source VMID */
     private array $migrationUndo = [];
 
+    /** Whether stopping a remote migration leaves the incoming VM on the target, locked (PVE 9.3.1: its tunnel is gone). */
+    public bool $stoppedMigrationLeavesTarget = false;
+
     /**
      * Requests that time out instead of answering, as a lost connection
      * would: "METHOD path pattern" (a regular expression for the path) to
@@ -1300,7 +1303,12 @@ class FakeProxmoxCluster
         // A stopped remote migration never moved the VM: Proxmox cleans up the copy.
         if (($parts[5] ?? null) === 'qmigrate' && isset($this->migrationUndo[(int) ($parts[6] ?? 0)])) {
             [$vm, $target, $newId] = $this->migrationUndo[(int) $parts[6]];
-            unset($target->vms[$newId], $this->migrationUndo[(int) $parts[6]]);
+            if ($this->stoppedMigrationLeavesTarget && $target !== $this) {
+                $target->vms[$newId]['config']['lock'] = 'migrate';
+            } else {
+                unset($target->vms[$newId]);
+            }
+            unset($this->migrationUndo[(int) $parts[6]]);
             $this->vms[(int) $parts[6]] = $vm;
         }
 
