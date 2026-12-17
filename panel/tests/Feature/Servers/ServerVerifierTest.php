@@ -82,6 +82,42 @@ class ServerVerifierTest extends TestCase
         );
     }
 
+    public function test_the_dns_lookup_runs_under_a_timeout_so_a_hanging_resolver_costs_only_its_own_check()
+    {
+        if (! is_executable('/bin/sh')) {
+            $this->markTestSkipped('Needs a POSIX shell.');
+        }
+
+        // Stubs first on PATH: ping answers, and timeout records its arguments and
+        // gives up like a lookup that hung (exit 124).
+        $bin = sys_get_temp_dir().'/verify-'.bin2hex(random_bytes(4));
+        mkdir($bin);
+        file_put_contents("{$bin}/ping", "#!/bin/sh\nexit 0\n");
+        file_put_contents("{$bin}/timeout", "#!/bin/sh\necho \"\$*\" > \"\$(dirname \"\$0\")/timeout.args\"\nexit 124\n");
+        chmod("{$bin}/ping", 0755);
+        chmod("{$bin}/timeout", 0755);
+
+        try {
+            $process = proc_open(
+                ['/bin/sh', '-c', ServerVerifier::LINUX_SCRIPT, ServerVerifier::SCRIPT_NAME, '203.0.113.1', '-', 'example.com'],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                null,
+                ['PATH' => "{$bin}:/usr/bin:/bin"],
+            );
+            $this->assertIsResource($process);
+            $output = (string) stream_get_contents($pipes[1]);
+            proc_close($process);
+
+            $this->assertStringContainsString("gateway=203.0.113.1 ok\n", $output, 'The answers before the lookup are kept.');
+            $this->assertStringContainsString("dns=fail\n", $output);
+            $this->assertSame("15 getent hosts example.com\n", file_get_contents("{$bin}/timeout.args"));
+        } finally {
+            array_map('unlink', glob("{$bin}/*") ?: []);
+            rmdir($bin);
+        }
+    }
+
     public function test_failed_checks_only_warn()
     {
         $this->proxmox->guestInterfaces[self::VMID] = [['name' => 'eth0', 'hardware-address' => '', 'ip-addresses' => []]];

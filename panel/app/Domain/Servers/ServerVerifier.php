@@ -43,6 +43,10 @@ final readonly class ServerVerifier
      * and takes no -W for IPv6. A link-local IPv6 gateway gets the interface
      * of the default route as its zone, or ping cannot reach it. Arch's cloud
      * image has no hostname command, so the kernel's name is read instead.
+     * getent runs under timeout(1) (coreutils, BusyBox and FreeBSD's base)
+     * when the guest has it: a lost SYN of the resolver's TCP fallback kept
+     * getent in connect() past the panel's minute (FreeBSD 14.4, 2026-12-17),
+     * and the gateway, hostname and disk answers were lost with it.
      */
     public const LINUX_SCRIPT = <<<'SH'
         echo "hostname=$(hostname 2> /dev/null || cat /proc/sys/kernel/hostname 2> /dev/null)"
@@ -70,7 +74,10 @@ final readonly class ServerVerifier
             if ping -c 3 $wait_arg "$target" > /dev/null 2>&1; then echo "gateway=$gateway ok"; else echo "gateway=$gateway fail"; fi
         done
         if [ "$3" != - ]; then
-            if getent hosts "$3" > /dev/null 2>&1; then echo "dns=ok"; else echo "dns=fail"; fi
+            lookup=
+            command -v timeout > /dev/null 2>&1 && lookup="timeout 15"
+            # shellcheck disable=SC2086
+            if $lookup getent hosts "$3" > /dev/null 2>&1; then echo "dns=ok"; else echo "dns=fail"; fi
         fi
         SH;
 
