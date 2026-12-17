@@ -124,12 +124,26 @@ final readonly class CreateServerPipeline implements StagedPipeline
      */
     public static function belongsToAnotherServer(?array $config, Server $server): bool
     {
+        $named = self::namedServers($config);
+
+        return $named !== [] && ! in_array(strtolower($server->uuid), $named, true);
+    }
+
+    /**
+     * The servers the VM's notes say it was made for, in lower case. Only the
+     * panel's own markers (VmLabels, containers' marker), so an
+     * administrator's note mentioning a uuid never locks a server out.
+     *
+     * @param  array<string, mixed>|null  $config
+     * @return list<string>
+     */
+    public static function namedServers(?array $config): array
+    {
         $notes = is_string($config['description'] ?? null) ? $config['description'] : '';
 
-        // Only the panel's own markers (VmLabels, containers' marker), so an
-        // administrator's note mentioning a uuid never locks a server out.
         return preg_match_all('/(?:Managed by Proxmotion\. Server|Proxmotion server) ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i', $notes, $matches) > 0
-            && ! in_array(strtolower($server->uuid), array_map(strtolower(...), $matches[1]), true);
+            ? array_map(strtolower(...), $matches[1])
+            : [];
     }
 
     /**
