@@ -3246,6 +3246,7 @@
     "Delete the server's snapshots before moving its disk: Proxmox keeps the old disk while snapshots use it.": "Diski taşımadan önce sunucunun snapshot'larını silin: snapshot'lar kullandıkça Proxmox eski diski tutar.",
     "The disk cannot be moved to this storage: choose an available storage of the server's node that takes VM disks.": "Disk bu depolamaya taşınamaz: sunucunun node'unda VM diski alan, kullanılabilir bir depolama seçin.",
     "The storage :storage has too little free room for the server's disk.": ":storage depolamasında sunucunun diski için yeterli boş alan yok.",
+    "An old copy of the server's cloud-init drive on :storage stays in use until the server restarts. Restart it through the panel, then move its disks.": "Sunucunun :storage üzerindeki eski cloud-init sürücüsü kopyası sunucu yeniden başlayana kadar kullanımda kalır. Sunucuyu panelden yeniden başlatın, ardından disklerini taşıyın.",
     "Moving the disk to :storage…": "Disk :storage depolamasına taşınıyor…",
     "The disks were already on their new storage.": "Diskler zaten yeni depolamalarındaydı.",
     "Disk :disk stayed on its previous storage. Stop or restart the server, then retry the disk move to :storage from the panel.": ":disk diski önceki depolama alanında kaldı. Sunucuyu durdurun veya yeniden başlatın, ardından panelden :storage hedefine disk taşımayı yeniden deneyin.",

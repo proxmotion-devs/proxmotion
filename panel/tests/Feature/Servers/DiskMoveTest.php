@@ -188,24 +188,41 @@ class DiskMoveTest extends TestCase
         $this->assertSame([['cluster_id' => $this->server->cluster_id, 'node' => $this->node->name, 'vmid' => $vmid, 'volume' => $old]], StaleVolumes::entries($this->server->refresh()));
         $this->assertStringContainsString('next start or restart', (string) collect($task->steps)->firstWhere('key', 'move_disk')['message']);
 
-        // Moving back meanwhile leaves the cloud-init drive where it is: its name is taken.
-        $back = app(DiskMover::class)->move($this->server, $this->storage, $this->admin)->refresh();
-        $this->assertSame(TaskStatus::Failed, $back->status);
-        $this->assertStringContainsString('ide2', (string) $back->error);
-        $this->assertStringContainsString('local-lvm', (string) $back->error);
-        $this->assertSame($this->storage->id, $this->server->refresh()->storage_id);
-        $this->assertStringStartsWith('local-lvm:', (string) $this->proxmox->vms[$vmid]['config']['scsi0']);
-        $this->assertStringStartsWith('fast-ssd:', (string) $this->proxmox->vms[$vmid]['config']['ide2']);
+        // Moving back meanwhile is refused before anything is copied: the drive's name is taken there.
+        $this->proxmox->diskMoves = [];
+        try {
+            app(DiskMover::class)->move($this->server, $this->storage, $this->admin);
+            $this->fail('The move back was not refused.');
+        } catch (ProvisioningException $e) {
+            $this->assertStringContainsString('restarts', $e->getMessage());
+        }
+        $this->assertSame([], $this->proxmox->diskMoves);
+        $this->assertSame(1, $this->server->tasks()->where('type', TaskType::MoveDisk)->count());
+        $this->assertStringStartsWith('fast-ssd:', (string) $this->proxmox->vms[$vmid]['config']['scsi0']);
 
         app(ServerPower::class)->request($this->server, PowerAction::Reboot, $this->admin, null);
 
         $this->assertNull($this->server->refresh()->stale_volumes);
         $this->assertSame([], $this->proxmox->leftoverVolumes['local-lvm']);
 
-        $this->proxmox->diskMoves = [];
         $retry = app(DiskMover::class)->move($this->server, $this->storage, $this->admin)->refresh();
         $this->assertSame(TaskStatus::Succeeded, $retry->status, (string) $retry->error);
-        $this->assertSame(['ide2'], array_column($this->proxmox->diskMoves, 'disk'));
+        $this->assertSame(['scsi0', 'ide2'], array_column($this->proxmox->diskMoves, 'disk'));
+        $this->assertSame($this->storage->id, $this->server->refresh()->storage_id);
+    }
+
+    public function test_an_old_copy_on_another_storage_does_not_refuse_the_move(): void
+    {
+        app(DiskMover::class)->move($this->server, $this->ssd, $this->admin);
+        $this->assertNotSame([], StaleVolumes::entries($this->server->refresh()));
+
+        $third = $this->node->storages()->forceCreate([
+            'name' => 'third', 'type' => 'dir', 'content' => ['images'], 'is_shared' => false,
+            'is_available' => true, 'use_for_servers' => false, 'total_bytes' => 400 * 1024 ** 3, 'used_bytes' => 0,
+        ]);
+
+        $task = app(DiskMover::class)->move($this->server, $third, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
     }
 
     /** @return array<string, array{string, list<string>}> */
