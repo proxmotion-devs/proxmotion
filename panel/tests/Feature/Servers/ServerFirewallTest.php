@@ -9,6 +9,7 @@ use App\Domain\Infrastructure\DriftDetector;
 use App\Domain\Infrastructure\FirewallChecker;
 use App\Enums\AppInstallationStatus;
 use App\Enums\DriftType;
+use App\Enums\ServerOrigin;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AppRecipe;
@@ -76,6 +77,22 @@ class ServerFirewallTest extends TestCase
     {
         $task = app(ServerFirewalls::class)->change($server, 'drop', $rules, $this->admin, null)->refresh();
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+    }
+
+    public function test_a_firewall_change_turns_on_the_firewall_of_an_adopted_vm()
+    {
+        $server = $this->create();
+        $server->forceFill(['origin' => ServerOrigin::Adopted])->save();
+        // An adopted VM whose own firewall was off: rules alone would filter nothing.
+        $this->proxmox->vms[$server->vmid]['firewall'] = [];
+        $this->proxmox->vms[$server->vmid]['rules'] = [];
+        $this->proxmox->vms[$server->vmid]['config']['net0'] = 'virtio=BC:24:11:00:00:01,bridge=vmbr0';
+
+        $this->turnOn($server->refresh());
+
+        $this->assertEquals(1, $this->vm($server)['firewall']['enable'] ?? null);
+        $this->assertSame('DROP', $this->vm($server)['firewall']['policy_in'] ?? null);
+        $this->assertStringContainsString('firewall=1', (string) $this->vm($server)['config']['net0']);
     }
 
     private function sync(): void

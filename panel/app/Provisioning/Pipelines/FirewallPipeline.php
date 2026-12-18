@@ -8,6 +8,7 @@ use App\Domain\Infrastructure\FirewallChecker;
 use App\Models\Task;
 use App\Provisioning\Network\ServerFirewall;
 use App\Proxmox\ProxmoxClientFactory;
+use App\Proxmox\Resources\QemuResource;
 
 /**
  * Writes a server's firewall as the panel records it (docs/adr/0035): the
@@ -28,6 +29,15 @@ final readonly class FirewallPipeline
         $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
 
         $this->firewallRules->apply($qemu, $server, changing: ($task->input['changing'] ?? false) === true);
+
+        // Rules do nothing while the VM firewall or net0's firewall flag is off,
+        // as on adopted VMs: once the panel's rules are there, both must be on.
+        if (QemuResource::panelRules($qemu->firewallRules($server->vmid)) !== []) {
+            if ((int) ($qemu->firewallOptions($server->vmid)['enable'] ?? 0) !== 1) {
+                $qemu->enableFirewall($server->vmid);
+            }
+            $qemu->enableInterfaceFirewall($server->vmid);
+        }
 
         // Read it back at once: a firewall drift closes now, not after the next sync.
         $this->firewall->recheck($server, $qemu);
