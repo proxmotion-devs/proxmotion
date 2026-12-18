@@ -218,6 +218,14 @@ class ServerMoveTest extends TestCase
         $this->assertRefused(new MoveTarget(node: $pve2), 'The server is a linked clone on local storage and cannot be moved to another node yet.');
     }
 
+    public function test_a_secondary_linked_disk_on_directory_storage_refuses_migration(): void
+    {
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+        $this->proxmox->vms[$this->server->vmid]['config']['scsi1'] = "local:9000/base-9000-disk-1.qcow2/{$this->server->vmid}/vm-{$this->server->vmid}-disk-1.qcow2,size=1024M";
+
+        $this->assertRefused(new MoveTarget(node: $pve2), 'The server is a linked clone on local storage and cannot be moved to another node yet.');
+    }
+
     public function test_a_container_is_refused_before_proxmox_is_asked()
     {
         $pve2 = Node::query()->where('name', 'pve2')->sole();
