@@ -7,6 +7,8 @@ namespace Tests\Feature\Servers;
 use App\Domain\Servers\ServerPower;
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\PowerAction;
+use App\Enums\ServerMoveKind;
+use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Enums\StorageHealth;
 use App\Enums\TaskStatus;
@@ -17,6 +19,7 @@ use App\Models\AuditLog;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\Server;
+use App\Models\ServerMove;
 use App\Models\Snapshot;
 use App\Models\Storage;
 use App\Models\User;
@@ -606,6 +609,47 @@ class DiskMoveTest extends TestCase
         $queuedTo = new \ReflectionMethod(DiskMover::class, 'queuedTo');
 
         $this->assertSame($this->server->disk_mib, $queuedTo->invoke(null, $there));
+        $this->assertSame(0, $queuedTo->invoke(null, $this->ssd));
+    }
+
+    public function test_incoming_unrecorded_moves_reserve_target_disk_capacity(): void
+    {
+        $other = $this->addNode('pve2');
+        $incoming = Server::factory()->create([
+            'node_id' => $other->id, 'cluster_id' => $this->cluster->id,
+            'location_id' => $this->cluster->location_id, 'storage_id' => $other->storages()->firstOrFail()->id,
+            'status' => ServerStatus::Active, 'disk_mib' => 8192,
+        ]);
+        $move = new ServerMove;
+        $move->forceFill([
+            'server_id' => $incoming->id, 'kind' => ServerMoveKind::Node,
+            'status' => ServerMoveStatus::Running,
+            'source_location_id' => $incoming->location_id, 'source_cluster_id' => $incoming->cluster_id,
+            'source_node_id' => $other->id, 'source_storage_id' => $incoming->storage_id, 'source_vmid' => $incoming->vmid,
+            'target_location_id' => $incoming->location_id, 'target_cluster_id' => $incoming->cluster_id,
+            'target_node_id' => $this->node->id, 'target_storage_id' => $this->ssd->id, 'target_vmid' => $incoming->vmid,
+        ])->save();
+
+        $queuedTo = new \ReflectionMethod(DiskMover::class, 'queuedTo');
+        $this->assertSame(8192, $queuedTo->invoke(null, $this->ssd));
+        $move->forceFill(['recorded_at' => now()])->save();
+        $this->assertSame(0, $queuedTo->invoke(null, $this->ssd));
+    }
+
+    public function test_pending_creates_reserve_target_disk_capacity(): void
+    {
+        $pending = Server::factory()->create([
+            'node_id' => $this->node->id,
+            'cluster_id' => $this->cluster->id,
+            'location_id' => $this->cluster->location_id,
+            'storage_id' => $this->ssd->id,
+            'status' => ServerStatus::Pending,
+            'disk_mib' => 4096,
+        ]);
+
+        $queuedTo = new \ReflectionMethod(DiskMover::class, 'queuedTo');
+        $this->assertSame(4096, $queuedTo->invoke(null, $this->ssd));
+        $pending->forceFill(['status' => ServerStatus::Active])->save();
         $this->assertSame(0, $queuedTo->invoke(null, $this->ssd));
     }
 
