@@ -248,6 +248,22 @@ class ResourceChangeTest extends TestCase
         $this->assertMatchesRegularExpression('#^addresses=[0-9.]+/32$#m', $this->proxmox->guestFiles[$this->server->vmid]['/etc/proxmotion/addresses.vars']);
     }
 
+    public function test_routed_upgrade_skips_an_incompatible_virtual_mac(): void
+    {
+        $this->server->forceFill(['network_model' => 'routed'])->save();
+        $this->ipv4Pool->forceFill(['network_model' => 'routed'])->save();
+        $free = $this->ipv4Pool->addresses()->whereNull('server_id')->where('is_reserved', false)->orderBy('id')->get();
+        $wrong = $free->first();
+        $wrong->forceFill(['mac_address' => '02:aa:bb:cc:dd:ee'])->save();
+        $matching = $free->get(1);
+        $matching->forceFill(['mac_address' => strtolower($this->server->mac_address)])->save();
+
+        $this->change(ipv4: 2);
+
+        $this->assertNull($wrong->refresh()->server_id);
+        $this->assertSame($this->server->id, $matching->refresh()->server_id);
+    }
+
     public function test_without_a_guest_agent_the_change_still_succeeds_with_a_note()
     {
         $this->proxmox->agentDown[$this->server->vmid] = true;

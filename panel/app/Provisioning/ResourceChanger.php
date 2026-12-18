@@ -145,9 +145,9 @@ final readonly class ResourceChanger
 
                 if ($version === IpVersion::V4) {
                     $pool = $this->ips->sameNetworkPools($location, $server->network_model, IpVersion::V4, $existingPool)
-                        ->first(fn ($candidate) => $this->ips->freeIpv4Count($candidate) >= $missing)
+                        ->first(fn ($candidate) => $this->ips->freeIpv4Count($candidate, $server) >= $missing)
                         ?? throw ProvisioningException::noAddresses('IPv4');
-                    $this->ips->assign($server, $pool, $missing, null, 0);
+                    $this->ips->assign($server, $pool, $missing, null, 0, compatibleWith: $server);
                     $existingPool ??= $pool;
                 } else {
                     $pool = $this->ips->sameNetworkPools($location, $server->network_model, IpVersion::V6, $existingPool)->first();
