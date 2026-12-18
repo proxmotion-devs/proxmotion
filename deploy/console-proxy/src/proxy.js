@@ -147,7 +147,12 @@ export function createConsoleProxy({
 
             if (connection.upstream.terminal) {
                 logger.warn(`console: server ${connection.server}: Proxmox terminal connection failed`);
-                wss.handleUpgrade(request, socket, head, (client) => closeQuietly(client, 4003, 'Terminal connection failed'));
+                wss.handleUpgrade(request, socket, head, (client) => {
+                    // An 'error' nobody listens to (a malformed frame while it
+                    // closes) would end the proxy and every other session.
+                    client.on('error', () => {});
+                    closeQuietly(client, 4003, 'Terminal connection failed');
+                });
                 return;
             }
 

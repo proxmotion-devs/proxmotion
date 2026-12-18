@@ -149,6 +149,36 @@ test('reports a terminal handshake rejection without sending upstream credential
     assert.equal(reason.toString(), 'Terminal connection failed');
 });
 
+test('survives a malformed frame from a browser whose terminal connection failed', async () => {
+    const upstream = await startUpstream(false);
+    const session = connection([upstream.url]);
+    session.upstream.terminal = { user: 'proxmotion@pve!panel', ticket: 'secret' };
+    const good = await startUpstream();
+    const proxyUrl = await startProxy(fakePanel({ [t('bad')]: session, [t('good')]: connection([good.url]) }));
+    const { port } = new URL(proxyUrl);
+    // An 'error' event nobody listens to throws and ends the whole proxy.
+    const uncaught = [];
+    const record = (error) => uncaught.push(error.message);
+    process.on('uncaughtException', record);
+    cleanup.push(() => process.off('uncaughtException', record));
+
+    const socket = net.connect(Number(port), '127.0.0.1');
+    socket.on('error', () => {});
+    cleanup.push(() => socket.destroy());
+    await once(socket, 'connect');
+    // The upgrade and an unmasked frame, which a server must refuse, in one write.
+    socket.write(
+        `GET /console-ws?ticket=${t('bad')} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n`,
+    );
+    socket.write(Buffer.from([0x81, 0x05, 0x68, 0x65, 0x6c, 0x6c, 0x6f]));
+    await Promise.race([once(socket, 'close'), new Promise((resolve) => setTimeout(resolve, 1000))]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    assert.deepEqual(uncaught, []);
+    // Still serving.
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('good')}`)).event, 'open');
+});
+
 test('rejects unknown tickets, missing tickets and other paths', async () => {
     const proxyUrl = await startProxy(fakePanel());
 
