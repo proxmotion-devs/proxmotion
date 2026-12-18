@@ -43,6 +43,8 @@ class AuthenticateApiToken
         }
 
         if (! $token->allowsIp($request->ip())) {
+            RateLimiter::hit($failures);
+
             return response()->json(['message' => 'This token may not be used from your address.'], 403);
         }
 
