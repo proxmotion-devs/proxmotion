@@ -109,7 +109,11 @@ class PanelSettingsRequest extends FormRequest
             // Email notifications (docs/adr/0044): recipients one per line or comma-separated.
             'notifications_enabled' => ['required', 'boolean'],
             'notification_recipients' => ['nullable', 'string', 'max:2550', function (string $attribute, mixed $value, Closure $fail) {
-                $addresses = self::addresses((string) $value);
+                if (! is_string($value)) {
+                    return;
+                }
+
+                $addresses = self::addresses($value);
 
                 if (count($addresses) > self::MAX_RECIPIENTS) {
                     $fail(__('Enter at most :count addresses.', ['count' => self::MAX_RECIPIENTS]));
