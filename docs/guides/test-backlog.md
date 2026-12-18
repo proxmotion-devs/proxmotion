@@ -1,7 +1,8 @@
 # Test backlog (1.0.3)
 
-Real-system verification backlog, opened on 2026-12-14 for 0.1.9-rc.2 and reconciled
-against GitHub records through 1.0.3.
+Real-system verification backlog, opened on 2026-12-14 for 0.1.9-rc.2, reconciled
+against GitHub records through 1.0.3 and audited against every panel feature on
+2026-12-18 ([§20](#20-coverage-audit-2026-12-18)).
 
 - The authoritative list of what has been verified stays in
   [AGENTS.md §10](../../AGENTS.md#not-yet-verified-against-real-systems); strike an item
@@ -32,6 +33,7 @@ against GitHub records through 1.0.3.
 17. [Scale and long runs](#17-scale-and-long-runs)
 18. [Deferred or blocked](#18-deferred-or-blocked)
 19. [Known environment notes](#19-known-environment-notes)
+20. [Coverage audit (2026-12-18)](#20-coverage-audit-2026-12-18)
 
 Each line: **ID** — what to do → what to expect. *Needs:* what must exist first.
 
@@ -1134,10 +1136,13 @@ Use disposable guests in a test lab.
     running VM in 60 s (a file written after the backup gone, VM still in pool proxmotion-test, MAC
     kept), delete_backup succeeded and the snapshot is gone from the datastore. No extra privileges
     needed. [lab-17](#lab-17)
-- [ ] **B2** — Backup and restore of a server ≥ 200 GB → within the 6-hour deadline; progress
+- [x] **B2** — Backup and restore of a server ≥ 200 GB → within the 6-hour deadline; progress
   visible.
-  - **NOT_TESTED** — The recorded backups are smaller than 200 GB. A disposable large disk and sufficient
-    backup capacity are required. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-18 PVE 9.3.1, 1.0.4-beta.4: a Debian 12 server with a 200 GiB
+    LVM-thin disk and 10 GiB of random data (the `local` directory storage had about 20 GiB
+    free). The backup took 4 minutes (vzdump read 200 GiB in 204 s, a 10.3 GB zstd archive),
+    the restore 2.5 minutes with every step and check from inside passed; the data's checksum
+    matched and a file written after the backup was gone. [lab-17](#lab-17)
 - [ ] **B3** — `GET …/storage/{storage}/content?content=backup&vmid=` on dir, NFS and PBS →
   volume, notes, size, ctime listed.
   - **PARTIALLY_VERIFIED** — 2026-12-17: dir lists volid/notes/size/ctime with pool-limited token;
@@ -1334,3 +1339,402 @@ Use disposable guests in a test lab.
 - Command used to summarise a node's traffic for 30 s (administrator on the node):
   `timeout --foreground 30 tcpdump -l -i <nic> -nn -e -q` piped into a per-destination
   summary; `--foreground` keeps `timeout` from killing the summary.
+
+## 20. Coverage audit (2026-12-18)
+
+The checklist in §§2–18 grew from release scenarios, so it did not list every feature the
+panel has. This audit compared it, on 1.0.4-beta.4, with:
+
+- the routes in `panel/routes/` (270 application routes, plus the Fortify account routes);
+- the controllers, domain services, pipelines, jobs and the scheduled commands in
+  `panel/routes/console.php`;
+- the 65 ADRs, `docs/api/openapi.yaml` and the admin screens of both themes;
+- the 206 PHP test files and 91 Vitest files;
+- `docs/wiki/Features.md`, AGENTS.md §10 and the lab notes of the 2026-12 runs.
+
+Each feature has one status:
+
+| Status | Meaning |
+| --- | --- |
+| **VERIFIED** | Passed in a recorded real run. |
+| **PARTIALLY_VERIFIED** | Part of it passed in a real run; the rest is open. |
+| **AUTOMATED_ONLY** | Covered only by automated tests with faked Proxmox, HTTP or mail. |
+| **NOT_TESTED** | No real run and no automated test found. |
+| **BLOCKED** | Needs a system, licence, hardware or decision that is missing. |
+| **NOT_APPLICABLE** | No real-system check is needed, or the feature does not exist. |
+
+The *Automated* column names the test files that cover a feature. *Sufficient* means the
+behaviour is pure panel logic that faked tests prove completely, so no real run is planned.
+
+### 20.1 Feature matrix
+
+#### Administration and security
+
+| Feature | Status | Existing IDs | Automated | New ID |
+| --- | --- | --- | --- | --- |
+| Creating an administrator (`CreateAdministrator`, audited, `new_admin` mail) | AUTOMATED_ONLY | — | `PostAuditRegressionsTest`, `AdminNotificationTest` | AD1 |
+| Editing or deleting administrators | NOT_APPLICABLE | — | No such routes; users cannot delete themselves (AGENTS.md §7 rule 10) | — |
+| Enforced 2FA before admin pages | PARTIALLY_VERIFIED | U3 (redirect without 2FA) | `TwoFactorChallengeTest`, `FirstSignInTest` | AD2 |
+| 2FA recovery codes (show, regenerate, sign in with one) | NOT_TESTED | — | none | AD3 |
+| Turning 2FA off with password confirmation | AUTOMATED_ONLY | — | `SecurityTest` (confirmation only) | AD4 |
+| Passkeys: register, sign in, delete, confirm a password | AUTOMATED_ONLY | — | `FirstSignInTest`, `SecurityTest` | AD5 |
+| Profile and password change | AUTOMATED_ONLY | — | `ProfileUpdateTest`, `SecurityTest` | AD6 |
+| Sessions: cookie flags, logout, expiry | PARTIALLY_VERIFIED | G8, U3 | `AuthenticationTest` | AD7 |
+| Login and password-reset throttling | AUTOMATED_ONLY | K31 (reset sender) | `AuthenticationTest`, `PasswordResetTest`, `RateLimitPerRouteTest` | AD8 |
+| Audit log page, actors and masking of secrets | PARTIALLY_VERIFIED | E7, K-items (single events) | `SensitiveParametersTest` | AD9 |
+| Email verification of an administrator | AUTOMATED_ONLY | — | `EmailVerificationTest` | AD10 |
+| Security headers; Inertia devtools absent outside `local` | AUTOMATED_ONLY | — | `SecurityHeadersTest` | AD11 |
+| Forgot-password response independent of the account | VERIFIED | K31 | `PasswordResetTest` | — |
+
+#### Billing API
+
+| Feature | Status | Existing IDs | Automated | New ID |
+| --- | --- | --- | --- | --- |
+| Billing systems and token creation (shown once, hashed, scoped) | PARTIALLY_VERIFIED | S1 (real token) | `BillingSystemManagementTest`, `AuthenticationTest` | AP1 |
+| Token revocation and expiry | AUTOMATED_ONLY | — | `AuthenticationTest` | AP2 |
+| Token IP/CIDR restriction behind a TLS proxy | AUTOMATED_ONLY | — | `BillingSystemManagementTest`, `TrustedProxiesTest` | AP3 |
+| Rate limits per token and per address | AUTOMATED_ONLY | — | `AuthenticationTest`, `RateLimitPerRouteTest` | AP4 |
+| Scopes | AUTOMATED_ONLY (sufficient) | — | `ScopeTest` | — |
+| Isolation between billing systems | AUTOMATED_ONLY (sufficient) | — | `BillingSystemIsolationTest` | — |
+| Idempotency keys | VERIFIED | R2 (§2.8) | `CreateServerTest` | — |
+| Every write endpoint against a real Proxmox | PARTIALLY_VERIFIED | S1 (create, terminate), R2 | API feature tests | AP5 |
+| Root password fetched once, then `410` | AUTOMATED_ONLY | — | `ServerOperationsTest` | AP6 |
+| Console links | VERIFIED | R3 (§2.8), G8 | `ConsoleLinkTest` | — |
+| Webhook delivery, signature, retries | VERIFIED | G14 | `WebhookDeliveryTest`, `WebhookEventsTest` | — |
+| Webhook admin: test event, log, send again, secret | PARTIALLY_VERIFIED | G14 | `WebhookManagementTest` | AP7 |
+| OpenAPI contract | NOT_APPLICABLE | — | `OpenApiContractTest`, `OpenApiSpecTest` | — |
+
+#### Server management
+
+| Feature | Status | Existing IDs | Automated | New ID |
+| --- | --- | --- | --- | --- |
+| Bulk creation: preview, run, retry a failed row | AUTOMATED_ONLY | — | `BulkProvisioningTest` (13 cases) | SV1 |
+| Bulk termination | AUTOMATED_ONLY | — | `ServerManagementTest`, `AdminAccessTest` | SV2 |
+| Placement groups and their storages | AUTOMATED_ONLY | — | `PlacementGroupTest`, `NodePlacerTest`, `PlacementGroupManagementTest` | SV3 |
+| OS templates allowed per package | AUTOMATED_ONLY | — | `PackageOsTemplateTest`, `PackageOsTemplateCatalogTest` | SV4 |
+| Reinstall limits | AUTOMATED_ONLY | — | `ReinstallLimitTest`, `CatalogManagementTest` | SV5 |
+| VMID reuse without the old server's data | VERIFIED | R1 (§2.8); usage on reuse 2026-12-18 | `CreateServerTest`, `LiveStatsTest` | — |
+| Server search and global search (ADR 0062, 0063) | AUTOMATED_ONLY | NW4 (Proxmox search only) | `ServerSearchTest`, `GlobalSearchTest` | SV6 |
+| Operating systems and versions page (ADR 0026) | PARTIALLY_VERIFIED | DB1 | `OperatingSystemManagementTest` | SV7 |
+| *Check against a server* (os-release) | AUTOMATED_ONLY | — | `OsReleaseCheckTest` | SV8 |
+| IP pools: generate, reserve, per-address MAC, search | PARTIALLY_VERIFIED | V7 | `IpPoolManagementTest`, `GenerateIpAddressesTest` | SV9 |
+| Removing a node Proxmox no longer lists (ADR 0057) | AUTOMATED_ONLY | — | `NodeRemovalTest` | SV10 |
+| Deleting a node disk Proxmox no longer reports | AUTOMATED_ONLY | — | `StorageHealthTest` | SV11 |
+| Console session limits (one per server, idle, cap) | AUTOMATED_ONLY | — | `deploy/console-proxy` `proxy.test.js` | SV12 |
+| Create wizard: custom placement, maintenance node, inactive template | PARTIALLY_VERIFIED | G3 | `ServerManagementTest` | SV13 |
+| Stuck task *Mark as failed* | VERIFIED | K8 | `StuckTaskTest` | — |
+| Adoption and *Add to pool* | VERIFIED | K14, K21, T14 | `ServerManagementTest` | — |
+
+#### Reports and monitoring
+
+| Feature | Status | Existing IDs | Automated | New ID |
+| --- | --- | --- | --- | --- |
+| Capacity report | AUTOMATED_ONLY | — | `ReportsTest` | RP1 |
+| Traffic and usage report of a period | AUTOMATED_ONLY | — | `ReportsTest` | RP2 |
+| Inventory and operations reports, CSV export | AUTOMATED_ONLY | — | `ReportsTest` | RP3 |
+| CSV formula escaping | AUTOMATED_ONLY (sufficient) | — | `ReportsTest` | — |
+| Usage history ranges and gap notes | PARTIALLY_VERIFIED | 2026-12-18 fb14 ranges | `UsageHistoryTest` | RP4 |
+| Readings missed while the panel was down, recovered from RRD | PARTIALLY_VERIFIED | TM2 gap repaired by hand | `UsageHistoryTest` | RP5 |
+| RRD recovery limits (30 days, 50 per collection, retries) | AUTOMATED_ONLY | — | `UsageHistoryTest` | RP6 |
+| *Disk space* per operating system | PARTIALLY_VERIFIED | U4 (Linux); FreeBSD 2026-12-18 | `DiskSpaceTest` | RP7 |
+| Notification preferences and alert thresholds | PARTIALLY_VERIFIED | G14, T9 | `NotificationSettingsTest`, `AdminNotificationTest` | RP8 |
+| Dashboard alerts, banner and bell | VERIFIED | A1, A2 | `AlertsTest` | — |
+
+#### App Marketplace
+
+| Feature | Status | Existing IDs | Automated | New ID |
+| --- | --- | --- | --- | --- |
+| Custom app in the recipe editor, draft and publish | AUTOMATED_ONLY | — | `RecipeEditorTest` | MP1 |
+| Trial runs of drafts and *Reset after trial* | AUTOMATED_ONLY | — | `AppTrialTest` | MP2 |
+| Editing a bundled app in place, *Back to bundled version* | AUTOMATED_ONLY | — | `RecipeEditorTest`, `AppPackageTest` | MP3 |
+| `.proxapp` install with diff, zip import and export | PARTIALLY_VERIFIED | G11 (package install) | `AppPackageTest`, `RecipeArchiveTest` | MP4 |
+| Archive refusals (size, paths) | AUTOMATED_ONLY (sufficient) | — | `RecipeArchiveTest` | — |
+| Paid apps and entitlements | AUTOMATED_ONLY | — | `AppEntitlementTest`, `AppEntitlementApiTest` | MP5 |
+| *Choose systems* and unavailable apps with reasons | PARTIALLY_VERIFIED | G11 | `AppManagementTest` | MP6 |
+| Custom guest scripts, manual and on events | PARTIALLY_VERIFIED | stop verified 2026-12-09 to 12-11 | `CustomScriptsTest`, `CancelScriptTest` | MP7 |
+| Guest script drafts and run logs | VERIFIED | AGENTS.md §10 *Guest scripts* (2026-12-09) | `GuestScriptsTest` | — |
+| Masking secrets in app logs | PARTIALLY_VERIFIED | Windows run 2026-12-06 | `AppLogTest` | MP8 |
+| App cancel and late finishes | VERIFIED | G11 | `AppCancelTest` | — |
+
+#### Panel settings and interface
+
+| Feature | Status | Existing IDs | Automated | New ID |
+| --- | --- | --- | --- | --- |
+| Every *Panel settings* category, applied without a restart | PARTIALLY_VERIFIED | A3, G9, G4 (single settings) | `PanelSettingsTest` | PS1 |
+| Branding: logos, favicon, colour, name | AUTOMATED_ONLY | — | `BrandingTest`, `BrandedMailViewsTest`, `ImageMetadataTest` | PS2 |
+| Updates page and release channels (ADR 0061) | AUTOMATED_ONLY | I2 (CLI upgrader) | `UpdatesTest` | PS3 |
+| Help page and setup progress | AUTOMATED_ONLY | — | `HelpPageTest` | PS4 |
+| Turkish and English | PARTIALLY_VERIFIED | G14 (mail in both) | `LocaleTest`, `TranslationsTest` | PS5 |
+| Default and Harbor parity, signed theme packages | PARTIALLY_VERIFIED | R4 (§2.8) | `ThemesTest`, `ThemeBuildTest` | PS6 |
+| Narrow screens (phone, tablet) | NOT_TESTED | — | none | PS7 |
+| Unsaved-changes guard, pending visits, guide boxes | AUTOMATED_ONLY (sufficient) | — | Vitest | — |
+| Error pages | AUTOMATED_ONLY (sufficient) | — | `ErrorPagesTest` | — |
+
+#### Background work
+
+| Feature | Status | Existing IDs | Automated | New ID |
+| --- | --- | --- | --- | --- |
+| Redis outage and reconnection | NOT_TESTED | — | none | BG1 |
+| Worker killed during a task | PARTIALLY_VERIFIED | TM2 | `StagedTaskTest` | BG2 |
+| Scheduler stopped and restarted | PARTIALLY_VERIFIED | U2 | `UsageHistoryTest` | BG3 |
+| `tasks:redispatch` of a lost job | AUTOMATED_ONLY | — | `StagedTaskTest` | BG4 |
+| Retention and pruning | AUTOMATED_ONLY | — | `UsageAdminTest`, `AppLogTest`, `BackupScheduleTest` | BG5 |
+| `moves:recheck` and `moves:release` | PARTIALLY_VERIFIED | TM1, TM2 | `ServerMoveTest` | BG6 |
+| Webhook and mail retries | VERIFIED | G14 | `WebhookDeliveryTest` | — |
+| Half-finished operations resumed or failed cleanly | VERIFIED | K16–K26, TM2–TM6 | pipeline tests | — |
+
+### 20.2 New checks
+
+Each line: **ID** — what to do → what to expect. *Needs:* what must exist first. Every
+check also covers its refusals: a wrong value, a missing right or a second request at the
+same time must fail with a readable message and change nothing.
+
+#### Administration and security
+
+- [ ] **AD1** — Create an administrator under *Administrators* → audited `user.created`, the
+  existing administrators get `new_admin` mail, the new one signs in and is led to set up
+  2FA; a duplicate email is refused. *Needs:* Mailpit or SMTP.
+  - **AUTOMATED_ONLY** — `PostAuditRegressionsTest`, `AdminNotificationTest`.
+- [ ] **AD2** — Turn on 2FA with an authenticator app → a wrong code is refused, the right
+  code confirms it, the next login asks for a code, admin pages stay closed until it is given.
+  - **PARTIALLY_VERIFIED** — U3 showed the redirect to `/settings/security` for a session
+    without 2FA. Setup with a real authenticator is open.
+- [ ] **AD3** — Show the recovery codes, sign in with one, use the same code again, then
+  regenerate → the code works once, the old set stops working after regeneration.
+  - **NOT_TESTED** — no automated test either.
+- [ ] **AD4** — Turn 2FA off → the password is asked for first; with
+  `PROXMOTION_REQUIRE_ADMIN_2FA=true` the next admin page leads back to the security page.
+  - **AUTOMATED_ONLY** — `SecurityTest` covers the password confirmation only.
+- [ ] **AD5** — Register a passkey, sign in with it, confirm a password with it, delete it →
+  each works; a deleted passkey no longer signs in. *Needs:* a browser with a platform or
+  virtual authenticator.
+  - **AUTOMATED_ONLY** — `FirstSignInTest`, `SecurityTest`.
+- [ ] **AD6** — Change the name, the email (verification asked again) and the password (the
+  current one required) → saved; a wrong current password is refused.
+  - **AUTOMATED_ONLY** — `ProfileUpdateTest`, `SecurityTest`.
+- [ ] **AD7** — On the native install: session cookies `Secure`, `HttpOnly`, `SameSite=Lax`;
+  logout ends the session; an idle session expires after `SESSION_LIFETIME`; a password change
+  ends the other sessions of that administrator.
+  - **PARTIALLY_VERIFIED** — cookie flags through the TLS proxy (G8, U3). Expiry and other
+    sessions are open.
+- [ ] **AD8** — Five wrong logins from one address behind the TLS proxy → `429` for that
+  client only, keyed on the forwarded address from `TRUSTED_PROXIES`, never on the proxy's.
+  - **AUTOMATED_ONLY** — `AuthenticationTest`, `RateLimitPerRouteTest`.
+- [ ] **AD9** — Open *Audit log* after a token creation, a cluster save, a DNS provider save, a
+  root password reset and *Show details* of app outputs → each entry names the actor (user or
+  token) and address; no secret, token, password or output value appears; filters narrow the list.
+  - **PARTIALLY_VERIFIED** — single events checked during E7 and the K-items.
+- [ ] **AD10** — A new administrator whose email is not verified → verification mail, link
+  works once, admin pages wait for it.
+  - **AUTOMATED_ONLY** — `EmailVerificationTest`.
+- [ ] **AD11** — On the native and the Docker install: the security headers of
+  `SecurityHeadersTest` are present through nginx, and `/_inertia/devtools/entries` answers
+  `404` (devtools register only in `local`).
+  - **AUTOMATED_ONLY** — `SecurityHeadersTest`; the devtools route has no test.
+
+#### Billing API
+
+- [ ] **AP1** — Create a billing system and a token with two scopes → the secret is shown once
+  and only its hash is stored; the token can use its scopes and gets `403` on the others.
+  - **PARTIALLY_VERIFIED** — S1 used a real token for 161 servers.
+- [ ] **AP2** — Revoke a token while a client polls with it; let another expire → both get
+  `401` at once.
+  - **AUTOMATED_ONLY** — `AuthenticationTest`.
+- [ ] **AP3** — Restrict a token to one address behind the TLS proxy → the allowed client
+  works; another client is refused; a forged `X-Forwarded-For` from an untrusted address does
+  not help.
+  - **AUTOMATED_ONLY** — `BillingSystemManagementTest`, `TrustedProxiesTest`.
+- [ ] **AP4** — Exceed a token's rate limit through two php-fpm workers → `429` with
+  `Retry-After`, counted in Redis across workers; repeated bad tokens from one address are
+  throttled.
+  - **AUTOMATED_ONLY** — `AuthenticationTest`, `RateLimitPerRouteTest`.
+- [ ] **AP5** — With a real token, call each write endpoint once against the lab: power,
+  reinstall, password reset, hostname, primary address, package change, rDNS, firewall and rule
+  set, snapshots, backups, SSH keys, apps (install, action, upgrade, cancel, uninstall),
+  entitlements, suspend and unsuspend → `202` with a task that succeeds; `409` while another task
+  runs; `GET /tasks/{id}` reports the result.
+  - **PARTIALLY_VERIFIED** — create and terminate (S1), idempotency (R2 §2.8). The other
+    endpoints were run from the admin panel.
+- [ ] **AP6** — Reset a password through the API and fetch it → returned once, then `410`;
+  without `servers:secrets` → `403`.
+  - **AUTOMATED_ONLY** — `ServerOperationsTest`.
+- [ ] **AP7** — In *Billing systems*: send a test event, read the delivery log, *Send again*,
+  disable an endpoint, replace the secret → the receiver sees the test event, a disabled
+  endpoint gets nothing, the new secret signs the next delivery.
+  - **PARTIALLY_VERIFIED** — delivery, signature and retries (G14).
+
+#### Server management
+
+- [ ] **SV1** — *Bulk create* ten servers with a package: preview, then submit; make one row
+  fail (hostname taken or pool empty), fix it and *Retry* that row; start a second batch on the
+  same cluster → the preview matches the result, the failed row retries alone, the second batch
+  waits, no VMID or address is shared.
+  - **AUTOMATED_ONLY** — `BulkProvisioningTest`.
+- [ ] **SV2** — *Bulk terminate* five servers, one of them busy → hostnames confirmed, the busy
+  one refused, the others terminated and audited one by one.
+  - **AUTOMATED_ONLY** — `ServerManagementTest`.
+- [ ] **SV3** — A package with a placement group of one node and one storage → its servers
+  land only there; a node of the group in maintenance is skipped; deleting the group while the
+  package names it is refused.
+  - **AUTOMATED_ONLY** — `PlacementGroupTest`, `NodePlacerTest`.
+- [ ] **SV4** — A package allowing two OS templates → the wizard, `GET /os-templates?package=`,
+  API create and reinstall offer or accept only those two; another one gets `422`.
+  - **AUTOMATED_ONLY** — `PackageOsTemplateTest`, `PackageOsTemplateCatalogTest`.
+- [ ] **SV5** — Reinstall limit 1 per day on the package; a server with its own limit → the
+  second API reinstall gets `409 reinstall_limit_reached` with `available_at`; the server's own
+  limit wins; the admin reset allows the next one.
+  - **AUTOMATED_ONLY** — `ReinstallLimitTest`.
+- [ ] **SV6** — Search for a server by hostname, address, UUID, VMID and external id, with `%`
+  and `_` typed, and open results with the keyboard → right matches, wildcards literal,
+  terminated servers as designed, answers within a second at 100+ servers.
+  - **AUTOMATED_ONLY** — `ServerSearchTest`, `GlobalSearchTest`.
+- [ ] **SV7** — On the OS templates page: add a system and a version, map a template through
+  the form, delete an unused version → the confirmation names the apps that lose it, audited.
+  - **PARTIALLY_VERIFIED** — migrations (DB1); lab templates were mapped with a helper script.
+- [ ] **SV8** — *Check against a server* on a template with an active server → the server's
+  `/etc/os-release` shown next to the template; nothing saved.
+  - **AUTOMATED_ONLY** — `OsReleaseCheckTest`.
+- [ ] **SV9** — On an IP pool: generate addresses, reserve one, set a MAC on another, search
+  with `%` → the reserved address is never allocated, the MAC reaches `net0`, the search is literal.
+  - **PARTIALLY_VERIFIED** — pools in daily use; reservation and MAC open.
+- [ ] **SV10** — A node leaves its cluster → *Not reported*; *Delete* is refused while a live
+  server is on it and allowed after; a later sync restores it if Proxmox lists it again.
+  *Needs:* a disposable node (the current lab must be kept).
+  - **AUTOMATED_ONLY** — `NodeRemovalTest`.
+- [ ] **SV11** — Detach a physical disk from a node → the disk is kept as not present until an
+  administrator deletes it. *Needs:* a node disk that can be detached.
+  - **AUTOMATED_ONLY** — `StorageHealthTest`.
+- [ ] **SV12** — Open a second console for a server while one is open, leave one idle for 15
+  minutes, keep one open past 60 minutes → the limits close them as designed.
+  - **AUTOMATED_ONLY** — `deploy/console-proxy` tests.
+- [ ] **SV13** — The create wizard with custom resources on a single node in maintenance and a
+  storage not marked *Use for servers*, and with an inactive template → created where chosen,
+  the capacity note warns when it does not fit, the server is a test server.
+  - **PARTIALLY_VERIFIED** — many creates through the wizard (G3); these choices open.
+
+#### Reports and monitoring
+
+- [ ] **RP1** — *Reports → Capacity* for a location → node, storage and pool figures match
+  Proxmox and the placement's free capacity after over-commit.
+  - **AUTOMATED_ONLY** — `ReportsTest`.
+- [ ] **RP2** — *Traffic* for the current period → per-server bytes match `traffic_periods` and
+  the period follows the reset day.
+  - **AUTOMATED_ONLY** — `ReportsTest`.
+- [ ] **RP3** — *Inventory* and *Operations* for 7, 30 and 365 days, each table as CSV → the CSV
+  has the page's filters, opens in a spreadsheet, formula-like text stays text.
+  - **AUTOMATED_ONLY** — `ReportsTest`.
+- [ ] **RP4** — The *Usage* tab over a day, week, month and year on a server with a reinstall and
+  a move → one series, gaps marked with their reason.
+  - **PARTIALLY_VERIFIED** — fb14 ranges and gap notes, 2026-12-18.
+- [ ] **RP5** — Stop the scheduler and workers for two hours, then start them → the gap is
+  recorded and filled from Proxmox's RRD; traffic counters do not change.
+  - **PARTIALLY_VERIFIED** — the TM2 gap was recorded and filled by an explicit repair.
+- [ ] **RP6** — More than 50 guests to recover, and a gap older than 30 days → 50 per
+  collection, retries after 15 minutes and 6 hours, nothing older than 30 days. *Needs:* S2's
+  guests.
+  - **AUTOMATED_ONLY** — `UsageHistoryTest`.
+- [ ] **RP7** — *Disk space* on Linux, FreeBSD and Windows guests → one system disk against its
+  allocation; other volumes listed apart.
+  - **PARTIALLY_VERIFIED** — Linux (U4) and FreeBSD (2026-12-18). Windows deferred.
+- [ ] **RP8** — Untick an event under *Settings → Notifications*, trigger it and another →
+  only the ticked one mails; a repeat is throttled; a changed threshold on *Panel settings*
+  raises or clears the alert.
+  - **PARTIALLY_VERIFIED** — delivery in both languages (G14), storage alert (T9).
+
+#### App Marketplace
+
+- [ ] **MP1** — Create a custom app in the editor, go through the five tabs, save a draft and
+  publish it → validated, audited with a diff, created inactive until activated.
+  - **AUTOMATED_ONLY** — `RecipeEditorTest`.
+- [ ] **MP2** — Try the draft on a test server, read its log, *Reset after trial* → the trial
+  runs a frozen copy, is hidden from the API, the reset rolls back to `trial base`.
+  - **AUTOMATED_ONLY** — `AppTrialTest`.
+- [ ] **MP3** — Edit a bundled app in place, install a newer package of it, compare, then *Back
+  to bundled version* → `-local.N` versions, the new bundled version stored unpublished.
+  - **AUTOMATED_ONLY** — `RecipeEditorTest`, `AppPackageTest`.
+- [ ] **MP4** — Export a version as zip and import it as a new custom app; install a package
+  that changes a version in use → import works; the in-use version is not replaced.
+  - **PARTIALLY_VERIFIED** — package installs with a diff (G11).
+- [ ] **MP5** — Make a lab copy of an app paid: install without a right, grant it from the
+  server page and the API, revoke it → refused without, allowed with, the installed app kept.
+  - **AUTOMATED_ONLY** — `AppEntitlementTest`, `AppEntitlementApiTest`.
+- [ ] **MP6** — Tick and untick systems with *Choose systems* → the server page lists the app or
+  greys it with the reason; the API catalog follows.
+  - **PARTIALLY_VERIFIED** — systems ticked through a helper during G11.
+- [ ] **MP7** — A custom script marked manual and one on `provisioned` and `addresses_changed`
+  → the manual one is offered under *Run script*, the others run after the fixed script and
+  are logged; the API cannot run them.
+  - **PARTIALLY_VERIFIED** — stopping custom scripts on Linux, FreeBSD and Windows
+    (2026-12-09 to 2026-12-11).
+- [ ] **MP8** — A Linux app with a secret input and a secret output → neither appears in the
+  stored log.
+  - **PARTIALLY_VERIFIED** — masking seen on a Windows app (2026-12-06).
+
+#### Panel settings and interface
+
+- [ ] **PS1** — Save every category of *Panel settings* with a valid and an invalid value → the
+  invalid one is refused with its field; the valid one takes effect in the web process and in
+  queued jobs without a restart.
+  - **PARTIALLY_VERIFIED** — single settings during A3, G4 and G9.
+- [ ] **PS2** — Upload a PNG, JPEG and WebP logo, a dark logo and a favicon, try an SVG, pick a
+  colour close to the warning amber → SVG refused, metadata stripped, the warning shown; the
+  name reaches page titles, mail and the console page with the support contacts.
+  - **AUTOMATED_ONLY** — `BrandingTest` with a fake disk.
+- [ ] **PS3** — The *Updates* page on a beta install, with `PROXMOTION_CHANNEL` set and unset
+  and GitHub unreachable → the inferred channel, the override, a readable error; `updates:check`
+  alerts once per version.
+  - **AUTOMATED_ONLY** — `UpdatesTest`.
+- [ ] **PS4** — *Help* on a fresh install → setup steps unticked, ticked one by one as they are
+  done; guide links follow the documentation address.
+  - **AUTOMATED_ONLY** — `HelpPageTest`.
+- [ ] **PS5** — Switch the language per administrator → kept across sessions; pages, toasts,
+  validation and error pages in that language; mail in the recipient's language.
+  - **PARTIALLY_VERIFIED** — mail in both languages (G14).
+- [ ] **PS6** — Activate Harbor and walk every admin page and flow (wizard, server tabs, console,
+  editor, reports); install a signed `.proxtheme`, then an unsigned or changed one → the same
+  features as Default; unsigned or changed packages refused.
+  - **PARTIALLY_VERIFIED** — activation and layout (R4 §2.8).
+- [ ] **PS7** — Use the dashboard, server list, server page, wizard and console at 375 px and
+  768 px in both themes → readable, every action reachable.
+  - **NOT_TESTED**.
+
+#### Background work
+
+- [ ] **BG1** — Stop Redis for two minutes while a staged task runs, the scheduler works and a
+  server page shows live figures → readable errors meanwhile; after Redis returns the task
+  finishes or fails cleanly, nothing runs twice, no lock is left.
+  - **NOT_TESTED**.
+- [ ] **BG2** — Kill the worker (`SIGKILL`) during a create and during a backup → the job is taken
+  up again after `retry_after` or by `tasks:redispatch`; no Proxmox action is repeated.
+  - **PARTIALLY_VERIFIED** — a lost settlement job recovered (TM2).
+- [ ] **BG3** — Stop the scheduler for an hour and start it → missed runs caught up without a
+  burst; usage checkpoints, backup windows and redispatch behave as designed.
+  - **PARTIALLY_VERIFIED** — scheduler cadence (U2) and the usage checkpoint of 2026-12-18.
+- [ ] **BG4** — Remove a queued task's job from Redis → republished after a minute of grace and
+  claimed once.
+  - **AUTOMATED_ONLY** — `StagedTaskTest`.
+- [ ] **BG5** — On a database with history, after `model:prune` and `backups:prune` → usage
+  samples older than 48 h, webhook deliveries older than 30 days, app and guest script logs and
+  resolved violations older than 90 days gone; rollups kept 35 and 400 days.
+  - **AUTOMATED_ONLY** — `UsageAdminTest`, `AppLogTest`, `BackupScheduleTest`.
+- [ ] **BG6** — A failed move still settling → `moves:recheck` resolves it within ten minutes;
+  `moves:release` refuses before an hour and is audited after.
+  - **PARTIALLY_VERIFIED** — TM1, TM2.
+
+### 20.3 Totals with the audit
+
+The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.
+
+The audit also found identifiers used twice: T1–T7 in §2.4 and §6, R1–R4 in §2.8 and §11.
+References qualify them by section, and the new prefixes (AD, AP, SV, RP, MP, PS, BG) are
+used nowhere else.
+
+| Scope | Unique | Verified | Partial | Automated only | Untested | Blocked | Failed | Verified share |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| §§2–18 before the audit | 171 | 115 | 34 | 0 | 5 | 16 | 1 | 67.3% |
+| §20 new checks | 60 | 0 | 23 | 34 | 3 | 0 | 0 | 0.0% |
+| **All** | 231 | 115 | 57 | 34 | 8 | 16 | 1 | 49.8% |
+
+The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
+duplicates, as in the 1.0.3 reconciliation. With partial evidence, 172 of 231 checks (74.5%) have some real-system coverage. The billing
+modules (§§4–5) stay outside the scope, and Windows checks stay deferred.
