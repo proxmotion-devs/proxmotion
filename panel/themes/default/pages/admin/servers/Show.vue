@@ -864,12 +864,7 @@ const { choose, processing, submitting } = controller;
                                     {{ $t('Created') }}
                                 </dt>
                                 <dd>
-                                    {{
-                                        formatDateTime(
-                                            server.provisioned_at ??
-                                                server.created_at,
-                                        )
-                                    }}
+                                    {{ formatDateTime(server.created_at) }}
                                 </dd>
                             </div>
                         </dl>
@@ -886,6 +881,7 @@ const { choose, processing, submitting } = controller;
 
                 <!-- Live figures from Proxmox while its VM exists (docs/adr/0036). -->
                 <ServerStatsCards
+                    :disk-mib="server.disk_mib"
                     v-if="
                         ['active', 'suspended'].includes(server.status) &&
                         !vmAway

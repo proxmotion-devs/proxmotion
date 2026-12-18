@@ -1,3 +1,5 @@
+import { usePage } from '@inertiajs/vue3';
+import { TASK_TYPE_LABELS } from '@/lib/taskTypes';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import {
     formatBitRate,
@@ -82,6 +84,55 @@ export function useUsageHistory(props: Readonly<UsageHistoryProps>) {
         controller?.abort();
     });
 
+    const page = usePage();
+    const reasons = {
+        paused: 'Collection paused',
+        unreachable: 'Proxmox API connection lost',
+        auth: 'Proxmox API authentication failed',
+        tls: 'Proxmox TLS verification failed',
+        api: 'Proxmox API request failed',
+    };
+    const gaps = computed(() => {
+        const data = history.value;
+        if (!data) return [];
+        const incidents = (data.interruptions ?? []).map((item) => ({
+            start: Date.parse(item.from),
+            end: Math.min(Date.parse(item.to), Date.parse(data.to)),
+            labels: item.coarse
+                ? [reasons[item.reason], '30-minute RRD averages']
+                : [reasons[item.reason]],
+            recovered: item.recovered,
+        }));
+        const missing = (data.gaps ?? []).flatMap((gap) => {
+            const start = Date.parse(gap.from);
+            const end = Date.parse(gap.to);
+            const labels = gap.operations.map((type) =>
+                type === 'reinstall'
+                    ? 'OS reinstall'
+                    : type === 'create'
+                      ? 'VM rebuild'
+                      : TASK_TYPE_LABELS[type],
+            );
+            const matches = incidents.filter(
+                (item) =>
+                    !item.recovered && item.start < end && item.end > start,
+            );
+            if (matches.length) {
+                for (const match of matches) match.labels.push(...labels);
+                return [];
+            }
+            return [{ start, end, labels, recovered: false }];
+        });
+        return [...incidents, ...missing].sort((a, b) => a.start - b.start);
+    });
+    const gapTime = (time: number) =>
+        new Intl.DateTimeFormat(page.props.locale, {
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+        }).format(time);
+
     const from = computed(() =>
         history.value ? Date.parse(history.value.from) : 0,
     );
@@ -155,6 +206,8 @@ export function useUsageHistory(props: Readonly<UsageHistoryProps>) {
         from,
         to,
         gapMs,
+        gaps,
+        gapTime,
         points,
         trafficBars,
         totals,

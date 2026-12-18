@@ -225,10 +225,24 @@ final readonly class GuestAgentResource
      *
      * @return list<GuestFileSystem>
      */
-    public function fileSystems(int $vmid): array
+    public function fileSystems(int $vmid, bool $freeBsd = false): array
     {
         $data = $this->get($vmid, 'get-fsinfo', []);
         $fileSystems = is_array($data) && is_array($data['result'] ?? null) ? $data['result'] : [];
+
+        // FreeBSD's agent can return an embedded error even on HTTP success.
+        if ($freeBsd && ($fileSystems['error']['class'] ?? null) === 'CommandNotFound') {
+            $status = $this->run($vmid, ['/bin/df', '-kT', '/'], timeoutSeconds: 5);
+            if ($status->exitCode !== 0 || $status->stdoutTruncated
+                || ! preg_match('~^(\S+)\h+(\S+)\h+\d+\h+(\d{1,15})\h+(-?\d{1,15})\h+\d+%\h+/\h*$~m', $status->stdout, $row)) {
+                return [];
+            }
+
+            $used = (int) $row[3] * 1024;
+            $available = max(0, (int) $row[4]) * 1024;
+
+            return [new GuestFileSystem($row[1], '/', $row[2], $used, $used + $available)];
+        }
 
         return array_values(array_map(
             fn (array $fileSystem) => GuestFileSystem::fromApi($fileSystem),

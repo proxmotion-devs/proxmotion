@@ -27,3 +27,19 @@ Keeping the 5-minute samples longer would mean about 105,000 rows per server and
 - CPU and memory are averages of instants (ADR 0039 consequences); peaks within an hour are not kept. 95th-percentile billing would need the maxima and is not done.
 - Not done: WISECP's `metrics_usage` (its contract is unknown), throttling instead of suspending (ADR 0039), graphs in WISECP.
 - Not verified on a real Proxmox, like everything built on ADR 0039's collection.
+
+## 2026-12-18 amendment — missed collections
+
+When the cluster resource request fails, the collector records one five-minute slot per affected QEMU server in `usage_interruptions`. The admin charts show the failure category, without exception text, even after the graph recovers. The collector prunes entries older than 366 days in batches.
+
+A subsequent successful collection queues `RecoverUsage` per affected server for the last 24 hours. The worker verifies the current VM's UUID marker and ownership, matches server, cluster, node and VMID, and excludes intervals crossing creation, provisioning or a move. It uses the minute average at the missed timestamp from Proxmox's day RRD. No adjacent value substitutes for an absent timestamp. A missing marker, ambiguous identity or unavailable RRD leaves a gap. Older unrecorded gaps are never filled automatically.
+
+The worker recomputes affected rollups. Recovered rates have no traffic byte deltas and are excluded from usage-limit enforcement. Only normal counter collection changes billed traffic. The admin endpoint includes interruptions, while the billing API keeps its existing response shape.
+
+## 2026-12-18 amendment — 30-day scheduler recovery
+
+The collector saves a UTC checkpoint per cluster in SQL. When a scheduled run was missed, the next run records the missing interval once per current guest, capped at 30 days. The first run after an upgrade uses the newest available server counter time if there is no checkpoint. Without either anchor it begins tracking from that run. A stopped collector is distinct from a failed Proxmox API request.
+
+Normal collection keeps its single cluster resource request. For recovery, each five-minute run schedules up to 50 affected guests per cluster, spaced five seconds apart. Workers share a per-cluster lock and start gate. Busy jobs wait for another collection. Remaining gaps are eligible again after 15 minutes and then at six-hour intervals. Each recovery reads the VM configuration and only the relevant RRD archives, up to one day query and one month query. The worker does not make one request per missing interval.
+
+Use exact minute timestamps for the last day. For older data, require a complete half hour inside both the missing period and the verified placement lifetime. Store half-hour averages in absent hourly rollups only, weighted by their coverage for daily aggregation. Keep existing observations, counters and byte totals. The chart labels recovered low-resolution intervals. Never expand an average into fabricated five-minute samples. Intervals crossing creation, provisioning, reinstallation or moves can stay empty. The migration adds cluster checkpoints and interruption end, retry and resolution fields. Apply it before restarting the workers and scheduler.

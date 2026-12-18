@@ -213,6 +213,23 @@ class LiveStatsTest extends TestCase
         $this->stats(['history' => 1])->assertOk()->assertJsonPath('stats', null)->assertJsonPath('history', []);
     }
 
+    public function test_only_freebsd_uses_df_when_fsinfo_is_unsupported(): void
+    {
+        $this->proxmox->unsupportedFsInfo = true;
+        $disk = app(DiskSpace::class);
+        $this->assertSame([], $disk->refresh($this->server)['file_systems']);
+
+        $this->osTemplate->distribution = 'freebsd';
+        $this->server->setRelation('osTemplate', $this->osTemplate);
+        $this->proxmox->execHandler = fn () => [0, "/dev/da0p2  ufs  100  20  70  22%  /\n", ''];
+        $this->assertSame([
+            ['mountpoint' => '/', 'type' => 'ufs', 'used_bytes' => 20480, 'total_bytes' => 92160],
+        ], $disk->refresh($this->server)['file_systems']);
+
+        $this->proxmox->execHandler = fn () => [0, 'invalid', ''];
+        $this->assertSame([], $disk->refresh($this->server)['file_systems']);
+    }
+
     public function test_disk_space_comes_from_the_guest_agent_once_a_minute()
     {
         $this->proxmox->guestFileSystems[100] = [

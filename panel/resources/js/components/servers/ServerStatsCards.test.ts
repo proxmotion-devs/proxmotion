@@ -86,7 +86,14 @@ const answer = (
 const mountCards = (portSpeedMbps: number | null = 100) =>
     mount(ServerStatsCards, {
         props: { serverUuid: 'server-uuid', portSpeedMbps },
-        global: { mocks: { $t: (key: string) => key } },
+        global: {
+            mocks: {
+                $t: (key: string, params?: { percent?: string }) =>
+                    key === 'of :total (:percent %)'
+                        ? params?.percent + '%'
+                        : key,
+            },
+        },
     });
 
 describe('ServerStatsCards', () => {
@@ -107,6 +114,20 @@ describe('ServerStatsCards', () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+    });
+
+    it('bounds the displayed CPU and labels both percentage axes', async () => {
+        answer(sample({ cpu_percent: 103, memory_bytes: 3 * 1024 ** 3 }));
+        const wrapper = mountCards();
+        await flushPromises();
+        expect(wrapper.text()).not.toContain('103%');
+        expect(wrapper.get('[data-test="stats-memory"]').text()).not.toContain(
+            '150%',
+        );
+        const axes = wrapper.findAll('[data-test="percent-axis"]');
+        expect(axes).toHaveLength(2);
+        for (const axis of axes) expect(axis.text()).toBe('100%50%0%');
+        wrapper.unmount();
     });
 
     it('shows the figures and the last hour on opening', async () => {
@@ -217,6 +238,28 @@ describe('ServerStatsCards', () => {
         );
     });
 
+    it('shows a single meter without duplicate root capacity', async () => {
+        answer(sample(), [], {
+            available: true,
+            time: 1,
+            file_systems: [
+                {
+                    mountpoint: '/',
+                    type: 'ufs',
+                    used_bytes: 1.5 * 1024 ** 3,
+                    total_bytes: 10.7 * 1024 ** 3,
+                },
+            ],
+        });
+        const wrapper = mountCards();
+        await wrapper.setProps({ diskMib: 12288 });
+        await flushPromises();
+        expect(wrapper.find('details').exists()).toBe(false);
+        expect(wrapper.text()).toContain('1.5 GiB / 12 GiB · 12.5%');
+        expect(wrapper.text()).not.toContain('10.7 GiB');
+        wrapper.unmount();
+    });
+
     it('shows the disk space of a running server, the root file system first', async () => {
         fetchMock.mockResolvedValueOnce({
             ok: true,
@@ -244,26 +287,23 @@ describe('ServerStatsCards', () => {
             }),
         });
         const wrapper = mountCards();
+        await wrapper.setProps({ diskMib: 12288 });
         await flushPromises();
 
         const rows = wrapper.findAll('[data-test="disk-space-file-system"]');
-        expect(rows).toHaveLength(2);
-        // Each file system in a card of its own, inside the section's border.
-        expect(rows.every((row) => row.classes('border'))).toBe(true);
-        expect(
-            wrapper.get('[data-test="stats-disk-space"]').classes('border'),
-        ).toBe(true);
-        expect(rows[0].text()).toContain('/');
-        expect(rows[0].text()).toContain('9 GiB');
-        expect(
-            rows[0].get('[role="progressbar"]').attributes('aria-valuenow'),
-        ).toBe('90');
-        expect(rows[0].find('.bg-destructive').exists()).toBe(true);
-        expect(rows[0].get('.text-destructive').text()).toBe('90%');
-        expect(rows[1].text()).toContain('/boot');
-        expect(rows[1].text()).toContain('10%');
-        expect(rows[1].find('.bg-primary').exists()).toBe(true);
-        expect(rows[1].find('.text-destructive').exists()).toBe(false);
+        expect(rows).toHaveLength(1);
+        expect(wrapper.get('details').text()).not.toContain('10 GiB');
+        expect(wrapper.text()).not.toContain('90%');
+        const allocated = wrapper.findAll('[data-test="disk-allocation"]');
+        expect(allocated).toHaveLength(1);
+        expect(wrapper.get('details').attributes('open')).toBeUndefined();
+        expect(wrapper.get('details').text()).toContain('/boot');
+        expect(allocated[0].text()).not.toContain('90%');
+        expect(allocated[0].text()).toContain('9 GiB / 12 GiB · 75%');
+        expect(rows[0].text()).toContain('/boot');
+        expect(rows[0].text()).toContain('10%');
+        expect(rows[0].find('.bg-primary').exists()).toBe(true);
+        expect(rows[0].find('.text-destructive').exists()).toBe(false);
     });
 
     it('says when the guest agent did not answer for the disk space', async () => {

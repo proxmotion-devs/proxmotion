@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Usage\UsageHistory;
+use App\Domain\Usage\UsageInterruptions;
 use App\Http\Controllers\Controller;
 use App\Models\Server;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +21,12 @@ class ServerUsageController extends Controller
     {
         $range = $request->validate(['range' => ['sometimes', 'string', Rule::in(array_keys(UsageHistory::RANGES))]])['range'] ?? UsageHistory::DEFAULT_RANGE;
 
-        return response()->json($history->for($server, $range));
+        $data = $history->for($server, $range);
+
+        return response()->json([
+            ...$data,
+            'gaps' => $history->gaps($server, $data['points'], $data['interval_seconds']),
+            'interruptions' => UsageInterruptions::intervals($server, $data['from'], $data['to']),
+        ]);
     }
 }

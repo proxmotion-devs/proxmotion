@@ -94,6 +94,14 @@ Works on any x86-64 Linux distribution; this is the fastest path.
    ONLY="ubuntu-24.04 debian-12" ./prepare-images.sh
    ```
 
+The cloud images let root log in over SSH only with a key. The script turns password logins
+for root on (`disable_root: false` and `ssh_pwauth: true` for cloud-init,
+`/etc/ssh/sshd_config.d/10-proxmotion.conf` with `PermitRootLogin yes` for sshd), so the
+root password Proxmotion shows works over SSH as with templates made by hand
+([iso-templates.md](iso-templates.md)). With `ROOT_LOGIN=key` root logs in with a key only
+(`PermitRootLogin prohibit-password`, password logins off); the password then works on the
+console only.
+
 If `virt-customize` fails, run `libguestfs-test-tool`; it prints what is missing.
 
 ### Windows

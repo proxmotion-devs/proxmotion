@@ -111,7 +111,9 @@ return [
     */
 
     'from' => [
-        'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
+        // An empty MAIL_FROM_ADDRESS= (the native installer and the production .env.example
+        // write one) counts as unset: mail without a sender fails to send.
+        'address' => env('MAIL_FROM_ADDRESS') ?: 'hello@example.com',
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
 

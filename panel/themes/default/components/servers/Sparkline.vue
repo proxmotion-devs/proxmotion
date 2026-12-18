@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import {
     serverStatsChart,
     useLocale,
+    useFormatters,
     type ServerStatsPoint,
 } from '@proxmotion/theme-sdk';
 const { HISTORY_MS, linePath, nearestPoint } = serverStatsChart;
@@ -19,6 +20,7 @@ const props = defineProps<{
     end: number;
     /** Top of the scale; the largest value shown when not given. */
     max?: number | null;
+    percentageAxis?: boolean;
     format: (value: number | null) => string;
 }>();
 
@@ -27,6 +29,7 @@ const HEIGHT = 40;
 /** A longer gap between two points breaks the line (Proxmox had no data). */
 const GAP_MS = 3 * 60 * 1000;
 
+const { formatPercent } = useFormatters();
 const { locale } = useLocale();
 
 const start = computed(() => props.end - HISTORY_MS);
@@ -80,11 +83,21 @@ const hoverTime = computed(() =>
 </script>
 
 <template>
-    <div class="relative">
+    <div class="relative" :class="{ 'pr-10': percentageAxis }">
+        <div
+            v-if="percentageAxis"
+            class="absolute inset-y-0 right-0 flex flex-col justify-between text-right text-[10px] leading-none text-muted-foreground tabular-nums"
+            data-test="percent-axis"
+        >
+            <span v-for="tick in [100, 50, 0]" :key="tick">{{
+                formatPercent(tick)
+            }}</span>
+        </div>
         <svg
             :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
             preserveAspectRatio="none"
-            class="h-10 w-full touch-none overflow-visible"
+            class="w-full touch-none overflow-visible"
+            :class="percentageAxis ? 'h-14' : 'h-10'"
             role="img"
             :aria-label="series.map((item) => item.label).join(', ')"
             @pointermove="hover"
@@ -97,6 +110,16 @@ const hoverTime = computed(() =>
                 :y2="HEIGHT - 0.5"
                 class="stroke-border"
                 vector-effect="non-scaling-stroke"
+            />
+            <line
+                v-if="percentageAxis"
+                x1="0"
+                :x2="WIDTH"
+                :y1="HEIGHT / 2"
+                :y2="HEIGHT / 2"
+                class="stroke-border"
+                vector-effect="non-scaling-stroke"
+                stroke-dasharray="3 3"
             />
             <path
                 v-for="path in paths"

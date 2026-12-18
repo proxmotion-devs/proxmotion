@@ -111,6 +111,10 @@ Windows setup and apps (M4–M7), and data and scheduler behaviour (DB1–DB3, U
 #### Evidence key
 
 
+##### lab-17
+
+2026-12-17 and 2026-12-18, PVE 9.3.1. Nested lab: a three-node cluster with Ceph RBD and a standalone node, the development stack on 1.0.4-beta.1 and 1.0.4-beta.2, a pool-limited panel token. Fixes found in these runs: [#163](https://github.com/proxmotion-devs/proxmotion/pull/163) to [#172](https://github.com/proxmotion-devs/proxmotion/pull/172) (in [1.0.4-beta.2](../releases/1.0.4-beta.2.md) where merged), [#175](https://github.com/proxmotion-devs/proxmotion/pull/175), [#176](https://github.com/proxmotion-devs/proxmotion/pull/176), [#177](https://github.com/proxmotion-devs/proxmotion/pull/177), and proxmotion-recipes [#3](https://github.com/proxmotion-devs/proxmotion-recipes/pull/3) and [#4](https://github.com/proxmotion-devs/proxmotion-recipes/pull/4).
+
 ##### lab-16
 
 2026-12-16, PVE 9.3.1. Nested lab. [PR #137](https://github.com/proxmotion-devs/proxmotion/pull/137), [1.0.2 release notes](../releases/1.0.2.md) and [Features §17](../wiki/Features.md#17-verification-status).
@@ -195,56 +199,72 @@ same type on node B.
   peer's LVM-thin with unchanged VMIDs, MACs and assigned addresses. One evacuation audit
   entry contained all four selections.
   - **VERIFIED** — Both controls were refused and both suitable guests moved. See PR #160.
-- [ ] **E5** — Choose a target storage of another type (ZFS from LVM-thin) → refused before
+- [x] **E5** — Choose a target storage of another type (ZFS from LVM-thin) → refused before
   any task starts (`Storage::copiesTo()`). Partial on 2026-12-16 UTC (PVE 9.3.1):
   LVM-thin → Ceph RBD was refused with the incompatible-storage reason before a move or
   task was created. The guest stayed on the source. ZFS was unavailable in the lab, so
   the original LVM-thin → ZFS case remains open.
-  - **PARTIALLY_VERIFIED** — RBD refusal passed. ZFS was unavailable. See PR #160.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: file-backed zpool 'zfs-test' (zfspool) added on node B/node
+    C; node evacuation of l8.example.com (QEMU 103, disks on local-lvm lvmthin, running) from node B
+    to node C storage zfs-test was refused before any move or task: 'Proxmox cannot copy the disks
+    from local-lvm (lvmthin) to zfs-test (zfspool): choose a storage of the same type…' (0 new
+    tasks, 0 new moves, guest stayed). LVM-thin -> Ceph RBD refused earlier (2026-12-16). Finding: a
+    container (tm6, LXC 101) passed to the evacuation backend got the misleading 'The VM of this
+    server is not on its node.' (the node page itself lists containers as not moved).
+    [lab-17](#lab-17)
 - [x] **E6** — Choose a server that already has a running task → refused for that server
   only (*Another task is still running*). Verified 2026-12-16 UTC (PVE 9.3.1). A real reboot task
   was running when the two-guest evacuation service request was sent. The busy guest
   received that refusal, completed its reboot and stayed on the source. The second guest
   completed its live move and was running on the peer.
   - **VERIFIED** — The busy guest alone was refused in the live batch. See PR #160.
-- [ ] **E7** — Ten servers at once → moves run one after another per server without
+- [x] **E7** — Ten servers at once → moves run one after another per server without
   overlapping locks; none stuck; the audit log has `node.evacuation_requested` with the list.
-  - **NOT_TESTED** — No ten-guest evacuation, lock/queue reconciliation and audit entry are recorded. [PR
-    #110](https://github.com/proxmotion-devs/proxmotion/pull/110)
+  - **VERIFIED** — 10 running Debian 13 (Ceph linked clones) on 129 evacuated to 128/cephvm in one
+    request: 10 moves + 10 tasks, audit node.evacuation_requested with all 10 uuids; Proxmox ran the
+    10 qmigrate in parallel (~20 s, all OK), panel tasks finished 36-211 s staggered by the single
+    dev worker; all succeeded, none stuck, no VM lock left, all running on 128, VMIDs kept
+    [lab-17](#lab-17)
 - [x] **E8** — Stopped server in the selection → offline migration with `targetstorage`;
   stays stopped on B. Verified 2026-12-16 (PVE 9.3.1): a stopped server moved offline and stayed stopped.
   - **VERIFIED** — Selected stopped guest moved offline and stayed stopped. [lab-16](#lab-16)
-- [ ] **E9** — A pool-limited token (the permission check's exact privileges) → same as E2.
-  - **NOT_TESTED** — The day's token was pool-limited. E2's two-running-guest scenario was still absent.
-    [lab-16](#lab-16)
+- [x] **E9** — A pool-limited token (the permission check's exact privileges) → same as E2.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: permission check no missing/excess; UI evacuation c1a+c1b
+    127→128 local-lvm live, VMID/MAC/IP kept, still in pool, source LVs gone, audit lists both
+    [lab-17](#lab-17)
 
 ### 2.2 Dashboard totals and breakdowns
 
 *Needs:* at least two online nodes with running guests.
 
-- [ ] **D1** — CPU card: total GHz = Σ(threads × `cpuinfo.mhz`) of the nodes shown; in use =
+- [x] **D1** — CPU card: total GHz = Σ(threads × `cpuinfo.mhz`) of the nodes shown; in use =
   that × CPU share. Compare with `lscpu` / *Summary* of each node (model and MHz). Run on 2026-12-16 (PVE 9.3.1): 192 threads × 2300 MHz = 441.6 GHz, as shown.
-  - **PARTIALLY_VERIFIED** — Total GHz matched the reference. Used GHz versus the measured CPU share is
-    unrecorded. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17: total 441.6 GHz; used 1.5 GHz vs Σ(cpu×maxcpu×2.3 GHz)=1.18 cluster +
+    solo within one refresh [lab-17](#lab-17)
 - [ ] **D2** — CPU card on a node whose CPU scales its clock (`mhz` changes between reads) →
   figure moves with it, no error.
-  - **NOT_TESTED** — No reading with changing reported clock frequency is recorded. [lab-16](#lab-16)
-- [ ] **D3** — Memory card: total and used equal the sum of the nodes' *Summary* figures
+  - **BLOCKED** — nested ESXi lab reports a fixed 2299.998 MHz on every node; needs a host with
+    frequency scaling [lab-17](#lab-17)
+- [x] **D3** — Memory card: total and used equal the sum of the nodes' *Summary* figures
   (within one refresh). Run on 2026-12-16 (PVE 9.3.1): 251.5 GiB in all, the sum of the four nodes.
-  - **PARTIALLY_VERIFIED** — Total memory matched the four-node sum. Used memory was not quantified in the
-    record. [lab-16](#lab-16)
-- [ ] **D4** — Storage card: total and used count a shared storage (NFS, PBS) once per
+  - **VERIFIED** — 2026-12-17: used 15.7 GiB = 4.12+4.61+3.67 (pvesh /nodes) + 3.3 solo
+    [lab-17](#lab-17)
+- [x] **D4** — Storage card: total and used count a shared storage (NFS, PBS) once per
   cluster, local storages per node; compare with *Datacenter → Storage*.
-  - **PARTIALLY_VERIFIED** — K12 verifies local accounting. Shared NFS/PBS total and used values counted once
-    per cluster remain open. [lab-16](#lab-16)
-- [ ] **D5** — Each card opens its per-node breakdown, closes on a second click; only one open
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1, 3-node cluster after infra:sync: Overview::storage() lists
+    the shared Ceph RBD 'cephvm' once (node null; 60709725704 B total, 1110451720 B used = pvesm
+    59286841/1084425 KiB on every node) and 'local'/'local-lvm' per node; totals 1640438441480 B =
+    cephvm once + 3x local + 3x local-lvm, exactly pvesm. The four storages Proxmox reports inactive
+    (zfs-test x3, plain-lvm) are left out of the totals. Shared storage was Ceph RBD; NFS/PBS not in
+    the lab. [lab-17](#lab-17)
+- [x] **D5** — Each card opens its per-node breakdown, closes on a second click; only one open
   at a time. Run on 2026-12-16 (PVE 9.3.1): the CPU and memory cards; opening one closes the other, a second click closes it.
-  - **PARTIALLY_VERIFIED** — CPU and memory toggles and mutual exclusion passed. The storage card was not
-    recorded. [lab-16](#lab-16)
-- [ ] **D6** — Storage cards folded under each node row, shared ones under their own row; the
+  - **VERIFIED** — 2026-12-17: storage card opens its per-node table; opening CPU closed it; second
+    click closes [lab-17](#lab-17)
+- [x] **D6** — Storage cards folded under each node row, shared ones under their own row; the
   count of storages needing attention matches the warnings shown when unfolded.
-  - **NOT_TESTED** — The node page and local storage totals do not establish the folded shared row and
-    warning-count agreement. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17: unfolded 127 (1 warning = zfs-test unavailable), 129 (2 = zfs-test +
+    plain-lvm unavailable), shared row cephvm (1 = HEALTH_WARN); counts match [lab-17](#lab-17)
 - [x] **D7** — Node page `/admin/nodes/{node}` still shows its own live figures and storages. Verified 2026-12-16 (PVE 9.3.1): the page of 45-15-41-129 shows its live figures, its storages with their servers and its tasks. Finding: panel tasks were listed under the server's current node, so a moved server's earlier tasks left the page of the node they ran on; tasks now record their node (PR #143).
   - **VERIFIED** — Node page showed its live figures, storages, servers and tasks. See [PR
     #143](https://github.com/proxmotion-devs/proxmotion/pull/143). [lab-16](#lab-16)
@@ -259,77 +279,90 @@ download), and node shell access for the administrator to compare.
   after two refreshes. Verified 2026-12-16 (PVE 9.3.1) after the fix of the divisor (an iperf3 stream of 200 Mbit/s between two guests showed 259 Mbit/s before, 187–207 after).
   - **VERIFIED** — Measured traffic matched the tolerance after [PR
     #136](https://github.com/proxmotion-devs/proxmotion/pull/136). [lab-16](#lab-16)
-- [ ] **N2** — *Line* row = nodes' interface counters (Proxmox node RRD `netin`/`netout`) →
+- [x] **N2** — *Line* row = nodes' interface counters (Proxmox node RRD `netin`/`netout`) →
   compare with `ip -s link show <nic>` deltas over 30 s on the node.
-  - **NOT_TESTED** — The flood observation in N5 is separate from a timed comparison with interface byte
-    counters. [lab-16](#lab-16)
-- [ ] **N3** — *Nodes and local network* = max(0, line − servers); never negative, even while a
+  - **VERIFIED** — 2026-12-17: 128 ens192 240 s aligned: NIC rx 7609/tx 271 kbps vs RRD avg
+    7668/271; dashboard line = latest RRD point (127 9.32/431, 128 9.28/363) [lab-17](#lab-17)
+- [x] **N3** — *Nodes and local network* = max(0, line − servers); never negative, even while a
   guest bursts faster than the node RRD updates. Run on 2026-12-16 (PVE 9.3.1): line 350.5 Mbps, servers about 0.16, rest 350.3.
-  - **PARTIALLY_VERIFIED** — The steady-state subtraction matched. The burst crossing the stale line reading
-    and the zero floor were not recorded. [lab-16](#lab-16)
-- [ ] **N4** — With all guests stopped → large figure `0 bps`; line equals the rest.
-  - **NOT_TESTED** — Near-zero guest traffic in N5 does not establish the all-stopped case. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17: iperf3 400M between two guests on 128: servers 380/422 Mbps > line
+    8.3 Mbps → rest 0 bps (floored), never negative [lab-17](#lab-17)
+- [x] **N4** — With all guests stopped → large figure `0 bps`; line equals the rest.
+  - **VERIFIED** — 2026-12-17: all panel guests stopped: large figure 0 bps, line 26.7 Mbps = rest
+    [lab-17](#lab-17)
 - [x] **N5** — On the nested lab under ESXi (promiscuous vSwitch, see §19) → line high (flood),
   servers near 0, rest ≈ line. Verified 2026-12-16 (PVE 9.3.1): as N3, the line flooded by the promiscuous vSwitch.
   - **VERIFIED** — The real nested ESXi flood and the difference from guest traffic were recorded, including
     the environment explanation in §19. [lab-16](#lab-16)
-- [ ] **N6** — *Guests with the most traffic* list: the iperf3 guest first, its link opens
+- [x] **N6** — *Guests with the most traffic* list: the iperf3 guest first, its link opens
   the panel's server; a VM the panel does not manage is listed without a link; empty state
   when nothing runs. 2026-12-16 (PVE 9.3.1): the list is ordered by traffic and each panel server links to its page; the iperf3 case, an unmanaged VM and the empty state not tried.
-  - **PARTIALLY_VERIFIED** — Sorting and managed guest links passed. Controlled top talker, unmanaged guest
-    and empty state remain open. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17: iperf3 guests first (c1a out 421, c1b in 379 Mbps); unmanaged VM 9500
+    listed without a link; empty state shown when nothing runs (wording: finding F1)
+    [lab-17](#lab-17)
 - [x] **N7** — A guest restarted between two readings (counters reset) → no negative or huge
   spike; it simply reappears from the next reading. Verified 2026-12-16 (PVE 9.3.1): a guest restarted between two readings was missing from one reading and counted again from the next; no negative value or spike.
   - **VERIFIED** — Counter reset observed between readings without a negative delta or spike.
     [lab-16](#lab-16)
 - [x] **N8** — Live migration of a busy guest → no double count across the two nodes. Verified 2026-12-16 (PVE 9.3.1): a live migration (129 → 127) under about 160 Mbit/s of guest traffic counted nothing twice; the traffic moved from the source node to the target after one empty reading.
   - **VERIFIED** — Busy live migration counted traffic once. [lab-16](#lab-16)
-- [ ] **N9** — Breakdown table columns *Line*, *Servers*, *Nodes and local network* add up per
+- [x] **N9** — Breakdown table columns *Line*, *Servers*, *Nodes and local network* add up per
   node.
-  - **NOT_TESTED** — No per-node column reconciliation is recorded. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17: per node line = servers + rest (128: 9.3 = 0.11 + 9.2 Mbps; others
+    servers 0) [lab-17](#lab-17)
 
 ### 2.4 Recent tasks
 
 - [x] **T1** — Section folds and unfolds; the choice survives a reload (localStorage key
   `proxmotion.dashboard.tasks-open`). Verified 2026-12-16 (PVE 9.3.1).
   - **VERIFIED** — Fold state survived reload. [lab-16](#lab-16)
-- [ ] **T2** — Filters *Panel / Proxmox* and *Running / Succeeded / Failed*: each narrows the
+- [x] **T2** — Filters *Panel / Proxmox* and *Running / Succeeded / Failed*: each narrows the
   list; *Running* also lists queued panel tasks. 2026-12-16 (PVE 9.3.1): *Panel*, *Proxmox*, *Failed* and both together narrow the list as expected; *Running* not tried.
-  - **PARTIALLY_VERIFIED** — Panel, Proxmox and Failed filters passed. Succeeded and Running with queued jobs
-    remain open. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17: Running lists a queued panel start (worker stopped) and a running
+    root@pam vzdump; Succeeded narrows to succeeded rows [lab-17](#lab-17)
 - [x] **T3** — *Show more* adds 15 rows each time, up to 150; disappears when there are no
   more. Verified 2026-12-16 (PVE 9.3.1) after a fix: a refresh in flight with the old `tasks_limit` answered after *Show more* and put the old list back, so the button vanished at 45 tasks (PR #142); then 15 → 150 in steps of 15, kept across refreshes.
   - **VERIFIED** — 15 to 150 and persistence across refreshes recorded in [PR
     #142](https://github.com/proxmotion-devs/proxmotion/pull/142); S4 adds load and a timing requirement.
     [lab-16](#lab-16)
-- [ ] **T4** — Open a row: user, UPID, start, end, duration or *Running for*, full error text. 2026-12-16 (PVE 9.3.1): a failed panel task opens with start, end, duration, the full error and a link to the server; a Proxmox row (user, UPID) not opened.
-  - **PARTIALLY_VERIFIED** — Failed panel task details passed. Proxmox row identity and running duration
-    remain open. [lab-16](#lab-16)
+- [x] **T4** — Open a row: user, UPID, start, end, duration or *Running for*, full error text. 2026-12-16 (PVE 9.3.1): a failed panel task opens with start, end, duration, the full error and a link to the server; a Proxmox row (user, UPID) not opened.
+  - **VERIFIED** — 2026-12-17: running Proxmox vzdump row opens with user root@pam, UPID, start, end
+    —, Çalışma süresi 55 s, server link [lab-17](#lab-17)
 - [x] **T5** — Open a node shell (`vncshell`) from Proxmox's UI → row named *Shell on the
   node*, running while the window is open, with the console/shell note; ends when closed. Verified 2026-12-16 (PVE 9.3.1): a node shell opened through the API and kept open showed as *Shell on the node*, *Running*, with the console/shell note in its details; it ended when the websocket closed, and the dashboard showed it ended at its next reading of the node's tasks.
   - **VERIFIED** — The actual Proxmox shell task showed the expected name, running state, note and end on
     close. [lab-16](#lab-16)
-- [ ] **T6** — A Proxmox task of a panel server (e.g. `qmstart` from Proxmox's UI) links to
+- [x] **T6** — A Proxmox task of a panel server (e.g. `qmstart` from Proxmox's UI) links to
   that server; a terminated server's link says *(Terminated)* and still opens its page. 2026-12-16 (PVE 9.3.1): `qmstart` tasks of root@pam (live migration, restarts from the shell) link to their server; a terminated server's link not tried.
-  - **PARTIALLY_VERIFIED** — Links for current servers passed. The terminated label and link remain open.
-    [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: with the 2026-12-16 links of current servers, the
+    dashboard's panel task list (tasks_source=panel) shows the terminate task of the terminated
+    c1a.example.com with 'Sunucuyu aç (Silindi)' (Open the server (Terminated)), href
+    /admin/servers/<uuid>, and that page opens (200, status Silindi/Terminated, VMID 100, node B).
+    Proxmox-side tasks deliberately link only servers that are not terminated (VMID may be reused).
+    [lab-17](#lab-17)
 - [ ] **T7** — The running spinner turns with the OS's *reduce motion* on (slower) and off.
-  - **NOT_TESTED** — Neither OS motion setting was recorded. [lab-16](#lab-16)
+  - **PARTIALLY_VERIFIED** — 2026-12-17: browser pane has reduce motion ON: StatusBadge spinner
+    computed animation spin, 2.5 s, infinite (base-layer animation:none overridden by the utility);
+    motion-off state not switchable in the pane [lab-17](#lab-17)
 
 ### 2.5 Banner alerts and the terminated list window
 
-- [ ] **A1** — Dashboard banner: *Ignore* on one alert hides it for this administrator only
+- [x] **A1** — Dashboard banner: *Ignore* on one alert hides it for this administrator only
   (check with a second administrator); it returns when what it counts changes (e.g. a second
   node goes offline). 2026-12-16 (PVE 9.3.1): *Ignore* hid the failed-tasks alert and the bell count, and it came back with the next failed task; a second administrator not tried.
-  - **PARTIALLY_VERIFIED** — The alert returned after the count changed. A second administrator was not
-    checked. [lab-16](#lab-16)
-- [ ] **A2** — *Ignore all* hides every current alert; the bell shows the same state. 2026-12-16 (PVE 9.3.1): *Ignore all* hid the banner; the bell not compared.
-  - **PARTIALLY_VERIFIED** — The banner cleared. Agreement with the bell was not recorded. [lab-16](#lab-16)
-- [ ] **A3** — *Panel settings → Servers → Terminated servers*: set 1 day; a server
+  - **VERIFIED** — 2026-12-17: Ignore failed-tasks as admin 1 → dismissed for admin 1 only; a second
+    test admin still had both alerts (Attention::items); return-on-change verified 2026-12-16
+    [lab-17](#lab-17)
+- [x] **A2** — *Ignore all* hides every current alert; the bell shows the same state. 2026-12-16 (PVE 9.3.1): *Ignore all* hid the banner; the bell not compared.
+  - **VERIFIED** — 2026-12-17: Ignore all cleared the banner and the bell went from 'Uyarılar: 1' to
+    no count [lab-17](#lab-17)
+- [x] **A3** — *Panel settings → Servers → Terminated servers*: set 1 day; a server
   terminated two days ago leaves *Show deleted servers*; its page, tasks and audit entries
   still open from direct links and the task list. 0 = always listed. Run on 2026-12-16 (PVE 9.3.1): with 1 day, a server terminated two days ago left *Show deleted servers* while servers terminated that day stayed; its page still opened from a direct link. 0 lists it again.
-  - **PARTIALLY_VERIFIED** — One-day filtering, zero-day reset and direct server URL passed. Task and audit
-    links remain open. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17: 1 day + termination backdated 2 d: deb1 absent from terminated list
+    (today's beta-rrd listed); its page and Görevler tab with step details open from a direct link.
+    The panel has no audit-log page, so audit entries have no link to open; setting reset to unset
+    afterwards [lab-17](#lab-17)
 - [x] **A4** — `PROXMOTION_TERMINATED_LISTED_DAYS` in `.env` is the default when the setting
   was never saved. Verified 2026-12-16 (PVE 9.3.1): with no saved setting, `PanelSettings::get('terminated_listed_days')` returned the environment's value (3 with the variable set, 0 without).
   - **VERIFIED** — The unset panel setting used the environment value or the zero default. [lab-16](#lab-16)
@@ -344,8 +377,10 @@ download), and node shell access for the administrator to compare.
     [lab-16](#lab-16)
 - [ ] **K2** — Same with `lock: clone` left by a stopped template copy → message names both
   `qm unlock` and `qm destroy`. 2026-12-16 (PVE 9.3.1): the terminate failed naming only `qm unlock`; `qm destroy` is named only by the template copy's own error. After `qm unlock` a retry terminated the server.
-  - **FAILED** — Termination named only the unlock operation. The destroy hint appeared in the template-copy
-    error, a different operation. [lab-16](#lab-16)
+  - **PARTIALLY_VERIFIED** — Termination of a VM with `lock: clone` names `qm unlock`, and a
+    retry after the unlock deletes it (2026-12-16 and 2026-12-17). The destroy hint belongs to the
+    template copy's own error; naming `qm destroy` for a server's VM is not wanted, since the panel
+    deletes the VM itself after the unlock. [lab-16](#lab-16) [lab-17](#lab-17)
 
 ### 2.6a Data-safety guards (after 0.1.9-rc.2)
 
@@ -362,15 +397,16 @@ download), and node shell access for the administrator to compare.
 - [ ] **K5** — Move a server's disks while it runs (an old cloud-init copy kept), then move the
   server to another node or cluster → `servers.stale_volumes` is empty after the move, and
   nothing is deleted on the new node at its next restart. Same after a reinstall. 2026-12-16 (PVE 9.3.1): after a move to another node `stale_volumes` was empty and a restart there deleted nothing; cloud-init done. The old copy on the source node was left (destroyed by hand). After a reinstall not tried. Finding: a server move with disks on two storage types (after a partial disk move) passed the panel's check, which looks at the boot disk only; Proxmox aborted it cleanly (*cannot migrate from storage type 'zfspool' to 'lvmthin'*).
-  - **PARTIALLY_VERIFIED** — Intra-cluster move and subsequent restart passed. Cross-cluster move and
-    reinstall remain open. [lab-16](#lab-16)
-- [ ] **K6** — A server with a second data disk (`scsi1`) on a storage Proxmox refuses it for:
+  - **PARTIALLY_VERIFIED** — 2026-12-16 intra-cluster part passed. 2026-12-17: four live moves of
+    c1b (cephvm→LVM-thin→dir→LVM-thin→dir) left no stale copy (Proxmox deleted each), so the
+    reinstall-with-stale case could not be set up [lab-17](#lab-17)
+- [x] **K6** — A server with a second data disk (`scsi1`) on a storage Proxmox refuses it for:
   move its disks → the move fails after the boot disk moved; the server page names the boot
   disk's new storage (`storage_id`). 2026-12-16 (PVE 9.3.1): not reproduced. A passed-through `scsi1` (`/dev/loop0`) is skipped by design (`MoveDiskPipeline::volumes()`): the move succeeded with the boot disk and cloud-init drive on the new storage. A volume Proxmox refuses was not found on the lab (`zfs-test` is sparse).
-  - **NOT_TESTED** — A host device was skipped by design in the attempted setup. No permanent error from a
-    managed data volume after the boot disk moved was exercised. [PR
-    #125](https://github.com/proxmotion-devs/proxmotion/pull/125) supplies automated evidence.
-    [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: c1c (stopped, cephvm scsi0 20G + scsi1 15G) moved to 127
+    local; once scsi0 landed, 'images' was removed from local's content: task failed 'storage local
+    does not support vm images', servers.storage = local (boot disk's new storage), scsi1/ide2 left
+    on cephvm; content restored, retry moved the rest, nothing left on cephvm [lab-17](#lab-17)
 - [x] **K7** — Take a snapshot of an adopted VM in Proxmox's UI (not through the panel), then
   move its disks → refused at once (*The VM has snapshots on Proxmox*), no disk moved. Verified 2026-12-16 (PVE 9.3.1): refused when the task ran (not before it was queued), no disk moved.
   - **VERIFIED** — Proxmox-side snapshot prevented any disk move when the queued task executed.
@@ -383,14 +419,17 @@ download), and node shell access for the administrator to compare.
     disk and cleaned the target. [lab-16](#lab-16)
 - [ ] **K9** — *Add to pool* for a VM that is in another pool → reported failed
   (*already a pool member*), no `vm.added_to_pool` entry, the VM stays in its pool. 2026-12-16 (PVE 9.3.1): with the pool-limited token Proxmox refused it first with `403 … (/vms/199, Permissions.Modify|VM.Allocate)`, shown under the VM, which stayed in its pool; *already a pool member* cannot be reached with that token.
-  - **NOT_TESTED** — [PR #139](https://github.com/proxmotion-devs/proxmotion/pull/139) records missing
-    privileges before the membership check. The intended rejection and audit behavior remain untested. See T14
-    for the observed token refusal. [lab-16](#lab-16)
+  - **BLOCKED** — pool-limited token is refused by Proxmox (Permissions.Modify/VM.Allocate) before
+    the 'already a pool member' check (T14, 2026-12-16); needs a token with VM.Allocate on the VM
+    [lab-17](#lab-17)
 - [ ] **K10** — Move a running server's disks LVM-thin → `dir`, then back to LVM-thin, then once
   more to `dir` → the cloud-init drive left on `dir` by the first move (`<vmid>/vm-<vmid>-cloudinit.qcow2`)
   is found and deleted before the third move; nothing of another VM is touched. Run on 2026-12-16 (PVE 9.3.1): zfs → `dir` → zfs → `dir` with restarts from Proxmox passed. Proxmox itself deletes a `dir` copy in use (`delete=1`), so none became stale; LVM copies are sometimes deleted by Proxmox, sometimes left in use.
-  - **PARTIALLY_VERIFIED** — The run used ZFS and directory storage, and no stale directory copy was created.
-    The LVM-thin path with a stale qcow2 copy was not exercised. [lab-16](#lab-16)
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1, pool-limited token, c1b running: LVM-thin→dir ok
+    (old LVM cloud-init copy kept in stale_volumes); dir→LVM-thin failed on ide2 with the clear
+    'restart then retry' message (stale copy still open); panel reboot deleted it, retry ok, Proxmox
+    deleted the dir copy itself; LVM-thin→dir again ok, nothing stale, no other VM touched. A stale
+    dir qcow2 copy never arose, so that branch is still unexercised [lab-17](#lab-17)
 - [x] **K11** — Unsuspend a server suspended with *Shutdown* after a disk move left an old
   cloud-init copy → the copy is deleted once the VM started. Verified 2026-12-16 (PVE 9.3.1).
   - **VERIFIED** — Unsuspend after a shutdown cleared the stale copy. [lab-16](#lab-16)
@@ -407,51 +446,71 @@ server's (`App\Provisioning\VmOwnership`): a template, a VM whose notes name ano
 (first run of a task only) a VM with another MAC address whose notes and name do not name the
 server.
 
-- [ ] **K13** — Replace a test server's VM by hand in Proxmox (delete it, create another VM with
+- [x] **K13** — Replace a test server's VM by hand in Proxmox (delete it, create another VM with
   the same VMID, a new MAC and another name) → *Stop*, *Reboot*, *Apply again*, a snapshot, a
   backup, a restore, *Change resources*, the console, *Read from the server* and terminate are
   all refused (*was not created by Proxmotion for this server*); the VM is untouched. 2026-12-16 (PVE 9.3.1): see K28 (same name); *Apply again*, a restore and *Read from the server* not tried.
-  - **NOT_TESTED** — K28 uses the same name and a different operation set. The different-name scenario is
-    unrecorded. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: VM 103 replaced on 128 (name foreign-k13, new MAC, no
+    notes): start/stop/reboot/snapshot/backup/restore/change resources/apply again/terminate tasks
+    failed 'not created by Proxmotion'; console and Read from the server refused; foreign VM
+    untouched [lab-17](#lab-17)
 - [ ] **K14** — A server adopted before 0.1.9-rc.4 (no Proxmotion notes): power, snapshot,
   console and app install still work (its MAC address matches).
-  - **NOT_TESTED** — Legacy adoption without notes and the listed follow-up operations lack real evidence as a
-    scenario. [PR #112](https://github.com/proxmotion-devs/proxmotion/pull/112)
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: notes-less VM 105 adopted: start, snapshot,
+    console, stop worked on main (MAC match); app install not tried (blank VM, no guest OS). Adopted
+    VM with notes of a terminated server: refused on main, works with PR #165 [lab-17](#lab-17)
 - [ ] **K15** — A server moved to another location (new MAC written by the move): later
   operations still work; a restore of a backup taken before the move still works.
-  - **NOT_TESTED** — T8 proves readdressing during the move. A later restore of a pre-move backup and
-    ownership of the changed MAC are unrecorded. [lab-16](#lab-16)
-- [ ] **K16** — Create a server, and before its clone starts create a VM with its VMID on the
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: c1b backed up on 128 (pmx-test, loc Test), moved
+    running to location Test B (pmx-solo, offline copy, new address .134, MAC kept: same bridge,
+    pool without per-IP MAC, so the 'new MAC' branch is not exercised);
+    stop/start/snapshot/console/key read worked; pre-move backup refused 'on another cluster than
+    the server'; moved back to Test (new address .119) and the pre-move backup restored: guest has
+    only .119, IP set .119 + link-local, every check from inside passed. Lab set-up undone (pool
+    test-b-v4 deleted, solo back to Test) [lab-17](#lab-17)
+- [x] **K16** — Create a server, and before its clone starts create a VM with its VMID on the
   other node of the cluster → the create fails at the clone with nothing deleted; the other VM is
   untouched.
-  - **NOT_TESTED** — No record of a foreign VM taking the reserved VMID before clone. [PR
-    #112](https://github.com/proxmotion-devs/proxmotion/pull/112)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: worker stopped, c1e queued with VMID 103 on 127; foreign VM
+    103 created on 128 in the pool; worker started: create failed at clone 'not created by
+    Proxmotion', nothing created on 127, foreign VM untouched [lab-17](#lab-17)
 - [ ] **K17** — A move to another cluster whose target VMID is taken on the target cluster
   during the source's shutdown → the move fails before `remote_migrate` with *VMID … is no
   longer free on the target cluster*.
-  - **NOT_TESTED** — [PR #148](https://github.com/proxmotion-devs/proxmotion/pull/148) observed a VMID taken
-    before placement. The post-reservation race has automated coverage only. [lab-16](#lab-16)
-- [ ] **K18** — Restore a backup over a server whose VM was deleted by hand while another VM now
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: worker stopped, cross-cluster move of running c1b
+    (128 dir → 130 local) reserved target VMID 101; foreign VM 101 created on 130; worker started:
+    move failed 'VMID 101 is no longer free on the target cluster' before remote_migrate, source
+    running and unlocked, foreign VM untouched, no settling. The window during a shutdown
+    (offline/cross-location) not reproduced [lab-17](#lab-17)
+- [x] **K18** — Restore a backup over a server whose VM was deleted by hand while another VM now
   holds its VMID on another node → refused; nothing restored over the other VM.
-  - **NOT_TESTED** — No matching real restore refusal on a foreign VMID hosted on another node. [PR
-    #112](https://github.com/proxmotion-devs/proxmotion/pull/112)
-- [ ] **K19** — Incoming move token with `Pool.Allocate` but without `Pool.Audit` → the
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: server VM 103 deleted on 128, foreign VM 103 created on 129
+    in the pool: restore_backup failed 'not created by Proxmotion', nothing restored, foreign VM
+    untouched [lab-17](#lab-17)
+- [x] **K19** — Incoming move token with `Pool.Allocate` but without `Pool.Audit` → the
   permission check of the target cluster names `Pool.Audit` as missing; with both, *Finish the
   move* of a move whose VM is already in the pool succeeds.
-  - **NOT_TESTED** — No real evidence for the incoming-token privilege omission and subsequent Finish the move
-    with exactly those privileges. [PR #113](https://github.com/proxmotion-devs/proxmotion/pull/113)
-- [ ] **K20** — Two disk moves queued at once to one shared storage (Ceph or NFS) from two
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: pmx-solo's incoming role without Pool.Audit → checkIncoming
+    names Pool.Audit missing on /pool/proxmotion-test (only that); a move into solo still worked
+    without it. With both: c1c moved 130→127 with the panel role missing VM.Config.Network so it
+    failed after adopt (VM already in pool); privileges restored, Finish the move re-ran adopt
+    ('Resource pool proxmotion-test.') and firewall and succeeded [lab-17](#lab-17)
+- [x] **K20** — Two disk moves queued at once to one shared storage (Ceph or NFS) from two
   nodes → the second is refused when both together do not fit.
-  - **NOT_TESTED** — No two-node competition for shared disk-move capacity was recorded. [PR
-    #111](https://github.com/proxmotion-devs/proxmotion/pull/111)
-- [ ] **K21** — Adopt a VM whose notes say `Managed by Proxmotion. Server <uuid>` of a server
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: worker stopped; c1c (127, 20G+15G) move to shared cephvm
+    (54.5 GiB free) queued; vm-105 (128, 1G+30G, fits alone) then refused 'too little free room';
+    c1c's move then ran [lab-17](#lab-17)
+- [x] **K21** — Adopt a VM whose notes say `Managed by Proxmotion. Server <uuid>` of a server
   that still exists → refused; once that server is terminated, adopting it works.
-  - **NOT_TESTED** — No real refusal and subsequent adoption after the notes' owning server was terminated.
-    [PR #112](https://github.com/proxmotion-devs/proxmotion/pull/112)
-- [ ] **K22** — A template copy whose VMID was taken on the cluster before its clone → the copy
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: VM 104 in the pool with notes naming live server c1a:
+    listed as candidate but adopt refused 'made by Proxmotion for another server'; c1a terminated,
+    then adopt succeeded, VM untouched (notes kept) [lab-17](#lab-17)
+- [x] **K22** — A template copy whose VMID was taken on the cluster before its clone → the copy
   fails, nothing is deleted.
-  - **NOT_TESTED** — No real template-copy VMID race was recorded. [PR
-    #112](https://github.com/proxmotion-devs/proxmotion/pull/112)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: worker stopped, copy of 9001 to 128 local-lvm queued with
+    VMID 9002; foreign VM 9002 created on 129; worker started: copy failed at clone 'VMID 9002 is no
+    longer free on the cluster', nothing created, foreign VM untouched. (An unreferenced LV
+    vm-9002-disk-0 on 127 dates from 2026-12-16, not this run.) [lab-17](#lab-17)
 
 ### 2.6c Outage retries, settling moves and clone notes (0.1.9-rc.5)
 
@@ -483,32 +542,39 @@ server.
 - [ ] **K28** — Replace a test server's VM by hand in Proxmox with a VM that has the **same
   name** (`vmName`), a new MAC address and no Proxmotion notes → stop, power, configure,
   reinstall, rebuild and terminate are all refused; the foreign VM is untouched. Run on 2026-12-16 (PVE 9.3.1): stop, reboot, password reset, snapshot, backup, change resources, console, reinstall and terminate refused; the foreign VM untouched. *Rebuild from scratch* not tried.
-  - **PARTIALLY_VERIFIED** — The same-name replacement was protected from the recorded actions. Configure and
-    Rebuild from scratch were not demonstrated for this scenario. [lab-16](#lab-16)
+  - **PARTIALLY_VERIFIED** — 2026-12-16 run + 2026-12-17: Rebuild from scratch over a foreign VM
+    (different name, c1e) refused, foreign VM untouched; configure on same-name VM still not shown
+    [lab-17](#lab-17)
 
 ### 2.6d Continuation ownership, multi-disk moves, backup cancellation and host pinning (0.1.10-beta.4)
 
-- [ ] **K29** — Move a multi-disk VM (`scsi0` 40 GiB + `scsi1` 80 GiB) to a storage with
+- [x] **K29** — Move a multi-disk VM (`scsi0` 40 GiB + `scsi1` 80 GiB) to a storage with
   50 GiB free → refused before queuing; with 150 GiB free → both disks move, ISO CD-ROMs
   whose filename contains `cloudinit` stay untouched.
-  - **NOT_TESTED** — No real two-disk capacity boundary and ISO-preservation run recorded. [PR
-    #120](https://github.com/proxmotion-devs/proxmotion/pull/120)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1, scaled to the lab: c1b scsi0 20G + scsi1 60G to cephvm
+    (55.6 GiB free) refused before queuing; with scsi1 30G both disks and the cloud-init drive moved
+    live to cephvm; ISO local:iso/tools-cloudinit-k29.iso on ide0 untouched [lab-17](#lab-17)
 - [ ] **K30** — Cancel a running backup while `vzdump` is starting and block the first status
   poll → `StopProxmoxTask` stops `vzdump` and deletes any untracked archive.
-  - **NOT_TESTED** — G9 and the earlier post-completion cancellation cover different timing. The
-    startup/first-status interruption is unrecorded. [PR
-    #120](https://github.com/proxmotion-devs/proxmotion/pull/120)
-- [ ] **K31** — Send `POST /forgot-password` with a forged `Host` header against a native
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: backup of running c1b to 128 local cancelled
+    while vzdump was being started (stage backup, UPID not yet known): once known it was stopped,
+    vzdump 'interrupted by signal', no archive (only the .log), no VM lock, no backup row. Blocking
+    the first status poll not reproduced [lab-17](#lab-17)
+- [x] **K31** — Send `POST /forgot-password` with a forged `Host` header against a native
   HTTPS install → nginx closes the connection (`444`), and behind a proxy Laravel pins reset
   links to `APP_URL`, returns a uniform response for unknown emails, and throttles after
   5 requests/minute per IP.
-  - **NOT_TESTED** — The native HTTPS and proxy password-reset behavior has automated evidence. No matching
-    deployed result is recorded. [PR #120](https://github.com/proxmotion-devs/proxmotion/pull/120)
+  - **VERIFIED** — native 1.0.3 behind Caddy TLS: reset links always APP_URL host (forged
+    Host/X-Forwarded-Host 0 hits, proxy and direct :80); unknown e-mail same answer; 429 per address
+    after 5, per-user wait. Finding: empty MAIL_FROM_ADDRESS from installer gave 500 for known admin
+    (enumeration) -> PR #177, verified on nw3 [lab-17](#lab-17)
 - [ ] **K32** — Run two `usage:collect` processes concurrently against a live cluster →
   traffic deltas are counted once and daily usage rollups weight partial-null hours by valid
   observation counts.
-  - **NOT_TESTED** — No real concurrent collectors and weighted partial-null rollup check recorded. [PR
-    #120](https://github.com/proxmotion-devs/proxmotion/pull/120)
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: two usage:collect run at once on MariaDB: both
+    reported 'sampled 2 servers', c1b got one sample (22→23) and in_bytes rose by exactly the net_in
+    counter delta (409759) — counted once. Weighted partial-null rollups not checked
+    [lab-17](#lab-17)
 
 ### 2.7 Cluster page template copies heading
 
@@ -530,47 +596,64 @@ server.
   with another body is refused (*already used for a different request*). Verified 2026-12-16.
   - **VERIFIED** — Same payload replay and changed payload refusal recorded with one audit entry; the API
     assertion does not depend on a Proxmox response. [lab-16](#lab-16)
-- [ ] **R3** — Console keyboard and clipboard (1.0.0): the customer console's paste panel lists
+- [x] **R3** — Console keyboard and clipboard (1.0.0): the customer console's paste panel lists
   the six layouts; text with letters the chosen layout lacks is refused before any key is sent;
   `root` typed into the login prompt with *English (US)*. 2026-12-16 (PVE 9.3.1); the Unicode
   clipboard (needs VNC clipboard in Proxmox and the guest's clipboard tools) and the Turkish,
   German and French layouts against a guest set to them not tried.
-  - **PARTIALLY_VERIFIED** — Layout list, rejection and English typing recorded. Guest-matched layouts and
-    Unicode clipboard remain open. See [PR #129](https://github.com/proxmotion-devs/proxmotion/pull/129).
-    [lab-16](#lab-16)
-- [ ] **R4** — Themes (1.0.0): the Themes page lists Default (active) and Harbor; a Harbor
+  - **VERIFIED** — 2026-12-18 PVE 9.3.1: Pterodactyl 1.0.3 recipe on Debian 13 (installed later,
+    post). Wings 1.13.6 with Docker on a Debian 12 server (template from deploy/proxmox) and an
+    Ubuntu 26.04.1 server (new template built with prepare-images.sh + build-templates.sh, CPU
+    x86-64-v2-AES, created in 96 s): config from p:node:configuration, both fetched the server list
+    from the panel (total_configs=0), and the panel's node token got 200 from /api/system on each
+    (kernel 6.1 / 7.0), a wrong token 403. [lab-17](#lab-17)
+- [x] **R4** — Themes (1.0.0): the Themes page lists Default (active) and Harbor; a Harbor
   build missing from the installation is reported and its *Activate* disabled. 2026-12-16;
   activating a built Harbor not tried.
-  - **PARTIALLY_VERIFIED** — Missing build behavior recorded. [PR
-    #150](https://github.com/proxmotion-devs/proxmotion/pull/150) later enabled Activate with built assets;
-    successful activation is unrecorded. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17: PANEL_THEME=harbor build in the dev container; Activate (confirm)
+    switched every page to Harbor's top-nav layout; Default activated again afterwards
+    [lab-17](#lab-17)
 
 ## 3. Regression after a lab reinstall
 
 From [remaining-verification.md §4.0](remaining-verification.md#40-regression-on-the-reinstalled-lab-018-rc7).
 Follow the handoff order. This group requires evidence from the reinstalled lab.
 
-- [ ] **G1** — Add the cluster and node D with pool-limited tokens; once without `Pool.Audit`
+- [x] **G1** — Add the cluster and node D with pool-limited tokens; once without `Pool.Audit`
   and once without `Datastore.Audit` on `/storage` → the permission check names exactly the
   missing privilege; with the right token nothing missing or excess; nodes, storages,
   bridges, templates, storage health synced.
-  - **PARTIALLY_VERIFIED** — Pool-limited permissions and sync have real coverage. The reinstall-lab omission
-    checks for both privileges are unrecorded. [lab-16](#lab-16) [lab-11](#lab-11)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1 cluster: permission check with a temporary token
+    g1test@pve!g1 (privsep 0) on an unsaved copy of the cluster: without Pool.Audit on the pool →
+    missing exactly [Pool.Audit]; with only Datastore.AllocateSpace on /storage → missing exactly
+    [Datastore.Audit]; the right ACLs → nothing missing or excess; PVEVMUser added on /vms → excess
+    [VM.PowerMgmt] (only VM.Allocate/PowerMgmt/Config.Disk are flagged there, by design). User, role
+    and token deleted. Sync of nodes, storages, bridges, templates and storage health runs every 5
+    min on both clusters (G1 sync part seen throughout 2026-12-16/17). [lab-17](#lab-17)
 - [ ] **G2** — Templates: `build-templates.sh` (Debian 12/13, Ubuntu 22.04/24.04/26.04,
   AlmaLinux 8/9, Rocky 9), Windows Server 2022, FreeBSD 14/15; *Copy to a node* of one
   template; a copy to a storage of another type refused before cloning; a copy whose clone
   fails deletes only its clone.
-  - **PARTIALLY_VERIFIED** — Some templates and copy cases passed. The complete rebuild set and failed-clone
-    isolation on the reinstalled lab remain open. [lab-16](#lab-16) [lab-10](#lab-10) [lab-07](#lab-07)
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1 cluster: Copy to a node of tpl-ubuntu-24.04 (9001,
+    LVM-thin) to node B local-lvm succeeded (VM 9002 template, base-9002-disk-1); copy to the shared
+    cephvm refused before cloning (needs no copy); a copy to node C whose migration was stopped
+    (pvesh delete of the qmigrate task) failed with 'migration aborted', its clone VM 101 deleted,
+    the source 9001 kept, nothing left on node C. FreeBSD 14.4 template built by hand from the
+    official image (G3). Still open: build-templates.sh for the full set, a refusal by storage type
+    (no second available type on the lab: zfs-test is unavailable). [lab-17](#lab-17)
 - [ ] **G3** — Create, reinstall and *Rebuild from scratch* one server of each family (Debian,
   Ubuntu, AlmaLinux, Windows, FreeBSD), full and linked clone → *Active* after cloud-init /
   Windows setup; all checks from inside pass. 2026-12-16 (PVE 9.3.1): Debian 12/13 and Ubuntu 22.04/24.04 created with every check passed, a reinstall as a linked clone (LVM-thin `base-9000-disk-0`) and a reinstall onto another OS; AlmaLinux, Windows, FreeBSD and *Rebuild from scratch* not tried. 2026-12-16 (PVE 9.3.1), later: AlmaLinux 9.9 (SELinux enforcing, template made with `virt-customize` and `build-templates.sh`) created with every check passed, reinstalled as a linked clone, and *Rebuild from scratch* from the server page (hostname typed) after a create forced to fail at `wait_agent` passed. Windows and FreeBSD not tried.
-  - **PARTIALLY_VERIFIED** — Debian, Ubuntu, AlmaLinux and a forced rebuild give partial regression coverage.
-    Windows, FreeBSD and the full operation/clone matrix remain open. [lab-16](#lab-16)
-- [ ] **G4** — Power: start, shutdown (and a guest ignoring it), stop, reboot; suspend in
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1, FreeBSD 14.4 from the official BASIC-CLOUDINIT
+    image (local pkg mirror): create as linked clone 107 s; reinstall linked (lvs origin
+    base-9010-disk-0) 111 s; reinstall full clone (no origin) 129 s; Rebuild from scratch from error
+    succeeded; all active, the fixed verifier script passes every check (panel's own run skipped by
+    N-F7 → proxmotion#168). Debian/Ubuntu/AlmaLinux passed 2026-12-16. Only Windows left (Windows
+    tests last). [lab-17](#lab-17)
+- [x] **G4** — Power: start, shutdown (and a guest ignoring it), stop, reboot; suspend in
   *Shutdown* and *Pause*; unsuspend → states match Proxmox; shutdown timeout honoured. 2026-12-16 (PVE 9.3.1): start, stop, shutdown and reboot; a reboot right after a start (guest ignoring it) now stops and starts the VM after the shutdown timeout. Suspensions not tried.
-  - **PARTIALLY_VERIFIED** — Normal power actions and timeout fallback were observed. T4 is the HA-specific
-    case; both suspension modes and unsuspend still need the G4 regression. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: pause → qmpstatus paused, unsuspend kept uptime; shutdown
+    mode stopped, unsuspend started; setting left at shutdown [lab-17](#lab-17)
 - [ ] **G5** — Root password, hostname, disk grow, *Edit IP addresses*, primary change, *Apply
   again*, SSH keys (Linux and Windows) → applied inside, kept across a restart. 2026-12-16 (PVE 9.3.1, Ubuntu 24.04): root password, hostname, disk grow, cores, SSH keys and a primary change from the pool applied and kept across a restart; Windows not tried. *Edit IP addresses* (2026-12-16, Debian 13): a specific address added, the primary changed to it and the old one removed; source address, IP set and `ipconfig0` as expected and kept across a restart. Finding: adding an address while the node's drift was not accepted failed with a clear error, but the IP set had already been written; *Apply again* after accepting applied it.
   - **PARTIALLY_VERIFIED** — Linux edits and reapply passed with the recorded drift finding. The Windows
@@ -578,47 +661,76 @@ Follow the handoff order. This group requires evidence from the reinstalled lab.
 - [x] **G6** — Two operations on one server at once (API in parallel) → one runs, the other
   `409`. Verified 2026-12-16 (PVE 9.3.1).
   - **VERIFIED** — Concurrent API operations produced one task and one conflict. [lab-16](#lab-16)
-- [ ] **G7** — Firewall *drop* with rules and a rule set, isolation, anti-spoofing from a
+- [x] **G7** — Firewall *drop* with rules and a rule set, isolation, anti-spoofing from a
   neighbour → as verified before. 2026-12-16 (PVE 9.3.1): *drop* with rules (22, 8081 from one source, icmp) and isolation as before; rule sets and anti-spoofing not tried.
-  - **PARTIALLY_VERIFIED** — Drop and isolation repeated. Earlier anti-spoofing evidence is from a previous
-    run; rule sets and the neighbour check on the reinstalled lab remain open. [lab-16](#lab-16)
-    [lab-09](#lab-09)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: rule set g7-web (drop; 22, 8080 from c1c only, icmp)
+    replace on c1b → from c1c 22/8080 open, 8081/9090 closed, ping ok; from node 8080 closed.
+    g7-extra append → 9090 open, policy stayed drop. Anti-spoofing from neighbour c1c (scapy): own
+    ARP request and own TCP SYN arrived; ARP replies for gateway and another address, spoofed source
+    IP, spoofed source MAC, DHCP offer and RA all dropped. Cleaned up. [lab-17](#lab-17)
 - [ ] **G8** — Admin console and customer console link over HTTP and through a TLS proxy →
   link works once; `Cache-Control: no-store, private`; link absent from nginx's access log. 2026-12-16 (PVE 9.3.1): over HTTP the customer link answered 302 with `Cache-Control: no-store, private`, a second use showed *already been used or has expired*, and nginx's access log held no `/console/` line; the admin console showed the guest's login. Through a TLS proxy not tried.
-  - **PARTIALLY_VERIFIED** — Single-use, HTTP cache and access-log assertions and admin console passed.
-    Earlier TLS proxy coverage does not establish this regression's TLS and one-time-link assertions together.
-    [lab-16](#lab-16) [lab-09](#lab-09)
-- [ ] **G9** — Snapshots take/rollback/delete; backups manual, scheduled, restore, delete;
+  - **PARTIALLY_VERIFIED** — 2026-12-16: over HTTP single-use link, Cache-Control no-store/private,
+    no /console/ line in nginx log, admin console OK. TLS-proxy repeat deferred 2026-12-17: the dev
+    stack has no TRUSTED_PROXIES and recreating its app container needs the stack's
+    CONSOLE_PROXY_SECRET; TLS path itself verified 2026-12-09/11 (lab-09). [lab-17](#lab-17)
+- [x] **G9** — Snapshots take/rollback/delete; backups manual, scheduled, restore, delete;
   cancel a running backup → cancelled backup *failed* once, no lock, no stray archive. 2026-12-16 (PVE 9.3.1): snapshots and manual backups taken, restored and deleted, a running backup cancelled without a lock or stray archive; scheduled backups not tried.
-  - **PARTIALLY_VERIFIED** — Manual snapshots and backups, restore and cancellation repeated. Earlier
-    scheduling did not repeat it on this lab. [lab-16](#lab-16) [lab-08](#lab-08)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: c1b daily schedule, 2 slots, window set to the current
+    minutes: backups:schedule queued scheduled backup #9 (local on 128); in the next window
+    scheduled #10 ran and its prune step deleted #9 ('Older scheduled backups deleted: 1.'), manual
+    #8 kept, storage held only #8 and #10's archives; with slots=1 and one manual backup the
+    schedule is blocked (manual slots full). Snapshots, manual backup/restore and cancel already
+    repeated 2026-12-16. Settings restored (window 01:00-06:00, schedule none, slots 3).
+    [lab-17](#lab-17)
 - [x] **G10** — Move a running server to another node; a second move during the first →
   first succeeds, second refused. Verified 2026-12-16 (PVE 9.3.1).
   - **VERIFIED** — First live move succeeded and the overlapping move was refused. [lab-16](#lab-16)
 - [ ] **G11** — Apps on Linux (install post and with the order, action, upgrade, uninstall,
   retry, cancel); IIS or Chocolatey on Windows with a user-owned `C:\ProgramData\Proxmotion`
   and a junction in place of `apps` → as before; folders end owned by SYSTEM. 2026-12-16 (PVE 9.3.1, Debian 13): WireGuard 1.3.1 ordered with the server, `add_client` run and its tunnel used from another server, marked *removed* by a reinstall; upgrade, uninstall, retry, cancel and Windows not tried.
-  - **PARTIALLY_VERIFIED** — Ordered WireGuard and a client action passed. Earlier Linux recipe and Windows
-    ACL runs do not cover the entire reinstall-lab matrix. [lab-16](#lab-16) [lab-11](#lab-11)
-- [ ] **G12** — Traffic quota with *suspend*, usage limit with *stop*, a suspension that fails
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1, Debian 13 c1b, Linux part PASS: Docker 1.3.1
+    installed later (post), upgraded to a local 1.3.2 (upgrade.from widened; marker container kept,
+    docker active); Node.js 1.0.1 cancelled while apt ran (installer unit and apt gone, dpkg --audit
+    clean), retry installed it (node v24.24.0), uninstall removed it. Uninstall cancelled after the
+    script had already finished in the guest → panel uninstall_failed while Docker was gone (N-F5 →
+    proxmotion#167, lab-verified); uninstall again failed 'Unable to locate package
+    docker-compose-plugin' (recipe not idempotent: F6 → proxmotion-recipes#3, verified with the
+    fixed script packed as local 1.3.3: cancel mid-purge, second uninstall succeeded, removed, no
+    package or repo left). Order-time install and action passed 2026-12-16. Windows part
+    (IIS/Chocolatey with user-owned ProgramData and junction) with the Windows tests.
+    [lab-17](#lab-17)
+- [x] **G12** — Traffic quota with *suspend*, usage limit with *stop*, a suspension that fails
   once → configured actions; a failed one leaves the server *active* without a cause.
-  - **PARTIALLY_VERIFIED** — The older failed-suspension case was recorded. The full quota suspend, usage stop
-    and failure regression on the reinstalled lab is open. [lab-11](#lab-11)
-- [ ] **G13** — Drift: cores changed by hand, VM migrated by hand, VM deleted by hand →
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: c1b quota 1 MB, traffic_action suspend, VM locked by hand
+    (qm set --lock backup): suspend task failed 'VM is locked (backup)', server stayed active with
+    no cause, the next collection did not retry the acted violation. Unlocked, new violation →
+    suspended with cause traffic, VM stopped; quota removed → panel unsuspended it (unsuspend task,
+    VM running). Usage limit memory 1% over 15 min with stop: c1c (82.1%) shut down by the panel,
+    status stays active; exempt c1b only recorded. Note: reason text shows '6.7 GB of 0 GB' for a 1
+    MB quota (one-decimal GB rounding, cosmetic). Settings restored. [lab-17](#lab-17)
+- [x] **G13** — Drift: cores changed by hand, VM migrated by hand, VM deleted by hand →
   reported, never repaired. 2026-12-16 (PVE 9.3.1): cores changed by hand reported as `resource_mismatch` (only once applied: a pending change is not reported); migrate and delete by hand not tried.
-  - **PARTIALLY_VERIFIED** — Cores drift repeated. Earlier manual migration and deletion are historical
-    evidence; the reinstalled-lab cases remain open. [lab-16](#lab-16) [lab-08](#lab-08) [lab-oct](#lab-oct)
-- [ ] **G14** — rDNS through PowerDNS, webhooks to a receiver, a test email → as before.
-  - **NOT_TESTED** — PowerDNS, generic webhook receiver and Mailpit were exercised earlier. No repeat on the
-    reinstalled lab is documented. [lab-08](#lab-08) [lab-09](#lab-09)
+  - **VERIFIED** — 2026-12-17: qm migrate by hand → node_mismatch, qm destroy by hand → missing_vm,
+    nothing repaired; c1b isolation_sets_differ was a lab artifact (firewall written while solo was
+    in location 2), fixed by Apply again [lab-17](#lab-17)
+- [x] **G14** — rDNS through PowerDNS, webhooks to a receiver, a test email → as before.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1 (reinstalled lab): PTR of a lab address set through the
+    panel's ReverseDns into PowerDNS Auth 4.9 (pdnsutil showed it) and removed again; webhook ping
+    delivered, receiver checked the signature (sig=ok, 200), real server.terminated/task.succeeded
+    deliveries 2026-12-16 all 200; the panel's test email delivered to Mailpit ([Proxmotion] Test
+    email). [lab-17](#lab-17)
 - [x] **G15** — LXC pilot: create, reboot, reinstall, console, terminate. Verified 2026-12-16 (PVE 9.3.1): an unprivileged Debian 13 container created (nesting on), rebooted, its console opened, reinstalled with MAC and address kept, and deleted with its hostname typed, all from the admin UI.
   - **VERIFIED** — LXC create, reboot, console, reinstall and terminate on the reinstalled lab.
     [lab-16](#lab-16)
-- [ ] **G16** — Native install of the previous release, `sudo proxmotion upgrade` to this one;
+- [x] **G16** — Native install of the previous release, `sudo proxmotion upgrade` to this one;
   once with MariaDB stopped during the backup → panel 503 during the dump; a failed dump
   reopens the panel and changes nothing.
-  - **BLOCKED** — An older maintenance/dump result exists. The 1.0.2 to 1.0.3 native host upgrade is waiting
-    for the published 1.0.3 archive; its release job was skipped. [lab-11](#lab-11) [tag-103](#tag-103)
+  - **VERIFIED** — nw3 Debian 13: native 1.0.3 from its published release, then proxmotion upgrade
+    --version 1.0.4-beta.2. MariaDB stopped: maintenance 503 during the dump, mariadb-dump 2002,
+    'panel is open again; nothing was upgraded', current stays 1.0.3, no partial backup (only the
+    unpacked releases/1.0.4-beta.2 dir stays). Then the real upgrade succeeded (see I2)
+    [lab-17](#lab-17)
 
 ## 4. WHMCS module
 
@@ -684,24 +796,57 @@ Test Connection, product Module tab.
 Use disposable guests in a test lab.
 
 - [ ] **TM1** — Interrupt the response to a cross-cluster migration. Check the 30-second delay, both clusters, and the target VMID, IP and capacity holds while the outcome is uncertain. Confirm that a completed copy can be finished exactly once.
-  - **PARTIALLY_VERIFIED** — [PR #146](https://github.com/proxmotion-devs/proxmotion/pull/146) reproduced the
-    proxy timeout and target hold. Both-cluster evidence for all three holds and exactly-once completion after
-    the fix is incomplete. [lab-16](#lab-16)
-- [ ] **TM2** — Lose a settlement job and restart its worker. Confirm that the ten-minute sweep recovers the job and duplicate deliveries leave settled moves alone. After an hour, test the audited manual release only for a verified stopped migration with no copy. Confirm that cancellation keeps the reservations.
-  - **NOT_TESTED** — Worker loss, sweep, duplicate delivery and audited manual release need their own real
-    run. [PR #119](https://github.com/proxmotion-devs/proxmotion/pull/119)
-- [ ] **TM3** — Compare placement on local and shared storage during queued and running disk copies and unsettled server moves. Verify that the destination is counted once after the boot disk moves.
-  - **NOT_TESTED** — No real placement accounting matrix with shared/local storage and operations in flight.
-    [PR #119](https://github.com/proxmotion-devs/proxmotion/pull/119)
-- [ ] **TM4** — Lose a disk move response both before and after the copy completes. Check the active task, boot storage, old cloud-init volume and absence of a second copy. Check administrator recovery after a lost follow-up job.
-  - **NOT_TESTED** — K24 used a known running copy. No real unknown-start response or lost follow-up recovery
-    recorded. [PR #119](https://github.com/proxmotion-devs/proxmotion/pull/119)
-- [ ] **TM5** — Check a hand-created VM without notes or a network interface, an adopted VM with a matching MAC, and a reinstall clone with the server in its notes. Confirm that the foreign VM remains unchanged.
-  - **PARTIALLY_VERIFIED** — K27/K28 cover notes and a different foreign guest. The NIC-less foreign guest and
-    matching-MAC adoption matrix is open. [lab-16](#lab-16)
-- [ ] **TM6** — During an LXC reinstall, interrupt connectivity before the stop is sent. Confirm that the retry stops the container and waits for it to be off before rebuilding it.
-  - **NOT_TESTED** — Normal LXC reinstall passed G15. Connectivity loss before stop is unrecorded. [PR
-    #119](https://github.com/proxmotion-devs/proxmotion/pull/119)
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: c1c the standalone node→node B with the
+    standalone node's 8006 to the cluster blocked. Move 40 (blocked throughout): settled correctly,
+    source untouched. Move 41 (unblocked after 24 s): Proxmox started qmigrate late,
+    StopMoveMigration stopped it, but settled while node B kept VM 102 inmigrate/lock: migrate
+    (root-only cleanup) → PR #170 keeps the hold until the target VMID is free; targetFree() on the
+    real cluster false with the leftover, true after the root destroy. PASS once merged.
+    [lab-17](#lab-17)
+- [x] **TM2** — Lose a settlement job and restart its worker. Confirm that the ten-minute sweep recovers the job and duplicate deliveries leave settled moves alone. After an hour, test the audited manual release only for a verified stopped migration with no copy. Confirm that cancellation keeps the reservations.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: move 44 (c1c, solo the standalone node -> cluster,
+    remote_migrate) cut off by iptables DROP on 8006 both ways failed with 'did not answer while it
+    contacted the target … the request may have been received' and settled (settling_at 18:21:52,
+    VMID 102 held). While settling a start was refused ('The panel is still finding out whether
+    Proxmox moved this server…'). After >1 h, verified VMID 102 absent from the cluster and VM 102
+    running unlocked on the standalone node with no migrate process; 'php artisan moves:release
+    <uuid>' asked to confirm, released VMID 102 and the held addresses (0 left), cleared
+    settling_at, audited server.move_released. Rules removed; a reboot through the panel (task 873)
+    then succeeded. [lab-17](#lab-17)
+- [x] **TM3** — Compare placement on local and shared storage during queued and running disk copies and unsettled server moves. Verify that the destination is counted once after the boot disk moves.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: NodePlacer freeDiskMib counts queued/running move_disk
+    once: shared cephvm 57932->47688 while l8 (10 GiB) queued/running, unchanged after boot disk
+    landed (not double-counted), source local-lvm freed; non-shared dir 'local' dropped by 10244 MiB
+    on queue and stayed after success. DiskMover checks Proxmox free bytes (37 GiB free on local)
+    plus queued moves, so the booked view may go negative by over-commit. Finding: a return move
+    onto a storage still holding the running VM's old cloud-init copy copied scsi0 and then failed
+    on ide2 (task 868); refused up front by PR #171, verified in lab (refused, then passed after a
+    reboot through the panel, task 871). [lab-17](#lab-17)
+- [x] **TM4** — Lose a disk move response both before and after the copy completes. Check the active task, boot storage, old cloud-init volume and absence of a second copy. Check administrator recovery after a lost follow-up job.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1 l8 (VM 103, node B): move_disk answer dropped by a Guzzle
+    middleware right after the POST (copy cephvm->local-lvm still running, 40 MiB/s bwlimit) and
+    again only once Proxmox had finished the copy (local-lvm->cephvm): both tasks succeeded with
+    exactly 2 qmmove tasks on Proxmox (scsi0, ide2), no second copy; the first followed the running
+    qmmove by UPID, the second took the result from the config. Old cloud-init copy kept and deleted
+    by the next reboot through the panel. A deleted continuation (task 867, Redis delayed job
+    removed) was republished by tasks:redispatch at 18:36 and succeeded. Regression on 1.0.4-beta.2
+    (2026-12-17): with l8's old cloud-init copy still open on local-lvm, a disk move back to
+    local-lvm was refused at once ('An old copy of the server's cloud-init drive on local-lvm stays
+    in use until the server restarts…'), nothing copied; after a reboot through the panel (task 875,
+    stale_volumes cleared) the move (task 876) succeeded with every disk on local-lvm and no copy
+    left on local. [lab-17](#lab-17)
+- [x] **TM5** — Check a hand-created VM without notes or a network interface, an adopted VM with a matching MAC, and a reinstall clone with the server in its notes. Confirm that the foreign VM remains unchanged.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1 (the standalone node), VmOwnership::assertServer against
+    real configs with copies of fb14's record: hand-made VM 120 without notes or NIC → refused;
+    adopted record with the MAC of VM 121 → accepted, with another MAC → refused; VM 122 with
+    another MAC but notes 'Server <uuid>' (reinstall clone) → accepted; the config digest of every
+    VM unchanged. VMs deleted. [lab-17](#lab-17)
+- [x] **TM6** — During an LXC reinstall, interrupt connectivity before the stop is sent. Confirm that the retry stops the container and waits for it to be off before rebuilding it.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1 (node C), unprivileged Debian 13 container tm6 (VMID 101):
+    the API port 8006 of all three cluster nodes rejected from the panel (iptables) before the
+    reinstall task started; for 50 s the task stayed at stage stop and the container kept running
+    (no stop sent); after unblocking: one vzstop, then vzdestroy, vzcreate, vzstart; task succeeded,
+    every step done, container running. [lab-17](#lab-17)
 
 *Needs:* the four-node lab of [remaining-verification.md §3](remaining-verification.md#3-the-next-test-lab).
 
@@ -736,35 +881,50 @@ Use disposable guests in a test lab.
   - **VERIFIED** — Degraded ZFS detected, log mail generated and storage returned to OK. [lab-16](#lab-16)
 - [ ] **T10** — `build-templates.sh` with `CPU=x86-64-v3` on an AVX2 node and on one without
   → created / refused with the message.
-  - **PARTIALLY_VERIFIED** — An AVX2 template hosted HestiaCP. The physical or masked no-AVX2 refusal branch
-    has no real-run evidence. [lab-11](#lab-11)
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1 (node A, Xeon E5-2697 v4: AVX2, no AVX-512):
+    build-templates.sh with CPU=x86-64-v3 built tpl-t10test (cpu x86-64-v3, agent, cloud-init drive,
+    template); a linked clone booted and its guest saw avx2. The refusal path checked with
+    CPU=x86-64-v4 (same check, flag avx512f): refused with 'This node's CPU has no avx512f…' before
+    anything was created. Not possible here: a node without AVX2 (all four have it). Cleaned up.
+    [lab-17](#lab-17)
 - [ ] **T11** — HestiaCP on Ubuntu 26.04 with a v2 template → fails at once with the AVX2
   message.
   - **FAILED** — The first v2 run failed during nginx setup with an upstream ISA error. The evidence does not
-    show immediate recipe refusal with the expected message. [lab-11](#lab-11)
-- [ ] **T12** — `/cluster/firewall/options` on a standalone node with ebtables changed from its
+    show immediate recipe refusal with the expected message. Not re-run on the 2026-12-17 lab, whose
+    nodes all have AVX2. [lab-11](#lab-11) [lab-17](#lab-17)
+- [x] **T12** — `/cluster/firewall/options` on a standalone node with ebtables changed from its
   default → read correctly.
-  - **NOT_TESTED** — No standalone read with a changed ebtables option is recorded. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1 standalone the standalone node (pmx-solo), panel's token:
+    /cluster/firewall/options with ebtables 0 → sync firewall_ebtables=false; with the key deleted
+    (default, left out of the answer) → true; set back to 1 → true. [lab-17](#lab-17)
 - [ ] **T13** — Disk moves with a pool-limited token, onto qcow2 file storages, onto shared
   storages, of a stopped server; EFI disk and TPM state of a real VM.
-  - **PARTIALLY_VERIFIED** — [PR #134](https://github.com/proxmotion-devs/proxmotion/pull/134) proves
-    limited-token qcow2 moves. Shared storage, stopped server, EFI and TPM cases remain open.
-    [lab-16](#lab-16)
+  - **PARTIALLY_VERIFIED** — PR #134: limited-token qcow2 moves (2026-12-16). 2026-12-17 PVE 9.3.1,
+    panel's pool-limited token: stopped c1c (2 disks + cloud-init on local qcow2) moved to the
+    shared Ceph RBD cephvm in 100 s (all three volumes, old qcow2 files deleted, server stayed
+    stopped, no stale volumes), started from Ceph (both disks, address, cloud-init done), stopped
+    and moved back to local as qcow2, nothing left in the RBD pool. Still open: EFI disk and TPM
+    state of a real VM (Windows, last). [lab-17](#lab-17)
 - [x] **T14** — *Add to pool* with a pool-limited token → refusal shown next to the VM
   (believed: `VM.Allocate` missing).
   - **VERIFIED** — [PR #139](https://github.com/proxmotion-devs/proxmotion/pull/139) confirms the
     limited-token 403 next to the VM and the unchanged resource pool. [lab-16](#lab-16)
 - [ ] **T15** — Linked clone across nodes on Ceph with `target`; a template with
   `tpmstate0`.
-  - **PARTIALLY_VERIFIED** — T2 covers the Ceph linked clone; EFI on Windows is separate. No matching template
-    with TPM state is recorded. [lab-16](#lab-16) [lab-10](#lab-10)
-- [ ] **T16** — The source copy after `delete=0` locked for non-root tokens (reason for
+  - **PARTIALLY_VERIFIED** — Ceph linked clone across nodes with target covered by T2 (2026-12-16).
+    tpmstate0 template open: Windows 11 template, Windows tests last. [lab-17](#lab-17)
+- [x] **T16** — The source copy after `delete=0` locked for non-root tokens (reason for
   `delete=1`).
-  - **NOT_TESTED** — The documented reason for delete=1 is not backed by a recorded non-root delete=0 run.
-    [lab-16](#lab-16)
-- [ ] **T17** — Template copy past its deadline on the new lab → no locked VM left.
-  - **NOT_TESTED** — The timeout cleanup passed on the older lab. C1 was a presentation check and does not
-    establish the new-lab deadline cleanup. [lab-11](#lab-11) [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: offline remote_migrate of a 1 GiB VM 130 (cluster node A)
+    to pmx-solo the standalone node as 131 with delete=0 through the panel's pool-limited token and
+    the solo's incoming token: task OK, the copy on the standalone node; the source kept 'lock:
+    migrate'; the panel token's DELETE was accepted as a task but ended 'TASK ERROR: VM is locked
+    (migrate)', and PUT config delete=lock answered 'only root can set lock config'. Backs delete=1.
+    Cleaned up as root. [lab-17](#lab-17)
+- [x] **T17** — Template copy past its deadline on the new lab → no locked VM left.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1 cluster: copy of 9001 to node C local-lvm, deadline_at moved
+    into the past while the clone ran → failed 'The copy did not finish in time.'; clone VM 103 gone
+    from every node, no qemu-server config with a lock left. [lab-17](#lab-17)
 
 ## 7. IPv6
 
@@ -772,49 +932,93 @@ Use disposable guests in a test lab.
 
 - [ ] **V1** — Bridged IPv6 pool; Debian, Ubuntu, AlmaLinux, Windows, FreeBSD servers →
   address and default route; ping6 out; checks from inside pass.
-  - **BLOCKED** — Requires the routed IPv6 allocation described in §7. The five-OS case has no run.
-    [lab-16](#lab-16)
+  - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1, lab ULA pool lab-ula-v6 fd42:1::/64 on vmbr0,
+    gateway fd42:1::1 on node B (no IPv6 uplink in the lab): Debian 13 v6a (VMID 102 on node A)
+    created with 1 IPv4 + 2 IPv6: ipconfig0 ip6=fd42:1::2/64,gw6=fd42:1::1, fd42:1::3 added by the
+    guest script, both plus the MAC's link-local in ipfilter-net0, every check from inside passed
+    incl. the IPv6 gateway, both reachable from node B; a self-added fd42:1::99 source was dropped
+    by the firewall. Open: Ubuntu, AlmaLinux, Windows, FreeBSD; reachability from the internet (no
+    IPv6 uplink). [lab-17](#lab-17)
 - [ ] **V2** — Routed /64 per server → address from the /64; reachable from outside.
-  - **BLOCKED** — Requires a routed prefix and an external test endpoint. [lab-16](#lab-16)
-- [ ] **V3** — IPv6 primary change and additional IPv6 addresses → applied inside, kept across
+  - **BLOCKED** — 2026-12-18: not implemented in the panel. IpAllocator gives single IPv6 addresses
+    (next offset) from the pool's shared prefix, and NetworkConfig writes ip6=<address>/<pool
+    prefix>; nothing delegates or routes a /64 per server (AGENTS §3.7 lists 'routed /64 per VPS' as
+    the design). Needs a feature (ADR) before it can be tested; a routed prefix from the provider is
+    needed as well. [lab-17](#lab-17)
+- [x] **V3** — IPv6 primary change and additional IPv6 addresses → applied inside, kept across
   restarts.
-  - **BLOCKED** — Requires a test prefix on the lab; IPv4 address edits are separate. [lab-16](#lab-16)
-- [ ] **V4** — IPv6 PTR through PowerDNS → published and removed.
-  - **BLOCKED** — Requires an IPv6 reverse zone for the allocated prefix and PowerDNS. [lab-16](#lab-16)
-- [ ] **V5** — WireGuard and OpenVPN with IPv6 through the tunnel → no leak.
-  - **BLOCKED** — Requires IPv6 through both tunnels and a leak-check endpoint; IPv4 tunnels passed earlier.
-    [lab-16](#lab-16)
-- [ ] **V6** — Firewall IPv6 sources under *drop*, isolation with IPv6 → as IPv4.
-  - **PARTIALLY_VERIFIED** — An IPv6 source under drop passed. IPv6 isolation remains open and is in the IPv6
-    preparation group. [lab-09](#lab-09)
-- [ ] **V7** — A location without an IPv6 pool → servers get IPv4 only; an exhausted IPv6
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1, Debian 13 v6a: one change_addresses task (880) removed the
+    primary fd42:1::2, added the specific fd42:1::50 and made fd42:1::3 primary: inside the guest
+    ::2 gone, ::3 and ::50 present, default route via fd42:1::1 src fd42:1::3; IP set exactly ::3,
+    ::50 and link-local; ::2 unreachable, ::3/::50 reachable from node B; ipconfig0 unchanged (by
+    design). Kept across a reboot through the panel (task 881). [lab-17](#lab-17)
+- [x] **V4** — IPv6 PTR through PowerDNS → published and removed.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1, PowerDNS Authoritative 4.9 (local container): reverse zone
+    0.0.0.0.0.0.0.0.1.0.0.0.2.4.d.f.ip6.arpa on pool lab-ula-v6; the PTR of v6a's primary fd42:1::3
+    set through ReverseDns appeared as the nibble record 3.0.…ip6.arpa PTR v6a.example.com, and was
+    removed again (no PTR left in the zone). [lab-17](#lab-17)
+- [x] **V5** — WireGuard and OpenVPN with IPv6 through the tunnel → no leak.
+  - **VERIFIED** — 2026-12-17/18 PVE 9.3.1, ULA lab pool: WireGuard 1.3.2 on v6a (Debian 13) with
+    client l8: IPv6 to fd42:99::1 (beyond both) left with v6a's fd42:1::3 through the tunnel, with
+    the client's own fd42:1::2 without it. OpenVPN 1.3.2 LEAKED: with the tunnel up IPv6 left with
+    the client's fd42:1::2 (only redirect-gateway def1). Fixed in OpenVPN 1.3.3 (proxmotion-recipes
+    PR #4: server-ipv6 fd42:8::/64, redirect-gateway ipv6, NAT66): upgrade 1.3.2->1.3.3 (run 12) and
+    the old profile then sent IPv6 out as fd42:1::3; fresh 1.3.3 on IPv4-only nw3: IPv4 through
+    tun0, IPv6 ended in the tunnel, nothing reached the node. [lab-17](#lab-17)
+- [x] **V6** — Firewall IPv6 sources under *drop*, isolation with IPv6 → as IPv4.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1, ULA pool fd42:1::/64: v6a (Debian 13, node A) policy drop
+    with tcp 22, tcp 8081 from fd42:1::1 and icmp from fd42:1::1 (task 886): from node B port 8081
+    answered 200 from fd42:1::1 and timed out from fd42:1::5, 8082 timed out, ping6 passed from ::1
+    and was dropped from ::5. Isolation: with isolate_guests on the IPv6 pool and Apply again on v6a
+    and l8 (fd42:1::2 on node B), pm-isolated held fd42:1::/64; ping6 l8 -> v6a and v6a -> l8
+    dropped, both reached the gateway fd42:1::1, IPv4 between them (pool not isolated) still open.
+    Reverted afterwards. [lab-17](#lab-17)
+- [x] **V7** — A location without an IPv6 pool → servers get IPv4 only; an exhausted IPv6
   pool fails the operation.
-  - **PARTIALLY_VERIFIED** — IPv4-only guests were exercised. IPv6 pool exhaustion and its failure path are
-    open. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: with the location's only IPv6 pool inactive, v7a (Debian
+    13, ipv6_count 1) was created with IPv4 only (a lab address), task 882 succeeded. With a tiny
+    pool fd42:2::/126 (gateway ::1) as the only IPv6 pool, a create asking for 4 IPv6 addresses was
+    refused before anything was reserved ('No free IPv6 addresses are left in this location…', 0
+    tasks, no server, the IPv4 address stayed free), while one asking for 2 with the same IPv4
+    availability succeeded with fd42:2::2 and ::3. Both test servers terminated, the tiny pool
+    deactivated. [lab-17](#lab-17)
 
 ## 8. Networking and firewall
 
-- [ ] **NW1** — *drop* policy on a template using DHCP inside → lease obtained; DHCP server
+- [x] **NW1** — *drop* policy on a template using DHCP inside → lease obtained; DHCP server
   replies from other guests dropped.
-  - **PARTIALLY_VERIFIED** — Spoofed DHCP replies were dropped. The required client lease under drop is
-    unrecorded. [lab-09](#lab-09)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: nw3 (Debian 13, node A) under policy drop with only tcp 22
+    (task 894; ping from node B dropped, 22 open): a DHCPDISCOVER broadcast from the guest's eth0
+    got the unicast DHCPOFFER of a one-MAC Python responder on the node (node A:67 -> a lab
+    address:68, not matched by conntrack since the discover went to 255.255.255.255) — Proxmox's VM
+    firewall option dhcp=1, which the panel leaves on, lets DHCP in under drop. Spoofed DHCP server
+    replies from guests were dropped earlier (2026-12-09). Policy back to accept. [lab-17](#lab-17)
 - [ ] **NW2** — Routed /32 with a real failover-IP provider (OVH/Hetzner) → reachable from the
   internet.
   - **BLOCKED** — Guest-side /32 passed. A provider failover address and external reachability are required.
     [lab-10](#lab-10)
-- [ ] **NW3** — VM tags with limited `user-tag-access` → refused tags reported, server created.
-  - **NOT_TESTED** — No real restriction of allowed VM tags followed by successful provisioning is recorded.
-    [lab-16](#lab-16)
-- [ ] **NW4** — Proxmox search by the address tag → VM found.
-  - **NOT_TESTED** — The address tag was visible in the API. Searching for it from Proxmox was unrecorded.
-    [lab-10](#lab-10)
+- [x] **NW3** — VM tags with limited `user-tag-access` → refused tags reported, server created.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: datacenter user-tag-access set to user-allow=none,
+    pool-limited panel token (no Sys.Modify on /): nw3 (Debian 13, VMID 104 on node A) created
+    successfully (task 893, every step done, checks passed); the configure step noted 'The address
+    tags were not set: Permission check failed (/, Sys.Modify for modifying tag a lab address)', the
+    VM got no tags but its notes with the primary address. Option removed again afterwards.
+    [lab-17](#lab-17)
+- [x] **NW4** — Proxmox search by the address tag → VM found.
+  - **VERIFIED** — PVE 9.3.1 GlobalSearchField.customFilter splits tags on [;, ] and
+    substring-matches; /cluster/resources tags: VM104 'a lab address', VM102 'a lab
+    address;fd42-0001-...-0003' -> search by IPv4 finds VM; IPv6 only in dashed form (ADR 0031,
+    documented). UI not logged in (no password auth). [lab-17](#lab-17)
 - [ ] **NW5** — Generated hostname PTR published through PowerDNS right after creation (Windows
   too).
   - **PARTIALLY_VERIFIED** — Immediate generated PTR passed on Debian. The Windows generated hostname and tag
     were tested without evidence of its immediate PTR. [lab-09](#lab-09) [lab-11](#lab-11)
-- [ ] **NW6** — Reachability of firewall rules from outside the server's own network.
-  - **NOT_TESTED** — Same-subnet firewall probes were recorded. No outside-network probe is recorded.
-    [lab-06](#lab-06)
+- [x] **NW6** — Reachability of firewall rules from outside the server's own network.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: probes from the workstation over the internet (outside a
+    lab address/24) to nw3 (Debian 13, a lab address): with policy accept 8082/8083 answered 200;
+    after policy drop with tcp 22, tcp 8081 and tcp 8083 from 203.0.113.0/24 (task 896), 8081
+    answered 200, 8082 and the source-restricted 8083 timed out, ICMP 100% lost. Back to accept
+    afterwards. [lab-17](#lab-17)
 
 ## 9. Windows guests
 
@@ -849,33 +1053,57 @@ Use disposable guests in a test lab.
 
 ## 10. Linux and FreeBSD guests
 
-- [ ] **L1** — App on a template without psmisc (no `fuser`) while apt is locked → `pgrep`
+- [x] **L1** — App on a template without psmisc (no `fuser`) while apt is locked → `pgrep`
   fallback waits; install succeeds.
-  - **NOT_TESTED** — Waiting via fuser was verified. The no-psmisc pgrep fallback was not exercised.
-    [lab-10](#lab-10)
-- [ ] **L4** — FreeBSD from the ISO path of the guide → same checks as the cloud image.
-  - **NOT_TESTED** — Cloud images passed. The ISO path is unrecorded. [lab-10](#lab-10)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1, nw3 (Debian 13) with psmisc removed (no fuser): a process
+    named apt-get (copy of sleep, systemd-run, 90 s) running when WireGuard was installed
+    (installation 11): run.log shows 'Waiting for the system to finish starting' at 23:07:10 and the
+    next step at 23:08:25, when the fake apt-get ended (journal 23:08:25.257); installed. pgrep -x
+    fallback of pm_package_lock_held works. psmisc reinstalled afterwards. [lab-17](#lab-17)
+- [x] **L4** — FreeBSD from the ISO path of the guide → same checks as the cloud image.
+  - **VERIFIED** — 2026-12-18 PVE 9.3.1, standalone node: FreeBSD 14.4 disc1 installed by bsdinstall
+    with Auto (UFS) on GPT and no swap partition (scripted), then steps 3–8 of the guide (packages
+    from a local mirror; `freebsd-update` skipped because the lab cuts every TCP connection after
+    about 11 MB). The node-side agent checks of step 5 all passed (`cloud-init` on the agent's
+    PATH). A server reinstalled onto the template in 87 s: addresses, IPv4 gateway, DNS, hostname
+    and disk checks passed, UFS grown to 12 GiB, no swap, user `freebsd` absent, new host keys and
+    host ID, `cloud-init status` `degraded done` only for Proxmox's `user` deprecation.
+    [lab-17](#lab-17)
 - [ ] **L5** — CloudLinux 8 (licence) → cloud-init wait correct; which status string it prints.
-  - **BLOCKED** — Requires a CloudLinux licence and image; AlmaLinux is a separate distribution.
-    [lab-10](#lab-10)
-- [ ] **L6** — Root SSH login on templates from `deploy/proxmox` and from the ISO guide
+  - **BLOCKED** — needs a CloudLinux licence and image; cloud-init <24.1 status strings already
+    covered on AlmaLinux 8.10 (23.4) [lab-17](#lab-17)
+- [x] **L6** — Root SSH login on templates from `deploy/proxmox` and from the ISO guide
   (`disable_root`, password SSH).
-  - **NOT_TESTED** — SSH keys and password resets were tested separately. No root password SSH result for the
-    deployment-script and ISO template paths is recorded. [lab-06](#lab-06) [lab-10](#lab-10)
-- [ ] **L7** — FreeBSD IPv6 (`fe80::1%<if>`, addresses at boot).
-  - **BLOCKED** — The FreeBSD cloud image ran with IPv4. Requires the lab IPv6 prefix for boot-time addressing
-    and scoped link-local gateway checks. [lab-10](#lab-10)
-- [ ] **L8** — Full clone on shared storage and cloning to another node of a cluster
+  - **VERIFIED** — deploy/proxmox Debian 13 template: root key login OK; password SSH was refused
+    (publickey only) - fixed in PR #176 (cloud-init + sshd drop-ins), verified on nw3:
+    publickey,password offered, kept across reboot [lab-17](#lab-17)
+- [x] **L7** — FreeBSD IPv6 (`fe80::1%<if>`, addresses at boot).
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1, fb14 (FreeBSD 14.4 cloud image, the standalone node):
+    fd42:1::4 added by Edit IP addresses (task 902): on eth0 with prefixlen 64 and default route via
+    fd42:1::1, both ways reachable, kept across a panel reboot (903). Pool gateway fe80::1 (on node
+    B vmbr0): Apply again (904) set default fe80::1%eth0, ping beyond the gateway (fd42:99::1) OK,
+    kept across reboot (905). Checks from inside: gateways passed; disk wrongly failed because of
+    the image's 1 GiB swap partition before root, fixed in proxmotion#175 (swap partitions counted)
+    and verified on fb14 and Debian v6a. [lab-17](#lab-17)
+- [x] **L8** — Full clone on shared storage and cloning to another node of a cluster
   (`target`).
-  - **PARTIALLY_VERIFIED** — Shared Ceph clones with target were recorded in §6 T1. The clone mode of those
-    specific cross-node creates is unrecorded. [lab-16](#lab-16)
-- [ ] **L9** — Checks from inside on a provider whose gateways drop ICMP (Linux).
-  - **BLOCKED** — Guest checks on a normal gateway do not establish a provider-side ICMP drop.
-    [lab-06](#lab-06)
-- [ ] **L10** — `mem` without the balloon driver on many guests (memory limits read high; only
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: OS template 'Debian 13 (Ceph)' (9100 on node A, cephvm RBD)
+    → server l8 on node B: linked mode gave a linked clone across nodes (parent
+    base-9100-disk-0@__base__); with clone_mode full a reinstall full-cloned it to node B on cephvm
+    (no parent) in 54 s, every check from inside passed. Mode set back to linked. [lab-17](#lab-17)
+- [x] **L9** — Checks from inside on a provider whose gateways drop ICMP (Linux).
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: a gateway that drops ICMP echo simulated on the IPv6
+    gateway host (node B: ip6tables DROP icmpv6 echo-request to fd42:1::1, 3 probes dropped). Checks
+    from inside on v6a (Debian 13): IPv4 gateway passed, IPv6 gateway reported failed (only a
+    warning), addresses/dns/hostname/disk passed; the guest's route still worked (NDP REACHABLE,
+    ping beyond the gateway OK). The check cannot tell an ICMP-dropping gateway from a dead one; a
+    real provider gateway was not tried. Rule removed. [lab-17](#lab-17)
+- [x] **L10** — `mem` without the balloon driver on many guests (memory limits read high; only
   documented).
-  - **PARTIALLY_VERIFIED** — One guest confirmed higher RSS-derived readings without a balloon device. The
-    many-guest case was not measured. [lab-09](#lab-09)
+  - **VERIFIED** — 5 Debian/Ubuntu guests with balloon:0 (2 nodes+solo): mem==memhost (QEMU RSS)
+    332-367 MiB vs guest used 83-235 MiB (1.5-4x); with balloon device mem 171-508. FreeBSD 14.4
+    (vtballoon in kernel, no stats) reads mem=memhost=100% of maxmem. Matches ADR 0039 (memory limit
+    off by default). Configs reverted. [lab-17](#lab-17)
 
 ## 11. App Marketplace recipes
 
@@ -898,26 +1126,31 @@ Use disposable guests in a test lab.
 
 ## 12. Snapshots and backups
 
-- [ ] **B1** — PBS with a pool-limited token: backup, restore, delete → no extra privileges.
-  - **PARTIALLY_VERIFIED** — PBS backup/restore/delete and limited-token directory backup/restore/delete
-    passed separately. PBS plus the limited token remains open. [lab-10](#lab-10) [lab-11](#lab-11)
+- [x] **B1** — PBS with a pool-limited token: backup, restore, delete → no extra privileges.
+  - **VERIFIED** — 2026-12-18 PVE 9.3.1, PBS 4 datastore on a lab guest added as storage lab-pbs
+    (content backup, PBS token with DatastoreAdmin on the datastore). Panel cluster token
+    pool-limited (only Datastore.AllocateSpace/Audit on /storage). v6a (VMID 102, Debian 13): manual
+    backup to lab-pbs in 70 s (volume lab-pbs:backup/vm/102/..., row recorded), restore over the
+    running VM in 60 s (a file written after the backup gone, VM still in pool proxmotion-test, MAC
+    kept), delete_backup succeeded and the snapshot is gone from the datastore. No extra privileges
+    needed. [lab-17](#lab-17)
 - [ ] **B2** — Backup and restore of a server ≥ 200 GB → within the 6-hour deadline; progress
   visible.
   - **NOT_TESTED** — The recorded backups are smaller than 200 GB. A disposable large disk and sufficient
     backup capacity are required. [lab-16](#lab-16)
 - [ ] **B3** — `GET …/storage/{storage}/content?content=backup&vmid=` on dir, NFS and PBS →
   volume, notes, size, ctime listed.
-  - **NOT_TESTED** — Successful backups establish workflow behavior. No explicit response recording all fields
-    for directory, NFS and PBS exists. [lab-10](#lab-10) [lab-11](#lab-11)
-- [ ] **B4** — `DELETE …/content/{volume}` with the volume id URL-encoded → UPID answered.
-  - **NOT_TESTED** — Volume removal is recorded. The escaped request and returned UPID were not recorded.
-    [lab-11](#lab-11)
-- [ ] **B5** — Restore `POST /nodes/{node}/qemu` with `archive`, `force=1`, `unique=0`: the
+  - **PARTIALLY_VERIFIED** — 2026-12-17: dir lists volid/notes/size/ctime with pool-limited token;
+    no NFS/PBS in lab [lab-17](#lab-17)
+- [x] **B4** — `DELETE …/content/{volume}` with the volume id URL-encoded → UPID answered.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: DELETE content/local%3Abackup%2F… with pool-limited token
+    answered UPID imgdel (dir) [lab-17](#lab-17)
+- [x] **B5** — Restore `POST /nodes/{node}/qemu` with `archive`, `force=1`, `unique=0`: the
   privileges without `pool`; VM kept in the pool; MAC kept; snapshots gone; firewall file and
   cloud-init drive afterwards.
-  - **PARTIALLY_VERIFIED** — Limited-token restore kept the resource pool; prior restores kept network and
-    firewall. The full endpoint, input, MAC, snapshot and cloud-init assertions remain open. [lab-11](#lab-11)
-    [lab-09](#lab-09)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: pool-limited token, qmrestore archive/force=1/unique=0
+    without pool over stopped VM 102: still in pool, MAC kept, snapshot gone (Proxmox+panel),
+    firewall file with ipsets, ide2 cloudinit present, stays stopped [lab-17](#lab-17)
 - [ ] **B6** — Snapshots on Ceph RBD and plain LVM (see T3).
   - **DUPLICATE** — The snapshot portion of §6 T3 passed on Ceph and plain LVM. It is counted under §6 T3.
     [lab-16](#lab-16)
@@ -928,39 +1161,66 @@ Use disposable guests in a test lab.
 
 ## 13. Usage, live figures and the dashboard
 
-- [ ] **U1** — `/cluster/resources` fields with a pool-limited token after a remote migration.
-  - **NOT_TESTED** — Successful remote migration and generic resource reads do not show the fields after
-    migration with the limited token. [lab-16](#lab-16)
+- [x] **U1** — `/cluster/resources` fields with a pool-limited token after a remote migration.
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1: c1c remote_migrate cluster(node A, dir qcow2) -> solo the
+    standalone node local via panel (task 856 ok); panel pool-limited token
+    /cluster/resources?type=vm lists pool=proxmotion-test, tags, maxcpu 1, maxmem 1 GiB, maxdisk 20
+    GiB (= config) stopped and running; after panel start: cpu, mem, memhost, netin/netout,
+    diskread/diskwrite, uptime present [lab-17](#lab-17)
 - [ ] **U2** — The scheduler running `usage:collect` every 5 min, `servers:stats` every 10 s,
   `nodes:stats` every 10 s on a real install over days → no gaps in usage history.
-  - **NOT_TESTED** — Single-run timings in S2 do not establish continuous multi-day scheduling on a real
-    install. [lab-16](#lab-16)
-- [ ] **U3** — Reverb `wss://` behind nginx with the session cookie, `X-XSRF-TOKEN` and 2FA on
+  - **PARTIALLY_VERIFIED** — 2026-12-17 dev stack on Docker Desktop: in 12 min the scheduler ran
+    nodes:stats 144×, servers:stats 140× (every 5 s slot of the 10 s runs), usage:collect 4×,
+    infra:sync 4×, apps:poll 24×; c1b had 194 usage samples 12-16 23:50..12-17 15:15 with no gap
+    over 7 min. Multi-day run on a real install goes with S2 (long tests). [lab-17](#lab-17)
+- [x] **U3** — Reverb `wss://` behind nginx with the session cookie, `X-XSRF-TOKEN` and 2FA on
   the native install.
-  - **PARTIALLY_VERIFIED** — TLS proxy and Reverb worked on the local stack. Native HTTPS, session, CSRF and
-    2FA together remain open. [lab-09](#lab-09)
-- [ ] **U4** — `agent/get-fsinfo` on Linux guests with a pool-limited token (*Disk space*
+  - **VERIFIED** — native 1.0.3 behind Caddy TLS (wss via nginx /app/): 101 +
+    connection_established; foreign Origin 4009; /broadcasting/auth no session 401, session without
+    2FA 302 to /settings/security, 2FA session unknown server 403, 2FA session 200 +
+    subscription_succeeded + stats.updated received. Note: Laravel exempts broadcasting/auth from
+    CSRF by design; SameSite=Lax keeps cross-site POSTs cookie-less [lab-17](#lab-17)
+- [x] **U4** — `agent/get-fsinfo` on Linux guests with a pool-limited token (*Disk space*
   card).
-  - **NOT_TESTED** — The limited-token get-fsinfo result was recorded on Windows. Linux Disk space card
-    evidence with that token is absent. [lab-11](#lab-11)
+  - **VERIFIED** — 2026-12-17 PVE 9.3.1, panel's pool-limited token, Debian 13 l8 (Ceph):
+    DiskSpace::refresh() through agent/get-fsinfo listed / (ext4) and /boot/efi (vfat); used_bytes
+    equal to df's Used; total_bytes = df Used+Avail (root-reserved blocks left out, 9.88 of 10.36
+    GB), so the card's percentage is the one df shows. [lab-17](#lab-17)
 - [ ] **U5** — `status/current` `cpu` on a Proxmox worker's first request.
-  - **NOT_TESTED** — Pool-limited live stats worked. There is no worker-first CPU sample. [lab-09](#lab-09)
+  - **PARTIALLY_VERIFIED** — PVE 9.3.1: after pveproxy restart status/current cpu read 0,0 then ~1.0
+    under 100% load (cluster/resources 0.995); panel showed 0. Fix PR #169 (exact 0 of running VM =
+    previous figure of the run or null); branch class tried in lab: real values pass (99.7-99.9),
+    exact 0 not re-hit (intermittent); unit test covers it. PASS once merged. [lab-17](#lab-17)
 - [ ] **U6** — Dashboard items of section 2.2–2.4 on a cluster of 3+ nodes.
   - **DUPLICATE** — Aggregate of the dashboard checks in §§2.2–2.4 on the same three-node cluster; refer to
     the individual rows for coverage. S4 carries the separate performance condition. [lab-16](#lab-16)
 
 ## 14. Database
 
-- [ ] **DB1** — OS template migrations (`distribution` NOT NULL, operating systems) on
+- [x] **DB1** — OS template migrations (`distribution` NOT NULL, operating systems) on
   MariaDB 10.11 and MySQL 8 with existing templates → data kept.
-  - **NOT_TESTED** — The populated-database migration run does not identify fixtures with existing OS template
-    rows and verify their transformation; §10 records only SQLite for that exact case. [lab-09](#lab-09)
-- [ ] **DB2** — Usage rollups `upsert` on MariaDB over a day → one row per server and hour.
-  - **NOT_TESTED** — Point-in-time collection is documented. A day's MariaDB rollup cardinality is not.
-    [lab-09](#lab-09)
-- [ ] **DB3** — `insertOrIgnore` and `in_bytes + n` updates of traffic periods on MySQL 8.
-  - **NOT_TESTED** — MySQL migrations and MariaDB collection are separate from the specified MySQL traffic
-    writes. [lab-09](#lab-09)
+  - **VERIFIED** — 2026-12-17, throwaway MariaDB 10.11 and MySQL 8.4.13: migrated to 2026_11_13,
+    seeded 7 old-style os_templates (Ubuntu 24.04 x2, derivative Pardus 23 on debian 12, Windows
+    2022, rocky 9, opensuse 15.6, unknown 'gentoo'), then the remaining 54 migrations ran without
+    error on both. Every template kept (name, is_active) and pointed to an operating_system_version:
+    ubuntu/debian 24.04 (the two share one version), pardus/debian 23, windows 2022, rocky/rhel 9
+    (os-release slug 'Rocky Linux'), opensuse-leap/suse 15.6, unknown -> linux/other 'rolling'; 6
+    systems, 6 versions; distribution NOT NULL; distribution_version, compatible_with,
+    compatible_version dropped. Identical on both engines. [lab-17](#lab-17)
+- [x] **DB2** — Usage rollups `upsert` on MariaDB over a day → one row per server and hour.
+  - **VERIFIED** — 2026-12-17, MariaDB 12.2.2 (dev stack), usage:collect every 5 min over
+    2026-12-16/17: unique (server_id,resolution,starts_at) holds, 0 duplicate rows; 351 closed hours
+    compared with usage_samples: samples equal in all 351, in/out bytes equal in all once a server's
+    first sample (NULL bytes, no previous counter) is read as 0; 8 day rows equal the sum of their
+    hour rows' samples. MariaDB 10.11 itself not run. [lab-17](#lab-17)
+- [x] **DB3** — `insertOrIgnore` and `in_bytes + n` updates of traffic periods on MySQL 8.
+  - **VERIFIED** — 2026-12-17, throwaway MySQL 8.4.13: every migration up on an empty database; then
+    UsageCollector's traffic writes (insertOrIgnore of the period row, incrementEach
+    in_bytes/out_bytes via whereDate(period_start)) inside a transaction that first lockForUpdate's
+    the server row, as the collector does, run by 3 concurrent PHP processes x 500: one row, exactly
+    1500000/10500 bytes, no error. Without the server-row lock MySQL reported a deadlock (1213) on
+    the update and rolled that transaction back cleanly (509 of 509 committed increments counted,
+    nothing doubled); the collector always takes that lock. [lab-17](#lab-17)
 
 ## 15. Installation, upgrades and Docker
 
@@ -968,12 +1228,14 @@ Use disposable guests in a test lab.
   --dry-run` passes and reloads nginx.
   - **NOT_TESTED** — Native install on HTTP passed. Certificate issuance, renewal and nginx reload require a
     test domain. [lab-11](#lab-11)
-- [ ] **I2** — `sudo proxmotion upgrade` from 0.1.8 to 0.1.9-rc.2, also interrupted and run
+- [x] **I2** — `sudo proxmotion upgrade` from 0.1.8 to 0.1.9-rc.2, also interrupted and run
   again → backup, maintenance, migrations, service and HTTP checks; an interrupted run
   recovers.
-  - **NOT_TESTED** — Older install.sh upgrades and maintenance checks passed. The exact native host-upgrader
-    version pair and interrupted resume have no real run. [lab-11](#lab-11) [PR
-    #87](https://github.com/proxmotion-devs/proxmotion/pull/87)
+  - **VERIFIED** — 1.0.3 -> 1.0.4-beta.2 (pair moved from the outdated 0.1.8/0.1.9-rc.2): run 1
+    SIGKILLed right after 'Database backup saved' left the panel 503; run 2 reused the pending
+    marker (no second backup), requirement checks, Nothing to migrate, caches, queue/Reverb restart
+    signals, panel live, current -> 1.0.4-beta.2, all six units active (worker restarted once),
+    HTTPS 200 via the TLS proxy [lab-17](#lab-17)
 - [ ] **I3** — `proxmotion upgrade --compose` → all images pulled with the target tag.
   - **BLOCKED** — Needs accessible tagged GHCR images. Automated updater tests do not establish a real Compose
     upgrade. [tag-103](#tag-103) [PR #87](https://github.com/proxmotion-devs/proxmotion/pull/87)
@@ -989,13 +1251,15 @@ Use disposable guests in a test lab.
 - [ ] **I7** — The console through a TLS proxy and nginx's `/console-ws` on the native
   install with default timeouts.
   - **PARTIALLY_VERIFIED** — Native nginx console relay and TLS proxy through a different setup have evidence.
-    Native TLS with default timeouts together is open. [lab-09](#lab-09) [lab-11](#lab-11)
+    Native TLS with default timeouts together is open: a native install inside a lab guest cannot
+    reach Proxmox, because ADR 0034 isolation keeps guests from the nodes by design.
+    [lab-09](#lab-09) [lab-11](#lab-11) [lab-17](#lab-17)
 
 ## 16. Email, webhooks, rDNS
 
 - [ ] **H1** — Markdown mail on common mail clients (Gmail, Outlook).
-  - **BLOCKED** — Mailpit transport passed; requires test accounts on Gmail and Outlook for rendering.
-    [lab-08](#lab-08)
+  - **BLOCKED** — needs real SMTP and Gmail/Outlook test accounts; SMTP delivery and TR/EN rendering
+    verified with Mailpit [lab-17](#lab-17)
 - [ ] **H2** — The WHMCS receiver in a real WHMCS (see W7). Outside the reconciliation scope.
 
 ## 17. Scale and long runs

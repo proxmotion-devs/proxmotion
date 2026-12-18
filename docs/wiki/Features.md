@@ -788,6 +788,9 @@ tasks per cluster under the stated server load.
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, the host upgrader, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
+On 18 December (1.0.4-beta.4, Proxmox VE 9.3.1), two successive guests used the same VMID on a standalone node. The new server showed no history until its first sample, then only its own measurements. On a FreeBSD 14.4 guest, the panel read the root volume through the guest agent and recovered all 12 missed measurements from a documented API outage without changing traffic totals. The 29-day outage and the queue limit were tested with simulated data. See the [beta.4 release notes](../releases/1.0.4-beta.4.md).
+
+On 17 and 18 December (1.0.4-beta.1 to beta.3) a three-node cluster with Ceph RBD and a standalone node, driven through a pool-limited token, brought the backlog to 115 verified and 34 partly verified of 172 checks; the [backlog](../guides/test-backlog.md) records each run under `lab-17`.
 
 ---
 
