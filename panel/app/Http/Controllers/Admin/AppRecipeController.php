@@ -16,6 +16,7 @@ use App\Domain\Apps\RecipeInput;
 use App\Domain\Apps\RecipeInvalid;
 use App\Domain\Apps\RecipeLoader;
 use App\Domain\Apps\RecipeSkeleton;
+use App\Domain\Apps\RecipeYaml;
 use App\Enums\AppRecipeVersionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\AppRecipe;
@@ -255,13 +256,13 @@ class AppRecipeController extends Controller
 
         if (isset($data['yaml'])) {
             try {
-                $definition = Yaml::parse($data['yaml']);
+                $definition = RecipeYaml::parse($data['yaml']);
             } catch (ParseException $e) {
                 throw ValidationException::withMessages(['yaml' => __('recipe.yaml is not valid YAML: :error', ['error' => $e->getMessage()])]);
             }
         }
 
-        if (! is_array($definition)) {
+        if (! is_array($definition) || array_is_list($definition)) {
             throw ValidationException::withMessages(['yaml' => __('recipe.yaml must be a mapping.')]);
         }
 

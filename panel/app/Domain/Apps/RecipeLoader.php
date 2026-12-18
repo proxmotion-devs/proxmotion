@@ -99,7 +99,7 @@ final class RecipeLoader
         }
 
         try {
-            $data = Yaml::parseFile($yaml);
+            $data = RecipeYaml::parseFile($yaml);
         } catch (ParseException $e) {
             throw new RecipeInvalid($slug, ['recipe.yaml is not valid YAML: '.$e->getMessage()]);
         }
