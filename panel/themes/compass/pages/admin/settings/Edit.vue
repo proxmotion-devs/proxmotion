@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import {
+    useLocale,
     usePanelSettings,
     type PanelSettingsProps,
 } from '@proxmotion/theme-sdk';
 import BrandingImage from '../../../components/admin/BrandingImage.vue';
+const { t } = useLocale();
 const props = defineProps<PanelSettingsProps>();
 const {
     current,
@@ -13,6 +15,7 @@ const {
     submit,
     sendingTest,
     sendTestEmail,
+    keyboardOptions,
     countedOptions,
     trafficActionOptions,
     suspendModeOptions,
@@ -27,6 +30,10 @@ const fields = computed(() =>
 const options = computed<
     Partial<Record<Field, { value: string; label: string }[]>>
 >(() => ({
+    console_keyboard: keyboardOptions.map((option) => ({
+        value: option.value,
+        label: t(option.label),
+    })),
     traffic_counted: countedOptions.value,
     traffic_action: trafficActionOptions.value,
     suspend_mode: suspendModeOptions.value,

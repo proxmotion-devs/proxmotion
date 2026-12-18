@@ -71,6 +71,17 @@ const { cancel, form, inspect, input, inspecting, submit } = useThemes(props);
             }}
             {{ selected }}
         </div>
+        <div
+            v-if="devServer"
+            role="status"
+            class="rounded-lg border p-4 text-sm"
+        >
+            {{
+                $t(
+                    'A Vite development server is running. It shows the theme it was started with (PANEL_THEME) until it stops; the selection here applies to built assets.',
+                )
+            }}
+        </div>
         <div v-if="updates" class="rounded-lg border p-4 text-sm">
             <p>
                 {{

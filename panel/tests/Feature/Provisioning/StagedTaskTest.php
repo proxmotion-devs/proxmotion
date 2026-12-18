@@ -9,6 +9,7 @@ use App\Jobs\RunServerTask;
 use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
+use App\Provisioning\Pipelines\CreateServerPipeline;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
@@ -98,6 +99,71 @@ class StagedTaskTest extends TestCase
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
         $clones = array_filter($this->proxmox->writePaths(), fn (string $path) => str_ends_with($path, '/clone'));
         $this->assertCount(1, $clones, 'The clone is started once.');
+    }
+
+    public function test_clones_onto_one_storage_wait_for_a_free_slot()
+    {
+        $this->proxmox->runningPolls['qmclone'] = 100;
+        Queue::fake([RunServerTask::class]);
+        $servers = collect(range(1, CreateServerPipeline::CLONES_PER_STORAGE + 1))
+            ->map(fn (int $n) => app(ServerCreator::class)->create($this->order(['hostname' => "web{$n}.example.com"])));
+
+        foreach ($servers as $server) {
+            $task = $server->tasks()->sole();
+            $this->work(Queue::pushed(RunServerTask::class, fn (RunServerTask $job) => $job->task->is($task) && $job->dispatch === 0)->sole());
+        }
+
+        $clones = array_filter($this->proxmox->writePaths(), fn (string $path) => str_ends_with($path, '/clone'));
+        $this->assertCount(CreateServerPipeline::CLONES_PER_STORAGE, $clones);
+        $waiting = $servers->last()->tasks()->sole();
+        $this->assertSame(TaskStatus::Running, $waiting->status, (string) $waiting->error);
+        $this->assertSame('clone', $waiting->stage);
+        $this->assertNull($waiting->stageValue('upid'));
+        $this->assertSame(1, $waiting->dispatch, 'It waits for a slot in a later run.');
+
+        // A slot frees once a clone ends; the waiting one starts then.
+        $this->proxmox->runningPolls['qmclone'] = 0;
+        $first = $servers->first()->tasks()->sole();
+        $this->work(Queue::pushed(RunServerTask::class, fn (RunServerTask $job) => $job->task->is($first) && $job->dispatch === 1)->sole());
+        $this->work(Queue::pushed(RunServerTask::class, fn (RunServerTask $job) => $job->task->is($waiting) && $job->dispatch === 1)->sole());
+
+        $this->assertNotNull($waiting->refresh()->stageValue('upid') ?? (collect($waiting->steps)->firstWhere('key', 'clone') ? 'done' : null));
+        $clones = array_filter($this->proxmox->writePaths(), fn (string $path) => str_ends_with($path, '/clone'));
+        $this->assertCount(CreateServerPipeline::CLONES_PER_STORAGE + 1, $clones);
+    }
+
+    public function test_a_clone_proxmox_could_not_start_a_worker_for_is_sent_again()
+    {
+        $this->proxmox->workerStartFailures = 1;
+        $server = $this->queuedCreate();
+        $this->work($this->pushed(0));
+
+        $task = $server->tasks()->sole();
+        $this->assertSame(TaskStatus::Running, $task->status, (string) $task->error);
+        $this->assertSame(1, $task->stageValue('lock_retries'));
+
+        for ($dispatch = 1; $task->refresh()->status === TaskStatus::Running; $dispatch++) {
+            $this->work($this->pushed($dispatch));
+        }
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertStringNotContainsString('Full clone', (string) collect($task->steps)->firstWhere('key', 'clone')['message']);
+    }
+
+    public function test_a_volume_left_by_a_failed_clone_is_named()
+    {
+        $this->proxmox->failClone = "clone failed: lvcreate 'pve/vm-100-cloudinit' error:   Logical Volume \"vm-100-cloudinit\" already exists in volume group \"pve\"";
+        $server = $this->queuedCreate();
+        $this->work($this->pushed(0));
+        $task = $server->tasks()->sole();
+
+        for ($dispatch = 1; $task->refresh()->status === TaskStatus::Running; $dispatch++) {
+            $this->work($this->pushed($dispatch));
+        }
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString('vm-100-cloudinit', (string) $task->error);
+        $this->assertStringContainsString('pvesm free', (string) $task->error);
     }
 
     public function test_a_clone_request_that_may_have_reached_proxmox_is_not_sent_again()

@@ -20,6 +20,7 @@ use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\IpAllocator;
 use App\Provisioning\Moves\ServerMover;
+use App\Provisioning\Moves\TargetFingerprint;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
 use App\Provisioning\Stages\HandlesDeadline;
@@ -66,6 +67,7 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         private GuestScripts $guestScripts,
         private ServerVerifier $verifier,
         private ServerMover $mover,
+        private TargetFingerprint $fingerprints,
     ) {}
 
     public function stages(): array
@@ -120,11 +122,16 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         $qemu = $this->source($move)->qemu($move->sourceNode->name);
 
         if ($qemu->config($move->source_vmid) === null) {
-            throw new RuntimeException('The VM of the server is no longer on its node.');
+            throw new ProvisioningException('The VM of the server is no longer on its node.');
         }
 
         if ($move->kind->crossesClusters() && ! $this->target($move)->cluster()->isVmidFree($move->target_vmid)) {
-            throw new RuntimeException("VMID {$move->target_vmid} is taken on the target cluster.");
+            throw new ProvisioningException('VMID :vmid is no longer free on the target cluster. Start the move again.', ['vmid' => (string) $move->target_vmid]);
+        }
+
+        // Before a shutdown: a fingerprint that does not fit the target node fails the copy anyway.
+        if ($move->kind->crossesClusters()) {
+            $this->fingerprints->for($move->targetCluster, $move->targetNode, $this->target($move));
         }
 
         $move->forceFill(['was_running' => $qemu->status($move->source_vmid)['status'] === 'running'])->save();
@@ -301,11 +308,50 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
 
         $task->rememberForStage(['start_unknown' => null]);
 
+        // A remote migration stopped from the source cannot clean up the target: the tunnel is
+        // gone, so the incoming VM stays there locked (`lock: migrate`, QEMU waiting for the
+        // memory), which only root may stop or delete (PVE 9.3.1, 2026-12-17). The target VMID,
+        // addresses and capacity stay held until an administrator removed it.
+        if ($move->kind->crossesClusters() && ! $this->targetFree($move)) {
+            return;
+        }
+
         if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
             $this->startAgain($client, $move);
         }
 
         $move->settled();
+    }
+
+    /**
+     * Whether the target cluster holds no VM under the move's target VMID
+     * after a copy that did not move the VM; a leftover is named in the
+     * move's error once, for an administrator to remove as root.
+     */
+    private function targetFree(ServerMove $move): bool
+    {
+        try {
+            $config = $this->target($move)->qemu($move->targetNode->name)->config($move->target_vmid);
+        } catch (ProxmoxException) {
+            return false;
+        }
+
+        if ($config === null) {
+            return true;
+        }
+
+        $vmid = $move->target_vmid;
+        $note = "The stopped migration left VM {$vmid} on {$move->targetNode->name} ({$move->targetCluster->name}): "
+            ."if it is locked, only root can remove it (qm unlock {$vmid}, qm stop {$vmid}, qm destroy {$vmid} on that node). "
+            .'Its VMID, addresses and capacity stay held until it is gone.';
+
+        if (! str_contains((string) $move->error, $note)) {
+            $error = rtrim((string) $move->error);
+            $glue = $error === '' ? '' : (preg_match('/[.!?]$/', $error) === 1 ? ' ' : '. ');
+            $move->forceFill(['error' => $error.$glue.$note])->save();
+        }
+
+        return false;
     }
 
     /**
@@ -414,7 +460,7 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
             port: $cluster->port,
             tokenId: (string) $cluster->incoming_token_id,
             tokenSecret: (string) $cluster->incoming_token_secret,
-            fingerprint: $cluster->tls_fingerprint,
+            fingerprint: $this->fingerprints->for($cluster, $move->targetNode, $this->target($move)),
         );
 
         return $qemu->remoteMigrate(

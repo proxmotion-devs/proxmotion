@@ -57,7 +57,7 @@ final class TaskPlan
             TaskType::ChangePrimaryAddress, TaskType::ChangeAddresses => ['addresses', 'guest_addresses'],
             // A paused server resumes where it stopped (docs/adr/0058).
             TaskType::Unsuspend => [$task->server->suspend_mode === SuspendMode::Pause ? 'resume' : 'start', 'wait_agent'],
-            TaskType::Terminate => ['stop', 'destroy', ...($task->server->backups()->exists() ? ['delete_backups'] : []), 'release_ips'],
+            TaskType::Terminate => ['stop', ...($task->server->backups()->exists() ? ['delete_backups'] : []), 'destroy', 'release_ips'],
             TaskType::Verify => ['verify'],
             TaskType::ChangeSshKeys => [GuestScriptEvent::SshKeysChanged->step()],
             TaskType::EnableAntiSpoofing, TaskType::ApplyFirewall => ['firewall'],

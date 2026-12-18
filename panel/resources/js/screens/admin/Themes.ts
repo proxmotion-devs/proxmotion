@@ -19,6 +19,7 @@ export type Props = {
     active: string;
     forced: boolean;
     feed: boolean;
+    devServer?: boolean;
     inspection: {
         key: string;
         name: string;

@@ -68,6 +68,7 @@ export type PanelSettings = {
     disk_temperature_critical: number;
     console_max_minutes: number;
     console_idle_minutes: number;
+    console_keyboard: string;
     docs_url: string | null;
     traffic_reset_day: number;
     traffic_counted: 'both' | 'out' | 'in';

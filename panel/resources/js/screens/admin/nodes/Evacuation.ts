@@ -8,6 +8,7 @@ export type EvacuationServer = {
     hostname: string;
     vmid: number;
     status: string;
+    power: string | null;
     routed: boolean;
     refusal: string | null;
 };

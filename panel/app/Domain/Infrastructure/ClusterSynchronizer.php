@@ -22,8 +22,10 @@ use App\Proxmox\Exceptions\ProxmoxAuthenticationFailed;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -47,9 +49,48 @@ final readonly class ClusterSynchronizer
     ) {}
 
     /**
+     * Longest a sync may hold its cluster's lock: longer than a sync with slow SMART
+     * reads, shorter than the 5 minutes between scheduled syncs, so one killed in the
+     * middle keeps the next from running only once (like `SyncCluster::$uniqueFor`).
+     */
+    private const LOCK_SECONDS = 240;
+
+    /** How long a sync waits for another of the same cluster: within `SyncCluster::$timeout`. */
+    private const LOCK_WAIT_SECONDS = 90;
+
+    /**
+     * Syncs of one cluster run one at a time: the scheduled `infra:sync` and a
+     * `SyncCluster` job (saving a cluster, *Sync now*) would otherwise each find the
+     * other's new drifts missing and record them twice, and mail about them twice.
+     *
+     * @return bool false when another sync of the cluster kept running past the wait,
+     *              so this one was skipped (that one records the same state)
+     *
      * @throws ProxmoxException when Proxmox can't be reached or rejects the request
      */
-    public function sync(Cluster $cluster): void
+    public function sync(Cluster $cluster): bool
+    {
+        $lock = Cache::lock('cluster-sync:'.$cluster->id, self::LOCK_SECONDS);
+
+        try {
+            $lock->block(self::LOCK_WAIT_SECONDS);
+        } catch (LockTimeoutException) {
+            return false;
+        }
+
+        try {
+            $this->syncNow($cluster);
+        } finally {
+            $lock->release();
+        }
+
+        return true;
+    }
+
+    /**
+     * @throws ProxmoxException when Proxmox can't be reached or rejects the request
+     */
+    private function syncNow(Cluster $cluster): void
     {
         $client = $this->clients->forCluster($cluster);
 

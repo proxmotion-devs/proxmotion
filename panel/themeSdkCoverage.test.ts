@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve, relative, sep } from 'node:path';
 import ts from 'typescript';
+import { parse } from 'vue/compiler-sfc';
 import { expect, it } from 'vite-plus/test';
 import { screens, shared } from './resources/js/themeCoverage';
 
@@ -42,10 +43,21 @@ function inspect(file: string, independent: boolean) {
     const cached = modules.get(key);
     if (cached) return cached;
     const body = read(file);
-    const script = file.endsWith('.vue')
-        ? [...body.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
-              .map((m) => m[1])
-              .join('\n')
+    const component = file.endsWith('.vue')
+        ? parse(body, { filename: file })
+        : null;
+    const descriptor = component?.descriptor;
+    const blocks = descriptor
+        ? [
+              descriptor.script,
+              descriptor.scriptSetup,
+              ...descriptor.customBlocks.filter(
+                  (block) => block.type.toLowerCase() === 'script',
+              ),
+          ]
+        : [];
+    const script = descriptor
+        ? blocks.map((block) => block?.content ?? '').join('\n')
         : body;
     const tree = ts.createSourceFile(
         file,
@@ -61,6 +73,9 @@ function inspect(file: string, independent: boolean) {
         fields: [],
     };
     const debt = (reason: string) => info.privateImports.push(reason);
+    if (component?.errors.length) debt('invalid Vue component');
+    if (blocks.some((block) => block?.src) || descriptor?.template?.src)
+        debt('external Vue source');
     function edge(name: string, names: string[]) {
         if (name === sdk) {
             info.exports.push(...names);
@@ -140,6 +155,13 @@ function inspect(file: string, independent: boolean) {
                 edge(spec.text, names);
             }
         }
+        if (
+            ts.isNewExpression(node) &&
+            ['WebSocket', 'XMLHttpRequest'].includes(
+                node.expression.getText(tree),
+            )
+        )
+            debt('direct request');
         if (ts.isCallExpression(node)) {
             const callee = node.expression.getText(tree);
             if (callee === 'import' || callee === 'require') {
@@ -165,7 +187,7 @@ function inspect(file: string, independent: boolean) {
     visit(tree);
     if (
         /\b(?:new\s+(?:WebSocket|XMLHttpRequest)|(?:fetch|router\.\w+)\s*\()/.test(
-            body.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''),
+            descriptor?.template?.content ?? '',
         )
     )
         debt('direct request');
@@ -373,5 +395,22 @@ it('rejects a private route hidden behind a local dynamic re-export', () => {
     } finally {
         cache.delete(file);
         cache.delete(helper);
+    }
+});
+
+it.each([
+    "<template><div/></template><SCRIPT>import '@/screens/admin/Help'</SCRIPT>",
+    '<script lang="ts">import \'@/screens/admin/Help\'</script><script setup lang="ts">const ok=true</script>',
+    '<template><button @click="router.post(\'/secret\')">Go</button></template>',
+    "<template><div/></template><script src='./other.ts'></script>",
+    "<script setup>new WebSocket('wss://example.test')</script>",
+    '<script setup>const unfinished = true',
+])('rejects unsafe or incomplete Vue fixtures: %s', (source) => {
+    const file = resolve('themes/compass/rejected-' + modules.size + '.vue');
+    cache.set(file, source);
+    try {
+        expect(violations(dependencies(file, true))).not.toEqual([]);
+    } finally {
+        cache.delete(file);
     }
 });

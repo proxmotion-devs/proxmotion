@@ -358,9 +358,13 @@ const storageOf = (uuid: string) =>
                     data-test="guest-traffic-empty"
                 >
                     {{
-                        $t(
-                            'No guest traffic measured yet: it is counted from the second reading of the live figures.',
-                        )
+                        totals.vms_running === 0
+                            ? $t(
+                                  'No guest is running, so there is no guest traffic.',
+                              )
+                            : $t(
+                                  'No guest traffic measured yet: it is counted from the second reading of the live figures.',
+                              )
                     }}
                 </p>
                 <table v-else class="w-full text-sm" data-test="guest-traffic">

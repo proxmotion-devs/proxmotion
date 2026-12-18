@@ -46,6 +46,7 @@ class PanelSettingsTest extends AdminTestCase
             'disk_temperature_critical' => 65,
             'console_max_minutes' => 45,
             'console_idle_minutes' => 10,
+            'console_keyboard' => 'us',
             'docs_url' => 'https://docs.example.com/proxmotion',
             'traffic_reset_day' => 15,
             'traffic_counted' => 'out',
@@ -111,6 +112,15 @@ class PanelSettingsTest extends AdminTestCase
                 ->where('settings.min_vmid', 300)
                 ->where('unsaved', PanelSettings::CATEGORIES['servers'])
                 ->where('environment.require_admin_two_factor', true));
+    }
+
+    public function test_an_administrator_can_save_only_a_supported_console_keyboard(): void
+    {
+        $this->saveCategory('general', ['console_keyboard' => 'tr-f'])->assertSessionHasNoErrors();
+        $this->assertSame('tr-f', PanelSettings::get('console_keyboard'));
+
+        $this->saveCategory('general', ['console_keyboard' => 'invalid'])->assertSessionHasErrors('console_keyboard');
+        $this->assertSame('tr-f', PanelSettings::get('console_keyboard'));
     }
 
     public function test_it_refuses_unknown_pages_and_saving_the_env_page()

@@ -95,6 +95,8 @@ final class TaskRunner
         $task = new Task;
         $task->forceFill([
             'server_id' => $server->id,
+            // Where it runs, kept when the server moves later (the dashboard's tasks).
+            'node_id' => $server->node_id,
             'user_id' => $actor instanceof User ? $actor->id : null,
             'api_token_id' => $actor instanceof ApiToken ? $actor->id : null,
             // What it installs, for time estimates of later runs (TaskEstimates).

@@ -8,6 +8,8 @@ import { Spinner } from '@/components/ui/spinner';
 
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
 
+defineProps<{ hasPasskeys?: boolean }>();
+
 defineOptions({
     layout: {
         title: 'Confirm password',
@@ -24,6 +26,7 @@ const { form, submit } = useConfirmPassword();
     <Head title="Confirm password" />
 
     <PasskeyVerify
+        v-if="hasPasskeys"
         mode="confirm"
         :label="$t('Confirm with passkey')"
         :loading-label="$t('Confirming...')"

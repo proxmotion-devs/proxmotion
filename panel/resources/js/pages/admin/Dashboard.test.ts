@@ -22,6 +22,7 @@ vi.mock('@inertiajs/vue3', () => ({
         delete: vi.fn(),
         visit: (...args: unknown[]) => visit(...args),
         reload: vi.fn(),
+        on: vi.fn(() => vi.fn()),
     },
 }));
 
@@ -542,6 +543,22 @@ describe('Dashboard', () => {
         expect(guests.text()).toContain('vps1.example.com');
         expect(guests.text()).toContain('VMID 120');
         expect(guests.text()).toContain('1 Mbps');
+    });
+
+    it('says why the guest list is empty', async () => {
+        const measuring = mountDashboard();
+        await measuring.get('[data-test="capacity-network"]').trigger('click');
+        expect(
+            measuring.get('[data-test="guest-traffic-empty"]').text(),
+        ).toContain('No guest traffic measured yet');
+
+        const idle = live();
+        idle.totals.vms_running = 0;
+        const stopped = mountDashboard({ live: idle });
+        await stopped.get('[data-test="capacity-network"]').trigger('click');
+        expect(stopped.get('[data-test="guest-traffic-empty"]').text()).toBe(
+            'No guest is running, so there is no guest traffic.',
+        );
     });
 
     it('reads the tasks again with a filter or more of them', async () => {

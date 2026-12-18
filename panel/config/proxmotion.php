@@ -42,7 +42,8 @@ return [
     |
     */
 
-    'require_admin_two_factor' => (bool) env('PROXMOTION_REQUIRE_ADMIN_2FA', true),
+    // Unset: required everywhere except a local development install (APP_ENV=local).
+    'require_admin_two_factor' => (bool) env('PROXMOTION_REQUIRE_ADMIN_2FA', env('APP_ENV', 'production') !== 'local'),
 
     /*
     |--------------------------------------------------------------------------
@@ -278,6 +279,7 @@ return [
         'ticket_seconds' => 15,
         'max_minutes' => (int) env('CONSOLE_MAX_MINUTES', 60),
         'idle_minutes' => (int) env('CONSOLE_IDLE_MINUTES', 15),
+        'keyboard' => 'us',
     ],
 
     /*

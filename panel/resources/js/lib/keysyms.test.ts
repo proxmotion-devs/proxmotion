@@ -1,31 +1,42 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { charToKeyPress, textToKeyPresses } from './keysyms';
+import { textToKeyPresses } from './keysyms';
 
-describe('keysyms', () => {
-    it('maps Latin-1 characters to their code point', () => {
-        expect(charToKeyPress('a')).toEqual({ keysym: 0x61, shift: false });
-        expect(charToKeyPress('ü')).toEqual({ keysym: 0xfc, shift: false });
-    });
-
-    it('presses shift for upper case and shifted US symbols', () => {
-        expect(charToKeyPress('A')).toEqual({ keysym: 0x41, shift: true });
-        expect(charToKeyPress('!')).toEqual({ keysym: 0x21, shift: true });
-        expect(charToKeyPress('-')).toEqual({ keysym: 0x2d, shift: false });
-    });
-
-    it('uses the Unicode keysym range beyond Latin-1', () => {
-        expect(charToKeyPress('ş')).toEqual({
-            keysym: 0x0100015f,
-            shift: false,
-        });
-    });
-
-    it('maps newlines and tabs to Return and Tab, and drops control characters', () => {
-        expect(textToKeyPresses('a\r\nb\t\u0007')).toEqual([
-            { keysym: 0x61, shift: false },
-            { keysym: 0xff0d, shift: false },
-            { keysym: 0x62, shift: false },
-            { keysym: 0xff09, shift: false },
+describe('console keyboard layouts', () => {
+    it('plans the guest’s physical keys and modifiers for the selected layout', () => {
+        expect(textToKeyPresses('@', 'us')).toEqual([
+            { keysym: 0x40, code: 'Digit2', shift: true, altGr: false },
         ]);
+        expect(textToKeyPresses('@', 'gb')).toEqual([
+            { keysym: 0x40, code: 'Quote', shift: true, altGr: false },
+        ]);
+        expect(textToKeyPresses('a', 'fr')?.[0]?.code).toBe('KeyQ');
+        expect(textToKeyPresses('z', 'de')?.[0]?.code).toBe('KeyY');
+    });
+
+    it('handles Turkish case pairs and AltGr in Q and F layouts', () => {
+        const q = textToKeyPresses('şĞ@ıİ', 'tr-q');
+        expect(q?.map((press) => press.code)).toEqual([
+            'Semicolon',
+            'BracketLeft',
+            'KeyQ',
+            'KeyI',
+            'Quote',
+        ]);
+        expect(q?.[2]?.altGr).toBe(true);
+        expect(q?.[4]?.shift).toBe(true);
+        expect(
+            textToKeyPresses('şĞ@ıİ', 'tr-f')?.map((press) => press.code),
+        ).toEqual(['Quote', 'KeyE', 'KeyQ', 'KeyR', 'KeyS']);
+    });
+
+    it('normalizes composed accents, CRLF and tabs', () => {
+        expect(
+            textToKeyPresses('e\u0301\r\n\t', 'fr')?.map((press) => press.code),
+        ).toEqual(['Digit2', 'Enter', 'Tab']);
+    });
+
+    it('rejects the entire sequence when the layout cannot type a character', () => {
+        expect(textToKeyPresses('ağ🙂', 'us')).toBeNull();
+        expect(textToKeyPresses('a\u0007', 'us')).toBeNull();
     });
 });

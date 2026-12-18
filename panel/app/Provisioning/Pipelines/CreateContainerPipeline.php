@@ -144,6 +144,8 @@ final readonly class CreateContainerPipeline implements StagedPipeline
         }
 
         $allowed = $this->network->antiSpoofingAddresses($server);
+        // A VM moved away from this cluster under the same VMID may have left its firewall file.
+        $container->removeLeftoverFirewall($server->vmid);
         $container->enableAntiSpoofing($server->vmid, $allowed);
         $container->pruneAntiSpoofing($server->vmid, $allowed);
         $this->firewall->apply($container, $server);

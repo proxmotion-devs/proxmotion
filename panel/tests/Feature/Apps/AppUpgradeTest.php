@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Apps;
 
+use App\Domain\Apps\AppCanceller;
 use App\Domain\Apps\AppInstallConflict;
 use App\Domain\Apps\AppInstaller;
 use App\Domain\Apps\AppNotEligible;
@@ -172,6 +173,22 @@ class AppUpgradeTest extends TestCase
         $uninstall = app(AppRunner::class)->uninstall($installation, $this->admin, null)->refresh();
         $this->assertSame('uninstall.sh', $uninstall->script());
         $this->assertTrue($target->is($uninstall->installation->version));
+    }
+
+    public function test_an_upgrade_that_had_finished_when_it_was_cancelled_moves_to_the_new_version()
+    {
+        $installation = $this->installed();
+        $target = $this->publishVersion('wireguard', '1.4.0');
+        $run = $this->upgrade($installation);
+        // It finished between two polls: the cancel came too late (docs/adr/0030 §4).
+        $this->write($run->guestDirectory().'/status.json', ['status' => 'succeeded', 'progress' => 100, 'step' => 'Done', 'message' => '']);
+
+        app(AppCanceller::class)->cancelRun($run, $this->admin, '127.0.0.1');
+
+        $this->assertSame(AppRunStatus::Succeeded, $run->refresh()->status);
+        $installation->refresh();
+        $this->assertSame(AppInstallationStatus::Installed, $installation->status);
+        $this->assertTrue($target->is($installation->version), 'The new version runs in the server, so the panel says so.');
     }
 
     public function test_a_failed_upgrade_keeps_the_old_version_and_can_be_tried_again()

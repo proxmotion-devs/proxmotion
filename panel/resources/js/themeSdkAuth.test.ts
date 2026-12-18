@@ -1,3 +1,4 @@
+import CompassConfirm from '../../themes/compass/pages/auth/ConfirmPassword.vue';
 import { mount, enableAutoUnmount } from '@vue/test-utils';
 import CompassLogin from '../../themes/compass/pages/auth/Login.vue';
 import { reactive } from 'vue';
@@ -182,4 +183,16 @@ it('drops setup replies after dismissal and keeps disabled settings inert', asyn
     await Promise.resolve();
     expect(model.manualSetupKey.value).toBeNull();
     expect(model.qrCodeSvg.value).toBeNull();
+});
+
+it('only offers passkey confirmation for an enrolled account on a supported browser', async () => {
+    challenge.mockReturnValueOnce({ isSupported: true });
+    const view = mount(CompassConfirm, {
+        props: { hasPasskeys: false },
+        global: { mocks: { $t: (key: string) => key } },
+    });
+    expect(view.text()).not.toContain('Confirm with passkey');
+    expect(view.find('input[type=password]').exists()).toBe(true);
+    await view.setProps({ hasPasskeys: true });
+    expect(view.text()).toContain('Confirm with passkey');
 });

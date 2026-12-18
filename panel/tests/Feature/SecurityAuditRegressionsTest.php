@@ -13,6 +13,7 @@ use App\Models\Server;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\VmidAllocator;
 use App\Proxmox\ProxmoxClientFactory;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
@@ -79,10 +80,39 @@ class SecurityAuditRegressionsTest extends TestCase
         $this->assertFalse($free[1]->refresh()->is_primary);
     }
 
-    public function test_vmid_allocator_skips_more_than_50_terminated_db_vmids(): void
+    public function test_adoption_reuses_a_terminated_vmid_with_a_new_identity(): void
+    {
+        $old = Server::factory()->for($this->node)->status(ServerStatus::Terminated)
+            ->create(['vmid' => 101, 'external_id' => 'previous-service']);
+        $this->proxmox->addVm(101, 'replacement.example.com');
+        $this->proxmox->vms[101]['config']['scsi0'] = 'local-lvm:vm-101-disk-0,size=40G';
+
+        $new = app(AdoptServer::class)->adopt($this->cluster, 101, null, NetworkModel::Bridged, []);
+
+        $this->assertNotSame($old->uuid, $new->uuid);
+        $this->assertNull($new->external_id);
+        $this->assertSame(101, $new->vmid);
+        $this->assertSame(ServerStatus::Terminated, $old->refresh()->status);
+        $this->assertSame(101, $old->vmid);
+        $this->assertSame('previous-service', $old->external_id);
+        $this->assertEmpty($this->proxmox->writePaths());
+    }
+
+    public function test_only_termination_releases_the_cluster_vmid(): void
+    {
+        $server = Server::factory()->for($this->node)->create(['vmid' => 101]);
+        $server->forceFill(['status' => ServerStatus::Terminated])->save();
+        Server::factory()->for($this->node)->status(ServerStatus::Terminated)->create(['vmid' => 101]);
+        Server::factory()->for($this->node)->status(ServerStatus::Terminating)->create(['vmid' => 101]);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        Server::factory()->for($this->node)->create(['vmid' => 101]);
+    }
+
+    public function test_vmid_allocator_skips_more_than_50_occupied_db_vmids(): void
     {
         for ($vmid = 100; $vmid < 160; $vmid++) {
-            Server::factory()->for($this->node)->status(ServerStatus::Terminated)->create(['vmid' => $vmid]);
+            Server::factory()->for($this->node)->status(ServerStatus::Pending)->create(['vmid' => $vmid]);
         }
 
         $allocated = app(VmidAllocator::class)->firstFree($this->cluster);

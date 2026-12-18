@@ -56,6 +56,8 @@
             "@php artisan key:generate",
             "@php artisan migrate --force",
             "npm install",
+            "npm run build",
+            "@putenv PANEL_THEME=harbor",
             "npm run build"
         ],
         "dev": [

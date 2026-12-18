@@ -167,7 +167,7 @@ const { formatBytes } = useFormatters();
                 title="Outside the resource pool"
                 :description="
                     $t(
-                        'The panel cannot adopt these until they are in the pool :pool. Add a VM with *Add to pool*, or in Proxmox (Datacenter → Pools); it is listed above after that.',
+                        'The panel cannot adopt these until they are in the pool :pool. Add a VM with the Add to pool button next to it, or in Proxmox (Datacenter → Pools); it is listed above after that.',
                         { pool: pool ?? '' },
                     )
                 "

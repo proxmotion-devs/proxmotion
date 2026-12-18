@@ -50,6 +50,12 @@ class FakeProxmoxCluster
     /** @var list<string> volume ids of backups deleted through the storage content */
     public array $deletedBackupVolumes = [];
 
+    /**
+     * Like a pool-limited token: Proxmox reaches a backup only through VM.Backup on its VM,
+     * so the backups of a VMID with no VM are neither listed nor deletable (PVE 9.3.1).
+     */
+    public bool $backupsNeedTheirVm = false;
+
     /** When set, backups, restores and deletes of backups fail with this exit status. */
     public ?string $failBackup = null;
 
@@ -65,6 +71,9 @@ class FakeProxmoxCluster
     /** @var array<int, array{0: array<string, mixed>, 1: self, 2: int}> remote migrations a stop undoes, by source VMID */
     private array $migrationUndo = [];
 
+    /** Whether stopping a remote migration leaves the incoming VM on the target, locked (PVE 9.3.1: its tunnel is gone). */
+    public bool $stoppedMigrationLeavesTarget = false;
+
     /**
      * Requests that time out instead of answering, as a lost connection
      * would: "METHOD path pattern" (a regular expression for the path) to
@@ -73,6 +82,15 @@ class FakeProxmoxCluster
      * @var array<string, int>
      */
     public array $timeouts = [];
+
+    /**
+     * Requests that Proxmox carries out but answers 596 "Connection timed out"
+     * for, as pveproxy does when forwarding to another node takes longer than
+     * its 30 s (PVE 9.3.1): "METHOD path pattern" to how many of them do.
+     *
+     * @var array<string, int>
+     */
+    public array $proxyTimeouts = [];
 
     /**
      * Called with the method and path of every request before it is answered.
@@ -101,6 +119,21 @@ class FakeProxmoxCluster
 
     /** When set, clone tasks of this VMID fail with this exit status. */
     public ?string $failClone = null;
+
+    /**
+     * Clone tasks that fail this many times more on the target storage's lock, as Proxmox's
+     * do when many clones allocate on one storage at once; like Proxmox, they leave no VM.
+     */
+    public int $storageLockTimeouts = 0;
+
+    /** Clone requests Proxmox answers this many times more without starting a worker. */
+    public int $workerStartFailures = 0;
+
+    /** VM deletions that fail this many times more while listing an RBD pool, deleting nothing. */
+    public int $destroyListFailures = 0;
+
+    /** Disk resizes that fail this many times more on the storage's lock, changing nothing. */
+    public int $resizeLockTimeouts = 0;
 
     /** When set, linked clone requests (full=0) are refused with this message. */
     public ?string $refuseLinkedClone = null;
@@ -185,6 +218,9 @@ class FakeProxmoxCluster
     /** @var array<int, bool> VMIDs that /cluster/resources lists with maxdisk 0, as Proxmox can for stopped VMs */
     public array $unknownDiskSize = [];
 
+    /** @var array<int, bool> VMIDs that /cluster/resources lists with maxmem 0, as Proxmox can right after a VM was created */
+    public array $unknownMemory = [];
+
     /** @var array<int, array<string, string>> files inside each guest, by path */
     public array $guestFiles = [];
 
@@ -239,6 +275,12 @@ class FakeProxmoxCluster
     /** @var array<int, array{exitcode: int, out: string, err: string, polls: int, signal?: int, hanging?: bool, marker?: string|null}> */
     private array $processes = [];
 
+    /** @var list<int> VMs whose guest ignores the reboot request: Proxmox's reboot task times out and the VM keeps running. */
+    public array $ignoresReboot = [];
+
+    /** The exit status of the reboot task of the VMs in $ignoresReboot. */
+    public string $rebootFailure = 'VM quit/powerdown failed - got timeout';
+
     /** When set, migrations (migrate, remote_migrate) fail with this exit status and move nothing. */
     public ?string $failMigration = null;
 
@@ -256,17 +298,35 @@ class FakeProxmoxCluster
      */
     public array $leftoverVolumes = [];
 
+    /**
+     * As for the panel's pool-limited token (PVE 9.3.1): deleting a disk
+     * image through the storage needs Datastore.Allocate on it, which the
+     * token lacks; the VM's own configuration (delete=unusedN) still frees it.
+     */
+    public bool $storageDeletesNeedAllocate = false;
+
     /** @var list<string> move_disk requests refused, by config key */
     public array $refuseDiskMoves = [];
 
     /** @var list<array<string, mixed>> remote_migrate requests, the endpoint included */
     public array $remoteMigrations = [];
 
+    /** @var array<string, list<array{filename: string, pem: string}>> per node: GET /nodes/{node}/certificates/info */
+    public array $certificates = [];
+
     /** @var array<string, string> per API host: the node that answers there (remote migrations land on it) */
     public array $hostNodes = [];
 
     /** @var list<int> VMIDs that answer "does not exist" on every node but their own, as Proxmox does after a migration */
     public array $strictNode = [];
+
+    /**
+     * @var list<string> nodes that are down. As on PVE 9.3.1 (2026-12-16), status/current asked for
+     *                   a VM on such a node answers "stopped" from the node that got the request, even
+     *                   when HA has started the VM on another node, and /cluster/resources lists the
+     *                   VMs still on it as "unknown".
+     */
+    public array $offlineNodes = [];
 
     /** @var array<string, self> the clusters by API host, when several are installed (installAll()) */
     private array $network = [];
@@ -344,6 +404,26 @@ class FakeProxmoxCluster
     private function handle(Request $request): PromiseInterface
     {
         $method = $request->method();
+        $path = (string) preg_replace('#^/api2/json#', '', (string) parse_url($request->url(), PHP_URL_PATH));
+
+        foreach ($this->proxyTimeouts as $key => $count) {
+            [$timeoutMethod, $pattern] = explode(' ', $key, 2);
+
+            if ($count > 0 && $timeoutMethod === $method && preg_match($pattern, $path) === 1) {
+                $this->proxyTimeouts[$key]--;
+                // The node goes on with the request; only its answer is lost.
+                $this->answer($request);
+
+                return Create::promiseFor(new Psr7Response(596, ['Content-Type' => 'application/json'], '', '1.1', 'Connection timed out'));
+            }
+        }
+
+        return $this->answer($request);
+    }
+
+    private function answer(Request $request): PromiseInterface
+    {
+        $method = $request->method();
         $url = parse_url($request->url());
         $path = (string) preg_replace('#^/api2/json#', '', $url['path'] ?? '');
         parse_str($url['query'] ?? '', $query);
@@ -388,6 +468,7 @@ class FakeProxmoxCluster
             (bool) preg_match('#^/nodes/([^/]+)/tasks/(.+)/status$#', $path, $m) => $this->taskStatus(urldecode($m[2])),
             (bool) preg_match('#^/nodes/([^/]+)/tasks/([^/]+)$#', $path, $m) && $method === 'DELETE' => $this->stopTask(urldecode($m[2])),
             // Backups (docs/adr/0051 §4).
+            (bool) preg_match('#^/nodes/([^/]+)/certificates/info$#', $path, $m) => $this->ok($this->certificates[urldecode($m[1])] ?? []),
             (bool) preg_match('#^/nodes/([^/]+)/vzdump$#', $path, $m) && $method === 'POST' => $this->vzdump($m[1], $data),
             (bool) preg_match('#^/nodes/([^/]+)/storage/([^/]+)/content$#', $path, $m) && $method === 'GET' => $this->backupList(urldecode($m[2]), $query),
             (bool) preg_match('#^/nodes/([^/]+)/storage/([^/]+)/content/(.+)$#', $path, $m) && $method === 'DELETE' => $this->deleteBackupVolume($m[1], urldecode($m[2]), urldecode($m[3])),
@@ -428,7 +509,17 @@ class FakeProxmoxCluster
             $vm = null;
         }
 
+        if ($vm !== null && $suffix === '/status/current' && in_array($node, $this->offlineNodes, true)) {
+            return $this->ok(['vmid' => $vmid, 'status' => 'stopped', 'qmpstatus' => 'stopped', 'uptime' => 0]);
+        }
+
         if ($suffix === '/clone' && $method === 'POST') {
+            if ($this->workerStartFailures > 0) {
+                $this->workerStartFailures--;
+
+                return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', 'got no worker upid - start worker failed'));
+            }
+
             $newId = (int) $data['newid'];
             $linked = (string) ($data['full'] ?? '1') === '0';
 
@@ -438,6 +529,12 @@ class FakeProxmoxCluster
 
             if ($linked && $this->refuseLinkedClone !== null) {
                 return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', $this->refuseLinkedClone));
+            }
+
+            if ($this->storageLockTimeouts > 0) {
+                $this->storageLockTimeouts--;
+
+                return $this->upid($node, 'qmclonelock-fail', $vmid);
             }
 
             $this->vms[$newId] = [
@@ -831,6 +928,10 @@ class FakeProxmoxCluster
         $failure = match (true) {
             str_contains($upid, ':qmigrate-fail:') => $this->failMigration,
             (bool) preg_match('/:qm(snapshot|rollback|delsnapshot)-fail:/', $upid) => $this->failSnapshot,
+            str_contains($upid, ':qmreboot-fail:') => $this->rebootFailure,
+            str_contains($upid, ':resizelock-fail:') => "can't lock file '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout",
+            str_contains($upid, ':qmdestroyrbd-fail:') => 'rbd error: rbd: listing images failed: (2) No such file or directory',
+            str_contains($upid, ':qmclonelock-fail:') => "clone failed: can't lock file '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout",
             str_contains($upid, ':qmrestoreid-fail:') => "backup belongs to another guest: its uid 'aaaa' differs from uid 'bbbb' of the existing VM - use 'allow-identity-mismatch' to overwrite the VM anyway",
             str_contains($upid, ':imgdelinuse-fail:') => "lvremove 'pve/vm-cloudinit' error:   Logical volume in use.",
             (bool) preg_match('/:(vzdump|qmrestore|imgdel)-fail:/', $upid) => $this->failBackup,
@@ -856,6 +957,20 @@ class FakeProxmoxCluster
         }
 
         foreach (array_filter(explode(',', (string) ($data['delete'] ?? ''))) as $key) {
+            // Deleting an unused disk frees its volume, unless the running VM still has it open.
+            if (str_starts_with($key, 'unused') && is_string($volid = $this->vms[$vmid]['config'][$key] ?? null)) {
+                $storage = (string) strstr($volid, ':', true);
+                foreach ($this->leftoverVolumes[$storage] ?? [] as $i => $volume) {
+                    if ($volume['volid'] === $volid && $volume['in_use']) {
+                        return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "lvremove '{$volid}' error: Logical volume in use."));
+                    }
+                    if ($volume['volid'] === $volid) {
+                        unset($this->leftoverVolumes[$storage][$i]);
+                        $this->leftoverVolumes[$storage] = array_values($this->leftoverVolumes[$storage]);
+                    }
+                }
+            }
+
             unset($this->vms[$vmid]['config'][$key]);
         }
 
@@ -888,6 +1003,13 @@ class FakeProxmoxCluster
     private function resize(int $vmid, array $data): PromiseInterface
     {
         $disk = (string) $data['disk'];
+
+        if ($this->resizeLockTimeouts > 0) {
+            $this->resizeLockTimeouts--;
+
+            return $this->upid((string) $this->vms[$vmid]['node'], 'resizelock-fail', $vmid);
+        }
+
         $this->vms[$vmid]['config'][$disk] = preg_replace('/size=[^,]+/', 'size='.$data['size'], (string) $this->vms[$vmid]['config'][$disk]);
 
         return $this->ok(null);
@@ -950,6 +1072,10 @@ class FakeProxmoxCluster
             $this->haRebooting[$vmid] = $this->haReboots[$vmid];
 
             return $this->upid($node, 'hareboot', $vmid);
+        }
+
+        if ($action === 'reboot' && in_array($vmid, $this->ignoresReboot, true)) {
+            return $this->upid($node, 'qmreboot-fail', $vmid);
         }
 
         // A QEMU process that ends (or a new one) lets go of old volumes.
@@ -1186,7 +1312,12 @@ class FakeProxmoxCluster
         // A stopped remote migration never moved the VM: Proxmox cleans up the copy.
         if (($parts[5] ?? null) === 'qmigrate' && isset($this->migrationUndo[(int) ($parts[6] ?? 0)])) {
             [$vm, $target, $newId] = $this->migrationUndo[(int) $parts[6]];
-            unset($target->vms[$newId], $this->migrationUndo[(int) $parts[6]]);
+            if ($this->stoppedMigrationLeavesTarget && $target !== $this) {
+                $target->vms[$newId]['config']['lock'] = 'migrate';
+            } else {
+                unset($target->vms[$newId]);
+            }
+            unset($this->migrationUndo[(int) $parts[6]]);
             $this->vms[(int) $parts[6]] = $vm;
         }
 
@@ -1241,6 +1372,10 @@ class FakeProxmoxCluster
         }
 
         foreach ($this->backupVolumes[$storage] ?? [] as $volume) {
+            if ($this->backupsNeedTheirVm && ! isset($this->vms[$volume['vmid']])) {
+                continue;
+            }
+
             if (! isset($query['vmid']) || (int) $query['vmid'] === $volume['vmid']) {
                 $list[] = ['volid' => $volume['volid'], 'vmid' => $volume['vmid'], 'size' => $volume['size'], 'ctime' => $volume['ctime'], 'notes' => $volume['notes'], 'content' => 'backup', 'format' => 'vma.zst'];
             }
@@ -1253,6 +1388,10 @@ class FakeProxmoxCluster
     {
         foreach ($this->leftoverVolumes[$storage] ?? [] as $i => $volume) {
             if ($volume['volid'] === $volid) {
+                if ($this->storageDeletesNeedAllocate) {
+                    return Create::promiseFor(new Psr7Response(403, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "Permission check failed (/storage/{$storage}, Datastore.Allocate)"));
+                }
+
                 if ($volume['in_use']) {
                     return $this->upid($node, 'imgdelinuse-fail', $volume['vmid']);
                 }
@@ -1263,6 +1402,12 @@ class FakeProxmoxCluster
                 return $this->upid($node, 'imgdel', $volume['vmid']);
             }
         }
+        $owner = collect($this->backupVolumes[$storage] ?? [])->firstWhere('volid', $volid);
+
+        if ($this->backupsNeedTheirVm && $owner !== null && ! isset($this->vms[$owner['vmid']])) {
+            return Create::promiseFor(new Psr7Response(403, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "Permission check failed (/vms/{$owner['vmid']}, VM.Backup)"));
+        }
+
         if ($this->failBackup === null) {
             $this->deletedBackupVolumes[] = $volid;
             $this->backupVolumes[$storage] = array_values(array_filter($this->backupVolumes[$storage] ?? [], fn (array $volume) => $volume['volid'] !== $volid));
@@ -1321,6 +1466,12 @@ class FakeProxmoxCluster
     {
         if (is_string($lock = $this->vms[$vmid]['config']['lock'] ?? null)) {
             return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "VM {$vmid} is locked ({$lock})"));
+        }
+
+        if ($this->destroyListFailures > 0) {
+            $this->destroyListFailures--;
+
+            return $this->upid($node, 'qmdestroyrbd-fail', $vmid);
         }
 
         if (($this->vms[$vmid]['status'] ?? null) === 'running') {
@@ -1467,13 +1618,13 @@ class FakeProxmoxCluster
                 'type' => 'qemu',
                 'name' => $vm['config']['name'],
                 'template' => $vm['template'] ? 1 : 0,
-                'status' => $vm['status'],
+                'status' => in_array($vm['node'], $this->offlineNodes, true) ? 'unknown' : $vm['status'],
                 'pool' => $vm['pool'],
                 // Proxmox lists a config lock (verified PVE 9.3.1, 2026-12-13).
                 ...(isset($vm['config']['lock']) ? ['lock' => $vm['config']['lock']] : []),
                 // Taken from the config where the panel set it, like Proxmox does.
                 'maxcpu' => (int) ($vm['config']['cores'] ?? 2),
-                'maxmem' => (int) ($vm['config']['memory'] ?? 2048) * 1024 ** 2,
+                'maxmem' => ($this->unknownMemory[$vmid] ?? false) ? 0 : (int) ($vm['config']['memory'] ?? 2048) * 1024 ** 2,
                 'maxdisk' => ($this->unknownDiskSize[$vmid] ?? false) ? 0 : (preg_match('/size=(\d+)M/', (string) ($vm['config']['scsi0'] ?? ''), $size) === 1 ? (int) $size[1] * 1024 ** 2 : 20 * 1024 ** 3),
                 // What the VM is doing (cpu, mem, netin, uptime, …), as for status/current (docs/adr/0039).
                 ...array_diff_key($this->stats[$vmid] ?? [], ['status' => true]),

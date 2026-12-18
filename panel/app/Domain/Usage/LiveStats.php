@@ -165,6 +165,10 @@ final class LiveStats
             return [];
         }
 
+        // Proxmox keeps RRD history by VMID, which can outlive the server that used it.
+        $createdAt = $server->created_at?->getTimestamp();
+        $points = array_values(array_filter($points, fn (RrdPoint $point) => $createdAt === null || $point->time >= $createdAt));
+
         return array_map(fn (RrdPoint $point) => [
             'time' => $point->time * 1000,
             'cpu_percent' => $point->cpu === null ? null : round($point->cpu * 100, 1),
@@ -203,11 +207,22 @@ final class LiveStats
             }
         }
 
+        // Proxmox works out a running VM's cpu from the previous reading of the
+        // same pveproxy worker, so each worker's first answer for a VM says 0
+        // whatever the guest does (PVE 9.3.1, 2026-12-17: 0 twice, then 99.7 %
+        // under full load). An exact 0 of a running VM is unknown: the previous
+        // figure of this run, else none.
+        $cpu = $sample->cpu === null ? null : round($sample->cpu * 100, 1);
+
+        if ($cpu === 0.0 && $sample->status === 'running') {
+            $cpu = $comparable ? $last['stats']['cpu_percent'] : null;
+        }
+
         $stats = [
             'time' => $time,
             'status' => $sample->status,
             'uptime' => $sample->uptime,
-            'cpu_percent' => $sample->cpu === null ? null : round($sample->cpu * 100, 1),
+            'cpu_percent' => $cpu,
             'cpus' => $sample->cpus,
             'memory_bytes' => $sample->memoryBytes,
             'memory_total_bytes' => $sample->memoryTotalBytes,

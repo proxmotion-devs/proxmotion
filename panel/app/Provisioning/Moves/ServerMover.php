@@ -6,6 +6,7 @@ namespace App\Provisioning\Moves;
 
 use App\Domain\Apps\AppInstallations;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\GuestType;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
 use App\Enums\ServerMoveKind;
@@ -93,6 +94,12 @@ final readonly class ServerMover
      */
     public static function serverRefusal(Server $server): ?string
     {
+        // Containers have no QEMU configuration to migrate; the mover would only
+        // report their VM missing from its node (PVE 9.3.1, 2026-12-17).
+        if ($server->guest_type === GuestType::Lxc) {
+            return 'Only KVM servers can be moved.';
+        }
+
         if (! in_array($server->status, [ServerStatus::Active, ServerStatus::Suspended], true)) {
             return 'A server can only be moved while it is active or suspended.';
         }

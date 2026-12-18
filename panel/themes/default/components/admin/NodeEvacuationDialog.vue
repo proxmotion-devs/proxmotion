@@ -4,6 +4,7 @@ import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
+import PowerStateBadge from '@/components/servers/PowerStateBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -130,6 +131,7 @@ const {
                                     >VM {{ server.vmid }}</span
                                 >
                             </span>
+                            <PowerStateBadge :power="server.power" />
                             <span
                                 v-if="server.refusal"
                                 class="text-xs text-muted-foreground"

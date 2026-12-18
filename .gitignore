@@ -16,3 +16,6 @@ Thumbs.db
 
 # Local preview config (machine-specific paths)
 .claude/launch.json
+
+# Local lab notes and helpers of a workstation (docs/guides/agent-handoff.md); never committed
+/.lab/

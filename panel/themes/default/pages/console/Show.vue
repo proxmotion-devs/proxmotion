@@ -26,11 +26,15 @@ const {
     showPaste,
     pasteText,
     typing,
+    keyboard,
+    inputMessage,
+    keyboards: CONSOLE_KEYBOARDS,
     stateLabels,
     canReconnect,
     reconnect,
     sendCtrlAltDel,
     typeText,
+    sendClipboard,
     toggleFullscreen,
 } = useKvmConsole(props);
 </script>
@@ -134,20 +138,51 @@ const {
                 class="w-full rounded border border-white/20 bg-black p-2 font-mono text-sm"
                 :placeholder="$t('Text to type into the console')"
             />
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <label class="flex items-center gap-2 text-sm">
+                    {{ $t('Guest keyboard') }}
+                    <select
+                        v-model="keyboard"
+                        class="rounded border border-white/20 bg-neutral-900 p-1.5 text-white"
+                        :disabled="typing"
+                    >
+                        <option
+                            v-for="option in CONSOLE_KEYBOARDS"
+                            :key="option.value"
+                            :value="option.value"
+                        >
+                            {{ $t(option.label) }}
+                        </option>
+                    </select>
+                </label>
                 <Button
                     size="sm"
                     type="submit"
-                    :disabled="typing || pasteText === ''"
+                    :disabled="
+                        typing || pasteText === '' || state !== 'connected'
+                    "
                 >
                     {{ $t('Type text') }}
                 </Button>
-                <span class="text-xs text-neutral-400">{{
-                    $t(
-                        'The text is typed key by key and assumes a US keyboard layout.',
-                    )
-                }}</span>
+                <Button
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    :disabled="
+                        typing || pasteText === '' || state !== 'connected'
+                    "
+                    @click="sendClipboard"
+                >
+                    {{ $t('Send to guest clipboard') }}
+                </Button>
             </div>
+            <p
+                v-if="inputMessage"
+                role="status"
+                class="text-sm text-neutral-200"
+            >
+                {{ $t(inputMessage) }}
+            </p>
         </form>
 
         <p

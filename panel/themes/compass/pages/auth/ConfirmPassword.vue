@@ -2,6 +2,7 @@
 import { Head } from '@inertiajs/vue3';
 import { useConfirmPassword } from '@proxmotion/theme-sdk';
 import { usePasskeyChallenge } from '@proxmotion/theme-sdk';
+defineProps<{ hasPasskeys?: boolean }>();
 const { verify, isSupported, isLoading, error } =
     usePasskeyChallenge('confirm');
 
@@ -12,7 +13,7 @@ const { form, submit } = useConfirmPassword();
     <section>
         <h1>{{ $t('Confirm password') }}</h1>
         <button
-            v-if="isSupported"
+            v-if="hasPasskeys && isSupported"
             @click="verify"
             :disabled="isLoading || form.processing"
         >

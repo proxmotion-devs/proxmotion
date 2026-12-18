@@ -138,8 +138,8 @@ The console pages mount the core renderers themselves. These replacements
 import only Vue, Inertia presentation components and the public SDK.
 Default remains the parent for components outside this inventory.
 
-From `panel/`, build Default first because its build clears the output
-directory. Then build the two overrides and check the contracts.
+From `panel/`, build Default first, then the two overrides and check the
+contracts. Rebuilding Default preserves the other builds in `public/build/themes`.
 
 ```sh
 npm run build
@@ -267,6 +267,8 @@ returns an updated list.
 ### Phase 9 authentication and account security (development preview)
 
 The six guest views use `useLogin`, `useConfirmPassword`, `useForgotPassword`, `useResetPassword`, `useTwoFactorChallenge` and `useVerifyEmail`. Bind inputs to the returned form, display its errors, disable submission while processing and call `submit()`. Use the reset page's original email and token. Call `toggleRecoveryMode()` to switch challenge methods. Never persist credentials or codes.
+
+Only show passkey confirmation when the server supplies `hasPasskeys` and the browser supports it. Prioritize enrollment when `twoFactorRequired` is true.
 
 Use `usePasskeyChallenge('login')` or `usePasskeyChallenge('confirm')` and invoke `verify` directly on a user click. Keep the password fallback visible. For account settings, use `useAccountSecurity`, `usePasskeyManagement` and `usePasskeyRegistration`. Respect the page's management flags. Call `useTwoFactorSettings(props)` once per settings screen. Its children can access the same state with `useTwoFactorControls()`. Bind the setup dialog to `open` and use `toggleCodes()` to show or discard recovery codes.
 
@@ -1024,6 +1026,10 @@ Avoid persisting passwords, API tokens or revealed values in form history.
 Use `useKvmConsole(props)` for `console/Show` and `useLxcTerminal(props)` for `console/Terminal`. Bind `container` to the full-screen wrapper and `screen` to an empty, sized, stable display element. Keep the element mounted during loading. The SDK loads the renderer and its styles on demand. It owns sizing, inactivity, expiry and teardown. A replacement target needs a fresh ticket. Never log or persist console props.
 
 Render `stateLabels[state]` through the translator. Offer `reconnect()` when `canReconnect` is true, `disconnect()` for a local close and `toggleFullscreen()` on a user click. Use the supplied `backUrl` only for staff. A null back URL means a customer console. Render only the server-provided hostname and support link, without admin navigation or subscriptions. On a connected recovery terminal, show the password reset and shell exit instructions.
+
+For graphical consoles, bind `keyboard` to a selection from `keyboards`.
+Use `typeText()` to send key presses or `sendClipboard()` to send Unicode
+text to a supported guest clipboard. Translate `inputMessage` when present.
 
 For example, a terminal view can bind its mount point and controls like this.
 

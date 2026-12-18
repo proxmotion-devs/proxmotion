@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property string $uuid
  * @property int $server_id
+ * @property int|null $node_id the node the server was on when the task was queued (null before 2026-12-16)
  * @property int|null $user_id
  * @property int|null $api_token_id
  * @property int|null $os_template_id the OS template a create or reinstall installs (TaskEstimates)
@@ -41,6 +42,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Server $server
+ * @property-read Node|null $node
  * @property-read ServerMove|null $move
  * @property-read User|null $user
  * @property-read ApiToken|null $apiToken
@@ -182,6 +184,16 @@ class Task extends Model
     public function server(): BelongsTo
     {
         return $this->belongsTo(Server::class);
+    }
+
+    /**
+     * The node the server was on when the task was queued, also one removed since.
+     *
+     * @return BelongsTo<Node, $this>
+     */
+    public function node(): BelongsTo
+    {
+        return $this->belongsTo(Node::class)->withTrashed();
     }
 
     /**

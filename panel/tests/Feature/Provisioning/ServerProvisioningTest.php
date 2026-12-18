@@ -148,6 +148,18 @@ class ServerProvisioningTest extends TestCase
         $this->assertSame(['203.0.113.3'], $server->ipAddresses()->pluck('address')->all());
     }
 
+    public function test_creation_reuses_a_vmid_after_termination(): void
+    {
+        $old = Server::factory()->for($this->node)->status(ServerStatus::Terminated)->create(['vmid' => 100]);
+
+        $new = app(ServerCreator::class)->create($this->order())->refresh();
+
+        $this->assertSame(100, $new->vmid);
+        $this->assertSame(ServerStatus::Active, $new->status);
+        $this->assertNotSame($old->uuid, $new->uuid);
+        $this->assertSame(100, $old->refresh()->vmid);
+    }
+
     public function test_vmids_used_outside_the_panel_are_skipped()
     {
         $this->proxmox->addVm(100, 'existing-vm', pool: null);
@@ -305,6 +317,44 @@ class ServerProvisioningTest extends TestCase
         $clones = array_filter($this->proxmox->writePaths(), fn ($write) => str_ends_with($write, '/clone'));
         $this->assertCount(1, $clones);
         $this->assertSame('VM already exists.', $server->tasks()->latest('id')->first()->steps[0]['message']);
+    }
+
+    public function test_a_clone_failed_on_the_storage_lock_is_started_again()
+    {
+        // Proxmox fails clones that waited too long for a busy storage's lock and leaves no VM.
+        $this->proxmox->storageLockTimeouts = 2;
+        Sleep::fake(syncWithCarbon: true);
+
+        $server = app(ServerCreator::class)->create($this->order());
+
+        $this->assertSame(ServerStatus::Active, $server->refresh()->status);
+        $clones = array_filter($this->proxmox->writePaths(), fn ($write) => str_ends_with($write, '/clone'));
+        $this->assertCount(3, $clones);
+        $this->assertStringContainsString("Started again 2 time(s) after Proxmox's storage lock timed out.", (string) $server->tasks()->sole()->steps[0]['message']);
+    }
+
+    public function test_a_resize_failed_on_the_storage_lock_runs_again()
+    {
+        $this->proxmox->resizeLockTimeouts = 1;
+        Sleep::fake(syncWithCarbon: true);
+
+        $server = app(ServerCreator::class)->create($this->order());
+
+        $this->assertSame(ServerStatus::Active, $server->refresh()->status);
+        $this->assertStringContainsString('size='.$server->disk_mib.'M', (string) $this->proxmox->vms[$server->vmid]['config']['scsi0']);
+    }
+
+    public function test_a_clone_failing_on_the_storage_lock_again_and_again_fails_the_task()
+    {
+        $this->proxmox->storageLockTimeouts = 10;
+        Sleep::fake(syncWithCarbon: true);
+
+        $server = app(ServerCreator::class)->create($this->order());
+
+        $this->assertSame(ServerStatus::Error, $server->refresh()->status);
+        $this->assertStringContainsString("can't lock file '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout", (string) $server->tasks()->sole()->error);
+        $clones = array_filter($this->proxmox->writePaths(), fn ($write) => str_ends_with($write, '/clone'));
+        $this->assertCount(6, $clones, 'Started once and again five times.');
     }
 
     public function test_rerunning_configuration_keeps_the_mac_address()
@@ -488,6 +538,32 @@ class ServerProvisioningTest extends TestCase
         $this->assertArrayNotHasKey($server->vmid, $this->proxmox->vms);
         $this->assertSame(0, $server->ipAddresses()->count());
         $this->assertSame(0, IpAddress::query()->whereNotNull('server_id')->count());
+    }
+
+    public function test_terminating_deletes_the_vm_again_after_a_failed_rbd_listing()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        $this->proxmox->destroyListFailures = 2;
+        Sleep::fake();
+
+        app(TaskRunner::class)->start($server, TaskType::Terminate);
+
+        $this->assertSame(ServerStatus::Terminated, $server->refresh()->status, (string) $server->tasks()->latest('id')->first()->error);
+        $this->assertArrayNotHasKey($server->vmid, $this->proxmox->vms);
+        Sleep::assertSleptTimes(2);
+    }
+
+    public function test_terminating_stops_after_three_failed_rbd_listings()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        $this->proxmox->destroyListFailures = 3;
+        Sleep::fake();
+
+        app(TaskRunner::class)->start($server, TaskType::Terminate);
+
+        $this->assertSame(ServerStatus::Error, $server->refresh()->status);
+        $this->assertStringContainsString('rbd: listing images failed', (string) $server->tasks()->latest('id')->first()->error);
+        $this->assertArrayHasKey($server->vmid, $this->proxmox->vms);
     }
 
     public function test_terminating_waits_until_a_vm_managed_by_proxmox_ha_is_off()

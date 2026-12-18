@@ -11,6 +11,7 @@ use App\Domain\Apps\InstallationPoller;
 use App\Domain\Apps\RunPoller;
 use App\Enums\AppInstallationStatus;
 use App\Enums\AppRunStatus;
+use App\Jobs\StopAppScript;
 use App\Models\AppInstallation;
 use App\Models\AppRecipe;
 use App\Models\AuditLog;
@@ -129,6 +130,77 @@ class AppCancelTest extends TestCase
         app(InstallationPoller::class)->poll($installation);
 
         $this->assertSame(AppInstallationStatus::Failed, $installation->refresh()->status);
+    }
+
+    public function test_an_installer_that_had_finished_when_it_was_cancelled_stays_installed()
+    {
+        $installation = $this->install();
+        // It finished between two polls: the cancel came too late.
+        $this->guestStatus($installation->guestDirectory(), 'installed');
+
+        app(AppCanceller::class)->cancelInstallation($installation, $this->admin, '127.0.0.1');
+
+        $installation->refresh();
+        $this->assertSame(AppInstallationStatus::Installed, $installation->status);
+        $this->assertNull($installation->error);
+        $this->assertTrue(AuditLog::query()->where('action', 'app.install_cancelled')->exists(), 'The cancel itself stays on record.');
+        $this->assertTrue(AuditLog::query()->where('action', 'app.cancel_too_late')->whereNull('user_id')->exists());
+    }
+
+    public function test_an_uninstall_that_had_finished_when_it_was_cancelled_removes_the_installation()
+    {
+        $installation = $this->installed();
+        $run = app(AppRunner::class)->uninstall($installation, $this->admin, '127.0.0.1')->refresh();
+        $this->guestStatus($run->guestDirectory(), 'succeeded');
+
+        app(AppCanceller::class)->cancelRun($run, $this->admin, '127.0.0.1');
+
+        $this->assertSame(AppRunStatus::Succeeded, $run->refresh()->status);
+        $this->assertNull($run->error);
+        $this->assertSame(AppInstallationStatus::Removed, $installation->refresh()->status);
+        $this->assertTrue(AuditLog::query()->where('action', 'app.cancel_too_late')->exists());
+        $removed = collect($this->proxmox->guestCommands)->contains(fn (array $entry) => $entry['command'] === AppGuest::removeCommand($installation->platform(), $installation->guestDirectory()));
+        $this->assertTrue($removed, 'The installation\'s directory is removed as after any uninstall.');
+    }
+
+    public function test_an_action_that_had_finished_when_it_was_cancelled_succeeds()
+    {
+        $installation = $this->installed();
+        $run = app(AppRunner::class)->action($installation, 'list_clients', [], $this->admin, '127.0.0.1')->refresh();
+        $this->guestStatus($run->guestDirectory(), 'succeeded');
+
+        app(AppCanceller::class)->cancelRun($run, $this->admin, '127.0.0.1');
+
+        $this->assertSame(AppRunStatus::Succeeded, $run->refresh()->status);
+        $this->assertSame(AppInstallationStatus::Installed, $installation->refresh()->status);
+    }
+
+    public function test_a_script_still_running_when_it_was_cancelled_stays_cancelled()
+    {
+        $installation = $this->installed();
+        $run = app(AppRunner::class)->uninstall($installation, $this->admin, '127.0.0.1')->refresh();
+        $this->guestStatus($run->guestDirectory(), 'running');
+
+        app(AppCanceller::class)->cancelRun($run, $this->admin, '127.0.0.1');
+
+        $this->assertSame(AppRunStatus::Failed, $run->refresh()->status);
+        $this->assertSame(AppInstallationStatus::UninstallFailed, $installation->refresh()->status);
+        $this->assertFalse(AuditLog::query()->where('action', 'app.cancel_too_late')->exists());
+    }
+
+    public function test_a_timeout_never_turns_into_a_success()
+    {
+        $installation = $this->install();
+        $this->travel(11)->minutes();
+        // The poller could not read the status in time; it says installed once the stop runs.
+        $this->proxmox->agentDown[$this->server->vmid] = true;
+        app(InstallationPoller::class)->poll($installation);
+        unset($this->proxmox->agentDown[$this->server->vmid]);
+        $this->guestStatus($installation->guestDirectory(), 'installed');
+
+        StopAppScript::dispatchSync($installation->id, AppGuest::installName($installation->uuid, 1));
+
+        $this->assertSame(AppInstallationStatus::Failed, $installation->refresh()->status, 'Only cancels are settled; a timeout keeps its failure.');
     }
 
     public function test_a_cancelled_uninstall_leaves_the_installation_uninstall_failed()

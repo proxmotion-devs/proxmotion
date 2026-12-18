@@ -19,7 +19,7 @@ const { reload, layout, poll, submit, visit } = vi.hoisted(() => ({
     visit: vi.fn(),
 }));
 vi.mock('@inertiajs/vue3', () => ({
-    router: { reload, visit },
+    router: { reload, visit, on: vi.fn(() => vi.fn()) },
     setLayoutProps: layout,
     usePage: () => ({ url: '/admin/servers/demo', props: { locale: 'en' } }),
     useHttp: () => ({ submit }),

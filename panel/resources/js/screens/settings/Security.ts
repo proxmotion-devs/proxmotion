@@ -29,6 +29,8 @@ export type ManageTwoFactorProps = {
     canManageTwoFactor?: boolean;
     requiresConfirmation?: boolean;
     twoFactorEnabled?: boolean;
+    /** Required by the panel and not set up yet (EnsureTwoFactorIsEnabled). */
+    twoFactorRequired?: boolean;
 };
 
 // oxfmt-ignore

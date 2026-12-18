@@ -33,37 +33,13 @@ const selected = ref<number | null>(null);
     <Head :title="$t('Security settings')" />
     <section>
         <h1>{{ $t('Security settings') }}</h1>
-        <form method="post" @submit.prevent="submit">
-            <label
-                >{{ $t('Current password')
-                }}<input
-                    type="password"
-                    required
-                    v-model="form.current_password"
-                    autocomplete="current-password"
-            /></label>
-            <label
-                >{{ $t('New password')
-                }}<input
-                    type="password"
-                    required
-                    v-model="form.password"
-                    :passwordrules="passwordRules"
-                    autocomplete="new-password"
-            /></label>
-            <label
-                >{{ $t('Confirm password')
-                }}<input
-                    type="password"
-                    required
-                    v-model="form.password_confirmation"
-                    autocomplete="new-password"
-            /></label>
-            <p v-for="message in form.errors" :key="message" role="alert">
-                {{ message }}
-            </p>
-            <button :disabled="form.processing">{{ $t('Save') }}</button>
-        </form>
+        <p v-if="twoFactorRequired" role="status">
+            {{
+                $t(
+                    'Set up two-factor authentication to open the admin panel. Changing your password and adding passkeys can wait.',
+                )
+            }}
+        </p>
         <section v-if="canManageTwoFactor">
             <h2>{{ $t('Two-factor authentication') }}</h2>
             <button
@@ -133,6 +109,38 @@ const selected = ref<number | null>(null);
                 {{ $t(message) }}
             </p>
         </section>
+        <form method="post" @submit.prevent="submit">
+            <label
+                >{{ $t('Current password')
+                }}<input
+                    type="password"
+                    required
+                    v-model="form.current_password"
+                    autocomplete="current-password"
+            /></label>
+            <label
+                >{{ $t('New password')
+                }}<input
+                    type="password"
+                    required
+                    v-model="form.password"
+                    :passwordrules="passwordRules"
+                    autocomplete="new-password"
+            /></label>
+            <label
+                >{{ $t('Confirm password')
+                }}<input
+                    type="password"
+                    required
+                    v-model="form.password_confirmation"
+                    autocomplete="new-password"
+            /></label>
+            <p v-for="message in form.errors" :key="message" role="alert">
+                {{ message }}
+            </p>
+            <button :disabled="form.processing">{{ $t('Save') }}</button>
+        </form>
+
         <section v-if="canManagePasskeys">
             <h2>{{ $t('Passkeys') }}</h2>
             <article v-for="key in passkeys" :key="key.id">

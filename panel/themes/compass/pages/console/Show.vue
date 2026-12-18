@@ -17,6 +17,10 @@ const {
     showPaste,
     pasteText,
     typing,
+    keyboard,
+    keyboards,
+    inputMessage,
+    sendClipboard,
     typeText,
 } = useKvmConsole(props);
 </script>
@@ -48,6 +52,26 @@ const {
                 :disabled="typing"
                 :aria-label="$t('Text to type into the console')"
             />
+            <label
+                >{{ $t('Guest keyboard')
+                }}<select v-model="keyboard" :disabled="typing">
+                    <option
+                        v-for="item in keyboards"
+                        :key="item.value"
+                        :value="item.value"
+                    >
+                        {{ $t(item.label) }}
+                    </option>
+                </select></label
+            >
+            <button
+                type="button"
+                :disabled="typing || !pasteText"
+                @click="sendClipboard"
+            >
+                {{ $t('Send to guest clipboard') }}
+            </button>
+            <p v-if="inputMessage" role="status">{{ $t(inputMessage) }}</p>
             <button :disabled="typing || !pasteText">
                 {{ $t('Type text') }}
             </button>

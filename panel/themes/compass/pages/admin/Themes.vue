@@ -8,6 +8,17 @@ const { form, inspect, input, inspecting, submit, cancel } = useThemes(props);
     <Head :title="$t('Themes')" />
     <section>
         <h1>{{ $t('Themes') }}</h1>
+        <div
+            v-if="devServer"
+            role="status"
+            class="rounded-lg border p-4 text-sm"
+        >
+            {{
+                $t(
+                    'A Vite development server is running. It shows the theme it was started with (PANEL_THEME) until it stops; the selection here applies to built assets.',
+                )
+            }}
+        </div>
         <button
             v-if="feed"
             :disabled="form.processing"

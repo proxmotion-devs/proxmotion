@@ -85,6 +85,7 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     disk_temperature_critical: 70,
     console_max_minutes: 60,
     console_idle_minutes: 15,
+    console_keyboard: 'us',
     docs_url: null,
     traffic_reset_day: 1,
     traffic_counted: 'both',

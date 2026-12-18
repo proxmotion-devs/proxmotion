@@ -209,7 +209,7 @@ SDK imports: BrandingImageProps, PanelSettingsProps, StatusTone, mergeClasses, u
 
 Phase 8 | pages/admin/Themes.vue | covered
 Inspection, installation, activation, updates, rollback and recovery.
-Inputs: themes, selected, active, forced, feed, inspection, updates
+Inputs: themes, selected, active, forced, feed, devServer?, inspection, updates
 Controller routes: @/routes/admin/themes:store
 SDK imports: ThemesProps, screenLinks, useThemes
 

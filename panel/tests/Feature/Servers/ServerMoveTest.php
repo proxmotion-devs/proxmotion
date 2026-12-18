@@ -7,9 +7,11 @@ use App\Domain\Networking\GenerateIpAddresses;
 use App\Domain\Servers\MoveOptions;
 use App\Enums\AppInstallationStatus;
 use App\Enums\ClusterType;
+use App\Enums\GuestType;
 use App\Enums\NetworkModel;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
+use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Enums\WebhookEvent;
@@ -199,6 +201,16 @@ class ServerMoveTest extends TestCase
         $this->assertRefused(new MoveTarget(node: $pve2), 'The server is a linked clone on local storage and cannot be moved to another node yet.');
     }
 
+    public function test_a_container_is_refused_before_proxmox_is_asked()
+    {
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+        $this->server->forceFill(['guest_type' => GuestType::Lxc])->save();
+
+        $this->assertSame('Only KVM servers can be moved.', ServerMover::serverRefusal($this->server));
+        $this->assertRefused(new MoveTarget(node: $pve2), 'Only KVM servers can be moved.');
+        $this->assertSame(0, ServerMove::query()->count());
+    }
+
     public function test_disks_go_only_to_a_storage_proxmox_can_copy_them_to()
     {
         $pve2 = Node::query()->where('name', 'pve2')->sole();
@@ -291,6 +303,23 @@ class ServerMoveTest extends TestCase
         $this->assertSame(ServerMoveStatus::Succeeded, $move->status);
     }
 
+    public function test_cross_cluster_move_reuses_a_terminated_target_vmid(): void
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $target = $this->otherCluster();
+        $vmid = $this->server->vmid;
+        $old = Server::factory()->for($target)->status(ServerStatus::Terminated)->create(['vmid' => $vmid]);
+
+        $move = $this->move(new MoveTarget(node: $target));
+
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->status);
+        $this->assertSame($vmid, $move->target_vmid);
+        $this->assertSame($target->cluster_id, $this->server->refresh()->cluster_id);
+        $this->assertSame($vmid, $this->server->vmid);
+        $this->assertSame(ServerStatus::Terminated, $old->refresh()->status);
+        $this->assertSame($vmid, $old->vmid);
+    }
+
     public function test_a_server_moves_to_another_cluster_of_its_location()
     {
         config(['proxmotion.moves.cross_cluster' => true]);
@@ -328,6 +357,88 @@ class ServerMoveTest extends TestCase
         $this->assertSame(['check', 'migrate', 'record', 'adopt', 'firewall', 'verify'], array_column($task->steps, 'key'));
     }
 
+    public function test_a_saved_root_ca_fingerprint_lets_servers_move_to_any_node_of_the_cluster()
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        [$ca, $caKey] = self::certificate('Proxmox Virtual Environment');
+        [$node] = self::certificate('pveb1.example.com', $ca, $caKey);
+        $this->other->certificates['pveb1'] = [
+            ['filename' => 'pve-root-ca.pem', 'pem' => $ca],
+            ['filename' => 'pve-ssl.pem', 'pem' => $node],
+        ];
+        $pveb1->cluster->forceFill(['tls_fingerprint' => self::fingerprint($ca)])->save();
+
+        $task = $this->move(new MoveTarget(node: $pveb1))->tasks()->sole();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        // The source checks the certificate the node presents, not the CA's.
+        $this->assertStringEndsWith(',fingerprint='.self::fingerprint($node), $this->proxmox->remoteMigrations[0]['target-endpoint']);
+    }
+
+    public function test_a_fingerprint_that_fits_neither_the_node_nor_its_ca_fails_the_move_before_anything_changes()
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        [$ca, $caKey] = self::certificate('Proxmox Virtual Environment');
+        [$node] = self::certificate('pveb1.example.com', $ca, $caKey);
+        [$other] = self::certificate('pveb2.example.com', $ca, $caKey);
+        // A CA that did not sign the node's certificate is refused too.
+        [$forged] = self::certificate('Proxmox Virtual Environment');
+        $this->other->certificates['pveb1'] = [
+            ['filename' => 'pve-root-ca.pem', 'pem' => $forged],
+            ['filename' => 'pve-ssl.pem', 'pem' => $node],
+        ];
+
+        foreach ([self::fingerprint($other), self::fingerprint($forged)] as $saved) {
+            $pveb1->cluster->forceFill(['tls_fingerprint' => $saved])->save();
+            $move = $this->move(new MoveTarget(node: $pveb1));
+            $task = $move->tasks()->sole();
+
+            $this->assertSame(TaskStatus::Failed, $task->status);
+            $this->assertStringContainsString('pve-root-ca.pem', (string) $task->error);
+            $this->assertSame([], $this->proxmox->remoteMigrations, 'Nothing was copied.');
+            $this->assertSame('running', $this->proxmox->vms[$this->server->vmid]['status'], 'The server keeps running where it was.');
+        }
+    }
+
+    public function test_the_fingerprint_of_the_node_itself_is_still_accepted()
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        [$node] = self::certificate('pveb1.example.com');
+        $this->other->certificates['pveb1'] = [['filename' => 'pve-ssl.pem', 'pem' => $node]];
+        $pveb1->cluster->forceFill(['tls_fingerprint' => strtolower(self::fingerprint($node))])->save();
+
+        $task = $this->move(new MoveTarget(node: $pveb1))->tasks()->sole();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertStringEndsWith(',fingerprint='.self::fingerprint($node), $this->proxmox->remoteMigrations[0]['target-endpoint']);
+    }
+
+    /**
+     * A self-signed certificate, or one signed by $issuer.
+     *
+     * @return array{string, \OpenSSLAsymmetricKey}
+     */
+    private static function certificate(string $commonName, ?string $issuer = null, ?\OpenSSLAsymmetricKey $issuerKey = null): array
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        assert($key instanceof \OpenSSLAsymmetricKey);
+        $request = openssl_csr_new(['commonName' => $commonName], $key, ['digest_alg' => 'sha256']);
+        assert($request !== false && ! is_bool($request));
+        $certificate = openssl_csr_sign($request, $issuer, $issuerKey ?? $key, 30, ['digest_alg' => 'sha256'], random_int(1, PHP_INT_MAX));
+        assert($certificate !== false);
+        openssl_x509_export($certificate, $pem);
+
+        return [$pem, $key];
+    }
+
+    private static function fingerprint(string $pem): string
+    {
+        return implode(':', str_split(strtoupper((string) openssl_x509_fingerprint($pem, 'sha256')), 2));
+    }
+
     public function test_a_taken_vmid_on_the_target_gives_the_server_a_new_one()
     {
         config(['proxmotion.moves.cross_cluster' => true]);
@@ -340,6 +451,44 @@ class ServerMoveTest extends TestCase
         $this->assertNotSame($this->server->vmid, $move->target_vmid);
         $this->assertSame($move->target_vmid, $this->server->refresh()->vmid);
         $this->assertSame('somebody-else', $this->other->vms[$move->source_vmid]['config']['name']);
+    }
+
+    public function test_a_target_vmid_of_a_live_server_not_yet_on_proxmox_is_skipped()
+    {
+        // A server being created on the target holds its VMID before Proxmox lists it.
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        $vmid = $this->server->vmid;
+        $pending = Server::factory()->for($pveb1)->status(ServerStatus::Pending)->create(['vmid' => $vmid]);
+
+        $move = $this->move(new MoveTarget(node: $pveb1));
+
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->status, (string) $move->error);
+        $this->assertNotSame($vmid, $move->target_vmid);
+        $this->assertSame($vmid, $pending->refresh()->vmid);
+        $this->assertArrayNotHasKey($vmid, $this->other->vms);
+    }
+
+    public function test_a_target_vmid_taken_after_the_move_was_reserved_stops_it_before_the_copy()
+    {
+        // Somebody creates a VM with the held VMID on the target between the request and the copy.
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $pveb1 = $this->otherCluster();
+        Queue::fake([RunServerTask::class]);
+
+        $move = $this->move(new MoveTarget(node: $pveb1));
+        $this->other->addVm($move->target_vmid, 'made-by-hand', 'pveb1');
+        $this->work(0);
+
+        $task = $move->tasks()->sole();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame("VMID {$move->target_vmid} is no longer free on the target cluster. Start the move again.", $task->error);
+        $this->assertSame(ServerMoveStatus::Failed, $move->refresh()->status);
+        $this->assertSame([], $this->proxmox->remoteMigrations);
+        $this->assertSame('made-by-hand', $this->other->vms[$move->target_vmid]['config']['name']);
+        $this->assertNotNull($this->proxmox->vms[$this->server->vmid] ?? null, 'The source VM stays.');
+        $this->assertSame($this->cluster->id, $this->server->refresh()->cluster_id);
+        $this->assertSame([], ServerMove::heldVmids($pveb1->cluster));
     }
 
     public function test_the_incoming_token_needs_the_vm_config_privileges_on_vms()
@@ -831,6 +980,73 @@ class ServerMoveTest extends TestCase
         $this->assertSame(0, IpAddress::query()->whereNotNull('server_move_id')->count());
     }
 
+    public function test_a_start_of_the_copy_cut_off_by_pveproxy_holds_the_target_until_proxmox_says_the_vm_moved(): void
+    {
+        // pveproxy gave up forwarding after 30 s, but the source node started the migration
+        // (PVE 9.3.1, 2026-12-16): the move must not be reported as refused.
+        $this->proxmox->proxyTimeouts['POST #^/nodes/[^/]+/qemu/\d+/remote_migrate$#'] = 1;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $held = $move->reservedAddresses()->pluck('id')->all();
+
+        $this->workAll($task);
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString('did not answer while it contacted the target', (string) $task->error);
+        $this->assertStringContainsString('the request may have been received', (string) $task->error);
+        $move->refresh();
+        $this->assertNotNull($move->settling_at);
+        $this->assertSame($held, $move->reservedAddresses()->pluck('id')->all());
+        $this->assertSame(1, collect($this->proxmox->writePaths())->filter(fn (string $path) => str_ends_with($path, '/remote_migrate'))->count(), 'Never sent twice.');
+
+        app()->call([Queue::pushed(StopMoveMigration::class)->sole(), 'handle']);
+
+        $move->refresh();
+        $this->assertNull($move->settling_at);
+        $this->assertNotNull($move->migrated_at, 'The VM moved: Finish the move records it.');
+    }
+
+    public function test_a_stopped_copy_that_left_a_vm_at_the_target_keeps_the_target_held_until_it_is_gone(): void
+    {
+        // PVE 9.3.1, 2026-12-17: pveproxy cut off the start, the source started the remote
+        // migration once the target answered, the panel stopped it, and the target kept the
+        // incoming VM locked, which only root may remove.
+        $this->proxmox->proxyTimeouts['POST #^/nodes/[^/]+/qemu/\d+/remote_migrate$#'] = 1;
+        $this->proxmox->runningPolls['qmigrate'] = 100;
+        $this->proxmox->stoppedMigrationLeavesTarget = true;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $held = $move->reservedAddresses()->pluck('id')->all();
+        $this->workAll($task);
+        $this->assertNotNull($move->refresh()->settling_at);
+        // Proxmox lists the migration it started once the target answered.
+        $this->proxmox->activeTasks[$move->source_vmid] = ["UPID:{$move->sourceNode->name}:00001234:00ABCDEF:6512ABCD:qmigrate:{$move->source_vmid}:proxmotion@pve!panel:"];
+
+        $job = Queue::pushed(StopMoveMigration::class)->sole();
+        app()->call([$job, 'handle']);
+
+        $move->refresh();
+        $this->assertNotSame([], $this->proxmox->stoppedTasks, 'The copy is stopped.');
+        $this->assertSame('migrate', $this->other->vms[$move->target_vmid]['config']['lock'] ?? null);
+        $this->assertNull($move->migrated_at);
+        $this->assertNotNull($move->settling_at, 'Not settled while the target keeps a VM.');
+        $this->assertSame($held, $move->reservedAddresses()->pluck('id')->all());
+        $this->assertContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+        $this->assertStringContainsString("The stopped migration left VM {$move->target_vmid} on pveb1", (string) $move->error);
+
+        app()->call([$job, 'handle']);
+        $this->assertSame(1, substr_count((string) $move->refresh()->error, 'The stopped migration left'), 'Named once.');
+
+        // An administrator removed it as root.
+        unset($this->other->vms[$move->target_vmid]);
+        app()->call([$job, 'handle']);
+
+        $move->refresh();
+        $this->assertNull($move->settling_at);
+        $this->assertSame([], $move->reservedAddresses()->pluck('id')->all());
+        $this->assertNotContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+    }
+
     public function test_a_lost_start_of_the_copy_holds_the_target_until_proxmox_says_the_vm_did_not_move()
     {
         $this->proxmox->timeouts['POST #^/nodes/[^/]+/qemu/\d+/remote_migrate$#'] = 1;
@@ -972,11 +1188,15 @@ class ServerMoveTest extends TestCase
         $second = app(ServerCreator::class)->create($this->order(['hostname' => 'web2.example.com']))->refresh();
         $pve2->update(['is_maintenance' => false]);
         $this->assertSame($pve1->id, $second->node_id);
+        $this->proxmox->vms[$this->server->vmid]['status'] = 'running';
+        $this->proxmox->vms[$second->vmid]['status'] = 'stopped';
 
         $this->actingAs($this->admin)->get(route('admin.nodes.show', $pve1))
             ->assertInertia(fn ($page) => $page
                 ->where('evacuation.servers.0.hostname', 'web1.example.com')
                 ->where('evacuation.servers.0.refusal', null)
+                ->where('evacuation.servers.0.power', 'running')
+                ->where('evacuation.servers.1.power', 'stopped')
                 ->where('evacuation.targets.0.value', $pve2->uuid)
                 ->where('evacuation.targets.0.storages.0.name', 'local-lvm'));
 

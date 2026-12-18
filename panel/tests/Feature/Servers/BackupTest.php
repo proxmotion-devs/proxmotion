@@ -31,6 +31,7 @@ use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
@@ -133,6 +134,35 @@ class BackupTest extends TestCase
             'unrestorable_reason' => null,
         ]], ServerBackups::describe($this->server));
         $this->assertTrue(AuditLog::query()->where('action', 'server.backup_requested')->exists());
+    }
+
+    public function test_a_backup_does_not_link_an_archive_from_a_previous_owner_of_the_vmid()
+    {
+        $previous = Server::factory()->for($this->node)->create([
+            'vmid' => $this->server->vmid,
+            'status' => 'terminated',
+        ]);
+        $archive = [
+            'volid' => "backup-nfs:backup/vzdump-qemu-{$previous->vmid}-previous.vma.zst",
+            'vmid' => $previous->vmid,
+            'node' => $this->node->name,
+            'size' => 1024 ** 3,
+            'ctime' => now()->getTimestamp(),
+            'notes' => CreateBackupPipeline::notes($previous, (string) Str::uuid()),
+        ];
+        $this->proxmox->backupVolumes['backup-nfs'] = [$archive];
+
+        Queue::fake([RunServerTask::class]);
+        $task = $this->backups()->take($this->server, null, $this->admin, null);
+        // vzdump finished, but no archive with this task's UUID was returned.
+        $task->forceFill(['stage' => 'record'])->save();
+        $job = Queue::pushed(RunServerTask::class, fn (RunServerTask $job) => $job->task->is($task))->sole();
+        app()->call([$job->withFakeQueueInteractions(), 'handle']);
+
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+        $this->assertSame('No Proxmox archive matches this backup. No archive was linked to the server.', $task->error);
+        $this->assertDatabaseCount('backups', 0);
+        $this->assertSame([$archive], $this->proxmox->backupVolumes['backup-nfs']);
     }
 
     public function test_the_backup_goes_to_the_reachable_storage_with_the_most_room()
@@ -607,6 +637,24 @@ class BackupTest extends TestCase
         Log::shouldHaveReceived('warning')->once()->withArgs(
             fn (string $message, array $context) => str_contains($message, 'still running') && $context['upid'] === $upid && $context['backup'] === $task->input['backup'],
         );
+    }
+
+    public function test_a_termination_deletes_the_backups_while_the_token_can_still_reach_them()
+    {
+        // A pool-limited token reaches backups only through their VM, which leaves the pool
+        // with its deletion: deleted afterwards, every archive stayed on its storage.
+        $this->proxmox->backupsNeedTheirVm = true;
+        $this->take();
+        $volume = Backup::query()->sole()->volume;
+
+        $terminate = app(TaskRunner::class)->start($this->server->refresh(), TaskType::Terminate, $this->admin)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $terminate->status, (string) $terminate->error);
+        $this->assertSame([$volume], $this->proxmox->deletedBackupVolumes);
+        $this->assertSame([], $this->proxmox->backupVolumes['backup-nfs']);
+        $this->assertSame(0, Backup::query()->count());
+        $keys = array_column($terminate->steps, 'key');
+        $this->assertLessThan(array_search('destroy', $keys, true), array_search('delete_backups', $keys, true), 'Deleted before the VM.');
     }
 
     public function test_a_backup_that_cannot_be_deleted_does_not_hold_up_a_termination()

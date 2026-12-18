@@ -140,7 +140,17 @@ const {
                             ($event.target as HTMLInputElement).checked,
                         )
                     "
-                />{{ vm.hostname }} · {{ vm.refusal }}</label
+                />{{ vm.hostname }} ·
+                {{
+                    $t(
+                        vm.power === 'running'
+                            ? 'Powered on'
+                            : vm.power === 'stopped'
+                              ? 'Powered off'
+                              : 'Power state unknown',
+                    )
+                }}
+                <span v-if="vm.refusal">· {{ vm.refusal }}</span></label
             >
             <label v-if="routedChosen"
                 ><input type="checkbox" v-model="form.routed_confirmed" />{{

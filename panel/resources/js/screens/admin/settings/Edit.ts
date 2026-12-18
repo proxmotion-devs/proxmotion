@@ -1,3 +1,4 @@
+import { CONSOLE_KEYBOARDS } from '@/lib/keysyms';
 import { router, setLayoutProps, useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
@@ -79,6 +80,7 @@ export function useEdit(props: Readonly<Props>) {
         disk_temperature_critical: props.settings.disk_temperature_critical,
         console_max_minutes: props.settings.console_max_minutes,
         console_idle_minutes: props.settings.console_idle_minutes,
+        console_keyboard: props.settings.console_keyboard,
         docs_url: props.settings.docs_url ?? '',
         traffic_reset_day: props.settings.traffic_reset_day,
         traffic_counted: props.settings.traffic_counted,
@@ -238,6 +240,7 @@ export function useEdit(props: Readonly<Props>) {
 
     const sectionClass = 'flex flex-col gap-4 rounded-xl border p-4';
     return {
+        keyboardOptions: CONSOLE_KEYBOARDS,
         foreground,
         current,
         form,

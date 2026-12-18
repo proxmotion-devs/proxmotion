@@ -17,10 +17,13 @@ declare module '@novnc/novnc' {
         resizeSession: boolean;
         focusOnClick: boolean;
         background: string;
+        readonly _clipboardServerCapabilitiesActions?: Record<number, boolean>;
+        readonly _clipboardServerCapabilitiesFormats?: Record<number, boolean>;
 
         disconnect(): void;
         sendCredentials(credentials: { password?: string }): void;
         sendCtrlAltDel(): void;
+        clipboardPasteFrom(text: string): void;
         sendKey(keysym: number, code: string | null, down?: boolean): void;
         focus(options?: FocusOptions): void;
     }

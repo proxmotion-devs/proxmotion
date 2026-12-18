@@ -16,6 +16,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Pipelines\MoveDiskPipeline;
+use App\Provisioning\StaleVolumes;
 use App\Provisioning\TaskRunner;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
@@ -156,6 +157,16 @@ final readonly class DiskMover
 
         if (! self::targets($server)->contains(fn (Storage $target) => $target->is($storage))) {
             throw new ProvisioningException('The disk cannot be moved to this storage: choose an available storage of the server\'s node that takes VM disks.');
+        }
+
+        // Proxmox names a cloud-init drive alike on every storage, so a copy the running VM still
+        // holds there (deleted at its next start or restart) would stop the move only after its
+        // boot disk was copied (PVE 9.3.1, 2026-12-17).
+        foreach (StaleVolumes::entries($server) as $entry) {
+            if ($entry['cluster_id'] === $server->cluster_id && $entry['node'] === $server->node->name && $entry['vmid'] === $server->vmid
+                && str_starts_with($entry['volume'], $storage->name.':') && MoveDiskPipeline::isCloudInit($entry['volume'])) {
+                throw new ProvisioningException('An old copy of the server\'s cloud-init drive on :storage stays in use until the server restarts. Restart it through the panel, then move its disks.', ['storage' => $storage->name]);
+            }
         }
 
         try {

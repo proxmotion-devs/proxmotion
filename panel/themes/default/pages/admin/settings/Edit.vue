@@ -23,6 +23,7 @@ import {
  */
 const props = defineProps<Props>();
 const {
+    keyboardOptions: CONSOLE_KEYBOARDS,
     foreground,
     current,
     form,
@@ -630,6 +631,23 @@ const {
                             type="number"
                             min="1"
                             max="1440"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Default console keyboard"
+                        for="console_keyboard"
+                        :error="form.errors.console_keyboard"
+                        hint="Used when typing pasted text into a graphical console. Match the keyboard layout inside the guest."
+                    >
+                        <NativeSelect
+                            id="console_keyboard"
+                            v-model="form.console_keyboard"
+                            :options="
+                                CONSOLE_KEYBOARDS.map((option) => ({
+                                    value: option.value,
+                                    label: $t(option.label),
+                                }))
+                            "
                         />
                     </FormField>
                     <FormField

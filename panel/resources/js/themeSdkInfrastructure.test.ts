@@ -234,6 +234,7 @@ it('requires routing confirmation and an online destination and preserves per-se
         hostname: 'one',
         vmid: 1,
         status: 'active',
+        power: null,
         routed: true,
         refusal: null,
     };

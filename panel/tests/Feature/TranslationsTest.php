@@ -14,6 +14,10 @@ use Tests\TestCase;
  * - static title/description/label/hint/submit-label attributes (Heading, FormField, <Head>, …)
  * - string literals in bound :title/:description/:label/:hint/:submit-label attributes
  * - title/description/label/detail/buttonText properties in scripts (breadcrumbs, nav items, …)
+ * - static placeholder attributes of <NativeSelect>, which translates its placeholder
+ *
+ * The pages, layouts and components of every bundled theme (themes/, docs/adr/0060) are
+ * scanned as well as resources/js and app.
  */
 class TranslationsTest extends TestCase
 {
@@ -81,7 +85,7 @@ class TranslationsTest extends TestCase
 
         $finder = Finder::create()
             ->files()
-            ->in([resource_path('js'), app_path()])
+            ->in([resource_path('js'), app_path(), base_path('themes')])
             ->exclude(['components/ui', 'actions', 'routes', 'wayfinder'])
             ->name(['*.vue', '*.ts', '*.php'])
             ->notName('*.test.ts');
@@ -97,6 +101,14 @@ class TranslationsTest extends TestCase
                 foreach (array_slice($matches, 1) as $group) {
                     array_push($keys, ...array_filter($group, fn (string $key) => $key !== ''));
                 }
+            }
+
+            // <NativeSelect placeholder="key" …>: the component translates its placeholder.
+            preg_match_all('/<NativeSelect\b[^>]*>/s', $contents, $selects);
+
+            foreach ($selects[0] as $select) {
+                preg_match_all('/(?<![:\w-])placeholder="([^"{}<>]*[A-Za-z][^"{}<>]*)"/', $select, $placeholders);
+                array_push($keys, ...$placeholders[1]);
             }
 
             // :hint="cluster ? 'key a' : 'key b'" — only literals that look like text, not
