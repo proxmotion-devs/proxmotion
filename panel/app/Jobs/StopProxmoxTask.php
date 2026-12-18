@@ -31,17 +31,21 @@ class StopProxmoxTask implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 12;
+    public int $tries = 30;
 
     public int $timeout = 300;
 
     private const int RETRY_SECONDS = 30;
 
+    private const int SLOW_RETRY_SECONDS = 120;
+
+    private const int FAST_ATTEMPTS = 10;
+
     /** How long a delete of the archive is waited for. */
     private const int DELETE_SECONDS = 120;
 
     /**
-     * @param  array{node: string, storage: string, vmid: int, uuid: string}|null  $backup  the backup whose archive to delete once vzdump has ended
+     * @param  array{node: string, storage: string, vmid: int, uuid: string, server_uuid?: string}|null  $backup  the backup whose archive to delete once vzdump has ended
      */
     public function __construct(public int $clusterId, public string $upid, public ?array $backup = null) {}
 
@@ -56,6 +60,7 @@ class StopProxmoxTask implements ShouldQueue
             'storage' => (string) ($task->input['storage'] ?? ''),
             'vmid' => (int) $task->server->vmid,
             'uuid' => (string) ($task->input['backup'] ?? ''),
+            'server_uuid' => $task->server->uuid,
         ]);
     }
 
@@ -110,13 +115,13 @@ class StopProxmoxTask implements ShouldQueue
             return false;
         }
 
-        $this->release(self::RETRY_SECONDS);
+        $this->release($this->attempts() <= self::FAST_ATTEMPTS ? self::RETRY_SECONDS : self::SLOW_RETRY_SECONDS);
 
         return true;
     }
 
     /**
-     * @param  array{node: string, storage: string, vmid: int, uuid: string}  $backup
+     * @param  array{node: string, storage: string, vmid: int, uuid: string, server_uuid?: string}  $backup
      */
     private function discardArchive(ProxmoxClient $client, array $backup): void
     {
@@ -124,9 +129,14 @@ class StopProxmoxTask implements ShouldQueue
             return;
         }
 
+        $prefix = "Proxmotion backup {$backup['uuid']} of ";
+        $serverUuid = $backup['server_uuid'] ?? null;
+        $suffix = is_string($serverUuid) && $serverUuid !== '' ? " (server {$serverUuid})" : null;
+
         $volumes = array_filter(
             $client->nodes()->backups($backup['node'], $backup['storage'], $backup['vmid']),
-            fn (BackupVolume $volume) => str_contains($volume->notes, $backup['uuid']),
+            fn (BackupVolume $volume) => str_starts_with($volume->notes, $prefix)
+                && ($suffix === null || str_ends_with(rtrim($volume->notes), $suffix)),
         );
 
         foreach ($volumes as $volume) {

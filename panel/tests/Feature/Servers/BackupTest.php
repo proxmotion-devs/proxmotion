@@ -639,6 +639,33 @@ class BackupTest extends TestCase
         );
     }
 
+    public function test_discard_archive_matches_exact_backup_and_server_notes(): void
+    {
+        $uuid = '00000000-0000-4000-8000-000000000123';
+        $matching = 'backup-nfs:backup/vzdump-qemu-'.$this->server->vmid.'-match.vma.zst';
+        $wrongServer = 'backup-nfs:backup/vzdump-qemu-'.$this->server->vmid.'-wrong-server.vma.zst';
+        $looseMatch = 'backup-nfs:backup/vzdump-qemu-'.$this->server->vmid.'-loose.vma.zst';
+
+        $this->proxmox->backupVolumes['backup-nfs'] = [
+            ['volid' => $matching, 'format' => 'vma.zst', 'size' => 1024, 'ctime' => 1, 'vmid' => (int) $this->server->vmid, 'notes' => "Proxmotion backup {$uuid} of web1.example.com (server {$this->server->uuid})", 'config' => []],
+            ['volid' => $wrongServer, 'format' => 'vma.zst', 'size' => 1024, 'ctime' => 2, 'vmid' => (int) $this->server->vmid, 'notes' => "Proxmotion backup {$uuid} of other.example.com (server 00000000-0000-4000-8000-999999999999)", 'config' => []],
+            ['volid' => $looseMatch, 'format' => 'vma.zst', 'size' => 1024, 'ctime' => 3, 'vmid' => (int) $this->server->vmid, 'notes' => "Manual note mentioning {$uuid}", 'config' => []],
+        ];
+
+        $upid = 'UPID:'.$this->node->name.':00000001:00000001:00000001:vzdump:'.$this->server->vmid.':root@pam:';
+        $stop = new StopProxmoxTask($this->server->cluster_id, $upid, [
+            'node' => $this->node->name,
+            'storage' => 'backup-nfs',
+            'vmid' => (int) $this->server->vmid,
+            'uuid' => $uuid,
+            'server_uuid' => $this->server->uuid,
+        ]);
+        $stop->withFakeQueueInteractions();
+        app()->call([$stop, 'handle']);
+
+        $this->assertSame([$matching], $this->proxmox->deletedBackupVolumes);
+    }
+
     public function test_a_termination_deletes_the_backups_while_the_token_can_still_reach_them()
     {
         // A pool-limited token reaches backups only through their VM, which leaves the pool
