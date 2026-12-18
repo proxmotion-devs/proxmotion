@@ -822,6 +822,21 @@ class ServerManagementTest extends AdminTestCase
         $this->assertTrue(AuditLog::query()->where('action', 'server.suspended')->sole()->properties['taken_over'] ?? false);
     }
 
+    public function test_a_suspension_is_not_taken_over_while_a_task_runs()
+    {
+        $server = Server::factory()->for($this->node)->status(ServerStatus::Suspended)->create();
+        $server->forceFill(['suspension_cause' => SuspensionCause::Traffic, 'suspension_reason' => 'Traffic quota exceeded: 11 GB of 10 GB.'])->save();
+        $unsuspend = new Task;
+        $unsuspend->forceFill(['server_id' => $server->id, 'type' => TaskType::Unsuspend, 'status' => TaskStatus::Running, 'input' => ['traffic_period_ended' => true], 'steps' => []])->save();
+
+        $this->post(route('admin.servers.suspend', $server), ['reason' => 'Abuse report'])->assertSessionHasNoErrors();
+
+        $server->refresh();
+        $this->assertSame(SuspensionCause::Traffic, $server->suspension_cause);
+        $this->assertSame('Traffic quota exceeded: 11 GB of 10 GB.', $server->suspension_reason);
+        $this->assertSame(0, AuditLog::query()->where('action', 'server.suspended')->count());
+    }
+
     public function test_servers_can_be_searched_by_hostname_address_billing_id_and_vmid()
     {
         $web = Server::factory()->for($this->node)->create(['hostname' => 'web1.example.com', 'vmid' => 4242]);

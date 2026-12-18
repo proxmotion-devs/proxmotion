@@ -4,8 +4,11 @@ namespace Tests\Feature\Api\V1;
 
 use App\Enums\ServerStatus;
 use App\Enums\SuspensionCause;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Models\AuditLog;
 use App\Models\Server;
+use App\Models\Task;
 use App\Models\TrafficPeriod;
 use App\Models\UsageRollup;
 use App\Models\UsageSample;
@@ -74,6 +77,39 @@ class UsageApiTest extends ApiTestCase
         // Back within its quota, it is no longer the panel's to unsuspend.
         $this->artisan('usage:collect')->assertSuccessful();
         $this->assertSame(ServerStatus::Suspended, $this->server->refresh()->status);
+    }
+
+    public function test_a_suspension_is_not_taken_over_while_the_panels_unsuspend_is_queued()
+    {
+        $this->server->forceFill([
+            'status' => ServerStatus::Suspended,
+            'suspension_cause' => SuspensionCause::Traffic,
+            'suspension_reason' => 'Traffic quota exceeded: 11 GB of 10 GB.',
+        ])->save();
+        // The panel's own unsuspend at the end of the traffic period, not run yet.
+        $unsuspend = new Task;
+        $unsuspend->forceFill(['server_id' => $this->server->id, 'type' => TaskType::Unsuspend, 'status' => TaskStatus::Queued, 'input' => ['traffic_period_ended' => true], 'steps' => []])->save();
+
+        // Answering 200 now would let that task make the server active again.
+        $this->api('POST', $this->url('/suspend'), ['reason' => 'Overdue invoice #1234'])->assertConflict();
+
+        $this->server->refresh();
+        $this->assertSame(SuspensionCause::Traffic, $this->server->suspension_cause);
+        $this->assertSame('Traffic quota exceeded: 11 GB of 10 GB.', $this->server->suspension_reason);
+        $this->assertSame(0, AuditLog::query()->where('action', 'server.suspended')->count());
+    }
+
+    public function test_a_suspension_that_fails_at_once_leaves_no_reason_on_an_active_server()
+    {
+        // The VM is gone, so the suspend task fails while it is being queued.
+        $this->proxmox->vms = [];
+
+        $this->api('POST', $this->url('/suspend'), ['reason' => 'Overdue invoice #1234'])->assertAccepted();
+
+        $this->server->refresh();
+        $this->assertSame(ServerStatus::Active, $this->server->status);
+        $this->assertSame(TaskStatus::Failed, $this->server->tasks()->latest('id')->firstOrFail()->status);
+        $this->assertNull($this->server->suspension_reason);
     }
 
     public function test_a_server_suspended_by_the_billing_system_is_still_a_conflict()
