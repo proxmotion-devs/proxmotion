@@ -575,6 +575,10 @@ Automated coverage uses faked HTTP. The dated entries below record real-system e
 The [1.0.3 backlog reconciliation](docs/guides/test-backlog.md#103-reconciliation) records
 42 verified of 172 unique in-scope checks, excluding WHMCS, WISECP and dependent scenarios.
 E1, E2, E4, E5 and E6 subsequently passed (E5 with its ZFS case on 2026-12-17). E7 needs ten disposable guests.
+The [2026-12-18 coverage audit](docs/guides/test-backlog.md#20-coverage-audit-2026-12-18) matched every
+route, job, scheduled command and ADR against the backlog and added 60 checks for features it
+had missed (administration, API tokens, bulk operations, reports, the recipe editor, settings,
+themes and background work): 115 of 231 in-scope checks are verified, 57 partly.
 
 **1.0.3 scale**
 
