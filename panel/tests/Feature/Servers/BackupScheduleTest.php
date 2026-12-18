@@ -18,6 +18,7 @@ use App\Models\Storage;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\AdminAlert;
+use App\Provisioning\Pipelines\CreateBackupPipeline;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskRunner;
 use Carbon\CarbonImmutable;
@@ -445,5 +446,57 @@ class BackupScheduleTest extends TestCase
         $this->assertSame(BackupSchedule::Weekly, $this->package->refresh()->backup_schedule);
         $this->actingAs($this->admin)->put(route('admin.packages.update', $this->package), [...$fields, 'backup_schedule' => null])->assertSessionHasNoErrors();
         $this->assertSame(BackupSchedule::None, $this->package->refresh()->backup_schedule);
+    }
+
+    public function test_pruning_clears_stale_upid_when_the_previous_backup_row_disappeared(): void
+    {
+        $this->server->forceFill(['backup_slots' => 1])->save();
+        $extra = Backup::query()->forceCreate([
+            'server_id' => $this->server->id,
+            'cluster_id' => $this->cluster->id,
+            'node_id' => $this->node->id,
+            'storage' => 'local',
+            'volume' => 'local:backup/vzdump-qemu-100-extra.vma.zst',
+            'vmid' => $this->server->vmid,
+            'kind' => BackupKind::Scheduled,
+            'hostname' => $this->server->hostname,
+            'disk_mib' => $this->server->disk_mib,
+        ]);
+        $newest = Backup::query()->forceCreate([
+            'server_id' => $this->server->id,
+            'cluster_id' => $this->cluster->id,
+            'node_id' => $this->node->id,
+            'storage' => 'local',
+            'volume' => 'local:backup/vzdump-qemu-100-new.vma.zst',
+            'vmid' => $this->server->vmid,
+            'kind' => BackupKind::Scheduled,
+            'hostname' => $this->server->hostname,
+            'disk_mib' => $this->server->disk_mib,
+        ]);
+        $this->proxmox->backupVolumes['local'] = [
+            ['volid' => $extra->volume, 'format' => 'vma.zst', 'size' => 1024, 'ctime' => 200, 'vmid' => $this->server->vmid, 'notes' => CreateBackupPipeline::notes($this->server, $extra->uuid), 'config' => []],
+            ['volid' => $newest->volume, 'format' => 'vma.zst', 'size' => 1024, 'ctime' => 300, 'vmid' => $this->server->vmid, 'notes' => CreateBackupPipeline::notes($this->server, $newest->uuid), 'config' => []],
+        ];
+
+        // The row for the previously-selected backup vanished while its UPID was still stored on the task.
+        $task = Task::query()->forceCreate([
+            'server_id' => $this->server->id,
+            'type' => TaskType::CreateBackup,
+            'status' => TaskStatus::Running,
+            'stage' => 'prune',
+            'steps' => [],
+            'input' => ['kind' => BackupKind::Scheduled->value, 'keep' => 1],
+            'stage_state' => [
+                'pruning' => '00000000-0000-4000-8000-000000000099',
+                'upid' => 'UPID:pve1:00000001:00000001:00000001:imgdel:100:root@pam:',
+                'upid_deadline' => now()->addMinutes(5)->toIso8601String(),
+            ],
+        ]);
+
+        app(CreateBackupPipeline::class)->runStage($task, 'prune');
+
+        $this->assertModelMissing($extra);
+        $this->assertModelExists($newest);
+        $this->assertContains($extra->volume, $this->proxmox->deletedBackupVolumes);
     }
 }
