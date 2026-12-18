@@ -406,6 +406,12 @@ trait GuestFirewall
         )));
     }
 
+    /** Turn the VM firewall on, leaving its other options as they are. */
+    public function enableFirewall(int $vmid): void
+    {
+        $this->client->put($this->path($vmid, 'firewall/options'), ['enable' => 1]);
+    }
+
     /**
      * The VM firewall's options as Proxmox stores them (options left at their default are missing).
      *
