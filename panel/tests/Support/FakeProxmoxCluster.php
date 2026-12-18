@@ -608,6 +608,8 @@ class FakeProxmoxCluster
             $suffix === '/firewall/rules' && $method === 'GET' => $this->ok(array_map(fn (array $rule, int $pos) => [...$rule, 'pos' => $pos], $vm['rules'], array_keys($vm['rules']))),
             $suffix === '/firewall/rules' => $this->addRule($vmid, $data),
             (bool) preg_match('#^/firewall/rules/(\d+)$#', $suffix, $m) && $method === 'DELETE' => $this->deleteRule($vmid, (int) $m[1]),
+            $suffix === '/firewall/aliases' && $method === 'GET' => $this->ok(array_map(fn (string $name) => ['name' => $name], array_keys($vm['aliases'] ?? []))),
+            (bool) preg_match('#^/firewall/aliases/([^/]+)$#', $suffix, $m) && $method === 'DELETE' => $this->deleteAlias($vmid, rawurldecode($m[1])),
             $suffix === '/firewall/ipset' && $method === 'GET' => $this->ok($this->ipsetNames($vm)),
             $suffix === '/firewall/ipset' => $this->createIpset($vmid, (string) ($data['name'] ?? 'ipfilter-net0')),
             (bool) preg_match('#^/firewall/ipset/([A-Za-z0-9_-]+)$#', $suffix, $m) && $method === 'GET' => $this->ok(array_map(fn ($cidr) => ['cidr' => $cidr], $this->ipsetEntries($vm, $m[1]))),
@@ -1489,12 +1491,23 @@ class FakeProxmoxCluster
         return $this->upid($node, 'qmdestroy', $vmid);
     }
 
+    private function deleteAlias(int $vmid, string $name): PromiseInterface
+    {
+        unset($this->vms[$vmid]['aliases'][$name]);
+
+        return $this->ok(null);
+    }
+
     /**
      * @param  array<string, mixed>  $data
      */
     private function firewallOptions(int $vmid, array $data): PromiseInterface
     {
-        // Like Proxmox, a PUT changes only the options it names.
+        // Like Proxmox, a PUT changes only the options it names, or deletes those `delete` lists.
+        foreach (array_filter(explode(',', (string) ($data['delete'] ?? ''))) as $key) {
+            unset($this->vms[$vmid]['firewall'][$key]);
+        }
+        unset($data['delete']);
         $this->vms[$vmid]['firewall'] = [...$this->vms[$vmid]['firewall'], ...$data];
 
         return $this->ok(null);

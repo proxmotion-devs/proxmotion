@@ -5,6 +5,7 @@ namespace Tests\Feature\Networking;
 use App\Domain\Infrastructure\DriftDetector;
 use App\Domain\Infrastructure\FirewallChecker;
 use App\Domain\Networking\GenerateIpAddresses;
+use App\Domain\Servers\ServerReinstaller;
 use App\Enums\DriftType;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
@@ -165,6 +166,31 @@ class GuestIsolationTest extends TestCase
         app(ServerFirewall::class)->apply($qemu, $server->refresh());
 
         $this->assertSame($before, count($this->proxmox->writes));
+    }
+
+    public function test_a_new_server_keeps_nothing_of_the_template_firewall()
+    {
+        // The template carries a rule, an IP set entry and an alias of its own; a clone copies them.
+        $this->proxmox->vms[9000]['rules'] = [['type' => 'in', 'action' => 'ACCEPT', 'proto' => 'tcp', 'dport' => '22', 'enable' => 1, 'comment' => 'template ssh']];
+        $this->proxmox->vms[9000]['ipset'] = ['192.0.2.99'];
+
+        $server = $this->create();
+
+        $this->assertNotContains('template ssh', $this->ruleComments($server));
+        $this->assertNotContains('192.0.2.99', $this->vm($server)['ipset'] ?? []);
+    }
+
+    public function test_reinstalling_an_adopted_server_writes_the_panel_rules_and_policy()
+    {
+        $server = $this->create();
+        $server->forceFill(['origin' => ServerOrigin::Adopted])->save();
+        $this->proxmox->vms[9000]['rules'] = [];
+
+        $task = app(ServerReinstaller::class)->request($server->refresh(), $server->osTemplate, [], $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertTrue(QemuResource::isolationRulesInPlace($this->vm($server)['rules']));
+        $this->assertSame('ACCEPT', $this->vm($server)['firewall']['policy_in'] ?? null);
     }
 
     public function test_a_freshly_provisioned_server_has_no_firewall_drift()
