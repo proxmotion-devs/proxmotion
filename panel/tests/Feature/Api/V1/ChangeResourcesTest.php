@@ -100,6 +100,15 @@ class ChangeResourcesTest extends ApiTestCase
         $this->assertSame(40960, $this->server->refresh()->disk_mib);
     }
 
+    public function test_a_package_that_is_not_a_string_is_a_validation_error()
+    {
+        foreach ([['x'], ['uuid' => 'x'], 42] as $package) {
+            $this->api('POST', $this->url(), ['package' => $package])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['package']);
+        }
+    }
+
     public function test_a_package_without_the_servers_network_model_is_refused()
     {
         $routedOnly = Package::factory()->create(['network_models' => [NetworkModel::Routed]]);
