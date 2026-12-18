@@ -97,4 +97,14 @@ class CidrTest extends TestCase
 
         Cidr::parse('2001:db8::/64')->address(-1);
     }
+
+    public function test_last_address_is_the_highest_address_of_the_network()
+    {
+        $this->assertSame('203.0.113.255', Cidr::parse('203.0.113.0/24')->lastAddress());
+        $this->assertSame('203.0.113.255', Cidr::parse('203.0.112.0/23')->lastAddress());
+        $this->assertSame('203.0.113.7', Cidr::parse('203.0.113.5/29')->lastAddress());
+        $this->assertSame('203.0.113.9', Cidr::parse('203.0.113.9/32')->lastAddress());
+        $this->assertSame('2001:db8::ffff:ffff:ffff:ffff', Cidr::parse('2001:db8::/64')->lastAddress());
+        $this->assertSame('2001:db8:ff::', Cidr::parse('2001:db8:ff::/128')->lastAddress());
+    }
 }

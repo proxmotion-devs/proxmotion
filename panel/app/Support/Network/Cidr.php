@@ -171,6 +171,17 @@ final readonly class Cidr
         return $address;
     }
 
+    /**
+     * The last address of the network (the IPv4 broadcast address, or the
+     * highest IPv6 address of the prefix).
+     */
+    public function lastAddress(): string
+    {
+        $mask = self::mask($this->prefix, strlen($this->packed));
+
+        return (string) inet_ntop($this->packed | ~$mask);
+    }
+
     public function __toString(): string
     {
         return "{$this->address}/{$this->prefix}";
