@@ -224,6 +224,15 @@ class ServerManagementTest extends AdminTestCase
         $this->post(route('admin.servers.store'), $this->customPayload(['placement' => 'node']))->assertSessionHasErrors('node');
     }
 
+    public function test_a_removed_node_is_rejected_by_provisioning_validation(): void
+    {
+        $removed = $this->addNode('pve2');
+        $removed->delete();
+
+        $this->post(route('admin.servers.store'), $this->customPayload(['placement' => 'node', 'node' => $removed->uuid]))
+            ->assertSessionHasErrors('node');
+    }
+
     public function test_a_package_server_is_placed_automatically_in_the_package_groups()
     {
         // pve2 is less used, but only pve1 is in the package's group.

@@ -4,6 +4,7 @@ namespace Tests\Feature\Servers;
 
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\GuestScriptEvent;
+use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
@@ -248,6 +249,21 @@ class CustomScriptsTest extends TestCase
                 ->has('scriptRuns', 1)
                 ->where('scriptRuns.0.kind', 'manual')
                 ->where('scriptRuns.0.script_name', 'Clear cache'));
+    }
+
+    public function test_manual_script_rechecks_status_under_the_task_lock(): void
+    {
+        $script = $this->custom('Clear cache', "#!/bin/sh\necho cleared\n", manual: true);
+        $id = $this->server->id;
+        Server::retrieved(function (Server $loaded) use ($id): void {
+            if ($loaded->id === $id && $loaded->status === ServerStatus::Active) {
+                Server::query()->whereKey($id)->update(['status' => ServerStatus::Suspended]);
+            }
+        });
+
+        $this->actingAs($this->admin)->post(route('admin.servers.scripts.run', [$this->server, $script]))->assertRedirect();
+
+        $this->assertSame(0, $this->server->tasks()->where('type', TaskType::GuestScript)->count());
     }
 
     public function test_a_failing_manual_script_fails_its_task()

@@ -244,7 +244,7 @@ class CustomScriptController extends Controller
     private function start(Request $request, TaskRunner $tasks, User $admin, Server $server, CustomScript $script, array $input): RedirectResponse
     {
         try {
-            $tasks->start($server, TaskType::GuestScript, $admin, input: ['script' => $script->uuid, ...$input]);
+            $tasks->start($server, TaskType::GuestScript, $admin, input: ['script' => $script->uuid, ...$input], allowedFrom: [ServerStatus::Active]);
         } catch (ProvisioningException $e) {
             $this->toast('error', $e->getMessage(), $e->replacements());
 
