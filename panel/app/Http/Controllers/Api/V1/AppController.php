@@ -45,6 +45,7 @@ class AppController extends ApiController
     public function index(Request $request, AppEligibility $eligibility): AnonymousResourceCollection
     {
         $token = $this->token($request);
+        $this->requireServerScope($request, $token);
         $request->validate([
             'os_template' => ['nullable', 'uuid', Rule::exists('os_templates', 'uuid')->where('is_active', true)],
             'package' => ['nullable', 'uuid', Rule::exists('packages', 'uuid')->where('is_active', true)],

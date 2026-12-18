@@ -82,7 +82,7 @@ paths:
       operationId: listOsTemplates
       parameters:
         - { name: package, in: query, required: false, schema: { type: string, format: uuid }, description: 'An active package. Cannot be combined with `server`.' }
-        - { name: server, in: query, required: false, schema: { type: string, format: uuid }, description: 'One of the billing system''s servers. Cannot be combined with `package`.' }
+        - { name: server, in: query, required: false, schema: { type: string, format: uuid }, description: 'One of the billing system''s servers. Cannot be combined with `package`. Needs the `servers:read` scope as well (`403` without it).' }
       responses:
         '200':
           description: OS templates
@@ -130,7 +130,7 @@ paths:
       parameters:
         - { name: os_template, in: query, required: false, schema: { type: string, format: uuid } }
         - { name: package, in: query, required: false, schema: { type: string, format: uuid } }
-        - { name: server, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: server, in: query, required: false, schema: { type: string, format: uuid }, description: 'One of the billing system''s servers. Needs the `servers:read` scope as well (`403` without it).' }
         - { name: mode, in: query, required: false, schema: { type: string, enum: [post, order], default: post }, description: '`post`: installed later on a running server; `order`: with a new or reinstalled system.' }
       responses:
         '200':
