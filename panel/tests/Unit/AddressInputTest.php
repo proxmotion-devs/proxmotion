@@ -65,4 +65,17 @@ class AddressInputTest extends TestCase
     {
         $this->assertTrue($this->v4('198.18.0.0/20, 198.18.16.0/20', '198.18.0.0/15')->tooMany);
     }
+
+    public function test_addresses_outside_the_network_are_kept_bounded_and_unique()
+    {
+        // Sixteen /20 blocks outside the pool: 65,536 addresses that are never stored.
+        $blocks = implode(' ', array_map(fn (int $i) => "198.51.{$i}.0/20", range(0, 240, 16)));
+        $parsed = AddressInput::parse("198.51.0.0 198.51.0.0 {$blocks} 203.0.113.10", IpVersion::V4, Cidr::parse('203.0.113.0/24'));
+
+        $this->assertSame(['203.0.113.10'], $parsed->addresses);
+        $this->assertFalse($parsed->tooMany);
+        $this->assertCount(6, $parsed->outside);
+        $this->assertSame($parsed->outside, array_values(array_unique($parsed->outside)));
+        $this->assertSame('198.51.0.0', $parsed->outside[0]);
+    }
 }

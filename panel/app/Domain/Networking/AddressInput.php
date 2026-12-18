@@ -20,9 +20,15 @@ final class AddressInput
     public const int MAX_ADDRESSES = 4096;
 
     /**
+     * Addresses outside the network kept for the message: one more than it
+     * shows, so it can say there are more.
+     */
+    private const int OUTSIDE_KEPT = 6;
+
+    /**
      * @param  list<string>  $addresses  normalised, unique, in input order
      * @param  list<string>  $invalid  tokens that are not an address of the pool's IP version
-     * @param  list<string>  $outside  addresses outside the pool's network
+     * @param  list<string>  $outside  the first few distinct addresses outside the pool's network
      */
     private function __construct(
         public readonly array $addresses,
@@ -89,7 +95,11 @@ final class AddressInput
 
             foreach ($expanded as $address) {
                 if ($network !== null && ! $network->contains($address)) {
-                    $outside[] = $address;
+                    // Kept unique and bounded here: a few blocks outside the network
+                    // would otherwise collect tens of thousands of addresses to show five.
+                    if (count($outside) < self::OUTSIDE_KEPT) {
+                        $outside[$address] = true;
+                    }
                 } else {
                     $addresses[$address] = true;
                 }
@@ -102,7 +112,7 @@ final class AddressInput
             }
         }
 
-        return new self(array_keys($addresses), $invalid, array_values(array_unique($outside)), $tooMany);
+        return new self(array_keys($addresses), $invalid, array_keys($outside), $tooMany);
     }
 
     /**
