@@ -130,6 +130,12 @@ final readonly class AdoptServer
             : null;
         $macAddress = $this->network->macAddress($config);
 
+        // The MAC is what later tells the panel the VM under this VMID is still this one
+        // (VmOwnership): without a network interface it could not tell.
+        if ($macAddress === null) {
+            throw new ProvisioningException('VM :vmid has no network interface (net0) with a MAC address, so it cannot be adopted.', ['vmid' => (string) $vm->vmid]);
+        }
+
         return Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem) {
             return DB::transaction(function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem) {
                 Cluster::query()->whereKey($cluster->id)->lockForUpdate()->firstOrFail();

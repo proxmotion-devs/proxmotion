@@ -3386,5 +3386,6 @@
     "Proxmox left the volume :volume of an earlier failed clone on :storage, and no VM owns it. Delete it on node :node (pvesm free :storage::volume), then retry.": ":storage üzerinde daha önce başarısız olan bir klonun :volume diskini Proxmox geride bıraktı ve hiçbir VM'e ait değil. Onu :node node'unda silin (pvesm free :storage::volume), sonra yeniden deneyin.",
     ":address cannot be given to a server (:reason).": ":address bir sunucuya verilemez (:reason).",
     ":address is not an address of a pool of the chosen network model.": ":address, seçilen ağ modelindeki bir havuzun adresi değil.",
-    "The selected IP addresses must all be on one bridge and VLAN.": "Seçilen IP adreslerinin hepsi aynı bridge ve VLAN üzerinde olmalı."
+    "The selected IP addresses must all be on one bridge and VLAN.": "Seçilen IP adreslerinin hepsi aynı bridge ve VLAN üzerinde olmalı.",
+    "VM :vmid has no network interface (net0) with a MAC address, so it cannot be adopted.": "VM :vmid, MAC adresi olan bir ağ arayüzüne (net0) sahip değil, bu yüzden devralınamaz."
 }
