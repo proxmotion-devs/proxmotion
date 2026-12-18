@@ -290,6 +290,36 @@ class DiskMoveTest extends TestCase
         $this->assertContains($live, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
     }
 
+    public function test_a_start_of_a_running_server_keeps_old_copies_its_qemu_process_may_hold()
+    {
+        $vmid = $this->server->vmid;
+        // An old copy of a moved disk, no longer named by the configuration.
+        $old = "local-lvm:vm-{$vmid}-disk-9";
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => $old, 'vmid' => $vmid, 'in_use' => false];
+        $this->server->forceFill(['stale_volumes' => [$old]])->save();
+        $this->proxmox->vms[$vmid]['status'] = 'running';
+
+        app(ServerPower::class)->request($this->server, PowerAction::Start, $this->admin, null);
+
+        $this->assertSame([$old], $this->server->refresh()->stale_volumes);
+        $this->assertContains($old, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
+    }
+
+    public function test_a_start_of_a_stopped_server_deletes_old_copies()
+    {
+        $vmid = $this->server->vmid;
+        // An old copy of a moved disk, no longer named by the configuration.
+        $old = "local-lvm:vm-{$vmid}-disk-9";
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => $old, 'vmid' => $vmid, 'in_use' => false];
+        $this->server->forceFill(['stale_volumes' => [$old]])->save();
+        $this->proxmox->vms[$vmid]['status'] = 'stopped';
+
+        app(ServerPower::class)->request($this->server, PowerAction::Start, $this->admin, null);
+
+        $this->assertNull($this->server->refresh()->stale_volumes);
+        $this->assertNotContains($old, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
+    }
+
     public function test_old_copies_are_kept_while_the_vm_cannot_be_found_on_its_node()
     {
         $vmid = $this->server->vmid;
