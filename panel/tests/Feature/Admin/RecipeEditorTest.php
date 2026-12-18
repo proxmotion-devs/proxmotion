@@ -178,6 +178,9 @@ class RecipeEditorTest extends AdminTestCase
         $this->save($app, 'name: Mine', ['../etc/passwd.sh' => 'x'])->assertSessionHasErrors('files');
         $this->save($app, 'name: Mine', ['/root/x.sh' => 'x'])->assertSessionHasErrors('files');
         $this->save($app, 'name: Mine', ['notes.txt' => 'x'])->assertSessionHasErrors('files');
+        $this->save($app, 'name: Mine', ['run.sh' => 'x'])->assertSessionHasErrors(['files' => "The file name run.sh is reserved for the panel's own scripts."]);
+        $this->save($app, 'name: Mine', ['stop.ps1' => 'x'])->assertSessionHasErrors('files');
+        $this->save($app, 'name: Mine', ['lib/run.sh' => 'x'])->assertSessionDoesntHaveErrors('files');
     }
 
     public function test_drafts_can_be_discarded_and_unused_apps_deleted()
