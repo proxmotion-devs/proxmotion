@@ -88,7 +88,9 @@ final class UsageRollups
             $rows[] = $this->row($serverId.'|'.$start->toDateTimeString(), UsageRollup::HOUR, array_values(array_map(
                 fn (array $values) => [...$values, 'weight' => 6, 'counts' => null, 'in_bytes' => 0, 'out_bytes' => 0], $items
             )));
-            $days[$start->toDateString()] = $start->startOfDay();
+            // Days start at local midnight, as roll() writes them.
+            $localDay = self::local($start)->startOfDay();
+            $days[$localDay->toDateString()] = $localDay;
             array_push($used, ...array_keys($items));
         }
         foreach (array_chunk($rows, 50) as $chunk) {

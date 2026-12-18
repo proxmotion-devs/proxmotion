@@ -110,6 +110,20 @@ final class UsageInterruptions
     }
 
     /**
+     * Slots are stored as the panel's wall time (now() in app.timezone), so they are
+     * read and written back in that zone, never in UTC.
+     */
+    private static function zone(): string
+    {
+        return (string) config('app.timezone');
+    }
+
+    private static function wall(int $timestamp): string
+    {
+        return CarbonImmutable::createFromTimestamp($timestamp, self::zone())->format('Y-m-d H:i:s');
+    }
+
+    /**
      * Split only where the result changes. Keep a month of downtime compact.
      *
      * @param  array<int, mixed>  $ids
@@ -122,8 +136,8 @@ final class UsageInterruptions
         $parts = [];
         $remove = [];
         foreach ($rows as $row) {
-            $start = CarbonImmutable::parse($row->slot)->getTimestamp();
-            $until = $row->ends_at ? CarbonImmutable::parse($row->ends_at)->getTimestamp() : $start + 300;
+            $start = CarbonImmutable::parse($row->slot, self::zone())->getTimestamp();
+            $until = $row->ends_at ? CarbonImmutable::parse($row->ends_at, self::zone())->getTimestamp() : $start + 300;
             $remove[] = $row->id;
             for ($t = $start; $t < $until; $t += 300) {
                 $coarse = $done[$t] ?? null;
@@ -132,18 +146,18 @@ final class UsageInterruptions
                 }
                 $last = array_key_last($parts);
                 if ($last !== null && $t !== $start) {
-                    $parts[$last]['ends_at'] = gmdate('Y-m-d H:i:s', $t);
+                    $parts[$last]['ends_at'] = self::wall($t);
                 }
-                if ($last !== null && $t === $start && $parts[$last]['ends_at'] === gmdate('Y-m-d H:i:s', $t)
+                if ($last !== null && $t === $start && $parts[$last]['ends_at'] === self::wall($t)
                     && $parts[$last]['reason'] === $row->reason && $parts[$last]['memory_mib'] === $row->memory_mib
                     && $parts[$last]['coarse'] === ($coarse ?? false) && $parts[$last]['recovered'] === ($coarse !== null)) {
-                    $parts[$last]['ends_at'] = gmdate('Y-m-d H:i:s', $until);
+                    $parts[$last]['ends_at'] = self::wall($until);
 
                     continue;
                 }
                 $parts[] = ['server_id' => $row->server_id, 'node_id' => $row->node_id, 'cluster_id' => $row->cluster_id,
                     'memory_mib' => $row->memory_mib, 'vmid' => $row->vmid, 'reason' => $row->reason,
-                    'slot' => gmdate('Y-m-d H:i:s', $t), 'ends_at' => gmdate('Y-m-d H:i:s', $until),
+                    'slot' => self::wall($t), 'ends_at' => self::wall($until),
                     'recovered' => $coarse !== null, 'coarse' => $coarse ?? false, 'retry_at' => $row->retry_at];
             }
         }
