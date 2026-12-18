@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
  * What one collection (every 5 minutes) saw of a server (docs/adr/0039):
  * CPU and memory in per cent at that moment, network and disk in bytes per
  * second since the previous collection. Kept KEEP_HOURS for the usage
- * limits' windows. Only UsageCollector writes them.
+ * limits' windows. RecoverUsage adds graph-only RRD samples after outages.
  *
  * @property int $id
  * @property int $server_id

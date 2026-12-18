@@ -47,7 +47,15 @@ final readonly class UsageCollector
             return $servers;
         }
 
-        $guests = collect($this->clients->forCluster($cluster)->cluster()->guests())
+        $slot = now()->toImmutable()->floorMinutes(self::INTERVAL_MINUTES);
+        try {
+            $resources = $this->clients->forCluster($cluster)->cluster()->guests();
+        } catch (ProxmoxException $e) {
+            UsageInterruptions::record($servers, $slot, $e);
+            throw $e;
+        }
+
+        $guests = collect($resources)
             ->filter(fn (VmResource $guest) => $guest->type === 'qemu' && ! $guest->template)
             ->keyBy('vmid');
 

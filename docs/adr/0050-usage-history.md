@@ -27,3 +27,11 @@ Keeping the 5-minute samples longer would mean about 105,000 rows per server and
 - CPU and memory are averages of instants (ADR 0039 consequences); peaks within an hour are not kept. 95th-percentile billing would need the maxima and is not done.
 - Not done: WISECP's `metrics_usage` (its contract is unknown), throttling instead of suspending (ADR 0039), graphs in WISECP.
 - Not verified on a real Proxmox, like everything built on ADR 0039's collection.
+
+## 2026-12-18 amendment — missed collections
+
+When the cluster resource request fails, the collector records one five-minute slot per affected QEMU server in `usage_interruptions`. The admin charts show the failure category, without exception text, even after the graph recovers. The collector prunes entries older than 366 days in batches.
+
+A subsequent successful collection queues `RecoverUsage` per affected server for the last 24 hours. The worker verifies the current VM's UUID marker and ownership, matches server, cluster, node and VMID, and excludes intervals crossing creation, provisioning or a move. It uses the minute average at the missed timestamp from Proxmox's day RRD. No adjacent value substitutes for an absent timestamp. A missing marker, ambiguous identity or unavailable RRD leaves a gap. Older unrecorded gaps are never filled automatically.
+
+The worker recomputes affected rollups. Recovered rates have no traffic byte deltas and are excluded from usage-limit enforcement. Only normal counter collection changes billed traffic. The admin endpoint includes interruptions, while the billing API keeps its existing response shape.

@@ -175,6 +175,8 @@ final readonly class UsageLimits
     private function averages(Collection $servers, int $window): \Illuminate\Support\Collection
     {
         $rows = UsageSample::query()
+            // Retrospective graph repairs must never trigger enforcement.
+            ->where('status', '!=', 'rrd')
             ->whereIn('server_id', $servers->modelKeys())
             ->where('sampled_at', '>', now()->subMinutes($window))
             ->groupBy('server_id')
