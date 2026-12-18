@@ -15,6 +15,7 @@ use App\Enums\NodeStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\NodeEvacuationRequest;
 use App\Http\Requests\Admin\NodeRequest;
+use App\Models\AuditLog;
 use App\Models\Node;
 use App\Models\Server;
 use App\Models\Storage;
@@ -162,6 +163,7 @@ class NodeController extends Controller
     public function update(NodeRequest $request, Node $node): RedirectResponse
     {
         $node->update($request->validated());
+        AuditLog::record('node.updated', $request->user(), $node, ['node' => $node->name], $request->ip());
 
         $this->toast('success', 'Node :name updated.', ['name' => $node->name]);
 

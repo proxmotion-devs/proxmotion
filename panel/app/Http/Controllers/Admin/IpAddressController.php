@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\Concerns\ReportsAddedAddresses;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\IpAddressStoreRequest;
 use App\Http\Requests\Admin\IpAddressUpdateRequest;
+use App\Models\AuditLog;
 use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Support\Network\Cidr;
@@ -24,7 +25,9 @@ class IpAddressController extends Controller
 
     public function store(IpAddressStoreRequest $request, IpPool $ipPool, AddIpAddresses $add): RedirectResponse
     {
-        $this->reportAddedAddresses($add->handle($ipPool, $request->addresses()));
+        $result = $add->handle($ipPool, $request->addresses());
+        AuditLog::record('ip_address.added', $request->user(), $ipPool, ['pool' => $ipPool->name, 'added' => $result['added']], $request->ip());
+        $this->reportAddedAddresses($result);
 
         return back();
     }
@@ -32,11 +35,12 @@ class IpAddressController extends Controller
     public function update(IpAddressUpdateRequest $request, IpAddress $ipAddress): RedirectResponse
     {
         $ipAddress->update($request->addressData());
+        AuditLog::record('ip_address.updated', $request->user(), $ipAddress, ['address' => $ipAddress->address, 'is_reserved' => $ipAddress->is_reserved], $request->ip());
 
         return back();
     }
 
-    public function destroy(IpAddress $ipAddress): RedirectResponse
+    public function destroy(Request $request, IpAddress $ipAddress): RedirectResponse
     {
         if ($ipAddress->server_id !== null || $ipAddress->server_move_id !== null) {
             $this->toast('error', 'This address is assigned to a server.');
@@ -44,6 +48,7 @@ class IpAddressController extends Controller
             return back();
         }
 
+        AuditLog::record('ip_address.deleted', $request->user(), $ipAddress, ['address' => $ipAddress->address], $request->ip());
         $ipAddress->delete();
 
         $this->toast('success', 'Address deleted.');
@@ -75,6 +80,8 @@ class IpAddressController extends Controller
 
         $skipped = $action === 'delete' ? (clone $query)->count() : 0;
 
+        AuditLog::record('ip_address.bulk_updated', $request->user(), $ipPool, ['pool' => $ipPool->name, 'action' => $action, 'count' => $count], $request->ip());
+
         $this->toast(
             'success',
             $skipped > 0 ? ':count addresses updated. :skipped are assigned to servers and were kept.' : ':count addresses updated.',
@@ -103,6 +110,8 @@ class IpAddressController extends Controller
             ->whereNull('server_move_id')
             ->whereNotIn('address', $input->addresses)
             ->delete();
+
+        AuditLog::record('ip_address.kept_only', $request->user(), $ipPool, ['pool' => $ipPool->name, 'deleted' => $deleted], $request->ip());
 
         $this->toast('success', ':count addresses deleted.', ['count' => (string) $deleted]);
 
