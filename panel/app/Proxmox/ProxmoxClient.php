@@ -288,6 +288,10 @@ class ProxmoxClient
             foreach ((array) $value as $item) {
                 if (is_string($item)) {
                     $values[] = $item;
+                    // A target endpoint's API token (remote_migrate): its secret alone may be repeated.
+                    if (preg_match('/PVEAPIToken=[^=,]+=([^,]+)/', $item, $token) === 1) {
+                        $values[] = $token[1];
+                    }
                     if ($field === 'input-data') {
                         $values[] = rtrim($item, "\r\n");
                     }
@@ -311,6 +315,8 @@ class ProxmoxClient
         return in_array(str_replace(['_', '-'], '', strtolower($field)), [
             'cipassword', 'password', 'rootpassword', 'sshkeys', 'sshpublickeys',
             'token', 'tokensecret', 'apitoken', 'secret', 'ticket', 'vncticket', 'inputdata',
+            // remote_migrate's target-endpoint carries the target cluster's token (docs/adr/0037).
+            'targetendpoint',
         ], true);
     }
 
