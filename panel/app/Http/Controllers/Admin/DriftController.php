@@ -77,7 +77,12 @@ class DriftController extends Controller
                 return back();
             }
 
-            $server->forceFill(['node_id' => $node->id])->save();
+            // The server's storage row belongs to its old node: point it at the storage of the
+            // same name on the new node (shared storages are listed once per node), or at none.
+            $storageName = $server->storage?->name;
+            $storageId = $storageName === null ? null : $node->storages()->where('name', $storageName)->value('id');
+
+            $server->forceFill(['node_id' => $node->id, 'storage_id' => $storageId])->save();
         } elseif ($drift->type === DriftType::ResourceMismatch) {
             $server->forceFill([
                 'cpu_cores' => (int) ($drift->actual['cpu_cores'] ?? $server->cpu_cores),
