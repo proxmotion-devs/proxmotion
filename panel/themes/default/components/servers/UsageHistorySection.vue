@@ -81,6 +81,7 @@ watch([range, () => props.serverUuid], load);
 
 const page = usePage();
 const reasons = {
+    paused: 'Collection paused',
     unreachable: 'Proxmox API connection lost',
     auth: 'Proxmox API authentication failed',
     tls: 'Proxmox TLS verification failed',
@@ -92,7 +93,9 @@ const gaps = computed(() => {
     const incidents = (data.interruptions ?? []).map((item) => ({
         start: Date.parse(item.from),
         end: Math.min(Date.parse(item.to), Date.parse(data.to)),
-        labels: [reasons[item.reason]],
+        labels: item.coarse
+            ? [reasons[item.reason], '30-minute RRD averages']
+            : [reasons[item.reason]],
         recovered: item.recovered,
     }));
     const missing = (data.gaps ?? []).flatMap((gap) => {

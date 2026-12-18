@@ -710,7 +710,8 @@ export type UsageHistory = {
     interruptions?: {
         from: string;
         to: string;
-        reason: 'unreachable' | 'auth' | 'tls' | 'api';
+        reason: 'unreachable' | 'auth' | 'tls' | 'api' | 'paused';
+        coarse?: boolean;
         recovered: boolean;
     }[];
     gaps?: { from: string; to: string; operations: TaskType[] }[];
