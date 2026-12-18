@@ -10,6 +10,7 @@ use App\Domain\Networking\ProtectedAddresses;
 use App\Http\Controllers\Admin\Concerns\ReportsAddedAddresses;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\IpPoolRequest;
+use App\Models\AuditLog;
 use App\Models\DnsProvider;
 use App\Models\IpAddress;
 use App\Models\IpPool;
@@ -61,6 +62,8 @@ class IpPoolController extends Controller
                 'network' => $this->generateWholeNetwork($pool, $generate),
                 default => $this->toast('success', 'IP pool created. Add its addresses next.'),
             };
+
+            AuditLog::record('ip_pool.created', $request->user(), $pool, ['name' => $pool->name, 'network' => $pool->network], $request->ip());
 
             return $pool;
         });
@@ -133,13 +136,14 @@ class IpPoolController extends Controller
     public function update(IpPoolRequest $request, IpPool $ipPool): RedirectResponse
     {
         $ipPool->update($request->poolData());
+        AuditLog::record('ip_pool.updated', $request->user(), $ipPool, ['name' => $ipPool->name, 'network' => $ipPool->network], $request->ip());
 
         $this->toast('success', 'IP pool updated.');
 
         return back();
     }
 
-    public function destroy(IpPool $ipPool): RedirectResponse
+    public function destroy(Request $request, IpPool $ipPool): RedirectResponse
     {
         $assigned = $ipPool->addresses()
             ->where(fn ($query) => $query->whereNotNull('server_id')->orWhereNotNull('server_move_id'))
@@ -151,6 +155,7 @@ class IpPoolController extends Controller
             return back();
         }
 
+        AuditLog::record('ip_pool.deleted', $request->user(), $ipPool, ['name' => $ipPool->name, 'network' => $ipPool->network], $request->ip());
         $ipPool->delete();
 
         $this->toast('success', 'IP pool deleted.');
