@@ -566,6 +566,20 @@ class ServerMoveTest extends TestCase
         $this->assertSame('somebody-else', $this->proxmox->vms[$move->source_vmid]['config']['name']);
     }
 
+    public function test_an_adopted_server_without_managed_addresses_can_move_locations(): void
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $this->server->ipAddresses()->update(['server_id' => null, 'is_primary' => false]);
+        $fra = Location::factory()->create(['code' => 'fra1']);
+        $target = $this->otherCluster($fra);
+        Queue::fake([RunServerTask::class]);
+
+        $move = $this->move(new MoveTarget(node: $target));
+
+        $this->assertSame($target->id, $move->target_node_id);
+        $this->assertSame(0, $move->reservedAddresses()->count());
+    }
+
     public function test_a_server_moves_to_another_location_with_new_addresses()
     {
         config(['proxmotion.moves.cross_cluster' => true]);
