@@ -167,6 +167,37 @@ class GuestIsolationTest extends TestCase
         $this->assertSame($before, count($this->proxmox->writes));
     }
 
+    public function test_new_rules_are_added_before_the_old_ones_go_so_a_failure_keeps_the_isolation_rules()
+    {
+        $server = $this->create();
+        $vmid = $server->vmid;
+        $qemu = app(ProxmoxClientFactory::class)->forCluster($this->cluster)->qemu('pve1');
+        $before = $this->ruleComments($server);
+        $rules = $this->proxmox->vms[$vmid]['rules'];
+        [$rules[1], $rules[2]] = [$rules[2], $rules[1]];
+        $this->proxmox->vms[$vmid]['rules'] = $rules;
+        $this->proxmox->ruleAddsBeforeFailure = 2;
+
+        try {
+            app(ServerFirewall::class)->apply($qemu, $server->refresh());
+            $this->fail('The refused rule should have failed the apply.');
+        } catch (\Throwable) {
+            // expected
+        }
+
+        // Every old panel rule is still there, nothing was deleted yet.
+        $comments = $this->ruleComments($server);
+        foreach (array_column(QemuResource::ISOLATION_RULES, 'comment') as $comment) {
+            $this->assertContains($comment, $comments);
+        }
+        $this->assertContains('Proxmotion: no DHCP server', $comments);
+
+        $this->proxmox->ruleAddsBeforeFailure = null;
+        app(ServerFirewall::class)->apply($qemu, $server->refresh());
+
+        $this->assertSame($before, $this->ruleComments($server));
+    }
+
     public function test_a_freshly_provisioned_server_has_no_firewall_drift()
     {
         $this->create();

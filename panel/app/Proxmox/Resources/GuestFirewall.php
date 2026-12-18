@@ -129,8 +129,8 @@ trait GuestFirewall
     /**
      * Make the panel's rules exactly $rules, on top and in this order (docs/adr/0035 §2).
      * The panel's rules are those whose comment starts with PANEL_RULE_PREFIX;
-     * when they differ in any way, all of them are deleted and $rules added
-     * again. Other rules stay as they are, below them.
+     * when they differ in any way, $rules are added on top and the old ones
+     * deleted afterwards. Other rules stay as they are, below them.
      *
      * @param  list<array<string, string|int>>  $rules  top to bottom, each with a comment starting with PANEL_RULE_PREFIX
      */
@@ -146,14 +146,19 @@ trait GuestFirewall
         $positions = array_map(fn (array $rule) => (int) ($rule['pos'] ?? 0), self::panelRules($current));
         rsort($positions);
 
-        // From the bottom up, so the positions of the others stay right.
-        foreach ($positions as $pos) {
-            $this->client->delete("{$base}/rules/{$pos}");
-        }
-
-        // Proxmox puts a rule added without `pos` at the top: add the last one first.
+        // Add the new rules first, so the VM is never left without the isolation
+        // and DHCP rules, not even when a request fails half-way. Proxmox puts a
+        // rule added without `pos` at the top: add the last one first.
         foreach (array_reverse($rules) as $rule) {
             $this->client->post("{$base}/rules", $rule);
+        }
+
+        // Then delete the old ones, now $added places lower, from the bottom up
+        // so the positions of the others stay right.
+        $added = count($rules);
+
+        foreach ($positions as $pos) {
+            $this->client->delete("{$base}/rules/".($pos + $added));
         }
     }
 
