@@ -13,6 +13,7 @@ import type { ServerDiskUsage } from '@/types/admin';
  */
 const props = defineProps<{
     disk: ServerDiskUsage | null;
+    diskMib?: number;
 }>();
 
 /** Filling up from 80 %, nearly full from 90 %. */
@@ -23,11 +24,30 @@ const level = (percent: number): Level =>
 
 const rows = computed(() =>
     (props.disk?.file_systems ?? []).map((fileSystem) => {
-        const percent =
-            percentage(fileSystem.used_bytes, fileSystem.total_bytes) ?? 0;
+        const percent = Math.min(
+            100,
+            Math.max(
+                0,
+                percentage(fileSystem.used_bytes, fileSystem.total_bytes) ?? 0,
+            ),
+        );
+
+        const allocated =
+            props.diskMib &&
+            (fileSystem.mountpoint === '/' ||
+                /^C:\\?$/i.test(fileSystem.mountpoint))
+                ? props.diskMib * 1024 ** 2
+                : null;
 
         return {
             ...fileSystem,
+            allocated,
+            allocationShare: allocated
+                ? Math.min(
+                      100,
+                      Math.max(0, (fileSystem.used_bytes / allocated) * 100),
+                  )
+                : null,
             percent,
             level: level(percent),
             freeBytes: Math.max(
@@ -106,6 +126,18 @@ const textClass = {
                 class="flex min-w-0 flex-col gap-2 rounded-xl border p-4"
                 data-test="disk-space-file-system"
             >
+                <div
+                    v-if="fileSystem.allocated"
+                    class="text-sm tabular-nums"
+                    data-test="disk-allocation"
+                >
+                    {{ $t('System volume usage against allocated disk') }}
+                    <div class="font-medium">
+                        {{ formatBytes(fileSystem.used_bytes) }} /
+                        {{ formatBytes(fileSystem.allocated) }} ·
+                        {{ formatPercent(fileSystem.allocationShare ?? 0) }}
+                    </div>
+                </div>
                 <div class="flex min-w-0 items-center justify-between gap-2">
                     <span
                         class="truncate font-mono text-sm"

@@ -241,6 +241,7 @@ describe('ServerStatsCards', () => {
             }),
         });
         const wrapper = mountCards();
+        await wrapper.setProps({ diskMib: 12288 });
         await flushPromises();
 
         const rows = wrapper.findAll('[data-test="disk-space-file-system"]');
@@ -256,6 +257,9 @@ describe('ServerStatsCards', () => {
             rows[0].get('[role="progressbar"]').attributes('aria-valuenow'),
         ).toBe('90');
         expect(rows[0].find('.bg-destructive').exists()).toBe(true);
+        const allocated = wrapper.findAll('[data-test="disk-allocation"]');
+        expect(allocated).toHaveLength(1);
+        expect(allocated[0].text()).toContain('9 GiB / 12 GiB · 75%');
         expect(rows[0].get('.text-destructive').text()).toBe('90%');
         expect(rows[1].text()).toContain('/boot');
         expect(rows[1].text()).toContain('10%');

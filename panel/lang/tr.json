@@ -2378,6 +2378,7 @@
     "Move not finished": "Taşıma tamamlanmadı",
     "The server is not running in Proxmox. Start it to reset its password or install apps.": "Sunucu Proxmox'ta çalışmıyor. Parolasını sıfırlamak veya uygulama kurmak için başlatın.",
     "Server not running": "Sunucu çalışmıyor",
+    "System volume usage against allocated disk": "Sistem bölümünün tahsis edilen diskteki payı",
     "Disk space": "Disk alanı",
     "From the guest agent, checked every minute": "Guest agent'tan, dakikada bir kontrol edilir",
     "Asking the guest agent for the disk space…": "Disk alanı guest agent'tan soruluyor…",

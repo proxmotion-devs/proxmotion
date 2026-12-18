@@ -18,6 +18,7 @@ const {
  */
 const props = defineProps<{
     serverUuid: string;
+    diskMib?: number;
     portSpeedMbps: number | null;
 }>();
 
@@ -314,6 +315,7 @@ const portShare = computed(() => {
         <DiskSpaceCard
             v-if="stats && running"
             :disk="disk"
+            :disk-mib="diskMib"
             :class="{ 'opacity-60': stale }"
         />
     </section>
