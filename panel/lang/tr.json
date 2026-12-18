@@ -3387,5 +3387,7 @@
     ":address cannot be given to a server (:reason).": ":address bir sunucuya verilemez (:reason).",
     ":address is not an address of a pool of the chosen network model.": ":address, seçilen ağ modelindeki bir havuzun adresi değil.",
     "The selected IP addresses must all be on one bridge and VLAN.": "Seçilen IP adreslerinin hepsi aynı bridge ve VLAN üzerinde olmalı.",
-    "VM :vmid has no network interface (net0) with a MAC address, so it cannot be adopted.": "VM :vmid, MAC adresi olan bir ağ arayüzüne (net0) sahip değil, bu yüzden devralınamaz."
+    "VM :vmid has no network interface (net0) with a MAC address, so it cannot be adopted.": "VM :vmid, MAC adresi olan bir ağ arayüzüne (net0) sahip değil, bu yüzden devralınamaz.",
+    "This drift cannot be applied while a move of the server is not finished.": "Sunucunun bir taşıması bitmemişken bu sapma uygulanamaz.",
+    "This server cannot be marked as failed while a move of it is not finished.": "Sunucunun bir taşıması bitmemişken başarısız olarak işaretlenemez."
 }

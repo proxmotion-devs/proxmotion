@@ -57,6 +57,9 @@ final readonly class DriftDetector
             ->whereIn('server_id', $servers->pluck('id'))
             ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
             ->pluck('server_id')
+            // A move Proxmox made but the panel has not recorded, or one still settling:
+            // the VM is elsewhere on purpose, and marking it missing would lock the server out.
+            ->merge(ServerMove::unsettledServerIds($servers->pluck('id')->all()))
             ->flip();
 
         foreach ($servers as $server) {
