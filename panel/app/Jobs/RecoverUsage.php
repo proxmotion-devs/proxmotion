@@ -21,6 +21,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /** Repair graph samples only. The next real collection already accounts for all traffic. */
 final class RecoverUsage implements ShouldBeUnique, ShouldQueue
@@ -30,6 +32,8 @@ final class RecoverUsage implements ShouldBeUnique, ShouldQueue
     public int $uniqueFor = 600;
 
     public int $tries = 1;
+
+    public int $timeout = 600;
 
     public function __construct(public int $serverId) {}
 
@@ -213,5 +217,13 @@ final class RecoverUsage implements ShouldBeUnique, ShouldQueue
             'disk_read_rate' => $point->diskRead,
             'disk_write_rate' => $point->diskWrite,
         ];
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        Log::warning('Usage recovery failed.', [
+            'server_id' => $this->serverId,
+            'error' => $exception->getMessage(),
+        ]);
     }
 }
