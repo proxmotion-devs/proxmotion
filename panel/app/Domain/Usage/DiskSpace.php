@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Usage;
 
+use App\Domain\Infrastructure\Distributions;
 use App\Enums\GuestType;
 use App\Models\Server;
 use App\Provisioning\Exceptions\ForeignVm;
@@ -84,7 +85,10 @@ final class DiskSpace
         try {
             $client = $this->clients->forCluster($server->cluster()->firstOrFail());
             app(VmOwnership::class)->assertServer($client, $server);
-            $fileSystems = $client->guestAgent($server->node->name)->fileSystems($server->vmid);
+            $fileSystems = $client->guestAgent($server->node->name)->fileSystems(
+                $server->vmid,
+                freeBsd: $server->osTemplate?->distribution === Distributions::FREEBSD,
+            );
             $usage = ['time' => now()->getTimestampMs(), 'available' => true, 'file_systems' => self::summarize($fileSystems)];
         } catch (ProxmoxException|ForeignVm) {
             $usage = ['time' => now()->getTimestampMs(), 'available' => false, 'file_systems' => []];
