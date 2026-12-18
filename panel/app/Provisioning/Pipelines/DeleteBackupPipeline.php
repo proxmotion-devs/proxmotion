@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Provisioning\Pipelines;
 
+use App\Enums\NodeStatus;
 use App\Models\Backup;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ProvisioningException;
@@ -58,15 +59,38 @@ final readonly class DeleteBackupPipeline
      */
     public function startRemoval(Backup $backup): ?Upid
     {
-        // A storage that is not shared is reached only from the node it belongs to:
-        // once that node is gone, only a shared storage of the same name is the same storage.
-        $node = $backup->node->name
-            ?? $backup->cluster->nodes()->whereHas('storages', fn ($query) => $query->where('name', $backup->storage)->where('is_shared', true))->value('name')
-            ?? throw new ProvisioningException('The node that has the storage of this backup is gone.');
+        $node = $this->removalNode($backup);
         $nodes = $this->clients->forCluster($backup->cluster)->nodes();
         $present = collect($nodes->backups($node, $backup->storage, $backup->vmid))
             ->contains(fn (BackupVolume $volume) => $volume->volume === $backup->volume);
 
         return $present ? $nodes->deleteVolume($node, $backup->storage, $backup->volume) : null;
+    }
+
+    /**
+     * The node to delete the backup through. A storage that is not shared is reached
+     * only from the node it belongs to; a shared one from any online node of the
+     * cluster that has it, so a backup node that is offline or gone does not stop it.
+     */
+    private function removalNode(Backup $backup): string
+    {
+        $own = $backup->node;
+
+        if ($own !== null && $own->status === NodeStatus::Online) {
+            return $own->name;
+        }
+
+        $shared = $backup->cluster->nodes()
+            ->where('status', NodeStatus::Online)
+            ->whereHas('storages', fn ($query) => $query->where('name', $backup->storage)->where('is_shared', true)->where('is_available', true))
+            ->orderBy('name')
+            ->value('name');
+
+        if (is_string($shared)) {
+            return $shared;
+        }
+
+        // Not shared (or no online node has it): only the backup's own node can reach it.
+        return $own->name ?? throw new ProvisioningException('The node that has the storage of this backup is gone.');
     }
 }

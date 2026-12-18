@@ -10,6 +10,7 @@ use App\Domain\Backups\ServerSnapshots;
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\AppInstallationStatus;
 use App\Enums\BackupKind;
+use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -710,6 +711,25 @@ class BackupTest extends TestCase
         $this->assertFalse(app(TaskFailer::class)->canCancel($task));
         $this->assertFalse(app(TaskFailer::class)->cancel($task, 'Cancelled by an administrator.'));
         $this->assertSame(TaskStatus::Running, $task->refresh()->status);
+    }
+
+    public function test_a_backup_on_shared_storage_is_deleted_through_an_online_node()
+    {
+        $this->take();
+        $backup = Backup::query()->sole();
+        $other = $this->addNode('pve2');
+        $other->forceFill(['status' => NodeStatus::Online])->save();
+        $other->storages()->forceCreate([...$this->backupStorage->only(['name', 'type', 'content', 'is_available', 'use_for_backups']), 'is_shared' => true]);
+        // The backup's own node is down: the shared storage is the same from pve2.
+        $this->node->forceFill(['status' => NodeStatus::Offline])->save();
+
+        $task = $this->backups()->delete($this->server, $backup, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame(0, Backup::query()->count());
+        $deletes = array_values(array_filter($this->proxmox->writePaths(), fn (string $path) => str_starts_with($path, 'DELETE ') && str_contains($path, '/storage/backup-nfs/content/')));
+        $this->assertCount(1, $deletes);
+        $this->assertStringStartsWith('DELETE /nodes/pve2/', $deletes[0]);
     }
 
     public function test_a_backup_on_the_storage_of_a_node_that_is_gone_is_not_deleted_from_another_node()
