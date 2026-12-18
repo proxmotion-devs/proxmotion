@@ -316,6 +316,23 @@ class ClusterSynchronizerTest extends TestCase
         $this->assertTrue($storages->every(fn ($storage) => ! $storage->is_available));
     }
 
+    public function test_a_storage_a_node_cannot_read_keeps_its_last_known_size()
+    {
+        $row = fn (string $status, int $bytes) => ['storage' => 'nfs-vm', 'node' => 'pve1', 'plugintype' => 'nfs', 'content' => 'images', 'shared' => 1, 'status' => $status, 'disk' => intdiv($bytes, 4), 'maxdisk' => $bytes];
+        $this->fakeProxmox(['*/cluster/resources?type=storage' => Http::response(['data' => [$row('available', 4000)]])]);
+        $cluster = Cluster::factory()->create();
+        app(ClusterSynchronizer::class)->sync($cluster);
+
+        Http::swap(new Factory);
+        $this->fakeProxmox(['*/cluster/resources?type=storage' => Http::response(['data' => [$row('unknown', 0)]])]);
+        app(ClusterSynchronizer::class)->sync($cluster);
+
+        $storage = $cluster->nodes()->where('name', 'pve1')->sole()->storages()->where('name', 'nfs-vm')->sole();
+        $this->assertFalse($storage->is_available);
+        $this->assertSame(4000, $storage->total_bytes);
+        $this->assertSame(1000, $storage->used_bytes);
+    }
+
     public function test_errors_are_recorded_on_the_cluster()
     {
         Http::preventStrayRequests()->fake(['*' => Http::response(['data' => null], 401)]);

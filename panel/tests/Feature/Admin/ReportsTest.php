@@ -117,6 +117,23 @@ class ReportsTest extends AdminTestCase
                     && collect($rows)->firstWhere('storage', 'ceph')['booked_mib'] === 81920));
     }
 
+    public function test_capacity_sizes_a_shared_storage_from_a_node_that_reads_it()
+    {
+        $second = $this->addNode('pve2');
+
+        // The first node lost it (listed with 0 bytes), the second reads it.
+        foreach ([[$this->node, false, 0], [$second, true, 1000 * 1024 ** 3]] as [$node, $available, $bytes]) {
+            $node->storages()->forceCreate([
+                'name' => 'ceph', 'type' => 'rbd', 'content' => ['images'], 'is_shared' => true,
+                'is_available' => $available, 'use_for_servers' => true, 'total_bytes' => $bytes, 'used_bytes' => 0,
+            ]);
+        }
+
+        $this->get(route('admin.reports.show', 'capacity'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('tables.1.rows', fn ($rows) => collect($rows)->firstWhere('storage', 'ceph')['size_mib'] === 1000 * 1024));
+    }
+
     public function test_traffic_lists_servers_of_the_period_with_totals_and_violations()
     {
         $big = $this->server(['hostname' => 'big.example.com', 'traffic_bytes' => 10_000]);
