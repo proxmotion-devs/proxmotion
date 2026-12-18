@@ -11,6 +11,7 @@ use App\Enums\ServerStatus;
 use App\Models\AuditLog;
 use App\Models\IpAddress;
 use App\Models\Node;
+use App\Models\ProxmoxTemplate;
 use App\Models\ServerMove;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -57,6 +58,9 @@ final readonly class NodeRemover
             // node's storage has no node to place on (and broke the create form).
             DB::table('placement_group_storage')->whereIn('storage_id', $node->storages()->select('id'))->delete();
             DB::table('node_placement_group')->where('node_id', $node->id)->delete();
+            // Its templates cannot be cloned without it; the sync records them again if
+            // Proxmox lists the node again (and it is restored).
+            ProxmoxTemplate::query()->where('node_id', $node->id)->delete();
 
             $node->delete();
 

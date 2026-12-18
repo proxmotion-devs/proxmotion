@@ -50,7 +50,9 @@ class ProxmoxTemplate extends Model
      */
     public function node(): BelongsTo
     {
-        return $this->belongsTo(Node::class);
+        // A removed node is soft-deleted (docs/adr/0057); its templates are deleted with it,
+        // but one read in between must still find it.
+        return $this->belongsTo(Node::class)->withTrashed();
     }
 
     /**
@@ -75,6 +77,10 @@ class ProxmoxTemplate extends Model
      */
     public function onSharedStorage(): bool
     {
+        if ($this->node->trashed()) {
+            return false;
+        }
+
         foreach ($this->disk_storages ?? [] as $name) {
             if ($this->node->storages->firstWhere('name', $name)?->is_shared !== true) {
                 return false;
@@ -171,6 +177,10 @@ class ProxmoxTemplate extends Model
      */
     public function copiesTo(Storage $target): bool
     {
+        if ($this->node->trashed()) {
+            return false;
+        }
+
         foreach ($this->disk_storages ?? [] as $name) {
             $source = $this->node->storages->firstWhere('name', $name);
 
