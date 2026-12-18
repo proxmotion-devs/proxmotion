@@ -74,19 +74,27 @@ final readonly class CreateContainerPipeline implements StagedPipeline
 
         try {
             $delay = $this->stages->proxmoxTask($task, $client, function () use ($task, $server, $container): ?Upid {
-                if (self::ownedConfig($container, $server) !== null || $task->stageValue('submitted') === true) {
+                // Each attempt is one try of StageRunner's storage lock retries: a create that failed
+                // on the lock (or whose worker never started) changed nothing and is sent again.
+                $attempt = $task->stageValue('lock_retries');
+                $attempt = is_int($attempt) ? $attempt : 0;
+                $submitted = $task->stageValue('submitted');
+                // `true` from a run before attempts were counted: the first attempt.
+                $submitted = $submitted === true ? 0 : $submitted;
+
+                if (self::ownedConfig($container, $server) !== null || $submitted === $attempt) {
                     return null;
                 }
 
                 // Persist intent before POST. A lost response is reconciled by reading configuration.
-                $task->rememberForStage(['submitted' => true]);
+                $task->rememberForStage(['submitted' => $attempt]);
 
                 try {
                     return $this->create($container, $server, $task);
                 } catch (ProxmoxUnreachable $e) {
                     // Never sent: the next run must send it, not wait for a container that never comes.
                     if (! $e->maybeSent) {
-                        $task->rememberForStage(['submitted' => false]);
+                        $task->rememberForStage(['submitted' => null]);
                     }
 
                     throw $e;
