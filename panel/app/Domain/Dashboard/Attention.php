@@ -86,7 +86,9 @@ final class Attention
         $clusters = Cluster::query()->whereNotNull('last_sync_error')->get(['id', 'uuid', 'name', 'last_sync_error']);
         $offline = Node::query()->where('status', '!=', NodeStatus::Online)->get(['id', 'uuid', 'name', 'status']);
         $storages = Storage::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name,cluster_id')->get(['id', 'name', 'health', 'node_id', 'is_shared'])
-            // A shared storage has a row per node but counts once per cluster.
+            // A shared storage has a row per node but counts once per cluster: as the node
+            // that sees it worst, so a critical outage on one node is never hidden.
+            ->sortByDesc(fn (Storage $storage) => $storage->health->rank())
             ->unique(fn (Storage $storage) => $storage->is_shared ? "{$storage->node->cluster_id}:{$storage->name}" : "id:{$storage->id}");
         $disks = NodeDisk::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name')->get(['id', 'devpath', 'health', 'node_id']);
         $violations = UsageViolation::query()->open()->with('server:id,uuid,hostname')->latest('id')->get();
