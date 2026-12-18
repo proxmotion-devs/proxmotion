@@ -12,6 +12,7 @@ use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
+use App\Models\Cluster;
 use App\Models\Node;
 use App\Models\Server;
 use App\Models\ServerDrift;
@@ -404,5 +405,48 @@ class DriftTest extends TestCase
             ->where('drifts.data.0.server.uuid', $this->server->uuid));
         $this->get(route('admin.servers.show', $this->server))->assertInertia(fn (Assert $page) => $page
             ->where('drifts.0.type', 'missing_vm'));
+    }
+
+    public function test_drifts_from_another_cluster_cannot_be_accepted_or_mark_a_moved_server_error()
+    {
+        $oldCluster = Cluster::factory()->create();
+        $oldNode = Node::factory()->for($oldCluster)->create(['name' => 'old1']);
+
+        $nodeDrift = ServerDrift::query()->forceCreate([
+            'cluster_id' => $oldCluster->id,
+            'server_id' => $this->server->id,
+            'vmid' => $this->server->vmid,
+            'type' => DriftType::NodeMismatch,
+            'expected' => ['node' => 'pve1'],
+            'actual' => ['node' => $oldNode->name],
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        $missingDrift = ServerDrift::query()->forceCreate([
+            'cluster_id' => $oldCluster->id,
+            'server_id' => $this->server->id,
+            'vmid' => $this->server->vmid,
+            'type' => DriftType::MissingVm,
+            'expected' => ['node' => 'old1'],
+            'actual' => [],
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        $originalNodeId = $this->server->refresh()->node_id;
+        $originalStatus = $this->server->status;
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.drifts.accept', $nodeDrift))
+            ->assertSessionHas('inertia.flash_data.toast.type', 'error');
+        $this->assertSame($originalNodeId, $this->server->refresh()->node_id);
+        $this->assertNull($nodeDrift->refresh()->resolved_at);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.drifts.mark-error', $missingDrift))
+            ->assertSessionHas('inertia.flash_data.toast.type', 'error');
+        $this->assertSame($originalStatus, $this->server->refresh()->status);
+        $this->assertNull($missingDrift->refresh()->resolved_at);
     }
 }

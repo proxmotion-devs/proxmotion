@@ -22,6 +22,7 @@ use App\Provisioning\TaskRunner;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -62,44 +63,55 @@ class DriftController extends Controller
         $server = $drift->server;
         abort_if($server === null || $drift->resolved_at !== null, 404);
 
-        // Under the server's lock, as tasks and moves start under it: a move Proxmox made
-        // but the panel has not recorded is finished with *Finish the move*, never here.
-        $refused = DB::transaction(function () use ($server, $drift): ?string {
-            $current = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+        // Under the location and server locks, as tasks and moves start under them: a move Proxmox
+        // made but the panel has not recorded is finished with *Finish the move*, never here.
+        $locationId = $server->location_id;
+        $refused = Cache::lock("provisioning:location:{$locationId}", 30)->block(15, function () use ($server, $drift, $locationId): ?string {
+            return DB::transaction(function () use ($server, $drift, $locationId): ?string {
+                $current = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
 
-            if ($current->status === ServerStatus::Terminated || $current->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
-                return 'This drift cannot be applied while the server is terminated or has a task running.';
-            }
-
-            if (ServerMove::unsettledServerIds([$current->id]) !== []) {
-                return 'This drift cannot be applied while a move of the server is not finished.';
-            }
-
-            if ($drift->type === DriftType::NodeMismatch) {
-                $node = Node::query()
-                    ->where('cluster_id', $drift->cluster_id)
-                    ->where('name', $drift->actual['node'] ?? '')
-                    ->first();
-
-                if ($node === null) {
-                    return 'The node is not known yet. Sync the cluster first.';
+                if ($current->location_id !== $locationId) {
+                    return 'This drift cannot be applied while a move of the server is not finished.';
                 }
 
-                // Storage rows belong to a node, including shared storage.
-                $storageName = $current->storage?->name;
-                $storageId = $storageName === null ? null : $node->storages()->where('name', $storageName)->value('id');
-                $current->forceFill(['node_id' => $node->id, 'storage_id' => $storageId])->save();
-            } elseif ($drift->type === DriftType::ResourceMismatch) {
-                $current->forceFill([
-                    'cpu_cores' => self::positive($drift->actual['cpu_cores'] ?? null) ?? $current->cpu_cores,
-                    'memory_mib' => self::positive($drift->actual['memory_mib'] ?? null) ?? $current->memory_mib,
-                    'disk_mib' => self::positive($drift->actual['disk_mib'] ?? null) ?? $current->disk_mib,
-                ])->save();
-            } else {
-                abort(422);
-            }
+                if ($drift->cluster_id !== $current->cluster_id) {
+                    return 'This drift belongs to another cluster.';
+                }
 
-            return null;
+                if ($current->status === ServerStatus::Terminated || $current->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
+                    return 'This drift cannot be applied while the server is terminated or has a task running.';
+                }
+
+                if (ServerMove::unsettledServerIds([$current->id]) !== []) {
+                    return 'This drift cannot be applied while a move of the server is not finished.';
+                }
+
+                if ($drift->type === DriftType::NodeMismatch) {
+                    $node = Node::query()
+                        ->where('cluster_id', $drift->cluster_id)
+                        ->where('name', $drift->actual['node'] ?? '')
+                        ->first();
+
+                    if ($node === null) {
+                        return 'The node is not known yet. Sync the cluster first.';
+                    }
+
+                    // Storage rows belong to a node, including shared storage.
+                    $storageName = $current->storage?->name;
+                    $storageId = $storageName === null ? null : $node->storages()->where('name', $storageName)->value('id');
+                    $current->forceFill(['node_id' => $node->id, 'storage_id' => $storageId])->save();
+                } elseif ($drift->type === DriftType::ResourceMismatch) {
+                    $current->forceFill([
+                        'cpu_cores' => self::positive($drift->actual['cpu_cores'] ?? null) ?? $current->cpu_cores,
+                        'memory_mib' => self::positive($drift->actual['memory_mib'] ?? null) ?? $current->memory_mib,
+                        'disk_mib' => self::positive($drift->actual['disk_mib'] ?? null) ?? $current->disk_mib,
+                    ])->save();
+                } else {
+                    abort(422);
+                }
+
+                return null;
+            });
         });
 
         if ($refused !== null) {
@@ -123,8 +135,12 @@ class DriftController extends Controller
         $server = $drift->server;
         abort_if($server === null || $drift->type !== DriftType::MissingVm || $drift->resolved_at !== null, 404);
 
-        $refused = DB::transaction(function () use ($server): ?string {
+        $refused = DB::transaction(function () use ($server, $drift): ?string {
             $current = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+
+            if ($drift->cluster_id !== $current->cluster_id) {
+                return 'This drift belongs to another cluster.';
+            }
 
             if ($current->status === ServerStatus::Terminated || $current->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
                 return 'This server cannot be marked as failed while it is terminated or has a task running.';
