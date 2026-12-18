@@ -78,7 +78,7 @@ Schedule::call(function (): void {
                 ->whereDoesntHave('items.task', fn ($query) => $query->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])))
                 ->orWhereHas('items.task', fn ($query) => $query->where('status', TaskStatus::Queued)->where('created_at', '<=', now()->subMinute()))
                 ->orWhereHas('items.task', fn ($query) => $query->where('status', TaskStatus::Running)
-                    ->where('heartbeat_at', '<', now()->subSeconds(RunServerTask::TIMEOUT)));
+                    ->whereRaw('coalesce(heartbeat_at, started_at, created_at) < ?', [now()->subSeconds(RunServerTask::TIMEOUT)]));
         })
         ->eachById(fn (ProvisioningBatch $batch) => AdvanceProvisioningBatch::dispatch($batch->id));
 })->name('servers:advance-bulk')->everyTenSeconds()->onOneServer();
