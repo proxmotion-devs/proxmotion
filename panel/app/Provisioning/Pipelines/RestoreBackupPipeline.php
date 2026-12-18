@@ -9,6 +9,7 @@ use App\Domain\Servers\ServerVerifier;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\AppInstallationStatus;
 use App\Enums\GuestScriptEvent;
+use App\Enums\ServerStatus;
 use App\Models\AppInstallation;
 use App\Models\Backup;
 use App\Models\Server;
@@ -82,7 +83,7 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
             'wait_agent' => $this->wasRunning($task) ? $this->waitForAgent($task, $server) : null,
             'refresh' => $this->wasRunning($task) ? $this->refreshGuest($task, $server) : null,
             // Checked from inside like a new server (docs/adr/0051 §5); never fails the restore.
-            'verify' => $this->wasRunning($task) ? $this->verify($task, $server) : null,
+            'verify' => $this->finish($task, $server),
             default => throw new RuntimeException("Unknown stage {$stage}."),
         };
     }
@@ -345,6 +346,23 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
 
         if (($task->input['grown'] ?? false) === true) {
             $this->guestScripts->run($task, $server, GuestScriptEvent::DiskResized);
+        }
+
+        return null;
+    }
+
+    /**
+     * Checked from inside when it runs; a restore run again (Retry) after a
+     * failed one brings the server back.
+     */
+    private function finish(Task $task, Server $server): null
+    {
+        if ($this->wasRunning($task)) {
+            $this->verify($task, $server);
+        }
+
+        if ($server->refresh()->status === ServerStatus::Error) {
+            $server->forceFill(['status' => ServerStatus::Active])->save();
         }
 
         return null;
