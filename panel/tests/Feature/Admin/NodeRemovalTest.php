@@ -3,6 +3,8 @@
 namespace Tests\Feature\Admin;
 
 use App\Enums\NodeStatus;
+use App\Enums\ServerMoveKind;
+use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Models\AuditLog;
 use App\Models\Cluster;
@@ -10,6 +12,7 @@ use App\Models\IpPool;
 use App\Models\Location;
 use App\Models\Node;
 use App\Models\Server;
+use App\Models\ServerMove;
 
 /**
  * Removing nodes Proxmox no longer reports from the panel (docs/adr/0057).
@@ -47,6 +50,35 @@ class NodeRemovalTest extends AdminTestCase
         $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
 
         $this->assertNotSoftDeleted($node);
+    }
+
+    public function test_a_failed_move_still_settling_keeps_its_node()
+    {
+        $node = $this->goneNode();
+        $server = Server::factory()->create(['status' => ServerStatus::Active]);
+        $move = new ServerMove;
+        $move->forceFill([
+            'server_id' => $server->id,
+            'kind' => ServerMoveKind::Cluster,
+            'status' => ServerMoveStatus::Failed,
+            'source_location_id' => $server->location_id,
+            'source_cluster_id' => $server->cluster_id,
+            'source_node_id' => $server->node_id,
+            'source_vmid' => $server->vmid,
+            'target_location_id' => $node->cluster->location_id,
+            'target_cluster_id' => $node->cluster_id,
+            'target_node_id' => $node->id,
+            'target_vmid' => 500,
+            // Proxmox may still be copying the VM there.
+            'settling_at' => now(),
+        ])->save();
+
+        $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
+        $this->assertNotSoftDeleted($node);
+
+        $move->forceFill(['settling_at' => null])->save();
+        $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
+        $this->assertSoftDeleted($node);
     }
 
     public function test_a_gone_node_is_removed_and_its_terminated_servers_keep_it()
