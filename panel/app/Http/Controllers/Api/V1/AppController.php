@@ -55,7 +55,9 @@ class AppController extends ApiController
 
         $osTemplate = $request->filled('os_template') ? OsTemplate::query()->where('uuid', $request->string('os_template'))->first() : null;
         $package = $request->filled('package') ? Package::query()->with('osTemplates:id')->where('uuid', $request->string('package'))->first() : null;
-        $server = $request->filled('server') ? Server::query()->with('osTemplate')->where('uuid', $request->string('server'))->first() : null;
+        $server = $request->filled('server')
+            ? Server::query()->with('osTemplate')->where('billing_system_id', $token->billing_system_id)->where('uuid', $request->string('server'))->first()
+            : null;
         $mode = $request->enum('mode', AppInstallMode::class) ?? AppInstallMode::Post;
 
         $apps = AppRecipe::query()->with(['latestVersion', 'osVersions.operatingSystem'])->where('is_active', true)->orderBy('name')->get();

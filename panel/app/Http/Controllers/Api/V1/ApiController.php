@@ -35,7 +35,7 @@ abstract class ApiController extends Controller
      */
     protected function requireServerScope(Request $request, ApiToken $token): void
     {
-        if ($request->query->has('server') && ! $token->hasScope(ApiScope::ServersRead)) {
+        if ($request->has('server') && ! $token->hasScope(ApiScope::ServersRead)) {
             abort(response()->json(['message' => 'This token does not have the '.ApiScope::ServersRead->value.' scope.'], 403));
         }
     }

@@ -77,4 +77,16 @@ class ScopeTest extends ApiTestCase
         [, $onlyScope] = $this->issueToken([$scope]);
         $this->assertNotSame(403, $this->api($method, $uri, secret: $onlyScope)->status(), 'The scope alone is not enough.');
     }
+
+    public function test_catalog_endpoints_require_servers_read_when_server_is_sent_in_json_body(): void
+    {
+        $server = $this->provisionedServer();
+        [, $catalogOnly] = $this->issueToken([ApiScope::CatalogRead]);
+
+        foreach (['/api/v1/apps', '/api/v1/os-templates'] as $endpoint) {
+            $this->api('GET', $endpoint, ['server' => $server->uuid], secret: $catalogOnly)
+                ->assertForbidden()
+                ->assertExactJson(['message' => 'This token does not have the '.ApiScope::ServersRead->value.' scope.']);
+        }
+    }
 }
