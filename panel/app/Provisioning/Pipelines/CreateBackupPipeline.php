@@ -178,7 +178,7 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
                 return $this->finishPruning($task, $server);
             }
 
-            $task->rememberForStage(['pruning' => $backup->uuid]);
+            $task->rememberForStage(['pruning' => $backup->uuid, 'upid' => null, 'upid_deadline' => null]);
         }
 
         try {
