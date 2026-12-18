@@ -106,6 +106,35 @@ class DriftTest extends TestCase
         $this->assertNotNull($drift->refresh()->resolved_at);
     }
 
+    public function test_accepting_a_node_change_moves_the_storage_to_the_new_node()
+    {
+        $pve2 = $this->addNode('pve2');
+        $this->proxmox->vms[$this->server->vmid]['node'] = 'pve2';
+        $this->assertNotSame($pve2->id, $this->server->storage->node_id);
+
+        $this->detect();
+        $this->actingAs($this->admin)->post(route('admin.drifts.accept', $this->drift(DriftType::NodeMismatch)));
+
+        $storage = $this->server->refresh()->storage;
+        $this->assertNotNull($storage);
+        $this->assertSame($pve2->id, $storage->node_id);
+        $this->assertSame('local-lvm', $storage->name);
+    }
+
+    public function test_accepting_a_node_change_clears_a_storage_the_new_node_lacks()
+    {
+        $pve2 = $this->addNode('pve2');
+        $pve2->storages()->update(['name' => 'zfs-pool']);
+        $this->proxmox->vms[$this->server->vmid]['node'] = 'pve2';
+
+        $this->detect();
+        $this->actingAs($this->admin)->post(route('admin.drifts.accept', $this->drift(DriftType::NodeMismatch)));
+
+        $this->server->refresh();
+        $this->assertSame($pve2->id, $this->server->node_id);
+        $this->assertNull($this->server->storage_id);
+    }
+
     public function test_resources_changed_in_proxmox_can_be_accepted()
     {
         $this->proxmox->vms[$this->server->vmid]['config']['cores'] = 4;
