@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api\V1;
 
+use App\Enums\AppRecipeVersionStatus;
 use App\Enums\ServerStatus;
 use App\Models\AppRecipe;
 use App\Models\AuditLog;
@@ -65,6 +66,27 @@ class AppEntitlementApiTest extends ApiTestCase
             ->assertJsonValidationErrors(['app' => 'This app is free and needs no entitlement.']);
         $this->api('POST', $this->url(), ['app' => 'nothing'])->assertUnprocessable()->assertJsonValidationErrors(['app']);
         $this->api('POST', $this->url(), ['app' => 'openvpn', 'reference' => str_repeat('x', 192)])->assertUnprocessable()->assertJsonValidationErrors(['reference']);
+
+        $this->assertSame(0, $this->server->appEntitlements()->count());
+    }
+
+    public function test_inactive_and_unpublished_apps_cannot_be_granted()
+    {
+        $openvpn = AppRecipe::query()->with('latestVersion')->where('slug', 'openvpn')->firstOrFail();
+        $openvpn->forceFill(['is_active' => false])->save();
+
+        $this->api('POST', $this->url(), ['app' => 'openvpn'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['app' => 'This app is not available.']);
+
+        $openvpn->forceFill(['is_active' => true])->save();
+        $version = $openvpn->latestVersion;
+        $this->assertNotNull($version);
+        $version->forceFill(['status' => AppRecipeVersionStatus::Draft])->save();
+
+        $this->api('POST', $this->url(), ['app' => 'openvpn'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['app' => 'This app is not available.']);
 
         $this->assertSame(0, $this->server->appEntitlements()->count());
     }
