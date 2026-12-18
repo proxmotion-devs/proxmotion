@@ -104,7 +104,7 @@ final readonly class DriftDetector
             // A paused VM is listed as running; a restore or rollback may have left it stopped (docs/adr/0058).
             $paused = $server->status === ServerStatus::Suspended && $server->suspend_mode === SuspendMode::Pause;
 
-            if ($vm->status !== null && ! $paused && ($vm->status === 'running') !== $shouldRun) {
+            if (! $paused && ($vm->status === 'running') !== $shouldRun) {
                 $findings[] = [DriftType::PowerMismatch, $server->vmid, $server->id, ['status' => $shouldRun ? 'running' : 'stopped'], ['status' => $vm->status]];
             }
         }
