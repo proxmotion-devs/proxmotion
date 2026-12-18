@@ -82,6 +82,26 @@ const mountSection = () =>
     });
 
 describe('UsageHistorySection', () => {
+    it('keeps the connection reason after graph repair', async () => {
+        answer(
+            history({
+                interruptions: [
+                    {
+                        from: '2026-10-15T10:00:00Z',
+                        to: '2026-10-15T10:25:00Z',
+                        reason: 'unreachable',
+                        recovered: true,
+                    },
+                ],
+            }),
+        );
+        const wrapper = mountSection();
+        await flushPromises();
+        expect(wrapper.text()).toContain('Proxmox API connection lost');
+        expect(wrapper.text()).toContain('Recovered from Proxmox RRD');
+        expect(wrapper.text()).not.toContain('No recorded operation');
+        wrapper.unmount();
+    });
     it('marks gaps on the four lines and only names recorded operations', async () => {
         answer(
             history({

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { TASK_TYPE_LABELS } from '@/lib/taskTypes';
 import { usePage } from '@inertiajs/vue3';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { ChartPoint } from '@/components/servers/UsageChart.vue';
 import UsageChart from '@/components/servers/UsageChart.vue';
 import {
@@ -69,23 +69,53 @@ async function load(): Promise<void> {
     }
 }
 
-onMounted(load);
+let refresh: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+    void load();
+    refresh = setInterval(() => {
+        if (!document.hidden && !loading.value) void load();
+    }, 60000);
+});
+onUnmounted(() => clearInterval(refresh));
 watch([range, () => props.serverUuid], load);
 
 const page = usePage();
-const gaps = computed(() =>
-    (history.value?.gaps ?? []).map((gap) => ({
-        start: Date.parse(gap.from),
-        end: Date.parse(gap.to),
-        labels: gap.operations.map((type) =>
+const reasons = {
+    unreachable: 'Proxmox API connection lost',
+    auth: 'Proxmox API authentication failed',
+    tls: 'Proxmox TLS verification failed',
+    api: 'Proxmox API request failed',
+};
+const gaps = computed(() => {
+    const data = history.value;
+    if (!data) return [];
+    const incidents = (data.interruptions ?? []).map((item) => ({
+        start: Date.parse(item.from),
+        end: Math.min(Date.parse(item.to), Date.parse(data.to)),
+        labels: [reasons[item.reason]],
+        recovered: item.recovered,
+    }));
+    const missing = (data.gaps ?? []).flatMap((gap) => {
+        const start = Date.parse(gap.from);
+        const end = Date.parse(gap.to);
+        const labels = gap.operations.map((type) =>
             type === 'reinstall'
                 ? 'OS reinstall'
                 : type === 'create'
                   ? 'VM rebuild'
                   : TASK_TYPE_LABELS[type],
-        ),
-    })),
-);
+        );
+        const matches = incidents.filter(
+            (item) => !item.recovered && item.start < end && item.end > start,
+        );
+        if (matches.length) {
+            for (const match of matches) match.labels.push(...labels);
+            return [];
+        }
+        return [{ start, end, labels, recovered: false }];
+    });
+    return [...incidents, ...missing].sort((a, b) => a.start - b.start);
+});
 const gapTime = (time: number) =>
     new Intl.DateTimeFormat(page.props.locale, {
         month: 'short',
@@ -199,7 +229,7 @@ const traffic = (value: number | null) => formatTraffic(value ?? 0);
         </p>
 
         <p
-            v-else-if="history && history.points.length === 0"
+            v-else-if="history && history.points.length === 0 && !gaps.length"
             class="rounded-xl border p-4 text-sm text-muted-foreground"
             data-test="usage-empty"
         >
@@ -217,12 +247,11 @@ const traffic = (value: number | null) => formatTraffic(value ?? 0);
                 data-test="usage-gaps"
             >
                 <div class="font-medium">
-                    {{ $t('Measurement gaps') }} ·
-                    {{ $t('Operations during the gap') }}
+                    {{ $t('Collection history') }}
                 </div>
                 <div
                     v-for="gap in gaps"
-                    :key="gap.start"
+                    :key="gap.start + gap.labels.join()"
                     class="flex flex-wrap items-center gap-2"
                 >
                     <span
@@ -237,6 +266,9 @@ const traffic = (value: number | null) => formatTraffic(value ?? 0);
                         class="rounded bg-muted px-2 py-0.5"
                         >{{ $t(label) }}</span
                     >
+                    <span v-if="gap.recovered" class="text-muted-foreground">{{
+                        $t('Recovered from Proxmox RRD')
+                    }}</span>
                     <span v-if="!gap.labels.length"
                         >{{ $t('No measurements') }} ·
                         {{ $t('No recorded operation') }}</span

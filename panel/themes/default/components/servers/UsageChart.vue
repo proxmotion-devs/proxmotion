@@ -23,7 +23,12 @@ const props = defineProps<{
     from: number;
     to: number;
     gapMs: number;
-    gaps?: { start: number; end: number; labels: string[] }[];
+    gaps?: {
+        start: number;
+        end: number;
+        labels: string[];
+        recovered?: boolean;
+    }[];
     /** Top of the scale; the largest value (or stack) shown when not given. */
     max?: number | null;
     format: (value: number | null) => string;
@@ -136,8 +141,9 @@ const hover = (event: PointerEvent) => {
         props.from + ((event.clientX - box.left) / box.width) * span.value;
 
     gap.value =
-        props.gaps?.find((item) => time > item.start && time < item.end) ??
-        null;
+        props.gaps?.find(
+            (item) => time > item.start && time < item.end && !item.recovered,
+        ) ?? null;
     hovered.value = gap.value ? null : nearestPoint(props.points, time, middle);
 };
 
@@ -203,17 +209,27 @@ const hoverX = computed(() => {
                 />
                 <rect
                     v-for="item in gaps"
-                    :key="item.start"
+                    :key="item.start + item.labels.join()"
                     :x="x(item.start)"
                     y="0"
                     :width="Math.max(1, x(item.end) - x(item.start))"
                     :height="HEIGHT"
-                    class="fill-status-warning-fill opacity-20"
+                    :class="
+                        item.recovered
+                            ? 'fill-series-1 opacity-10'
+                            : 'fill-status-warning-fill opacity-20'
+                    "
                     data-test="usage-gap-band"
                 >
                     <title>
                         {{ formatTime(item.start) }} –
-                        {{ formatTime(item.end) }} · {{ $t('No measurements') }}
+                        {{ formatTime(item.end) }} ·
+                        {{ $t(item.labels[0] ?? 'No measurements') }}
+                        {{
+                            item.recovered
+                                ? $t('Recovered from Proxmox RRD')
+                                : ''
+                        }}
                     </title>
                 </rect>
                 <template v-if="type === 'bar'">

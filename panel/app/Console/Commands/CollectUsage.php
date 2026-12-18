@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Domain\Usage\UsageCollector;
+use App\Domain\Usage\UsageInterruptions;
 use App\Domain\Usage\UsageLimits;
 use App\Domain\Usage\UsageRollups;
 use App\Models\Cluster;
@@ -20,6 +21,7 @@ class CollectUsage extends Command
 {
     public function handle(UsageCollector $collector, UsageLimits $limits, UsageRollups $rollups): int
     {
+        UsageInterruptions::prune();
         $failed = false;
 
         foreach (Cluster::query()->where('is_active', true)->get() as $cluster) {
@@ -35,6 +37,7 @@ class CollectUsage extends Command
 
             $limits->check($servers);
             $rollups->roll(array_map(fn (Server $server): int => $server->id, $servers->all()));
+            UsageInterruptions::resume($cluster, $servers->modelKeys());
             $this->components->info("{$cluster->name}: sampled {$servers->count()} servers.");
         }
 

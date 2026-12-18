@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Usage\UsageHistory;
+use App\Domain\Usage\UsageInterruptions;
 use App\Http\Controllers\Controller;
 use App\Models\Server;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,10 @@ class ServerUsageController extends Controller
 
         $data = $history->for($server, $range);
 
-        return response()->json([...$data, 'gaps' => $history->gaps($server, $data['points'], $data['interval_seconds'])]);
+        return response()->json([
+            ...$data,
+            'gaps' => $history->gaps($server, $data['points'], $data['interval_seconds']),
+            'interruptions' => UsageInterruptions::intervals($server, $data['from'], $data['to']),
+        ]);
     }
 }
