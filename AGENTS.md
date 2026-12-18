@@ -584,12 +584,8 @@ themes and background work): 115 of 231 in-scope checks are verified, 57 partly.
 
 - [x] ~~S1: API bursts beyond 100 servers, unique VMIDs and addresses, queue completion
   and cleanup~~ (2026-12-16, PVE 9.3.1, 161 at peak, [PR #154](https://github.com/proxmotion-devs/proxmotion/pull/154)).
-- [ ] S2: 24-hour scheduler run with 100+ servers. Single-run timings are recorded in
-  [backlog §17](docs/guides/test-backlog.md#17-scale-and-long-runs) (2026-12-16, PVE 9.3.1).
-- [ ] S4: dashboard response and pagination with 100+ servers and 50 Proxmox tasks per cluster.
-  Server-load timings and pagination were observed separately (2026-12-16, PVE 9.3.1,
-  [PR #154](https://github.com/proxmotion-devs/proxmotion/pull/154) and
-  [PR #142](https://github.com/proxmotion-devs/proxmotion/pull/142)).
+- [x] ~~S2: scheduler run with 100+ servers~~ (2026-12-18, PVE 9.3.1, 1.0.4-beta.4; maintainer accepted 15 h 15 min instead of 24 h). 17,181 scheduler runs completed with zero failures; 183 usage collections.
+- [x] ~~S4: dashboard response and pagination with 100+ servers~~ (2026-12-18, PVE 9.3.1, 1.0.4-beta.4; development-stack caveat). Idle warm dashboard 0.9–1.3 s and 150 task rows; Docker Desktop bind-mount revalidation adds about 1.2 s to idle requests. See [backlog §17](docs/guides/test-backlog.md#17-scale-and-long-runs).
 
 **Node evacuation**
 
@@ -691,9 +687,9 @@ themes and background work): 115 of 231 in-scope checks are verified, 57 partly.
 
 ---
 
-### Planned after 1.0.4: roles, resource scopes and audit trail
+### Planned for 1.1.0: roles, resource scopes and audit trail
 
-Agreed by the maintainers on 2026-12-18 for the release after 1.0.4, to start once the current real-system test round ends. The full brief is [issue #191](https://github.com/proxmotion-devs/proxmotion/issues/191). It includes:
+Agreed by the maintainers on 2026-12-18 for 1.1.0 after the current stabilization and real-system test round. The full brief is [master roadmap #209](https://github.com/proxmotion-devs/proxmotion/issues/209), Appendix A. It includes:
 
 - customisable roles with per-operation permissions and per-user allow/deny overrides;
 - resource scopes per administrator (locations, clusters, nodes, with exceptions), enforced in every list, search, dashboard figure, report, export, task, broadcast and direct request;

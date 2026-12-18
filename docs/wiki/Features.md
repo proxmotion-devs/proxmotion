@@ -781,9 +781,11 @@ On 16 December (1.0.3): a scale test on the same lab ordered up to 161 small ser
 
 The [1.0.3 verification reconciliation](../guides/test-backlog.md#103-reconciliation)
 counts 42 verified of 172 unique checks (24.4%) with the billing modules and their
-dependent checks outside the scope. The scale run completed S1. S2 still needs the
-24-hour scheduler run, and S4 needs response timings and pagination with 50 Proxmox
-tasks per cluster under the stated server load.
+dependent checks outside the scope. The scale run completed S1. On 18 December (1.0.4-beta.4, PVE 9.3.1),
+the maintainer accepted the 15 h 15 min S2 scheduler run with 100 scale servers and zero failures.
+S4 passed in the development stack with 108 active servers, a warm dashboard answering in 0.9–1.3 s
+and 150 task rows. Docker Desktop bind-mount OPcache revalidation adds idle-request latency.
+See [backlog §17](../guides/test-backlog.md#17-scale-and-long-runs) for the scope.
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, the host upgrader, certbot inside bundled apps, and published Docker images.
