@@ -28,7 +28,10 @@ vi.mock('@inertiajs/vue3', () => ({
     usePage: () => ({ props: { locale: 'en' } }),
 }));
 
-vi.mock('laravel-vue-i18n', () => ({ trans: (key: string) => key }));
+vi.mock('laravel-vue-i18n', () => ({
+    trans: (key: string) => key,
+    transChoice: (key: string) => key,
+}));
 
 vi.mock('@/lib/echo', () => ({
     echo: () =>

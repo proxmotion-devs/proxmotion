@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Notice from '@/components/admin/Notice.vue';
-import { useDateTime } from '@/composables/useDateTime';
-import type { ClusterHaSnapshot } from '@/types/admin';
+import { useFormatters } from '@proxmotion/theme-sdk';
+import type { ClusterHaSnapshot } from '@proxmotion/theme-sdk';
 
 defineProps<{
     snapshot: ClusterHaSnapshot | null;
@@ -9,7 +9,7 @@ defineProps<{
     clusterSyncFailed: boolean;
 }>();
 
-const { formatDateTime } = useDateTime();
+const { formatDateTime } = useFormatters();
 </script>
 
 <template>

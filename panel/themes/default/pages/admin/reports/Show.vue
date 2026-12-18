@@ -1,19 +1,29 @@
 <script setup lang="ts">
+import {
+    screenLinks,
+    type ReportsProps,
+    useReports,
+} from '@proxmotion/theme-sdk';
 import { Head, Link } from '@inertiajs/vue3';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import ReportTable from '@/components/admin/ReportTable.vue';
 import Heading from '@/components/Heading.vue';
-import { REPORTS } from '@/lib/reports';
-import { csv, index, show } from '@/routes/admin/reports';
-import type { Props } from '@/screens/admin/reports/Show';
-import { useShow } from '@/screens/admin/reports/Show';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Reports', href: index() }] },
+    layout: {
+        breadcrumbs: [{ title: 'Reports', href: screenLinks.reportsIndex() }],
+    },
 });
 
-const props = defineProps<Props>();
-const { page, chosen, query, options } = useShow(props);
+const props = defineProps<ReportsProps>();
+const {
+    page,
+    chosen,
+    csvHref,
+    options,
+    reports: REPORTS,
+    destination,
+} = useReports(props);
 </script>
 
 <template>
@@ -31,7 +41,7 @@ const { page, chosen, query, options } = useShow(props);
             <Link
                 v-for="item in REPORTS"
                 :key="item.key"
-                :href="show(item.key)"
+                :href="destination(item.key)"
                 class="-mb-px inline-flex h-9 shrink-0 items-center border-b-2 px-3 text-sm whitespace-nowrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
                 :class="
                     item.key === report
@@ -67,7 +77,7 @@ const { page, chosen, query, options } = useShow(props);
             v-for="table in tables"
             :key="table.key"
             :table="table"
-            :csv-href="csv({ report, table: table.key }, { query }).url"
+            :csv-href="csvHref(table)"
         />
     </div>
 </template>

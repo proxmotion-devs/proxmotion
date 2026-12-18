@@ -1,85 +1,31 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { Check, Eye, EyeOff, Play, Square, TriangleAlert } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import AntiSpoofingButton from '@/components/servers/AntiSpoofingButton.vue';
+import AntiSpoofingPrompt from '@/components/servers/AntiSpoofingPrompt.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { useDateTime } from '@/composables/useDateTime';
-import { formatMib } from '@/lib/format';
-import { usePendingVisit } from '@/lib/pendingVisit';
 import {
-    accept,
-    applyPower,
-    dismiss,
-    markError,
-    restore,
-} from '@/routes/admin/drifts';
-import { adopt, enableAntiSpoofing, show } from '@/routes/admin/servers';
-import type { Drift, DriftType } from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
-
-/**
- * Open drifts with what differs and what an admin can do about it.
- */
-defineProps<{
+    screenLinks,
+    useDriftActions,
+    type Drift,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<{
     drifts: Drift[];
     /** Show the server's hostname (off on the server page itself). */
     withServer?: boolean;
     /** Ignored drifts: only *Show again* is offered. */
     ignored?: boolean;
 }>();
-
-const { formatDateTime } = useDateTime();
-
-// English keys, translated in the template.
-const typeLabels: Record<DriftType, string> = {
-    missing_vm: 'VM missing on Proxmox',
-    node_mismatch: 'Moved to another node',
-    resource_mismatch: 'Different resources',
-    power_mismatch: 'Power state differs',
-    unmanaged_vm: 'VM not managed by the panel',
-    firewall_mismatch: 'Anti-spoofing is not working',
-};
-
-// What FirewallChecker found (docs/adr/0033), English keys.
-const firewallProblems: Record<string, string> = {
-    firewall_off: 'the VM firewall is off',
-    ipfilter_off: 'the IP filter is off',
-    macfilter_off: 'the MAC filter is off',
-    radv_on: 'router advertisements are allowed',
-    interface_firewall_off: 'net0 has no firewall flag',
-    dhcp_server_allowed: 'the DHCP server rules are missing',
-    addresses_differ: 'the IP set differs from the panel',
-    isolation_rules_missing: 'the isolation rules are missing or out of order',
-    isolation_sets_differ: 'the isolation IP sets differ from the panel',
-    firewall_rules_differ: 'the firewall rules differ from the panel',
-    firewall_policy_open: 'the firewall lets everything in although it is on',
-    firewall_policy_differs: 'the firewall policy differs from the panel',
-};
-
-const list = (value: unknown): string[] =>
-    Array.isArray(value) ? value.map(String) : [];
-
-/** Translated problems as one sentence: "The VM firewall is off, net0 has no firewall flag." */
-const problemSentence = (problems: unknown): string => {
-    const text = list(problems)
-        .map((problem) => trans(firewallProblems[problem] ?? problem))
-        .join(', ');
-
-    return text === ''
-        ? ''
-        : `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
-};
-
-const resources = (values: Drift['expected']) =>
-    values
-        ? `${values.cpu_cores} vCPU · ${formatMib(Number(values.memory_mib))} · ${formatMib(Number(values.disk_mib))}`
-        : '—';
-
-const { pending, busy, visit } = usePendingVisit();
-const post = (key: string, action: RouteDefinition<'post'>) =>
-    visit(key, action);
+const {
+    pending,
+    busy,
+    resolve,
+    typeLabels,
+    problemSentence,
+    resources,
+    list,
+    formatDateTime,
+} = useDriftActions(props);
 </script>
 
 <template>
@@ -99,7 +45,9 @@ const post = (key: string, action: RouteDefinition<'post'>) =>
                         <template v-if="withServer && drift.server">
                             ·
                             <Link
-                                :href="show(drift.server.uuid)"
+                                :href="
+                                    screenLinks.showServer(drift.server.uuid)
+                                "
                                 class="font-mono hover:underline"
                                 >{{ drift.server.hostname }}</Link
                             >
@@ -217,7 +165,7 @@ const post = (key: string, action: RouteDefinition<'post'>) =>
                     size="sm"
                     :disabled="pending !== null"
                     :data-test="`drift-restore-${drift.vmid}`"
-                    @click="post('restore:' + drift.uuid, restore(drift.uuid))"
+                    @click="resolve(drift, 'restore')"
                 >
                     <Spinner v-if="busy('restore:' + drift.uuid)" />
                     <Eye v-else class="h-4 w-4" />
@@ -233,7 +181,7 @@ const post = (key: string, action: RouteDefinition<'post'>) =>
                     variant="outline"
                     size="sm"
                     :disabled="pending !== null"
-                    @click="post('accept:' + drift.uuid, accept(drift.uuid))"
+                    @click="resolve(drift, 'accept')"
                 >
                     <Spinner v-if="busy('accept:' + drift.uuid)" />
                     <Check v-else class="h-4 w-4" />
@@ -244,7 +192,7 @@ const post = (key: string, action: RouteDefinition<'post'>) =>
                     variant="outline"
                     size="sm"
                     :disabled="pending !== null"
-                    @click="post('error:' + drift.uuid, markError(drift.uuid))"
+                    @click="resolve(drift, 'error')"
                 >
                     <Spinner v-if="busy('error:' + drift.uuid)" />
                     <TriangleAlert v-else class="h-4 w-4" />
@@ -255,7 +203,7 @@ const post = (key: string, action: RouteDefinition<'post'>) =>
                     variant="outline"
                     size="sm"
                     :disabled="pending !== null"
-                    @click="post('power:' + drift.uuid, applyPower(drift.uuid))"
+                    @click="resolve(drift, 'power')"
                 >
                     <Spinner v-if="busy('power:' + drift.uuid)" />
                     <Play
@@ -271,9 +219,10 @@ const post = (key: string, action: RouteDefinition<'post'>) =>
                         )
                     }}
                 </Button>
-                <AntiSpoofingButton
+                <AntiSpoofingPrompt
                     v-if="drift.type === 'firewall_mismatch' && drift.server"
-                    :action="enableAntiSpoofing(drift.server.uuid)"
+                    :disabled="pending !== null"
+                    :submit="(finish) => resolve(drift, 'firewall', finish)"
                     :addresses="list(drift.expected?.addresses)"
                 />
                 <Button
@@ -282,13 +231,13 @@ const post = (key: string, action: RouteDefinition<'post'>) =>
                     variant="outline"
                     size="sm"
                 >
-                    <Link :href="adopt()">{{ $t('Adopt') }}</Link>
+                    <Link :href="screenLinks.adopt()">{{ $t('Adopt') }}</Link>
                 </Button>
                 <Button
                     variant="ghost"
                     size="sm"
                     :disabled="pending !== null"
-                    @click="post('dismiss:' + drift.uuid, dismiss(drift.uuid))"
+                    @click="resolve(drift, 'dismiss')"
                 >
                     <Spinner v-if="busy('dismiss:' + drift.uuid)" />
                     <EyeOff v-else class="h-4 w-4" />

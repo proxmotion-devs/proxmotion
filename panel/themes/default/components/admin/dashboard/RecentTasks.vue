@@ -1,14 +1,24 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3';
+import {
+    overview,
+    screenLinks,
+    useRecentTasks,
+    useFormatters as useDateTime,
+    type StatusTone,
+    type TaskType,
+    type RecentTask,
+    type TasksQuery,
+} from '@proxmotion/theme-sdk';
+import { Link } from '@inertiajs/vue3';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import { ref } from 'vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
-import { useDateTime } from '@/composables/useDateTime';
-import { PROXMOX_SESSION_TASKS, PROXMOX_TASK_LABELS } from '@/lib/proxmoxTasks';
-import { TASK_STATUS_LABELS, TASK_TYPE_LABELS } from '@/lib/taskTypes';
-import { show as showServer } from '@/routes/admin/servers';
-import type { StatusTone, TaskType } from '@/types/admin';
-import type { RecentTask, TasksQuery } from '@/types/dashboard';
+const {
+    PROXMOX_SESSION_TASKS,
+    PROXMOX_TASK_LABELS,
+    TASK_STATUS_LABELS,
+    TASK_TYPE_LABELS,
+} = overview;
 
 /**
  * The newest tasks of the panel and of Proxmox on the nodes shown
@@ -20,27 +30,7 @@ const props = defineProps<{
     query?: TasksQuery;
 }>();
 
-/** The most tasks "Show more" lists (Overview::MAX_TASKS). */
-const MAX_TASKS = 150;
-const STEP = 15;
-
-const loading = ref(false);
-
-/** Reads the tasks again with other filters or more of them. */
-const load = (changes: Partial<TasksQuery>) => {
-    const query = { ...props.query, ...changes } as TasksQuery;
-    router.reload({
-        only: ['recentTasks', 'tasksQuery'],
-        data: {
-            tasks_source: query.source ?? '',
-            tasks_status: query.status ?? '',
-            tasks_limit: query.limit,
-        },
-        onStart: () => (loading.value = true),
-        onFinish: () => (loading.value = false),
-    });
-};
-
+const { load, loading, MAX_TASKS, STEP } = useRecentTasks(props);
 const sources = [
     { value: null, label: 'All' },
     { value: 'panel', label: 'Panel' },
@@ -215,7 +205,11 @@ const duration = (task: RecentTask): string | null => {
                                 <td class="px-3 py-2">
                                     <Link
                                         v-if="task.server"
-                                        :href="showServer(task.server.uuid)"
+                                        :href="
+                                            screenLinks.showServer(
+                                                task.server.uuid,
+                                            )
+                                        "
                                         class="underline-offset-4 hover:underline"
                                         >{{ task.server.hostname }}</Link
                                     >
@@ -343,7 +337,11 @@ const duration = (task: RecentTask): string | null => {
                                     </p>
                                     <Link
                                         v-if="task.server"
-                                        :href="showServer(task.server.uuid)"
+                                        :href="
+                                            screenLinks.showServer(
+                                                task.server.uuid,
+                                            )
+                                        "
                                         class="mt-2 inline-block text-xs underline-offset-4 hover:underline"
                                     >
                                         {{ $t('Open the server') }}

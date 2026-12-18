@@ -1,8 +1,14 @@
 <script setup lang="ts">
+import {
+    type AppCatalogProps as Props,
+    useAppCatalog,
+    catalogLinks,
+    screenLinks,
+} from '@proxmotion/theme-sdk';
 import SearchFocus from '@/components/admin/SearchFocus.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { FileUp, Package, Pencil, Plus } from '@lucide/vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import AppSystemsDialog from '@/components/admin/AppSystemsDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
@@ -12,10 +18,6 @@ import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { edit, index } from '@/routes/admin/apps';
-import { remove as removePackage } from '@/routes/admin/apps/packages';
-import type { Props } from '@/screens/admin/apps/Index';
-import { useIndex } from '@/screens/admin/apps/Index';
 
 /**
  * Apps: installed from .proxapp packages (docs/adr/0042)
@@ -23,7 +25,7 @@ import { useIndex } from '@/screens/admin/apps/Index';
  * Inactive apps are neither listed nor installable.
  */
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Apps', href: index() }] },
+    layout: { breadcrumbs: [{ title: 'Apps', href: screenLinks.apps() }] },
 });
 
 const props = defineProps<Props>();
@@ -41,6 +43,8 @@ const {
     filtered,
     clearFilters,
     toggle,
+    removePackage,
+    openCreate,
     createOpen,
     createForm,
     platformOptions,
@@ -55,7 +59,7 @@ const {
     pickPackage,
     submitPackage,
     submitCreate,
-} = useIndex(props);
+} = useAppCatalog(props);
 </script>
 
 <template>
@@ -85,14 +89,7 @@ const {
                     <FileUp class="h-4 w-4" />
                     {{ $t('Import app') }}
                 </Button>
-                <Button
-                    data-test="new-app"
-                    @click="
-                        createForm.reset();
-                        createForm.clearErrors();
-                        createOpen = true;
-                    "
-                >
+                <Button data-test="new-app" @click="openCreate()">
                     <Plus class="h-4 w-4" />
                     {{ $t('New app') }}
                 </Button>
@@ -258,7 +255,7 @@ const {
                                 size="sm"
                                 class="mr-2"
                             >
-                                <Link :href="edit(app.slug)">
+                                <Link :href="catalogLinks.recipe(app.slug)">
                                     <Pencil class="h-4 w-4" />
                                     {{ $t('Edit') }}
                                 </Link>
@@ -275,9 +272,11 @@ const {
                                         : $t('Activate')
                                 }}
                             </Button>
-                            <ConfirmDelete
+                            <DeletePrompt
                                 v-if="app.source === 'bundled' && !app.in_use"
-                                :action="removePackage(app.slug)"
+                                :submit="
+                                    (finish) => removePackage(app.slug, finish)
+                                "
                                 :name="app.name"
                                 description="The app and its versions are removed from the panel. Install its package again to bring it back."
                             />

@@ -1,55 +1,16 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { HardDrive } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
 import { Button } from '@/components/ui/button';
-import { formatBytes } from '@/lib/format';
-import type { DiskMoveOptions } from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
-
-/**
- * Move the server's disk to another storage of its node (DiskMover): live
- * while it runs, the old disk deleted once the copy is in use.
- */
-const props = defineProps<{
-    action: RouteDefinition<'post'>;
-    options: DiskMoveOptions;
-    disabled?: boolean;
-}>();
-
-const open = ref(false);
-const form = useForm({ storage: null as number | null });
-
-const storageOptions = computed(() =>
-    props.options.targets.map((storage) => ({
-        value: storage.id,
-        label: `${storage.name} (${storage.type}) · ${
-            storage.free_bytes === null
-                ? trans('free room unknown')
-                : trans(':size free', { size: formatBytes(storage.free_bytes) })
-        }${storage.fits ? '' : ` — ${trans('too little room')}`}`,
-        disabled: !storage.fits,
-    })),
-);
-
-const show = () => {
-    form.reset();
-    form.clearErrors();
-    open.value = true;
-};
-
-const submit = () =>
-    form.submit(props.action, {
-        preserveScroll: true,
-        onSuccess: () => {
-            open.value = false;
-        },
-    });
+import {
+    useServerDiskMove,
+    type ServerDiskMoveProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ServerDiskMoveProps>();
+const { open, form, storageOptions, show, submit } = useServerDiskMove(props);
 </script>
 
 <template>

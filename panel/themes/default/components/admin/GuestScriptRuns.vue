@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
 import { FileText } from '@lucide/vue';
-import { computed, ref } from 'vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,10 +10,12 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
-import { useDateTime } from '@/composables/useDateTime';
-import { show } from '@/routes/admin/guest-script-logs';
-import { show as showServer } from '@/routes/admin/servers';
-import type { GuestScriptRun, GuestScriptRunDetail } from '@/types/admin';
+import { Link } from '@inertiajs/vue3';
+import {
+    useGuestScriptRuns,
+    type GuestScriptRun,
+    screenLinks,
+} from '@proxmotion/theme-sdk';
 
 /**
  * The latest runs of one guest script on the template's servers, trials and
@@ -36,90 +36,20 @@ withDefaults(
     },
 );
 
-const { formatDateTime } = useDateTime();
-
-// English keys, translated in the template.
-const statusLabels: Record<GuestScriptRun['status'], string> = {
-    running: 'Running',
-    succeeded: 'Succeeded',
-    failed: 'Failed',
-};
-const statusTones = {
-    running: 'progress',
-    succeeded: 'success',
-    failed: 'danger',
-} as const;
-const kindLabels: Record<GuestScriptRun['kind'], string> = {
-    operation: 'Operation',
-    trial: 'Trial',
-    manual: 'Run by hand',
-};
-const sourceLabels: Record<GuestScriptRun['source'], string> = {
-    default: 'Default',
-    published: 'Published',
-    draft: 'Draft',
-};
-
-const open = ref(false);
-const detail = ref<GuestScriptRunDetail | null>(null);
-const loading = ref(false);
-const failed = ref(false);
-
-// Each details() counts up, so an older answer never replaces a newer run's.
-let request = 0;
-
-const details = async (run: GuestScriptRun) => {
-    const current = ++request;
-    open.value = true;
-    detail.value = null;
-    failed.value = false;
-    loading.value = true;
-
-    try {
-        const response = await fetch(show.url(run.uuid), {
-            headers: { Accept: 'application/json' },
-        });
-
-        if (!response.ok) {
-            throw new Error(String(response.status));
-        }
-
-        const body = (await response.json()) as GuestScriptRunDetail;
-
-        if (current === request) {
-            detail.value = body;
-        }
-    } catch {
-        if (current === request) {
-            failed.value = true;
-        }
-    } finally {
-        if (current === request) {
-            loading.value = false;
-        }
-    }
-};
-
-const duration = (run: GuestScriptRun): string | null => {
-    if (!run.started_at || !run.finished_at) {
-        return null;
-    }
-
-    const seconds = Math.max(
-        0,
-        Math.round(
-            (Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000,
-        ),
-    );
-
-    return seconds < 60
-        ? `${seconds} s`
-        : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
-};
-
-const inputsText = computed(() =>
-    detail.value ? JSON.stringify(detail.value.inputs, null, 2) : '',
-);
+const {
+    statusLabels,
+    statusTones,
+    kindLabels,
+    sourceLabels,
+    open,
+    detail,
+    loading,
+    failed,
+    details,
+    duration,
+    inputsText,
+    formatDateTime,
+} = useGuestScriptRuns();
 </script>
 
 <template>
@@ -152,7 +82,7 @@ const inputsText = computed(() =>
                 }}</span>
                 <Link
                     v-else
-                    :href="showServer(run.server_uuid)"
+                    :href="screenLinks.showServer(run.server_uuid)"
                     class="font-medium hover:underline"
                     >{{ run.server }}</Link
                 >

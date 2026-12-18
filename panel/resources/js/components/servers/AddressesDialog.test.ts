@@ -48,7 +48,7 @@ const pools: AddressPoolOption[] = [
 const mountDialog = () =>
     mount(AddressesDialog, {
         props: {
-            action: { url: '/admin/servers/x/addresses', method: 'post' },
+            server: 'x',
             addresses: [
                 address('203.0.113.2', { primary: true }),
                 address('203.0.113.3'),

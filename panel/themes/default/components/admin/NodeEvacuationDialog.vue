@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { ArrowRightLeft } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref, watch } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
@@ -11,118 +8,24 @@ import PowerStateBadge from '@/components/servers/PowerStateBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { evacuate } from '@/routes/admin/nodes';
+import {
+    useNodeEvacuation,
+    type NodeEvacuationProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<NodeEvacuationProps>();
 
-export type EvacuationServer = {
-    uuid: string;
-    hostname: string;
-    vmid: number;
-    status: string;
-    power: string | null;
-    routed: boolean;
-    refusal: string | null;
-};
-
-export type EvacuationTarget = {
-    value: string;
-    label: string;
-    online: boolean;
-    maintenance: boolean;
-    storages: { name: string; type: string; shared: boolean }[];
-};
-
-type EvacuationResult = {
-    uuid: string;
-    hostname: string | null;
-    move: string | null;
-    reason: string | null;
-};
-
-/**
- * Moves chosen servers of a node to another node of its cluster and storage,
- * e.g. before the node's updates; one move per server (docs/adr/0037).
- */
-const props = defineProps<{
-    node: { uuid: string; name: string; is_maintenance: boolean };
-    servers: EvacuationServer[];
-    targets: EvacuationTarget[];
-}>();
-
-const open = ref(false);
-const results = ref<EvacuationResult[]>([]);
-
-const movable = computed(() =>
-    props.servers.filter((server) => server.refusal === null),
-);
-
-const form = useForm({
-    target_node: null as string | null,
-    storage: '' as string,
-    servers: [] as string[],
-    routed_confirmed: false,
-    maintenance: true,
-});
-
-const targetOptions = computed(() =>
-    props.targets.map((target) => ({
-        value: target.value,
-        label: !target.online
-            ? `${target.label} (${trans('offline')})`
-            : target.maintenance
-              ? `${target.label} (${trans('maintenance')})`
-              : target.label,
-        disabled: !target.online,
-    })),
-);
-
-const storageOptions = computed(() => [
-    { value: '', label: trans('Choose automatically') },
-    ...(props.targets
-        .find((target) => target.value === form.target_node)
-        ?.storages.map((storage) => ({
-            value: storage.name,
-            label: `${storage.name} (${storage.type}${storage.shared ? `, ${trans('shared')}` : ''})`,
-        })) ?? []),
-]);
-
-watch(
-    () => form.target_node,
-    () => (form.storage = ''),
-);
-
-const routedChosen = computed(() =>
-    props.servers.some(
-        (server) => server.routed && form.servers.includes(server.uuid),
-    ),
-);
-
-const toggle = (uuid: string, on: boolean) => {
-    form.servers = on
-        ? [...form.servers, uuid]
-        : form.servers.filter((chosen) => chosen !== uuid);
-};
-
-const start = () => {
-    form.clearErrors();
-    form.target_node =
-        props.targets.find((target) => target.online && !target.maintenance)
-            ?.value ?? null;
-    form.storage = '';
-    form.servers = movable.value.map((server) => server.uuid);
-    form.routed_confirmed = false;
-    form.maintenance = !props.node.is_maintenance;
-    results.value = [];
-    open.value = true;
-};
-
-const submit = () =>
-    form.submit(evacuate(props.node.uuid), {
-        preserveScroll: true,
-        onSuccess: (page) => {
-            results.value = (page.flash.evacuation ?? []) as EvacuationResult[];
-            open.value = false;
-        },
-    });
+const {
+    form,
+    open,
+    results,
+    targetOptions,
+    storageOptions,
+    routedChosen,
+    toggle,
+    start,
+    submit,
+    canSubmit,
+} = useNodeEvacuation(props);
 </script>
 
 <template>
@@ -173,11 +76,7 @@ const submit = () =>
         submit-label="Move"
         wide
         :processing="form.processing"
-        :submit-disabled="
-            form.target_node === null ||
-            form.servers.length === 0 ||
-            (routedChosen && !form.routed_confirmed)
-        "
+        :submit-disabled="!canSubmit"
         @submit="submit"
     >
         <FormField

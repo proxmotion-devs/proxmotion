@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { reactive } from 'vue';
-import { useShowContainer, type Props } from './ShowContainer';
+import { useContainerDetails, type Props } from './ShowContainer';
 
 const { submit } = vi.hoisted(() => ({ submit: vi.fn() }));
 vi.mock('@inertiajs/vue3', () => ({
@@ -20,10 +20,10 @@ const server = (uuid: string) => ({
 });
 
 function mountScreen(props: { server: unknown; tasks: unknown[] }) {
-    let screen!: ReturnType<typeof useShowContainer>;
+    let screen!: ReturnType<typeof useContainerDetails>;
     const view = mount({
         setup() {
-            screen = useShowContainer(props as unknown as Props);
+            screen = useContainerDetails(props as unknown as Props);
             return () => null;
         },
     });

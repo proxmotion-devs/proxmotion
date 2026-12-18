@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import {
+    useIpPoolDetails,
+    type IpPoolDetailsProps,
+    networkRemoval,
+    screenLinks,
+} from '@proxmotion/theme-sdk';
+import { Head, Link } from '@inertiajs/vue3';
 import {
     Eraser,
     Lock,
@@ -10,7 +16,7 @@ import {
     Trash2,
 } from '@lucide/vue';
 import AddressesField from '@/components/admin/AddressesField.vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import IpPoolFormDialog from '@/components/admin/IpPoolFormDialog.vue';
@@ -21,15 +27,14 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { destroy as destroyAddress } from '@/routes/admin/ip-addresses';
-import { destroy, rdnsExport, rdnsMarkApplied } from '@/routes/admin/ip-pools';
-import { show as showServer } from '@/routes/admin/servers';
-import type { Props } from '@/screens/admin/ip-pools/Show';
-import { useShow } from '@/screens/admin/ip-pools/Show';
 
-const props = defineProps<Props>();
+const props = defineProps<IpPoolDetailsProps>();
 const {
     locations,
+    removeAddress,
+    exportHref,
+    markApplied,
+    bulkPending,
     editOpen,
     modelLabel,
     free,
@@ -53,7 +58,8 @@ const {
     addressForm,
     editAddress,
     submitAddress,
-} = useShow(props);
+} = useIpPoolDetails(props);
+const removeItem = networkRemoval.pool;
 </script>
 
 <template>
@@ -78,9 +84,9 @@ const {
                     <Pencil class="h-4 w-4" />
                     {{ $t('Edit') }}
                 </Button>
-                <ConfirmDelete
+                <DeletePrompt
                     with-label
-                    :action="destroy(pool.uuid)"
+                    :submit="(finish) => removeItem(pool.uuid, finish)"
                     :name="pool.name"
                     description="The pool and all of its addresses are deleted."
                 />
@@ -153,6 +159,8 @@ const {
             <form class="flex gap-2" @submit.prevent="runSearch">
                 <Input
                     v-model="searchText"
+                    type="search"
+                    :aria-label="$t('Search address or note')"
                     class="w-60 font-mono"
                     :placeholder="$t('Search address or note')"
                 />
@@ -172,13 +180,19 @@ const {
                 <span class="text-muted-foreground">{{
                     $t(':count selected', { count: String(selected.length) })
                 }}</span>
-                <Button variant="outline" size="sm" @click="runBulk('reserve')">
+                <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="bulkPending"
+                    @click="runBulk('reserve')"
+                >
                     <Lock class="h-4 w-4" />
                     {{ $t('Reserve') }}
                 </Button>
                 <Button
                     variant="outline"
                     size="sm"
+                    :disabled="bulkPending"
                     @click="runBulk('unreserve')"
                 >
                     <LockOpen class="h-4 w-4" />
@@ -188,6 +202,7 @@ const {
                     variant="outline"
                     size="sm"
                     class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    :disabled="bulkPending"
                     @click="runBulk('delete')"
                 >
                     <Trash2 class="h-4 w-4" />
@@ -224,7 +239,7 @@ const {
             </div>
             <div v-if="rdns.record_only" class="flex flex-wrap gap-2">
                 <Button as-child variant="outline" size="sm">
-                    <a :href="rdnsExport(pool.uuid).url">{{
+                    <a :href="exportHref ?? undefined">{{
                         $t('Export CSV')
                     }}</a>
                 </Button>
@@ -232,11 +247,7 @@ const {
                     v-if="rdns.pending > 0"
                     variant="outline"
                     size="sm"
-                    @click="
-                        router.visit(rdnsMarkApplied(pool.uuid), {
-                            preserveScroll: true,
-                        })
-                    "
+                    @click="markApplied"
                 >
                     {{ $t('Mark all as applied') }}
                 </Button>
@@ -297,7 +308,9 @@ const {
                         <td class="px-4 py-2">
                             <Link
                                 v-if="address.server"
-                                :href="showServer(address.server.uuid)"
+                                :href="
+                                    screenLinks.showServer(address.server.uuid)
+                                "
                                 class="text-xs hover:underline"
                             >
                                 <StatusBadge tone="success" label="Assigned" />
@@ -350,9 +363,12 @@ const {
                                 >
                                     <Pencil class="h-4 w-4" />
                                 </Button>
-                                <ConfirmDelete
+                                <DeletePrompt
                                     v-if="!address.server"
-                                    :action="destroyAddress(address.id)"
+                                    :submit="
+                                        (finish) =>
+                                            removeAddress(address, finish)
+                                    "
                                     :name="address.address"
                                 />
                             </div>

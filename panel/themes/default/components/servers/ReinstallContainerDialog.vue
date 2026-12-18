@@ -1,52 +1,17 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { RefreshCw } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import HostnameConfirmField from '@/components/admin/HostnameConfirmField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import { Button } from '@/components/ui/button';
-import { reinstallContainer } from '@/routes/admin/servers';
-import type { Option } from '@/types/admin';
-
-const props = defineProps<{
-    server: string;
-    hostname: string;
-    templates: Option[];
-    disabled: boolean;
-}>();
-
-const open = ref(false);
-const form = useForm({
-    confirm_hostname: '',
-    lxc_template: '' as string | null,
-});
-const options = computed(() => [
-    { value: '', label: trans('Use the current archive') },
-    ...props.templates,
-]);
-const matches = computed(
-    () =>
-        form.confirm_hostname.trim().toLowerCase() ===
-        props.hostname.toLowerCase(),
-);
-
-function openDialog() {
-    form.reset();
-    form.clearErrors();
-    open.value = true;
-}
-
-function submit() {
-    if (matches.value) {
-        form.submit(reinstallContainer(props.server), {
-            preserveScroll: true,
-            onSuccess: () => (open.value = false),
-        });
-    }
-}
+import {
+    useContainerReinstall,
+    type ContainerReinstallProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ContainerReinstallProps>();
+const { open, form, options, matches, openDialog, submit } =
+    useContainerReinstall(props);
 </script>
 
 <template>

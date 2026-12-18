@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import {
+    screenLinks,
+    useDashboard,
+    useFormatters,
+    type DashboardProps,
+} from '@proxmotion/theme-sdk';
 import { Head, Link } from '@inertiajs/vue3';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import AlertBanner from '@/components/admin/alerts/AlertBanner.vue';
@@ -14,19 +20,11 @@ import StorageOverview from '@/components/admin/dashboard/StorageOverview.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
 import SetupSteps from '@/components/admin/SetupSteps.vue';
 import Heading from '@/components/Heading.vue';
-import { dashboard } from '@/routes/admin';
-import { index as clusters } from '@/routes/admin/clusters';
-import { index as ipPools } from '@/routes/admin/ip-pools';
-import { index as drifts } from '@/routes/admin/drifts';
-import { adopt, index as servers } from '@/routes/admin/servers';
-import {
-    useDashboard,
-    useFormatters,
-    type DashboardProps,
-} from '@proxmotion/theme-sdk';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Admin', href: dashboard() }] },
+    layout: {
+        breadcrumbs: [{ title: 'Admin', href: screenLinks.dashboard() }],
+    },
 });
 
 const props = defineProps<DashboardProps>();
@@ -127,7 +125,7 @@ const {
                 data-test="server-stats"
             >
                 <Link
-                    :href="servers()"
+                    :href="screenLinks.servers()"
                     class="flex items-baseline justify-between gap-2 text-sm text-muted-foreground hover:text-foreground"
                 >
                     {{ $t('Panel servers') }}
@@ -162,7 +160,7 @@ const {
                 data-test="guest-stats"
             >
                 <Link
-                    :href="adopt()"
+                    :href="screenLinks.adopt()"
                     class="flex items-baseline justify-between gap-2 text-sm text-muted-foreground hover:text-foreground"
                     data-test="guest-stats-link"
                 >
@@ -200,12 +198,12 @@ const {
                 </p>
                 <div class="flex flex-wrap gap-x-3 text-xs">
                     <Link
-                        :href="adopt()"
+                        :href="screenLinks.adopt()"
                         class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                         >{{ $t('VMs the panel does not manage') }}</Link
                     >
                     <Link
-                        :href="drifts()"
+                        :href="screenLinks.drifts()"
                         class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                         >{{ $t('Drift report') }}</Link
                     >
@@ -217,7 +215,7 @@ const {
                 data-test="infrastructure"
             >
                 <Link
-                    :href="clusters()"
+                    :href="screenLinks.clusters()"
                     class="flex items-baseline justify-between gap-2 text-sm text-muted-foreground hover:text-foreground"
                 >
                     {{ $t('Infrastructure') }}
@@ -259,7 +257,7 @@ const {
 
             <section class="flex flex-col gap-2 rounded-xl border p-4">
                 <Link
-                    :href="ipPools()"
+                    :href="screenLinks.ipPools()"
                     class="flex items-baseline justify-between gap-2 text-sm text-muted-foreground hover:text-foreground"
                 >
                     {{ $t('IPv4 addresses in use') }}

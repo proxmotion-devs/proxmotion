@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { problemText } from '@/lib/storageHealth';
-import type { HealthProblem } from '@/types/admin';
+import { overview, type HealthProblem } from '@proxmotion/theme-sdk';
+const { problemText } = overview;
 
 /** What is wrong with a storage or disk (docs/adr/0047). */
 defineProps<{ problems: HealthProblem[] }>();

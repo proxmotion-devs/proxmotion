@@ -1,3 +1,4 @@
+import { useServerActivity, useServerTab } from './activity';
 import { setLayoutProps, useHttp } from '@inertiajs/vue3';
 import { useTaskPolling } from '@/composables/useTaskPolling';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -34,30 +35,41 @@ export type Props = {
     };
 };
 
-export function useShowContainer(props: Readonly<Props>) {
-    setLayoutProps({
-        breadcrumbs: [
-            { title: 'Servers', href: index() },
-            { title: props.server.hostname, href: show(props.server.uuid) },
-        ],
-    });
-
-    const tab = ref('overview');
-    const hasRunningTask = computed(() =>
-        props.tasks.some(
-            (task) => task.status === 'queued' || task.status === 'running',
-        ),
+export type ContainerTab = 'overview' | 'tasks';
+export function useContainerDetails(props: Readonly<Props>) {
+    const uuid = computed(() => props.server.uuid);
+    const title = computed(() => props.server.hostname);
+    watch(
+        [uuid, title],
+        () =>
+            setLayoutProps({
+                breadcrumbs: [
+                    { title: 'Servers', href: index() },
+                    { title: title.value, href: show(uuid.value) },
+                ],
+            }),
+        { immediate: true },
     );
-    const busy = computed(() => props.server.busy || hasRunningTask.value);
-    useTaskPolling(() => props.server.uuid, busy, [
+    const tab = useServerTab<ContainerTab>(
+        () => uuid.value,
+        'overview',
+        (value): value is ContainerTab =>
+            value === 'overview' || value === 'tasks',
+    );
+    const tabs = [
+        { value: 'overview', label: 'Overview' },
+        { value: 'tasks', label: 'Tasks' },
+    ] as const;
+    const { busy, busyReason, runningTasks } = useServerActivity(props);
+    useTaskPolling(() => uuid.value, busy, [
         'server',
         'tasks',
         'live',
         'containerTemplates',
     ]);
-
+    const vmState = computed(() => props.live?.vm ?? null);
     const elsewhere = computed(
-        () => props.live?.vm === 'elsewhere' || props.live?.vm === 'moving',
+        () => vmState.value === 'elsewhere' || vmState.value === 'moving',
     );
     // Fetched as JSON and kept only here, like the VM page: the password never
     // becomes a page prop, is dropped when the page or its server changes, and
@@ -101,10 +113,43 @@ export function useShowContainer(props: Readonly<Props>) {
             if (request === generation) passwordFailed.value = true;
         }
     }
+
+    const power = computed(() => props.live?.power);
+    const blocked = computed(() => busy.value || vmState.value !== 'present');
+    const notice = computed<{
+        label: string;
+        params: Record<string, string>;
+    } | null>(() => {
+        if (vmState.value === 'moving')
+            return {
+                label: 'Move not finished',
+                params: {} as Record<string, string>,
+            };
+        if (vmState.value === 'missing')
+            return {
+                label: 'Proxmox could not find this container in the cluster.',
+                params: {} as Record<string, string>,
+            };
+        if (vmState.value === 'elsewhere')
+            return {
+                label: 'Proxmox reports this container on :node.',
+                params: { node: props.live?.node ?? '' },
+            };
+        return null;
+    });
     return {
+        uuid,
+        title,
         tab,
+        tabs,
         busy,
+        busyReason,
+        runningTasks,
+        vmState,
+        power,
+        blocked,
         elsewhere,
+        notice,
         passwordRequest,
         revealedPassword,
         passwordFailed,

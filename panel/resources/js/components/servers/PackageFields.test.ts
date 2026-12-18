@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import PackageFields from '@/components/servers/PackageFields.vue';
 import type {
     PackageOption,
@@ -7,6 +7,10 @@ import type {
     PlacementNode,
 } from '@/types/admin';
 
+vi.mock('@inertiajs/vue3', async (original) => ({
+    ...(await original<typeof import('@inertiajs/vue3')>()),
+    usePage: () => ({ props: { locale: 'en' } }),
+}));
 const pkg = (overrides: Partial<PackageOption> = {}): PackageOption => ({
     value: 'small',
     label: 'Small',

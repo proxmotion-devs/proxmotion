@@ -1,13 +1,12 @@
 <script setup lang="ts">
+import { useLayoutLinks, type AuthLayoutProps } from '@proxmotion/theme-sdk';
 import { Link } from '@inertiajs/vue3';
 import BrandMark from '@/components/BrandMark.vue';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
-import { home } from '@/routes';
 
-defineProps<{
-    title?: string;
-    description?: string;
-}>();
+const { home } = useLayoutLinks();
+
+defineProps<AuthLayoutProps>();
 </script>
 
 <template>
@@ -21,7 +20,7 @@ defineProps<{
             <div class="flex flex-col gap-8">
                 <div class="flex flex-col items-center gap-4">
                     <Link
-                        :href="home()"
+                        :href="home"
                         class="flex flex-col items-center gap-2 font-medium"
                     >
                         <div

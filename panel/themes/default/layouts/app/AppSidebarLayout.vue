@@ -6,13 +6,9 @@ import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
 import SkipLink from '@/components/SkipLink.vue';
 import { Toaster } from '@/components/ui/sonner';
 import UnsavedChangesGuard from '@/components/UnsavedChangesGuard.vue';
-import type { BreadcrumbItem } from '@/types';
+import type { AppLayoutProps } from '@proxmotion/theme-sdk';
 
-type Props = {
-    breadcrumbs?: BreadcrumbItem[];
-};
-
-withDefaults(defineProps<Props>(), {
+withDefaults(defineProps<AppLayoutProps>(), {
     breadcrumbs: () => [],
 });
 </script>

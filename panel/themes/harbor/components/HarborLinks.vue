@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import type { NavGroup } from '@/composables/useMainNavigation';
-import { useCurrentUrl } from '@/composables/useCurrentUrl';
+import type { NavGroup } from '@proxmotion/theme-sdk';
+import { useCurrentUrl } from '@proxmotion/theme-sdk';
 defineProps<{ group: NavGroup }>();
 const { isCurrentUrl } = useCurrentUrl();
 </script>

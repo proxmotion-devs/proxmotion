@@ -1,13 +1,18 @@
 <script setup lang="ts">
+import {
+    overview,
+    useFormatters,
+    screenLinks,
+    type NodeStorage,
+    type StorageOverview,
+} from '@proxmotion/theme-sdk';
 import { Link } from '@inertiajs/vue3';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import NodeStorages from '@/components/admin/dashboard/NodeStorages.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
-import { formatBytes, formatPercent, percentage } from '@/lib/format';
-import { healthLabel, healthTone } from '@/lib/storageHealth';
-import { show as showNode } from '@/routes/admin/nodes';
-import type { NodeStorage, StorageOverview } from '@/types/dashboard';
+const { healthLabel, healthTone } = overview;
+const { formatBytes, formatPercent, percentage } = useFormatters();
 
 /**
  * The space of the storages shown: totals, the room left on each node and
@@ -216,7 +221,9 @@ const grouped = computed(() => props.perNode && props.storage.nodes.length > 1);
                                     </button>
                                     <div>
                                         <Link
-                                            :href="showNode(node.uuid)"
+                                            :href="
+                                                screenLinks.showNode(node.uuid)
+                                            "
                                             class="font-medium hover:underline"
                                             >{{ node.name }}</Link
                                         >

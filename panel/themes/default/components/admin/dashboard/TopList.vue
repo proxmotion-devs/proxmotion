@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { type TopItem } from '@proxmotion/theme-sdk';
 import { computed } from 'vue';
-import type { TopItem } from '@/types/dashboard';
 
 /** The packages or OS templates with the most servers, with a bar each (docs/adr/0059 §4). */
 const props = defineProps<{

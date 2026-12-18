@@ -1,3 +1,5 @@
+import { fields } from '../infrastructure';
+import { remove } from '@/routes/admin/apps/packages';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
@@ -166,6 +168,7 @@ export function useIndex(props: Readonly<Props>) {
     };
 
     const submitImport = () =>
+        !importForm.processing &&
         importForm.submit(importRoute(), {
             onSuccess: () => (importOpen.value = false),
         });
@@ -186,11 +189,13 @@ export function useIndex(props: Readonly<Props>) {
     };
 
     const submitPackage = () =>
+        !packageForm.processing &&
         packageForm.submit(storePackage(), {
             onSuccess: () => (packageOpen.value = false),
         });
 
     const submitCreate = () =>
+        !createForm.processing &&
         createForm.submit(store(), {
             onSuccess: () => {
                 const slug = createForm.slug;
@@ -213,15 +218,33 @@ export function useIndex(props: Readonly<Props>) {
         clearFilters,
         toggle,
         createOpen,
-        createForm,
+        openCreate: () => {
+            createForm.reset();
+            createForm.clearErrors();
+            createOpen.value = true;
+        },
+        removePackage: (slug: string, finish: () => void) => {
+            if (
+                !props.apps.some(
+                    (a) =>
+                        a.slug === slug && a.source === 'bundled' && !a.in_use,
+                )
+            )
+                return finish();
+            router.visit(remove(slug), {
+                preserveScroll: true,
+                onFinish: finish,
+            });
+        },
+        createForm: fields(createForm, ['slug', 'name', 'platform']),
         platformOptions,
         importOpen,
-        importForm,
+        importForm: fields(importForm, ['slug', 'name']),
         openImport,
         pickArchive,
         submitImport,
         packageOpen,
-        packageForm,
+        packageForm: fields(packageForm, []),
         openPackage,
         pickPackage,
         submitPackage,

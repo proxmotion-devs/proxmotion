@@ -1,26 +1,20 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
-import { ShieldCheck } from '@lucide/vue';
-import { onUnmounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import TwoFactorRecoveryCodes from '@/components/TwoFactorRecoveryCodes.vue';
 import TwoFactorSetupModal from '@/components/TwoFactorSetupModal.vue';
 import { Button } from '@/components/ui/button';
-import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
-import { disable, enable } from '@/routes/two-factor';
 
-import type { ManageTwoFactorProps as Props } from '@/screens/settings/Security';
-
-withDefaults(defineProps<Props>(), {
+import {
+    useTwoFactorSettings,
+    type ManageTwoFactorProps as Props,
+} from '@proxmotion/theme-sdk';
+const props = withDefaults(defineProps<Props>(), {
     canManageTwoFactor: false,
     requiresConfirmation: false,
     twoFactorEnabled: false,
 });
 
-const { hasSetupData, clearTwoFactorAuthData } = useTwoFactorAuth();
-const showSetupModal = ref<boolean>(false);
-
-onUnmounted(() => clearTwoFactorAuthData());
+const { action, start, stop } = useTwoFactorSettings(props);
 </script>
 
 <template>
@@ -44,19 +38,11 @@ onUnmounted(() => clearTwoFactorAuthData());
             </p>
 
             <div>
-                <Button v-if="hasSetupData" @click="showSetupModal = true">
-                    <ShieldCheck />{{ $t('Continue setup') }}
-                </Button>
-                <Form
-                    v-else
-                    v-bind="enable.form()"
-                    @success="showSetupModal = true"
-                    #default="{ processing }"
-                >
-                    <Button type="submit" :disabled="processing">
+                <form @submit.prevent="start">
+                    <Button type="submit" :disabled="action.processing">
                         {{ $t('Enable 2FA') }}
                     </Button>
-                </Form>
+                </form>
             </div>
         </div>
 
@@ -70,22 +56,21 @@ onUnmounted(() => clearTwoFactorAuthData());
             </p>
 
             <div class="relative inline">
-                <Form v-bind="disable.form()" #default="{ processing }">
+                <form @submit.prevent="stop">
                     <Button
                         variant="destructive"
                         type="submit"
-                        :disabled="processing"
+                        :disabled="action.processing"
                     >
                         {{ $t('Disable 2FA') }}
                     </Button>
-                </Form>
+                </form>
             </div>
 
             <TwoFactorRecoveryCodes />
         </div>
 
         <TwoFactorSetupModal
-            v-model:isOpen="showSetupModal"
             :requiresConfirmation="requiresConfirmation"
             :twoFactorEnabled="twoFactorEnabled"
         />

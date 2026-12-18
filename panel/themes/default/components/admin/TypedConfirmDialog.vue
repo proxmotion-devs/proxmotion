@@ -1,15 +1,11 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
-import type { Component } from 'vue';
-import { actionErrors } from '@/lib/actionErrors';
-import { useTypedConfirmation } from '@/composables/useTypedConfirmation';
-import { ref, toRef, useId } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import HostnameConfirmField from '@/components/admin/HostnameConfirmField.vue';
 import { Button } from '@/components/ui/button';
-import type { RouteDefinition } from '@/wayfinder';
 
 // The trigger button takes attributes such as data-test; the dialog does not.
+import { useServerConfirmation } from '@proxmotion/theme-sdk';
+import type { Component } from 'vue';
 defineOptions({ inheritAttrs: false });
 
 /**
@@ -19,7 +15,8 @@ defineOptions({ inheritAttrs: false });
  * English keys, translated here.
  */
 const props = defineProps<{
-    action: RouteDefinition<'post'> | RouteDefinition<'delete'>;
+    server: string;
+    operation: 'terminate' | 'rebuild' | 'trial-reset';
     hostname: string;
     title: string;
     description: string;
@@ -32,46 +29,8 @@ const props = defineProps<{
     destructive?: boolean;
 }>();
 
-const form = useForm({ confirm_hostname: '' });
-const inputId = `confirm-hostname-${useId()}`;
-
-const error = ref<string | null>(null);
-const { open, choose, confirm, canConfirm, cancel } = useTypedConfirmation(
-    () =>
-        props.disabled
-            ? null
-            : {
-                  action: props.action.method,
-                  targets: [{ id: props.action.url, name: props.hostname }],
-                  phrase: props.hostname,
-                  warning: props.description,
-              },
-    toRef(form, 'confirm_hostname'),
-    () => form.processing,
-    'hostname',
-    () => {
-        const feedback = actionErrors((message) => {
-            error.value = message;
-        });
-        form.submit(props.action, {
-            preserveScroll: true,
-            ...feedback,
-            onStart: () => {
-                error.value = null;
-            },
-            onSuccess: (page) => {
-                feedback.onFlash(page.flash ?? {});
-                if (!error.value) cancel();
-            },
-        });
-    },
-);
-function openDialog() {
-    if (form.processing || open.value) return;
-    form.clearErrors();
-    error.value = null;
-    choose();
-}
+const { form, inputId, error, open, openDialog, confirm, canConfirm } =
+    useServerConfirmation(props);
 </script>
 
 <template>

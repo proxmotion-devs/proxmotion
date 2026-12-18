@@ -58,7 +58,8 @@ vi.mock('laravel-vue-i18n', () => ({
         ),
 }));
 
-vi.mock('@/routes/admin/servers', () => ({
+vi.mock('@/routes/admin/servers', async (original) => ({
+    ...(await original<typeof import('@/routes/admin/servers')>()),
     backupSchedule: (server: string) => ({
         url: `/admin/servers/${server}/backup-schedule`,
         method: 'put',
@@ -69,7 +70,8 @@ vi.mock('@/composables/useDateTime', () => ({
     useDateTime: () => ({ formatDateTime: (iso: string) => iso }),
 }));
 
-vi.mock('@/routes/admin/servers/backups', () => ({
+vi.mock('@/routes/admin/servers/backups', async (original) => ({
+    ...(await original<typeof import('@/routes/admin/servers/backups')>()),
     store: (server: string) => ({
         url: `/admin/servers/${server}/backups`,
         method: 'post',

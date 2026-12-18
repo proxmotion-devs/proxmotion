@@ -1,78 +1,30 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { BadgeCheck, Ban } from '@lucide/vue';
-import { ref } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useDateTime } from '@/composables/useDateTime';
-import { destroy } from '@/routes/admin/app-entitlements';
-import type {
-    AppEntitlement,
-    AppEntitlementSource,
-    Option,
-} from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
+import {
+    useServerEntitlements,
+    type ServerEntitlementsProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ServerEntitlementsProps>();
 
-/**
- * Rights to install paid apps on the server (docs/adr/0019): granted by an
- * order, the billing system or an administrator. Revoking only stops new
- * installs; an installed copy stays.
- */
-const props = defineProps<{
-    entitlements: AppEntitlement[];
-    /** Paid apps that fit the server and have no active entitlement. */
-    options: Option[];
-    action: RouteDefinition<'post'>;
-    disabled?: boolean;
-}>();
-
-const { formatDateTime } = useDateTime();
-
-const sourceLabels: Record<AppEntitlementSource, string> = {
-    order: 'Ordered with the server',
-    api: 'Billing system',
-    admin: 'Administrator',
-};
-
-// Grant
-const open = ref(false);
-const form = useForm({ app: null as string | null, reference: '' });
-
-const openDialog = () => {
-    form.clearErrors();
-    form.app = props.options[0]?.value ?? null;
-    form.reference = '';
-    open.value = true;
-};
-
-const grant = () =>
-    form.submit(props.action, {
-        preserveScroll: true,
-        onSuccess: () => (open.value = false),
-    });
-
-// Revoke
-const revoking = ref<AppEntitlement | null>(null);
-const revokeOpen = ref(false);
-const revokeForm = useForm({});
-
-const askRevoke = (entitlement: AppEntitlement) => {
-    revoking.value = entitlement;
-    revokeOpen.value = true;
-};
-
-const revoke = () => {
-    if (revoking.value) {
-        revokeForm.submit(destroy(revoking.value.uuid), {
-            preserveScroll: true,
-            onSuccess: () => (revokeOpen.value = false),
-        });
-    }
-};
+const {
+    sourceLabels,
+    open,
+    form,
+    openDialog,
+    grant,
+    revoking,
+    revokeOpen,
+    revokeForm,
+    askRevoke,
+    revoke,
+    formatDateTime,
+} = useServerEntitlements(props);
 </script>
 
 <template>

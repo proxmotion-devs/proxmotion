@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
 import { LogOut, Settings } from '@lucide/vue';
 import {
     DropdownMenuGroup,
@@ -8,17 +8,14 @@ import {
     DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import UserInfo from '@/components/UserInfo.vue';
-import { logout } from '@/routes';
-import { edit } from '@/routes/profile';
+import { useAccountMenu } from '@proxmotion/theme-sdk';
 import type { StaffIdentity } from '@proxmotion/theme-sdk';
 
 type Props = {
     user: StaffIdentity;
 };
 
-const handleLogout = () => {
-    router.flushAll();
-};
+const { profile, logout, beforeLogout } = useAccountMenu();
 
 defineProps<Props>();
 </script>
@@ -32,7 +29,7 @@ defineProps<Props>();
     <DropdownMenuSeparator />
     <DropdownMenuGroup>
         <DropdownMenuItem :as-child="true">
-            <Link class="block w-full cursor-pointer" :href="edit()" prefetch>
+            <Link class="block w-full cursor-pointer" :href="profile" prefetch>
                 <Settings class="mr-2 h-4 w-4" /> {{ $t('Settings') }}
             </Link>
         </DropdownMenuItem>
@@ -41,8 +38,8 @@ defineProps<Props>();
     <DropdownMenuItem :as-child="true">
         <Link
             class="block w-full cursor-pointer"
-            :href="logout()"
-            @click="handleLogout"
+            :href="logout"
+            @click="beforeLogout"
             as="button"
             data-test="logout-button"
         >

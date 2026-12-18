@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import {
+    useFormatters,
+    overview,
+    type OvercommitCapacity,
+} from '@proxmotion/theme-sdk';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import FormField from '@/components/admin/FormField.vue';
 import Notice from '@/components/admin/Notice.vue';
 import { Input } from '@/components/ui/input';
-import { formatMib, formatNumber } from '@/lib/format';
-import { type OvercommitCapacity, overcommitRows } from '@/lib/overcommit';
 
 /**
  * Over-commit as percentages (100 % = what the hardware has), with what the
@@ -46,6 +49,8 @@ const labels = {
 const overbooked = computed(() =>
     rows.value.filter((row) => row.free !== null && row.free < 0),
 );
+const { formatMib, formatNumber } = useFormatters();
+const { overcommitRows } = overview;
 </script>
 
 <template>

@@ -1,16 +1,11 @@
 <script setup lang="ts">
 import { ListChecks, RotateCcw } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import { computed } from 'vue';
 import Notice from '@/components/admin/Notice.vue';
 import RebuildDialog from '@/components/servers/RebuildDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { useDateTime } from '@/composables/useDateTime';
-import { usePendingVisit } from '@/lib/pendingVisit';
-import { TASK_TYPE_LABELS } from '@/lib/taskTypes';
-import type { TaskProgress, TaskType } from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
+import { useServerRetry } from '@proxmotion/theme-sdk';
+import { useServerFailure, type TaskProgress } from '@proxmotion/theme-sdk';
 
 /**
  * Why a server is in error (or stuck in a busy status with no task running),
@@ -23,66 +18,15 @@ const props = defineProps<{
     tasks: TaskProgress[];
     hostname: string;
     canRetry: boolean;
-    retry: RouteDefinition<'post'>;
+    server: string;
     /** Set when a failed creation may be started over (docs/adr/0032 §7). */
-    rebuild: RouteDefinition<'post'> | null;
+    rebuild: boolean;
 }>();
 
 defineEmits<{ showTasks: [] }>();
 
-const { formatDateTime } = useDateTime();
-const { busy, pending, visit } = usePendingVisit();
-
-// What the server's Retry runs again (ServerController::retry()).
-const RETRIED: TaskType[] = ['terminate', 'reinstall'];
-
-const latest = computed(() => props.tasks[0] ?? null);
-const failed = computed(() =>
-    latest.value?.status === 'failed' ? latest.value : null,
-);
-const retried = computed<TaskType>(() =>
-    latest.value && RETRIED.includes(latest.value.type)
-        ? latest.value.type
-        : 'create',
-);
-
-const headline = computed(() => {
-    if (failed.value === null) {
-        return trans(
-            'No task is running, but the server is still marked as busy.',
-        );
-    }
-
-    switch (failed.value.type) {
-        case 'create':
-            return trans('Creating the server failed.');
-        case 'reinstall':
-            return trans('The reinstall failed.');
-        case 'terminate':
-            return trans('Deleting the server failed.');
-        default:
-            return trans(':task failed.', {
-                task: trans(TASK_TYPE_LABELS[failed.value.type]),
-            });
-    }
-});
-
-const retryHint = computed(() => {
-    switch (retried.value) {
-        case 'reinstall':
-            return trans(
-                'Retry starts the reinstall again; what is already done is kept.',
-            );
-        case 'terminate':
-            return trans(
-                'Retry starts the deletion again; what is already done is kept.',
-            );
-        default:
-            return trans(
-                'Retry starts the creation again; what is already done is kept.',
-            );
-    }
-});
+const { formatDateTime, headline, retryHint, failed } = useServerFailure(props);
+const { busy, pending, retryServer } = useServerRetry(props);
 </script>
 
 <template>
@@ -122,7 +66,7 @@ const retryHint = computed(() => {
                     class="bg-background"
                     :disabled="pending !== null"
                     data-test="server-retry"
-                    @click="visit('retry', retry)"
+                    @click="retryServer"
                 >
                     <Spinner v-if="busy('retry')" />
                     <RotateCcw v-else class="h-4 w-4" />
@@ -131,7 +75,7 @@ const retryHint = computed(() => {
                 <RebuildDialog
                     v-if="rebuild"
                     class="bg-background"
-                    :action="rebuild"
+                    :server="server"
                     :hostname="hostname"
                     :disabled="pending !== null"
                 />

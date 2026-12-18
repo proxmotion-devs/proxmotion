@@ -1,61 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
-
-/**
- * Building an OS template by hand, one tab per operating system. It explains
- * what a template must provide and why, so it works for any distribution
- * and for every Windows version from Server 2016 to Windows 11, and how to
- * check each point. Follows docs/guides/iso-templates.md,
- * docs/guides/windows-templates.md and docs/guides/freebsd-templates.md;
- * keep them in step. Links such as #template-guide-windows open a tab,
- * #template-guide-windows-nosysprep also picks the way of making Windows
- * clones unique.
- */
-type Os = 'linux' | 'windows' | 'freebsd' | 'macos';
-type WindowsWay = 'sysprep' | 'nosysprep';
-
-const tabs: { os: Os; label: string }[] = [
-    { os: 'linux', label: 'Linux' },
-    { os: 'windows', label: 'Windows' },
-    { os: 'freebsd', label: 'FreeBSD' },
-    { os: 'macos', label: 'macOS' },
-];
-
-const ways: { way: WindowsWay; label: string }[] = [
-    { way: 'sysprep', label: 'With Sysprep' },
-    { way: 'nosysprep', label: 'Without Sysprep' },
-];
-
-const active = ref<Os>('linux');
-const windowsWay = ref<WindowsWay>('sysprep');
-
-const openLinkedTab = () => {
-    const way = ways.find(
-        (item) =>
-            window.location.hash === `#template-guide-windows-${item.way}`,
-    );
-
-    if (way) {
-        active.value = 'windows';
-        windowsWay.value = way.way;
-
-        return;
-    }
-
-    const linked = tabs.find(
-        (tab) => window.location.hash === `#template-guide-${tab.os}`,
-    );
-
-    if (linked) {
-        active.value = linked.os;
-    }
-};
-
-onMounted(() => {
-    openLinkedTab();
-    window.addEventListener('hashchange', openLinkedTab);
-});
-onBeforeUnmount(() => window.removeEventListener('hashchange', openLinkedTab));
+import { useTemplateGuide } from '@proxmotion/theme-sdk';
+const { tabs, ways, active, windowsWay } = useTemplateGuide();
 
 // The same facts for each distribution family; the steps refer to these rows.
 const familyColumns = [

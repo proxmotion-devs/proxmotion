@@ -1,55 +1,13 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
 import { ImageUp, Trash2 } from '@lucide/vue';
-import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
-import { destroy, store } from '@/routes/admin/settings/branding';
 
-/**
- * One uploaded image of Panel settings > Branding (docs/adr/0053), uploaded
- * at once when chosen, outside the page's form.
- */
-const props = defineProps<{
-    image: 'logo' | 'logo_dark' | 'favicon';
-    /** English keys, translated here. */
-    label: string;
-    hint: string;
-    /** The image in use, or null. */
-    url: string | null;
-    /** Shown on a dark background, e.g. the dark-mode logo. */
-    dark?: boolean;
-}>();
-
-const input = ref<HTMLInputElement>();
-const processing = ref(false);
-const error = ref<string | null>(null);
-
-// preserveState: the page's form may hold unsaved changes; the images come from the shared props.
-const options = {
-    preserveScroll: true,
-    preserveState: true,
-    onStart: () => (processing.value = true),
-    onFinish: () => (processing.value = false),
-    onSuccess: () => (error.value = null),
-    onError: (errors: Record<string, string>) =>
-        (error.value = errors.file ?? null),
-};
-
-const upload = (event: Event) => {
-    const target = event.target as HTMLInputElement;
-    const file = target.files?.item(0) ?? null;
-    target.value = '';
-
-    if (file !== null) {
-        router.post(
-            store(props.image),
-            { file },
-            { ...options, forceFormData: true },
-        );
-    }
-};
-
-const remove = () => router.visit(destroy(props.image), options);
+import {
+    useBrandingImage,
+    type BrandingImageProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<BrandingImageProps>();
+const { input, processing, error, upload, remove } = useBrandingImage(props);
 </script>
 
 <template>

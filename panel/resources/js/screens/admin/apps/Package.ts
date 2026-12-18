@@ -82,7 +82,9 @@ export function usePackage(props: Readonly<Props>) {
 
     const installing = ref(false);
 
-    const install = () =>
+    const install = () => {
+        if (installing.value || !statuses[props.status].installable) return;
+        installing.value = true;
         router.post(
             installRoute(props.token),
             {},
@@ -91,7 +93,7 @@ export function usePackage(props: Readonly<Props>) {
                 onFinish: () => (installing.value = false),
             },
         );
-
+    };
     const lineClass = (line: string) => {
         if (line.startsWith('+')) {
             return 'text-status-success-foreground';

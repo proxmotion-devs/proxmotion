@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { mergeClasses as cn } from '@proxmotion/theme-sdk';
 import { CircleAlert, CircleCheck, TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
-import { cn } from '@/lib/utils';
 
 /**
  * A short note about the state of what the page shows: `warning` for "needs a

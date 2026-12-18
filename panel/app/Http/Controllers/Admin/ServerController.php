@@ -39,6 +39,7 @@ use App\Enums\AppRunStatus;
 use App\Enums\DriftType;
 use App\Enums\GuestType;
 use App\Enums\IpVersion;
+use App\Enums\NetworkModel;
 use App\Enums\NodeStatus;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
@@ -291,7 +292,7 @@ class ServerController extends Controller
             return $this->showContainer($server, $state, $failer, $plan, $estimates);
         }
 
-        $server->load(['node:id,uuid,name', 'cluster:id,uuid,name', 'location:id,uuid,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform', 'storage:id,node_id,name,type,is_shared,disk_backing,disk_devpaths,disk_guessed', 'ipAddresses.pool:id,uuid,name,version,bridge,vlan_tag']);
+        $server->load(['node:id,uuid,name', 'cluster:id,uuid,name', 'location:id,uuid,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform', 'storage:id,node_id,name,type,is_shared,disk_backing,disk_devpaths,disk_guessed', 'ipAddresses.pool:id,uuid,name,version,network_model,bridge,vlan_tag']);
 
         // The page's refreshes while an app script runs ask the guest, so step and progress show live (docs/adr/0021).
         if (in_array('apps', explode(',', (string) $request->header('X-Inertia-Partial-Data')), true)) {
@@ -370,6 +371,7 @@ class ServerController extends Controller
                     'primary' => $server->ipAddresses->first(fn (IpAddress $other) => $other->pool->version === $address->pool->version)?->is($address) ?? false,
                     'pool' => ['uuid' => $address->pool->uuid, 'name' => $address->pool->name],
                     'ptr' => $address->ptr,
+                    'rdns_available' => $address->pool->network_model !== NetworkModel::Nat,
                     'ptr_pending' => $address->ptr !== null && $address->ptr_synced_at === null,
                 ]),
                 'provisioned_at' => $server->provisioned_at?->toIso8601String(),

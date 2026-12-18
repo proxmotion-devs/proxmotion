@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
 import {
     ChevronDown,
     CircleAlert,
@@ -10,9 +9,7 @@ import {
 import { computed, ref, useId } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { useDateTime } from '@/composables/useDateTime';
-import type { ServerVerification } from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
+import { useFormatters, type ServerVerification } from '@proxmotion/theme-sdk';
 
 /**
  * The latest checks from inside the server after a create, reinstall or
@@ -22,12 +19,12 @@ import type { RouteDefinition } from '@/wayfinder';
 const props = defineProps<{
     verification: ServerVerification | null;
     /** Check again; omitted when the server cannot be checked now. */
-    action?: RouteDefinition<'post'>;
+    action?: () => void;
+    processing?: boolean;
     disabled?: boolean;
 }>();
 
-const { formatDateTime } = useDateTime();
-const processing = ref(false);
+const { formatDateTime } = useFormatters();
 
 // Everything fine: one line, the list behind a toggle. Any failed check shows the list.
 const failed = computed(
@@ -52,18 +49,6 @@ const labels: Record<string, string> = {
     dns: 'DNS resolves :name',
     hostname: 'Hostname is :hostname',
     disk: 'Root file system has :size',
-};
-
-const checkAgain = () => {
-    if (!props.action) {
-        return;
-    }
-
-    router.visit(props.action, {
-        preserveScroll: true,
-        onStart: () => (processing.value = true),
-        onFinish: () => (processing.value = false),
-    });
 };
 </script>
 
@@ -103,7 +88,7 @@ const checkAgain = () => {
                 size="sm"
                 :disabled="disabled || processing"
                 data-test="server-check-again"
-                @click="checkAgain"
+                @click="action()"
             >
                 <Spinner v-if="processing" />
                 <RefreshCw v-else class="h-4 w-4" />

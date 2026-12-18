@@ -5,7 +5,8 @@ import TypedConfirmDialog from '@/components/admin/TypedConfirmDialog.vue';
 
 const { submit } = vi.hoisted(() => ({ submit: vi.fn() }));
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async (original) => ({
+    ...(await original<typeof import('@inertiajs/vue3')>()),
     useForm: (data: Record<string, string>) => {
         const form = reactive({
             ...data,
@@ -23,7 +24,8 @@ vi.mock('@inertiajs/vue3', () => ({
 const mountDialog = () =>
     mount(TypedConfirmDialog, {
         props: {
-            action: { url: '/admin/servers/abc', method: 'delete' },
+            server: 'abc',
+            operation: 'terminate' as const,
             hostname: 'web1.example.com',
             title: 'Delete this server?',
             description: 'This cannot be undone.',
@@ -64,7 +66,7 @@ describe('TypedConfirmDialog', () => {
             const form = input.closest('form')!;
             if (kind === 'target')
                 await wrapper.setProps({
-                    action: { method: 'delete', url: '/admin/servers/other' },
+                    server: 'other',
                 });
             if (kind === 'hostname')
                 await wrapper.setProps({ hostname: 'renamed.example.com' });

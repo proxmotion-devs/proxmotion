@@ -1,38 +1,12 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { Pencil } from '@lucide/vue';
-import { ref } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import type { RouteDefinition } from '@/wayfinder';
-
-/**
- * Edit the reverse DNS name (PTR) of one address. Empty removes it.
- */
-const props = defineProps<{
-    action: RouteDefinition<'post'>;
-    address: string;
-    ptr: string | null;
-    disabled?: boolean;
-}>();
-
-const open = ref(false);
-const form = useForm({ address: props.address, hostname: '' });
-
-const openDialog = () => {
-    form.clearErrors();
-    form.defaults({ address: props.address, hostname: props.ptr ?? '' });
-    form.reset();
-    open.value = true;
-};
-
-const submit = () =>
-    form.submit(props.action, {
-        preserveScroll: true,
-        onSuccess: () => (open.value = false),
-    });
+import { useServerRdns, type ServerRdnsProps } from '@proxmotion/theme-sdk';
+const props = defineProps<ServerRdnsProps>();
+const { open, form, openDialog, submit } = useServerRdns(props);
 </script>
 
 <template>

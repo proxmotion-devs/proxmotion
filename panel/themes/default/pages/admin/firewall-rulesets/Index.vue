@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import {
+    useFirewallRulesets,
+    type FirewallRulesetsProps,
+    networkRemoval,
+    networkLinks,
+} from '@proxmotion/theme-sdk';
 import { Head } from '@inertiajs/vue3';
 import { Pencil, Plus, TriangleAlert } from '@lucide/vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
@@ -12,17 +18,19 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { destroy, index } from '@/routes/admin/firewall-rulesets';
-import type { Props } from '@/screens/admin/firewall-rulesets/Index';
-import { useIndex } from '@/screens/admin/firewall-rulesets/Index';
 
 defineOptions({
     layout: {
-        breadcrumbs: [{ title: 'Firewall rule sets', href: index() }],
+        breadcrumbs: [
+            {
+                title: 'Firewall rule sets',
+                href: networkLinks.firewallRulesets(),
+            },
+        ],
     },
 });
 
-defineProps<Props>();
+defineProps<FirewallRulesetsProps>();
 const {
     dialogOpen,
     editing,
@@ -32,7 +40,8 @@ const {
     openForm,
     submit,
     summary,
-} = useIndex();
+} = useFirewallRulesets();
+const removeItem = networkRemoval.ruleset;
 </script>
 
 <template>
@@ -122,8 +131,11 @@ const {
                                 >
                                     <Pencil class="h-4 w-4" />
                                 </Button>
-                                <ConfirmDelete
-                                    :action="destroy(ruleset.uuid)"
+                                <DeletePrompt
+                                    :submit="
+                                        (finish) =>
+                                            removeItem(ruleset.uuid, finish)
+                                    "
                                     :name="ruleset.name"
                                 />
                             </div>

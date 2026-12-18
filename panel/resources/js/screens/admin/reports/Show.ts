@@ -2,7 +2,7 @@ import { router } from '@inertiajs/vue3';
 import { computed, reactive, watch } from 'vue';
 import { REPORTS } from '@/lib/reports';
 import type { ReportKey } from '@/lib/reports';
-import { show } from '@/routes/admin/reports';
+import { csv, show } from '@/routes/admin/reports';
 import type {
     ReportFilter,
     ReportTable as ReportTableData,
@@ -57,5 +57,16 @@ export function useShow(props: Readonly<Props>) {
             { preserveScroll: true, preserveState: true },
         ),
     );
-    return { page, chosen, query, options };
+    const csvHref = (table: ReportTableData) =>
+        csv({ report: props.report, table: table.key }, { query: query.value })
+            .url;
+    return {
+        page,
+        chosen,
+        query,
+        options,
+        csvHref,
+        reports: REPORTS,
+        destination: (key: ReportKey) => show(key),
+    };
 }

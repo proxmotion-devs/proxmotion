@@ -1,3 +1,4 @@
+import { fields } from '../infrastructure';
 import { router, setLayoutProps, useForm, usePoll } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
@@ -136,8 +137,18 @@ export function useShow(props: Readonly<Props>) {
         copyForm.clearErrors();
         copyOpen.value = true;
     };
+    const canCopy = computed(
+        () =>
+            copyOpen.value &&
+            !!copying.value &&
+            !copyForm.processing &&
+            copyNodeOptions.value.some(
+                (o) => o.value === copyForm.node && !o.disabled,
+            ) &&
+            copyStorageOptions.value.some((o) => o.value === copyForm.storage),
+    );
     const submitCopy = () => {
-        if (copying.value === null) {
+        if (!canCopy.value || !copying.value) {
             return;
         }
 
@@ -284,6 +295,11 @@ export function useShow(props: Readonly<Props>) {
         storage: Storage,
         value: boolean | 'indeterminate',
     ) => {
+        if (
+            !storage.supports_vm_disks ||
+            (!storage.is_available && value === true)
+        )
+            return;
         router.visit(updateStorage(storage.id), {
             data: { use_for_servers: value === true },
             preserveScroll: true,
@@ -295,6 +311,11 @@ export function useShow(props: Readonly<Props>) {
         storage: Storage,
         value: boolean | 'indeterminate',
     ) => {
+        if (
+            !storage.supports_backups ||
+            (!storage.is_available && value === true)
+        )
+            return;
         router.visit(updateStorage(storage.id), {
             data: { use_for_backups: value === true },
             preserveScroll: true,
@@ -333,7 +354,11 @@ export function useShow(props: Readonly<Props>) {
     };
 
     const submitNode = () => {
-        if (!editingNode.value) {
+        if (
+            !editingNode.value ||
+            nodeForm.processing ||
+            !nodeDialogOpen.value
+        ) {
             return;
         }
 
@@ -374,6 +399,8 @@ export function useShow(props: Readonly<Props>) {
     };
 
     const submitOvercommit = () =>
+        overcommitOpen.value &&
+        !overcommitForm.processing &&
         overcommitForm
             .transform((data) => ({
                 ...data,
@@ -408,11 +435,12 @@ export function useShow(props: Readonly<Props>) {
         editOpen,
         copyOpen,
         copying,
-        copyForm,
+        copyForm: fields(copyForm, ['node', 'storage']),
         copyErrors,
         copyNodeOptions,
         copyStorageOptions,
         openCopy,
+        canCopy,
         submitCopy,
         copyStatusTone,
         copyStatusLabel,
@@ -427,11 +455,24 @@ export function useShow(props: Readonly<Props>) {
         toggleBackups,
         nodeDialogOpen,
         editingNode,
-        nodeForm,
+        nodeForm: fields(nodeForm, [
+            'is_maintenance',
+            'lxc_provisioning_enabled',
+            'cpu_overcommit',
+            'memory_overcommit',
+            'disk_overcommit',
+            'max_servers',
+            'api_host',
+        ]),
         editNode,
         submitNode,
         overcommitOpen,
-        overcommitForm,
+        overcommitForm: fields(overcommitForm, [
+            'cpu_overcommit',
+            'memory_overcommit',
+            'disk_overcommit',
+            'apply_to_nodes',
+        ]),
         editOvercommit,
         submitOvercommit,
         clusterOvercommitCapacity,

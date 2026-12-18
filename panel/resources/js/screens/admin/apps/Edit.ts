@@ -1,7 +1,9 @@
+import { fields } from '../infrastructure';
+import { destroy } from '@/routes/admin/apps';
 import type { AppOsVersion } from '@/lib/appFilters';
 import { router, useForm, usePage, usePoll } from '@inertiajs/vue3';
 import { dump, load } from 'js-yaml';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onScopeDispose } from 'vue';
 import { useDateTime } from '@/composables/useDateTime';
 import { editable, pruned } from '@/lib/recipes';
 import { useUnsavedChanges } from '@/lib/unsavedChanges';
@@ -331,6 +333,7 @@ export function useEdit(props: Readonly<Props>) {
     const saving = ref(false);
 
     const saveDraft = () => {
+        if (saving.value || readonly.value) return;
         if (tab.value === 'yaml' && !readYaml()) {
             return;
         }
@@ -377,6 +380,10 @@ export function useEdit(props: Readonly<Props>) {
     ];
 
     const submitPublish = () =>
+        !readonly.value &&
+        props.draft &&
+        !props.draft.errors.length &&
+        !publishForm.processing &&
         publishForm.submit(publishRoute(props.app.slug), {
             preserveScroll: true,
             onSuccess: () => {
@@ -396,6 +403,7 @@ export function useEdit(props: Readonly<Props>) {
     };
 
     const submitCopy = () =>
+        !copyForm.processing &&
         copyForm.submit(copyRoute(props.app.slug), {
             onSuccess: () => (copyOpen.value = false),
         });
@@ -461,6 +469,13 @@ export function useEdit(props: Readonly<Props>) {
     };
 
     const submitTrial = () =>
+        !readonly.value &&
+        props.draft &&
+        !props.draft.errors.length &&
+        props.testServers.some(
+            (s) => s.uuid === trialForm.server && !s.problem,
+        ) &&
+        !trialForm.processing &&
         trialForm.submit(trialRoute(props.app.slug), {
             preserveScroll: true,
             onSuccess: () => (trialOpen.value = false),
@@ -498,7 +513,48 @@ export function useEdit(props: Readonly<Props>) {
     const diffTo = ref<string | null>(versionOptions.value[0]?.value ?? null);
     const diffText = ref<string | null>(null);
 
+    let generation = 0;
+    const diffFailed = ref(false);
+    function clearDiff() {
+        generation++;
+        diffText.value = null;
+        diffFailed.value = false;
+    }
+    watch([diffFrom, diffTo, () => props.app.slug], clearDiff, {
+        flush: 'sync',
+    });
+    watch(
+        () => props.app.slug,
+        () => {
+            trialOpen.value = false;
+        },
+        { flush: 'sync' },
+    );
+    watch(
+        () => trialForm.server,
+        () => {
+            if (trialOpen.value) clearInputs();
+        },
+        { flush: 'sync' },
+    );
+    function clearInputs() {
+        trialForm.inputs = {};
+        trialForm.clearErrors();
+    }
+    watch(
+        trialOpen,
+        (value) => {
+            if (!value) clearInputs();
+        },
+        { flush: 'sync' },
+    );
+    onScopeDispose(() => {
+        clearDiff();
+        clearInputs();
+    });
     const loadDiff = async () => {
+        clearDiff();
+        const current = generation;
         if (diffFrom.value === null || diffTo.value === null) {
             return;
         }
@@ -511,11 +567,11 @@ export function useEdit(props: Readonly<Props>) {
                 { headers: { Accept: 'application/json' } },
             );
 
-            diffText.value = response.ok
-                ? ((await response.json()) as { diff: string }).diff
-                : null;
+            if (!response.ok) throw new Error();
+            const body = (await response.json()) as { diff: string };
+            if (current === generation) diffText.value = body.diff;
         } catch {
-            diffText.value = null;
+            if (current === generation) diffFailed.value = true;
         }
     };
 
@@ -578,7 +634,15 @@ export function useEdit(props: Readonly<Props>) {
         rejected: 'Rejected',
     } as const;
     return {
-        page,
+        errors: computed(() => page.props.errors),
+        removeRecipe: (finish: () => void) => {
+            if (props.app.installed || props.app.source !== 'custom')
+                return finish();
+            router.visit(destroy(props.app.slug), {
+                preserveScroll: true,
+                onFinish: finish,
+            });
+        },
         formatDateTime,
         readonly,
         definition,
@@ -614,24 +678,25 @@ export function useEdit(props: Readonly<Props>) {
         confirmingDiscard,
         discardDraft,
         publishOpen,
-        publishForm,
+        publishForm: fields(publishForm, ['bump']),
         bumps,
         submitPublish,
         copyOpen,
-        copyForm,
+        copyForm: fields(copyForm, ['slug', 'name']),
         openCopy,
         submitCopy,
         trialStatusLabels,
         trialStatusTone,
         draftTried,
         trialOpen,
-        trialForm,
+        trialForm: fields(trialForm, ['inputs', 'server']),
         serverOptions,
         openTrial,
         submitTrial,
         versionOptions,
         diffFrom,
         diffTo,
+        diffFailed,
         diffText,
         loadDiff,
         exportUrl,

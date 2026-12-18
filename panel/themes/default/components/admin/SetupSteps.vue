@@ -1,14 +1,8 @@
 <script setup lang="ts">
+import { useSetupSteps, type SetupProgress } from '@proxmotion/theme-sdk';
 import { Link } from '@inertiajs/vue3';
 import { Circle, CircleCheck } from '@lucide/vue';
 import { computed } from 'vue';
-import { index as billingSystems } from '@/routes/admin/billing-systems';
-import { index as clusters } from '@/routes/admin/clusters';
-import { index as ipPools } from '@/routes/admin/ip-pools';
-import { index as locations } from '@/routes/admin/locations';
-import { index as osTemplates } from '@/routes/admin/os-templates';
-import { index as packages } from '@/routes/admin/packages';
-import type { SetupProgress } from '@/types/admin';
 
 /**
  * The setup order (App\Domain\Installation\SetupProgress), each step linking
@@ -21,44 +15,7 @@ const props = defineProps<{
     markNext?: boolean;
 }>();
 
-const steps = computed(() => [
-    {
-        done: props.setup.locations,
-        href: locations(),
-        title: 'Add a location',
-        detail: 'A data centre or region. Clusters, IP pools and servers belong to a location.',
-    },
-    {
-        done: props.setup.clusters,
-        href: clusters(),
-        title: 'Connect a Proxmox cluster or node',
-        detail: 'Enter the API host and an API token, then run Check permissions on the cluster page.',
-    },
-    {
-        done: props.setup.ip_pools,
-        href: ipPools(),
-        title: 'Create an IP pool',
-        detail: 'The addresses servers get, with gateway, bridge and network model.',
-    },
-    {
-        done: props.setup.os_templates,
-        href: osTemplates(),
-        title: 'Add OS templates',
-        detail: 'Build a template from an ISO in Proxmox, sync the cluster and add it here.',
-    },
-    {
-        done: props.setup.packages,
-        href: packages(),
-        title: 'Create packages',
-        detail: 'The plans you sell: CPU, memory, disk, addresses and limits.',
-    },
-    {
-        done: props.setup.billing_systems,
-        href: billingSystems(),
-        title: 'Connect a billing system',
-        detail: 'Create an API token for WHMCS or WISECP and install the module there.',
-    },
-]);
+const steps = useSetupSteps(props);
 
 const next = computed(() =>
     props.markNext ? steps.value.findIndex((step) => !step.done) : -1,

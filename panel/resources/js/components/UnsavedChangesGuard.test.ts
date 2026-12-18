@@ -10,7 +10,8 @@ const { handlers, visit } = vi.hoisted(() => ({
     visit: vi.fn(),
 }));
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async (original) => ({
+    ...(await original<typeof import('@inertiajs/vue3')>()),
     router: {
         on: (name: string, handler: (event: CustomEvent) => void) => {
             handlers[name] = handler;
@@ -20,7 +21,10 @@ vi.mock('@inertiajs/vue3', () => ({
         visit,
     },
 }));
-vi.mock('laravel-vue-i18n', () => ({ trans: (key: string) => key }));
+vi.mock('laravel-vue-i18n', async (original) => ({
+    ...(await original<typeof import('laravel-vue-i18n')>()),
+    trans: (key: string) => key,
+}));
 
 const ConfirmDialog = defineComponent({
     props: ['open', 'title', 'description', 'confirmLabel', 'destructive'],
@@ -53,7 +57,10 @@ const Editor = defineComponent({
 const mountAll = () => {
     const editor = mount(Editor);
     const guard = mount(UnsavedChangesGuard, {
-        global: { stubs: { ConfirmDialog } },
+        global: {
+            mocks: { $t: (key: string) => key },
+            stubs: { ConfirmDialog },
+        },
     });
 
     return { editor, guard };

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
 import { KeyRound, Pencil, RefreshCw, Send } from '@lucide/vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import WebhookEndpointDialog from '@/components/admin/WebhookEndpointDialog.vue';
 import Pagination from '@/components/admin/Pagination.vue';
@@ -16,24 +16,25 @@ import {
     DialogFooter,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { redeliver } from '@/routes/admin/webhook-deliveries';
-import { destroy, ping, update } from '@/routes/admin/webhooks';
-import { WEBHOOK_DELIVERY_TONES } from '@/types/admin';
-import type { Props } from '@/screens/admin/webhooks/Show';
-import { useShow } from '@/screens/admin/webhooks/Show';
 
+import { useWebhook, type WebhookProps as Props } from '@proxmotion/theme-sdk';
 const props = defineProps<Props>();
 const {
+    WEBHOOK_DELIVERY_TONES,
+    newSecret,
+    dismissSecret,
     formatDateTime,
     editOpen,
     replaceOpen,
     expanded,
     pending,
     busy,
-    post,
+    sendTest,
+    retryDelivery,
+    remove,
     replaceSecret,
     prettyPayload,
-} = useShow(props);
+} = useWebhook(props);
 </script>
 
 <template>
@@ -68,7 +69,7 @@ const {
                 <Button
                     variant="outline"
                     :disabled="pending !== null"
-                    @click="post('ping', ping(endpoint.uuid))"
+                    @click="sendTest"
                 >
                     <Spinner v-if="busy('ping')" />
                     <Send v-else class="h-4 w-4" />
@@ -82,8 +83,8 @@ const {
                     <KeyRound class="h-4 w-4" />
                     {{ $t('Replace secret') }}
                 </Button>
-                <ConfirmDelete
-                    :action="destroy(endpoint.uuid)"
+                <DeletePrompt
+                    :submit="remove"
                     :name="endpoint.url"
                     description="The billing system is no longer told about events. Deliveries of this endpoint are deleted too."
                     with-label
@@ -106,7 +107,8 @@ const {
             </p>
             <code class="font-mono text-xs break-all select-all">{{
                 newSecret
-            }}</code>
+            }}</code
+            ><Button @click="dismissSecret">{{ $t('Close') }}</Button>
         </div>
 
         <section class="flex flex-col gap-3">
@@ -228,12 +230,7 @@ const {
                                         variant="ghost"
                                         size="sm"
                                         :disabled="pending !== null"
-                                        @click="
-                                            post(
-                                                delivery.uuid,
-                                                redeliver(delivery.uuid),
-                                            )
-                                        "
+                                        @click="retryDelivery(delivery.uuid)"
                                     >
                                         <Spinner v-if="busy(delivery.uuid)" />
                                         <RefreshCw v-else class="h-4 w-4" />
@@ -269,7 +266,7 @@ const {
 
     <WebhookEndpointDialog
         v-model:open="editOpen"
-        :action="update(endpoint.uuid)"
+        :system="billingSystem.uuid"
         :events="events"
         :endpoint="endpoint"
     />

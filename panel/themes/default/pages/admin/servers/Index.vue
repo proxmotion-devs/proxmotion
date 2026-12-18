@@ -12,16 +12,17 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { create as createBatch } from '@/routes/admin/server-batches';
-import { adopt, create, index, show } from '@/routes/admin/servers';
 import {
+    screenLinks,
     useBulkTermination,
     useServerList,
     type ServerListProps,
 } from '@proxmotion/theme-sdk';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Servers', href: index() }] },
+    layout: {
+        breadcrumbs: [{ title: 'Servers', href: screenLinks.servers() }],
+    },
 });
 
 const props = defineProps<ServerListProps>();
@@ -55,18 +56,18 @@ const {
             />
             <div class="flex flex-wrap gap-2">
                 <Button variant="outline" as-child>
-                    <Link :href="createBatch()">{{
+                    <Link :href="screenLinks.createBatch()">{{
                         $t('Bulk create servers')
                     }}</Link>
                 </Button>
                 <Button variant="outline" as-child>
-                    <Link :href="adopt()">
+                    <Link :href="screenLinks.adopt()">
                         <Download class="h-4 w-4" />
                         {{ $t('Adopt existing VM') }}
                     </Link>
                 </Button>
                 <Button as-child>
-                    <Link :href="create()">
+                    <Link :href="screenLinks.createServer()">
                         <Plus class="h-4 w-4" />
                         {{ $t('Create server') }}
                     </Link>
@@ -189,7 +190,7 @@ const {
                         "
                     />
                     <Link
-                        :href="show(server.uuid)"
+                        :href="screenLinks.showServer(server.uuid)"
                         class="flex min-w-0 flex-1 flex-col gap-1 px-4 py-3 outline-none hover:bg-muted/30 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
                     >
                         <span
@@ -312,7 +313,7 @@ const {
                             </td>
                             <td class="px-4 py-3">
                                 <Link
-                                    :href="show(server.uuid)"
+                                    :href="screenLinks.showServer(server.uuid)"
                                     class="font-medium whitespace-nowrap hover:underline"
                                 >
                                     {{ server.vm_name ?? server.hostname }}

@@ -1,17 +1,18 @@
 <script setup lang="ts">
+import { screenLinks, type DriftsProps } from '@proxmotion/theme-sdk';
+
 import { Head } from '@inertiajs/vue3';
 import DriftList from '@/components/admin/DriftList.vue';
 import Pagination from '@/components/admin/Pagination.vue';
 import Heading from '@/components/Heading.vue';
-import { index } from '@/routes/admin/drifts';
-
-import type { Props } from '@/screens/admin/drifts/Index';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Drift report', href: index() }] },
+    layout: {
+        breadcrumbs: [{ title: 'Drift report', href: screenLinks.drifts() }],
+    },
 });
 
-defineProps<Props>();
+defineProps<DriftsProps>();
 </script>
 
 <template>

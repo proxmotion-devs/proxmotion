@@ -1,17 +1,11 @@
 <script setup lang="ts">
+import { screenLinks, type HelpProps, useHelp } from '@proxmotion/theme-sdk';
 import { Head, Link } from '@inertiajs/vue3';
 import { BookOpen } from '@lucide/vue';
 import HelpQuestion from '@/components/admin/HelpQuestion.vue';
 import SetupSteps from '@/components/admin/SetupSteps.vue';
 import TemplateGuide from '@/components/admin/TemplateGuide.vue';
 import Heading from '@/components/Heading.vue';
-import { help } from '@/routes/admin';
-import { index as apps } from '@/routes/admin/apps';
-import { index as billingSystems } from '@/routes/admin/billing-systems';
-import { index as locations } from '@/routes/admin/locations';
-import { create as createServer } from '@/routes/admin/servers';
-import type { Props } from '@/screens/admin/Help';
-import { useHelp } from '@/screens/admin/Help';
 
 /**
  * Help: questions and answers for the pages administrators ask about most.
@@ -19,11 +13,11 @@ import { useHelp } from '@/screens/admin/Help';
  * step with it.
  */
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Help', href: help() }] },
+    layout: { breadcrumbs: [{ title: 'Help', href: screenLinks.help() }] },
 });
 
-defineProps<Props>();
-const { topics } = useHelp();
+defineProps<HelpProps>();
+const { topics, questionsFor } = useHelp();
 </script>
 
 <template>
@@ -73,7 +67,7 @@ const { topics } = useHelp();
                         'Then create a test server yourself before customers order:',
                     )
                 }}
-                <Link :href="createServer()" class="underline">{{
+                <Link :href="screenLinks.createServer()" class="underline">{{
                     $t('New server')
                 }}</Link>
             </p>
@@ -90,116 +84,25 @@ const { topics } = useHelp();
             <TemplateGuide />
 
             <HelpQuestion
-                id="template-needs"
-                title="What does a template need?"
+                v-for="q in questionsFor('os-templates')"
+                :key="q.id"
+                :id="q.id"
+                :title="q.title"
+                ><template v-if="q.kind === 'p'"
+                    ><p v-for="item in q.items" :key="item">
+                        {{ $t(item) }}
+                    </p></template
+                ><component v-else :is="q.kind"
+                    ><li v-for="item in q.items" :key="item">
+                        {{ $t(item) }}
+                    </li></component
+                ><Link
+                    v-if="q.href && q.label"
+                    :href="q.href"
+                    class="self-start underline"
+                    >{{ $t(q.label) }}</Link
+                ></HelpQuestion
             >
-                <ul>
-                    <li>
-                        {{
-                            $t(
-                                'cloud-init installed and enabled: the panel sets the IP addresses, hostname, root password and SSH keys through it.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'qemu-guest-agent installed and QEMU Guest Agent enabled on the VM: new servers wait for it, and password resets and apps need it.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'One root partition at the end of the disk, without swap and without LVM, so the disk can be grown for each package.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Root login allowed: customers get a root password and SSH keys.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'No machine ID, SSH host keys or installer network files: every clone gets its own.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'A CloudInit drive, only the disk in the boot order, and no ISO attached.',
-                            )
-                        }}
-                    </li>
-                </ul>
-            </HelpQuestion>
-
-            <HelpQuestion
-                id="iso-update"
-                title="How do I update a Linux template?"
-            >
-                <ol>
-                    <li>
-                        {{
-                            $t(
-                                'Make a full clone of the template. In its Cloud-Init tab set the user root and a temporary password, start it and log in on the console.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Install the updates, check that steps 3 to 6 of the guide still hold (an update can bring a configuration file back), then run step 7 again. Clear the Cloud-Init user and password.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Convert the clone to a template with a new dated name, sync the cluster and tick it on the OS template in the panel.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Delete the old template. Full clones do not depend on it; while linked clones use it, Proxmox refuses to delete it, so keep it until they are reinstalled or terminated.',
-                            )
-                        }}
-                    </li>
-                </ol>
-            </HelpQuestion>
-
-            <HelpQuestion
-                id="template-missing"
-                title="Why does my template not appear in the panel?"
-            >
-                <p>
-                    {{
-                        $t(
-                            "It is not in the panel's resource pool, it was not converted to a template, or the cluster has not been synced since. Fix it in Proxmox and sync the cluster again.",
-                        )
-                    }}
-                </p>
-            </HelpQuestion>
-
-            <HelpQuestion
-                id="template-agent"
-                title="Why does a new server take 10 minutes to become active?"
-            >
-                <p>
-                    {{
-                        $t(
-                            'The panel waits for the guest agent. Check that qemu-guest-agent is installed in the template and that QEMU Guest Agent is enabled under Options, then build the template again.',
-                        )
-                    }}
-                </p>
-            </HelpQuestion>
         </section>
 
         <!-- Apps -->
@@ -211,140 +114,25 @@ const { topics } = useHelp();
             />
 
             <HelpQuestion
-                id="apps-bundled"
-                title="Which apps come with the panel?"
+                v-for="q in questionsFor('apps')"
+                :key="q.id"
+                :id="q.id"
+                :title="q.title"
+                ><template v-if="q.kind === 'p'"
+                    ><p v-for="item in q.items" :key="item">
+                        {{ $t(item) }}
+                    </p></template
+                ><component v-else :is="q.kind"
+                    ><li v-for="item in q.items" :key="item">
+                        {{ $t(item) }}
+                    </li></component
+                ><Link
+                    v-if="q.href && q.label"
+                    :href="q.href"
+                    class="self-start underline"
+                    >{{ $t(q.label) }}</Link
+                ></HelpQuestion
             >
-                <p>
-                    {{
-                        $t(
-                            'Apps come as .proxapp packages; the recipes repository keeps one for each app in its packages folder. Install package shows what a package changes before anything is installed. Deactivate the ones you do not want to offer. You can edit an installed app in place; Back to bundled version undoes your changes.',
-                        )
-                    }}
-                </p>
-            </HelpQuestion>
-
-            <HelpQuestion id="apps-own" title="How do I add my own app?">
-                <ol>
-                    <li>
-                        {{
-                            $t(
-                                'New app: choose a slug, a name and the platform (Linux or Windows). The app starts as a draft made from a working skeleton.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Details and Requirements: description and category, then the versions of your OS templates it runs on (ticked), the smallest server it needs in GB and its network models.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Customer form: what the customer fills in (each with a type the panel checks) and what the script hands back, such as a URL or a password.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Scripts & actions: install.sh and uninstall.sh, and optional extra scripts such as adding a VPN client. Edit as YAML shows the whole recipe as text.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Save draft. Problems are listed above the tabs and must be fixed before you can publish.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Try the draft before publishing: mark a server without a billing system as a test server on its Apps tab, then use Trial runs → Try on a test server and check the log and outputs there. Deactivate the app while something is wrong.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'A trial really changes the test server. Reset after trial on its Apps tab reinstalls it from its template, so the next trial starts clean.',
-                            )
-                        }}
-                    </li>
-                </ol>
-                <Link :href="apps()" class="self-start underline">{{
-                    $t('Open Apps')
-                }}</Link>
-            </HelpQuestion>
-
-            <HelpQuestion
-                id="apps-scripts"
-                title="What rules do app scripts follow?"
-            >
-                <ul>
-                    <li>
-                        {{
-                            $t(
-                                'Scripts run as root: start with set -euo pipefail and make them safe to run twice.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Read inputs with pm_input KEY. Never paste inputs into commands unquoted.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Report progress with pm_step PERCENT TEXT, hand back results with pm_output KEY VALUE and pm_output_file, stop with pm_fail REASON.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Install packages with pm_pkg_install; it works on Debian, Ubuntu and RHEL-family servers.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Windows apps use PowerShell scripts (.ps1) run as SYSTEM: start with $ErrorActionPreference = Stop, load proxmotion.ps1 and use Pm-Input, Pm-Step, Pm-Output and Pm-Fail. When Windows needs a restart, call Pm-RequestRestart: the server restarts and the script runs again from the start.',
-                            )
-                        }}
-                    </li>
-                </ul>
-            </HelpQuestion>
-
-            <HelpQuestion id="apps-paid" title="How do paid apps work?">
-                <p>
-                    {{
-                        $t(
-                            'Paid apps can only be installed on servers with a right to them: the billing system grants it, or you grant it on the server page.',
-                        )
-                    }}
-                </p>
-            </HelpQuestion>
-
-            <HelpQuestion
-                id="apps-missing"
-                title="Why is an app not offered for a server?"
-            >
-                <p>
-                    {{
-                        $t(
-                            "The app is inactive, or the server's operating system and version, its package resources or its network model do not fit what the app's Compatibility tab asks for.",
-                        )
-                    }}
-                </p>
-            </HelpQuestion>
         </section>
 
         <!-- Billing -->
@@ -356,59 +144,25 @@ const { topics } = useHelp();
             />
 
             <HelpQuestion
-                id="billing-connect"
-                title="How do I connect WHMCS or WISECP?"
+                v-for="q in questionsFor('billing')"
+                :key="q.id"
+                :id="q.id"
+                :title="q.title"
+                ><template v-if="q.kind === 'p'"
+                    ><p v-for="item in q.items" :key="item">
+                        {{ $t(item) }}
+                    </p></template
+                ><component v-else :is="q.kind"
+                    ><li v-for="item in q.items" :key="item">
+                        {{ $t(item) }}
+                    </li></component
+                ><Link
+                    v-if="q.href && q.label"
+                    :href="q.href"
+                    class="self-start underline"
+                    >{{ $t(q.label) }}</Link
+                ></HelpQuestion
             >
-                <ol>
-                    <li>
-                        {{
-                            $t(
-                                'Add the billing system and create an API token for it. The token is shown once.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Install the module from its own repository: proxmotion-WHMCS (WHMCS 8 and 9) or proxmotion-WISECP (WISECP 5) under proxmotion-devs on GitHub. Their README files list the settings.',
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                "Enter the panel address and the token on the billing system's server, then test the connection.",
-                            )
-                        }}
-                    </li>
-                    <li>
-                        {{
-                            $t(
-                                'Optional: add a webhook so the billing system hears about finished tasks at once.',
-                            )
-                        }}
-                    </li>
-                </ol>
-                <Link :href="billingSystems()" class="self-start underline">{{
-                    $t('Open Billing systems')
-                }}</Link>
-            </HelpQuestion>
-
-            <HelpQuestion
-                id="billing-hostnames"
-                title="Can servers be named automatically, e.g. ip-203-0-113-5.example.com?"
-            >
-                <p>
-                    {{
-                        $t(
-                            'Give the location a hostname template such as ip-{ip}.example.com. A server ordered there without a hostname (or a WHMCS or WISECP order without a valid domain) is named from its primary address, and that name becomes the PTR of its primary addresses. Your DNS should resolve these names too. Without a template a hostname is required, and the modules send vps followed by the service id.',
-                        )
-                    }}
-                </p>
-                <Link :href="locations()" class="self-start underline">{{
-                    $t('Open Locations')
-                }}</Link>
-            </HelpQuestion>
         </section>
 
         <!-- Troubleshooting -->
@@ -416,90 +170,25 @@ const { topics } = useHelp();
             <Heading variant="small" title="Troubleshooting" />
 
             <HelpQuestion
-                id="trouble-permissions"
-                title="Why does the cluster sync fail, or why can servers not be created?"
+                v-for="q in questionsFor('troubleshooting')"
+                :key="q.id"
+                :id="q.id"
+                :title="q.title"
+                ><template v-if="q.kind === 'p'"
+                    ><p v-for="item in q.items" :key="item">
+                        {{ $t(item) }}
+                    </p></template
+                ><component v-else :is="q.kind"
+                    ><li v-for="item in q.items" :key="item">
+                        {{ $t(item) }}
+                    </li></component
+                ><Link
+                    v-if="q.href && q.label"
+                    :href="q.href"
+                    class="self-start underline"
+                    >{{ $t(q.label) }}</Link
+                ></HelpQuestion
             >
-                <p>
-                    {{
-                        $t(
-                            'Open the cluster and run Check permissions: it lists missing and excess privileges.',
-                        )
-                    }}
-                </p>
-            </HelpQuestion>
-
-            <HelpQuestion
-                id="trouble-task"
-                title="What do I do when a task never finishes?"
-            >
-                <p>
-                    {{
-                        $t(
-                            'Check that the queue worker and the scheduler run. A stuck task can be ended with Mark as failed on the server page.',
-                        )
-                    }}
-                </p>
-            </HelpQuestion>
-
-            <HelpQuestion
-                id="trouble-drift"
-                title="What if Proxmox differs from the panel?"
-            >
-                <p>
-                    {{
-                        $t(
-                            'The drift report lists the differences. Nothing is changed automatically; decide there what to do.',
-                        )
-                    }}
-                </p>
-            </HelpQuestion>
-
-            <HelpQuestion
-                id="trouble-anti-spoofing"
-                title="Why does a cluster say anti-spoofing does not work?"
-            >
-                <p>
-                    {{
-                        $t(
-                            "Each server's VM firewall lets it use only its own addresses and MAC address and stops ARP replies for other addresses, router advertisements and DHCP server replies. Proxmox applies none of it while the datacenter firewall or its ebtables option is off, so the panel places no new servers on such a cluster.",
-                        )
-                    }}
-                </p>
-                <p>
-                    {{
-                        $t(
-                            'In Proxmox, open Datacenter → Firewall → Options and turn on Firewall and ebtables, then sync the cluster. Check the input policy first: with DROP, allow the API (8006) and SSH to the nodes, or you lock yourself out.',
-                        )
-                    }}
-                </p>
-                <p>
-                    {{
-                        $t(
-                            "Adopted servers and servers whose VM firewall was changed in Proxmox get Enable anti-spoofing on their page. On a shared IPv6 /64 a server can still claim a neighbour's IPv6 address through NDP; give each server a routed /64 to avoid it.",
-                        )
-                    }}
-                </p>
-            </HelpQuestion>
-
-            <HelpQuestion
-                id="trouble-isolation"
-                title="Why can two servers not reach each other?"
-            >
-                <p>
-                    {{
-                        $t(
-                            'Servers with addresses of the same IP pool cannot reach each other when Isolate servers from each other is turned on for the pool (off by default), also when they belong to one customer. Turn it off if they must, then press Enable anti-spoofing on each of its servers.',
-                        )
-                    }}
-                </p>
-                <p>
-                    {{
-                        $t(
-                            "No server can open connections to the Proxmox nodes of its location or to the location's protected networks. A node that is the servers' gateway therefore cannot serve them DNS or NTP.",
-                        )
-                    }}
-                </p>
-            </HelpQuestion>
         </section>
     </div>
 </template>

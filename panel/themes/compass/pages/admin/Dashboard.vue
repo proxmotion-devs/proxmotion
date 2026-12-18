@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import {
+    overview,
+    screenLinks,
+    useRecentTasks,
+    useSetupSteps,
+    dismissDashboardAlerts,
+    forgetMissingDisk,
+    ALERT_LABELS,
+    type NodeDisk,
     useAppearance,
     useAuth,
     useBranding,
@@ -11,8 +19,15 @@ import {
     usePermissions,
     type DashboardProps,
 } from '@proxmotion/theme-sdk';
+import { ref } from 'vue';
+defineOptions({
+    layout: {
+        breadcrumbs: [{ title: 'Admin', href: screenLinks.dashboard() }],
+    },
+});
 const props = defineProps<DashboardProps>();
-const { serverStats, reload, reloading, show } = useDashboard(props);
+const { alerts, toggleTasks, tasksOpen, serverStats, reload, reloading, show } =
+    useDashboard(props);
 const branding = useBranding();
 const { formatNumber } = useFormatters();
 const { user } = useAuth();
@@ -23,6 +38,27 @@ const { locale, availableLocales, pending, error, updateLocale, t } =
 const { appearance, updateAppearance } = useAppearance();
 const modes = ['light', 'dark', 'system'] as const;
 const labels = { light: 'Light', dark: 'Dark', system: 'System' };
+const steps = useSetupSteps(props);
+const { loading, load, STEP, MAX_TASKS } = useRecentTasks({
+    get query() {
+        return props.tasksQuery;
+    },
+});
+const pendingDisk = ref<NodeDisk | null>(null);
+const deleting = ref(false);
+function removeDisk() {
+    if (deleting.value || !pendingDisk.value) return;
+    const current = props.disks.find((d) => d.id === pendingDisk.value?.id);
+    if (!current) {
+        pendingDisk.value = null;
+        return;
+    }
+    deleting.value = true;
+    forgetMissingDisk(current, () => {
+        pendingDisk.value = null;
+        deleting.value = false;
+    });
+}
 </script>
 <template>
     <Head :title="t('Dashboard')" />
@@ -57,6 +93,122 @@ const labels = { light: 'Light', dark: 'Dark', system: 'System' };
                 {{ node.name }}
             </button>
         </div>
+        <div class="flex gap-2">
+            <button
+                v-for="(label, key) in overview.RANGE_LABELS"
+                :key="key"
+                :aria-pressed="range === key"
+                @click="show(scope, key)"
+            >
+                {{ t(label) }}
+            </button>
+        </div>
+        <aside v-if="alerts.length">
+            <div v-for="a in alerts" :key="a.key">
+                <component
+                    :is="a.href ? Link : 'span'"
+                    :href="a.href ?? undefined"
+                    >{{
+                        t(ALERT_LABELS[a.key] ?? a.key, {
+                            percent: String(a.value ?? ''),
+                        })
+                    }}
+                    {{ a.count }}</component
+                >
+                <button @click="dismissDashboardAlerts([a])">
+                    {{ t('Ignore') }}
+                </button>
+            </div>
+            <button @click="dismissDashboardAlerts(alerts)">
+                {{ t('Ignore all') }}
+            </button>
+        </aside>
+        <ol>
+            <li v-for="step in steps" :key="step.title">
+                <Link :href="step.href"
+                    >{{ step.done ? '✓' : '○' }} {{ t(step.title) }}</Link
+                >
+            </li>
+        </ol>
+        <div class="flex flex-wrap gap-3">
+            <Link :href="screenLinks.adopt()">{{ t('Adopt') }}</Link
+            ><Link :href="screenLinks.servers()">{{ t('Servers') }}</Link
+            ><Link :href="screenLinks.drifts()">{{ t('Drift') }}</Link>
+            <Link
+                v-for="node in live.nodes"
+                :key="node.uuid"
+                :href="screenLinks.showNode(node.uuid)"
+                >{{ node.name }}</Link
+            >
+        </div>
+        <button
+            v-for="disk in disks.filter((d) => !d.is_present)"
+            :key="disk.id"
+            @click="pendingDisk = disk"
+        >
+            {{ t('Delete :name', { name: disk.devpath }) }}
+        </button>
+        <div v-if="pendingDisk" role="alert">
+            {{ t('Delete :name?', { name: pendingDisk.devpath }) }}
+            {{
+                t(
+                    'Only the panel forgets this disk, e.g. after it was replaced. Nothing is changed on Proxmox.',
+                )
+            }}
+            <button :disabled="deleting" @click="removeDisk">
+                {{ t('Delete') }}</button
+            ><button :disabled="deleting" @click="pendingDisk = null">
+                {{ t('Cancel') }}
+            </button>
+        </div>
+        <button :aria-expanded="tasksOpen" @click="toggleTasks">
+            {{ t('Recent tasks') }}
+        </button>
+        <section v-if="tasksOpen" :aria-busy="loading">
+            <button
+                v-for="src in [null, 'panel', 'proxmox'] as const"
+                :key="src ?? 'all'"
+                :aria-pressed="tasksQuery.source === src"
+                @click="load({ source: src, limit: STEP })"
+            >
+                {{ src ?? t('All') }}
+            </button>
+            <button
+                v-for="status in [
+                    null,
+                    'running',
+                    'succeeded',
+                    'failed',
+                ] as const"
+                :key="status ?? 'any'"
+                :aria-pressed="tasksQuery.status === status"
+                @click="load({ status, limit: STEP })"
+            >
+                {{ status ?? t('Any status') }}
+            </button>
+            <details v-for="task in recentTasks" :key="task.id">
+                <summary>{{ task.type }} · {{ task.status }}</summary>
+                <Link
+                    v-if="task.server && !task.server.terminated"
+                    :href="screenLinks.showServer(task.server.uuid)"
+                    >{{ task.server.hostname }}</Link
+                >{{ task.error }}
+            </details>
+            <button
+                v-if="
+                    recentTasks.length >= tasksQuery.limit &&
+                    tasksQuery.limit < MAX_TASKS
+                "
+                :disabled="loading"
+                @click="
+                    load({
+                        limit: Math.min(MAX_TASKS, tasksQuery.limit + STEP),
+                    })
+                "
+            >
+                {{ t('Show more') }}
+            </button>
+        </section>
         <div class="compass-metrics">
             <Link
                 v-for="item in serverStats"

@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
 import { Play } from '@lucide/vue';
-import { computed, ref } from 'vue';
 import GuestScriptRuns from '@/components/admin/GuestScriptRuns.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -14,50 +12,13 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
-import { run } from '@/routes/admin/servers/scripts';
-import type { GuestScriptRun } from '@/types/admin';
-
-/**
- * The manual custom scripts of the server's OS template (docs/adr/0043): one
- * is run here as root (Linux) or SYSTEM (Windows), and the latest runs of
- * custom scripts on this server are listed with their output.
- */
-const props = defineProps<{
-    serverUuid: string;
-    hostname: string;
-    scripts: { uuid: string; name: string }[];
-    runs: GuestScriptRun[];
-    /** Not active, busy, the VM is not where the panel recorded it, or its guest agent cannot answer. */
-    disabled: boolean;
-}>();
-
-const chosen = ref<string | null>(props.scripts[0]?.uuid ?? null);
-const options = computed(() =>
-    props.scripts.map((script) => ({ value: script.uuid, label: script.name })),
-);
-const chosenName = computed(
-    () =>
-        props.scripts.find((script) => script.uuid === chosen.value)?.name ??
-        '',
-);
-
-const open = ref(false);
-const processing = ref(false);
-
-const confirm = () => {
-    if (chosen.value === null) {
-        return;
-    }
-
-    router.visit(run([props.serverUuid, chosen.value]), {
-        preserveScroll: true,
-        onStart: () => (processing.value = true),
-        onFinish: () => {
-            processing.value = false;
-            open.value = false;
-        },
-    });
-};
+import {
+    useServerScripts,
+    type ServerScriptsProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ServerScriptsProps>();
+const { chosen, options, chosenName, open, processing, confirm } =
+    useServerScripts(props);
 </script>
 
 <template>

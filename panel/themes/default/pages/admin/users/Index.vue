@@ -8,16 +8,22 @@ import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { index } from '@/routes/admin/users';
-import type { Props } from '@/screens/admin/users/Index';
-import { useIndex } from '@/screens/admin/users/Index';
 
+import {
+    screenLinks,
+    useAdministrators,
+    type AdministratorsProps as Props,
+} from '@proxmotion/theme-sdk';
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Administrators', href: index() }] },
+    layout: {
+        breadcrumbs: [
+            { title: 'Administrators', href: screenLinks.administrators() },
+        ],
+    },
 });
 
 defineProps<Props>();
-const { dialogOpen, form, openForm, submit } = useIndex();
+const { dialogOpen, form, openForm, submit } = useAdministrators();
 </script>
 
 <template>

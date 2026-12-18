@@ -1,113 +1,25 @@
 <script setup lang="ts">
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref, watch } from 'vue';
+import { type Ipv4FieldsProps, useServerIpv4 } from '@proxmotion/theme-sdk';
+
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import InputError from '@/components/InputError.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { Ipv4PoolOption, NetworkModel } from '@/types/admin';
 
 /**
  * The IPv4 addresses of a new server: from the first pool with room, or
  * from a chosen pool, optionally with the addresses ticked by hand (the first
  * ticked is the primary; the others the server needs are the next free ones).
  */
-const props = defineProps<{
-    pools: Ipv4PoolOption[];
-    location: string | null;
-    networkModel: NetworkModel | null;
-    /** How many IPv4 addresses the server gets. */
-    count: number;
-    errors: Record<string, string>;
-}>();
+const props = defineProps<Ipv4FieldsProps>();
 
 const pool = defineModel<string>('pool', { required: true });
 const addresses = defineModel<string[]>('addresses', { required: true });
 
-const search = ref('');
-
-const usablePools = computed(() =>
-    props.pools.filter(
-        (candidate) =>
-            candidate.location === props.location &&
-            candidate.network_model === props.networkModel,
-    ),
-);
-
-// "" = the first pool of the location with room for the server's addresses.
-const poolOptions = computed(() => [
-    { value: '', label: trans('Automatic (first pool with room)') },
-    ...usablePools.value.map((candidate) => ({
-        value: candidate.value,
-        disabled: candidate.free < props.count,
-        label: trans(':pool — :free free', {
-            pool: candidate.label,
-            free: String(candidate.free),
-        }),
-    })),
-]);
-
-const chosenPool = computed(() =>
-    usablePools.value.find((candidate) => candidate.value === pool.value),
-);
-
-watch(
-    poolOptions,
-    (options) => {
-        const current = options.find((option) => option.value === pool.value);
-
-        if (
-            current === undefined ||
-            ('disabled' in current && current.disabled)
-        ) {
-            pool.value = '';
-        }
-    },
-    { immediate: true },
-);
-
-// Addresses belong to the chosen pool and never exceed what the server gets.
-watch(
-    () => [pool.value, props.count] as const,
-    ([, count]) => {
-        const free = chosenPool.value?.addresses ?? [];
-        const kept = addresses.value
-            .filter((address) => free.includes(address))
-            .slice(0, Math.max(count, 0));
-
-        if (kept.length !== addresses.value.length) {
-            addresses.value = kept;
-        }
-    },
-);
-
-const shown = computed(() => {
-    const term = search.value.trim();
-    const free = chosenPool.value?.addresses ?? [];
-
-    return term === ''
-        ? free
-        : free.filter((address) => address.includes(term));
-});
-
-const toggle = (address: string, value: boolean | 'indeterminate') => {
-    addresses.value =
-        value === true
-            ? [...addresses.value, address]
-            : addresses.value.filter((chosen) => chosen !== address);
-};
-
-const full = computed(() => addresses.value.length >= props.count);
-
-const addressError = computed(
-    () =>
-        props.errors.ipv4_addresses ??
-        Object.entries(props.errors).find(([key]) =>
-            key.startsWith('ipv4_addresses.'),
-        )?.[1],
-);
+const { search, poolOptions, chosenPool, shown, toggle, full, addressError } =
+    useServerIpv4(props, pool, addresses);
 </script>
 
 <template>

@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import {
+    useDnsProviders,
+    type DnsProvidersProps,
+    networkRemoval,
+    networkLinks,
+} from '@proxmotion/theme-sdk';
 import { Head } from '@inertiajs/vue3';
 import { Pencil, Plug, Plus } from '@lucide/vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
@@ -9,15 +15,16 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Input } from '@/components/ui/input';
-import { destroy, index } from '@/routes/admin/dns-providers';
-import type { Props } from '@/screens/admin/dns-providers/Index';
-import { useIndex } from '@/screens/admin/dns-providers/Index';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'DNS providers', href: index() }] },
+    layout: {
+        breadcrumbs: [
+            { title: 'DNS providers', href: networkLinks.dnsProviders() },
+        ],
+    },
 });
 
-defineProps<Props>();
+defineProps<DnsProvidersProps>();
 const {
     driverOptions,
     dialogOpen,
@@ -28,7 +35,8 @@ const {
     pending,
     busy,
     runTest,
-} = useIndex();
+} = useDnsProviders();
+const removeItem = networkRemoval.provider;
 </script>
 
 <template>
@@ -92,8 +100,8 @@ const {
                     >
                         <Pencil class="h-4 w-4" />
                     </Button>
-                    <ConfirmDelete
-                        :action="destroy(provider.uuid)"
+                    <DeletePrompt
+                        :submit="(finish) => removeItem(provider.uuid, finish)"
                         :name="provider.name"
                     />
                 </div>

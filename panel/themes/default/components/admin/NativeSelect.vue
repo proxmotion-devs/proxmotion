@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends string | number">
+import { mergeClasses as cn } from '@proxmotion/theme-sdk';
 import { computed } from 'vue';
 import type { HTMLAttributes } from 'vue';
-import { cn } from '@/lib/utils';
 
 type Option = { value: T; label: string; disabled?: boolean; group?: string };
 

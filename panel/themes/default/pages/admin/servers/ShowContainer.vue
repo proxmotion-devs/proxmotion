@@ -5,7 +5,7 @@ import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
 import Notice from '@/components/admin/Notice.vue';
 import CopyButton from '@/components/admin/CopyButton.vue';
 import ServerStatusBadge from '@/components/admin/ServerStatusBadge.vue';
-import TypedConfirmDialog from '@/components/admin/TypedConfirmDialog.vue';
+import ServerConfirmation from '@/components/servers/ServerConfirmation.vue';
 import Heading from '@/components/Heading.vue';
 import FailedTaskNotice from '@/components/servers/FailedTaskNotice.vue';
 import PowerControls from '@/components/servers/PowerControls.vue';
@@ -14,34 +14,32 @@ import TaskList from '@/components/servers/TaskList.vue';
 import TaskAnnouncer from '@/components/servers/TaskAnnouncer.vue';
 import ReinstallContainerDialog from '@/components/servers/ReinstallContainerDialog.vue';
 import { Button } from '@/components/ui/button';
-import { formatMib } from '@/lib/format';
-import {
-    destroy,
-    console as consolePage,
-    power,
-    recoveryConsole,
-    retry,
-} from '@/routes/admin/servers';
-import type { PowerAction } from '@/types/admin';
-import type { Props } from '@/screens/admin/servers/ShowContainer';
-import { useShowContainer } from '@/screens/admin/servers/ShowContainer';
 
-import { useServerPower } from '@proxmotion/theme-sdk';
-const props = defineProps<Props>();
+import {
+    useServerPower,
+    useContainerDetails,
+    useServerAccess,
+    useFormatters,
+    type ContainerDetailsProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ContainerDetailsProps>();
+const { formatMib } = useFormatters();
+const { tab, tabs, busy, elsewhere, notice, blocked } =
+    useContainerDetails(props);
 const {
-    tab,
-    busy,
-    elsewhere,
-    passwordRequest,
+    consoleUrl,
+    recoveryUrl,
     revealedPassword,
+    revealing,
     passwordFailed,
     revealPassword,
-} = useShowContainer(props);
+    hidePassword,
+} = useServerAccess(props, tab);
 const controller = useServerPower(() => ({
     server: props.server,
     power: props.live?.power,
     vm: props.live?.vm,
-    busy: busy.value || !props.live,
+    busy: blocked.value,
 }));
 </script>
 
@@ -83,16 +81,11 @@ const controller = useServerPower(() => ({
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <Button
-                    v-if="
-                        server.status === 'active' &&
-                        live?.vm === 'present' &&
-                        live.power === 'running' &&
-                        !busy
-                    "
+                    v-if="consoleUrl"
                     as="a"
                     variant="outline"
                     size="sm"
-                    :href="consolePage(server.uuid).url"
+                    :href="consoleUrl"
                     target="_blank"
                     rel="noopener noreferrer"
                 >
@@ -104,33 +97,23 @@ const controller = useServerPower(() => ({
                     :power="live.power"
                     :controller="controller"
                     :busy="busy"
-                    :action="
-                        (action: PowerAction) =>
-                            power({ server: server.uuid, action })
-                    "
+                    :server="server.uuid"
                     :hostname="server.hostname"
                     :can-suspend="false"
                 />
             </div>
         </div>
 
-        <Notice v-if="live?.vm === 'missing'" tone="danger">
-            {{ $t('Proxmox could not find this container in the cluster.') }}
-        </Notice>
-        <Notice v-else-if="live?.vm === 'elsewhere'" tone="danger">
-            {{
-                $t('Proxmox reports this container on :node.', {
-                    node: live.node ?? '',
-                })
-            }}
-        </Notice>
+        <Notice v-if="notice" tone="danger">{{
+            $t(notice.label, notice.params)
+        }}</Notice>
         <FailedTaskNotice
             v-if="server.can_retry"
             :tasks="tasks"
             :hostname="server.hostname"
             :can-retry="true"
-            :retry="retry(server.uuid)"
-            :rebuild="null"
+            :server="server.uuid"
+            :rebuild="false"
             @show-tasks="tab = 'tasks'"
         />
 
@@ -140,17 +123,12 @@ const controller = useServerPower(() => ({
                 :aria-label="$t('Server sections')"
             >
                 <TabsTrigger
-                    value="overview"
+                    v-for="item in tabs"
+                    :key="item.value"
+                    :value="item.value"
                     class="-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=active]:border-foreground data-[state=active]:text-foreground"
+                    >{{ $t(item.label) }}</TabsTrigger
                 >
-                    {{ $t('Overview') }}
-                </TabsTrigger>
-                <TabsTrigger
-                    value="tasks"
-                    class="-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=active]:border-foreground data-[state=active]:text-foreground"
-                >
-                    {{ $t('Tasks') }}
-                </TabsTrigger>
             </TabsList>
             <TabsContent value="overview" class="mt-4 space-y-4">
                 <section
@@ -161,15 +139,11 @@ const controller = useServerPower(() => ({
                     <h2 class="font-medium">{{ $t('Everyday tasks') }}</h2>
                     <div class="flex flex-wrap gap-2">
                         <Button
-                            v-if="
-                                live?.vm === 'present' &&
-                                live.power === 'running' &&
-                                !busy
-                            "
+                            v-if="recoveryUrl"
                             as="a"
                             variant="outline"
                             size="sm"
-                            :href="recoveryConsole(server.uuid).url"
+                            :href="recoveryUrl"
                             target="_blank"
                             rel="noopener noreferrer"
                         >
@@ -177,6 +151,7 @@ const controller = useServerPower(() => ({
                             {{ $t('Recovery console') }}
                         </Button>
                         <ReinstallContainerDialog
+                            :key="server.uuid + '-ReinstallContainerDialog'"
                             v-if="server.archive && !server.billing_system"
                             :server="server.uuid"
                             :hostname="server.hostname"
@@ -266,11 +241,17 @@ const controller = useServerPower(() => ({
                     </p>
                     <p v-if="revealedPassword" class="font-mono break-all">
                         {{ revealedPassword }}
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            @click="hidePassword"
+                            >{{ $t('Hide password') }}</Button
+                        >
                     </p>
                     <Button
                         v-else
                         variant="outline"
-                        :disabled="passwordRequest.processing"
+                        :disabled="revealing"
                         @click="revealPassword"
                     >
                         {{ $t('Show password') }}
@@ -286,8 +267,10 @@ const controller = useServerPower(() => ({
                     v-if="server.can_terminate && !busy && !elsewhere"
                     class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
                 >
-                    <TypedConfirmDialog
-                        :action="destroy(server.uuid)"
+                    <ServerConfirmation
+                        :server="server.uuid"
+                        operation="terminate"
+                        :disabled="busy"
                         :hostname="server.hostname"
                         :icon="Trash2"
                         label="Delete container"

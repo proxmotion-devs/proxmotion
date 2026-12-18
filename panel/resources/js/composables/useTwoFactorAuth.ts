@@ -1,6 +1,6 @@
 import { useHttp } from '@inertiajs/vue3';
 import type { ComputedRef, Ref } from 'vue';
-import { computed, ref } from 'vue';
+import { computed, ref, onScopeDispose } from 'vue';
 import { qrCode, recoveryCodes, secretKey } from '@/routes/two-factor';
 
 export type UseTwoFactorAuthReturn = {
@@ -18,46 +18,59 @@ export type UseTwoFactorAuthReturn = {
     fetchRecoveryCodes: () => Promise<void>;
 };
 
-const errors = ref<string[]>([]);
-const manualSetupKey = ref<string | null>(null);
-const qrCodeSvg = ref<string | null>(null);
-const recoveryCodesList = ref<string[]>([]);
-
-const hasSetupData = computed<boolean>(
-    () => qrCodeSvg.value !== null && manualSetupKey.value !== null,
-);
-
 export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
-    const http = useHttp();
+    let setupVersion = 0,
+        recoveryVersion = 0,
+        disposed = false;
+    const qr = useHttp(),
+        keyRequest = useHttp(),
+        codes = useHttp();
+    const errors = ref<string[]>([]);
+    const manualSetupKey = ref<string | null>(null);
+    const qrCodeSvg = ref<string | null>(null);
+    const recoveryCodesList = ref<string[]>([]);
+
+    const hasSetupData = computed<boolean>(
+        () => qrCodeSvg.value !== null && manualSetupKey.value !== null,
+    );
 
     const fetchQrCode = async (): Promise<void> => {
+        if (disposed) return;
+        const version = setupVersion;
         try {
-            const { svg } = (await http.submit(qrCode())) as {
+            const { svg } = (await qr.submit(qrCode())) as {
                 svg: string;
                 url: string;
             };
 
-            qrCodeSvg.value = svg;
+            if (version === setupVersion) qrCodeSvg.value = svg;
         } catch {
+            if (version !== setupVersion) return;
             errors.value.push('Failed to fetch QR code');
             qrCodeSvg.value = null;
         }
     };
 
     const fetchSetupKey = async (): Promise<void> => {
+        if (disposed) return;
+        const version = setupVersion;
         try {
-            const { secretKey: key } = (await http.submit(secretKey())) as {
+            const { secretKey: key } = (await keyRequest.submit(
+                secretKey(),
+            )) as {
                 secretKey: string;
             };
 
-            manualSetupKey.value = key;
+            if (version === setupVersion) manualSetupKey.value = key;
         } catch {
+            if (version !== setupVersion) return;
             errors.value.push('Failed to fetch a setup key');
             manualSetupKey.value = null;
         }
     };
 
     const clearSetupData = (): void => {
+        setupVersion++;
         manualSetupKey.value = null;
         qrCodeSvg.value = null;
         clearErrors();
@@ -69,32 +82,31 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
 
     const clearTwoFactorAuthData = (): void => {
         clearSetupData();
-        clearErrors();
+        recoveryVersion++;
         recoveryCodesList.value = [];
     };
 
-    const fetchRecoveryCodes = async (): Promise<void> => {
+    const fetchRecoveryCodes = async () => {
+        if (disposed) return;
+        const version = ++recoveryVersion;
+        clearErrors();
+        recoveryCodesList.value = [];
         try {
-            clearErrors();
-            recoveryCodesList.value = (await http.submit(
-                recoveryCodes(),
-            )) as string[];
+            const result = (await codes.submit(recoveryCodes())) as string[];
+            if (version === recoveryVersion) recoveryCodesList.value = result;
         } catch {
-            errors.value.push('Failed to fetch recovery codes');
-            recoveryCodesList.value = [];
+            if (version === recoveryVersion)
+                errors.value.push('Failed to fetch recovery codes');
         }
     };
-
-    const fetchSetupData = async (): Promise<void> => {
-        try {
-            clearErrors();
-            await Promise.all([fetchQrCode(), fetchSetupKey()]);
-        } catch {
-            qrCodeSvg.value = null;
-            manualSetupKey.value = null;
-        }
+    onScopeDispose(() => {
+        disposed = true;
+        clearTwoFactorAuthData();
+    });
+    const fetchSetupData = async () => {
+        clearSetupData();
+        await Promise.all([fetchQrCode(), fetchSetupKey()]);
     };
-
     return {
         qrCodeSvg,
         manualSetupKey,

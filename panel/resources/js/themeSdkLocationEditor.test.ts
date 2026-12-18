@@ -10,7 +10,10 @@ import {
 import Index from '@/pages/admin/locations/Index.vue';
 import { hasUnsavedChanges } from '@/lib/unsavedChanges';
 
-vi.mock('laravel-vue-i18n', () => ({ trans: (key: string) => key }));
+vi.mock('laravel-vue-i18n', async (original) => ({
+    ...(await original<typeof import('laravel-vue-i18n')>()),
+    trans: (key: string) => key,
+}));
 vi.mock(import('@inertiajs/vue3'), async (original) => ({
     ...(await original()),
     Head: { template: '<div />' } as never,

@@ -1,6 +1,7 @@
+import { fields } from '../infrastructure';
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import { store, test, update } from '@/routes/admin/dns-providers';
 
@@ -49,21 +50,43 @@ export function useIndex() {
         dialogOpen.value = true;
     };
 
+    watch(
+        [dialogOpen, () => form.driver],
+        ([open, driver]) => {
+            if (!open || driver !== 'powerdns') form.api_key = '';
+        },
+        { flush: 'sync' },
+    );
     const submit = () =>
-        form.submit(editing.value ? update(editing.value.uuid) : store(), {
-            preserveScroll: true,
-            onSuccess: () => (dialogOpen.value = false),
-        });
+        dialogOpen.value &&
+        !form.processing &&
+        form
+            .transform((data) =>
+                data.driver === 'powerdns'
+                    ? data
+                    : { name: data.name, driver: data.driver },
+            )
+            .submit(editing.value ? update(editing.value.uuid) : store(), {
+                preserveScroll: true,
+                onSuccess: () => (dialogOpen.value = false),
+            });
 
     // Asks the DNS server, which can take a while.
     const { pending, busy, visit } = usePendingVisit();
     const runTest = (provider: Provider) =>
+        provider.driver === 'powerdns' &&
         visit(provider.uuid, test(provider.uuid));
     return {
         driverOptions,
         dialogOpen,
         editing,
-        form,
+        form: fields(form, [
+            'name',
+            'driver',
+            'api_url',
+            'server_id',
+            'api_key',
+        ]),
         openForm,
         submit,
         pending,

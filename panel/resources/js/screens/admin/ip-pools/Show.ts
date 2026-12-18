@@ -1,13 +1,20 @@
+import { fields } from '../infrastructure';
 import { router, setLayoutProps, useForm } from '@inertiajs/vue3';
 
 import { computed, ref, watch } from 'vue';
 import {
     bulk,
+    destroy,
     keepOnly,
     store as storeAddresses,
     update as updateAddress,
 } from '@/routes/admin/ip-addresses';
-import { index, show } from '@/routes/admin/ip-pools';
+import {
+    index,
+    show,
+    rdnsExport,
+    rdnsMarkApplied,
+} from '@/routes/admin/ip-pools';
 import { NETWORK_MODELS } from '@/types/admin';
 import type {
     IpAddress,
@@ -44,7 +51,7 @@ export function useShow(props: Readonly<Props>) {
         ],
     });
 
-    const locations: LocationOption[] = [props.pool.location];
+    const locations = computed<LocationOption[]>(() => [props.pool.location]);
     const editOpen = ref(false);
     const modelLabel =
         NETWORK_MODELS.find((model) => model.value === props.pool.network_model)
@@ -69,10 +76,12 @@ export function useShow(props: Readonly<Props>) {
     };
 
     // Selection for bulk actions (current page only)
+    const bulkPending = ref(false);
     const selected = ref<number[]>([]);
     watch(
         () => props.addresses.data,
         () => (selected.value = []),
+        { flush: 'sync' },
     );
     const allSelected = computed(
         () =>
@@ -86,14 +95,30 @@ export function useShow(props: Readonly<Props>) {
                 : [];
     };
     const toggleOne = (id: number, value: boolean | 'indeterminate') => {
+        if (
+            !props.addresses.data.some((a) => a.id === id) ||
+            selected.value.includes(id) === (value === true)
+        )
+            return;
         selected.value =
             value === true
                 ? [...selected.value, id]
                 : selected.value.filter((existing) => existing !== id);
     };
     const runBulk = (action: 'delete' | 'reserve' | 'unreserve') => {
+        if (bulkPending.value) return;
+        const ids = props.addresses.data
+            .filter((a) => selected.value.includes(a.id))
+            .map((a) => a.id);
+        if (!ids.length) return;
         router.visit(bulk(props.pool.uuid), {
-            data: { action, ids: selected.value },
+            data: { action, ids },
+            onStart: () => {
+                bulkPending.value = true;
+            },
+            onFinish: () => {
+                bulkPending.value = false;
+            },
             preserveScroll: true,
         });
     };
@@ -107,6 +132,7 @@ export function useShow(props: Readonly<Props>) {
         addOpen.value = true;
     };
     const submitAdd = () => {
+        if (!addOpen.value || addForm.processing) return;
         addForm.submit(storeAddresses(props.pool.uuid), {
             preserveScroll: true,
             onSuccess: () => (addOpen.value = false),
@@ -122,6 +148,7 @@ export function useShow(props: Readonly<Props>) {
         keepOpen.value = true;
     };
     const submitKeep = () => {
+        if (!keepOpen.value || keepForm.processing) return;
         keepForm.submit(keepOnly(props.pool.uuid), {
             preserveScroll: true,
             onSuccess: () => (keepOpen.value = false),
@@ -148,7 +175,12 @@ export function useShow(props: Readonly<Props>) {
         editAddressOpen.value = true;
     };
     const submitAddress = () => {
-        if (!editingAddress.value) {
+        if (
+            !editAddressOpen.value ||
+            addressForm.processing ||
+            !editingAddress.value ||
+            !props.addresses.data.some((a) => a.id === editingAddress.value?.id)
+        ) {
             return;
         }
 
@@ -157,7 +189,31 @@ export function useShow(props: Readonly<Props>) {
             onSuccess: () => (editAddressOpen.value = false),
         });
     };
+    function removeAddress(address: Address, finish: () => void) {
+        const current = props.addresses.data.find((a) => a.id === address.id);
+        if (!current || current.server) {
+            finish();
+            return;
+        }
+        router.visit(destroy(current.id), {
+            preserveScroll: true,
+            onFinish: finish,
+        });
+    }
+    const exportHref = computed(() =>
+        props.rdns.record_only ? rdnsExport(props.pool.uuid).url : null,
+    );
+    function markApplied() {
+        if (props.rdns.record_only && props.rdns.pending > 0)
+            router.visit(rdnsMarkApplied(props.pool.uuid), {
+                preserveScroll: true,
+            });
+    }
     return {
+        removeAddress,
+        exportHref,
+        markApplied,
+        bulkPending,
         locations,
         editOpen,
         modelLabel,
@@ -170,16 +226,20 @@ export function useShow(props: Readonly<Props>) {
         toggleOne,
         runBulk,
         addOpen,
-        addForm,
+        addForm: fields(addForm, ['addresses']),
         openAdd,
         submitAdd,
         keepOpen,
-        keepForm,
+        keepForm: fields(keepForm, ['addresses']),
         openKeep,
         submitKeep,
         editAddressOpen,
         editingAddress,
-        addressForm,
+        addressForm: fields(addressForm, [
+            'is_reserved',
+            'mac_address',
+            'notes',
+        ]),
         editAddress,
         submitAddress,
     };

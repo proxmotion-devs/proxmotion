@@ -1,14 +1,15 @@
 <script setup lang="ts">
+import { screenLinks, infrastructureRemoval } from '@proxmotion/theme-sdk';
+
 import SearchFocus from '@/components/admin/SearchFocus.vue';
 import { Head } from '@inertiajs/vue3';
 import { Pencil, Plus } from '@lucide/vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { destroy, index } from '@/routes/admin/locations';
 
 import {
     useLocationEditor,
@@ -18,7 +19,9 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
 import { computed, watch, nextTick, ref } from 'vue';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Locations', href: index() }] },
+    layout: {
+        breadcrumbs: [{ title: 'Locations', href: screenLinks.locations() }],
+    },
 });
 
 defineProps<LocationEditorProps>();
@@ -54,6 +57,7 @@ watch(failure, async () => {
         root?.querySelector<HTMLElement>('[role="alert"]')
     )?.focus();
 });
+const removeLocation = infrastructureRemoval.location;
 </script>
 
 <template>
@@ -130,8 +134,14 @@ watch(failure, async () => {
                                 >
                                     <Pencil class="h-4 w-4" />
                                 </Button>
-                                <ConfirmDelete
-                                    :action="destroy(location.uuid)"
+                                <DeletePrompt
+                                    :submit="
+                                        (finish) =>
+                                            removeLocation(
+                                                location.uuid,
+                                                finish,
+                                            )
+                                    "
                                     :name="location.name"
                                 />
                             </div>

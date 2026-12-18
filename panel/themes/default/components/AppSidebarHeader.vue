@@ -3,7 +3,7 @@ import AlertBell from '@/components/admin/alerts/AlertBell.vue';
 import ServerQuickFind from '@/components/admin/ServerQuickFind.vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { SidebarTrigger } from '@/components/ui/sidebar';
-import type { BreadcrumbItem } from '@/types';
+import type { BreadcrumbItem } from '@proxmotion/theme-sdk';
 
 withDefaults(
     defineProps<{

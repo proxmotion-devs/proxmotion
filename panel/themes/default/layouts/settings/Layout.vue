@@ -3,34 +3,8 @@ import { Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { useCurrentUrl } from '@/composables/useCurrentUrl';
-import { toUrl } from '@/lib/utils';
-import { edit as editAppearance } from '@/routes/appearance';
-import { edit as editNotifications } from '@/routes/notifications';
-import { edit as editProfile } from '@/routes/profile';
-import { edit as editSecurity } from '@/routes/security';
-import type { NavItem } from '@/types';
-
-const sidebarNavItems: NavItem[] = [
-    {
-        title: 'Profile',
-        href: editProfile(),
-    },
-    {
-        title: 'Security',
-        href: editSecurity(),
-    },
-    {
-        title: 'Appearance',
-        href: editAppearance(),
-    },
-    {
-        title: 'Notifications',
-        href: editNotifications(),
-    },
-];
-
-const { isCurrentOrParentUrl } = useCurrentUrl();
+import { useLayoutLinks } from '@proxmotion/theme-sdk';
+const { settings: sidebarNavItems } = useLayoutLinks();
 </script>
 
 <template>
@@ -49,16 +23,18 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
                 >
                     <Button
                         v-for="item in sidebarNavItems"
-                        :key="toUrl(item.href)"
+                        :key="item.href.url"
                         variant="ghost"
                         :class="[
                             'w-full justify-start',
-                            { 'bg-muted': isCurrentOrParentUrl(item.href) },
+                            { 'bg-muted': item.active },
                         ]"
                         as-child
                     >
-                        <Link :href="item.href">
-                            <component :is="item.icon" class="h-4 w-4" />
+                        <Link
+                            :href="item.href"
+                            :aria-current="item.active ? 'page' : undefined"
+                        >
                             {{ $t(item.title) }}
                         </Link>
                     </Button>

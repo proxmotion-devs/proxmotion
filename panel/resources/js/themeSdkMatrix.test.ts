@@ -130,9 +130,15 @@ for (const locale of ['en', 'tr']) {
                 }),
             );
             await flushPromises();
-            expect(
-                view.getComponent({ name: 'FormDialog' }).props('open'),
-            ).toBe(false);
+            if (compass) {
+                expect(
+                    view.find('#bulk-termination-confirmation').exists(),
+                ).toBe(false);
+            } else {
+                expect(
+                    view.getComponent({ name: 'FormDialog' }).props('open'),
+                ).toBe(false);
+            }
             expect(visit).toHaveBeenCalledOnce();
         });
     }

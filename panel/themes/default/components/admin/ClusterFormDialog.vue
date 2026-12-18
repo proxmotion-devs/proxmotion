@@ -1,82 +1,20 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
-import { computed, watch } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { store, update } from '@/routes/admin/clusters';
-import type { Cluster, LocationOption } from '@/types/admin';
-
-const props = defineProps<{
-    cluster: Cluster | null;
-    locations: LocationOption[];
-}>();
-
+import {
+    useClusterEditor,
+    type ClusterEditorProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ClusterEditorProps>();
 const open = defineModel<boolean>('open', { required: true });
-
-const form = useForm({
-    location: null as string | null,
-    name: '',
-    hosts: '',
-    port: 8006,
-    token_id: '',
-    token_secret: '',
-    verify_tls: true,
-    resource_pool: 'proxmotion',
-    is_active: true,
-});
-
-const locationOptions = computed(() =>
-    props.locations.map((location) => ({
-        value: location.uuid,
-        label: location.name,
-    })),
+const { form, locationOptions, hostErrors, submit } = useClusterEditor(
+    props,
+    open,
 );
-
-watch(open, (isOpen) => {
-    if (!isOpen) {
-        return;
-    }
-
-    const cluster = props.cluster;
-
-    form.clearErrors();
-    form.defaults({
-        location: cluster?.location.uuid ?? props.locations[0]?.uuid ?? null,
-        name: cluster?.name ?? '',
-        hosts: cluster?.hosts.join('\n') ?? '',
-        port: cluster?.port ?? 8006,
-        token_id: cluster?.token_id ?? '',
-        token_secret: '',
-        verify_tls: cluster?.verify_tls ?? true,
-        resource_pool: cluster ? (cluster.resource_pool ?? '') : 'proxmotion',
-        is_active: cluster?.is_active ?? true,
-    });
-    form.reset();
-});
-
-const hostErrors = computed(() =>
-    Object.entries(form.errors)
-        .filter(([key]) => key === 'hosts' || key.startsWith('hosts.'))
-        .map(([, message]) => message)
-        .join(' '),
-);
-
-const submit = () => {
-    form.transform((data) => ({
-        ...data,
-        hosts: data.hosts
-            .split(/[\s,]+/)
-            .map((host) => host.trim())
-            .filter(Boolean),
-    })).submit(props.cluster ? update(props.cluster.uuid) : store(), {
-        preserveScroll: true,
-        onSuccess: () => (open.value = false),
-    });
-};
 </script>
 
 <template>

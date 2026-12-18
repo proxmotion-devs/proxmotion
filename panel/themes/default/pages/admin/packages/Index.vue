@@ -2,7 +2,7 @@
 import SearchFocus from '@/components/admin/SearchFocus.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { Pencil, Plus } from '@lucide/vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
@@ -15,20 +15,25 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { backupScheduleOptions } from '@/lib/backupSchedules';
-import { formatMib, formatTraffic } from '@/lib/format';
-import { destroy, index } from '@/routes/admin/packages';
-import { index as placementGroupsIndex } from '@/routes/admin/placement-groups';
-import { NETWORK_MODELS } from '@/types/admin';
-import type { Props } from '@/screens/admin/packages/Index';
-import { useIndex } from '@/screens/admin/packages/Index';
+import {
+    backupScheduleOptions,
+    useFormatters,
+    screenLinks,
+    NETWORK_MODELS,
+    type PackageCatalogProps as Props,
+    usePackageCatalog,
+} from '@proxmotion/theme-sdk';
+const { formatMib, formatTraffic } = useFormatters();
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Packages', href: index() }] },
+    layout: {
+        breadcrumbs: [{ title: 'Packages', href: screenLinks.packages() }],
+    },
 });
 
 const props = defineProps<Props>();
 const {
+    remove,
     rulesetOptions,
     groupsByLocation,
     names,
@@ -42,7 +47,7 @@ const {
     networkModelErrors,
     submit,
     modelLabel,
-} = useIndex(props);
+} = usePackageCatalog(props);
 </script>
 
 <template>
@@ -209,8 +214,10 @@ const {
                                 >
                                     <Pencil class="h-4 w-4" />
                                 </Button>
-                                <ConfirmDelete
-                                    :action="destroy(pkg.uuid)"
+                                <DeletePrompt
+                                    :submit="
+                                        (finish) => remove(pkg.uuid, finish)
+                                    "
                                     :name="pkg.name"
                                 />
                             </div>
@@ -500,7 +507,7 @@ const {
             >
                 {{ $t('No placement groups yet.') }}
                 <Link
-                    :href="placementGroupsIndex()"
+                    :href="screenLinks.placementGroups()"
                     class="underline underline-offset-4"
                 >
                     {{ $t('Create one under Placement groups') }}
