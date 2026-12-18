@@ -18,6 +18,7 @@ use App\Models\Location;
 use App\Support\Database\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -145,18 +146,34 @@ class IpPoolController extends Controller
 
     public function destroy(Request $request, IpPool $ipPool): RedirectResponse
     {
-        $assigned = $ipPool->addresses()
-            ->where(fn ($query) => $query->whereNotNull('server_id')->orWhereNotNull('server_move_id'))
-            ->count();
+        $assigned = Cache::lock("provisioning:location:{$ipPool->location_id}", 30)->block(15, function () use ($request, $ipPool): int {
+            return DB::transaction(function () use ($request, $ipPool): int {
+                $pool = IpPool::query()->whereKey($ipPool->id)->lockForUpdate()->first();
+
+                if ($pool === null) {
+                    return 0;
+                }
+
+                $assigned = $pool->addresses()
+                    ->where(fn ($query) => $query->whereNotNull('server_id')->orWhereNotNull('server_move_id'))
+                    ->count();
+
+                if ($assigned > 0) {
+                    return $assigned;
+                }
+
+                AuditLog::record('ip_pool.deleted', $request->user(), $pool, ['name' => $pool->name, 'network' => $pool->network], $request->ip());
+                $pool->delete();
+
+                return 0;
+            });
+        });
 
         if ($assigned > 0) {
             $this->toast('error', ':count addresses of this pool are assigned to servers. Delete those servers first.', ['count' => (string) $assigned]);
 
             return back();
         }
-
-        AuditLog::record('ip_pool.deleted', $request->user(), $ipPool, ['name' => $ipPool->name, 'network' => $ipPool->network], $request->ip());
-        $ipPool->delete();
 
         $this->toast('success', 'IP pool deleted.');
 

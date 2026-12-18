@@ -369,6 +369,22 @@ class IpPoolManagementTest extends AdminTestCase
         $this->assertDatabaseCount('ip_addresses', 0);
     }
 
+    public function test_deleting_an_assigned_address_is_refused_and_free_address_is_deleted()
+    {
+        $pool = IpPool::factory()->create(['network' => '203.0.113.0/24']);
+        $free = $pool->addresses()->create(['address' => '203.0.113.10']);
+        $assigned = $pool->addresses()->create(['address' => '203.0.113.11']);
+        $assigned->forceFill(['server_id' => Server::factory()->create()->id])->save();
+
+        $this->delete(route('admin.ip-addresses.destroy', $assigned))
+            ->assertSessionHas('inertia.flash_data.toast.type', 'error');
+        $this->assertModelExists($assigned);
+
+        $this->delete(route('admin.ip-addresses.destroy', $free))
+            ->assertSessionHas('inertia.flash_data.toast.type', 'success');
+        $this->assertModelMissing($free);
+    }
+
     public function test_the_pool_page_shows_counts_search_and_protected_addresses()
     {
         $location = Location::factory()->create();
