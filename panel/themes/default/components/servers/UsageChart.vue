@@ -151,7 +151,18 @@ const hoverX = computed(() => {
 
 <template>
     <div class="grid gap-1">
-        <div class="relative">
+        <div class="relative" :class="{ 'pr-12': max === 100 }">
+            <div
+                v-if="max === 100"
+                class="absolute inset-y-0 right-0 flex flex-col justify-between text-right text-xs leading-none text-muted-foreground tabular-nums"
+            >
+                <span
+                    v-for="tick in [100, 75, 50, 25, 0]"
+                    :key="tick"
+                    :data-test="tick === 100 ? 'usage-chart-top' : undefined"
+                    >{{ format(tick) }}</span
+                >
+            </div>
             <svg
                 :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
                 preserveAspectRatio="none"
@@ -163,7 +174,9 @@ const hoverX = computed(() => {
                 @pointerleave="leave"
             >
                 <line
-                    v-for="share in [0, 0.5]"
+                    v-for="share in max === 100
+                        ? [0, 0.25, 0.5, 0.75]
+                        : [0, 0.5]"
                     :key="share"
                     :x1="0"
                     :x2="WIDTH"
@@ -225,6 +238,7 @@ const hoverX = computed(() => {
                 />
             </svg>
             <span
+                v-if="max !== 100"
                 class="pointer-events-none absolute top-0 left-1 text-xs text-muted-foreground"
                 data-test="usage-chart-top"
                 >{{ format(top) }}</span

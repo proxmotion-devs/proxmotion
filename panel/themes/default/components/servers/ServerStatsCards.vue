@@ -70,9 +70,19 @@ const uptime = computed(() => {
         : trans(':minutes min', { minutes: String(minutes) });
 });
 
+const bounded = (value: number) => Math.max(0, Math.min(100, value));
+const shareLabel = (value: number | null) =>
+    value === null ? '—' : String(bounded(value));
 const percent = (value: number | null) =>
-    value === null ? '—' : formatPercent(value);
+    value === null ? '—' : formatPercent(bounded(value));
 const bytes = (value: number | null) => formatBytes(value);
+
+const memoryLabel = (value: number | null) => {
+    const share = percentage(value, stats.value?.memory_total_bytes);
+    return share === null
+        ? bytes(value)
+        : `${bytes(value)} (${percent(share)})`;
+};
 
 const memoryShare = computed(() =>
     percentage(stats.value?.memory_bytes, stats.value?.memory_total_bytes),
@@ -169,6 +179,7 @@ const portShare = computed(() => {
                     :end="end"
                     :max="100"
                     :format="percent"
+                    percentage-axis
                 />
             </div>
 
@@ -187,7 +198,7 @@ const portShare = computed(() => {
                         stats?.memory_total_bytes
                             ? $t('of :total (:percent %)', {
                                   total: bytes(stats.memory_total_bytes),
-                                  percent: String(memoryShare ?? '—'),
+                                  percent: shareLabel(memoryShare),
                               })
                             : ' '
                     }}
@@ -203,7 +214,8 @@ const portShare = computed(() => {
                     ]"
                     :end="end"
                     :max="stats?.memory_total_bytes"
-                    :format="bytes"
+                    :format="memoryLabel"
+                    :percentage-axis="!!stats?.memory_total_bytes"
                 />
             </div>
 
@@ -242,7 +254,7 @@ const portShare = computed(() => {
                     {{
                         portSpeedMbps
                             ? $t('In: :percent % of the :speed Mbps port', {
-                                  percent: String(portShare ?? '—'),
+                                  percent: shareLabel(portShare),
                                   speed: String(portSpeedMbps),
                               })
                             : ' '

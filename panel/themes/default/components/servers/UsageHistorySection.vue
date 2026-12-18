@@ -127,7 +127,7 @@ const TRAFFIC_INTERVALS = {
 } as const;
 
 const percent = (value: number | null) =>
-    value === null ? '—' : formatPercent(value);
+    value === null ? '—' : formatPercent(Math.max(0, Math.min(100, value)));
 const traffic = (value: number | null) => formatTraffic(value ?? 0);
 </script>
 
