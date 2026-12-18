@@ -8,6 +8,7 @@ import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeConnectionToast } from '@/lib/connectionToast';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { installI18n } from '@/lib/i18n';
+import { visitOptions } from '@/lib/visitDefaults';
 
 // The name of Panel settings > Branding (docs/adr/0053), read on every title.
 const appName = () => usePage().props?.name || 'Proxmotion';
@@ -49,6 +50,10 @@ void createInertiaApp({
     },
     progress: {
         color: '#4B5563',
+    },
+    // A form redirected to another resource of the same page starts it afresh.
+    defaults: {
+        visitOptions,
     },
 });
 
