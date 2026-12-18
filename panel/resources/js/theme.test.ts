@@ -7,8 +7,13 @@ import Themes from '@/pages/admin/Themes.vue';
 import Login from '@/pages/auth/Login.vue';
 import Appearance from '@/pages/settings/Appearance.vue';
 
+const page = vi.hoisted(() => ({
+    props: { locale: 'en', availableLocales: ['en', 'tr'] },
+}));
+
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
+    usePage: () => page,
     Head: { render: () => null },
     Form: {
         template: '<form><slot :errors="{}" :processing="false" /></form>',
@@ -62,6 +67,7 @@ it.each([
 ] as const)(
     'renders inherited settings in %s with the selected heading',
     (locale, label, mode) => {
+        page.props.locale = locale;
         updateTheme(mode);
         const view = mount(Appearance, {
             global: {
