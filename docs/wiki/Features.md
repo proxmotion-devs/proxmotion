@@ -788,6 +788,7 @@ tasks per cluster under the stated server load.
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, the host upgrader, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
+On 17 and 18 December (1.0.4-beta.1 to beta.3) a three-node cluster with Ceph RBD and a standalone node, driven through a pool-limited token, brought the backlog to 115 verified and 34 partly verified of 172 checks; the [backlog](../guides/test-backlog.md) records each run under `lab-17`.
 
 ---
 
