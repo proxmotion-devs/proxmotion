@@ -11,7 +11,9 @@ use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
+use Closure;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Follows a running installer (docs/adr/0015) by reading its status.json
@@ -73,8 +75,10 @@ final readonly class InstallationPoller
         }
 
         if ($status['state'] === 'failed') {
-            $this->logs->finish($this->logs->current($installation));
-            $this->installations->failed($installation, $status['message'] ?? 'The installer failed.', $status['step']);
+            $this->settle($installation, function () use ($installation, $status): void {
+                $this->logs->finish($this->logs->current($installation));
+                $this->installations->failed($installation, $status['message'] ?? 'The installer failed.', $status['step']);
+            });
 
             return;
         }
@@ -88,8 +92,10 @@ final readonly class InstallationPoller
                 return;
             }
 
-            $this->logs->finish($this->logs->current($installation), $outputs);
-            $this->installations->installed($installation, $outputs, $status['step']);
+            $this->settle($installation, function () use ($installation, $outputs, $status): void {
+                $this->logs->finish($this->logs->current($installation), $outputs);
+                $this->installations->installed($installation, $outputs, $status['step']);
+            });
 
             return;
         }
@@ -107,8 +113,28 @@ final readonly class InstallationPoller
 
     private function timedOut(AppInstallation $installation): void
     {
-        $this->logs->finish($this->logs->current($installation));
-        $this->installations->failed($installation, __('The installation did not finish within :minutes minutes.', ['minutes' => (string) $installation->timeoutMinutes()]));
-        StopAppScript::dispatch($installation->id, AppGuest::installName($installation->uuid, $installation->attempts));
+        $this->settle($installation, function () use ($installation): void {
+            $this->logs->finish($this->logs->current($installation));
+            $this->installations->failed($installation, __('The installation did not finish within :minutes minutes.', ['minutes' => (string) $installation->timeoutMinutes()]));
+            StopAppScript::dispatch($installation->id, AppGuest::installName($installation->uuid, $installation->attempts));
+        });
+    }
+
+    /**
+     * Record an outcome only while the installation still installs, checked under its
+     * row lock: a cancel, reinstall, terminate, restore or rollback may have ended it
+     * while the guest was read, and some of those never take the pollers' cache lock.
+     *
+     * @param  Closure(): void  $write
+     */
+    private function settle(AppInstallation $installation, Closure $write): void
+    {
+        DB::transaction(function () use ($installation, $write): void {
+            $status = AppInstallation::query()->whereKey($installation->id)->lockForUpdate()->value('status');
+
+            if ($status === AppInstallationStatus::Installing) {
+                $write();
+            }
+        });
     }
 }

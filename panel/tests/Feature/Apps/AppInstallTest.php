@@ -197,6 +197,25 @@ class AppInstallTest extends TestCase
         $this->assertStringNotContainsString('PrivateKey', (string) json_encode($log->properties));
     }
 
+    public function test_an_installation_ended_while_its_status_was_read_is_not_brought_back()
+    {
+        $installation = $this->install();
+        $this->guestWrites($installation, 'status.json', ['status' => 'installed', 'progress' => 100, 'step' => 'Installed']);
+
+        // A rollback or restore removes it without the pollers' cache lock while the guest answers.
+        $this->proxmox->onRequest = function (string $method, string $path) use ($installation): void {
+            if (str_contains($path, '/agent/file-read')) {
+                DB::table('app_installations')->where('id', $installation->id)->update(['status' => AppInstallationStatus::Removed->value]);
+            }
+        };
+
+        $installation = $this->poll($installation);
+
+        $this->assertSame(AppInstallationStatus::Removed, $installation->status);
+        $this->assertNull($installation->outputs);
+        $this->assertNull($installation->finished_at);
+    }
+
     public function test_a_failed_installer_fails_the_installation_with_its_message()
     {
         $installation = $this->install();
