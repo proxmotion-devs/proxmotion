@@ -218,7 +218,8 @@ final readonly class ServerMover
                         throw new ProvisioningException('The server was moved but the move is not finished. Finish the move first.');
                     }
                 });
-                $task->forceFill(['server_move_id' => $move->id])->save();
+                // Dispatched after the commit: tasks:redispatch publishes it again if that is lost.
+                $task->forceFill(['server_move_id' => $move->id, 'dispatch_due_at' => now()])->save();
 
                 AuditLog::record('server.move_started', $actor, $server, $this->auditProperties($move), $ipAddress);
 
