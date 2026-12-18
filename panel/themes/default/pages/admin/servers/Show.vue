@@ -872,12 +872,7 @@ const { choose, processing, submitting } = controller;
                                     {{ $t('Created') }}
                                 </dt>
                                 <dd>
-                                    {{
-                                        formatDateTime(
-                                            server.provisioned_at ??
-                                                server.created_at,
-                                        )
-                                    }}
+                                    {{ formatDateTime(server.created_at) }}
                                 </dd>
                             </div>
                         </dl>

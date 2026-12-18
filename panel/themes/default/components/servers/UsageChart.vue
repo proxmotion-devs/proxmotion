@@ -23,6 +23,12 @@ const props = defineProps<{
     from: number;
     to: number;
     gapMs: number;
+    gaps?: {
+        start: number;
+        end: number;
+        labels: string[];
+        recovered?: boolean;
+    }[];
     /** Top of the scale; the largest value (or stack) shown when not given. */
     max?: number | null;
     format: (value: number | null) => string;
@@ -117,6 +123,7 @@ const middle = (point: ChartPoint) =>
         ? (point.time + point.end) / 2
         : point.time;
 
+const gap = ref<NonNullable<typeof props.gaps>[number] | null>(null);
 const hovered = ref<ChartPoint | null>(null);
 
 // Another range or node: a tooltip pinned by a touch would show a point no longer drawn.
@@ -124,6 +131,7 @@ watch(
     () => [props.from, props.to, props.points],
     () => {
         hovered.value = null;
+        gap.value = null;
     },
 );
 
@@ -132,13 +140,18 @@ const hover = (event: PointerEvent) => {
     const time =
         props.from + ((event.clientX - box.left) / box.width) * span.value;
 
-    hovered.value = nearestPoint(props.points, time, middle);
+    gap.value =
+        props.gaps?.find(
+            (item) => time > item.start && time < item.end && !item.recovered,
+        ) ?? null;
+    hovered.value = gap.value ? null : nearestPoint(props.points, time, middle);
 };
 
 // A tap shows its values until the next tap; a mouse hides them when it leaves.
 const leave = (event: PointerEvent) => {
     if (event.pointerType === 'mouse') {
         hovered.value = null;
+        gap.value = null;
     }
 };
 
@@ -151,7 +164,18 @@ const hoverX = computed(() => {
 
 <template>
     <div class="grid gap-1">
-        <div class="relative">
+        <div class="relative" :class="{ 'pr-12': max === 100 }">
+            <div
+                v-if="max === 100"
+                class="absolute inset-y-0 right-0 flex flex-col justify-between text-right text-xs leading-none text-muted-foreground tabular-nums"
+            >
+                <span
+                    v-for="tick in [100, 75, 50, 25, 0]"
+                    :key="tick"
+                    :data-test="tick === 100 ? 'usage-chart-top' : undefined"
+                    >{{ format(tick) }}</span
+                >
+            </div>
             <svg
                 :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
                 preserveAspectRatio="none"
@@ -163,7 +187,9 @@ const hoverX = computed(() => {
                 @pointerleave="leave"
             >
                 <line
-                    v-for="share in [0, 0.5]"
+                    v-for="share in max === 100
+                        ? [0, 0.25, 0.5, 0.75]
+                        : [0, 0.5]"
                     :key="share"
                     :x1="0"
                     :x2="WIDTH"
@@ -181,6 +207,31 @@ const hoverX = computed(() => {
                     class="stroke-border"
                     vector-effect="non-scaling-stroke"
                 />
+                <rect
+                    v-for="item in gaps"
+                    :key="item.start + item.labels.join()"
+                    :x="x(item.start)"
+                    y="0"
+                    :width="Math.max(1, x(item.end) - x(item.start))"
+                    :height="HEIGHT"
+                    :class="
+                        item.recovered
+                            ? 'fill-series-1 opacity-10'
+                            : 'fill-status-warning-fill opacity-20'
+                    "
+                    data-test="usage-gap-band"
+                >
+                    <title>
+                        {{ formatTime(item.start) }} –
+                        {{ formatTime(item.end) }} ·
+                        {{ $t(item.labels[0] ?? 'No measurements') }}
+                        {{
+                            item.recovered
+                                ? $t('Recovered from Proxmox RRD')
+                                : ''
+                        }}
+                    </title>
+                </rect>
                 <template v-if="type === 'bar'">
                     <rect
                         v-for="bar in bars"
@@ -225,10 +276,22 @@ const hoverX = computed(() => {
                 />
             </svg>
             <span
+                v-if="max !== 100"
                 class="pointer-events-none absolute top-0 left-1 text-xs text-muted-foreground"
                 data-test="usage-chart-top"
                 >{{ format(top) }}</span
             >
+            <div
+                v-if="gap"
+                class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 rounded-md border bg-popover px-3 py-2 text-xs shadow-sm"
+                data-test="gap-tooltip"
+            >
+                {{ formatTime(gap.start) }} – {{ formatTime(gap.end) }} ·
+                {{ $t('No measurements') }}
+                <div v-for="label in gap.labels" :key="label">
+                    {{ $t(label) }}
+                </div>
+            </div>
             <div
                 v-if="hovered"
                 class="pointer-events-none absolute bottom-full z-10 mb-1 rounded-md border bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-sm"

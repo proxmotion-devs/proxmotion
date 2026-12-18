@@ -43,6 +43,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $tls_fingerprint SHA-256 fingerprint of its certificate, for moves into it when the certificate is not publicly trusted
  * @property bool $is_active
  * @property string|null $pve_version
+ * @property Carbon|null $usage_checked_at
  * @property Carbon|null $last_synced_at
  * @property string|null $last_sync_error
  * @property HaSnapshot|null $ha_snapshot
@@ -78,6 +79,7 @@ class Cluster extends Model
             'incoming_token_secret' => 'encrypted',
             'verify_tls' => 'boolean',
             'is_active' => 'boolean',
+            'usage_checked_at' => 'datetime',
             'last_synced_at' => 'datetime',
             'ha_snapshot' => 'array',
             'firewall_enabled' => 'boolean',

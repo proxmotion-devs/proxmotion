@@ -82,6 +82,71 @@ const mountSection = () =>
     });
 
 describe('UsageHistorySection', () => {
+    it('identifies half-hour averages after a missed collection', async () => {
+        answer(
+            history({
+                interruptions: [
+                    {
+                        from: '2026-10-15T10:00:00Z',
+                        to: '2026-10-15T11:00:00Z',
+                        reason: 'paused',
+                        recovered: true,
+                        coarse: true,
+                    },
+                ],
+            }),
+        );
+        const wrapper = mountSection();
+        await flushPromises();
+        expect(wrapper.text()).toContain('Collection paused');
+        expect(wrapper.text()).toContain('30-minute RRD averages');
+        wrapper.unmount();
+    });
+    it('keeps the connection reason after graph repair', async () => {
+        answer(
+            history({
+                interruptions: [
+                    {
+                        from: '2026-10-15T10:00:00Z',
+                        to: '2026-10-15T10:25:00Z',
+                        reason: 'unreachable',
+                        recovered: true,
+                    },
+                ],
+            }),
+        );
+        const wrapper = mountSection();
+        await flushPromises();
+        expect(wrapper.text()).toContain('Proxmox API connection lost');
+        expect(wrapper.text()).toContain('Recovered from Proxmox RRD');
+        expect(wrapper.text()).not.toContain('No recorded operation');
+        wrapper.unmount();
+    });
+    it('marks gaps on the four lines and only names recorded operations', async () => {
+        answer(
+            history({
+                gaps: [
+                    {
+                        from: '2026-10-15T10:00:00Z',
+                        to: '2026-10-15T10:25:00Z',
+                        operations: ['reinstall'],
+                    },
+                    {
+                        from: '2026-10-15T11:00:00Z',
+                        to: '2026-10-15T11:20:00Z',
+                        operations: [],
+                    },
+                ],
+            }),
+        );
+        const wrapper = mountSection();
+        await flushPromises();
+        expect(wrapper.findAll('[data-test="usage-gap-band"]')).toHaveLength(8);
+        expect(wrapper.get('[data-test="usage-gaps"]').text()).toContain(
+            'OS reinstall',
+        );
+        expect(wrapper.text()).toContain('No recorded operation');
+    });
     beforeEach(() => {
         vi.stubGlobal('fetch', fetchMock);
         fetchMock.mockReset();

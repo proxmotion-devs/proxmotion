@@ -83,7 +83,14 @@ const answer = (
 const mountCards = (portSpeedMbps: number | null = 100) =>
     mount(ServerStatsCards, {
         props: { serverUuid: 'server-uuid', portSpeedMbps },
-        global: { mocks: { $t: (key: string) => key } },
+        global: {
+            mocks: {
+                $t: (key: string, params?: { percent?: string }) =>
+                    key === 'of :total (:percent %)'
+                        ? params?.percent + '%'
+                        : key,
+            },
+        },
     });
 
 describe('ServerStatsCards', () => {
@@ -104,6 +111,20 @@ describe('ServerStatsCards', () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+    });
+
+    it('bounds the displayed CPU and labels both percentage axes', async () => {
+        answer(sample({ cpu_percent: 103, memory_bytes: 3 * 1024 ** 3 }));
+        const wrapper = mountCards();
+        await flushPromises();
+        expect(wrapper.text()).not.toContain('103%');
+        expect(wrapper.get('[data-test="stats-memory"]').text()).not.toContain(
+            '150%',
+        );
+        const axes = wrapper.findAll('[data-test="percent-axis"]');
+        expect(axes).toHaveLength(2);
+        for (const axis of axes) expect(axis.text()).toBe('100%50%0%');
+        wrapper.unmount();
     });
 
     it('shows the figures and the last hour on opening', async () => {

@@ -240,6 +240,8 @@ class FakeProxmoxCluster
      */
     public $execHandler = null;
 
+    public bool $unsupportedFsInfo = false;
+
     /**
      * What "cloud-init status" prints per VM, one answer per check; the last repeats ("status: done" by default).
      *
@@ -748,6 +750,10 @@ class FakeProxmoxCluster
             case 'network-get-interfaces':
                 return $this->ok(['result' => $this->guestInterfaces[$vmid] ?? $this->defaultInterfaces($vmid)]);
             case 'get-fsinfo':
+                if ($this->unsupportedFsInfo) {
+                    return $this->ok(['result' => ['error' => ['class' => 'CommandNotFound']]]);
+                }
+
                 return $this->ok(['result' => $this->guestFileSystems[$vmid] ?? [
                     ['name' => 'sda1', 'mountpoint' => '/', 'type' => 'ext4', 'used-bytes' => 2 * 1024 ** 3, 'total-bytes' => 10 * 1024 ** 3, 'disk' => []],
                 ]]);
