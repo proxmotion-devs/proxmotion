@@ -55,8 +55,8 @@ class HandleIdempotency
             throw $e;
         }
 
-        // Server errors are not stored: the client may try again with the same key.
-        if ($response->getStatusCode() >= 500 || ! $response instanceof JsonResponse) {
+        // Server errors and transient conflicts (e.g. another task running) are not stored: the client may retry.
+        if ($response->getStatusCode() >= 500 || $response->getStatusCode() === 409 || ! $response instanceof JsonResponse) {
             IdempotencyKey::query()->whereKey($record->id)->whereNull('status_code')->delete();
 
             return $response;
