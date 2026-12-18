@@ -197,6 +197,19 @@ class AddressChangeTest extends TestCase
         $this->assertSame("{$new}/29", $this->guestInputs($server)['primary_ipv4']);
     }
 
+    public function test_apply_again_releases_what_a_failed_change_was_to_release()
+    {
+        $server = $this->server(ipv4: 2);
+        $extra = $server->ipAddresses()->where('is_primary', false)->sole();
+        $server->tasks()->forceCreate(['type' => TaskType::ChangeAddresses, 'status' => TaskStatus::Failed, 'steps' => [], 'input' => ['release_address_ids' => [$extra->id]]]);
+
+        $task = app(AddressChanger::class)->reapply($server->refresh(), $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertNull($extra->refresh()->server_id);
+        $this->assertNotContains($extra->address, $this->addresses($server));
+    }
+
     public function test_one_primary_per_version()
     {
         $server = $this->server(ipv4: 2);
