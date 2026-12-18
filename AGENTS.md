@@ -687,6 +687,17 @@ E1, E2, E4, E5 and E6 subsequently passed (E5 with its ZFS case on 2026-12-17). 
 
 ---
 
+### Planned after 1.0.4: roles, resource scopes and audit trail
+
+Agreed by the maintainers on 2026-12-18 for the release after 1.0.4, to start once the current real-system test round ends. The full brief is [issue #191](https://github.com/proxmotion-devs/proxmotion/issues/191). It includes:
+
+- customisable roles with per-operation permissions and per-user allow/deny overrides;
+- resource scopes per administrator (locations, clusters, nodes, with exceptions), enforced in every list, search, dashboard figure, report, export, task, broadcast and direct request;
+- user management;
+- an append-only audit trail that keeps actor and subject snapshots.
+
+Write an ADR first. Until it is built, the rule *every panel user is an administrator* (ADR 0007, §6, §7 rule 10) stays in force.
+
 ### Optional panel extensions (proposal only)
 
 Keep this as a planning item until maintainers explicitly request implementation. Write an ADR before choosing the runtime, trust model or packaging format. The first candidates are [proxmotion-IPMI](https://github.com/proxmotion-devs/proxmotion-IPMI) and [proxmotion-QNAP](https://github.com/proxmotion-devs/proxmotion-QNAP). Each should have its own repository and release cycle. Keep billing modules on billing servers and guest app recipes inside their existing workflow.
