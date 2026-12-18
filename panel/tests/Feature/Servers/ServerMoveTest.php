@@ -31,6 +31,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Moves\MoveTarget;
 use App\Provisioning\Moves\ServerMover;
+use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskFailer;
@@ -162,6 +163,22 @@ class ServerMoveTest extends TestCase
         $this->assertSame(WebhookEvent::ServerMoved, WebhookEvent::forTask(TaskType::Move, true));
     }
 
+    public function test_a_move_task_is_due_for_redispatch_once_it_is_committed()
+    {
+        Queue::fake([RunServerTask::class]);
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+
+        $task = $this->move(new MoveTarget(node: $pve2))->tasks()->sole();
+
+        // A dispatch lost after the commit is published again by tasks:redispatch.
+        $this->assertSame(TaskStatus::Queued, $task->status);
+        $this->assertNotNull($task->dispatch_due_at);
+        Queue::assertPushed(RunServerTask::class, 1);
+        $task->forceFill(['dispatch_due_at' => now()->subMinutes(2)])->save();
+        $this->artisan('tasks:redispatch')->assertSuccessful();
+        Queue::assertPushed(RunServerTask::class, 2);
+    }
+
     public function test_a_failed_migration_leaves_the_server_where_it_was()
     {
         $this->proxmox->failMigration = 'migration aborted';
@@ -199,6 +216,24 @@ class ServerMoveTest extends TestCase
         // A linked clone's disk names the template's base image, which only its node has.
         $this->proxmox->vms[$this->server->vmid]['config']['scsi0'] = "local-lvm:base-9000-disk-0/vm-{$this->server->vmid}-disk-0,size=40960M";
         $this->assertRefused(new MoveTarget(node: $pve2), 'The server is a linked clone on local storage and cannot be moved to another node yet.');
+    }
+
+    public function test_a_secondary_linked_disk_on_directory_storage_refuses_migration(): void
+    {
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+        $this->proxmox->vms[$this->server->vmid]['config']['scsi1'] = "local:9000/base-9000-disk-1.qcow2/{$this->server->vmid}/vm-{$this->server->vmid}-disk-1.qcow2,size=1024M";
+
+        $this->assertRefused(new MoveTarget(node: $pve2), 'The server is a linked clone on local storage and cannot be moved to another node yet.');
+    }
+
+    public function test_a_removed_target_node_is_rejected_by_move_validation(): void
+    {
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+        $pve2->delete();
+
+        $this->actingAs($this->admin)->post(route('admin.servers.move', $this->server), [
+            'target' => 'node', 'node' => $pve2->uuid,
+        ])->assertSessionHasErrors('node');
     }
 
     public function test_a_container_is_refused_before_proxmox_is_asked()
@@ -566,6 +601,20 @@ class ServerMoveTest extends TestCase
         $this->assertSame('somebody-else', $this->proxmox->vms[$move->source_vmid]['config']['name']);
     }
 
+    public function test_an_adopted_server_without_managed_addresses_can_move_locations(): void
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $this->server->ipAddresses()->update(['server_id' => null, 'is_primary' => false]);
+        $fra = Location::factory()->create(['code' => 'fra1']);
+        $target = $this->otherCluster($fra);
+        Queue::fake([RunServerTask::class]);
+
+        $move = $this->move(new MoveTarget(node: $target));
+
+        $this->assertSame($target->id, $move->target_node_id);
+        $this->assertSame(0, $move->reservedAddresses()->count());
+    }
+
     public function test_a_server_moves_to_another_location_with_new_addresses()
     {
         config(['proxmotion.moves.cross_cluster' => true]);
@@ -605,6 +654,26 @@ class ServerMoveTest extends TestCase
         $inputs = (string) ($this->other->guestFiles[$vmid]['/etc/proxmotion/addresses.json'] ?? '');
         $this->assertStringContainsString($new->address, $inputs);
         $this->assertSame(['check', 'shutdown', 'migrate', 'record', 'adopt', 'configure_network', 'firewall', 'start', 'wait_agent', 'guest_addresses', 'verify'], array_column($task->steps, 'key'));
+    }
+
+    public function test_a_new_address_with_its_own_mac_becomes_the_servers_mac()
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $fra = Location::factory()->create(['code' => 'fra1']);
+        $pool = IpPool::factory()->for($fra)->create(['network' => '198.51.100.0/29', 'gateway' => '198.51.100.1']);
+        app(GenerateIpAddresses::class)->handle($pool);
+        // Failover addresses with a provider-issued virtual MAC each.
+        $pool->addresses()->get()->each(fn (IpAddress $address, int $i) => $address->forceFill(['mac_address' => sprintf('02:00:00:00:00:%02x', $i + 16)])->save());
+        $pvec1 = $this->otherCluster($fra);
+        $vmid = $this->server->vmid;
+
+        $move = $this->move(new MoveTarget(node: $pvec1));
+
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->status, (string) $move->error);
+        $mac = (string) $this->server->refresh()->ipAddresses()->sole()->mac_address;
+        $this->assertSame($mac, $this->server->mac_address);
+        $this->assertStringContainsString("virtio={$mac}", strtolower((string) $this->other->vms[$vmid]['config']['net0']));
+        $this->assertContains(NetworkConfig::linkLocalAddress($mac), $this->other->vms[$vmid]['ipset']);
     }
 
     public function test_a_failed_move_to_another_location_starts_the_server_again_and_frees_the_new_addresses()
@@ -978,6 +1047,41 @@ class ServerMoveTest extends TestCase
         $this->assertNull($move->refresh()->migrated_at);
         $this->assertNull($move->settling_at, 'Proxmox said the copy is over: nothing is held any more.');
         $this->assertSame(0, IpAddress::query()->whereNotNull('server_move_id')->count());
+    }
+
+    public function test_a_copy_stopped_at_the_deadline_that_left_a_vm_at_the_target_keeps_the_target_held(): void
+    {
+        config(['proxmotion.moves.deadline_minutes' => 30]);
+        $this->proxmox->runningPolls['qmigrate'] = 10;
+        $this->proxmox->stoppedMigrationLeavesTarget = true;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $held = $move->reservedAddresses()->pluck('id')->all();
+        $this->work(0, $task);
+
+        Carbon::setTestNow(Carbon::now()->addMinutes(31));
+        $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#'] = 1;
+        $this->work(1, $task);
+
+        $task->refresh();
+        $move->refresh();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertNotSame([], $this->proxmox->stoppedTasks, 'The copy still running is stopped.');
+        $this->assertArrayHasKey($move->target_vmid, $this->other->vms, 'The stopped copy left its VM at the target.');
+        $this->assertNotNull($move->settling_at, 'Not settled while the target keeps a VM.');
+        $this->assertSame($held, $move->reservedAddresses()->pluck('id')->all());
+        $this->assertContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+        $this->assertStringContainsString('The task did not finish within 30 minutes.', (string) $move->error);
+        $this->assertStringContainsString("qm destroy {$move->target_vmid}", (string) $move->error, 'How to remove it is kept.');
+
+        // An administrator removed it as root: the next look releases the target.
+        unset($this->other->vms[$move->target_vmid]);
+        app()->call([Queue::pushed(StopMoveMigration::class)->last(), 'handle']);
+
+        $move->refresh();
+        $this->assertNull($move->settling_at);
+        $this->assertSame([], $move->reservedAddresses()->pluck('id')->all());
+        $this->assertNotContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
     }
 
     public function test_a_start_of_the_copy_cut_off_by_pveproxy_holds_the_target_until_proxmox_says_the_vm_moved(): void

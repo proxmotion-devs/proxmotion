@@ -31,6 +31,7 @@ use App\Proxmox\ProxmoxConnection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -307,7 +308,34 @@ class ClusterController extends Controller
         $data = $request->clusterData();
         $this->assertConnectionWorks([...$data, 'token_secret' => $data['token_secret'] ?? $cluster->token_secret]);
 
-        $cluster->update($data);
+        $source = $cluster->location_id;
+        $target = (int) $data['location_id'];
+
+        if ($source !== $target) {
+            $locations = [$source, $target];
+            sort($locations);
+            // Take the same locks in the same order as server moves and placement.
+            Cache::lock("provisioning:location:{$locations[0]}", 30)->block(15, function () use ($locations, $cluster, $data, $source): void {
+                Cache::lock("provisioning:location:{$locations[1]}", 30)->block(15, function () use ($cluster, $data, $source): void {
+                    $cluster->refresh();
+
+                    if ($cluster->location_id !== $source) {
+                        throw ValidationException::withMessages(['location' => __('The cluster location changed. Reload the page and try again.')]);
+                    }
+
+                    if (($error = ClusterRequest::locationChangeError($cluster)) !== null) {
+                        throw ValidationException::withMessages(['location' => $error]);
+                    }
+
+                    $cluster->update($data);
+                });
+            });
+        } else {
+            // A settings-only edit must not overwrite a concurrent location change.
+            unset($data['location_id']);
+            $cluster->update($data);
+        }
+
         SyncCluster::dispatch($cluster);
 
         $this->toast('success', 'Cluster updated.');

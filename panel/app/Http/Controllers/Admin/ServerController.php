@@ -32,6 +32,7 @@ use App\Domain\Servers\ServerReinstaller;
 use App\Domain\Servers\ServerSearch;
 use App\Domain\Servers\ServerSshKeys;
 use App\Domain\Settings\PanelSettings;
+use App\Domain\Usage\SuspensionTakeover;
 use App\Domain\Usage\TrafficPeriods;
 use App\Enums\AppInstallationStatus;
 use App\Enums\AppRunKind;
@@ -93,6 +94,7 @@ use App\Provisioning\TaskFailer;
 use App\Provisioning\TaskPlan;
 use App\Provisioning\TaskRunner;
 use App\Proxmox\Exceptions\ProxmoxException;
+use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -318,12 +320,6 @@ class ServerController extends Controller
                 ->map(fn (AppRecipe $app) => ['app' => $app, 'problem' => $eligibility->forServer($app, $server)]);
         };
 
-        // A secret shown once: on HTTPS (Web Crypto needs a secure context) keep it out
-        // of the browser's history state in plain text.
-        if (request()->secure() && session()->has('revealed_app_outputs')) {
-            Inertia::encryptHistory();
-        }
-
         $page = Inertia::render('admin/servers/Show', [
             'server' => [
                 'uuid' => $server->uuid,
@@ -383,7 +379,6 @@ class ServerController extends Controller
             ],
             'tasks' => fn () => $this->recentTasks($server, $failer, $plan, $estimates),
             // Outputs of one installed app, after Show details (AppController::outputs()).
-            'revealedAppOutputs' => session('revealed_app_outputs'),
             // Asked from Proxmox after the page has loaded, so a slow cluster does not block it.
             'power' => Inertia::defer(fn () => $liveState()['power']),
             // Whether the VM is where the panel recorded it (ServerLiveState).
@@ -569,7 +564,14 @@ class ServerController extends Controller
                 ->values(),
         ]);
 
-        return $this->secretPage($page, session()->has('revealed_app_outputs'));
+        // Outputs revealed once go as flash data, which Inertia never writes into
+        // the browser's history, so they stay out of it on HTTP as well as HTTPS.
+        $revealed = session('revealed_app_outputs');
+        if (is_array($revealed)) {
+            $page->flash('revealedAppOutputs', $revealed);
+        }
+
+        return $this->secretPage($page, is_array($revealed));
     }
 
     /**
@@ -665,14 +667,21 @@ class ServerController extends Controller
         })->all();
     }
 
-    public function suspend(SuspendServerRequest $request, Server $server, #[CurrentUser] User $admin): RedirectResponse
+    public function suspend(SuspendServerRequest $request, Server $server, #[CurrentUser] User $admin, SuspensionTakeover $takeover): RedirectResponse
     {
         $reason = $request->reason();
 
         // Suspended by the panel over its traffic quota or a usage limit: the suspension becomes
         // the administrator's, so the panel never unsuspends it by itself (docs/adr/0039 §8).
-        if ($server->status === ServerStatus::Suspended && $server->suspension_cause !== null) {
-            $server->forceFill(['suspension_cause' => null, 'suspension_reason' => $reason ?? $server->suspension_reason])->save();
+        try {
+            $takenOver = $takeover->takeOver($server, $reason);
+        } catch (ProvisioningException $e) {
+            $this->toast('error', $e->getMessage(), $e->replacements());
+
+            return back();
+        }
+
+        if ($takenOver) {
             AuditLog::record('server.suspended', $admin, $server, ['hostname' => $server->hostname, 'reason' => $reason, 'taken_over' => true], $request->ip());
             $this->toast('success', 'The server stays suspended until you or the billing system unsuspend it.');
 
@@ -680,9 +689,12 @@ class ServerController extends Controller
         }
 
         return $this->startTask($server, TaskType::Suspend, $admin, [ServerStatus::Active], 'Suspending the server…', function () use ($server, $admin, $request, $reason): void {
-            // Shown on the server page; cleared again when the server is unsuspended.
-            $server->forceFill(['suspension_reason' => $reason])->save();
             AuditLog::record('server.suspended', $admin, $server, ['hostname' => $server->hostname, 'reason' => $reason], $request->ip());
+        }, guard: function (Server $current) use ($reason): void {
+            // Shown on the server page; cleared again when the server is unsuspended. Written
+            // under the server's lock with the task, so a suspension that fails at once never
+            // leaves it on an active server.
+            $current->forceFill(['suspension_reason' => $reason])->save();
         });
     }
 
@@ -818,21 +830,33 @@ class ServerController extends Controller
 
     public function retry(Server $server, #[CurrentUser] User $admin): RedirectResponse
     {
-        // Retry whatever left the server in error: a delete, a reinstall or (by default) the creation.
+        // Retry whatever left the server in error: a delete, a reinstall, a restore,
+        // a rollback or (by default) the creation.
         $previous = $server->tasks()->latest('id')->first();
         $type = match ($previous?->type) {
             TaskType::Terminate => TaskType::Terminate,
             TaskType::Reinstall => TaskType::Reinstall,
+            TaskType::RestoreBackup => TaskType::RestoreBackup,
+            TaskType::RollbackSnapshot => TaskType::RollbackSnapshot,
             default => TaskType::Create,
         };
 
         $allowedFrom = $server->isStranded() ? [$server->status] : [ServerStatus::Error];
 
+        // The same backup or snapshot again, and whether the server ran before the first attempt.
+        if ($type === TaskType::RestoreBackup || $type === TaskType::RollbackSnapshot) {
+            return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', input: array_intersect_key($previous->input ?? [], array_flip(['backup', 'snapshot', 'was_running'])));
+        }
+
         if ($server->guest_type === GuestType::Lxc && $type === TaskType::Reinstall) {
             return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', secret: $previous->secret, input: $previous->input);
         }
 
-        return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…');
+        $input = in_array($previous?->type, [TaskType::Create, TaskType::Reinstall], true)
+            ? array_intersect_key($previous->input ?? [], array_flip(['fresh', 'previous_net0']))
+            : null;
+
+        return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', input: $input);
     }
 
     public function reinstallContainer(ReinstallContainerRequest $request, Server $server, #[CurrentUser] User $admin, PasswordGenerator $passwords, ContainerCatalog $catalog): RedirectResponse
@@ -988,7 +1012,7 @@ class ServerController extends Controller
      * @param  (callable(): void)|null  $queued  run once the task is queued, e.g. to audit it
      * @param  array<string, mixed>|null  $input
      */
-    private function startTask(Server $server, TaskType $type, User $admin, array $allowedFrom, string $message, ?callable $queued = null, #[SensitiveParameter] ?string $secret = null, ?array $input = null, ?string $redirectTo = null): RedirectResponse
+    private function startTask(Server $server, TaskType $type, User $admin, array $allowedFrom, string $message, ?callable $queued = null, #[SensitiveParameter] ?string $secret = null, ?array $input = null, ?string $redirectTo = null, ?Closure $guard = null): RedirectResponse
     {
         $redirect = $redirectTo === null ? back() : redirect()->to($redirectTo);
 
@@ -999,7 +1023,7 @@ class ServerController extends Controller
         }
 
         try {
-            $this->tasks->start($server, $type, $admin, secret: $secret, input: $input, allowedFrom: $allowedFrom);
+            $this->tasks->start($server, $type, $admin, secret: $secret, input: $input, allowedFrom: $allowedFrom, guard: $guard);
         } catch (ProvisioningException $e) {
             $this->toast('error', $e->getMessage(), $e->replacements());
 

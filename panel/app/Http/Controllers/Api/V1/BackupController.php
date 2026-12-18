@@ -59,15 +59,17 @@ class BackupController extends ApiController
     {
         $backup = $this->backupOf($server, $backup);
 
-        return $this->attempt($server, fn () => $this->backups->delete($server, $backup, $this->token($request), $request->ip()));
+        // Backups kept after termination may still be deleted, as ServerBackups::delete() allows.
+        return $this->attempt($server, fn () => $this->backups->delete($server, $backup, $this->token($request), $request->ip()), [ServerStatus::Active, ServerStatus::Suspended, ServerStatus::Terminated]);
     }
 
     /**
      * @param  Closure(): Task  $start
+     * @param  list<ServerStatus>  $allowed
      */
-    private function attempt(Server $server, Closure $start): JsonResponse
+    private function attempt(Server $server, Closure $start, array $allowed = [ServerStatus::Active, ServerStatus::Suspended]): JsonResponse
     {
-        if (! in_array($server->status, [ServerStatus::Active, ServerStatus::Suspended], true)) {
+        if (! in_array($server->status, $allowed, true)) {
             return $this->notPossible($server);
         }
 

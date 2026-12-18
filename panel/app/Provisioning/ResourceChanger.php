@@ -130,12 +130,14 @@ final readonly class ResourceChanger
      */
     private function reserveAddresses(Server $server, ServerSpec $target): array
     {
-        $release = [];
+        // Addresses a failed earlier task was to release do not count; this task releases them.
+        $pending = PendingReleases::of($server);
+        $release = $pending;
         $existingPool = $server->ipAddresses()->with('pool')->first()?->pool;
 
         foreach ([IpVersion::V4->value => $target->ipv4Count, IpVersion::V6->value => $target->ipv6Count] as $number => $wanted) {
             $version = IpVersion::from($number);
-            $current = $server->ipAddresses()->whereHas('pool', fn ($query) => $query->where('version', $version))->count();
+            $current = $server->ipAddresses()->whereHas('pool', fn ($query) => $query->where('version', $version))->whereNotIn('id', $pending)->count();
 
             if ($wanted > $current) {
                 $missing = $wanted - $current;
@@ -143,9 +145,9 @@ final readonly class ResourceChanger
 
                 if ($version === IpVersion::V4) {
                     $pool = $this->ips->sameNetworkPools($location, $server->network_model, IpVersion::V4, $existingPool)
-                        ->first(fn ($candidate) => $this->ips->freeIpv4Count($candidate) >= $missing)
+                        ->first(fn ($candidate) => $this->ips->freeIpv4Count($candidate, $server) >= $missing)
                         ?? throw ProvisioningException::noAddresses('IPv4');
-                    $this->ips->assign($server, $pool, $missing, null, 0);
+                    $this->ips->assign($server, $pool, $missing, null, 0, compatibleWith: $server);
                     $existingPool ??= $pool;
                 } else {
                     $pool = $this->ips->sameNetworkPools($location, $server->network_model, IpVersion::V6, $existingPool)->first();
@@ -158,7 +160,7 @@ final readonly class ResourceChanger
                     $existingPool ??= $pool;
                 }
             } elseif ($wanted < $current) {
-                foreach ($this->ips->surplus($server, $version, $wanted) as $address) {
+                foreach ($this->ips->surplus($server, $version, $wanted, except: $pending) as $address) {
                     $release[] = $address->id;
                 }
             }

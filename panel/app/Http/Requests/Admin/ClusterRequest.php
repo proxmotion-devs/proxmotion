@@ -8,6 +8,7 @@ use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Models\Cluster;
 use App\Models\Location;
+use App\Models\PlacementGroup;
 use App\Models\ServerMove;
 use App\Rules\Host;
 use Closure;
@@ -64,18 +65,36 @@ class ClusterRequest extends FormRequest
                 return;
             }
 
-            $servers = $cluster->servers()->where('status', '!=', ServerStatus::Terminated)->count();
-            $moves = ServerMove::query()
-                ->where(fn ($query) => $query->where('source_cluster_id', $cluster->id)->orWhere('target_cluster_id', $cluster->id))
-                ->where(fn ($query) => $query->whereIn('status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])->orWhereNotNull('settling_at'))
-                ->count();
-
-            if ($servers > 0) {
-                $validator->errors()->add('location', __(':count servers of this cluster are in its location. Move them before you change it.', ['count' => (string) $servers]));
-            } elseif ($moves > 0) {
-                $validator->errors()->add('location', __('A server move from or to this cluster is not finished. Change its location once it is.'));
+            if (($error = self::locationChangeError($cluster)) !== null) {
+                $validator->errors()->add('location', $error);
             }
         }];
+    }
+
+    public static function locationChangeError(Cluster $cluster): ?string
+    {
+        $servers = $cluster->servers()->where('status', '!=', ServerStatus::Terminated)->count();
+
+        if ($servers > 0) {
+            return __(':count servers of this cluster are in its location. Move them before you change it.', ['count' => (string) $servers]);
+        }
+
+        $moves = ServerMove::query()
+            ->where(fn ($query) => $query->where('source_cluster_id', $cluster->id)->orWhere('target_cluster_id', $cluster->id))
+            ->where(fn ($query) => $query->whereIn('status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+                ->orWhereNotNull('settling_at')
+                ->orWhere(fn ($moved) => $moved->whereNotNull('migrated_at')->whereNull('recorded_at')))
+            ->exists();
+
+        if ($moves) {
+            return __('A server move from or to this cluster is not finished. Change its location once it is.');
+        }
+
+        if (PlacementGroup::query()->whereHas('nodes', fn ($query) => $query->where('cluster_id', $cluster->id))->exists()) {
+            return __('Remove the nodes of this cluster from placement groups before changing its location.');
+        }
+
+        return null;
     }
 
     /**

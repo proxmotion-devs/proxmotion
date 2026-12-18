@@ -5,6 +5,7 @@ namespace Tests\Feature\Networking;
 use App\Domain\Infrastructure\DriftDetector;
 use App\Domain\Infrastructure\FirewallChecker;
 use App\Domain\Networking\GenerateIpAddresses;
+use App\Domain\Servers\ServerReinstaller;
 use App\Enums\DriftType;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
@@ -165,6 +166,62 @@ class GuestIsolationTest extends TestCase
         app(ServerFirewall::class)->apply($qemu, $server->refresh());
 
         $this->assertSame($before, count($this->proxmox->writes));
+    }
+
+    public function test_new_rules_are_added_before_the_old_ones_go_so_a_failure_keeps_the_isolation_rules()
+    {
+        $server = $this->create();
+        $vmid = $server->vmid;
+        $qemu = app(ProxmoxClientFactory::class)->forCluster($this->cluster)->qemu('pve1');
+        $before = $this->ruleComments($server);
+        $rules = $this->proxmox->vms[$vmid]['rules'];
+        [$rules[1], $rules[2]] = [$rules[2], $rules[1]];
+        $this->proxmox->vms[$vmid]['rules'] = $rules;
+        $this->proxmox->ruleAddsBeforeFailure = 2;
+
+        try {
+            app(ServerFirewall::class)->apply($qemu, $server->refresh());
+            $this->fail('The refused rule should have failed the apply.');
+        } catch (\Throwable) {
+            // expected
+        }
+
+        // Every old panel rule is still there, nothing was deleted yet.
+        $comments = $this->ruleComments($server);
+        foreach (array_column(QemuResource::ISOLATION_RULES, 'comment') as $comment) {
+            $this->assertContains($comment, $comments);
+        }
+        $this->assertContains('Proxmotion: no DHCP server', $comments);
+
+        $this->proxmox->ruleAddsBeforeFailure = null;
+        app(ServerFirewall::class)->apply($qemu, $server->refresh());
+
+        $this->assertSame($before, $this->ruleComments($server));
+    }
+
+    public function test_a_new_server_keeps_nothing_of_the_template_firewall()
+    {
+        // The template carries a rule, an IP set entry and an alias of its own; a clone copies them.
+        $this->proxmox->vms[9000]['rules'] = [['type' => 'in', 'action' => 'ACCEPT', 'proto' => 'tcp', 'dport' => '22', 'enable' => 1, 'comment' => 'template ssh']];
+        $this->proxmox->vms[9000]['ipset'] = ['192.0.2.99'];
+
+        $server = $this->create();
+
+        $this->assertNotContains('template ssh', $this->ruleComments($server));
+        $this->assertNotContains('192.0.2.99', $this->vm($server)['ipset'] ?? []);
+    }
+
+    public function test_reinstalling_an_adopted_server_writes_the_panel_rules_and_policy()
+    {
+        $server = $this->create();
+        $server->forceFill(['origin' => ServerOrigin::Adopted])->save();
+        $this->proxmox->vms[9000]['rules'] = [];
+
+        $task = app(ServerReinstaller::class)->request($server->refresh(), $server->osTemplate, [], $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertTrue(QemuResource::isolationRulesInPlace($this->vm($server)['rules']));
+        $this->assertSame('ACCEPT', $this->vm($server)['firewall']['policy_in'] ?? null);
     }
 
     public function test_a_freshly_provisioned_server_has_no_firewall_drift()

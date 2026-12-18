@@ -270,6 +270,45 @@ describe('SshKeysSection', () => {
         vi.unstubAllGlobals();
     });
 
+    it('drops a read that answers after the list changed', async () => {
+        let answer: (value: unknown) => void = () => {};
+        const fetchMock = vi.fn(
+            (_url: string, init: { signal: AbortSignal }) =>
+                new Promise((resolve) => {
+                    answer = resolve;
+                    init.signal.addEventListener('abort', () =>
+                        resolve({ ok: false, json: () => Promise.resolve({}) }),
+                    );
+                }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+        const wrapper = mountSection([key(1)]);
+
+        await wrapper.find('[data-test="read-ssh-keys"]').trigger('click');
+        const signal = fetchMock.mock.calls[0][1].signal;
+        await wrapper.setProps({
+            sshKeys: { keys: [key(1), key(2)], max: 20 } as ServerSshKeys,
+        });
+        answer({
+            ok: true,
+            json: () => Promise.resolve({ keys: [], missing: ['SHA256:key1'] }),
+        });
+        await flushPromises();
+
+        expect(signal.aborted).toBe(true);
+        expect(wrapper.find('[data-test="ssh-key-missing"]').exists()).toBe(
+            false,
+        );
+        expect(wrapper.find('[data-test="ssh-keys-read-error"]').exists()).toBe(
+            false,
+        );
+        expect(
+            wrapper.find('[data-test="read-ssh-keys"]').attributes('disabled'),
+        ).toBeUndefined();
+
+        vi.unstubAllGlobals();
+    });
+
     it('says why the keys inside could not be read', async () => {
         vi.stubGlobal(
             'fetch',

@@ -50,7 +50,9 @@ final class TaskFailer
         // These leave the VM half-built or half-deleted; the others leave it as it was.
         // The server goes first: should this fail, the task is still open and
         // RunServerTask::failed() ends both.
-        if ($task->type->failureBreaksServer()) {
+        // A restore or rollback that failed once the server's disk was being replaced
+        // leaves it in no known state: in error, until it is run again (Retry).
+        if ($task->type->failureBreaksServer() || self::replacedDisk($task)) {
             $task->server->discardChanges()->forceFill(['status' => ServerStatus::Error])->save();
         }
 
@@ -88,6 +90,15 @@ final class TaskFailer
         }
     }
 
+    private static function replacedDisk(Task $task): bool
+    {
+        return match ($task->type) {
+            TaskType::RestoreBackup => $task->hasCompleted('stop'),
+            TaskType::RollbackSnapshot => ($task->input['rollback_requested'] ?? false) === true,
+            default => false,
+        };
+    }
+
     /**
      * A move that failed while Proxmox may still copy its VM (its migration
      * started, or may have) keeps its target VMID and addresses until
@@ -109,7 +120,9 @@ final class TaskFailer
 
             $settling = $move->migrated_at === null
                 && $task->stage === 'migrate'
-                && (is_string($task->stageValue('upid')) || $task->stageValue('start_unknown') === true);
+                && (is_string($task->stageValue('upid'))
+                    || $task->stageValue('start_unknown') === true
+                    || $task->stageValue('target_leftover') === true);
 
             $move->markFailed($message, $settling);
 

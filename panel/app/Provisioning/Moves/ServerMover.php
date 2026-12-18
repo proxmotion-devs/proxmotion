@@ -29,13 +29,13 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Exceptions\TaskAlreadyRunning;
 use App\Provisioning\IpAllocator;
+use App\Provisioning\Pipelines\MoveDiskPipeline;
 use App\Provisioning\Placement\MovePlacement;
 use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\Placement\PlacementRules;
 use App\Provisioning\ServerSpec;
 use App\Provisioning\TaskRunner;
 use App\Provisioning\VmidAllocator;
-use App\Proxmox\Data\BootDisk;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Database\Eloquent\Collection;
@@ -167,7 +167,8 @@ final readonly class ServerMover
 
             $spec = $this->spec($server);
             [$ipv4Pool, $ipv6Pool] = $sameLocation ? [null, null] : $this->targetPools($server, $location, $spec, $target->ipv4Pool);
-            $bridge = $sameLocation ? $this->currentBridge($server) : ($ipv4Pool ?? $ipv6Pool)->bridge ?? 'vmbr0';
+            $targetPool = $ipv4Pool ?? $ipv6Pool;
+            $bridge = $sameLocation ? $this->currentBridge($server) : ($targetPool === null ? 'vmbr0' : $targetPool->bridge);
 
             $placement = $this->placer->placeMove(
                 $server,
@@ -218,7 +219,8 @@ final readonly class ServerMover
                         throw new ProvisioningException('The server was moved but the move is not finished. Finish the move first.');
                     }
                 });
-                $task->forceFill(['server_move_id' => $move->id])->save();
+                // Dispatched after the commit: tasks:redispatch publishes it again if that is lost.
+                $task->forceFill(['server_move_id' => $move->id, 'dispatch_due_at' => now()])->save();
 
                 AuditLog::record('server.move_started', $actor, $server, $this->auditProperties($move), $ipAddress);
 
@@ -383,11 +385,16 @@ final readonly class ServerMover
     {
         $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
         $config = $qemu->config($server->vmid) ?? [];
-        $disk = BootDisk::fromConfig($config);
-        $volume = $disk === null ? '' : (string) ($config[$disk->key] ?? '');
+        foreach (MoveDiskPipeline::volumes($config) as $volume) {
+            if (preg_match('#^([^:]+):(?:\d+/)?base-\d+-disk-\d+(?:\.[^/,]+)?/#', $volume, $match) !== 1) {
+                continue;
+            }
 
-        if (preg_match('#^[^:]+:base-\d+-disk-\d+/#', $volume) === 1 && ! ($server->storage->is_shared ?? false)) {
-            throw new ProvisioningException('The server is a linked clone on local storage and cannot be moved to another node yet.');
+            $shared = $server->node->storages()->where('name', $match[1])->where('is_shared', true)->exists();
+
+            if (! $shared) {
+                throw new ProvisioningException('The server is a linked clone on local storage and cannot be moved to another node yet.');
+            }
         }
 
         // The migration copies the disks to the target storage unless they stay on shared storage (MoveServerPipeline).

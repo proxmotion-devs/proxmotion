@@ -64,7 +64,7 @@ class ServerRequest extends FormRequest
             // "node", the node (and optionally storage) chosen here.
             'placement' => [Rule::requiredIf($custom), Rule::prohibitedIf(! $custom), 'nullable', Rule::in(['group', 'node'])],
             'placement_group' => ['nullable', 'required_if:placement,group', 'string', Rule::exists('placement_groups', 'uuid')],
-            'node' => ['nullable', 'required_if:placement,node', 'string', Rule::exists('nodes', 'uuid')],
+            'node' => ['nullable', 'required_if:placement,node', 'string', Rule::exists('nodes', 'uuid')->whereNull('deleted_at')],
             // Empty: the storage of the node with the most room.
             'storage' => ['nullable', 'string', 'max:191'],
             // Inactive templates too: administrators try a template on a server before offering it (docs/adr/0024 §8).

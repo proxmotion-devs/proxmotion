@@ -175,7 +175,8 @@ class AppInstallTest extends TestCase
         $this->actingAs($admin)->get(route('admin.servers.show', $this->server))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('apps.0.has_outputs', true)
-                ->where('revealedAppOutputs', null));
+                ->missing('revealedAppOutputs')
+                ->missingFlash('revealedAppOutputs'));
         $this->assertSame(0, AuditLog::query()->where('action', 'app.outputs_revealed')->count());
 
         $this->actingAs($admin)
@@ -186,15 +187,41 @@ class AppInstallTest extends TestCase
         $this->actingAs($admin)->get(route('admin.servers.show', $this->server))
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertInertia(fn (Assert $page) => $page
-                ->where('revealedAppOutputs.installation', $installation->uuid)
-                ->where('revealedAppOutputs.outputs.1.key', 'endpoint')
-                ->where('revealedAppOutputs.outputs.1.value', '203.0.113.2:51820')
-                ->where('revealedAppOutputs.outputs.0.filename', 'client.conf')
-                ->where('revealedAppOutputs.outputs.0.content_base64', base64_encode("[Interface]\nPrivateKey = secret\n")));
+                // Flash data, never a prop: Inertia keeps it out of the
+                // browser's history, on HTTP as well as HTTPS.
+                ->missing('revealedAppOutputs')
+                ->hasFlash('revealedAppOutputs.installation', $installation->uuid)
+                ->hasFlash('revealedAppOutputs.outputs.1.key', 'endpoint')
+                ->hasFlash('revealedAppOutputs.outputs.1.value', '203.0.113.2:51820')
+                ->hasFlash('revealedAppOutputs.outputs.0.filename', 'client.conf')
+                ->hasFlash('revealedAppOutputs.outputs.0.content_base64', base64_encode("[Interface]\nPrivateKey = secret\n")));
+
+        // Shown once: the next visit carries them no more.
+        $this->actingAs($admin)->get(route('admin.servers.show', $this->server))
+            ->assertInertia(fn (Assert $page) => $page->missingFlash('revealedAppOutputs'));
 
         $log = AuditLog::query()->where('action', 'app.outputs_revealed')->sole();
         $this->assertTrue($log->user?->is($admin) ?? false);
         $this->assertStringNotContainsString('PrivateKey', (string) json_encode($log->properties));
+    }
+
+    public function test_an_installation_ended_while_its_status_was_read_is_not_brought_back()
+    {
+        $installation = $this->install();
+        $this->guestWrites($installation, 'status.json', ['status' => 'installed', 'progress' => 100, 'step' => 'Installed']);
+
+        // A rollback or restore removes it without the pollers' cache lock while the guest answers.
+        $this->proxmox->onRequest = function (string $method, string $path) use ($installation): void {
+            if (str_contains($path, '/agent/file-read')) {
+                DB::table('app_installations')->where('id', $installation->id)->update(['status' => AppInstallationStatus::Removed->value]);
+            }
+        };
+
+        $installation = $this->poll($installation);
+
+        $this->assertSame(AppInstallationStatus::Removed, $installation->status);
+        $this->assertNull($installation->outputs);
+        $this->assertNull($installation->finished_at);
     }
 
     public function test_a_failed_installer_fails_the_installation_with_its_message()

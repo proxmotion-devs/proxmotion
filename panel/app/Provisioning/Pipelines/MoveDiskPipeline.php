@@ -350,6 +350,14 @@ final readonly class MoveDiskPipeline implements HandlesDeadline, HasOwnDeadline
      */
     private function clearCloudInitOnTarget(ProxmoxClient $client, Server $server, string $node, string $target, array $config): bool
     {
+        $qemu = $client->qemu($node);
+
+        if ($qemu->snapshots($server->vmid) !== []) {
+            return false;
+        }
+
+        $config = StaleVolumes::withPending($config, $qemu->pendingChanges($server->vmid));
+
         $volumes = array_filter(
             $client->nodes()->volumes($node, $target, $server->vmid),
             fn (string $volume) => self::isCloudInit($volume) && StaleVolumes::belongsTo($volume, $server->vmid),

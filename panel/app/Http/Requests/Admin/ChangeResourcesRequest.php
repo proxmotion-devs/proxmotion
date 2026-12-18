@@ -50,9 +50,14 @@ class ChangeResourcesRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator) {
+            // A package that failed validation (an array, an unknown UUID) is never looked up.
+            if ($validator->errors()->isNotEmpty() || ! $this->filled('package')) {
+                return;
+            }
+
             $package = $this->package();
 
-            if ($validator->errors()->isEmpty() && $package !== null && ! $package->network_models->contains($this->targetServer()->network_model)) {
+            if ($package !== null && ! $package->network_models->contains($this->targetServer()->network_model)) {
                 $validator->errors()->add('package', __('This package does not allow the network model of the server.'));
             }
         }];

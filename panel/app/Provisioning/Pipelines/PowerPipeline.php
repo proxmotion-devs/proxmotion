@@ -24,6 +24,7 @@ use App\Proxmox\Resources\QemuResource;
 use App\Proxmox\TaskWaiter;
 use Closure;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Sleep;
 
 /**
@@ -151,8 +152,11 @@ final readonly class PowerPipeline
 
         if ($action === PowerAction::Start || $action === PowerAction::Reboot) {
             $this->clearRebootRequired($server, $qemu);
-            // A new QEMU process: old disk copies of a disk move are free now.
-            $this->staleVolumes->clean($server);
+            // Only a new QEMU process frees old disk copies of a disk move: a Start of a VM
+            // that already ran (or was paused) keeps the process that may still hold them.
+            if ($action === PowerAction::Reboot || ! $running) {
+                $this->staleVolumes->clean($server);
+            }
             $this->refreshGuest($task, $server);
         }
     }
@@ -345,6 +349,28 @@ final readonly class PowerPipeline
         }
     }
 
+    /**
+     * Active again, unless the panel's own unsuspend at the end of a traffic period
+     * lost its suspension meanwhile: checked under the server's lock, as a billing
+     * system or administrator takes a suspension over under it.
+     *
+     * @throws ProvisioningException when the suspension is no longer the panel's
+     */
+    private function markUnsuspended(Task $task, Server $server): void
+    {
+        $periodEnded = (($task->input ?? [])['traffic_period_ended'] ?? false) === true;
+
+        DB::transaction(function () use ($server, $periodEnded): void {
+            $current = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+
+            if ($periodEnded && $current->suspension_cause !== SuspensionCause::Traffic) {
+                throw new ProvisioningException('The server is no longer suspended over its traffic quota.');
+            }
+
+            $server->forceFill(['status' => ServerStatus::Active, 'suspension_reason' => null, 'suspension_cause' => null, 'suspend_mode' => null])->save();
+        });
+    }
+
     public static function shutdownTimeout(): int
     {
         return max(10, (int) PanelSettings::get('shutdown_timeout_seconds'));
@@ -374,7 +400,7 @@ final readonly class PowerPipeline
             }
 
             $task->completeStep('start');
-            $server->forceFill(['status' => ServerStatus::Active, 'suspension_reason' => null, 'suspension_cause' => null, 'suspend_mode' => null])->save();
+            $this->markUnsuspended($task, $server);
 
             return;
         }
@@ -394,7 +420,7 @@ final readonly class PowerPipeline
 
         $task->completeStep($step);
         $this->guestScripts->waitForAgentStep($task, $server, self::UNSUSPEND_AGENT_SECONDS);
-        $server->forceFill(['status' => ServerStatus::Active, 'suspension_reason' => null, 'suspension_cause' => null, 'suspend_mode' => null])->save();
+        $this->markUnsuspended($task, $server);
         $this->clearRebootRequired($server, $qemu);
 
         // Started (not resumed): a new QEMU process, so old disk copies of a disk move are free now.

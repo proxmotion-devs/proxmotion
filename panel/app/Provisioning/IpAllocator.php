@@ -73,12 +73,12 @@ final class IpAllocator
      *
      * @throws ProvisioningException
      */
-    public function assign(Server|ServerMove $server, ?IpPool $ipv4Pool, int $ipv4Count, ?IpPool $ipv6Pool, int $ipv6Count): array
+    public function assign(Server|ServerMove $server, ?IpPool $ipv4Pool, int $ipv4Count, ?IpPool $ipv6Pool, int $ipv6Count, ?Server $compatibleWith = null): array
     {
         $assigned = [];
 
         if ($ipv4Pool !== null && $ipv4Count > 0) {
-            $free = $this->freeIpv4($ipv4Pool)->orderBy('id')->limit($ipv4Count)->lockForUpdate()->get();
+            $free = $this->freeIpv4($ipv4Pool, $compatibleWith)->orderBy('id')->limit($ipv4Count)->lockForUpdate()->get();
 
             if ($free->count() < $ipv4Count) {
                 throw ProvisioningException::noAddresses('IPv4');
@@ -165,9 +165,9 @@ final class IpAllocator
             || ($pool->bridge === $sameNetworkAs->bridge && $pool->vlan_tag === $sameNetworkAs->vlan_tag))->values();
     }
 
-    public function freeIpv4Count(IpPool $pool): int
+    public function freeIpv4Count(IpPool $pool, ?Server $compatibleWith = null): int
     {
-        return $this->freeIpv4($pool)->count();
+        return $this->freeIpv4($pool, $compatibleWith)->count();
     }
 
     public function freeIpv6CountUpTo(IpPool $pool, int $limit): int
@@ -292,15 +292,17 @@ final class IpAllocator
      * the newest ones. The primary address (the first of its version, the one
      * cloud-init configures) always stays.
      *
+     * @param  list<int>  $except  addresses left out (already being released)
      * @return EloquentCollection<int, IpAddress>
      */
-    public function surplus(Server $server, IpVersion $version, int $keep): EloquentCollection
+    public function surplus(Server $server, IpVersion $version, int $keep, array $except = []): EloquentCollection
     {
         // The primary first, then the oldest by assignment: an address with a
         // lower id may have been assigned later (a reused one).
         $addresses = $server->ipAddresses()
             ->reorder()
             ->whereHas('pool', fn ($query) => $query->where('version', $version))
+            ->whereNotIn('id', $except)
             ->orderByDesc('is_primary')
             ->orderBy('assigned_at')
             ->orderBy('id')
@@ -338,10 +340,13 @@ final class IpAllocator
     /**
      * @return Builder<IpAddress>
      */
-    private function freeIpv4(IpPool $pool): Builder
+    private function freeIpv4(IpPool $pool, ?Server $compatibleWith = null): Builder
     {
         return IpAddress::query()
             ->where('ip_pool_id', $pool->id)
+            ->when($compatibleWith !== null && $pool->network_model === NetworkModel::Routed, fn ($query) => $query
+                ->where(fn ($mac) => $mac->whereNull('mac_address')
+                    ->orWhereRaw('LOWER(mac_address) = ?', [strtolower($compatibleWith->mac_address ?? '')])))
             ->whereNull('server_id')
             // Held for a server moving here from another location (docs/adr/0037 §3).
             ->whereNull('server_move_id')

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Servers;
 
+use App\Domain\Networking\ReverseDns\ForwardDns;
 use App\Domain\Servers\HostnameChanger;
+use App\Enums\NetworkModel;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
@@ -82,6 +84,46 @@ class HostnameTest extends TestCase
 
         $this->assertSame('web2.example.com', $same->refresh()->ptr);
         $this->assertSame('web2.example.com', AuditLog::query()->where('action', 'rdns.updated')->sole()->properties['to']);
+    }
+
+    public function test_ptrs_follow_only_names_a_ptr_set_by_hand_could_have()
+    {
+        $address = $this->server->ipAddresses()->with('pool')->firstOrFail();
+        $address->forceFill(['ptr' => 'web1.example.com', 'ptr_synced_at' => now()])->save();
+        $address->pool->forceFill(['rdns_require_forward' => true])->save();
+        $this->app->instance(ForwardDns::class, new class extends ForwardDns
+        {
+            public function resolvesTo(string $hostname, string $address): bool
+            {
+                return $hostname === 'confirmed.example.com';
+            }
+        });
+
+        // The pool asks for the forward record first: an unconfirmed name leaves the old PTR.
+        $this->rename('unconfirmed.example.com');
+        $this->assertSame('web1.example.com', $address->refresh()->ptr);
+
+        // A name without a dot is never a PTR.
+        $this->server->forceFill(['hostname' => 'web1.example.com'])->save();
+        $this->rename('web2');
+        $this->assertSame('web1.example.com', $address->refresh()->ptr);
+
+        $this->server->forceFill(['hostname' => 'web1.example.com'])->save();
+        $this->rename('confirmed.example.com');
+        $this->assertSame('confirmed.example.com', $address->refresh()->ptr);
+        $this->assertSame(1, AuditLog::query()->where('action', 'rdns.updated')->count());
+    }
+
+    public function test_ptrs_of_nat_addresses_never_follow()
+    {
+        $address = $this->server->ipAddresses()->with('pool')->firstOrFail();
+        $address->forceFill(['ptr' => 'web1.example.com', 'ptr_synced_at' => now()])->save();
+        $address->pool->forceFill(['network_model' => NetworkModel::Nat])->save();
+
+        $this->rename();
+
+        $this->assertSame('web1.example.com', $address->refresh()->ptr);
+        $this->assertSame(0, AuditLog::query()->where('action', 'rdns.updated')->count());
     }
 
     public function test_chosen_ptrs_stay()

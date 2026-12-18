@@ -32,7 +32,7 @@ class MoveServerRequest extends FormRequest
 
         return [
             'target' => ['required', Rule::in(['node', 'group'])],
-            'node' => ['required_if:target,node', 'nullable', 'string', 'exists:nodes,uuid'],
+            'node' => ['required_if:target,node', 'nullable', 'string', Rule::exists('nodes', 'uuid')->whereNull('deleted_at')],
             'placement_group' => ['required_if:target,group', 'nullable', 'string', 'exists:placement_groups,uuid'],
             'storage' => ['nullable', 'string', 'max:64'],
             'ipv4_pool' => ['nullable', 'string', 'exists:ip_pools,uuid'],

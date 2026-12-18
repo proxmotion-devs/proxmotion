@@ -202,7 +202,7 @@ final readonly class RecipeArchive
     private function yaml(string $text): array
     {
         try {
-            $definition = Yaml::parse($text);
+            $definition = RecipeYaml::parse($text);
         } catch (ParseException $e) {
             throw self::refused('recipe.yaml is not valid YAML: :error', ['error' => $e->getMessage()]);
         }

@@ -7,6 +7,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Enums\AppEntitlementSource;
 use App\Enums\AppInstallationStatus;
 use App\Enums\AppInstallMode;
+use App\Enums\NetworkModel;
 use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
 use App\Enums\SuspensionCause;
@@ -222,6 +223,15 @@ class ServerManagementTest extends AdminTestCase
         $this->post(route('admin.servers.store'), $this->customPayload(['hostname' => 'web2.example.com', 'placement' => 'node', 'node' => $pve2->uuid, 'storage' => 'missing']))
             ->assertSessionHasErrors('server');
         $this->post(route('admin.servers.store'), $this->customPayload(['placement' => 'node']))->assertSessionHasErrors('node');
+    }
+
+    public function test_a_removed_node_is_rejected_by_provisioning_validation(): void
+    {
+        $removed = $this->addNode('pve2');
+        $removed->delete();
+
+        $this->post(route('admin.servers.store'), $this->customPayload(['placement' => 'node', 'node' => $removed->uuid]))
+            ->assertSessionHasErrors('node');
     }
 
     public function test_a_package_server_is_placed_automatically_in_the_package_groups()
@@ -822,6 +832,21 @@ class ServerManagementTest extends AdminTestCase
         $this->assertTrue(AuditLog::query()->where('action', 'server.suspended')->sole()->properties['taken_over'] ?? false);
     }
 
+    public function test_a_suspension_is_not_taken_over_while_a_task_runs()
+    {
+        $server = Server::factory()->for($this->node)->status(ServerStatus::Suspended)->create();
+        $server->forceFill(['suspension_cause' => SuspensionCause::Traffic, 'suspension_reason' => 'Traffic quota exceeded: 11 GB of 10 GB.'])->save();
+        $unsuspend = new Task;
+        $unsuspend->forceFill(['server_id' => $server->id, 'type' => TaskType::Unsuspend, 'status' => TaskStatus::Running, 'input' => ['traffic_period_ended' => true], 'steps' => []])->save();
+
+        $this->post(route('admin.servers.suspend', $server), ['reason' => 'Abuse report'])->assertSessionHasNoErrors();
+
+        $server->refresh();
+        $this->assertSame(SuspensionCause::Traffic, $server->suspension_cause);
+        $this->assertSame('Traffic quota exceeded: 11 GB of 10 GB.', $server->suspension_reason);
+        $this->assertSame(0, AuditLog::query()->where('action', 'server.suspended')->count());
+    }
+
     public function test_servers_can_be_searched_by_hostname_address_billing_id_and_vmid()
     {
         $web = Server::factory()->for($this->node)->create(['hostname' => 'web1.example.com', 'vmid' => 4242]);
@@ -994,6 +1019,48 @@ class ServerManagementTest extends AdminTestCase
         }
 
         $this->assertDatabaseCount('servers', 0);
+    }
+
+    public function test_adoption_never_hands_out_protected_or_mismatched_addresses()
+    {
+        $this->proxmox->addVm(250, 'legacy-web', pool: 'proxmotion');
+        // The node's own address, learned by the sync after the pool's addresses were generated.
+        $this->node->bridges()->where('name', 'vmbr0')->update(['cidr' => '203.0.113.5/29']);
+        $nodeAddress = IpAddress::query()->where('address', '203.0.113.5')->sole();
+        $gateway = new IpAddress;
+        $gateway->forceFill(['ip_pool_id' => $this->ipv4Pool->id, 'address' => '203.0.113.1', 'is_reserved' => false])->save();
+        $routed = IpPool::factory()->for($this->location)->create(['network' => '198.51.100.0/29', 'gateway' => '198.51.100.1', 'network_model' => NetworkModel::Routed, 'bridge' => 'vmbr0']);
+        app(GenerateIpAddresses::class)->handle($routed);
+        $routedAddress = IpAddress::query()->where('address', '198.51.100.2')->sole();
+        $vlan = IpPool::factory()->for($this->location)->create(['network' => '192.0.2.0/29', 'gateway' => '192.0.2.1', 'network_model' => NetworkModel::Bridged, 'bridge' => 'vmbr0', 'vlan_tag' => 20]);
+        app(GenerateIpAddresses::class)->handle($vlan);
+        $free = IpAddress::query()->where('address', '203.0.113.2')->sole();
+        $otherVlan = IpAddress::query()->where('address', '192.0.2.2')->sole();
+
+        // Not offered on the page.
+        $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
+            ->assertInertia(fn (Assert $page) => $page->where('addresses', fn ($addresses) => ! collect($addresses)->pluck('label')->intersect(['203.0.113.1', '203.0.113.5'])->count()));
+
+        $refused = [
+            'gateway' => ['network_model' => 'bridged', 'addresses' => [$gateway->id]],
+            'node address' => ['network_model' => 'bridged', 'addresses' => [$nodeAddress->id]],
+            'other network model' => ['network_model' => 'bridged', 'addresses' => [$routedAddress->id]],
+            'two segments' => ['network_model' => 'bridged', 'addresses' => [$free->id, $otherVlan->id]],
+            'nat' => ['network_model' => 'nat', 'addresses' => []],
+        ];
+
+        foreach ($refused as $case => $fields) {
+            $this->post(route('admin.servers.adopt.store'), [
+                'cluster' => $this->cluster->uuid,
+                'vmid' => 250,
+                'package' => $this->package->uuid,
+                ...$fields,
+            ])->assertSessionHasErrors();
+            $this->assertDatabaseCount('servers', 0);
+        }
+
+        $this->assertNull($gateway->refresh()->server_id);
+        $this->assertNull($nodeAddress->refresh()->server_id);
     }
 
     public function test_vms_outside_the_pool_cannot_be_adopted()

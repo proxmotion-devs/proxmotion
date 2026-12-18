@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Responses\ClearsHistoryOnLogout;
 use App\Http\Responses\ConfirmsPasswordOnLogin;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +17,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Contracts\LoginResponse;
+use Laravel\Fortify\Contracts\LogoutResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
@@ -29,6 +31,7 @@ class FortifyServiceProvider extends ServiceProvider
     {
         $this->app->extend(LoginResponse::class, fn (LoginResponse $response) => new ConfirmsPasswordOnLogin($response));
         $this->app->extend(TwoFactorLoginResponse::class, fn (TwoFactorLoginResponse $response) => new ConfirmsPasswordOnLogin($response));
+        $this->app->extend(LogoutResponse::class, fn (LogoutResponse $response) => new ClearsHistoryOnLogout($response));
     }
 
     /**
@@ -119,7 +122,8 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            $username = $request->input(Fortify::username());
+            $throttleKey = Str::transliterate(Str::lower(is_string($username) ? $username : '').'|'.$request->ip());
 
             return Limit::perMinute(5)->by($throttleKey);
         });
@@ -129,9 +133,15 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('passkeys', function (Request $request) {
-            return Limit::perMinute(10)->by(
-                ($request->input('credential.id') ?: $request->session()->getId()).'|'.$request->ip(),
-            );
+            $credential = $request->input('credential.id');
+            $subject = is_string($credential) && $credential !== '' ? $credential : $request->session()->getId();
+
+            // The credential id is chosen by the client, so a limit on it alone is no limit:
+            // the address is limited too, however many credential ids it tries.
+            return [
+                Limit::perMinute(10)->by('passkeys:'.$subject.'|'.$request->ip()),
+                Limit::perMinute(30)->by('passkeys-ip:'.$request->ip()),
+            ];
         });
     }
 }

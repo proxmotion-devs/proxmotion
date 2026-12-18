@@ -16,6 +16,7 @@ use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A cancel that came too late (docs/adr/0030 §4): the script had already
@@ -58,9 +59,19 @@ final readonly class LateFinishes
                 return;
             }
 
-            $this->logs->finish($log, $read['outputs']);
-            $this->installations->installed($installation, $read['outputs'], $read['step']);
-            AuditLog::record('app.cancel_too_late', null, $installation->server, ['app' => $installation->recipe->slug, 'installation' => $installation->uuid]);
+            // Checked again under the row lock: a retry, reinstall or terminate may have
+            // moved it while the guest was read, and those never take the cache lock.
+            DB::transaction(function () use ($installation, $attempt, $log, $read): void {
+                $current = AppInstallation::query()->whereKey($installation->id)->lockForUpdate()->first();
+
+                if ($current === null || $current->status !== AppInstallationStatus::Failed || $current->attempts !== $attempt || $current->runs()->exists()) {
+                    return;
+                }
+
+                $this->logs->finish($log, $read['outputs']);
+                $this->installations->installed($installation, $read['outputs'], $read['step']);
+                AuditLog::record('app.cancel_too_late', null, $installation->server, ['app' => $installation->recipe->slug, 'installation' => $installation->uuid]);
+            });
         });
     }
 
@@ -89,16 +100,29 @@ final readonly class LateFinishes
                 return;
             }
 
-            $this->logs->finish($log, $read['outputs']);
-            $this->runs->succeeded($run, $read['outputs'], $read['step']);
-            AuditLog::record('app.cancel_too_late', null, $installation->server, [
-                'app' => $installation->recipe->slug,
-                'installation' => $installation->uuid,
-                'run' => $run->uuid,
-                'kind' => $run->kind->value,
-            ]);
+            // Checked again under the rows' locks, as for installations.
+            $settled = DB::transaction(function () use ($run, $installation, $expected, $log, $read): bool {
+                $current = AppInstallation::query()->whereKey($installation->id)->lockForUpdate()->first();
+                $currentRun = AppRun::query()->whereKey($run->id)->lockForUpdate()->first();
 
-            if ($run->kind === AppRunKind::Uninstall) {
+                if ($current === null || $currentRun === null || $currentRun->status !== AppRunStatus::Failed
+                    || $current->status !== $expected || $current->runs()->max('id') !== $run->id) {
+                    return false;
+                }
+
+                $this->logs->finish($log, $read['outputs']);
+                $this->runs->succeeded($run, $read['outputs'], $read['step']);
+                AuditLog::record('app.cancel_too_late', null, $installation->server, [
+                    'app' => $installation->recipe->slug,
+                    'installation' => $installation->uuid,
+                    'run' => $run->uuid,
+                    'kind' => $run->kind->value,
+                ]);
+
+                return true;
+            });
+
+            if ($settled && $run->kind === AppRunKind::Uninstall) {
                 $this->removeDirectory($installation);
             }
         });

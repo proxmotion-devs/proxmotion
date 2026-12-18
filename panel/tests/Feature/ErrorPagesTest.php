@@ -35,6 +35,41 @@ class ErrorPagesTest extends TestCase
             ->assertSessionHas('inertia.flash_data.toast.message', fn (string $message) => str_starts_with($message, 'Too many requests. Try again in '));
     }
 
+    public function test_too_many_requests_never_go_back_to_another_site(): void
+    {
+        $this->post('/_test/limited');
+
+        $this->withHeader('referer', 'https://evil.example/phish')
+            ->post('/_test/limited')
+            ->assertRedirect(url('/'));
+
+        $this->withHeader('referer', '//evil.example/phish')
+            ->post('/_test/limited')
+            ->assertRedirect(url('/'));
+
+        $this->withHeader('referer', url('/admin/servers'))
+            ->post('/_test/limited')
+            ->assertRedirect(url('/admin/servers'));
+    }
+
+    public function test_a_page_that_is_too_many_requests_keeps_its_answer_instead_of_looping(): void
+    {
+        Route::middleware(['web', 'throttle:1,1'])->get('/_test/limited-page', fn () => 'ok');
+
+        $this->get('/_test/limited-page')->assertOk();
+        $this->from('/_test/limited-page')
+            ->get('/_test/limited-page')
+            ->assertStatus(429)
+            ->assertHeaderMissing('Location');
+    }
+
+    public function test_an_expired_page_never_goes_back_to_another_site(): void
+    {
+        $this->withHeader('referer', 'https://evil.example/phish')
+            ->post('/_test/expired')
+            ->assertRedirect(url('/'));
+    }
+
     public function test_too_many_api_requests_keep_their_json_answer(): void
     {
         Route::middleware(['api', 'throttle:1,1'])->get('/api/_test/limited', fn () => ['ok' => true]);

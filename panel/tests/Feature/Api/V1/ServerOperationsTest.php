@@ -137,6 +137,18 @@ class ServerOperationsTest extends ApiTestCase
         $this->auditedWithToken('server.reinstall');
     }
 
+    public function test_a_reinstall_keeps_an_ssh_key_sent_several_times_once()
+    {
+        $key = PublicKeyTest::ED25519;
+        $this->api('POST', $this->url('/reinstall'), [
+            'os_template' => $this->osTemplate->uuid,
+            'ssh_keys' => [$key, $key, $key],
+        ])->assertAccepted();
+
+        $lines = array_values(array_filter(explode("\n", (string) $this->server->refresh()->ssh_keys)));
+        $this->assertCount(1, $lines);
+    }
+
     public function test_reinstalling_needs_an_os_template_of_the_servers_cluster()
     {
         $this->api('POST', $this->url('/reinstall'), ['os_template' => 'unknown'])

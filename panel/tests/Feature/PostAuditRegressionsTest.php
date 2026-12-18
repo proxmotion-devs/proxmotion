@@ -11,6 +11,7 @@ use App\Domain\Networking\ProtectedAddresses;
 use App\Domain\Servers\ConsoleLinks;
 use App\Domain\Servers\ConsoleSessions;
 use App\Domain\Servers\GuestScripts;
+use App\Domain\Usage\UsageInterruptions;
 use App\Domain\Usage\UsageRollups;
 use App\Enums\ApiScope;
 use App\Enums\AppRecipeVersionStatus;
@@ -55,6 +56,7 @@ use App\Provisioning\TaskFailer;
 use App\Proxmox\Data\VmResource;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -486,6 +488,48 @@ test('usage rollups keep dst fall-back hours separate without colliding', functi
         ->and($day->samples)->toBe(2)
         ->and($day->in_bytes)->toBe(400)
         ->and($day->cpu_percent)->toBe(20.0);
+});
+
+test('recovered hours land in the local day that contains them', function () {
+    config(['app.timezone' => 'Europe/Istanbul']);
+    $server = Server::factory()->create();
+
+    // 21:00 UTC is 00:00 in Istanbul: the hour belongs to the local day starting then.
+    $hour = Carbon::parse('2026-10-14 21:00:00', 'UTC')->getTimestamp();
+    app(UsageRollups::class)->recoverHours($server->id, [
+        $hour => ['cpu_percent' => 20.0],
+        $hour + 1800 => ['cpu_percent' => 40.0],
+    ]);
+
+    $days = UsageRollup::query()->where('server_id', $server->id)->where('resolution', UsageRollup::DAY)->get();
+
+    expect($days)->toHaveCount(1)
+        ->and($days[0]->starts_at->utc()->toDateTimeString())->toBe('2026-10-14 21:00:00')
+        ->and($days[0]->cpu_percent)->toBe(30.0);
+});
+
+test('completing an interruption keeps its local wall-clock slots', function () {
+    $zone = date_default_timezone_get();
+    config(['app.timezone' => 'Europe/Istanbul']);
+    date_default_timezone_set('Europe/Istanbul');
+
+    try {
+        $server = Server::factory()->create();
+        // checkpoint() and record() store now() as the panel's wall time.
+        $id = DB::table('usage_interruptions')->insertGetId(['server_id' => $server->id, 'cluster_id' => $server->cluster_id,
+            'node_id' => $server->node_id, 'vmid' => $server->vmid, 'memory_mib' => $server->memory_mib,
+            'slot' => '2026-10-15 00:00:00', 'ends_at' => '2026-10-15 00:15:00', 'reason' => 'api']);
+        $start = Carbon::parse('2026-10-15 00:00:00', 'Europe/Istanbul')->getTimestamp();
+
+        UsageInterruptions::complete([$id], [$start => true, $start + 300 => true, $start + 600 => true]);
+
+        $row = DB::table('usage_interruptions')->where('server_id', $server->id)->sole();
+        expect((string) $row->slot)->toBe('2026-10-15 00:00:00')
+            ->and((string) $row->ends_at)->toBe('2026-10-15 00:15:00')
+            ->and((bool) $row->recovered)->toBeTrue();
+    } finally {
+        date_default_timezone_set($zone);
+    }
 });
 
 test('recipe editor localVersion handles null upstream and diff accepts long version names', function () {

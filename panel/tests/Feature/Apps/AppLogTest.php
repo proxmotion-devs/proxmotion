@@ -9,6 +9,7 @@ use App\Domain\Apps\GuestOutputs;
 use App\Domain\Apps\InstallationPoller;
 use App\Domain\Apps\LiveAppPolls;
 use App\Domain\Apps\RunPoller;
+use App\Enums\AppInstallationStatus;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\AppInstallation;
 use App\Models\AppLog;
@@ -147,6 +148,44 @@ class AppLogTest extends TestCase
 
         $this->assertSame('Using licence '.AppLogs::MASK."\nAdmin password: ".AppLogs::MASK."\n", $log->content);
         $this->assertNotNull($log->completed_at);
+    }
+
+    public function test_secret_outputs_reported_before_a_failure_are_masked()
+    {
+        $installation = $this->install('openvpn', ['admin_password' => 'Owned-1234-abcd']);
+        $this->printed($installation, 'Admin password: Gen3rated-Pass
+E: could not start the service
+');
+        $this->guestFile($installation->guestDirectory().'/outputs.json', json_encode(['admin_password' => 'Gen3rated-Pass'], JSON_THROW_ON_ERROR));
+        $this->reports($installation, ['status' => 'failed', 'progress' => 90, 'step' => 'Starting as Gen3rated-Pass', 'message' => 'login Gen3rated-Pass refused']);
+
+        $installation = $this->poll($installation);
+        $log = $this->logOf($installation);
+
+        $this->assertSame('Admin password: '.AppLogs::MASK.'
+E: could not start the service
+', $log->content);
+        $this->assertSame('login '.AppLogs::MASK.' refused', $installation->error);
+        $this->assertSame('Starting as '.AppLogs::MASK, $installation->step);
+        $this->assertNull($installation->outputs, 'Read only to mask, never kept.');
+        $this->assertStringNotContainsString('Gen3rated-Pass', (string) json_encode(DB::table('app_installations')->where('id', $installation->id)->first()));
+    }
+
+    public function test_secret_outputs_reported_before_a_timeout_are_masked()
+    {
+        $installation = $this->install('openvpn', ['admin_password' => 'Owned-1234-abcd']);
+        $this->reports($installation, ['status' => 'installing', 'progress' => 90, 'step' => 'Starting']);
+        $this->printed($installation, 'Admin password: Gen3rated-Pass
+');
+        $this->guestFile($installation->guestDirectory().'/outputs.json', json_encode(['admin_password' => 'Gen3rated-Pass'], JSON_THROW_ON_ERROR));
+
+        $this->travel(2)->days();
+        $installation = $this->poll($installation);
+
+        $this->assertSame(AppInstallationStatus::Failed, $installation->status);
+        $this->assertSame('Admin password: '.AppLogs::MASK.'
+', $this->logOf($installation)->content);
+        $this->assertNull($installation->outputs);
     }
 
     public function test_a_short_declared_secret_is_masked_in_guest_status_and_logs(): void

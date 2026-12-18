@@ -2,6 +2,13 @@
 # PROXMOTION_CONSOLE_PROXY and PROXMOTION_RESOLVER are filled in when the container starts
 # (the image's defaults are the services of compose.yml and Docker's DNS). TLS ends in
 # front of it: see TRUSTED_PROXIES.
+# Per client address, for the WebSocket endpoints below: opening consoles costs the panel
+# and Proxmox a ticket each, so one address may not open them without limit.
+limit_conn_zone $binary_remote_addr zone=proxmotion_console_conn:10m;
+limit_req_zone $binary_remote_addr zone=proxmotion_console_req:10m rate=30r/m;
+limit_conn_zone $binary_remote_addr zone=proxmotion_reverb_conn:10m;
+limit_req_zone $binary_remote_addr zone=proxmotion_reverb_req:10m rate=60r/m;
+
 server {
     listen 80 default_server;
     server_name _;
@@ -69,6 +76,12 @@ server {
 
     # Browser console WebSocket (deploy/console-proxy, docs/adr/0002).
     location = /console-ws {
+        # At most 10 open consoles and 30 new ones a minute (bursts of 20) per address
+        # (matching deploy/installer/nginx/panel.conf); beyond that 429, before the console proxy sees the request.
+        limit_conn proxmotion_console_conn 10;
+        limit_req zone=proxmotion_console_req burst=20 nodelay;
+        limit_conn_status 429;
+        limit_req_status 429;
         proxy_pass http://$console_proxy;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
@@ -81,6 +94,10 @@ server {
 
     # Reverb, the WebSocket server of live server statistics (docs/adr/0036): /app/<key>.
     location /app/ {
+        limit_conn proxmotion_reverb_conn 20;
+        limit_req zone=proxmotion_reverb_req burst=30 nodelay;
+        limit_conn_status 429;
+        limit_req_status 429;
         proxy_pass http://$reverb;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;

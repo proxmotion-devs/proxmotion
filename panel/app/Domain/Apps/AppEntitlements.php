@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Apps;
 
 use App\Enums\AppEntitlementSource;
+use App\Enums\AppRecipeVersionStatus;
 use App\Models\ApiToken;
 use App\Models\AppEntitlement;
 use App\Models\AppRecipe;
@@ -32,6 +33,12 @@ final class AppEntitlements
      */
     public function grant(Server $server, AppRecipe $app, AppEntitlementSource $source, User|ApiToken|null $actor, ?string $reference = null, ?string $ipAddress = null): array
     {
+        // Only an app customers can be offered: an inactive app, or one with no published
+        // version (a custom app still in draft), is never sold.
+        if (! $app->is_active || $app->latestVersion?->status !== AppRecipeVersionStatus::Published) {
+            throw new AppNotEligible('This app is not available.');
+        }
+
         if ($app->recipe()->billing !== 'paid') {
             throw new AppNotEligible('This app is free and needs no entitlement.');
         }

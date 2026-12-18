@@ -390,6 +390,12 @@ final readonly class RecipeEditor
                 continue;
             }
 
+            if (AppGuest::isReservedPath($path)) {
+                $errors['files'][] = __("The file name :path is reserved for the panel's own scripts.", ['path' => $path]);
+
+                continue;
+            }
+
             if (! is_string($content)) {
                 $errors['files'][] = __('The file :path has no text.', ['path' => $path]);
 

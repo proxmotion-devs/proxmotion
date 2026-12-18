@@ -266,8 +266,10 @@ final readonly class ClusterSynchronizer
                 'content' => $info->content,
                 'is_shared' => $info->shared,
                 'is_available' => $info->available,
-                'total_bytes' => $info->totalBytes,
-                'used_bytes' => $info->usedBytes,
+                // A storage a node cannot read is listed with 0 bytes: it keeps its last known size.
+                ...($info->available || ($info->totalBytes ?? 0) > 0
+                    ? ['total_bytes' => $info->totalBytes, 'used_bytes' => $info->usedBytes]
+                    : []),
             ]);
 
             $seen[$node->id][] = $info->name;

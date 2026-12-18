@@ -7,6 +7,8 @@ namespace Tests\Feature\Servers;
 use App\Domain\Servers\ServerPower;
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\PowerAction;
+use App\Enums\ServerMoveKind;
+use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Enums\StorageHealth;
 use App\Enums\TaskStatus;
@@ -17,6 +19,7 @@ use App\Models\AuditLog;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\Server;
+use App\Models\ServerMove;
 use App\Models\Snapshot;
 use App\Models\Storage;
 use App\Models\User;
@@ -290,6 +293,36 @@ class DiskMoveTest extends TestCase
         $this->assertContains($live, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
     }
 
+    public function test_a_start_of_a_running_server_keeps_old_copies_its_qemu_process_may_hold()
+    {
+        $vmid = $this->server->vmid;
+        // An old copy of a moved disk, no longer named by the configuration.
+        $old = "local-lvm:vm-{$vmid}-disk-9";
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => $old, 'vmid' => $vmid, 'in_use' => false];
+        $this->server->forceFill(['stale_volumes' => [$old]])->save();
+        $this->proxmox->vms[$vmid]['status'] = 'running';
+
+        app(ServerPower::class)->request($this->server, PowerAction::Start, $this->admin, null);
+
+        $this->assertSame([$old], $this->server->refresh()->stale_volumes);
+        $this->assertContains($old, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
+    }
+
+    public function test_a_start_of_a_stopped_server_deletes_old_copies()
+    {
+        $vmid = $this->server->vmid;
+        // An old copy of a moved disk, no longer named by the configuration.
+        $old = "local-lvm:vm-{$vmid}-disk-9";
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => $old, 'vmid' => $vmid, 'in_use' => false];
+        $this->server->forceFill(['stale_volumes' => [$old]])->save();
+        $this->proxmox->vms[$vmid]['status'] = 'stopped';
+
+        app(ServerPower::class)->request($this->server, PowerAction::Start, $this->admin, null);
+
+        $this->assertNull($this->server->refresh()->stale_volumes);
+        $this->assertNotContains($old, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
+    }
+
     public function test_old_copies_are_kept_while_the_vm_cannot_be_found_on_its_node()
     {
         $vmid = $this->server->vmid;
@@ -302,6 +335,30 @@ class DiskMoveTest extends TestCase
 
         $this->assertSame([$old], $this->server->refresh()->stale_volumes);
         $this->assertContains($old, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
+    }
+
+    public function test_stale_volumes_keeps_volumes_while_snapshots_exist(): void
+    {
+        $vmid = $this->server->vmid;
+        $old = "local-lvm:vm-{$vmid}-cloudinit";
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => $old, 'vmid' => $vmid, 'in_use' => false];
+        $this->proxmox->snapshots[$vmid]['snap1'] = ['description' => 'keep', 'snaptime' => 100];
+        $this->server->forceFill(['stale_volumes' => [$old]])->save();
+
+        app(StaleVolumes::class)->clean($this->server);
+
+        $this->assertSame([$old], $this->server->refresh()->stale_volumes);
+        $this->assertContains($old, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
+    }
+
+    public function test_stale_volumes_with_pending_keeps_both_active_and_pending_volumes(): void
+    {
+        $refs = StaleVolumes::referenced(StaleVolumes::withPending(
+            ['ide2' => 'local-lvm:vm-5-cloudinit,media=cdrom'],
+            ['ide2' => 'ssd:vm-5-cloudinit,media=cdrom', 'unused0' => 'nfs:5/vm-5-disk-0.qcow2'],
+        ));
+
+        $this->assertSame(['local-lvm:vm-5-cloudinit', 'ssd:vm-5-cloudinit', 'nfs:5/vm-5-disk-0.qcow2'], $refs);
     }
 
     public function test_stale_volumes_reads_the_volumes_a_configuration_names()
@@ -552,6 +609,47 @@ class DiskMoveTest extends TestCase
         $queuedTo = new \ReflectionMethod(DiskMover::class, 'queuedTo');
 
         $this->assertSame($this->server->disk_mib, $queuedTo->invoke(null, $there));
+        $this->assertSame(0, $queuedTo->invoke(null, $this->ssd));
+    }
+
+    public function test_incoming_unrecorded_moves_reserve_target_disk_capacity(): void
+    {
+        $other = $this->addNode('pve2');
+        $incoming = Server::factory()->create([
+            'node_id' => $other->id, 'cluster_id' => $this->cluster->id,
+            'location_id' => $this->cluster->location_id, 'storage_id' => $other->storages()->firstOrFail()->id,
+            'status' => ServerStatus::Active, 'disk_mib' => 8192,
+        ]);
+        $move = new ServerMove;
+        $move->forceFill([
+            'server_id' => $incoming->id, 'kind' => ServerMoveKind::Node,
+            'status' => ServerMoveStatus::Running,
+            'source_location_id' => $incoming->location_id, 'source_cluster_id' => $incoming->cluster_id,
+            'source_node_id' => $other->id, 'source_storage_id' => $incoming->storage_id, 'source_vmid' => $incoming->vmid,
+            'target_location_id' => $incoming->location_id, 'target_cluster_id' => $incoming->cluster_id,
+            'target_node_id' => $this->node->id, 'target_storage_id' => $this->ssd->id, 'target_vmid' => $incoming->vmid,
+        ])->save();
+
+        $queuedTo = new \ReflectionMethod(DiskMover::class, 'queuedTo');
+        $this->assertSame(8192, $queuedTo->invoke(null, $this->ssd));
+        $move->forceFill(['recorded_at' => now()])->save();
+        $this->assertSame(0, $queuedTo->invoke(null, $this->ssd));
+    }
+
+    public function test_pending_creates_reserve_target_disk_capacity(): void
+    {
+        $pending = Server::factory()->create([
+            'node_id' => $this->node->id,
+            'cluster_id' => $this->cluster->id,
+            'location_id' => $this->cluster->location_id,
+            'storage_id' => $this->ssd->id,
+            'status' => ServerStatus::Pending,
+            'disk_mib' => 4096,
+        ]);
+
+        $queuedTo = new \ReflectionMethod(DiskMover::class, 'queuedTo');
+        $this->assertSame(4096, $queuedTo->invoke(null, $this->ssd));
+        $pending->forceFill(['status' => ServerStatus::Active])->save();
         $this->assertSame(0, $queuedTo->invoke(null, $this->ssd));
     }
 

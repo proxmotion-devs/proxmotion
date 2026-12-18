@@ -56,8 +56,8 @@ final readonly class StorageHealthCollector
 
         /** @var list<array{0: string, 1?: array<string, string|int>}> $lines */
         $lines = [];
-        /** @var list<string> $reportedShared shared storages appear once per node, but are mailed once */
-        $reportedShared = [];
+        /** @var array<string, array{rank: int, lines: list<array{0: string, 1?: array<string, string|int>}>}> $shared shared storages appear once per node, but are mailed once: from the node that sees them worst */
+        $shared = [];
 
         foreach ($nodes as $name => $node) {
             $pools = in_array($name, $online, true) ? $this->readNode($client, $node, $check, $lines, $configs) : null;
@@ -66,14 +66,20 @@ final readonly class StorageHealthCollector
                 $storageLines = [];
                 $this->judgeStorage($storage, $configs, $pools, $cluster->ceph_health, $check, $storageLines, $node);
 
-                if ($storageLines !== [] && ! in_array($storage->name, $reportedShared, true)) {
-                    array_push($lines, ...$storageLines);
+                if ($storageLines === []) {
+                    continue;
+                }
 
-                    if ($storage->is_shared) {
-                        $reportedShared[] = $storage->name;
-                    }
+                if (! $storage->is_shared) {
+                    array_push($lines, ...$storageLines);
+                } elseif (! isset($shared[$storage->name]) || $storage->health->rank() > $shared[$storage->name]['rank']) {
+                    $shared[$storage->name] = ['rank' => $storage->health->rank(), 'lines' => $storageLines];
                 }
             }
+        }
+
+        foreach ($shared as $report) {
+            array_push($lines, ...$report['lines']);
         }
 
         if ($lines !== []) {
@@ -223,18 +229,39 @@ final readonly class StorageHealthCollector
 
     /**
      * Disks are matched by serial number, which stays when Linux renames a
-     * device after a reboot or a removed disk; by device path without one.
+     * device after a reboot or a removed disk; by device path without one, or
+     * when several disks report the same serial (placeholders, some RAID and
+     * NVMe controllers), so one row never takes another disk's place.
      *
      * @param  list<DiskInfo>  $disks
      * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines
      */
     private function storeDisks(ProxmoxClient $client, Node $node, array $disks, StorageHealthCheck $check, array &$lines): void
     {
-        $existing = $node->disks->keyBy(fn (NodeDisk $disk) => $disk->serial ?? $disk->devpath);
+        $existing = $node->disks;
+        $incomingSerials = array_count_values(array_filter(array_map(fn (DiskInfo $info) => $info->serial, $disks), is_string(...)));
+        $existingSerials = $existing->countBy(fn (NodeDisk $disk) => DiskInfo::serial($disk->serial) ?? '');
+        /** @var array<int, true> $claimed */
+        $claimed = [];
 
         foreach ($disks as $info) {
+            $serial = $info->serial;
+            $unique = $serial !== null && ($incomingSerials[$serial] ?? 0) === 1 && ($existingSerials[$serial] ?? 0) <= 1;
+            $match = $unique
+                ? $existing->first(fn (NodeDisk $disk) => ! isset($claimed[$disk->id]) && DiskInfo::serial($disk->serial) === $serial)
+                : null;
+            // By its path, but never a row that names another disk by a serial of its own.
+            $match ??= $existing->first(fn (NodeDisk $disk) => ! isset($claimed[$disk->id])
+                && $disk->devpath === $info->devpath
+                && (($known = DiskInfo::serial($disk->serial)) === null || $known === $serial || ($existingSerials[$known] ?? 0) > 1 || ($incomingSerials[$known] ?? 0) > 1));
+
             /** @var NodeDisk $disk */
-            $disk = $existing->get($info->serial ?? $info->devpath) ?? $node->disks()->make();
+            $disk = $match ?? $node->disks()->make();
+
+            if ($disk->exists) {
+                $claimed[$disk->id] = true;
+            }
+
             $before = $disk->exists ? $disk->health : StorageHealth::Unknown;
             $temperature = $this->temperature($client, $node, $info);
             [$health, $problems] = $check->disk($info->smart, $info->wearout, previous: $before, model: $info->model, temperature: $temperature);
@@ -254,13 +281,12 @@ final readonly class StorageHealthCollector
                 'is_present' => true,
             ])->save();
 
+            $claimed[$disk->id] = true;
             $this->reportDisk($lines, $before, $disk, $node);
         }
 
         // A disk that vanished may have failed: kept and shown until an administrator forgets it.
-        $reported = array_map(fn (DiskInfo $info) => $info->serial ?? $info->devpath, $disks);
-
-        foreach ($existing->reject(fn (NodeDisk $disk) => in_array($disk->serial ?? $disk->devpath, $reported, true)) as $disk) {
+        foreach ($existing->reject(fn (NodeDisk $disk) => isset($claimed[$disk->id])) as $disk) {
             $before = $disk->health;
             [$health, $problems] = $check->disk($disk->smart, $disk->wearout, present: false, previous: $before, model: $disk->model);
 

@@ -13,13 +13,16 @@ use App\Enums\TaskType;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Node;
+use App\Models\Server;
 use App\Models\ServerDrift;
+use App\Models\ServerMove;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\TaskRunner;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -59,33 +62,50 @@ class DriftController extends Controller
         $server = $drift->server;
         abort_if($server === null || $drift->resolved_at !== null, 404);
 
-        if ($server->status === ServerStatus::Terminated || $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
-            $this->toast('error', 'This drift cannot be applied while the server is terminated or has a task running.');
+        // Under the server's lock, as tasks and moves start under it: a move Proxmox made
+        // but the panel has not recorded is finished with *Finish the move*, never here.
+        $refused = DB::transaction(function () use ($server, $drift): ?string {
+            $current = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
 
-            return back();
-        }
-
-        if ($drift->type === DriftType::NodeMismatch) {
-            $node = Node::query()
-                ->where('cluster_id', $drift->cluster_id)
-                ->where('name', $drift->actual['node'] ?? '')
-                ->first();
-
-            if ($node === null) {
-                $this->toast('error', 'The node is not known yet. Sync the cluster first.');
-
-                return back();
+            if ($current->status === ServerStatus::Terminated || $current->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
+                return 'This drift cannot be applied while the server is terminated or has a task running.';
             }
 
-            $server->forceFill(['node_id' => $node->id])->save();
-        } elseif ($drift->type === DriftType::ResourceMismatch) {
-            $server->forceFill([
-                'cpu_cores' => (int) ($drift->actual['cpu_cores'] ?? $server->cpu_cores),
-                'memory_mib' => (int) ($drift->actual['memory_mib'] ?? $server->memory_mib),
-                'disk_mib' => (int) ($drift->actual['disk_mib'] ?? $server->disk_mib),
-            ])->save();
-        } else {
-            abort(422);
+            if (ServerMove::unsettledServerIds([$current->id]) !== []) {
+                return 'This drift cannot be applied while a move of the server is not finished.';
+            }
+
+            if ($drift->type === DriftType::NodeMismatch) {
+                $node = Node::query()
+                    ->where('cluster_id', $drift->cluster_id)
+                    ->where('name', $drift->actual['node'] ?? '')
+                    ->first();
+
+                if ($node === null) {
+                    return 'The node is not known yet. Sync the cluster first.';
+                }
+
+                // Storage rows belong to a node, including shared storage.
+                $storageName = $current->storage?->name;
+                $storageId = $storageName === null ? null : $node->storages()->where('name', $storageName)->value('id');
+                $current->forceFill(['node_id' => $node->id, 'storage_id' => $storageId])->save();
+            } elseif ($drift->type === DriftType::ResourceMismatch) {
+                $current->forceFill([
+                    'cpu_cores' => self::positive($drift->actual['cpu_cores'] ?? null) ?? $current->cpu_cores,
+                    'memory_mib' => self::positive($drift->actual['memory_mib'] ?? null) ?? $current->memory_mib,
+                    'disk_mib' => self::positive($drift->actual['disk_mib'] ?? null) ?? $current->disk_mib,
+                ])->save();
+            } else {
+                abort(422);
+            }
+
+            return null;
+        });
+
+        if ($refused !== null) {
+            $this->toast('error', $refused);
+
+            return back();
         }
 
         $drift->resolve('accepted', $admin);
@@ -103,13 +123,29 @@ class DriftController extends Controller
         $server = $drift->server;
         abort_if($server === null || $drift->type !== DriftType::MissingVm || $drift->resolved_at !== null, 404);
 
-        if ($server->status === ServerStatus::Terminated || $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
-            $this->toast('error', 'This server cannot be marked as failed while it is terminated or has a task running.');
+        $refused = DB::transaction(function () use ($server): ?string {
+            $current = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
+
+            if ($current->status === ServerStatus::Terminated || $current->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
+                return 'This server cannot be marked as failed while it is terminated or has a task running.';
+            }
+
+            // Its VM is at the move's target: in error, the move could never be finished.
+            if (ServerMove::unsettledServerIds([$current->id]) !== []) {
+                return 'This server cannot be marked as failed while a move of it is not finished.';
+            }
+
+            $current->forceFill(['status' => ServerStatus::Error])->save();
+
+            return null;
+        });
+
+        if ($refused !== null) {
+            $this->toast('error', $refused);
 
             return back();
         }
 
-        $server->forceFill(['status' => ServerStatus::Error])->save();
         $drift->resolve('marked_error', $admin);
         $this->audit('drift.marked_error', $drift, $admin, $request);
         $this->toast('success', 'The server is marked as failed. Delete it to free its IP addresses.');
@@ -200,5 +236,10 @@ class DriftController extends Controller
             'expected' => $drift->expected,
             'actual' => $drift->actual,
         ], $request->ip());
+    }
+
+    private static function positive(mixed $value): ?int
+    {
+        return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
     }
 }

@@ -8,6 +8,7 @@ use App\Domain\Infrastructure\TemplateCopier;
 use App\Http\Controllers\Controller;
 use App\Models\Node;
 use App\Models\ProxmoxTemplate;
+use App\Models\TemplateCopy;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -20,6 +21,19 @@ use Illuminate\Validation\ValidationException;
  */
 class TemplateCopyController extends Controller
 {
+    public function abandon(Request $request, TemplateCopy $templateCopy, TemplateCopier $copier, #[CurrentUser] User $admin): RedirectResponse
+    {
+        try {
+            $copier->abandon($templateCopy, $admin, $request->ip());
+        } catch (ProvisioningException $e) {
+            throw ValidationException::withMessages(['copy' => $e->translatedMessage()]);
+        }
+
+        $this->toast('info', 'Abandoning the template copy…');
+
+        return back();
+    }
+
     public function store(Request $request, ProxmoxTemplate $proxmoxTemplate, TemplateCopier $copier, #[CurrentUser] User $admin): RedirectResponse
     {
         $data = $request->validate([

@@ -10,6 +10,8 @@ use App\Domain\Backups\ServerSnapshots;
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\AppInstallationStatus;
 use App\Enums\BackupKind;
+use App\Enums\NodeStatus;
+use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Jobs\RunServerTask;
@@ -340,6 +342,36 @@ class BackupTest extends TestCase
         $this->assertContains('guest_disk', array_column($task->steps, 'key'));
     }
 
+    public function test_a_failed_restore_leaves_the_server_in_error_until_it_is_retried()
+    {
+        $this->take();
+        $backup = Backup::query()->sole();
+        $this->proxmox->failBackup = 'unable to restore VM - disk write error';
+
+        $task = $this->backups()->restore($this->server, $backup, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame(ServerStatus::Error, $this->server->refresh()->status, 'Its disk is in no known state.');
+
+        $this->proxmox->failBackup = null;
+        $this->actingAs($this->admin)->post(route('admin.servers.retry', $this->server))->assertSessionHasNoErrors();
+
+        $retry = $this->server->tasks()->latest('id')->firstOrFail();
+        $this->assertSame(TaskType::RestoreBackup, $retry->type);
+        $this->assertSame(TaskStatus::Succeeded, $retry->status, (string) $retry->error);
+        $this->assertSame($backup->uuid, $retry->input['backup']);
+        $this->assertSame(ServerStatus::Active, $this->server->refresh()->status);
+    }
+
+    public function test_a_restore_that_fails_before_the_disk_is_touched_keeps_the_server_active()
+    {
+        $this->take();
+        $this->proxmox->vms[$this->server->vmid]['status'] = 'stopped';
+        app(TaskFailer::class)->fail($this->server->tasks()->forceCreate(['type' => TaskType::RestoreBackup, 'status' => TaskStatus::Running, 'steps' => []]), 'unreachable');
+
+        $this->assertSame(ServerStatus::Active, $this->server->refresh()->status);
+    }
+
     public function test_no_restore_while_an_app_script_runs()
     {
         $this->take();
@@ -639,6 +671,33 @@ class BackupTest extends TestCase
         );
     }
 
+    public function test_discard_archive_matches_exact_backup_and_server_notes(): void
+    {
+        $uuid = '00000000-0000-4000-8000-000000000123';
+        $matching = 'backup-nfs:backup/vzdump-qemu-'.$this->server->vmid.'-match.vma.zst';
+        $wrongServer = 'backup-nfs:backup/vzdump-qemu-'.$this->server->vmid.'-wrong-server.vma.zst';
+        $looseMatch = 'backup-nfs:backup/vzdump-qemu-'.$this->server->vmid.'-loose.vma.zst';
+
+        $this->proxmox->backupVolumes['backup-nfs'] = [
+            ['volid' => $matching, 'format' => 'vma.zst', 'size' => 1024, 'ctime' => 1, 'vmid' => (int) $this->server->vmid, 'notes' => "Proxmotion backup {$uuid} of web1.example.com (server {$this->server->uuid})", 'config' => []],
+            ['volid' => $wrongServer, 'format' => 'vma.zst', 'size' => 1024, 'ctime' => 2, 'vmid' => (int) $this->server->vmid, 'notes' => "Proxmotion backup {$uuid} of other.example.com (server 00000000-0000-4000-8000-999999999999)", 'config' => []],
+            ['volid' => $looseMatch, 'format' => 'vma.zst', 'size' => 1024, 'ctime' => 3, 'vmid' => (int) $this->server->vmid, 'notes' => "Manual note mentioning {$uuid}", 'config' => []],
+        ];
+
+        $upid = 'UPID:'.$this->node->name.':00000001:00000001:00000001:vzdump:'.$this->server->vmid.':root@pam:';
+        $stop = new StopProxmoxTask($this->server->cluster_id, $upid, [
+            'node' => $this->node->name,
+            'storage' => 'backup-nfs',
+            'vmid' => (int) $this->server->vmid,
+            'uuid' => $uuid,
+            'server_uuid' => $this->server->uuid,
+        ]);
+        $stop->withFakeQueueInteractions();
+        app()->call([$stop, 'handle']);
+
+        $this->assertSame([$matching], $this->proxmox->deletedBackupVolumes);
+    }
+
     public function test_a_termination_deletes_the_backups_while_the_token_can_still_reach_them()
     {
         // A pool-limited token reaches backups only through their VM, which leaves the pool
@@ -679,6 +738,25 @@ class BackupTest extends TestCase
         $this->assertFalse(app(TaskFailer::class)->canCancel($task));
         $this->assertFalse(app(TaskFailer::class)->cancel($task, 'Cancelled by an administrator.'));
         $this->assertSame(TaskStatus::Running, $task->refresh()->status);
+    }
+
+    public function test_a_backup_on_shared_storage_is_deleted_through_an_online_node()
+    {
+        $this->take();
+        $backup = Backup::query()->sole();
+        $other = $this->addNode('pve2');
+        $other->forceFill(['status' => NodeStatus::Online])->save();
+        $other->storages()->forceCreate([...$this->backupStorage->only(['name', 'type', 'content', 'is_available', 'use_for_backups']), 'is_shared' => true]);
+        // The backup's own node is down: the shared storage is the same from pve2.
+        $this->node->forceFill(['status' => NodeStatus::Offline])->save();
+
+        $task = $this->backups()->delete($this->server, $backup, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame(0, Backup::query()->count());
+        $deletes = array_values(array_filter($this->proxmox->writePaths(), fn (string $path) => str_starts_with($path, 'DELETE ') && str_contains($path, '/storage/backup-nfs/content/')));
+        $this->assertCount(1, $deletes);
+        $this->assertStringStartsWith('DELETE /nodes/pve2/', $deletes[0]);
     }
 
     public function test_a_backup_on_the_storage_of_a_node_that_is_gone_is_not_deleted_from_another_node()

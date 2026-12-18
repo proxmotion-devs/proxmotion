@@ -57,6 +57,9 @@ final readonly class DriftDetector
             ->whereIn('server_id', $servers->pluck('id'))
             ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
             ->pluck('server_id')
+            // A move Proxmox made but the panel has not recorded, or one still settling:
+            // the VM is elsewhere on purpose, and marking it missing would lock the server out.
+            ->merge(ServerMove::unsettledServerIds($servers->pluck('id')->all()))
             ->flip();
 
         foreach ($servers as $server) {
@@ -82,6 +85,12 @@ final readonly class DriftDetector
                 $findings[] = [DriftType::NodeMismatch, $server->vmid, $server->id, ['node' => $node], ['node' => $vm->node]];
             }
 
+            // Its node does not report (offline, corosync or pvestatd): Proxmox lists the guest
+            // as unknown with zeros, which says nothing about its resources or power state.
+            if ($vm->status === null || $vm->status === 'unknown') {
+                continue;
+            }
+
             $expected = ['cpu_cores' => $server->cpu_cores, 'memory_mib' => $server->memory_mib, 'disk_mib' => $server->disk_mib];
             // New cores and memory that wait for a restart are not drift (ChangeResourcesPipeline).
             $actual = [
@@ -98,7 +107,7 @@ final readonly class DriftDetector
             // A paused VM is listed as running; a restore or rollback may have left it stopped (docs/adr/0058).
             $paused = $server->status === ServerStatus::Suspended && $server->suspend_mode === SuspendMode::Pause;
 
-            if ($vm->status !== null && ! $paused && ($vm->status === 'running') !== $shouldRun) {
+            if (! $paused && ($vm->status === 'running') !== $shouldRun) {
                 $findings[] = [DriftType::PowerMismatch, $server->vmid, $server->id, ['status' => $shouldRun ? 'running' : 'stopped'], ['status' => $vm->status]];
             }
         }

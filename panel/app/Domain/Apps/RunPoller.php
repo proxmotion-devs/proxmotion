@@ -14,7 +14,9 @@ use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\GuestAgentResource;
+use Closure;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Follows a running uninstall or action (docs/adr/0016 §4) through its
@@ -64,7 +66,10 @@ final readonly class RunPoller
         try {
             // A failed runner copies the log's last line into the message, which is
             // stored, sent to billing systems and webhooks and mailed: masked like the log.
-            $status = GuestOutputs::masked(GuestOutputs::status($agent, $server->vmid, $directory), fn (string $text) => AppLogs::maskForRun($run, $text));
+            $status = GuestOutputs::status($agent, $server->vmid, $directory);
+            // A failure may name secret outputs the script reported before it failed.
+            $reported = $status['state'] === 'failed' ? AppLogs::reportedSecrets($agent, $server->vmid, $directory, $run->declaredOutputs()) : [];
+            $status = GuestOutputs::masked($status, fn (string $text) => AppLogs::mask(AppLogs::maskForRun($run, $text), $reported));
         } catch (ProxmoxException) {
             $timedOut && $this->timedOut($run);
 
@@ -72,8 +77,10 @@ final readonly class RunPoller
         }
 
         if ($status['state'] === 'failed') {
-            $this->logs->finish($run->log);
-            $this->runs->failed($run, $status['message'] ?? 'The script failed.', $status['step']);
+            $this->settle($run, function () use ($run, $status): void {
+                $this->logs->finish($run->log);
+                $this->runs->failed($run, $status['message'] ?? 'The script failed.', $status['step']);
+            });
 
             return;
         }
@@ -87,10 +94,12 @@ final readonly class RunPoller
                 return;
             }
 
-            $this->logs->finish($run->log, $outputs);
-            $this->runs->succeeded($run, $outputs, $status['step']);
+            $settled = $this->settle($run, function () use ($run, $outputs, $status): void {
+                $this->logs->finish($run->log, $outputs);
+                $this->runs->succeeded($run, $outputs, $status['step']);
+            });
 
-            if ($run->kind === AppRunKind::Uninstall) {
+            if ($settled && $run->kind === AppRunKind::Uninstall) {
                 $this->removeDirectory($agent, $server->vmid, $run->installation);
             }
 
@@ -121,8 +130,30 @@ final readonly class RunPoller
 
     private function timedOut(AppRun $run): void
     {
-        $this->logs->finish($run->log);
-        $this->runs->failed($run, __('The script did not finish within :minutes minutes.', ['minutes' => (string) $run->timeoutMinutes()]));
-        StopAppScript::dispatch($run->installation->id, AppGuest::runName($run->uuid));
+        $this->settle($run, function () use ($run): void {
+            $this->logs->finish($run->log);
+            $this->runs->failed($run, __('The script did not finish within :minutes minutes.', ['minutes' => (string) $run->timeoutMinutes()]));
+            StopAppScript::dispatch($run->installation->id, AppGuest::runName($run->uuid));
+        });
+    }
+
+    /**
+     * Record an outcome only while the run still runs, checked under its row lock:
+     * a cancel or a wiped server may have ended it while the guest was read.
+     *
+     * @param  Closure(): void  $write
+     * @return bool whether it was recorded
+     */
+    private function settle(AppRun $run, Closure $write): bool
+    {
+        return DB::transaction(function () use ($run, $write): bool {
+            if (AppRun::query()->whereKey($run->id)->lockForUpdate()->value('status') !== AppRunStatus::Running) {
+                return false;
+            }
+
+            $write();
+
+            return true;
+        });
     }
 }

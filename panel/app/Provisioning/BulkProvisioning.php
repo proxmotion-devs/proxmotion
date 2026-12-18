@@ -77,13 +77,17 @@ final readonly class BulkProvisioning
                 RunServerTask::dispatch($task);
             }
 
-            if ($task?->status === TaskStatus::Running && $task->heartbeat_at?->lt(now()->subSeconds(RunServerTask::TIMEOUT))) {
+            $cutoff = now()->subSeconds(RunServerTask::TIMEOUT);
+            $staleAt = $task !== null ? ($task->heartbeat_at ?? $task->started_at ?? $task->created_at) : null;
+
+            if ($task?->status === TaskStatus::Running && $staleAt?->lt($cutoff)) {
                 // The worker's maximum runtime has elapsed. Close the lost task
                 // under the same row lock a continuation needs to renew its heartbeat.
-                DB::transaction(function () use ($task): void {
+                DB::transaction(function () use ($task, $cutoff): void {
                     $current = Task::query()->whereKey($task->id)->lockForUpdate()->first();
+                    $currentStaleAt = $current !== null ? ($current->heartbeat_at ?? $current->started_at ?? $current->created_at) : null;
 
-                    if ($current?->status === TaskStatus::Running && $current->heartbeat_at?->lt(now()->subSeconds(RunServerTask::TIMEOUT))) {
+                    if ($current?->status === TaskStatus::Running && $currentStaleAt?->lt($cutoff)) {
                         $this->failer->fail($current, 'The installation worker stopped reporting progress.');
                     }
                 });

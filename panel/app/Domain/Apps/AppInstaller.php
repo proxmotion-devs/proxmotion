@@ -154,9 +154,20 @@ final readonly class AppInstaller
      * Call inside the transaction that queues that task.
      *
      * @param  array<string, string|int|bool>  $values  from validateOrdered()
+     * @param  bool  $newServer  a new order, which paid for a paid app; a reinstall must still hold its right
+     *
+     * @throws AppNotEntitled when a reinstall's paid app lost its entitlement since validateOrdered()
      */
-    public function queueOrdered(Server $server, AppRecipe $app, array $values, User|ApiToken|null $actor, ?string $ipAddress): AppInstallation
+    public function queueOrdered(Server $server, AppRecipe $app, array $values, User|ApiToken|null $actor, ?string $ipAddress, bool $newServer = false): AppInstallation
     {
+        $paid = $app->recipe()->billing === 'paid';
+
+        // Checked again under the entitlement's lock: a revoke between validateOrdered()
+        // and here must refuse the reinstall, never grant the right back.
+        if ($paid && ! $newServer && ! $server->appEntitlements()->active()->where('app_recipe_id', $app->id)->lockForUpdate()->exists()) {
+            throw new AppNotEntitled('This app has to be bought for the server first.');
+        }
+
         $this->dropOrdered($server);
 
         $installation = new AppInstallation;
@@ -174,7 +185,7 @@ final readonly class AppInstaller
         AuditLog::record('app.install_requested', $actor, $server, ['app' => $app->slug, 'installation' => $installation->uuid, 'mode' => AppInstallMode::Order->value], $ipAddress);
 
         // The order paid for a paid app (docs/adr/0019); a reinstall already had the right.
-        if ($app->recipe()->billing === 'paid') {
+        if ($paid && $newServer) {
             $this->entitlements->grant($server, $app, AppEntitlementSource::Order, $actor, null, $ipAddress);
         }
 

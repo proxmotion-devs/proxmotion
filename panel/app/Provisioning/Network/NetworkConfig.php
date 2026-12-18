@@ -34,7 +34,7 @@ final class NetworkConfig
         $params = [];
 
         if ($primary !== null) {
-            $params['net0'] = $this->net0($server, $primary, $this->macOf($currentNet0));
+            $params['net0'] = $this->net0($server, $primary, $currentNet0);
         }
 
         $ipconfig = [];
@@ -120,12 +120,42 @@ final class NetworkConfig
         return (string) inet_ntop($packed);
     }
 
-    private function net0(Server $server, IpAddress $primary, ?string $currentMac): string
+    private function net0(Server $server, IpAddress $primary, ?string $currentNet0): string
     {
+        $model = 'virtio';
+        $currentMac = null;
+        $preserved = [];
+
+        if ($currentNet0 !== null && $currentNet0 !== '') {
+            foreach (explode(',', $currentNet0) as $index => $segment) {
+                $segment = trim($segment);
+
+                if ($segment === '') {
+                    continue;
+                }
+
+                if ($index === 0 && preg_match('/^([A-Za-z0-9_-]+)(?:=([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}))?$/', $segment, $match) === 1
+                    && ! in_array(strtolower($match[1]), ['bridge', 'firewall', 'tag', 'rate', 'name', 'hwaddr', 'ip', 'gw', 'ip6', 'gw6'], true)) {
+                    $model = $match[1];
+                    $currentMac = $match[2] ?? null;
+
+                    continue;
+                }
+
+                $key = strstr($segment, '=', true);
+
+                if ($key === false || in_array(strtolower($key), ['bridge', 'firewall', 'tag', 'rate'], true)) {
+                    continue;
+                }
+
+                $preserved[] = $segment;
+            }
+        }
+
         // A provider-issued virtual MAC (failover IPs) wins; otherwise keep the
         // VM's MAC so re-running provisioning doesn't change it.
-        $mac = $primary->mac_address ?? $currentMac;
-        $parts = [$mac !== null ? "virtio={$mac}" : 'virtio', "bridge={$primary->pool->bridge}", 'firewall=1'];
+        $mac = $primary->mac_address ?? $currentMac ?? $this->macOf($currentNet0);
+        $parts = [$mac !== null ? "{$model}={$mac}" : $model, "bridge={$primary->pool->bridge}", 'firewall=1'];
 
         if ($primary->pool->vlan_tag !== null) {
             $parts[] = "tag={$primary->pool->vlan_tag}";
@@ -138,7 +168,7 @@ final class NetworkConfig
             $parts[] = 'rate='.rtrim(rtrim(number_format($speed / 8, 3, '.', ''), '0'), '.');
         }
 
-        return implode(',', $parts);
+        return implode(',', [...$parts, ...$preserved]);
     }
 
     /**

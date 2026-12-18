@@ -5,13 +5,17 @@ namespace Tests\Feature\Infrastructure;
 use App\Domain\Dashboard\LiveMetrics;
 use App\Domain\Infrastructure\DriftDetector;
 use App\Enums\DriftType;
+use App\Enums\ServerMoveKind;
+use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
+use App\Models\Node;
 use App\Models\Server;
 use App\Models\ServerDrift;
+use App\Models\ServerMove;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\ServerCreator;
@@ -91,6 +95,71 @@ class DriftTest extends TestCase
         $this->assertSame('drift.marked_error', AuditLog::query()->latest('id')->firstOrFail()->action);
     }
 
+    /** A move of the server that Proxmox made but the panel has not recorded yet. */
+    private function unrecordedMove(Node $target, array $state = ['status' => ServerMoveStatus::Failed, 'migrated_at' => '2026-12-18 10:00:00']): ServerMove
+    {
+        $move = new ServerMove;
+        $move->forceFill([
+            'server_id' => $this->server->id,
+            'kind' => ServerMoveKind::Node,
+            'source_location_id' => $this->server->location_id,
+            'source_cluster_id' => $this->server->cluster_id,
+            'source_node_id' => $this->server->node_id,
+            'source_vmid' => $this->server->vmid,
+            'target_location_id' => $this->server->location_id,
+            'target_cluster_id' => $this->server->cluster_id,
+            'target_node_id' => $target->id,
+            'target_vmid' => $this->server->vmid,
+            ...$state,
+        ])->save();
+
+        return $move;
+    }
+
+    public function test_servers_whose_move_is_unfinished_or_settling_are_left_alone()
+    {
+        $pve2 = $this->addNode('pve2');
+        $move = $this->unrecordedMove($pve2);
+        unset($this->proxmox->vms[$this->server->vmid]);
+
+        $this->detect();
+        $this->assertSame(0, ServerDrift::query()->count());
+
+        $move->forceFill(['migrated_at' => null, 'settling_at' => now()])->save();
+        $this->detect();
+        $this->assertSame(0, ServerDrift::query()->count());
+    }
+
+    public function test_drifts_are_not_applied_while_a_move_is_unfinished()
+    {
+        $pve2 = $this->addNode('pve2');
+        $this->proxmox->vms[$this->server->vmid]['node'] = 'pve2';
+        $this->detect();
+        $mismatch = $this->drift(DriftType::NodeMismatch);
+        $missing = new ServerDrift;
+        $missing->forceFill([
+            'cluster_id' => $this->cluster->id,
+            'server_id' => $this->server->id,
+            'vmid' => $this->server->vmid,
+            'type' => DriftType::MissingVm,
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ])->save();
+
+        // A move Proxmox made after the drifts were reported, not recorded yet.
+        $this->unrecordedMove($pve2);
+        $nodeId = $this->server->node_id;
+
+        $this->actingAs($this->admin)->post(route('admin.drifts.mark-error', $missing));
+        $this->actingAs($this->admin)->post(route('admin.drifts.accept', $mismatch));
+
+        $this->server->refresh();
+        $this->assertSame(ServerStatus::Active, $this->server->status);
+        $this->assertSame($nodeId, $this->server->node_id);
+        $this->assertNull($missing->refresh()->resolved_at);
+        $this->assertNull($mismatch->refresh()->resolved_at);
+    }
+
     public function test_a_vm_moved_to_another_node_can_be_accepted()
     {
         $pve2 = $this->addNode('pve2');
@@ -104,6 +173,70 @@ class DriftTest extends TestCase
 
         $this->assertSame($pve2->id, $this->server->refresh()->node_id);
         $this->assertNotNull($drift->refresh()->resolved_at);
+    }
+
+    public function test_accepting_a_node_change_moves_the_storage_to_the_new_node()
+    {
+        $pve2 = $this->addNode('pve2');
+        $this->proxmox->vms[$this->server->vmid]['node'] = 'pve2';
+        $this->assertNotSame($pve2->id, $this->server->storage->node_id);
+
+        $this->detect();
+        $this->actingAs($this->admin)->post(route('admin.drifts.accept', $this->drift(DriftType::NodeMismatch)));
+
+        $storage = $this->server->refresh()->storage;
+        $this->assertNotNull($storage);
+        $this->assertSame($pve2->id, $storage->node_id);
+        $this->assertSame('local-lvm', $storage->name);
+    }
+
+    public function test_accepting_a_node_change_clears_a_storage_the_new_node_lacks()
+    {
+        $pve2 = $this->addNode('pve2');
+        $pve2->storages()->update(['name' => 'zfs-pool']);
+        $this->proxmox->vms[$this->server->vmid]['node'] = 'pve2';
+
+        $this->detect();
+        $this->actingAs($this->admin)->post(route('admin.drifts.accept', $this->drift(DriftType::NodeMismatch)));
+
+        $this->server->refresh();
+        $this->assertSame($pve2->id, $this->server->node_id);
+        $this->assertNull($this->server->storage_id);
+    }
+
+    public function test_a_guest_of_a_node_that_does_not_report_is_no_resource_or_power_drift()
+    {
+        // As Proxmox lists the guests of an offline node: unknown, with zeros.
+        $this->proxmox->offlineNodes = ['pve1'];
+        $this->proxmox->stats[$this->server->vmid] = ['maxcpu' => 0, 'maxmem' => 0, 'maxdisk' => 0, 'uptime' => 0];
+
+        $this->detect();
+
+        $this->assertSame(0, ServerDrift::query()->count());
+    }
+
+    public function test_accepting_never_takes_a_value_proxmox_did_not_know()
+    {
+        $drift = new ServerDrift;
+        $drift->forceFill([
+            'cluster_id' => $this->cluster->id,
+            'server_id' => $this->server->id,
+            'vmid' => $this->server->vmid,
+            'type' => DriftType::ResourceMismatch,
+            'expected' => ['cpu_cores' => $this->server->cpu_cores, 'memory_mib' => $this->server->memory_mib, 'disk_mib' => $this->server->disk_mib],
+            'actual' => ['cpu_cores' => 0, 'memory_mib' => 8192, 'disk_mib' => 0],
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ])->save();
+        $cores = $this->server->cpu_cores;
+        $disk = $this->server->disk_mib;
+
+        $this->actingAs($this->admin)->post(route('admin.drifts.accept', $drift));
+
+        $this->server->refresh();
+        $this->assertSame($cores, $this->server->cpu_cores);
+        $this->assertSame(8192, $this->server->memory_mib);
+        $this->assertSame($disk, $this->server->disk_mib);
     }
 
     public function test_resources_changed_in_proxmox_can_be_accepted()

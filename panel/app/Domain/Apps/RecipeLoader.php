@@ -99,7 +99,7 @@ final class RecipeLoader
         }
 
         try {
-            $data = Yaml::parseFile($yaml);
+            $data = RecipeYaml::parseFile($yaml);
         } catch (ParseException $e) {
             throw new RecipeInvalid($slug, ['recipe.yaml is not valid YAML: '.$e->getMessage()]);
         }
@@ -146,6 +146,12 @@ final class RecipeLoader
         $files = [];
 
         foreach ($recipe->scripts() as $script) {
+            if (AppGuest::isReservedPath($script)) {
+                $errors[] = "{$script}: this name is reserved for the panel's own scripts.";
+
+                continue;
+            }
+
             if (str_ends_with($script, '.ps1') !== ($recipe->platform === 'windows')) {
                 $errors[] = "{$script}: ".($recipe->platform === 'windows' ? 'Windows recipes use .ps1 scripts.' : 'Linux recipes use .sh scripts.');
 

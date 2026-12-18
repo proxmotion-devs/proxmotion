@@ -92,6 +92,11 @@ final class TaskRunner
             throw new TaskAlreadyRunning;
         }
 
+        // A failed LXC reinstall keeps its password for a retry, which copies only the
+        // latest task's (ServerController::retry()): once another task starts, no earlier
+        // one is read again, so none keeps a password.
+        $server->tasks()->whereNotNull('secret')->update(['secret' => null]);
+
         $task = new Task;
         $task->forceFill([
             'server_id' => $server->id,

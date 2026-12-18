@@ -106,6 +106,25 @@ final readonly class StaleVolumes
     }
 
     /**
+     * Combine active VM configuration with pending changes without overwriting
+     * active entries, so volumes referenced by either stay protected.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $pending
+     * @return array<string, mixed>
+     */
+    public static function withPending(array $config, array $pending): array
+    {
+        foreach ($pending as $key => $value) {
+            if (is_string($value)) {
+                $config["pending:{$key}"] = $value;
+            }
+        }
+
+        return $config;
+    }
+
+    /**
      * The volume ids a VM configuration names (disks, unused disks, the
      * cloud-init drive, EFI disk, TPM state).
      *
@@ -204,7 +223,8 @@ final readonly class StaleVolumes
 
         if (! $vmDeleted) {
             try {
-                $config = $client->qemu($server->node->name)->config($server->vmid);
+                $qemu = $client->qemu($server->node->name);
+                $config = $qemu->config($server->vmid);
             } catch (ProxmoxException) {
                 return;
             }
@@ -218,6 +238,17 @@ final readonly class StaleVolumes
             try {
                 app(VmOwnership::class)->assertConfig($config, $server);
             } catch (ForeignVm) {
+                return;
+            }
+
+            try {
+                // Snapshots or pending config changes may still reference an old volume (especially on file storages).
+                if ($qemu->snapshots($server->vmid) !== []) {
+                    return;
+                }
+
+                $config = self::withPending($config, $qemu->pendingChanges($server->vmid));
+            } catch (ProxmoxException) {
                 return;
             }
         }

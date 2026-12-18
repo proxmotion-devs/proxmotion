@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Infrastructure\StorageHealthCollector;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Storage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,6 +48,7 @@ class StorageController extends Controller
 
         $storage->update($validated);
         $health->rejudge($storage);
+        AuditLog::record('storage.updated', $request->user(), $storage, ['storage' => $storage->name, ...$validated], $request->ip());
 
         $this->toast('success', match (true) {
             isset($validated['use_for_servers']) => $validated['use_for_servers'] ? 'New servers may now use :name.' : 'New servers no longer use :name.',

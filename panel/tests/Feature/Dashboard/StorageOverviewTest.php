@@ -6,6 +6,7 @@ namespace Tests\Feature\Dashboard;
 
 use App\Domain\Dashboard\LiveMetrics;
 use App\Domain\Infrastructure\ClusterSynchronizer;
+use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
 use App\Enums\StorageHealth;
 use App\Models\Cluster;
@@ -158,6 +159,20 @@ class StorageOverviewTest extends TestCase
             ->where('storage.totals.total_bytes', 300 * self::GIB)
             ->where('storage.nodes.0.total_bytes', 150 * self::GIB)
             ->where('storage.nodes.1.total_bytes', 150 * self::GIB));
+    }
+
+    public function test_a_shared_storage_shows_the_worst_health_any_node_sees(): void
+    {
+        // pve1 still reads it; pve2 lost it.
+        $this->pve2->forceFill(['status' => NodeStatus::Online])->save();
+        $this->storage($this->pve1, 'nfs', 1000, 100, shared: true)->forceFill(['health' => StorageHealth::Warning, 'health_problems' => ['first']])->save();
+        $this->storage($this->pve2, 'nfs', 1000, 100, shared: true, available: false)->forceFill(['health' => StorageHealth::Critical, 'health_problems' => ['lost']])->save();
+
+        $this->get(route('admin.dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('storage.storages', fn ($storages) => collect($storages)->firstWhere('name', 'nfs')['health'] === 'critical'
+                && collect($storages)->firstWhere('name', 'nfs')['health_problems'] === ['lost'])
+            ->where('alerts', fn ($alerts) => collect($alerts)->firstWhere('key', 'storage')['level'] === 'critical'
+                && collect($alerts)->firstWhere('key', 'storage')['count'] === 1));
     }
 
     public function test_a_shared_storage_on_a_nodes_disk_never_takes_the_nodes_room(): void

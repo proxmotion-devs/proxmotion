@@ -8,6 +8,7 @@ use App\Jobs\RunServerTask;
 use App\Models\ContainerArchive;
 use App\Models\ContainerTemplate;
 use App\Models\Server;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -60,7 +61,10 @@ class CreateContainerTest extends TestCase
         $upid = 'UPID:pve1:0001A2B3:0C4D5E6F:6512ABCD:vzcreate:11000:proxmotion@pve!panel:';
 
         $stopAttempts = 0;
-        Http::preventStrayRequests()->fake(function (Request $request) use ($upid, &$volumes, &$expectedArchive, &$config, &$firewall, &$starts, &$running, &$destroyed, &$stopLag, &$stopAttempts, &$lagging) {
+        // The first create fails on the storage lock before it changes anything, as many at once do.
+        $lockFailures = 1;
+        $creates = 0;
+        Http::preventStrayRequests()->fake(function (Request $request) use ($upid, &$volumes, &$expectedArchive, &$config, &$firewall, &$starts, &$running, &$destroyed, &$stopLag, &$stopAttempts, &$lagging, &$lockFailures, &$creates) {
             $path = (string) parse_url($request->url(), PHP_URL_PATH);
             if (str_ends_with($path, '/storage/local/content')) {
                 return Http::response(['data' => array_map(fn (string $volume) => ['volid' => $volume], $volumes)]);
@@ -79,6 +83,7 @@ class CreateContainerTest extends TestCase
                 $this->assertSame('local-lvm:8', $request['rootfs']);
                 $this->assertStringContainsString('ip=203.0.113.', (string) $request['net0']);
                 $config = ['description' => $request['description'], 'net0' => $request['net0'], 'unprivileged' => 1];
+                $creates++;
 
                 return Http::response(['data' => $upid]);
             }
@@ -86,6 +91,13 @@ class CreateContainerTest extends TestCase
                 return Http::response(['data' => []]);
             }
             if (str_contains($path, '/tasks/') && str_ends_with($path, '/status')) {
+                if ($lockFailures > 0 && str_contains(urldecode($path), ':vzcreate:')) {
+                    $lockFailures--;
+                    $config = null;
+
+                    return Http::response(['data' => ['status' => 'stopped', 'exitstatus' => "can't lock file '/var/lock/pve-manager/pve-storage-local-lvm' - got timeout"]]);
+                }
+
                 return Http::response(['data' => ['status' => 'stopped', 'exitstatus' => 'OK']]);
             }
             if (str_ends_with($path, '/config')) {
@@ -207,6 +219,7 @@ class CreateContainerTest extends TestCase
 
         $this->assertSame(ServerStatus::Active, $server->refresh()->status, $server->tasks()->sole()->error ?? '');
         $this->assertTrue($running);
+        $this->assertSame(2, $creates, 'A create that failed on the storage lock is sent again.');
 
         $details = route('admin.servers.show', $server);
         $this->get($details)->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -263,10 +276,16 @@ class CreateContainerTest extends TestCase
         $this->assertTrue($running);
         $this->assertSame(1, $destroyed);
         $this->assertSame($archive, $server->lxc_archive);
+        $failedPassword = $reinstall->refresh()->secret;
+        $this->assertNotNull($failedPassword);
 
         $this->post(route('admin.servers.retry', $server))->assertRedirect();
         $retried = $server->tasks()->latest('id')->firstOrFail();
         $this->assertSame($reinstall->input, $retried->input);
+        // The retry carries the password on; the failed task no longer keeps a copy.
+        $this->assertSame($failedPassword, $retried->secret);
+        $this->assertNull($reinstall->refresh()->secret);
+        $this->assertSame(1, Task::query()->whereNotNull('secret')->count());
         $volumes = [$archive, $replacement];
         $expectedArchive = $replacement;
         app()->call([new RunServerTask($retried), 'handle']);

@@ -6,12 +6,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PackageRequest;
+use App\Models\AuditLog;
 use App\Models\FirewallRuleset;
 use App\Models\OsTemplate;
 use App\Models\Package;
 use App\Models\PlacementGroup;
 use App\Provisioning\ResourceLimits;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -64,6 +66,7 @@ class PackageController extends Controller
             $package = Package::create($request->packageData());
             $package->placementGroups()->sync($request->placementGroupIds());
             $package->osTemplates()->sync($request->osTemplateIds());
+            AuditLog::record('package.created', $request->user(), $package, ['name' => $package->name], $request->ip());
         });
 
         $this->toast('success', 'Package created.');
@@ -77,6 +80,7 @@ class PackageController extends Controller
             $package->update($request->packageData());
             $package->placementGroups()->sync($request->placementGroupIds());
             $package->osTemplates()->sync($request->osTemplateIds());
+            AuditLog::record('package.updated', $request->user(), $package, ['name' => $package->name], $request->ip());
         });
 
         $this->toast('success', 'Package updated.');
@@ -84,7 +88,7 @@ class PackageController extends Controller
         return to_route('admin.packages.index');
     }
 
-    public function destroy(Package $package): RedirectResponse
+    public function destroy(Request $request, Package $package): RedirectResponse
     {
         $servers = $package->servers()->count();
 
@@ -94,6 +98,7 @@ class PackageController extends Controller
             return back();
         }
 
+        AuditLog::record('package.deleted', $request->user(), $package, ['name' => $package->name], $request->ip());
         $package->delete();
 
         $this->toast('success', 'Package deleted.');

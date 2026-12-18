@@ -8,6 +8,8 @@ use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -58,9 +60,21 @@ class SecurityController extends Controller
      */
     public function update(PasswordUpdateRequest $request, #[CurrentUser] User $user): RedirectResponse
     {
-        $user->update([
+        $user->forceFill([
             'password' => $request->password,
-        ]);
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        $previousSessionId = $request->session()->getId();
+        $request->session()->regenerate();
+
+        if (config('session.driver') === 'database') {
+            DB::table((string) config('session.table', 'sessions'))
+                ->where('user_id', $user->id)
+                ->where('id', '!=', $previousSessionId)
+                ->where('id', '!=', $request->session()->getId())
+                ->delete();
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
 

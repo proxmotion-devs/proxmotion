@@ -9,6 +9,7 @@ use App\Enums\StorageHealth;
 use App\Models\AuditLog;
 use App\Models\Cluster;
 use App\Models\Node;
+use App\Models\Storage;
 use App\Models\User;
 use App\Notifications\AdminAlert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -232,6 +233,36 @@ class StorageHealthTest extends TestCase
         $this->assertSame('/dev/sdb', $this->pve1()->disks()->where('serial', 'C')->sole()->devpath);
     }
 
+    public function test_disks_sharing_a_placeholder_serial_keep_a_row_each()
+    {
+        // Behind a RAID controller every disk reports "unknown"; two others share a serial.
+        $disks = [
+            ['devpath' => '/dev/sda', 'serial' => 'unknown', 'health' => 'PASSED'],
+            ['devpath' => '/dev/sdb', 'serial' => 'unknown', 'health' => 'PASSED'],
+            ['devpath' => '/dev/nvme0n1', 'serial' => 'SAME', 'health' => 'PASSED'],
+            ['devpath' => '/dev/nvme1n1', 'serial' => 'SAME', 'health' => 'PASSED'],
+        ];
+        $this->fakeProxmox(['*/api2/json/nodes/*/disks/list' => function () use (&$disks) {
+            return Http::response(['data' => $disks]);
+        }]);
+        $this->sync();
+        $this->travel(StorageHealthCollector::diskIntervalMinutes() + 1)->minutes();
+        $this->sync();
+
+        $rows = $this->pve1()->disks()->orderBy('devpath')->get();
+        $this->assertSame(['/dev/nvme0n1', '/dev/nvme1n1', '/dev/sda', '/dev/sdb'], $rows->pluck('devpath')->all());
+        $this->assertTrue($rows->every(fn ($disk) => $disk->is_present));
+        $this->assertSame([null, null], $rows->whereIn('devpath', ['/dev/sda', '/dev/sdb'])->pluck('serial')->all());
+
+        // One of them is pulled: that one, and only that one, is gone.
+        array_splice($disks, 1, 1);
+        $this->travel(StorageHealthCollector::diskIntervalMinutes() + 1)->minutes();
+        $this->sync();
+
+        $this->assertSame('/dev/sdb', $this->pve1()->disks()->where('is_present', false)->sole()->devpath);
+        $this->assertSame(3, $this->pve1()->disks()->where('is_present', true)->count());
+    }
+
     public function test_a_sync_survives_unexpected_answers()
     {
         $this->fakeProxmox(['*/api2/json/nodes/*/disks/lvmthin' => Http::response(['data' => [['vg' => 'pve']]])]);
@@ -263,6 +294,34 @@ class StorageHealthTest extends TestCase
             $titles = array_filter($alert->lines, fn (array $line) => $line[0] === 'Storage :storage on node :node:');
 
             return count($titles) === 1;
+        });
+    }
+
+    public function test_a_shared_storage_is_mailed_as_the_node_that_sees_it_worst()
+    {
+        $admin = User::factory()->create(['locale' => 'en']);
+        $this->fakeProxmox([
+            '*/api2/json/cluster/status' => $this->proxmoxFixture('cluster-status'),
+            '*/api2/json/nodes' => Http::response(['data' => [
+                ['node' => 'pve1', 'status' => 'online', 'maxcpu' => 8, 'maxmem' => 1024],
+                ['node' => 'pve2', 'status' => 'online', 'maxcpu' => 8, 'maxmem' => 1024],
+            ]]),
+            '*/api2/json/cluster/resources?type=storage' => Http::response(['data' => [
+                ['storage' => 'nfs-vm', 'node' => 'pve1', 'plugintype' => 'nfs', 'content' => 'images', 'shared' => 1, 'status' => 'available', 'disk' => 85, 'maxdisk' => 100],
+                ['storage' => 'nfs-vm', 'node' => 'pve2', 'plugintype' => 'nfs', 'content' => 'images', 'shared' => 1, 'status' => 'available', 'disk' => 99, 'maxdisk' => 100],
+            ]]),
+        ]);
+
+        $this->sync();
+        // Only storages the panel uses are judged by how full they are.
+        Storage::query()->where('name', 'nfs-vm')->update(['use_for_servers' => true]);
+        $this->sync();
+
+        $this->assertSame(StorageHealth::Critical, Storage::query()->where('name', 'nfs-vm')->whereHas('node', fn ($q) => $q->where('name', 'pve2'))->sole()->health);
+        Notification::assertSentTo($admin, AdminAlert::class, function (AdminAlert $alert) {
+            $titles = array_values(array_filter($alert->lines, fn (array $line) => $line[0] === 'Storage :storage on node :node:'));
+
+            return count($titles) === 1 && ($titles[0][1]['node'] ?? null) === 'pve2';
         });
     }
 

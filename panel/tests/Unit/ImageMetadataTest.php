@@ -71,6 +71,39 @@ class ImageMetadataTest extends TestCase
         $this->assertSame([20, 10], $this->dimensions($stripped));
     }
 
+    private static function segment(int $marker, string $data): string
+    {
+        return "\xFF".chr($marker).pack('n', strlen($data) + 2).$data;
+    }
+
+    public function test_jpeg_metadata_after_a_scan_and_after_the_end_is_removed()
+    {
+        $app0 = self::segment(0xE0, "JFIF\0\x01\x02\0\0\x01\0\x01\0\0");
+        $icc = self::segment(0xE2, "ICC_PROFILE\0\x01\x01profile");
+        $sof = self::segment(0xC2, "\x08\0\x01\0\x01\x01\x01\x11\0");
+        $sos = self::segment(0xDA, "\x01\x01\0\0\x3F\0");
+        // Entropy-coded data with a stuffed 0xFF00, a restart marker and fill bytes.
+        $scan1 = "\x12\x34\xFF\x00\x56\xFF\xD0\x78\xFF\xFF";
+        $scan2 = "\x9A\xFF\x00\xBC";
+        $dht = self::segment(0xC4, "\0\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x05");
+
+        $jpeg = "\xFF\xD8".$app0.$icc.self::segment(0xE2, 'MPF stuff').$sof.$dht.$sos.$scan1
+            .self::segment(0xE1, "Exif\0\0GPS 41.0N").self::segment(0xFE, 'after the first scan').self::segment(0xEC, 'Ducky author')
+            ."\xFF\x01".$sos.$scan2."\xFF\xD9".self::segment(0xE1, 'appended XMP').'trailing secret';
+
+        $this->assertSame(
+            "\xFF\xD8".$app0.$icc.$sof.$dht.$sos.$scan1."\xFF\x01".$sos.$scan2."\xFF\xD9",
+            ImageMetadata::strip($jpeg, 'image/jpeg'),
+        );
+    }
+
+    public function test_a_jpeg_cut_short_in_its_scan_keeps_its_data()
+    {
+        $jpeg = "\xFF\xD8".self::segment(0xDA, "\x01\x01\0\0\x3F\0")."\x12\x34\xFF\x00\x56";
+
+        $this->assertSame($jpeg, ImageMetadata::strip($jpeg, 'image/jpeg'));
+    }
+
     public function test_webp_exif_is_removed_and_the_sizes_fixed()
     {
         $webp = $this->image('webp');

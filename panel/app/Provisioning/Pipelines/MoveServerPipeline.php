@@ -312,9 +312,15 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         // gone, so the incoming VM stays there locked (`lock: migrate`, QEMU waiting for the
         // memory), which only root may stop or delete (PVE 9.3.1, 2026-12-17). The target VMID,
         // addresses and capacity stay held until an administrator removed it.
+        // The task's other markers are cleared above, so the leftover is
+        // remembered on its own: a move failed now must keep settling.
         if ($move->kind->crossesClusters() && ! $this->targetFree($move)) {
+            $task->rememberForStage(['target_leftover' => true]);
+
             return;
         }
+
+        $task->rememberForStage(['target_leftover' => null]);
 
         if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
             $this->startAgain($client, $move);
@@ -597,6 +603,14 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
             'nameserver' => $params['nameserver'] ?? null,
             'description' => VmLabels::description($server),
         ], fn ($value) => $value !== null));
+
+        // A new address with a provider-issued MAC changes the VM's MAC: ownership checks
+        // and the anti-spoofing link-local address written next go by the recorded one.
+        $mac = $this->network->macAddress($qemu->config($server->vmid) ?? []);
+
+        if ($mac !== null && $server->mac_address !== $mac) {
+            $server->forceFill(['mac_address' => $mac])->save();
+        }
 
         $task->completeStep('configure_network', VmLabels::applyTags($qemu, $server));
 

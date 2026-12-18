@@ -45,7 +45,19 @@ final readonly class RemoteEndpoint
      */
     public function mask(string $text): string
     {
-        return $this->tokenSecret === '' ? $text : str_replace($this->tokenSecret, '********', $text);
+        if ($this->tokenSecret === '') {
+            return $text;
+        }
+
+        // Also as it appears URL- or JSON-encoded.
+        $encoded = [
+            $this->tokenSecret,
+            rawurlencode($this->tokenSecret),
+            urlencode($this->tokenSecret),
+            substr(json_encode($this->tokenSecret, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), 1, -1),
+        ];
+
+        return strtr($text, array_fill_keys(array_unique($encoded), '********'));
     }
 
     /**

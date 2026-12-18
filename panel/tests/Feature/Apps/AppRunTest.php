@@ -215,6 +215,25 @@ class AppRunTest extends TestCase
         app(AppRunner::class)->uninstall($installation, $this->admin, null);
     }
 
+    public function test_a_run_ended_while_its_status_was_read_keeps_its_end()
+    {
+        $installation = $this->installed();
+        $run = $this->action($installation, 'add_client', ['name' => 'laptop']);
+        $this->write($run->guestDirectory().'/status.json', ['status' => 'succeeded']);
+
+        // The server was wiped meanwhile: the run failed without the pollers' cache lock.
+        $this->proxmox->onRequest = function (string $method, string $path) use ($run): void {
+            if (str_contains($path, '/agent/file-read')) {
+                DB::table('app_runs')->where('id', $run->id)->update(['status' => AppRunStatus::Failed->value, 'error' => 'The server was reinstalled.']);
+            }
+        };
+
+        $run = $this->poll($run);
+
+        $this->assertSame(AppRunStatus::Failed, $run->status);
+        $this->assertSame('The server was reinstalled.', $run->error);
+    }
+
     public function test_an_action_runs_with_its_validated_inputs_and_keeps_its_outputs_encrypted()
     {
         $installation = $this->installed();

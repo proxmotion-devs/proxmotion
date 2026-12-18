@@ -1,6 +1,6 @@
 import { fields } from '../infrastructure';
 import { router, useForm } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { onScopeDispose, ref, watch } from 'vue';
 import { incoming } from '@/routes/admin/clusters';
 import { permissions as incomingPermissions } from '@/routes/admin/clusters/incoming';
 import type { Cluster, PermissionCheck } from '@/types/admin';
@@ -23,6 +23,10 @@ export function useIncomingMoves(props: Readonly<IncomingMovesProps>) {
         incoming_token_id: '',
         incoming_token_secret: '',
         tls_fingerprint: '',
+    });
+
+    onScopeDispose(() => {
+        form.incoming_token_secret = '';
     });
 
     watch(

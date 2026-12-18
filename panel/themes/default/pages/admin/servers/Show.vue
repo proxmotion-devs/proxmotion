@@ -114,6 +114,7 @@ const {
     offerAntiSpoofing,
     antiSpoofingOn,
     toggleTestServer,
+    revealedAppOutputs,
 } = { ...useServerDetails(props), ...useServerActions(props) };
 const {
     consoleUrl,

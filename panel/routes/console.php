@@ -4,6 +4,7 @@ use App\Domain\Installation\PanelUpdates;
 use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\AdvanceProvisioningBatch;
+use App\Jobs\CopyTemplate;
 use App\Jobs\RunServerTask;
 use App\Jobs\StopMoveMigration;
 use App\Models\AppLog;
@@ -13,6 +14,7 @@ use App\Models\IdempotencyKey;
 use App\Models\ProvisioningBatch;
 use App\Models\ServerMove;
 use App\Models\Task;
+use App\Models\TemplateCopy;
 use App\Models\UsageRollup;
 use App\Models\UsageSample;
 use App\Models\UsageViolation;
@@ -60,7 +62,7 @@ Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRoll
 // Scheduled backups in the backup window, and backups of servers terminated longer ago than
 // Keep backups of terminated servers (docs/adr/0051 §6).
 Schedule::command('backups:schedule')->everyTenMinutes()->withoutOverlapping(10);
-Schedule::command('backups:prune')->daily();
+Schedule::command('backups:prune')->daily()->withoutOverlapping(60);
 
 // Follow app installers running inside servers (docs/adr/0015).
 Schedule::command('apps:poll')->everyMinute()->withoutOverlapping(10);
@@ -78,10 +80,27 @@ Schedule::call(function (): void {
                 ->whereDoesntHave('items.task', fn ($query) => $query->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])))
                 ->orWhereHas('items.task', fn ($query) => $query->where('status', TaskStatus::Queued)->where('created_at', '<=', now()->subMinute()))
                 ->orWhereHas('items.task', fn ($query) => $query->where('status', TaskStatus::Running)
-                    ->where('heartbeat_at', '<', now()->subSeconds(RunServerTask::TIMEOUT)));
+                    ->whereRaw('coalesce(heartbeat_at, started_at, created_at) < ?', [now()->subSeconds(RunServerTask::TIMEOUT)]));
         })
         ->eachById(fn (ProvisioningBatch $batch) => AdvanceProvisioningBatch::dispatch($batch->id));
 })->name('servers:advance-bulk')->everyTenSeconds()->onOneServer();
+
+// Recover template copies whose next queue delivery was lost.
+Artisan::command('templates:recheck-copies', function (): void {
+    $overdue = TemplateCopy::query()->busy()->where('updated_at', '<=', now()->subMinutes(2));
+
+    $overdue->lazyById()->each(function (TemplateCopy $copy) use ($overdue): void {
+        if ((clone $overdue)->whereKey($copy->id)->update(['updated_at' => now()]) === 1) {
+            try {
+                CopyTemplate::dispatch($copy->id);
+            } catch (Throwable $error) {
+                report($error);
+            }
+        }
+    });
+})->purpose('Redispatch overdue template copies');
+
+Schedule::command('templates:recheck-copies')->everyMinute()->withoutOverlapping(5);
 
 // Recover lost queue deliveries without racing a newly submitted migration.
 Artisan::command('tasks:redispatch', function (): void {

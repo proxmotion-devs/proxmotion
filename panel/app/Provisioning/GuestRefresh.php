@@ -15,7 +15,9 @@ use App\Proxmox\Exceptions\ProxmoxException;
  * hostname and SSH keys (docs/adr/0051 §5). Needed after a snapshot
  * rollback, which brings back the guest's disk of that time: at once when
  * the server runs, else at its next start through the panel
- * (servers.guest_refresh_pending, read by PowerPipeline).
+ * (servers.guest_refresh_pending, read by PowerPipeline). When the
+ * rollback or restore grew the disk, the partition and file system follow
+ * (servers.disk_resize_pending), as they would right after an upgrade.
  */
 final readonly class GuestRefresh
 {
@@ -39,6 +41,11 @@ final readonly class GuestRefresh
             // are critical, so GuestScripts throws): the operation still ends, and the
             // keys can be sent again.
             $task->completeStep(GuestScriptEvent::SshKeysChanged->step(), 'The SSH keys could not be written: '.$e->getMessage());
+        }
+
+        if ($server->disk_resize_pending
+            && ($this->scripts->run($task, $server, GuestScriptEvent::DiskResized) || ! $this->scripts->has($server, GuestScriptEvent::DiskResized))) {
+            $server->forceFill(['disk_resize_pending' => false])->save();
         }
 
         if ($refreshed || ! $this->scripts->has($server, GuestScriptEvent::AddressesChanged)) {

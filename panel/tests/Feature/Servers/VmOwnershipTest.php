@@ -11,6 +11,7 @@ use App\Domain\Servers\ServerPower;
 use App\Domain\Usage\DiskSpace;
 use App\Enums\NetworkModel;
 use App\Enums\PowerAction;
+use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -235,6 +236,28 @@ class VmOwnershipTest extends TestCase
         $this->expectExceptionMessage('was made by Proxmotion for another server');
 
         app(AdoptServer::class)->adopt($this->cluster, 160, $this->package, NetworkModel::Bridged, $free->pluck('id')->all());
+    }
+
+    public function test_a_vm_without_a_network_interface_cannot_be_adopted()
+    {
+        $this->proxmox->addVm(160, 'no-nic');
+        unset($this->proxmox->vms[160]['config']['net0']);
+
+        $this->expectException(ProvisioningException::class);
+        $this->expectExceptionMessage('has no network interface');
+
+        app(AdoptServer::class)->adopt($this->cluster, 160, null, NetworkModel::Bridged, []);
+    }
+
+    public function test_a_server_without_a_recorded_mac_never_owns_a_vm_its_notes_do_not_name()
+    {
+        // Adopted before the check above, without net0: nothing tied the VM to the server.
+        $this->server->forceFill(['mac_address' => null, 'origin' => ServerOrigin::Adopted])->save();
+        $config = $this->config();
+        $config['description'] = 'reused VMID';
+
+        $this->expectException(ForeignVm::class);
+        app(VmOwnership::class)->assertConfig($config, $this->server->refresh());
     }
 
     public function test_a_vm_adopted_with_notes_of_a_terminated_server_can_be_used()

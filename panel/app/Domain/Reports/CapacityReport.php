@@ -178,7 +178,10 @@ final class CapacityReport implements Report
 
                 $offered = $offered || ($storage->use_for_servers && $storage->supportsVmDisks());
                 $overcommit = min($overcommit ?? PHP_FLOAT_MAX, (float) $node->disk_overcommit);
-                $sized ??= $storage->total_bytes === null ? null : $storage;
+                // The size as a node that reads it reports it (another may have lost it, 0 bytes).
+                if (($storage->total_bytes ?? 0) > 0 && ($sized === null || (! $sized->is_available && $storage->is_available))) {
+                    $sized = $storage;
+                }
             }
 
             if (! $offered && $booked === 0) {

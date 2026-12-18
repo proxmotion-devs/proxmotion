@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Domain\Servers\GuestScripts;
+use App\Proxmox\Data\VncProxyTicket;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\Resources\GuestAgentResource;
 use App\Proxmox\Resources\QemuResource;
@@ -26,6 +27,8 @@ class SensitiveParametersTest extends TestCase
             'GuestAgentResource::setUserPassword' => [GuestAgentResource::class, 'setUserPassword', 'password'],
             'GuestAgentResource::exec' => [GuestAgentResource::class, 'exec', 'input'],
             'GuestAgentResource::run' => [GuestAgentResource::class, 'run', 'input'],
+            'GuestAgentResource::writeFile' => [GuestAgentResource::class, 'writeFile', 'content'],
+            'GuestAgentResource::post' => [GuestAgentResource::class, 'post', 'data'],
             'GuestScripts::run' => [GuestScripts::class, 'run', 'input'],
             'GuestScripts::runScript' => [GuestScripts::class, 'runScript', 'input'],
             'GuestScripts::execute' => [GuestScripts::class, 'execute', 'input'],
@@ -37,6 +40,7 @@ class SensitiveParametersTest extends TestCase
             'ProxmoxClient::request' => [ProxmoxClient::class, 'request', 'params'],
             'ProxmoxClient::send' => [ProxmoxClient::class, 'send', 'params'],
             'ProxmoxClient::formEncode' => [ProxmoxClient::class, 'formEncode', 'params'],
+            'VncProxyTicket::fromApi' => [VncProxyTicket::class, 'fromApi', 'data'],
         ];
     }
 

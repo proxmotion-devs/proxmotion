@@ -8,8 +8,10 @@ use App\Domain\Networking\ReverseDns\ReverseDnsDrivers;
 use App\Domain\Networking\ReverseDns\ReverseDnsFailed;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\DnsProviderRequest;
+use App\Models\AuditLog;
 use App\Models\DnsProvider;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -35,7 +37,9 @@ class DnsProviderController extends Controller
 
     public function store(DnsProviderRequest $request): RedirectResponse
     {
-        $request->fillProvider(new DnsProvider)->save();
+        $provider = $request->fillProvider(new DnsProvider);
+        $provider->save();
+        AuditLog::record('dns_provider.created', $request->user(), $provider, ['name' => $provider->name, 'driver' => $provider->driver], $request->ip());
         $this->toast('success', 'DNS provider created.');
 
         return to_route('admin.dns-providers.index');
@@ -44,12 +48,13 @@ class DnsProviderController extends Controller
     public function update(DnsProviderRequest $request, DnsProvider $dnsProvider): RedirectResponse
     {
         $request->fillProvider($dnsProvider)->save();
+        AuditLog::record('dns_provider.updated', $request->user(), $dnsProvider, ['name' => $dnsProvider->name, 'driver' => $dnsProvider->driver], $request->ip());
         $this->toast('success', 'DNS provider updated.');
 
         return back();
     }
 
-    public function destroy(DnsProvider $dnsProvider): RedirectResponse
+    public function destroy(Request $request, DnsProvider $dnsProvider): RedirectResponse
     {
         if ($dnsProvider->ipPools()->exists()) {
             $this->toast('error', 'IP pools still use this DNS provider. Change them first.');
@@ -57,6 +62,7 @@ class DnsProviderController extends Controller
             return back();
         }
 
+        AuditLog::record('dns_provider.deleted', $request->user(), $dnsProvider, ['name' => $dnsProvider->name, 'driver' => $dnsProvider->driver], $request->ip());
         $dnsProvider->delete();
         $this->toast('success', 'DNS provider deleted.');
 

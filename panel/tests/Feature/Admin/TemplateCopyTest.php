@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\VmidAllocator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
@@ -259,6 +260,26 @@ class TemplateCopyTest extends TestCase
         $this->assertNotContains($copy->vmid, TemplateCopy::heldVmids($this->cluster));
     }
 
+    public function test_a_migration_that_ended_before_the_deadline_was_noticed_still_finishes_the_copy(): void
+    {
+        Queue::fake([CopyTemplate::class]);
+        $this->proxmox->runningPolls['qmigrate'] = 1;
+        $this->copy()->assertSessionHasNoErrors();
+        $copy = TemplateCopy::query()->sole();
+
+        $this->assertSame(10, app(TemplateCopier::class)->advance($copy));
+        $this->assertSame('migrate', $copy->refresh()->stage);
+
+        // The migration ended while no run looked; the next run comes after the deadline.
+        $this->travelTo($copy->deadline_at->addMinute());
+        $this->assertNull(app(TemplateCopier::class)->advance($copy));
+
+        $copy->refresh();
+        $this->assertSame(TemplateCopyStatus::Succeeded, $copy->status, (string) $copy->error);
+        $this->assertTrue($this->proxmox->vms[$copy->vmid]['template']);
+        $this->assertSame('pve2', $this->proxmox->vms[$copy->vmid]['node']);
+    }
+
     public function test_a_clone_past_its_deadline_is_left_to_end_before_the_vm_is_deleted(): void
     {
         Queue::fake([CopyTemplate::class]);
@@ -317,6 +338,41 @@ class TemplateCopyTest extends TestCase
         $this->assertArrayHasKey($copy->vmid, $this->proxmox->vms, 'A locked VM cannot be deleted.');
         $this->assertStringContainsString("qm unlock {$copy->vmid}", (string) $copy->error);
         $this->assertNotContains($copy->vmid, TemplateCopy::heldVmids($this->cluster));
+    }
+
+    public function test_a_concurrent_copy_does_not_advance_or_fail_under_another_workers_lock(): void
+    {
+        $this->busyCopy(9100);
+        $copy = TemplateCopy::query()->sole();
+        $lock = Cache::lock("template-copy:{$copy->id}", 960);
+        $this->assertTrue($lock->get());
+
+        try {
+            $copier = app(TemplateCopier::class);
+            $this->assertNull($copier->advance($copy));
+            $copier->fail($copy, 'stale job');
+            $this->assertSame(TemplateCopyStatus::Running, $copy->refresh()->status);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function test_overdue_copies_are_redispatched_and_can_be_abandoned(): void
+    {
+        Queue::fake([CopyTemplate::class]);
+        $this->busyCopy(9100);
+        $copy = TemplateCopy::query()->sole();
+        $copy->forceFill(['deadline_at' => now()->subMinute(), 'updated_at' => now()->subMinutes(3)])->save();
+        $this->artisan('templates:recheck-copies')->assertExitCode(0);
+        Queue::assertPushed(CopyTemplate::class, fn (CopyTemplate $job) => $job->copyId === $copy->id);
+
+        $this->actingAs($this->admin)->post(route('admin.template-copies.abandon', $copy))->assertSessionHasNoErrors();
+        $this->assertNotNull($copy->refresh()->abandon_requested_at);
+        $this->assertTrue(AuditLog::query()->where('action', 'template.copy_abandon_requested')->exists());
+        $this->assertSame(TemplateCopyStatus::Running, $copy->status);
+
+        app(TemplateCopier::class)->advance($copy);
+        $this->assertSame(TemplateCopyStatus::Failed, $copy->refresh()->status);
     }
 
     public function test_the_copy_job_outlasts_the_cleanup_of_a_failed_copy(): void

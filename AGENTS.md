@@ -575,6 +575,10 @@ Automated coverage uses faked HTTP. The dated entries below record real-system e
 The [1.0.3 backlog reconciliation](docs/guides/test-backlog.md#103-reconciliation) records
 42 verified of 172 unique in-scope checks, excluding WHMCS, WISECP and dependent scenarios.
 E1, E2, E4, E5 and E6 subsequently passed (E5 with its ZFS case on 2026-12-17). E7 needs ten disposable guests.
+The [2026-12-18 coverage audit](docs/guides/test-backlog.md#20-coverage-audit-2026-12-18) matched every
+route, job, scheduled command and ADR against the backlog and added 60 checks for features it
+had missed (administration, API tokens, bulk operations, reports, the recipe editor, settings,
+themes and background work): 115 of 231 in-scope checks are verified, 57 partly.
 
 **1.0.3 scale**
 
@@ -686,6 +690,17 @@ E1, E2, E4, E5 and E6 subsequently passed (E5 with its ZFS case on 2026-12-17). 
 - [ ] Hostname changes (ADR 0012): ~~`preserve_hostname` keeps a name changed inside the guest but cloud-init rewrites `/etc/hosts` at every boot; renaming the Proxmox VM gives a new instance id and new SSH host keys~~ (verified 2026-10-17, Debian 13, cloud-init 25.1.4, PVE 9.2.2, `HostnameIdentityTest`). ~~rename inside the guest, kept with `/etc/hosts` across a reboot by the boot unit, VM name unchanged~~ (verified 2026-10-17, PVE 9.2.2, `HostnameTest`, Debian 13 test template). ~~Windows `hostname.ps1` with a restart, the VM name unchanged~~ (verified 2026-12-06, PVE 9.3.1, standalone node nested in VMware, Windows 10 with Cloudbase-Init, LVM-thin, by hand from a local Docker panel). Finding (2026-12-10, PVE 9.3.1, AlmaLinux 9.9): cloud-init's RHEL hosts template puts the name on the `127.0.0.1` and `::1` lines, which `hostname.sh` left alone, so the old name stayed the server's own in `/etc/hosts`; it now points those lines at the new name too (lines naming `localhost` kept), and a rename then kept the new name across a restart. Finding (2026-12-10, Ubuntu 22.04): CyberPanel's installer adds the name to the localhost line (`127.0.0.1 localhost <name>`), which kept the old name after a rename; `hostname.sh` now removes the previous name and its short form from the `127.0.0.1` and `::1` lines (also tried with BusyBox sed), and a rename on that server left only `localhost` there across a restart. ~~openSUSE Leap 16.0 (XFS) and Arch Linux (Btrfs) from their cloud images: renamed with `/etc/hosts`, kept across a restart, the disk grown without a restart, every check from inside passed~~ (verified 2026-12-10, PVE 9.3.1). Findings: Leap 16 confines the guest agent with SELinux like the RHEL family (every command got *Permission denied*; the ISO guide now gives a `semodule` rule, as its minimal image has no room for `semanage`); Arch's cloud image has no `hostname` command, so the check from inside now falls back to the kernel's name. Still open: the WHMCS client area form in a real WHMCS.
 
 ---
+
+### Planned after 1.0.4: roles, resource scopes and audit trail
+
+Agreed by the maintainers on 2026-12-18 for the release after 1.0.4, to start once the current real-system test round ends. The full brief is [issue #191](https://github.com/proxmotion-devs/proxmotion/issues/191). It includes:
+
+- customisable roles with per-operation permissions and per-user allow/deny overrides;
+- resource scopes per administrator (locations, clusters, nodes, with exceptions), enforced in every list, search, dashboard figure, report, export, task, broadcast and direct request;
+- user management;
+- an append-only audit trail that keeps actor and subject snapshots.
+
+Write an ADR first. Until it is built, the rule *every panel user is an administrator* (ADR 0007, §6, §7 rule 10) stays in force.
 
 ### Optional panel extensions (proposal only)
 

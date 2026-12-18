@@ -63,6 +63,7 @@ use Illuminate\Support\Carbon;
  * @property int $backup_slots how many backups it may have; 0: none
  * @property BackupSchedule|null $backup_schedule its own backup schedule (docs/adr/0051 §6); null: its package's
  * @property Carbon|null $backup_scheduled_at when the schedule last queued a backup of it
+ * @property bool $disk_resize_pending a rollback or restore grew the disk: the disk_resized script runs with the next guest refresh
  * @property bool $guest_refresh_pending rolled back while stopped: addresses, hostname and SSH keys go into the guest at its next start (docs/adr/0051 §5)
  * @property string|null $root_password
  * @property bool $root_password_unrevealed the billing system has not fetched the current root password yet
@@ -132,6 +133,7 @@ class Server extends Model
             'backup_schedule' => BackupSchedule::class,
             'backup_scheduled_at' => 'datetime',
             'guest_refresh_pending' => 'boolean',
+            'disk_resize_pending' => 'boolean',
             'root_password' => 'encrypted',
             'root_password_unrevealed' => 'boolean',
             'reboot_required' => 'boolean',

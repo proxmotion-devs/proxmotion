@@ -72,7 +72,7 @@ final readonly class GuestAgentResource
      *
      * @throws GuestAgentException when the content is larger than one write allows
      */
-    public function writeFile(int $vmid, string $file, string $content, int $chunkBytes = self::MAX_WRITE_BYTES): void
+    public function writeFile(int $vmid, string $file, #[SensitiveParameter] string $content, int $chunkBytes = self::MAX_WRITE_BYTES): void
     {
         if (strlen($content) > self::MAX_WRITE_BYTES) {
             throw GuestAgentException::fileTooLarge($file, strlen($content), self::MAX_WRITE_BYTES);
@@ -265,7 +265,7 @@ final readonly class GuestAgentResource
     /**
      * @param  array<string, mixed>  $data
      */
-    private function post(int $vmid, string $command, array $data): mixed
+    private function post(int $vmid, string $command, #[SensitiveParameter] array $data): mixed
     {
         try {
             return $this->client->post($this->path($vmid, $command), $data);

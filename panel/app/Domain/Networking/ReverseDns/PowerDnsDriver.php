@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Networking\ReverseDns;
 
+use App\Support\Network\OutboundTarget;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\PendingRequest;
@@ -13,6 +14,11 @@ use Illuminate\Http\Client\Response;
  * PowerDNS Authoritative HTTP API (/api/v1, X-API-Key). PTRs are replaced or
  * deleted as one rrset each in the pool's reverse zone, which must already
  * exist on the server. Verified against PowerDNS Authoritative 4.9 (2026-12-08).
+ *
+ * The API address is checked like a webhook receiver's (OutboundTarget): the
+ * API key never goes to loopback, link-local, metadata, NAT64 or multicast
+ * addresses, the connection is pinned to the address that was checked, and no
+ * proxy from the environment is used. Private LAN addresses stay allowed.
  */
 final readonly class PowerDnsDriver implements ReverseDnsDriver
 {
@@ -20,6 +26,7 @@ final readonly class PowerDnsDriver implements ReverseDnsDriver
 
     public function __construct(
         private HttpFactory $http,
+        private OutboundTarget $outbound,
         private string $apiUrl,
         private string $serverId,
         #[\SensitiveParameter] private string $apiKey,
@@ -67,6 +74,12 @@ final readonly class PowerDnsDriver implements ReverseDnsDriver
      */
     private function send(callable $call): void
     {
+        $target = $this->outbound->connectTo(rtrim($this->apiUrl, '/'));
+
+        if ($target === null) {
+            throw new ReverseDnsFailed('The PowerDNS API address is not allowed.');
+        }
+
         $request = $this->http
             ->baseUrl(rtrim($this->apiUrl, '/'))
             ->withHeaders(['X-API-Key' => $this->apiKey])
@@ -75,7 +88,8 @@ final readonly class PowerDnsDriver implements ReverseDnsDriver
             ->connectTimeout(5)
             ->timeout(15)
             // The API key goes only to the address administrators entered, never to one a redirect names.
-            ->withoutRedirecting();
+            ->withoutRedirecting()
+            ->withOptions(['proxy' => '', 'curl' => [CURLOPT_CONNECT_TO => [$target]]]);
 
         try {
             $response = $call($request);

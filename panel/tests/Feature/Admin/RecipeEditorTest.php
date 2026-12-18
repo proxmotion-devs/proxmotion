@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Domain\Apps\AppEligibility;
 use App\Domain\Apps\RecipeLoader;
+use App\Domain\Apps\RecipeYaml;
 use App\Enums\AppEntitlementSource;
 use App\Enums\AppRecipeVersionStatus;
 use App\Models\AppEntitlement;
@@ -15,6 +16,7 @@ use App\Models\OsTemplate;
 use App\Models\Server;
 use Illuminate\Support\Facades\File;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -178,6 +180,40 @@ class RecipeEditorTest extends AdminTestCase
         $this->save($app, 'name: Mine', ['../etc/passwd.sh' => 'x'])->assertSessionHasErrors('files');
         $this->save($app, 'name: Mine', ['/root/x.sh' => 'x'])->assertSessionHasErrors('files');
         $this->save($app, 'name: Mine', ['notes.txt' => 'x'])->assertSessionHasErrors('files');
+        $this->save($app, 'name: Mine', ['run.sh' => 'x'])->assertSessionHasErrors(['files' => "The file name run.sh is reserved for the panel's own scripts."]);
+        $this->save($app, 'name: Mine', ['stop.ps1' => 'x'])->assertSessionHasErrors('files');
+        $this->save($app, 'name: Mine', ['lib/run.sh' => 'x'])->assertSessionDoesntHaveErrors('files');
+    }
+
+    public function test_alias_bombs_and_lists_are_refused_as_drafts()
+    {
+        $this->post(route('admin.apps.store'), ['slug' => 'mine', 'name' => 'Mine']);
+        $app = $this->app('mine');
+        $draft = $app->draft()?->definition;
+
+        // Nine levels of nine aliases: 387 million values once expanded, a few hundred bytes as text.
+        $bomb = 'a: &a [x, x, x, x, x, x, x, x, x]
+';
+        foreach (range('b', 'i') as $i => $level) {
+            $previous = chr(ord($level) - 1);
+            $bomb .= "{$level}: &{$level} [".implode(', ', array_fill(0, 9, '*'.$previous)).']
+';
+        }
+
+        $this->save($app, $bomb, ['install.sh' => 'echo'])->assertSessionHasErrors('yaml');
+        $this->save($app, str_repeat('[', 40).str_repeat(']', 40), ['install.sh' => 'echo'])->assertSessionHasErrors('yaml');
+        $this->save($app, '- name
+- Mine
+', ['install.sh' => 'echo'])->assertSessionHasErrors(['yaml' => 'recipe.yaml must be a mapping.']);
+        $this->assertSame($draft, $app->draft()?->definition, 'Nothing was saved.');
+    }
+
+    public function test_recipe_yaml_counts_aliases_each_time_they_are_used()
+    {
+        $this->expectException(ParseException::class);
+        RecipeYaml::parse('a: &a [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+b: &b ['.implode(', ', array_fill(0, 30, '*a')).']
+c: ['.implode(', ', array_fill(0, 100, '*b')).']');
     }
 
     public function test_drafts_can_be_discarded_and_unused_apps_deleted()

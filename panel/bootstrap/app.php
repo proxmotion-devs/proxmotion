@@ -18,6 +18,7 @@ use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\ThrottlePasswordReset;
 use App\Http\Middleware\ThrottleRequestsPerRoute;
 use App\Http\Middleware\TrustProxies;
+use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -62,7 +63,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Forwarded headers only from TRUSTED_PROXIES (docs/adr/0054).
         $middleware->replace(BaseTrustProxies::class, TrustProxies::class);
-        $middleware->prepend(ForceAppUrl::class);
+        // After TrustProxies, so forwarded scheme, host and port count only from trusted proxies.
+        $middleware->append(ForceAppUrl::class);
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
         // Guest scripts (admin OS template page) are stored exactly as typed.
         $middleware->trimStrings(except: ['script']);
@@ -82,6 +84,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // model binding, so a bad token or scope never learns whether a server exists.
         $middleware->prependToPriorityList(ThrottleRequests::class, AuthenticateApiToken::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, RequireApiScope::class);
+        // Admin pages: e-mail verification and two-factor authentication before route model
+        // binding, so a user who has not passed them never learns whether a record exists.
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureEmailIsVerified::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTwoFactorIsEnabled::class);
 
         $middleware->alias([
             '2fa' => EnsureTwoFactorIsEnabled::class,

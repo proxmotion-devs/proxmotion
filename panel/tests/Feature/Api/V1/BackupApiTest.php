@@ -4,6 +4,7 @@ namespace Tests\Feature\Api\V1;
 
 use App\Domain\Backups\BackupSchedules;
 use App\Enums\BackupSchedule;
+use App\Enums\ServerStatus;
 use App\Enums\TaskType;
 use App\Models\Backup;
 use App\Models\Cluster;
@@ -74,6 +75,18 @@ class BackupApiTest extends ApiTestCase
             ->assertAccepted()
             ->assertJsonPath('data.type', TaskType::DeleteBackup->value);
         $this->assertSame(0, Backup::query()->count());
+    }
+
+    public function test_a_backup_kept_after_termination_can_be_deleted()
+    {
+        $this->api('POST', $this->url(), ['label' => 'Keep'])->assertAccepted();
+        $backup = Backup::query()->sole();
+        $this->server->forceFill(['status' => ServerStatus::Terminated])->save();
+
+        $this->api('POST', $this->url("/{$backup->uuid}/restore"))->assertConflict();
+        $this->api('DELETE', $this->url("/{$backup->uuid}"))
+            ->assertAccepted()
+            ->assertJsonPath('data.type', TaskType::DeleteBackup->value);
     }
 
     public function test_the_schedule_and_the_next_scheduled_backup_are_listed()

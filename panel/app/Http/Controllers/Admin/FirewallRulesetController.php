@@ -6,8 +6,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\FirewallRulesetRequest;
+use App\Models\AuditLog;
 use App\Models\FirewallRuleset;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -40,7 +42,8 @@ class FirewallRulesetController extends Controller
 
     public function store(FirewallRulesetRequest $request): RedirectResponse
     {
-        FirewallRuleset::create($request->rulesetData());
+        $ruleset = FirewallRuleset::create($request->rulesetData());
+        AuditLog::record('firewall_ruleset.created', $request->user(), $ruleset, ['name' => $ruleset->name], $request->ip());
 
         $this->toast('success', 'Firewall rule set created.');
 
@@ -50,13 +53,14 @@ class FirewallRulesetController extends Controller
     public function update(FirewallRulesetRequest $request, FirewallRuleset $firewallRuleset): RedirectResponse
     {
         $firewallRuleset->update($request->rulesetData());
+        AuditLog::record('firewall_ruleset.updated', $request->user(), $firewallRuleset, ['name' => $firewallRuleset->name], $request->ip());
 
         $this->toast('success', 'Firewall rule set updated.');
 
         return to_route('admin.firewall-rulesets.index');
     }
 
-    public function destroy(FirewallRuleset $firewallRuleset): RedirectResponse
+    public function destroy(Request $request, FirewallRuleset $firewallRuleset): RedirectResponse
     {
         $packages = $firewallRuleset->packages()->count();
 
@@ -66,6 +70,7 @@ class FirewallRulesetController extends Controller
             return back();
         }
 
+        AuditLog::record('firewall_ruleset.deleted', $request->user(), $firewallRuleset, ['name' => $firewallRuleset->name], $request->ip());
         $firewallRuleset->delete();
 
         $this->toast('success', 'Firewall rule set deleted.');

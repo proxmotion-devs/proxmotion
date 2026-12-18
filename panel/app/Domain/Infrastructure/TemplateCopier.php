@@ -199,16 +199,37 @@ final readonly class TemplateCopier
      */
     public function advance(TemplateCopy $copy): ?int
     {
+        $lock = Cache::lock("template-copy:{$copy->id}", 960);
+
+        if (! $lock->get()) {
+            return null;
+        }
+
+        try {
+            return $this->advanceLocked($copy->refresh());
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function advanceLocked(TemplateCopy $copy): ?int
+    {
         if (! $copy->status->isBusy()) {
             return null;
         }
 
-        if ($copy->deadline_at !== null && $copy->deadline_at->isPast()) {
+        if ($copy->abandon_requested_at !== null && ! $this->finishedLate($copy)) {
+            $this->failLocked($copy, 'The template copy was abandoned by an administrator.');
+
+            return null;
+        }
+
+        if ($copy->deadline_at !== null && $copy->deadline_at->isPast() && ! $this->finishedLate($copy)) {
             if (($delay = $this->awaitLateClone($copy)) !== null) {
                 return $delay;
             }
 
-            $this->fail($copy, 'The copy did not finish in time.');
+            $this->failLocked($copy, 'The copy did not finish in time.');
 
             return null;
         }
@@ -249,17 +270,41 @@ final readonly class TemplateCopier
                 return 10;
             }
 
-            $this->fail($copy, $e->getMessage());
+            $this->failLocked($copy, $e->getMessage());
 
             return null;
         } catch (Throwable $e) {
             report($e);
-            $this->fail($copy, $e->getMessage());
+            $this->failLocked($copy, $e->getMessage());
 
             return null;
         }
 
         return null;
+    }
+
+    /**
+     * Whether a copy past its deadline has already done its last slow step: its
+     * migration or conversion ended successfully before this run looked, or only
+     * recording it is left. Failing it then would delete a finished template.
+     */
+    private function finishedLate(TemplateCopy $copy): bool
+    {
+        if ($copy->stage === 'record') {
+            return true;
+        }
+
+        if (! in_array($copy->stage, ['migrate', 'convert'], true) || $copy->upid === null) {
+            return false;
+        }
+
+        try {
+            return $this->clients->forCluster($copy->cluster)->taskWaiter()->check(Upid::parse($copy->upid));
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 
     /**
@@ -366,6 +411,51 @@ final readonly class TemplateCopier
      * servers until then (TemplateCopy::heldVmids()).
      */
     public function fail(TemplateCopy $copy, string $error): void
+    {
+        $lock = Cache::lock("template-copy:{$copy->id}", 960);
+
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $copy->refresh();
+
+            if ($copy->status->isBusy()) {
+                $this->failLocked($copy, $error);
+            }
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function abandon(TemplateCopy $copy, User $admin, ?string $ip): void
+    {
+        $lock = Cache::lock("template-copy:{$copy->id}", 960);
+
+        if (! $lock->get()) {
+            throw new ProvisioningException('The template copy is being checked. Try again shortly.');
+        }
+
+        try {
+            $copy->refresh();
+
+            if (! $copy->status->isBusy() || $copy->deadline_at === null || ! $copy->deadline_at->isPast()) {
+                throw new ProvisioningException('Only an expired unfinished template copy can be abandoned.');
+            }
+
+            DB::transaction(function () use ($copy, $admin, $ip): void {
+                $copy->forceFill(['abandon_requested_at' => now()])->save();
+                AuditLog::record('template.copy_abandon_requested', $admin, $copy, ['vmid' => $copy->vmid], $ip);
+            });
+        } finally {
+            $lock->release();
+        }
+
+        CopyTemplate::dispatch($copy->id);
+    }
+
+    private function failLocked(TemplateCopy $copy, string $error): void
     {
         $copy->forceFill(['error' => mb_substr($error, 0, 2000)])->save();
 

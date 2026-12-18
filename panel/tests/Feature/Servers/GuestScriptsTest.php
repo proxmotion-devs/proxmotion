@@ -6,6 +6,7 @@ use App\Domain\Apps\AppGuest;
 use App\Domain\Servers\HostnameChanger;
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\GuestScriptEvent;
+use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
@@ -658,6 +659,20 @@ class GuestScriptsTest extends TestCase
         $marker = 'PROXMOTION_SCRIPT_RUN='.GuestScriptLog::query()->latest('id')->firstOrFail()->id;
         $this->assertContains(['env', $marker, 'sh', '/usr/local/sbin/proxmotion-disk'], $this->commands(), 'A run an administrator can stop carries its marker.');
         $this->assertSame('disk_resized', AuditLog::query()->where('action', 'guest_script.run')->sole()->properties['event']);
+    }
+
+    public function test_guest_script_trial_rechecks_status_under_the_task_lock(): void
+    {
+        $id = $this->server->id;
+        Server::retrieved(function (Server $loaded) use ($id): void {
+            if ($loaded->id === $id && $loaded->status === ServerStatus::Active) {
+                Server::query()->whereKey($id)->update(['status' => ServerStatus::Suspended]);
+            }
+        });
+
+        $this->actingAs($this->admin)->post(route('admin.os-templates.scripts.run', [$this->osTemplate, 'disk_resized']), ['server' => $this->server->uuid])->assertRedirect();
+
+        $this->assertSame(0, $this->server->tasks()->where('type', TaskType::GuestScript)->count());
     }
 
     public function test_a_failing_trial_fails_its_task()

@@ -61,6 +61,20 @@ class TranslationsTest extends TestCase
         }
     }
 
+    public function test_turkish_validation_messages_name_panel_fields_in_turkish(): void
+    {
+        app()->setLocale('tr');
+
+        $errors = validator(
+            ['mac_address' => 'nope', 'kernel_family' => '', 'hostname' => ''],
+            ['mac_address' => ['mac_address'], 'kernel_family' => ['required'], 'hostname' => ['required']],
+        )->errors();
+
+        $this->assertStringContainsString('MAC adresi', (string) $errors->first('mac_address'));
+        $this->assertStringContainsString('Çekirdek ailesi', (string) $errors->first('kernel_family'));
+        $this->assertStringNotContainsString('kernel', (string) $errors->first('kernel_family'));
+    }
+
     /**
      * @return list<string>
      */

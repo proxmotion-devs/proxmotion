@@ -6,9 +6,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\LocationRequest;
+use App\Models\AuditLog;
 use App\Models\Location;
 use App\Models\ServerMove;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -37,7 +39,8 @@ class LocationController extends Controller
 
     public function store(LocationRequest $request): RedirectResponse
     {
-        Location::create($request->locationData());
+        $location = Location::create($request->locationData());
+        AuditLog::record('location.created', $request->user(), $location, ['name' => $location->name, 'code' => $location->code], $request->ip());
 
         $this->toast('success', 'Location created.');
 
@@ -47,13 +50,14 @@ class LocationController extends Controller
     public function update(LocationRequest $request, Location $location): RedirectResponse
     {
         $location->update($request->locationData());
+        AuditLog::record('location.updated', $request->user(), $location, ['name' => $location->name, 'code' => $location->code], $request->ip());
 
         $this->toast('success', 'Location updated.');
 
         return to_route('admin.locations.index');
     }
 
-    public function destroy(Location $location): RedirectResponse
+    public function destroy(Request $request, Location $location): RedirectResponse
     {
         $counts = [
             'clusters' => $location->clusters()->count(),
@@ -75,6 +79,7 @@ class LocationController extends Controller
             return back();
         }
 
+        AuditLog::record('location.deleted', $request->user(), $location, ['name' => $location->name, 'code' => $location->code], $request->ip());
         $location->delete();
 
         $this->toast('success', 'Location deleted.');

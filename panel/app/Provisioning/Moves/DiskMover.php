@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Provisioning\Moves;
 
 use App\Enums\GuestType;
+use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
 use App\Models\Node;
 use App\Models\Server;
+use App\Models\ServerMove;
 use App\Models\Storage;
 use App\Models\Task;
 use App\Models\User;
@@ -108,7 +110,22 @@ final readonly class DiskMover
                 ->all()
             : [$storage->id];
 
-        $queued = 0;
+        $queued = (int) Server::query()
+            ->whereIn('status', [ServerStatus::Pending, ServerStatus::Provisioning])
+            ->whereIn('storage_id', $storageIds)
+            ->sum('disk_mib');
+
+        $queued += (int) ServerMove::query()
+            ->whereNull('server_moves.recorded_at')
+            ->where(fn ($query) => $query
+                ->whereIn('server_moves.status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+                ->orWhereNotNull('server_moves.settling_at')
+                ->orWhereNotNull('server_moves.migrated_at'))
+            ->whereIn('server_moves.target_storage_id', $storageIds)
+            ->join('servers', 'servers.id', '=', 'server_moves.server_id')
+            ->where('servers.status', '!=', ServerStatus::Terminated)
+            ->where(fn ($query) => $query->whereNull('servers.storage_id')->orWhereNotIn('servers.storage_id', $storageIds))
+            ->sum('servers.disk_mib');
 
         foreach (Task::query()
             ->where('type', TaskType::MoveDisk)

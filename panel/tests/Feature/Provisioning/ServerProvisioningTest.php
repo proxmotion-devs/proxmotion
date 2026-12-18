@@ -10,10 +10,13 @@ use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Enums\TemplateCopyStatus;
+use App\Enums\UsageAction;
+use App\Enums\UsageKind;
 use App\Models\IpAddress;
 use App\Models\Server;
 use App\Models\Task;
 use App\Models\TemplateCopy;
+use App\Models\UsageViolation;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Network\NetworkConfig;
@@ -538,6 +541,26 @@ class ServerProvisioningTest extends TestCase
         $this->assertArrayNotHasKey($server->vmid, $this->proxmox->vms);
         $this->assertSame(0, $server->ipAddresses()->count());
         $this->assertSame(0, IpAddress::query()->whereNotNull('server_id')->count());
+    }
+
+    public function test_terminating_resolves_the_servers_open_violations()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        $violation = new UsageViolation;
+        $violation->forceFill([
+            'server_id' => $server->id,
+            'kind' => UsageKind::Traffic,
+            'period_start' => '2026-10-01',
+            'value' => 11.0 * 1000 ** 3,
+            'threshold' => 10.0 * 1000 ** 3,
+            'action' => UsageAction::Suspend,
+            'acted_at' => now(),
+        ])->save();
+
+        app(TaskRunner::class)->start($server, TaskType::Terminate);
+
+        $this->assertSame(ServerStatus::Terminated, $server->refresh()->status);
+        $this->assertNotNull($violation->refresh()->resolved_at);
     }
 
     public function test_terminating_deletes_the_vm_again_after_a_failed_rbd_listing()

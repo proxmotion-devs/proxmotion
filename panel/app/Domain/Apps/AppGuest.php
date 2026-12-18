@@ -33,6 +33,18 @@ final class AppGuest
     public const array STOP_FILES = ['linux' => 'stop.sh', 'windows' => 'stop.ps1'];
 
     /**
+     * Whether a recipe file at $path would take the place of a file the panel puts
+     * into the app's directory itself: the library wins on upload, so a lifecycle
+     * script of that name would run the runner again, without end.
+     */
+    public static function isReservedPath(string $path): bool
+    {
+        $reserved = [...self::LIBRARY_FILES['linux'], ...self::LIBRARY_FILES['windows'], ...array_values(self::STOP_FILES)];
+
+        return in_array(strtolower($path), $reserved, true);
+    }
+
+    /**
      * Full control for SYSTEM and Administrators only, by SID (names are
      * localized). /L: a link raced in place of the directory gets the ACL
      * itself, never what it points to.

@@ -164,6 +164,24 @@ class ResourceChangeTest extends TestCase
         $this->assertSame([$primary->address], $this->server->ipAddresses()->pluck('address')->all());
     }
 
+    public function test_addresses_a_failed_change_was_to_release_are_released_by_the_next_one()
+    {
+        $this->assertSame(TaskStatus::Succeeded, $this->change(ipv4: 3)->status);
+        [$primary, $older, $newer] = $this->server->ipAddresses()->orderBy('assigned_at')->orderBy('id')->get()->all();
+        // A downgrade failed before it took $older out of the firewall: it is still the server's.
+        $this->server->tasks()->forceCreate(['type' => TaskType::ChangeResources, 'status' => TaskStatus::Failed, 'steps' => [], 'input' => ['release_address_ids' => [$older->id]]]);
+
+        $task = $this->change(ipv4: 3);
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertNull($older->refresh()->server_id, 'The address the failed task was to release is free again.');
+        $this->assertNotContains($older->address, $this->vm()['ipset']);
+        $addresses = $this->server->ipAddresses()->pluck('address')->all();
+        $this->assertCount(3, $addresses, 'The server still has the addresses it pays for.');
+        $this->assertContains($primary->address, $addresses);
+        $this->assertContains($newer->address, $addresses);
+    }
+
     public function test_a_change_that_only_releases_addresses_adds_none()
     {
         $this->change(ipv4: 3);
@@ -228,6 +246,22 @@ class ResourceChangeTest extends TestCase
         $this->change(ipv4: 2);
 
         $this->assertMatchesRegularExpression('#^addresses=[0-9.]+/32$#m', $this->proxmox->guestFiles[$this->server->vmid]['/etc/proxmotion/addresses.vars']);
+    }
+
+    public function test_routed_upgrade_skips_an_incompatible_virtual_mac(): void
+    {
+        $this->server->forceFill(['network_model' => 'routed'])->save();
+        $this->ipv4Pool->forceFill(['network_model' => 'routed'])->save();
+        $free = $this->ipv4Pool->addresses()->whereNull('server_id')->where('is_reserved', false)->orderBy('id')->get();
+        $wrong = $free->first();
+        $wrong->forceFill(['mac_address' => '02:aa:bb:cc:dd:ee'])->save();
+        $matching = $free->get(1);
+        $matching->forceFill(['mac_address' => strtolower($this->server->mac_address)])->save();
+
+        $this->change(ipv4: 2);
+
+        $this->assertNull($wrong->refresh()->server_id);
+        $this->assertSame($this->server->id, $matching->refresh()->server_id);
     }
 
     public function test_without_a_guest_agent_the_change_still_succeeds_with_a_note()

@@ -91,7 +91,9 @@ class IpPoolRequest extends FormRequest
 
             $zone = $this->input('reverse_zone');
 
-            if (is_string($zone) && $zone !== '' && ! PtrName::inZone(PtrName::for($network->address), $zone)) {
+            // Both ends of the network must lie in the zone, or a zone narrower than the
+            // network (one /24 of a /23) would be accepted and PTRs of the rest refused.
+            if (is_string($zone) && $zone !== '' && (! PtrName::inZone(PtrName::for($network->address), $zone) || ! PtrName::inZone(PtrName::for($network->lastAddress()), $zone))) {
                 $validator->errors()->add('reverse_zone', __('The reverse zone does not cover this network.'));
             }
 
@@ -159,7 +161,9 @@ class IpPoolRequest extends FormRequest
         $data['reverse_zone'] = $this->filled('reverse_zone') ? strtolower(rtrim($this->string('reverse_zone')->toString(), '.')) : null;
         $data['rdns_require_forward'] = $this->boolean('rdns_require_forward');
         $data['isolate_guests'] = $this->boolean('isolate_guests');
-        $data['gateway'] = $this->filled('gateway') ? $this->string('gateway')->toString() : null;
+        // One spelling per address (2001:0db8::2 and 2001:db8::2 are the same gateway), as the pool's
+        // addresses are stored, so ProtectedAddresses keeps it out of the allocation.
+        $data['gateway'] = $this->filled('gateway') ? Cidr::canonical($this->string('gateway')->toString()) : null;
 
         if ($this->pool() === null) {
             $data['location_id'] = Location::query()->where('uuid', $this->string('location'))->value('id');
