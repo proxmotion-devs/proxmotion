@@ -1060,8 +1060,15 @@ Use disposable guests in a test lab.
     (installation 11): run.log shows 'Waiting for the system to finish starting' at 23:07:10 and the
     next step at 23:08:25, when the fake apt-get ended (journal 23:08:25.257); installed. pgrep -x
     fallback of pm_package_lock_held works. psmisc reinstalled afterwards. [lab-17](#lab-17)
-- [ ] **L4** — FreeBSD from the ISO path of the guide → same checks as the cloud image.
-  - **NOT_TESTED** — Cloud images passed. The ISO path is unrecorded. [lab-10](#lab-10)
+- [x] **L4** — FreeBSD from the ISO path of the guide → same checks as the cloud image.
+  - **VERIFIED** — 2026-12-18 PVE 9.3.1, standalone node: FreeBSD 14.4 disc1 installed by bsdinstall
+    with Auto (UFS) on GPT and no swap partition (scripted), then steps 3–8 of the guide (packages
+    from a local mirror; `freebsd-update` skipped because the lab cuts every TCP connection after
+    about 11 MB). The node-side agent checks of step 5 all passed (`cloud-init` on the agent's
+    PATH). A server reinstalled onto the template in 87 s: addresses, IPv4 gateway, DNS, hostname
+    and disk checks passed, UFS grown to 12 GiB, no swap, user `freebsd` absent, new host keys and
+    host ID, `cloud-init status` `degraded done` only for Proxmox's `user` deprecation.
+    [lab-17](#lab-17)
 - [ ] **L5** — CloudLinux 8 (licence) → cloud-init wait correct; which status string it prints.
   - **BLOCKED** — needs a CloudLinux licence and image; cloud-init <24.1 status strings already
     covered on AlmaLinux 8.10 (23.4) [lab-17](#lab-17)
