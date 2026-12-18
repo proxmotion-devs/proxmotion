@@ -170,4 +170,58 @@ class SecurityTest extends TestCase
         $this->assertNotSame('old-remember-token', $user->remember_token);
         $this->assertDatabaseMissing('sessions', ['id' => 'active-session-id']);
     }
+
+    public function test_password_update_invalidates_stale_sessions_on_non_database_drivers_and_destroys_previous_id(): void
+    {
+        config(['session.driver' => 'database']);
+
+        $user = User::factory()->create();
+        $oldHash = $user->password;
+
+        $this->actingAs($user)
+            ->from(route('security.edit'))
+            ->withSession(['password_hash_web' => $oldHash])
+            ->get(route('profile.edit'))
+            ->assertOk();
+
+        $previousId = session()->getId();
+
+        $this->actingAs($user)
+            ->from(route('security.edit'))
+            ->put(route('user-password.update'), [
+                'current_password' => 'password',
+                'password' => 'new-password',
+                'password_confirmation' => 'new-password',
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('security.edit'));
+
+        $this->assertNotSame($previousId, session()->getId());
+        $this->assertDatabaseMissing('sessions', ['id' => $previousId]);
+
+        // Any other session (e.g. Redis) carrying the old password hash is rejected on the next request.
+        config(['session.driver' => 'array']);
+        $this->actingAs($user->refresh())
+            ->withSession(['password_hash_web' => $oldHash])
+            ->get(route('profile.edit'))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_password_reset_invalidates_stale_sessions_on_non_database_drivers(): void
+    {
+        config(['session.driver' => 'array']);
+
+        $user = User::factory()->create();
+        $oldHash = $user->password;
+
+        app(ResetUserPassword::class)->reset($user, [
+            'password' => 'BrandNew!Pass123',
+            'password_confirmation' => 'BrandNew!Pass123',
+        ]);
+
+        $this->actingAs($user->refresh())
+            ->withSession(['password_hash_web' => $oldHash])
+            ->get(route('profile.edit'))
+            ->assertRedirect(route('login'));
+    }
 }

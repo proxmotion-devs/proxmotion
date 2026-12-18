@@ -65,13 +65,11 @@ class SecurityController extends Controller
             'remember_token' => Str::random(60),
         ])->save();
 
-        $previousSessionId = $request->session()->getId();
-        $request->session()->regenerate();
+        $request->session()->regenerate(true);
 
         if (config('session.driver') === 'database') {
             DB::table((string) config('session.table', 'sessions'))
                 ->where('user_id', $user->id)
-                ->where('id', '!=', $previousSessionId)
                 ->where('id', '!=', $request->session()->getId())
                 ->delete();
         }
