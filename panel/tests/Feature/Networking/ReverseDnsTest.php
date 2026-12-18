@@ -4,6 +4,8 @@ namespace Tests\Feature\Networking;
 
 use App\Domain\Networking\ReverseDns\ForwardDns;
 use App\Domain\Networking\ReverseDns\ReverseDnsDrivers;
+use App\Domain\Networking\ReverseDns\ReverseDnsFailed;
+use App\Domain\Webhooks\WebhookDns;
 use App\Jobs\PublishPtr;
 use App\Jobs\RemovePtr;
 use App\Models\AuditLog;
@@ -36,6 +38,7 @@ class ReverseDnsTest extends TestCase
 
         Http::preventStrayRequests();
         Http::fake(['ns1.example.com*' => Http::response(null, 204)]);
+        $this->mock(WebhookDns::class)->shouldReceive('addresses')->andReturn(['198.51.100.53'])->byDefault();
 
         $this->buildInfrastructure();
         $this->server = Server::factory()->for($this->node)->create();
@@ -249,6 +252,59 @@ class ReverseDnsTest extends TestCase
 
         Http::assertSent(fn (Request $request) => $request->method() === 'GET'
             && $request->url() === 'https://ns1.example.com:8081/api/v1/servers/localhost');
+    }
+
+    public function test_the_api_key_never_goes_to_loopback_link_local_metadata_nat64_or_multicast_addresses()
+    {
+        Http::fake(['*' => Http::response(null, 204)]);
+
+        foreach ([
+            'http://127.0.0.1:8081', 'http://localhost:8081', 'http://169.254.169.254', 'http://100.100.100.200',
+            'http://[::1]:8081', 'http://[fe80::1]:8081', 'http://[fd00:ec2::254]', 'http://[64:ff9b::a9fe:a9fe]',
+            'http://[ff02::1]', 'http://0.0.0.0:8081', 'http://[::ffff:127.0.0.1]:8081', 'file:///etc/passwd',
+        ] as $url) {
+            $this->powerDns->forceFill(['options' => ['api_url' => $url, 'server_id' => 'localhost']]);
+
+            try {
+                app(ReverseDnsDrivers::class)->for($this->powerDns)->test();
+                $this->fail("{$url} was not refused.");
+            } catch (ReverseDnsFailed $e) {
+                $this->assertSame('The PowerDNS API address is not allowed.', $e->getMessage(), $url);
+            }
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_a_name_resolving_to_a_metadata_address_is_refused_and_a_private_lan_address_is_allowed()
+    {
+        Http::fake(['*' => Http::response(null, 204)]);
+        $this->mock(WebhookDns::class)->shouldReceive('addresses')->with('ns1.example.com')->andReturn(['169.254.169.254']);
+        $this->expectExceptionObject(new ReverseDnsFailed('The PowerDNS API address is not allowed.'));
+
+        try {
+            app(ReverseDnsDrivers::class)->for($this->powerDns)->test();
+        } finally {
+            Http::assertNothingSent();
+
+            $this->powerDns->forceFill(['options' => ['api_url' => 'http://10.0.0.53:8081', 'server_id' => 'localhost']]);
+            app(ReverseDnsDrivers::class)->for($this->powerDns)->test();
+            Http::assertSent(fn (Request $request) => $request->url() === 'http://10.0.0.53:8081/api/v1/servers/localhost');
+        }
+    }
+
+    public function test_dot_segments_are_refused_as_server_id()
+    {
+        $this->actingAs(User::factory()->withTwoFactor()->create());
+
+        foreach (['.', '..'] as $serverId) {
+            $this->put(route('admin.dns-providers.update', $this->powerDns), [
+                'name' => 'Our PowerDNS', 'driver' => 'powerdns', 'api_url' => 'https://ns1.example.com:8081',
+                'server_id' => $serverId, 'api_key' => '',
+            ])->assertSessionHasErrors('server_id');
+        }
+
+        $this->assertSame('localhost', $this->powerDns->fresh()?->options['server_id']);
     }
 
     public function test_a_pool_with_a_provider_needs_a_reverse_zone_that_covers_its_network()
