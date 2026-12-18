@@ -252,7 +252,8 @@ final readonly class AppLogs
         }
 
         $secrets = [...$this->secrets($log, $outputs), ...$reported];
-        $text = self::mask(self::clean($raw), $secrets);
+        $clean = self::clean($raw);
+        $text = self::mask($clean, $secrets);
         $existing = $log->content ?? '';
 
         if ($final && $existing !== '') {
@@ -262,13 +263,16 @@ final readonly class AppLogs
                 $maskedHead = self::mask(substr($existing, 0, $log->head_bytes), $secrets);
                 $maskedTail = self::mask(substr($existing, $log->head_bytes), $secrets);
                 $log->head_bytes = strlen($maskedHead);
-                $existing = $maskedHead.$maskedTail;
+                $combined = $maskedHead.$maskedTail.$text;
             } else {
-                $existing = self::mask($existing, $secrets);
+                // Combine before masking so a secret spanning a chunk boundary is caught.
+                $combined = self::mask($existing.$clean, $secrets);
             }
+        } else {
+            $combined = $existing.$text;
         }
 
-        $content = $this->limit($log, $existing.$text);
+        $content = $this->limit($log, $combined);
 
         $log->forceFill([
             'content' => $content,
@@ -379,18 +383,23 @@ final readonly class AppLogs
      * script wrote, such as the message of a failed installer, before it is
      * stored, sent to billing systems and webhooks, or mailed.
      */
-    public static function maskForInstallation(AppInstallation $installation, string $text): string
+    /**
+     * @param  array<string, array{type: string, value: string, filename?: string|null}>  $outputs
+     */
+    public static function maskForInstallation(AppInstallation $installation, string $text, array $outputs = []): string
     {
-        return self::mask($text, self::secretsOf($installation, null, []));
+        return self::mask($text, self::secretsOf($installation, null, $outputs));
     }
 
     /**
      * The same for an uninstall, upgrade or action: also the run's own secret
      * inputs (e.g. the new password of a reset action).
+     *
+     * @param  array<string, array{type: string, value: string, filename?: string|null}>  $outputs
      */
-    public static function maskForRun(AppRun $run, string $text): string
+    public static function maskForRun(AppRun $run, string $text, array $outputs = []): string
     {
-        return self::mask($text, self::secretsOf($run->installation, $run, []));
+        return self::mask($text, self::secretsOf($run->installation, $run, $outputs));
     }
 
     /**

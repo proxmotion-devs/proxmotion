@@ -96,6 +96,7 @@ final readonly class InstallationPoller
                 return;
             }
 
+            $status = GuestOutputs::masked($status, fn (string $text) => AppLogs::maskForInstallation($installation, $text, $outputs));
             $log = $this->logs->current($installation);
 
             if ($this->settle($installation, fn () => $this->installations->installed($installation, $outputs, $status['step']))) {
