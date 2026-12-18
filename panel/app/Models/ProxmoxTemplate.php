@@ -77,7 +77,7 @@ class ProxmoxTemplate extends Model
      */
     public function onSharedStorage(): bool
     {
-        if ($this->node === null || $this->node->trashed()) {
+        if ($this->node->trashed()) {
             return false;
         }
 
@@ -177,7 +177,7 @@ class ProxmoxTemplate extends Model
      */
     public function copiesTo(Storage $target): bool
     {
-        if ($this->node === null || $this->node->trashed()) {
+        if ($this->node->trashed()) {
             return false;
         }
 
