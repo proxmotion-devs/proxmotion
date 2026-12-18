@@ -888,6 +888,7 @@ const { choose, processing, submitting } = controller;
 
                 <!-- Live figures from Proxmox while its VM exists (docs/adr/0036). -->
                 <ServerStatsCards
+                    :disk-mib="server.disk_mib"
                     v-if="
                         ['active', 'suspended'].includes(server.status) &&
                         !vmAway
