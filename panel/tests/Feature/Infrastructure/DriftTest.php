@@ -5,13 +5,17 @@ namespace Tests\Feature\Infrastructure;
 use App\Domain\Dashboard\LiveMetrics;
 use App\Domain\Infrastructure\DriftDetector;
 use App\Enums\DriftType;
+use App\Enums\ServerMoveKind;
+use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\AuditLog;
+use App\Models\Node;
 use App\Models\Server;
 use App\Models\ServerDrift;
+use App\Models\ServerMove;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\ServerCreator;
@@ -89,6 +93,71 @@ class DriftTest extends TestCase
         $this->assertSame(ServerStatus::Error, $this->server->refresh()->status);
         $this->assertSame('marked_error', $drift->refresh()->resolution);
         $this->assertSame('drift.marked_error', AuditLog::query()->latest('id')->firstOrFail()->action);
+    }
+
+    /** A move of the server that Proxmox made but the panel has not recorded yet. */
+    private function unrecordedMove(Node $target, array $state = ['status' => ServerMoveStatus::Failed, 'migrated_at' => '2026-12-18 10:00:00']): ServerMove
+    {
+        $move = new ServerMove;
+        $move->forceFill([
+            'server_id' => $this->server->id,
+            'kind' => ServerMoveKind::Node,
+            'source_location_id' => $this->server->location_id,
+            'source_cluster_id' => $this->server->cluster_id,
+            'source_node_id' => $this->server->node_id,
+            'source_vmid' => $this->server->vmid,
+            'target_location_id' => $this->server->location_id,
+            'target_cluster_id' => $this->server->cluster_id,
+            'target_node_id' => $target->id,
+            'target_vmid' => $this->server->vmid,
+            ...$state,
+        ])->save();
+
+        return $move;
+    }
+
+    public function test_servers_whose_move_is_unfinished_or_settling_are_left_alone()
+    {
+        $pve2 = $this->addNode('pve2');
+        $move = $this->unrecordedMove($pve2);
+        unset($this->proxmox->vms[$this->server->vmid]);
+
+        $this->detect();
+        $this->assertSame(0, ServerDrift::query()->count());
+
+        $move->forceFill(['migrated_at' => null, 'settling_at' => now()])->save();
+        $this->detect();
+        $this->assertSame(0, ServerDrift::query()->count());
+    }
+
+    public function test_drifts_are_not_applied_while_a_move_is_unfinished()
+    {
+        $pve2 = $this->addNode('pve2');
+        $this->proxmox->vms[$this->server->vmid]['node'] = 'pve2';
+        $this->detect();
+        $mismatch = $this->drift(DriftType::NodeMismatch);
+        $missing = new ServerDrift;
+        $missing->forceFill([
+            'cluster_id' => $this->cluster->id,
+            'server_id' => $this->server->id,
+            'vmid' => $this->server->vmid,
+            'type' => DriftType::MissingVm,
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ])->save();
+
+        // A move Proxmox made after the drifts were reported, not recorded yet.
+        $this->unrecordedMove($pve2);
+        $nodeId = $this->server->node_id;
+
+        $this->actingAs($this->admin)->post(route('admin.drifts.mark-error', $missing));
+        $this->actingAs($this->admin)->post(route('admin.drifts.accept', $mismatch));
+
+        $this->server->refresh();
+        $this->assertSame(ServerStatus::Active, $this->server->status);
+        $this->assertSame($nodeId, $this->server->node_id);
+        $this->assertNull($missing->refresh()->resolved_at);
+        $this->assertNull($mismatch->refresh()->resolved_at);
     }
 
     public function test_a_vm_moved_to_another_node_can_be_accepted()
