@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Apps;
 
+use App\Domain\Apps\AppGuest;
 use App\Domain\Apps\AppPackages;
 use App\Domain\Apps\PackageRefused;
 use App\Domain\Apps\RecipeInvalid;
@@ -135,6 +136,22 @@ class RecipeLoaderTest extends TestCase
         unlink($this->directory.'/openvpn/install.sh');
 
         $this->assertContains('install.sh is missing.', $this->errors());
+    }
+
+    public function test_scripts_may_not_take_the_names_of_the_panels_own()
+    {
+        foreach (['run.sh', 'proxmotion.sh', 'stop.sh'] as $name) {
+            copy($this->directory.'/openvpn/install.sh', $this->directory.'/openvpn/'.$name);
+            $this->editRecipe('install: { script: install.sh', "install: { script: {$name}");
+
+            $this->assertContains("{$name}: this name is reserved for the panel's own scripts.", $this->errors());
+            $this->editRecipe("install: { script: {$name}", 'install: { script: install.sh');
+        }
+
+        // Case only differs on file systems that ignore it.
+        $this->assertTrue(AppGuest::isReservedPath('Run.sh'));
+        $this->assertTrue(AppGuest::isReservedPath('STOP.PS1'));
+        $this->assertFalse(AppGuest::isReservedPath('lib/run.sh'));
     }
 
     public function test_defaults_must_fit_their_input()

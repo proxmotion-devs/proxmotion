@@ -1466,6 +1466,7 @@
     "Draft discarded.": "Taslak silindi.",
     "Draft saved.": "Taslak kaydedildi.",
     "The file :path has no text.": ":path dosyasında metin yok.",
+    "The file name :path is reserved for the panel's own scripts.": ":path dosya adı panelin kendi betiklerine ayrılmıştır.",
     "The file name :path is not allowed (lower-case letters, digits, dashes, folders, ending in .sh or .ps1).": ":path dosya adına izin verilmiyor (küçük harf, rakam, tire, klasörler; .sh veya .ps1 ile bitmeli).",
     "The name must have 1 to 80 characters.": "Ad 1 ile 80 karakter arasında olmalı.",
     "The slug must have 3 to 50 lower-case letters, digits and dashes, and start and end with a letter or digit.": "Slug 3 ile 50 arasında küçük harf, rakam ve tireden oluşmalı; harf veya rakamla başlayıp bitmeli.",
