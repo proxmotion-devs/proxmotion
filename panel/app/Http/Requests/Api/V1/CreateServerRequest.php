@@ -135,13 +135,14 @@ class CreateServerRequest extends FormRequest
      */
     public function sshKeys(): array
     {
-        $keys = [];
+        $lines = [];
 
         foreach ((array) $this->input('ssh_keys', []) as $line) {
-            $keys = [...$keys, ...PublicKey::parseMany((string) $line)];
+            $lines[] = is_string($line) ? $line : '';
         }
 
-        return $keys;
+        // Parsed together, like SshKeyLimit counts them: the same key sent twice is kept once.
+        return PublicKey::parseMany(implode("\n", $lines));
     }
 
     private function billingSystemId(): int
