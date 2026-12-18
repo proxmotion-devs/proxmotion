@@ -12,7 +12,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
  */
 class Host implements ValidationRule
 {
-    private const HOSTNAME = '/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i';
+    private const HOSTNAME = '/\A(?=.{1,253}\z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\z/i';
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
