@@ -8,6 +8,7 @@ use App\Jobs\RunServerTask;
 use App\Models\ContainerArchive;
 use App\Models\ContainerTemplate;
 use App\Models\Server;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -263,10 +264,16 @@ class CreateContainerTest extends TestCase
         $this->assertTrue($running);
         $this->assertSame(1, $destroyed);
         $this->assertSame($archive, $server->lxc_archive);
+        $failedPassword = $reinstall->refresh()->secret;
+        $this->assertNotNull($failedPassword);
 
         $this->post(route('admin.servers.retry', $server))->assertRedirect();
         $retried = $server->tasks()->latest('id')->firstOrFail();
         $this->assertSame($reinstall->input, $retried->input);
+        // The retry carries the password on; the failed task no longer keeps a copy.
+        $this->assertSame($failedPassword, $retried->secret);
+        $this->assertNull($reinstall->refresh()->secret);
+        $this->assertSame(1, Task::query()->whereNotNull('secret')->count());
         $volumes = [$archive, $replacement];
         $expectedArchive = $replacement;
         app()->call([new RunServerTask($retried), 'handle']);
