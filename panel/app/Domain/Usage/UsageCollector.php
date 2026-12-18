@@ -68,7 +68,10 @@ final readonly class UsageCollector
         foreach ($servers as $server) {
             $guest = $guests->get($server->vmid);
 
-            if (! $guest instanceof VmResource) {
+            // Listed without a status (or as unknown) while its node, corosync or pvestatd
+            // is not reporting: its counters read zero. Keeping them would count the whole
+            // lifetime's traffic again once the node is back.
+            if (! $guest instanceof VmResource || $guest->status === null || $guest->status === 'unknown') {
                 continue;
             }
 

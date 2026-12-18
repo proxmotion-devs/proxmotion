@@ -149,6 +149,31 @@ class UsageCollectorTest extends TestCase
         $this->assertSame(100_000, $this->period()?->out_bytes);
     }
 
+    public function test_a_guest_whose_node_is_not_reported_keeps_its_counters()
+    {
+        $this->collect();
+        $before = $this->server->refresh()->usage_counters;
+
+        // A node, corosync or pvestatd blip: Proxmox lists the guest as unknown with zeros.
+        $this->travel(5)->minutes();
+        $status = $this->proxmox->vms[100]['status'];
+        $this->proxmox->vms[100]['status'] = 'unknown';
+        $this->counters(netin: 0, netout: 0, uptime: 0);
+        $this->collect();
+
+        $this->assertSame($before, $this->server->refresh()->usage_counters);
+        $this->assertNull($this->period());
+
+        // Back: only what really moved since the last real reading is counted.
+        $this->travel(5)->minutes();
+        $this->proxmox->vms[100]['status'] = $status;
+        $this->counters(netin: 1_300_000, netout: 600_000, uptime: 4200);
+        $this->collect();
+
+        $this->assertSame(300_000, $this->period()?->in_bytes);
+        $this->assertSame(100_000, $this->period()?->out_bytes);
+    }
+
     public function test_a_new_month_starts_a_new_period_on_the_reset_day()
     {
         config(['proxmotion.usage.traffic_reset_day' => 20]);
