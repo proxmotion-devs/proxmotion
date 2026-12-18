@@ -72,6 +72,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Every response, error pages and the API included (no route, no web group).
         $middleware->append(SecurityHeaders::class);
 
+        $middleware->authenticateSessions();
+
         $middleware->web(append: [
             ThrottlePasswordReset::class,
             SetLocale::class,
