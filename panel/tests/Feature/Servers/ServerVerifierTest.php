@@ -167,6 +167,27 @@ class ServerVerifierTest extends TestCase
         $this->assertCount(2, $this->proxmox->verifyCommands[self::VMID]);
     }
 
+    public function test_a_swap_partition_counts_towards_the_disk()
+    {
+        // 34 GiB root and a 4 GiB swap partition in front of it on a 40 GiB disk,
+        // as FreeBSD's official cloud images are laid out.
+        $this->proxmox->verifyOutput[self::VMID] = "hostname=web1.example.com\ndisk=36507222016\nswap=4294967296\ngateway=203.0.113.1 ok\ndns=ok\n";
+
+        $server = app(ServerCreator::class)->create($this->order())->refresh();
+
+        $this->assertSame('passed', $this->statuses($server)['disk']);
+        $this->assertCount(1, $this->proxmox->verifyCommands[self::VMID]);
+    }
+
+    public function test_without_swap_the_same_root_fails_its_check()
+    {
+        $this->proxmox->verifyOutput[self::VMID] = "hostname=web1.example.com\ndisk=36507222016\nswap=0\ngateway=203.0.113.1 ok\ndns=ok\n";
+
+        $server = app(ServerCreator::class)->create($this->order())->refresh();
+
+        $this->assertSame('failed', $this->statuses($server)['disk']);
+    }
+
     public function test_a_disk_that_passes_its_check_is_left_alone()
     {
         $server = app(ServerCreator::class)->create($this->order())->refresh();
