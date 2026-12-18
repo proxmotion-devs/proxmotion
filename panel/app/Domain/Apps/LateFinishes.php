@@ -53,7 +53,7 @@ final readonly class LateFinishes
                 return;
             }
 
-            $read = $this->read($installation, $installation->guestDirectory(), 'installed', $installation->version->recipe()->outputs, fn (string $text) => AppLogs::maskForInstallation($installation, $text));
+            $read = $this->read($installation, $installation->guestDirectory(), 'installed', $installation->version->recipe()->outputs, fn (string $text, array $outputs = []) => AppLogs::maskForInstallation($installation, $text, $outputs));
 
             if ($read === null) {
                 return;
@@ -100,7 +100,7 @@ final readonly class LateFinishes
                 return;
             }
 
-            $read = $this->read($installation, $run->guestDirectory(), 'succeeded', $run->declaredOutputs(), fn (string $text) => AppLogs::maskForRun($run, $text));
+            $read = $this->read($installation, $run->guestDirectory(), 'succeeded', $run->declaredOutputs(), fn (string $text, array $outputs = []) => AppLogs::maskForRun($run, $text, $outputs));
 
             if ($read === null) {
                 return;
@@ -142,7 +142,7 @@ final readonly class LateFinishes
      * The step and outputs of a script whose status says $success, else null.
      *
      * @param  list<RecipeOutput>  $declared
-     * @param  callable(string): string  $mask
+     * @param  callable(string, array<string, array{type: string, value: string, filename?: string|null}>): string  $mask
      * @return array{step: string|null, outputs: array<string, array{type: string, value: string, filename?: string|null}>}|null
      *
      * @throws ProxmoxException
@@ -159,13 +159,16 @@ final readonly class LateFinishes
         }
 
         $agent = $client->guestAgent($server->node->name);
-        $status = GuestOutputs::masked(GuestOutputs::status($agent, $server->vmid, $directory), $mask);
+        $rawStatus = GuestOutputs::status($agent, $server->vmid, $directory);
 
-        if ($status['state'] !== $success) {
+        if ($rawStatus['state'] !== $success) {
             return null;
         }
 
-        return ['step' => $status['step'], 'outputs' => GuestOutputs::read($agent, $server->vmid, $directory, $declared)];
+        $outputs = GuestOutputs::read($agent, $server->vmid, $directory, $declared);
+        $status = GuestOutputs::masked($rawStatus, fn (string $text): string => $mask($text, $outputs));
+
+        return ['step' => $status['step'], 'outputs' => $outputs];
     }
 
     /**

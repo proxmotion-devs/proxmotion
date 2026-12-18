@@ -93,6 +93,7 @@ final readonly class RunPoller
                 return;
             }
 
+            $status = GuestOutputs::masked($status, fn (string $text) => AppLogs::maskForRun($run, $text, $outputs));
             $settled = $this->settle($run, fn () => $this->runs->succeeded($run, $outputs, $status['step']));
 
             if ($settled) {
