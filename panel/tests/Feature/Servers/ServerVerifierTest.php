@@ -263,6 +263,17 @@ class ServerVerifierTest extends TestCase
         $this->assertSame('passed', $this->statuses($server)['hostname']);
     }
 
+    public function test_windows_hostname_truncation_removes_a_trailing_hyphen(): void
+    {
+        $this->osTemplate->forceFill(['distribution' => 'windows'])->save();
+        $this->proxmox->execHandler = fn () => [0, '', ''];
+        $this->proxmox->verifyOutput[self::VMID] = "hostname=abcdefghijklmn\ndisk=42949672960\ngateway=203.0.113.1 ok\ndns=ok\n";
+
+        $server = app(ServerCreator::class)->create($this->order(['hostname' => 'abcdefghijklmn-long.example.com']))->refresh();
+
+        $this->assertSame('passed', $this->statuses($server)['hostname']);
+    }
+
     public function test_administrators_can_check_an_active_server_again()
     {
         $server = app(ServerCreator::class)->create($this->order());

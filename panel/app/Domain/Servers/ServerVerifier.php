@@ -333,7 +333,7 @@ final readonly class ServerVerifier
         $short = explode('.', $expected)[0];
         $reported = strtolower($actual);
         // Windows keeps a computer name, the first label; its NetBIOS form has at most 15 characters.
-        $passed = $reported !== '' && ($reported === $expected || $reported === $short || ($windows && $reported === substr($short, 0, 15)));
+        $passed = $reported !== '' && ($reported === $expected || $reported === $short || ($windows && $reported === rtrim(substr($short, 0, 15), '-')));
 
         $check = ['key' => 'hostname', 'status' => 'passed', 'params' => ['hostname' => $server->hostname], 'detail' => null];
 
