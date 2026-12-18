@@ -338,6 +338,23 @@ class UsageHistoryTest extends TestCase
         $this->assertDatabaseHas('usage_interruptions', ['reason' => 'paused', 'recovered' => true]);
     }
 
+    public function test_an_interrupted_slot_already_holding_a_sample_is_marked_recovered_without_a_duplicate(): void
+    {
+        $this->collect();
+        $time = now()->getTimestamp();
+        $this->proxmox->vms[100]['config']['description'] = 'Server '.$this->server->uuid;
+        $this->proxmox->rrd[100] = [['time' => $time + 240, 'cpu' => 0.1], ['time' => $time + 300, 'cpu' => 0.42]];
+        $this->travel(5)->minutes();
+        $this->collect();
+        UsageInterruptions::record([$this->server], now()->toImmutable(), new ProxmoxUnreachable);
+        $this->travel(5)->minutes();
+        app()->call([new RecoverUsage($this->server->id), 'handle']);
+        $this->assertSame(0, UsageSample::where('status', 'rrd')->count());
+        $this->assertDatabaseCount('usage_samples', 2);
+        $this->assertDatabaseHas('usage_interruptions', ['server_id' => $this->server->id, 'recovered' => true]);
+        $this->assertDatabaseMissing('usage_interruptions', ['server_id' => $this->server->id, 'recovered' => false]);
+    }
+
     public function test_a_cluster_staggers_at_most_fifty_repairs_and_keeps_one_range_per_server(): void
     {
         Queue::fake();

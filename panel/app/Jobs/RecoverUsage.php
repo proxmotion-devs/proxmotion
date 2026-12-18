@@ -180,7 +180,14 @@ final class RecoverUsage implements ShouldBeUnique, ShouldQueue
             $time = $point->time;
             $continuous = $previous === $time - 60;
             $previous = $time;
-            if (! $continuous || $time - 60 <= $boundary || $time < $cut || ! isset($wanted[$time]) || isset($taken[$time])) {
+            if (! $continuous || $time - 60 <= $boundary || $time < $cut || ! isset($wanted[$time])) {
+                continue;
+            }
+            if (isset($taken[$time])) {
+                // A sample (an earlier recovery's, or a late collection's) already fills
+                // this slot: count it as recovered rather than leave it open for ever.
+                $done[$time] = false;
+
                 continue;
             }
             $values = self::figures($point, $wanted[$time]);
