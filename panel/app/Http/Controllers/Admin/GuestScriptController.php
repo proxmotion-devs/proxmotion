@@ -223,7 +223,7 @@ class GuestScriptController extends Controller
         $trace = $request->boolean('trace') && $osTemplate->platform === OsPlatform::Linux;
 
         try {
-            $tasks->start($server, TaskType::GuestScript, $admin, input: ['event' => $event->value, 'draft' => $draft, 'trace' => $trace]);
+            $tasks->start($server, TaskType::GuestScript, $admin, input: ['event' => $event->value, 'draft' => $draft, 'trace' => $trace], allowedFrom: [ServerStatus::Active]);
         } catch (ProvisioningException $e) {
             $this->toast('error', $e->getMessage(), $e->replacements());
 

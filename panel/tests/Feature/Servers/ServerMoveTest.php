@@ -226,6 +226,16 @@ class ServerMoveTest extends TestCase
         $this->assertRefused(new MoveTarget(node: $pve2), 'The server is a linked clone on local storage and cannot be moved to another node yet.');
     }
 
+    public function test_a_removed_target_node_is_rejected_by_move_validation(): void
+    {
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+        $pve2->delete();
+
+        $this->actingAs($this->admin)->post(route('admin.servers.move', $this->server), [
+            'target' => 'node', 'node' => $pve2->uuid,
+        ])->assertSessionHasErrors('node');
+    }
+
     public function test_a_container_is_refused_before_proxmox_is_asked()
     {
         $pve2 = Node::query()->where('name', 'pve2')->sole();
