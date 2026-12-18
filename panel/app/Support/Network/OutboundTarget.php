@@ -20,7 +20,7 @@ use App\Domain\Webhooks\WebhookDns;
  */
 final readonly class OutboundTarget
 {
-    private const FORBIDDEN = ['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '100.100.100.200/32', '::/128', '::1/128', 'fe80::/10', 'fd00:ec2::254/128', '64:ff9b::/96', 'ff00::/8'];
+    private const FORBIDDEN = ['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '100.100.100.200/32', '224.0.0.0/4', '::/96', '::ffff:0:0:0/96', '::1/128', 'fe80::/10', 'fd00:ec2::254/128', '64:ff9b::/96', '64:ff9b:1::/48', 'ff00::/8'];
 
     public function __construct(private WebhookDns $dns) {}
 

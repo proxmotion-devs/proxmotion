@@ -143,7 +143,8 @@ class DeliverWebhook implements ShouldQueue
                 ->connectTimeout(5)
                 ->withoutRedirecting()
                 // The original URL still controls the HTTP Host and TLS certificate name.
-                ->withOptions(['proxy' => '', 'curl' => [CURLOPT_CONNECT_TO => [$target]]])
+                // Stream the response so a hostile receiver cannot exhaust worker memory with a huge body.
+                ->withOptions(['proxy' => '', 'stream' => true, 'curl' => [CURLOPT_CONNECT_TO => [$target]]])
                 ->withUserAgent('Proxmotion-Webhooks/1.0')
                 ->withHeaders([
                     'Proxmotion-Webhook-Id' => $delivery->event_id,
@@ -152,12 +153,16 @@ class DeliverWebhook implements ShouldQueue
                 ])
                 ->withBody($delivery->payload, 'application/json')
                 ->post($endpoint->url);
+
+            $status = $response->status();
+            $successful = $response->successful();
+            $response->toPsrResponse()->getBody()->close();
         } catch (ConnectionException $e) {
             return [null, 'Connection failed: '.$e->getMessage()];
         }
 
-        return $response->successful()
-            ? [$response->status(), null]
-            : [$response->status(), 'HTTP '.$response->status()];
+        return $successful
+            ? [$status, null]
+            : [$status, 'HTTP '.$status];
     }
 }
