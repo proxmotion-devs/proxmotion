@@ -6,6 +6,7 @@ use App\Domain\Servers\ServerReinstaller;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Jobs\RunServerTask;
 use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\User;
@@ -13,6 +14,7 @@ use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskPlan;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
@@ -166,6 +168,20 @@ class RebuildTest extends TestCase
         $this->server->forceFill(['status' => ServerStatus::Error])->save();
 
         $this->rebuild()->assertForbidden();
+    }
+
+    public function test_retry_preserves_a_failed_rebuilds_input(): void
+    {
+        $previous = $this->server->tasks()->latest('id')->firstOrFail();
+        $input = ['fresh' => true, 'previous_net0' => 'virtio=BC:24:11:AA:BB:CC,bridge=vmbr0'];
+        $previous->forceFill(['input' => $input])->save();
+        Queue::fake([RunServerTask::class]);
+
+        $this->actingAs($this->admin)->post(route('admin.servers.retry', $this->server))->assertRedirect();
+
+        $retry = $this->server->tasks()->latest('id')->firstOrFail();
+        $this->assertNotSame($previous->id, $retry->id);
+        $this->assertSame($input, $retry->input);
     }
 
     public function test_the_plan_of_a_rebuild_starts_with_the_deletion()

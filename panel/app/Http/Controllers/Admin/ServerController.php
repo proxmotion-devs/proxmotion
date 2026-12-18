@@ -852,7 +852,11 @@ class ServerController extends Controller
             return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', secret: $previous->secret, input: $previous->input);
         }
 
-        return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…');
+        $input = in_array($previous?->type, [TaskType::Create, TaskType::Reinstall], true)
+            ? array_intersect_key($previous->input ?? [], array_flip(['fresh', 'previous_net0']))
+            : null;
+
+        return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', input: $input);
     }
 
     public function reinstallContainer(ReinstallContainerRequest $request, Server $server, #[CurrentUser] User $admin, PasswordGenerator $passwords, ContainerCatalog $catalog): RedirectResponse
