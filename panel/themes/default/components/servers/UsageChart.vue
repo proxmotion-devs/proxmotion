@@ -23,6 +23,7 @@ const props = defineProps<{
     from: number;
     to: number;
     gapMs: number;
+    gaps?: { start: number; end: number; labels: string[] }[];
     /** Top of the scale; the largest value (or stack) shown when not given. */
     max?: number | null;
     format: (value: number | null) => string;
@@ -117,6 +118,7 @@ const middle = (point: ChartPoint) =>
         ? (point.time + point.end) / 2
         : point.time;
 
+const gap = ref<NonNullable<typeof props.gaps>[number] | null>(null);
 const hovered = ref<ChartPoint | null>(null);
 
 // Another range or node: a tooltip pinned by a touch would show a point no longer drawn.
@@ -124,6 +126,7 @@ watch(
     () => [props.from, props.to, props.points],
     () => {
         hovered.value = null;
+        gap.value = null;
     },
 );
 
@@ -132,13 +135,17 @@ const hover = (event: PointerEvent) => {
     const time =
         props.from + ((event.clientX - box.left) / box.width) * span.value;
 
-    hovered.value = nearestPoint(props.points, time, middle);
+    gap.value =
+        props.gaps?.find((item) => time > item.start && time < item.end) ??
+        null;
+    hovered.value = gap.value ? null : nearestPoint(props.points, time, middle);
 };
 
 // A tap shows its values until the next tap; a mouse hides them when it leaves.
 const leave = (event: PointerEvent) => {
     if (event.pointerType === 'mouse') {
         hovered.value = null;
+        gap.value = null;
     }
 };
 
@@ -194,6 +201,21 @@ const hoverX = computed(() => {
                     class="stroke-border"
                     vector-effect="non-scaling-stroke"
                 />
+                <rect
+                    v-for="item in gaps"
+                    :key="item.start"
+                    :x="x(item.start)"
+                    y="0"
+                    :width="Math.max(1, x(item.end) - x(item.start))"
+                    :height="HEIGHT"
+                    class="fill-status-warning-fill opacity-20"
+                    data-test="usage-gap-band"
+                >
+                    <title>
+                        {{ formatTime(item.start) }} –
+                        {{ formatTime(item.end) }} · {{ $t('No measurements') }}
+                    </title>
+                </rect>
                 <template v-if="type === 'bar'">
                     <rect
                         v-for="bar in bars"
@@ -243,6 +265,17 @@ const hoverX = computed(() => {
                 data-test="usage-chart-top"
                 >{{ format(top) }}</span
             >
+            <div
+                v-if="gap"
+                class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 rounded-md border bg-popover px-3 py-2 text-xs shadow-sm"
+                data-test="gap-tooltip"
+            >
+                {{ formatTime(gap.start) }} – {{ formatTime(gap.end) }} ·
+                {{ $t('No measurements') }}
+                <div v-for="label in gap.labels" :key="label">
+                    {{ $t(label) }}
+                </div>
+            </div>
             <div
                 v-if="hovered"
                 class="pointer-events-none absolute bottom-full z-10 mb-1 rounded-md border bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-sm"

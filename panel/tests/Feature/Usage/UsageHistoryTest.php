@@ -207,6 +207,25 @@ class UsageHistoryTest extends TestCase
         );
     }
 
+    public function test_only_operations_of_this_server_during_missing_measurements_are_listed(): void
+    {
+        $this->collect();
+        $other = Server::factory()->for($this->node)->create(['vmid' => 101]);
+        foreach ([$this->server, $other] as $server) {
+            $server->tasks()->forceCreate(['type' => $server === $other ? 'stop' : 'reinstall', 'status' => 'succeeded', 'steps' => [], 'started_at' => now()->addMinute(), 'finished_at' => now()->addMinutes(4)]);
+        }
+        $this->travel(15)->minutes();
+        $this->collect();
+        $this->travel(15)->minutes();
+        $this->collect();
+
+        $this->actingAs(User::factory()->withTwoFactor()->create())
+            ->getJson(route('admin.servers.usage', ['server' => $this->server, 'range' => 'day']))
+            ->assertOk()->assertJsonCount(2, 'gaps')
+            ->assertJsonPath('gaps.0.operations', ['reinstall'])
+            ->assertJsonPath('gaps.1.operations', []);
+    }
+
     public function test_the_server_page_asks_for_a_range()
     {
         $admin = User::factory()->withTwoFactor()->create();

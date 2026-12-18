@@ -707,6 +707,7 @@ export type TrafficBucket = {
 
 /** A server's usage over a range (UsageHistory, docs/adr/0050); missing points are left out. */
 export type UsageHistory = {
+    gaps?: { from: string; to: string; operations: TaskType[] }[];
     range: UsageRange;
     interval_seconds: number;
     from: string;

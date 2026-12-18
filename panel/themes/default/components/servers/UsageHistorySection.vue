@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { TASK_TYPE_LABELS } from '@/lib/taskTypes';
+import { usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 import type { ChartPoint } from '@/components/servers/UsageChart.vue';
 import UsageChart from '@/components/servers/UsageChart.vue';
@@ -69,6 +71,28 @@ async function load(): Promise<void> {
 
 onMounted(load);
 watch([range, () => props.serverUuid], load);
+
+const page = usePage();
+const gaps = computed(() =>
+    (history.value?.gaps ?? []).map((gap) => ({
+        start: Date.parse(gap.from),
+        end: Date.parse(gap.to),
+        labels: gap.operations.map((type) =>
+            type === 'reinstall'
+                ? 'OS reinstall'
+                : type === 'create'
+                  ? 'VM rebuild'
+                  : TASK_TYPE_LABELS[type],
+        ),
+    })),
+);
+const gapTime = (time: number) =>
+    new Intl.DateTimeFormat(page.props.locale, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    }).format(time);
 
 const from = computed(() =>
     history.value ? Date.parse(history.value.from) : 0,
@@ -187,12 +211,45 @@ const traffic = (value: number | null) => formatTraffic(value ?? 0);
             class="grid gap-4 lg:grid-cols-2"
             :class="{ 'opacity-60': loading }"
         >
+            <div
+                v-if="gaps.length"
+                class="col-span-full flex max-h-36 flex-col gap-2 overflow-auto rounded-xl border p-3 text-xs"
+                data-test="usage-gaps"
+            >
+                <div class="font-medium">
+                    {{ $t('Measurement gaps') }} ·
+                    {{ $t('Operations during the gap') }}
+                </div>
+                <div
+                    v-for="gap in gaps"
+                    :key="gap.start"
+                    class="flex flex-wrap items-center gap-2"
+                >
+                    <span
+                        class="inline-block size-2 rounded-sm bg-status-warning-fill"
+                    ></span>
+                    <span class="text-muted-foreground tabular-nums"
+                        >{{ gapTime(gap.start) }} – {{ gapTime(gap.end) }}</span
+                    >
+                    <span
+                        v-for="label in gap.labels"
+                        :key="label"
+                        class="rounded bg-muted px-2 py-0.5"
+                        >{{ $t(label) }}</span
+                    >
+                    <span v-if="!gap.labels.length"
+                        >{{ $t('No measurements') }} ·
+                        {{ $t('No recorded operation') }}</span
+                    >
+                </div>
+            </div>
             <div class="flex flex-col gap-2 rounded-xl border p-4">
                 <div class="text-sm text-muted-foreground">
                     {{ $t('CPU') }}
                 </div>
                 <UsageChart
                     type="line"
+                    :gaps="gaps"
                     :points="points('cpu_percent')"
                     :series="[
                         {
@@ -216,6 +273,7 @@ const traffic = (value: number | null) => formatTraffic(value ?? 0);
                 </div>
                 <UsageChart
                     type="line"
+                    :gaps="gaps"
                     :points="points('memory_percent')"
                     :series="[
                         {
@@ -251,6 +309,7 @@ const traffic = (value: number | null) => formatTraffic(value ?? 0);
                 </div>
                 <UsageChart
                     type="line"
+                    :gaps="gaps"
                     :points="points('net_in_rate', 'net_out_rate')"
                     :series="[
                         {
@@ -290,6 +349,7 @@ const traffic = (value: number | null) => formatTraffic(value ?? 0);
                 </div>
                 <UsageChart
                     type="line"
+                    :gaps="gaps"
                     :points="points('disk_read_rate', 'disk_write_rate')"
                     :series="[
                         {

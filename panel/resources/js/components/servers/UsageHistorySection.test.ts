@@ -82,6 +82,31 @@ const mountSection = () =>
     });
 
 describe('UsageHistorySection', () => {
+    it('marks gaps on the four lines and only names recorded operations', async () => {
+        answer(
+            history({
+                gaps: [
+                    {
+                        from: '2026-10-15T10:00:00Z',
+                        to: '2026-10-15T10:25:00Z',
+                        operations: ['reinstall'],
+                    },
+                    {
+                        from: '2026-10-15T11:00:00Z',
+                        to: '2026-10-15T11:20:00Z',
+                        operations: [],
+                    },
+                ],
+            }),
+        );
+        const wrapper = mountSection();
+        await flushPromises();
+        expect(wrapper.findAll('[data-test="usage-gap-band"]')).toHaveLength(8);
+        expect(wrapper.get('[data-test="usage-gaps"]').text()).toContain(
+            'OS reinstall',
+        );
+        expect(wrapper.text()).toContain('No recorded operation');
+    });
     beforeEach(() => {
         vi.stubGlobal('fetch', fetchMock);
         fetchMock.mockReset();
