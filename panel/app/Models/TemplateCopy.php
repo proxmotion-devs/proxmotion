@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $upid the Proxmox task of the stage, while it runs
  * @property string|null $error
  * @property int|null $user_id
+ * @property Carbon|null $abandon_requested_at
  * @property Carbon|null $deadline_at
  * @property Carbon|null $finished_at
  * @property Carbon|null $created_at
@@ -55,6 +56,7 @@ class TemplateCopy extends Model
             'source_vmid' => 'integer',
             'vmid' => 'integer',
             'deadline_at' => 'datetime',
+            'abandon_requested_at' => 'datetime',
             'finished_at' => 'datetime',
         ];
     }
