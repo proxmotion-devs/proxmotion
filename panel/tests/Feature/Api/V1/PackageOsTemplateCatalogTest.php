@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api\V1;
 
+use App\Enums\ApiScope;
 use App\Models\OsTemplate;
 use Illuminate\Support\Str;
 
@@ -47,5 +48,23 @@ class PackageOsTemplateCatalogTest extends ApiTestCase
     {
         $this->api('GET', '/api/v1/os-templates?package='.$this->package->uuid.'&server='.Str::uuid())
             ->assertUnprocessable();
+    }
+
+    public function test_a_server_filter_needs_the_servers_read_scope()
+    {
+        $this->osTemplate->update(['is_active' => true]);
+        $server = $this->provisionedServer();
+        [, $catalogOnly] = $this->issueToken([ApiScope::CatalogRead]);
+
+        foreach (['/api/v1/os-templates?server=', '/api/v1/apps?server='] as $path) {
+            $this->api('GET', $path.$server->uuid, secret: $catalogOnly)
+                ->assertForbidden()
+                ->assertJsonPath('message', 'This token does not have the servers:read scope.');
+            // Refused before validation: an unknown UUID answers the same, so none can be probed.
+            $this->api('GET', $path.Str::uuid(), secret: $catalogOnly)->assertForbidden();
+        }
+
+        $this->api('GET', '/api/v1/os-templates', secret: $catalogOnly)->assertOk();
+        $this->api('GET', '/api/v1/apps', secret: $catalogOnly)->assertOk();
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\ApiScope;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\TaskResource;
 use App\Models\ApiToken;
@@ -25,6 +26,18 @@ abstract class ApiController extends Controller
         $token = $request->attributes->get('api_token');
 
         return $token instanceof ApiToken ? $token : abort(401);
+    }
+
+    /**
+     * A catalog request about one server (?server=) reads that server: it needs
+     * servers:read like GET /servers/{id}. Checked before validation, so a
+     * catalog-only token cannot tell which server UUIDs exist either.
+     */
+    protected function requireServerScope(Request $request, ApiToken $token): void
+    {
+        if ($request->query->has('server') && ! $token->hasScope(ApiScope::ServersRead)) {
+            abort(response()->json(['message' => 'This token does not have the '.ApiScope::ServersRead->value.' scope.'], 403));
+        }
     }
 
     /**

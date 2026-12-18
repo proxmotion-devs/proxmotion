@@ -51,6 +51,7 @@ class CatalogController extends ApiController
     public function osTemplates(Request $request, ServerReinstaller $reinstaller): AnonymousResourceCollection
     {
         $token = $this->token($request);
+        $this->requireServerScope($request, $token);
         $request->validate([
             'package' => ['nullable', 'uuid', 'prohibits:server', Rule::exists('packages', 'uuid')->where('is_active', true)],
             'server' => ['nullable', 'uuid', 'prohibits:package', Rule::exists('servers', 'uuid')->where('billing_system_id', $token->billing_system_id)],
