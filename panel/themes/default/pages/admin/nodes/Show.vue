@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import { useFormatters, overview } from '@proxmotion/theme-sdk';
+import {
+    screenLinks,
+    type NodeDetailsProps,
+    useNodeDetails,
+} from '@proxmotion/theme-sdk';
+
 import { Head, Link } from '@inertiajs/vue3';
 import LiveIndicator from '@/components/admin/dashboard/LiveIndicator.vue';
 import NodeStorages from '@/components/admin/dashboard/NodeStorages.vue';
@@ -9,21 +16,13 @@ import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
 import NodeEvacuationDialog from '@/components/admin/NodeEvacuationDialog.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
-import {
-    NODE_STATUS_LABELS,
-    NODE_STATUS_TONES,
-    thresholdText,
-} from '@/lib/dashboard';
-import { formatBitRate, formatBytes, formatPercent } from '@/lib/format';
-import { show as showCluster } from '@/routes/admin/clusters';
-import { index as serversIndex } from '@/routes/admin/servers';
-import type { Props } from '@/screens/admin/nodes/Show';
-import { useShow } from '@/screens/admin/nodes/Show';
 
 /** One node's live figures, history, storages, disks and tasks (docs/adr/0059 §6). */
-const props = defineProps<Props>();
+const props = defineProps<NodeDetailsProps>();
 const { reloading, reload, showRange, figures, memoryPercent, show } =
-    useShow(props);
+    useNodeDetails(props);
+const { formatBitRate, formatBytes, formatPercent } = useFormatters();
+const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
 </script>
 
 <template>
@@ -48,7 +47,7 @@ const { reloading, reload, showRange, figures, memoryPercent, show } =
                 </div>
                 <p class="text-sm text-muted-foreground">
                     <Link
-                        :href="showCluster(node.cluster.uuid)"
+                        :href="screenLinks.showCluster(node.cluster.uuid)"
                         class="hover:underline"
                         >{{ node.cluster.name }}</Link
                     >
@@ -158,7 +157,7 @@ const { reloading, reload, showRange, figures, memoryPercent, show } =
             </div>
             <div class="flex flex-col gap-1 rounded-xl border p-4">
                 <Link
-                    :href="serversIndex()"
+                    :href="screenLinks.servers()"
                     class="text-sm text-muted-foreground hover:underline"
                     >{{ $t('Guests') }}</Link
                 >

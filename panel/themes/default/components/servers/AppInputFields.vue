@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
+import { useLocale } from '@proxmotion/theme-sdk';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { AppInput, AppText } from '@/types/admin';
+import type { AppInput, AppText } from '@proxmotion/theme-sdk';
 
 /**
  * Fields for the declared inputs of an app or one of its actions
@@ -26,12 +26,10 @@ const values = defineModel<Record<string, string | number | boolean>>({
     required: true,
 });
 
-const page = usePage<{ locale: string }>();
+const { locale } = useLocale();
 
 const text = (value: AppText | null, fallback: string) =>
-    value
-        ? ((page.props.locale === 'tr' ? value.tr : null) ?? value.en)
-        : fallback;
+    value ? ((locale.value === 'tr' ? value.tr : null) ?? value.en) : fallback;
 
 const inputType = (input: AppInput) =>
     ({

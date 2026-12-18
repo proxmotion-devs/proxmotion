@@ -1,4 +1,5 @@
-import { useForm } from '@inertiajs/vue3';
+import { fields } from '../infrastructure';
+import { router, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
 import {
@@ -8,7 +9,7 @@ import {
     versionOptions,
 } from '@/lib/osTemplates';
 import type { OperatingSystem } from '@/lib/osTemplates';
-import { store, update } from '@/routes/admin/os-templates';
+import { destroy, store, update } from '@/routes/admin/os-templates';
 import type {
     CloneMode,
     OsPlatform,
@@ -210,6 +211,7 @@ export function useIndex(props: Readonly<Props>) {
     });
 
     const submit = () => {
+        if (form.processing || !canSubmit.value) return;
         if (!canSubmit.value) {
             return;
         }
@@ -219,6 +221,8 @@ export function useIndex(props: Readonly<Props>) {
             onSuccess: () => (dialogOpen.value = false),
         });
     };
+    const remove = (uuid: string, finish: () => void) =>
+        router.visit(destroy(uuid), { preserveScroll: true, onFinish: finish });
     return {
         templatesByName,
         mappedLabel,
@@ -229,7 +233,15 @@ export function useIndex(props: Readonly<Props>) {
         cloneModeOptions,
         dialogOpen,
         editing,
-        form,
+        remove,
+        form: fields(form, [
+            'name',
+            'operating_system_version_id',
+            'is_active',
+            'clone_mode',
+            'sort_order',
+            'proxmox_template_ids',
+        ]),
         canSubmit,
         changePlatform,
         openForm,

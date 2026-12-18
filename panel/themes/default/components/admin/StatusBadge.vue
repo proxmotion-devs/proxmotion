@@ -1,8 +1,7 @@
 <script setup lang="ts">
+import { mergeClasses as cn, type StatusTone } from '@proxmotion/theme-sdk';
 import { LoaderCircle } from '@lucide/vue';
 import { computed } from 'vue';
-import { cn } from '@/lib/utils';
-import type { StatusTone } from '@/types/admin';
 
 const props = defineProps<{
     tone: StatusTone;

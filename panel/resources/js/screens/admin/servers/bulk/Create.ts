@@ -1,6 +1,7 @@
+import { fields } from '../../infrastructure';
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onScopeDispose } from 'vue';
 import { preview, store } from '@/routes/admin/server-batches';
 
 const resourceFields = [
@@ -212,11 +213,32 @@ export function useCreate(props: Readonly<Props>) {
             form.network_model &&
             validQuantity.value,
     );
+    // A preview authorizes only the exact values that were reviewed.
+    let request: AbortController | undefined;
+    function invalidate() {
+        request?.abort();
+        request = undefined;
+        checking.value = false;
+        capacity.value = null;
+        previewFailed.value = false;
+        reviewOpen.value = false;
+    }
+    watch(() => form.data(), invalidate, { deep: true, flush: 'sync' });
+    watch(
+        reviewOpen,
+        (open) => {
+            if (!open) invalidate();
+        },
+        { flush: 'sync' },
+    );
+    onScopeDispose(invalidate);
     const review = async () => {
         if (!canReview.value) {
             return;
         }
 
+        const current = new AbortController();
+        request = current;
         form.clearErrors();
         capacity.value = null;
         previewFailed.value = false;
@@ -225,6 +247,7 @@ export function useCreate(props: Readonly<Props>) {
 
         try {
             const response = await fetch(preview({ query: form.data() }).url, {
+                signal: current.signal,
                 headers: { Accept: 'application/json' },
             });
             if (response.status === 422) {
@@ -233,6 +256,7 @@ export function useCreate(props: Readonly<Props>) {
                         Record<keyof ReturnType<typeof form.data>, string[]>
                     >;
                 };
+                if (current.signal.aborted) return;
                 form.setError(
                     Object.fromEntries(
                         Object.entries(errors).map(([field, messages]) => [
@@ -247,15 +271,19 @@ export function useCreate(props: Readonly<Props>) {
             if (!response.ok) {
                 throw new Error();
             }
-            capacity.value = (await response.json()) as Capacity;
+            const result = (await response.json()) as Capacity;
+            if (!current.signal.aborted) capacity.value = result;
         } catch {
-            previewFailed.value = true;
+            if (!current.signal.aborted) previewFailed.value = true;
         } finally {
-            checking.value = false;
+            if (request === current) {
+                request = undefined;
+                checking.value = false;
+            }
         }
     };
     const submit = () => {
-        if (!canReview.value || !capacity.value) {
+        if (!reviewOpen.value || !canReview.value || !capacity.value) {
             return;
         }
 
@@ -264,7 +292,15 @@ export function useCreate(props: Readonly<Props>) {
     };
     return {
         resourceFields,
-        form,
+        form: fields(form, [
+            'resource_mode',
+            'location',
+            'package',
+            'os_template',
+            'network_model',
+            'quantity',
+            ...resourceFields.map((field) => field.key),
+        ]),
         locationOptions,
         custom,
         resources,

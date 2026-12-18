@@ -1,0 +1,56 @@
+import { index as updates } from '@/routes/admin/updates';
+import { index as themes } from '@/routes/admin/themes';
+import { index as administrators } from '@/routes/admin/users';
+import {
+    create as createBatch,
+    show as showBatch,
+} from '@/routes/admin/server-batches';
+import { index as packages } from '@/routes/admin/packages';
+import { index as placementGroups } from '@/routes/admin/placement-groups';
+import { show as showCluster } from '@/routes/admin/clusters';
+import { show as showNode } from '@/routes/admin/nodes';
+import { show as showServer } from '@/routes/admin/servers';
+import { edit as appearanceSettings } from '@/routes/appearance';
+import { help } from '@/routes/admin';
+import { index as apps } from '@/routes/admin/apps';
+import { index as billingSystems } from '@/routes/admin/billing-systems';
+import { index as locations } from '@/routes/admin/locations';
+import { create as createServer } from '@/routes/admin/servers';
+import { edit as notificationsSettings } from '@/routes/notifications';
+import { edit as profileSettings } from '@/routes/profile';
+import { dashboard } from '@/routes/admin';
+import { index as clusters } from '@/routes/admin/clusters';
+import { index as ipPools } from '@/routes/admin/ip-pools';
+import { index as drifts } from '@/routes/admin/drifts';
+import { adopt } from '@/routes/admin/servers';
+import { index as servers } from '@/routes/admin/servers';
+import { index as reportsIndex } from '@/routes/admin/reports';
+export const screenLinks = {
+    createBatch: () => createBatch(),
+    showBatch: (uuid: string) => showBatch(uuid),
+    serverTasks: (uuid: string) =>
+        showServer(uuid, { query: { tab: 'tasks' } }),
+    packages: () => packages(),
+    placementGroups: () => placementGroups(),
+    showCluster: (uuid: string) => showCluster(uuid),
+    showNode: (uuid: string) => showNode(uuid),
+    showServer: (uuid: string) => showServer(uuid),
+    appearanceSettings: () => appearanceSettings(),
+    help: () => help(),
+    apps: () => apps(),
+    administrators: () => administrators(),
+    themes: () => themes(),
+    updates: () => updates(),
+    billingSystems: () => billingSystems(),
+    locations: () => locations(),
+    createServer: () => createServer(),
+    notificationsSettings: () => notificationsSettings(),
+    profileSettings: () => profileSettings(),
+    dashboard: () => dashboard(),
+    clusters: () => clusters(),
+    ipPools: () => ipPools(),
+    drifts: () => drifts(),
+    adopt: () => adopt(),
+    servers: () => servers(),
+    reportsIndex: () => reportsIndex(),
+} as const;

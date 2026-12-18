@@ -629,6 +629,7 @@ export type ServerAddress = {
     pool: { uuid: string; name: string };
     ptr: string | null;
     ptr_pending: boolean;
+    rdns_available?: boolean;
 };
 
 /** A pool addresses may be added from (same location, network model, bridge and VLAN; docs/adr/0028). */

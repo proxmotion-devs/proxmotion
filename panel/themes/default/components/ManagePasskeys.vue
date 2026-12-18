@@ -1,28 +1,19 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
 import { KeyRound } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
 import PasskeyItem from '@/components/PasskeyItem.vue';
 import PasskeyRegister from '@/components/PasskeyRegister.vue';
-import { destroy } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyRegistrationController';
 
-import type { ManagePasskeysProps as Props } from '@/screens/settings/Security';
-
-withDefaults(defineProps<Props>(), {
+import {
+    usePasskeyManagement,
+    type ManagePasskeysProps as Props,
+} from '@proxmotion/theme-sdk';
+const props = withDefaults(defineProps<Props>(), {
     canManagePasskeys: false,
     passkeys: () => [],
 });
 
-const handleDelete = (id: number, onError: () => void) => {
-    router.delete(destroy.url(id), {
-        preserveScroll: true,
-        onError,
-    });
-};
-
-const handleRegisterSuccess = () => {
-    router.reload();
-};
+const { remove: handleDelete } = usePasskeyManagement(props);
 </script>
 
 <template>
@@ -56,6 +47,6 @@ const handleRegisterSuccess = () => {
             </div>
         </div>
 
-        <PasskeyRegister @success="handleRegisterSuccess" />
+        <PasskeyRegister :can-manage-passkeys="canManagePasskeys" />
     </div>
 </template>

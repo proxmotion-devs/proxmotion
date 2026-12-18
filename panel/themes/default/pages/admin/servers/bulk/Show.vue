@@ -1,24 +1,26 @@
 <script setup lang="ts">
+import {
+    screenLinks,
+    useServerBatchProgress,
+    type ServerBatchProgressProps as Props,
+} from '@proxmotion/theme-sdk';
 import { Head, Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
-import { create } from '@/routes/admin/server-batches';
-import { index, show } from '@/routes/admin/servers';
-import type { Props } from '@/screens/admin/servers/bulk/Show';
-import { useShow } from '@/screens/admin/servers/bulk/Show';
 
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: 'Servers', href: index() },
-            { title: 'Bulk create servers', href: create() },
+            { title: 'Servers', href: screenLinks.servers() },
+            { title: 'Bulk create servers', href: screenLinks.createBatch() },
             { title: 'Bulk installation' },
         ],
     },
 });
 
 const props = defineProps<Props>();
-const { labels, ready, failed, retryForm, retryItem } = useShow(props);
+const { labels, ready, failed, retryForm, retryItem } =
+    useServerBatchProgress(props);
 </script>
 
 <template>
@@ -27,7 +29,9 @@ const { labels, ready, failed, retryForm, retryItem } = useShow(props);
         <div class="flex flex-wrap items-start justify-between gap-3">
             <Heading title="Bulk installation" />
             <Button variant="outline" as-child>
-                <Link :href="create()">{{ $t('Bulk create servers') }}</Link>
+                <Link :href="screenLinks.createBatch()">{{
+                    $t('Bulk create servers')
+                }}</Link>
             </Button>
         </div>
         <p class="text-sm text-muted-foreground" aria-live="polite">
@@ -57,9 +61,7 @@ const { labels, ready, failed, retryForm, retryItem } = useShow(props);
                             <Link
                                 v-if="item.server"
                                 :href="
-                                    show(item.server.uuid, {
-                                        query: { tab: 'tasks' },
-                                    })
+                                    screenLinks.serverTasks(item.server.uuid)
                                 "
                                 class="font-medium hover:underline"
                             >
@@ -103,6 +105,13 @@ const { labels, ready, failed, retryForm, retryItem } = useShow(props);
                     </tr>
                 </tbody>
             </table>
+            <p
+                v-for="(message, key) in retryForm.errors"
+                :key="key"
+                role="alert"
+            >
+                {{ message }}
+            </p>
         </div>
     </div>
 </template>

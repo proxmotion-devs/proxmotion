@@ -1,7 +1,15 @@
 <script setup lang="ts">
+import { useFormatters } from '@proxmotion/theme-sdk';
+import {
+    screenLinks,
+    type PlacementGroupsProps,
+    usePlacementGroups,
+    infrastructureRemoval,
+} from '@proxmotion/theme-sdk';
+
 import { Head } from '@inertiajs/vue3';
 import { Pencil, Plus } from '@lucide/vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
@@ -10,18 +18,16 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatMib } from '@/lib/format';
-import { destroy, index } from '@/routes/admin/placement-groups';
-import type { Props } from '@/screens/admin/placement-groups/Index';
-import { useIndex } from '@/screens/admin/placement-groups/Index';
 
 defineOptions({
     layout: {
-        breadcrumbs: [{ title: 'Placement groups', href: index() }],
+        breadcrumbs: [
+            { title: 'Placement groups', href: screenLinks.placementGroups() },
+        ],
     },
 });
 
-const props = defineProps<Props>();
+const props = defineProps<PlacementGroupsProps>();
 const {
     dialogOpen,
     editing,
@@ -33,7 +39,9 @@ const {
     storageNames,
     openForm,
     submit,
-} = useIndex(props);
+} = usePlacementGroups(props);
+const { formatMib } = useFormatters();
+const removeGroup = infrastructureRemoval.group;
 </script>
 
 <template>
@@ -106,8 +114,11 @@ const {
                                 >
                                     <Pencil class="h-4 w-4" />
                                 </Button>
-                                <ConfirmDelete
-                                    :action="destroy(group.uuid)"
+                                <DeletePrompt
+                                    :submit="
+                                        (finish) =>
+                                            removeGroup(group.uuid, finish)
+                                    "
                                     :name="group.name"
                                 />
                             </div>

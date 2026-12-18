@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Content from '@default/pages/auth/Login.vue';
-import type { Props } from '@/screens/auth/Login';
+import type { LoginProps as Props } from '@proxmotion/theme-sdk';
 
 defineOptions({
     layout: {

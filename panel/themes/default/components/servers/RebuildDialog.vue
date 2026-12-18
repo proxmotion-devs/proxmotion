@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Hammer } from '@lucide/vue';
-import TypedConfirmDialog from '@/components/admin/TypedConfirmDialog.vue';
-import type { RouteDefinition } from '@/wayfinder';
+import ServerConfirmation from '@/components/servers/ServerConfirmation.vue';
 
 /**
  * Rebuild a failed creation from scratch (docs/adr/0032 §7): the half-built
@@ -9,15 +8,16 @@ import type { RouteDefinition } from '@/wayfinder';
  * same VMID, addresses and MAC address. The hostname is typed as confirmation.
  */
 defineProps<{
-    action: RouteDefinition<'post'>;
+    server: string;
     hostname: string;
     disabled?: boolean;
 }>();
 </script>
 
 <template>
-    <TypedConfirmDialog
-        :action="action"
+    <ServerConfirmation
+        :server="server"
+        operation="rebuild"
         :hostname="hostname"
         :disabled="disabled"
         :icon="Hammer"

@@ -3,8 +3,10 @@ import { Head, Link } from '@inertiajs/vue3';
 import { ArrowLeft, Maximize, RotateCcw } from '@lucide/vue';
 import BrandMark from '@/components/BrandMark.vue';
 import { Button } from '@/components/ui/button';
-import type { Props } from '@/screens/console/Terminal';
-import { useTerminal } from '@/screens/console/Terminal';
+import {
+    useLxcTerminal,
+    type LxcTerminalProps as Props,
+} from '@proxmotion/theme-sdk';
 
 const props = defineProps<Props>();
 const {
@@ -12,12 +14,12 @@ const {
     container,
     state,
     terminalFailure,
-    reloading,
     branding,
     stateLabels,
+    canReconnect,
     reconnect,
     toggleFullscreen,
-} = useTerminal(props);
+} = useLxcTerminal(props);
 </script>
 
 <template>
@@ -70,11 +72,7 @@ const {
                 <Button
                     size="sm"
                     variant="secondary"
-                    :disabled="
-                        reloading ||
-                        state === 'connecting' ||
-                        state === 'connected'
-                    "
+                    :disabled="!canReconnect"
                     @click="reconnect"
                 >
                     <RotateCcw class="size-4" />

@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { useNavigation } from '@proxmotion/theme-sdk';
+import {
+    useNavigation,
+    useAuth,
+    useLayoutLinks,
+    type AppLayoutProps,
+} from '@proxmotion/theme-sdk';
 import { Link } from '@inertiajs/vue3';
-import { useAuth } from '@proxmotion/theme-sdk';
+
 import { ChevronDown, Menu } from '@lucide/vue';
 import HarborLinks from '../components/HarborLinks.vue';
 import AlertBell from '@/components/admin/alerts/AlertBell.vue';
@@ -19,15 +24,13 @@ import { Toaster } from '@/components/ui/sonner';
 import UnsavedChangesGuard from '@/components/UnsavedChangesGuard.vue';
 import UserInfo from '@/components/UserInfo.vue';
 import UserMenuContent from '@/components/UserMenuContent.vue';
-import { useCurrentUrl } from '@/composables/useCurrentUrl';
-import { useMainNavigationGroups } from '@/composables/useMainNavigation';
-import { dashboard } from '@/routes/admin';
-import type { BreadcrumbItem } from '@/types';
 
-defineProps<{ breadcrumbs?: BreadcrumbItem[] }>();
+import { useMainNavigationGroups } from '@proxmotion/theme-sdk';
+
+defineProps<AppLayoutProps>();
 const { user } = useAuth();
 const groups = useMainNavigationGroups(useNavigation());
-const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
+const { dashboard, isActive } = useLayoutLinks();
 </script>
 <template>
     <SkipLink />
@@ -49,7 +52,7 @@ const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
                 </DropdownMenuContent>
             </DropdownMenu>
             <Link
-                :href="dashboard()"
+                :href="dashboard"
                 class="harbor-brand flex min-w-0 items-center gap-2"
                 ><AppLogo
             /></Link>
@@ -76,9 +79,9 @@ const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
                         :class="{
                             'harbor-active': group.items.some(
                                 (item) =>
-                                    isCurrentUrl(item.href) ||
+                                    isActive(item.href) ||
                                     (item.title !== 'Dashboard' &&
-                                        isCurrentOrParentUrl(item.href)),
+                                        isActive(item.href, true)),
                             ),
                         }"
                     >

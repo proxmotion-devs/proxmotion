@@ -1,0 +1,244 @@
+import {
+    usePanelSettings,
+    type PanelSettingsProps,
+    useWebhookEditor,
+    useBillingSystems,
+    useWebhook,
+    useBrandingImage,
+    type BillingSystemsProps,
+    type WebhookProps,
+} from '@proxmotion/theme-sdk';
+import { ref, nextTick } from 'vue';
+const page = reactive({
+    props: { locale: 'en' },
+    flash: {} as Record<string, unknown>,
+});
+vi.mock('@inertiajs/vue3', async (original) => ({
+    ...(await original<typeof import('@inertiajs/vue3')>()),
+    usePage: () => page,
+    setLayoutProps: vi.fn(),
+    usePoll: () => ({ start: vi.fn(), stop: vi.fn() }),
+}));
+import { mount, enableAutoUnmount } from '@vue/test-utils';
+import { router } from '@inertiajs/vue3';
+import { afterEach, it, expect, vi } from 'vite-plus/test';
+import { reactive } from 'vue';
+import {
+    useAdministrators,
+    useThemes,
+    useUpdates,
+    type ThemesProps,
+    type UpdatesProps,
+} from '@proxmotion/theme-sdk';
+enableAutoUnmount(afterEach);
+afterEach(() => {
+    vi.restoreAllMocks();
+    page.flash = {};
+    vi.unstubAllGlobals();
+});
+function setup<T>(factory: () => T) {
+    let model!: T;
+    const wrapper = mount({
+        setup() {
+            model = factory();
+            return () => null;
+        },
+    });
+    return { model, wrapper };
+}
+it('clears administrator passwords when closed or unmounted', () => {
+    const { model, wrapper } = setup(useAdministrators);
+    model.openForm();
+    model.form.password = 'temporary';
+    model.dialogOpen.value = false;
+    expect(model.form.password).toBe('');
+    model.openForm();
+    model.form.password = 'temporary';
+    wrapper.unmount();
+    expect(model.form.password).toBe('');
+});
+it('only installs a reviewed file and protects selected and forced themes', async () => {
+    const props = reactive<ThemesProps>({
+        themes: ['default', 'other'].map((key) => ({
+            key,
+            name: key,
+            package: key !== 'default',
+            available: true,
+            version: null,
+            parent: null,
+            publisher: null,
+            preview: null,
+        })),
+        forced: true,
+        active: 'default',
+        selected: 'other',
+        feed: false,
+        inspection: null,
+        updates: null,
+    });
+    const { model } = setup(() => useThemes(props));
+    const post = vi.spyOn(router, 'post').mockImplementation(() => {});
+    vi.stubGlobal('confirm', () => true);
+    model.submit('remove', 'other');
+    model.submit('activate', 'other');
+    model.submit('updates');
+    model.submit('install');
+    expect(post).not.toHaveBeenCalled();
+    model.submit('activate', 'default');
+    expect(post).toHaveBeenCalledOnce();
+    const file = new File(['a'], 'a.proxtheme');
+    model.inspect({ target: { files: [file] } } as unknown as Event);
+    props.inspection = {
+        digest: 'abc',
+        key: 'a',
+        name: 'A',
+        publisher: 'publisher',
+        size: 1,
+        preview: null,
+    };
+    const success = post.mock.calls.at(-1)?.[2]?.onSuccess;
+    success?.({
+        props: { inspection: props.inspection },
+    } as unknown as Parameters<NonNullable<typeof success>>[0]);
+    await nextTick();
+    post.mockClear();
+    props.inspection.digest = 'other';
+    model.submit('install');
+    expect(post).not.toHaveBeenCalled();
+    props.inspection.digest = 'abc';
+    model.submit('install');
+    expect(post).toHaveBeenCalledOnce();
+    expect(model.form.digest).toBe('abc');
+    model.cancel();
+    expect(model.form.package).toBeNull();
+    model.submit('install');
+    expect(post).toHaveBeenCalledOnce();
+});
+it('limits stale update results to a check and selects deployment commands', () => {
+    const props = reactive<UpdatesProps>({
+        current: '1',
+        channel: 'beta',
+        configured: true,
+        automatic: false,
+        compose: true,
+        checked: null,
+        failed: 'timeout',
+        history: [],
+        channels: { beta: { entries: [], available: true } },
+    });
+    const { model } = setup(() => useUpdates(props));
+    expect(model.commands.value).toEqual([
+        'bash install.sh upgrade --compose --beta --check',
+    ]);
+    props.failed = null;
+    model.docker.value = false;
+    expect(model.commands.value[1]).toBe('sudo proxmotion upgrade --beta');
+    model.selected.value = 'rc';
+    expect(model.commands.value).toEqual([
+        'sudo proxmotion upgrade --rc --check',
+    ]);
+});
+
+it('restricts token scopes and dismisses the matching reveal', () => {
+    const props = reactive<BillingSystemsProps>({
+        billingSystems: [
+            {
+                uuid: 'billing',
+                name: 'system',
+                tokens: [],
+                webhooks: [],
+                servers_count: 0,
+            },
+        ],
+        scopes: [{ value: 'read', label: 'Read' }],
+        webhookEvents: [],
+    });
+    page.flash = {
+        newToken: {
+            billing_system: 'billing',
+            secret: 'temporary',
+            name: 'module',
+        },
+    };
+    const { model } = setup(() => useBillingSystems(props));
+    expect(model.newToken.value?.secret).toBe('temporary');
+    model.dismissToken();
+    expect(model.newToken.value).toBeNull();
+    model.openTokenForm(props.billingSystems[0]);
+    model.toggleScope('unknown', true);
+    expect(model.tokenForm.scopes).toEqual(['read']);
+    props.billingSystems = [];
+    const submit = vi.spyOn(model.tokenForm, 'submit');
+    model.submitToken();
+    expect(submit).not.toHaveBeenCalled();
+});
+it('resets secrets on endpoint changes and skips pending deliveries', async () => {
+    const props = reactive({
+        endpoint: { uuid: 'one' },
+        billingSystem: { name: 'billing' },
+        deliveries: { data: [{ uuid: 'job', status: 'pending' }] },
+    } as unknown as WebhookProps);
+    page.flash = { newWebhookSecret: { endpoint: 'one', secret: 'temporary' } };
+    const { model } = setup(() => useWebhook(props));
+    expect(model.newSecret.value).toBe('temporary');
+    props.endpoint.uuid = 'two';
+    await nextTick();
+    expect(model.newSecret.value).toBeNull();
+    const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
+    model.retryDelivery('job');
+    model.retryDelivery('unknown');
+    expect(visit).not.toHaveBeenCalled();
+    props.deliveries.data[0].status = 'failed';
+    model.retryDelivery('job');
+    expect(visit).toHaveBeenCalledOnce();
+});
+it('preserves the settings form during an image removal and blocks repeats', () => {
+    const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
+    const { model } = setup(() =>
+        useBrandingImage({
+            image: 'logo',
+            label: 'Logo',
+            hint: '',
+            url: 'image',
+        }),
+    );
+    model.remove();
+    model.remove();
+    expect(visit).toHaveBeenCalledOnce();
+    expect(visit.mock.calls[0][1]?.preserveState).toBe(true);
+});
+it('sends only the current settings fields and keeps test mail in notifications', () => {
+    const props = reactive({
+        category: 'branding',
+        settings: { protected_networks: [], notification_recipients: [] },
+        fields: ['brand_name'],
+        environment: { mailer: 'log' },
+    } as unknown as PanelSettingsProps);
+    const { model } = setup(() => usePanelSettings(props));
+    const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
+    model.sendTestEmail();
+    expect(visit).not.toHaveBeenCalled();
+    model.form.brand_name = 'Example';
+    const put = vi.spyOn(router, 'put').mockImplementation(() => {});
+    model.submit();
+    expect(put.mock.calls[0][1]).toEqual({ brand_name: 'Example' });
+    props.category = 'notifications';
+    model.submit();
+    expect(put).toHaveBeenCalledOnce();
+});
+it('closes webhook drafts when switching systems', async () => {
+    const props = reactive({
+        system: 'one',
+        events: [{ value: 'created', label: 'Created' }],
+        endpoint: null,
+    });
+    const open = ref(true);
+    const { model } = setup(() => useWebhookEditor(props, open));
+    expect(model.form.events).toEqual(['created']);
+    props.system = 'two';
+    await nextTick();
+    expect(open.value).toBe(false);
+    const submit = vi.spyOn(model.form, 'submit');
+    model.submit();
+    expect(submit).not.toHaveBeenCalled();
+});

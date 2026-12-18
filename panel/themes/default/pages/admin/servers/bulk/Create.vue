@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+    screenLinks,
+    useServerBatchCreate,
+    type ServerBatchCreateProps as Props,
+} from '@proxmotion/theme-sdk';
 import { Head, Link } from '@inertiajs/vue3';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
@@ -7,16 +12,11 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { index as locationSettings } from '@/routes/admin/locations';
-import { show } from '@/routes/admin/server-batches';
-import { index } from '@/routes/admin/servers';
-import type { Props } from '@/screens/admin/servers/bulk/Create';
-import { useCreate } from '@/screens/admin/servers/bulk/Create';
 
 defineOptions({
     layout: {
         breadcrumbs: [
-            { title: 'Servers', href: index() },
+            { title: 'Servers', href: screenLinks.servers() },
             { title: 'Bulk create servers' },
         ],
     },
@@ -40,7 +40,7 @@ const {
     canReview,
     review,
     submit,
-} = useCreate(props);
+} = useServerBatchCreate(props);
 </script>
 
 <template>
@@ -62,7 +62,7 @@ const {
                     'Bulk creation requires a location with a hostname template.',
                 )
             }}
-            <Link :href="locationSettings()" class="underline">{{
+            <Link :href="screenLinks.locations()" class="underline">{{
                 $t('Location settings')
             }}</Link>
         </p>
@@ -163,7 +163,9 @@ const {
                     {{ $t('Review installation') }}
                 </Button>
                 <Button variant="outline" as-child>
-                    <Link :href="index()">{{ $t('Cancel') }}</Link>
+                    <Link :href="screenLinks.servers()">{{
+                        $t('Cancel')
+                    }}</Link>
                 </Button>
             </div>
         </form>
@@ -251,7 +253,7 @@ const {
             <ul class="divide-y rounded-md border">
                 <li v-for="batch in recent" :key="batch.uuid">
                     <Link
-                        :href="show(batch.uuid)"
+                        :href="screenLinks.showBatch(batch.uuid)"
                         class="flex flex-wrap justify-between gap-2 p-3 text-sm hover:underline"
                     >
                         {{

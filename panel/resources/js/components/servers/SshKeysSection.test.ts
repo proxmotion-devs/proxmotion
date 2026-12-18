@@ -44,13 +44,15 @@ vi.mock('@inertiajs/vue3', async () => {
 
 vi.mock('laravel-vue-i18n', () => ({ trans: (text: string) => text }));
 
-vi.mock('@/routes/admin/servers/ssh-keys', () => ({
+vi.mock('@/routes/admin/servers/ssh-keys', async (original) => ({
+    ...(await original<typeof import('@/routes/admin/servers/ssh-keys')>()),
     guest: {
         url: (server: string) => `/admin/servers/${server}/ssh-keys/guest`,
     },
 }));
 
-vi.mock('@/routes/admin/servers', () => ({
+vi.mock('@/routes/admin/servers', async (original) => ({
+    ...(await original<typeof import('@/routes/admin/servers')>()),
     sshKeys: (server: string) => ({
         url: `/admin/servers/${server}/ssh-keys`,
         method: 'put',

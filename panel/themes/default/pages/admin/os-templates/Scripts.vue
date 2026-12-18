@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+    type TemplateScriptsProps as Props,
+    useTemplateScripts,
+    kernelFamilyLabels,
+} from '@proxmotion/theme-sdk';
 import { Head } from '@inertiajs/vue3';
 import { Play, Plus, RotateCcw, Save, Trash2, Upload } from '@lucide/vue';
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
@@ -14,10 +19,6 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { destroy, discard, publish } from '@/routes/admin/os-templates/scripts';
-import { kernelFamilyLabels } from '@/lib/osTemplates';
-import type { Props } from '@/screens/admin/os-templates/Scripts';
-import { useScripts } from '@/screens/admin/os-templates/Scripts';
 
 const props = defineProps<Props>();
 const {
@@ -48,7 +49,7 @@ const {
     openSettings,
     toggleEvent,
     saveSettings,
-} = useScripts(props);
+} = useTemplateScripts(props);
 </script>
 
 <template>
@@ -241,14 +242,7 @@ const {
                             ? $t('Save the script first.')
                             : undefined
                     "
-                    @click="
-                        askPublish(() =>
-                            visit(
-                                publish([template.uuid, slot.event]),
-                                slot.event,
-                            ),
-                        )
-                    "
+                    @click="askPublish(() => visit('publish', slot.event))"
                 >
                     <Upload class="h-4 w-4" />
                     {{ $t('Publish') }}
@@ -256,14 +250,7 @@ const {
                 <Button
                     v-if="slot.draft !== null"
                     variant="outline"
-                    @click="
-                        askDiscard(() =>
-                            visit(
-                                discard([template.uuid, slot.event]),
-                                slot.event,
-                            ),
-                        )
-                    "
+                    @click="askDiscard(() => visit('discard', slot.event))"
                 >
                     <Trash2 class="h-4 w-4" />
                     {{ $t('Discard draft') }}
@@ -279,11 +266,7 @@ const {
                             ),
                             confirmLabel: 'Reset to default',
                             destructive: true,
-                            go: () =>
-                                visit(
-                                    destroy([template.uuid, slot.event]),
-                                    slot.event,
-                                ),
+                            go: () => visit('destroy', slot.event),
                         }
                     "
                 >
@@ -471,10 +454,7 @@ const {
         <DraftRunDialog
             v-if="draftRun"
             v-model:open="draftRunOpen"
-            :action="draftRun.action"
-            :hostname="draftRun.hostname"
-            :data="draftRun.data"
-            @started="draftRun.started()"
+            :form="draftRun"
         />
     </div>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { useFormatters as useDateTime } from '@proxmotion/theme-sdk';
 import { RefreshCw } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { useDateTime } from '@/composables/useDateTime';
 
 /**
  * "Live" with when the figures were read and a button to read the page again

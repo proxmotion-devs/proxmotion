@@ -1,19 +1,22 @@
 <script setup lang="ts">
+import {
+    overview,
+    useFormatters,
+    screenLinks,
+    type HealthProblem,
+    type NodeStorage,
+} from '@proxmotion/theme-sdk';
 import { Link } from '@inertiajs/vue3';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
-import { formatBytes, formatPercent, percentage } from '@/lib/format';
-import { backingLabel } from '@/lib/storageDisks';
-import {
+const {
+    backingLabel,
     healthLabel,
     healthTone,
     problemText,
     SPACE_USED,
     usageProblems,
-} from '@/lib/storageHealth';
-import { show as showNode } from '@/routes/admin/nodes';
-import { show as showServer } from '@/routes/admin/servers';
-import type { HealthProblem } from '@/types/admin';
-import type { NodeStorage } from '@/types/dashboard';
+} = overview;
+const { formatBytes, formatPercent, percentage } = useFormatters();
 
 /**
  * A node's storages with how full and how healthy they are (docs/adr/0047,
@@ -73,7 +76,7 @@ const bar = (problem: HealthProblem | null) =>
                         <template v-if="storage.node">
                             ·
                             <Link
-                                :href="showNode(storage.node.uuid)"
+                                :href="screenLinks.showNode(storage.node.uuid)"
                                 class="hover:text-foreground hover:underline"
                                 >{{ storage.node.name }}</Link
                             >
@@ -201,7 +204,7 @@ const bar = (problem: HealthProblem | null) =>
                         class="flex justify-between gap-2"
                     >
                         <Link
-                            :href="showServer(server.uuid)"
+                            :href="screenLinks.showServer(server.uuid)"
                             class="truncate hover:underline"
                             >{{ server.hostname }}</Link
                         >

@@ -2,8 +2,8 @@
 import { CircleAlert, HardDrive } from '@lucide/vue';
 import { computed } from 'vue';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatBytes, formatPercent, percentage } from '@/lib/format';
-import type { ServerDiskUsage } from '@/types/admin';
+import { useFormatters, type ServerDiskUsage } from '@proxmotion/theme-sdk';
+const { formatBytes, formatPercent, percentage } = useFormatters();
 
 /**
  * How full a running server's file systems are, from its guest agent

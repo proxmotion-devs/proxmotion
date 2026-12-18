@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { SidebarInset } from '@/components/ui/sidebar';
-import type { AppVariant } from '@/types';
+import type { AppVariant } from '@proxmotion/theme-sdk';
 
 type Props = {
     variant?: AppVariant;

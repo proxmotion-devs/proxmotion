@@ -1,3 +1,4 @@
+import { fields } from '../infrastructure';
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
@@ -66,13 +67,14 @@ export function useIndex() {
             description: ruleset?.description ?? '',
             default_policy: ruleset?.default_policy ?? 'drop',
             is_active: ruleset?.is_active ?? true,
-            rules: ruleset ? [...ruleset.rules] : starter,
+            rules: (ruleset?.rules ?? starter).map((rule) => ({ ...rule })),
         });
         form.reset();
         dialogOpen.value = true;
     };
 
     const submit = () => {
+        if (!dialogOpen.value || form.processing) return;
         const action = editing.value ? update(editing.value.uuid) : store();
 
         form.submit(action, {
@@ -93,7 +95,13 @@ export function useIndex() {
     return {
         dialogOpen,
         editing,
-        form,
+        form: fields(form, [
+            'name',
+            'description',
+            'default_policy',
+            'is_active',
+            'rules',
+        ]),
         policies,
         opensRemoteAccess,
         openForm,

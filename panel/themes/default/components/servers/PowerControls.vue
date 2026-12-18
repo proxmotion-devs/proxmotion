@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ServerPower, PowerAction } from '@proxmotion/theme-sdk';
-import { usePowerController } from '@/composables/useServerPower';
+import { useServerPower } from '@proxmotion/theme-sdk';
 import { ChevronDown, Pause, Play, Power, RotateCw, Square } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
@@ -21,8 +21,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 
-import type { RouteDefinition } from '@/wayfinder';
-
 /**
  * Start, shut down, reboot and stop for an active server, with a confirmation
  * for everything but start. Only the usual action is a button (Start when the
@@ -35,8 +33,7 @@ const props = defineProps<{
     power: string | null | undefined;
     /** A task is queued or running for the server. */
     busy: boolean;
-    /** Wayfinder route of the power endpoint for an action. */
-    action: (action: PowerAction) => RouteDefinition<'post'>;
+    server: string;
     /** Named in the confirmation, so it is clear which server is affected. */
     hostname?: string;
     /** Offer Suspend in the menu too: on a phone it is otherwise at the bottom of the page. */
@@ -46,21 +43,17 @@ const props = defineProps<{
 
 const emit = defineEmits<{ suspend: [] }>();
 
-// Older callers only supply a Wayfinder callback. Its destination identifies the target.
 const controller =
     props.controller ??
-    usePowerController(
-        () => ({
-            server: {
-                uuid: props.action('start').url,
-                hostname: props.hostname ?? '',
-                status: 'active',
-            },
-            power: props.power,
-            busy: props.busy,
-        }),
-        (_, action) => props.action(action),
-    );
+    useServerPower(() => ({
+        server: {
+            uuid: props.server,
+            hostname: props.hostname ?? '',
+            status: 'active',
+        },
+        power: props.power,
+        busy: props.busy,
+    }));
 const {
     options,
     blocked,

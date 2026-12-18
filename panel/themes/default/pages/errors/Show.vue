@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { type ErrorPageProps, useErrorPage } from '@proxmotion/theme-sdk';
+import { Head, Link } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
-import { dashboard } from '@/routes/admin';
-import type { Props } from '@/screens/errors/Show';
-import { useShow } from '@/screens/errors/Show';
 
 /**
  * The panel's page for a request that failed: forbidden, not found, server
@@ -11,8 +9,8 @@ import { useShow } from '@/screens/errors/Show';
  * to the dashboard; anyone else (a customer on the console page) only Try
  * again.
  */
-const props = defineProps<Props>();
-const { text, signedIn } = useShow(props);
+const props = defineProps<ErrorPageProps>();
+const { text, recovery, retry, canRetry } = useErrorPage(props);
 </script>
 
 <template>
@@ -27,17 +25,15 @@ const { text, signedIn } = useShow(props);
         </p>
         <div class="flex flex-wrap justify-center gap-2">
             <Button
-                v-if="status === 500 || status === 503"
+                v-if="canRetry"
                 variant="outline"
                 data-test="error-retry"
-                @click="router.reload()"
+                @click="retry()"
             >
                 {{ $t('Try again') }}
             </Button>
-            <Button v-if="signedIn" as-child data-test="error-dashboard">
-                <Link :href="dashboard()">{{
-                    $t('Back to the dashboard')
-                }}</Link>
+            <Button v-if="recovery" as-child data-test="error-dashboard">
+                <Link :href="recovery">{{ $t('Back to the dashboard') }}</Link>
             </Button>
         </div>
     </div>

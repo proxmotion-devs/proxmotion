@@ -1,6 +1,7 @@
+import { fields } from '../infrastructure';
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, onMounted, ref, watch } from 'vue';
 import { formatMib } from '@/lib/format';
 import { optionalNumber } from '@/lib/forms';
 import { hostnameExample } from '@/lib/hostnames';
@@ -89,7 +90,14 @@ export function useCreate(props: Readonly<Props>) {
         external_client_id: '',
     });
 
+    const clearCredentials = () => {
+        form.root_password = '';
+        form.ssh_keys = '';
+        form.app_inputs = {};
+    };
+    onScopeDispose(clearCredentials);
     const lxc = ref(false);
+    watch(lxc, clearCredentials);
     const lxcTemplates = ref<Option[]>([]);
     const templatesLoading = ref(false);
     const templatesFailed = ref(false);
@@ -447,12 +455,19 @@ export function useCreate(props: Readonly<Props>) {
     });
 
     const submit = () => {
+        if (form.processing) return;
         if (step.value !== last) {
             next();
 
             return;
         }
 
+        const incomplete = complete.value.indexOf(false);
+        if (incomplete >= 0) {
+            step.value = incomplete;
+            return;
+        }
+        if (missing.value) return;
         // A package brings its resources and placement; a custom server sends its own.
         form.transform(
             ({
@@ -504,7 +519,29 @@ export function useCreate(props: Readonly<Props>) {
         });
     };
     return {
-        form,
+        form: fields(form, [
+            'resource_mode',
+            'location',
+            'package',
+            'placement',
+            'placement_group',
+            'node',
+            'storage',
+            'lxc_template',
+            'resources',
+            'os_template',
+            'app',
+            'app_inputs',
+            'network_model',
+            'ipv4_pool',
+            'ipv4_addresses',
+            'hostname',
+            'root_password',
+            'ssh_keys',
+            'billing_system',
+            'external_id',
+            'external_client_id',
+        ]),
         lxc,
         lxcTemplates,
         templatesLoading,

@@ -1,3 +1,4 @@
+import { fields } from '../infrastructure';
 import { router, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -49,14 +50,36 @@ export function useAdopt(props: Readonly<Props>) {
     const poolDialogOpen = ref(false);
     const poolForm = useForm({ cluster: '', vmid: 0 });
 
+    const canMove = (vm: Candidate) =>
+        !!props.cluster &&
+        !!pool.value &&
+        props.outside.some(
+            (item) =>
+                item.vmid === vm.vmid &&
+                item.type === 'qemu' &&
+                item.pool_move?.state !== 'pending',
+        );
+    const canAdopt = (vm: Candidate) =>
+        !!props.cluster &&
+        props.candidates.some(
+            (item) =>
+                item.vmid === vm.vmid && !item.lock && item.type === 'qemu',
+        );
     const openPoolMove = (vm: Candidate) => {
+        if (!canMove(vm)) return;
         poolCandidate.value = vm;
         poolForm.clearErrors();
         poolDialogOpen.value = true;
     };
 
     const submitPoolMove = () => {
-        if (!poolCandidate.value || !props.cluster) {
+        if (
+            !poolDialogOpen.value ||
+            poolForm.processing ||
+            !poolCandidate.value ||
+            !props.cluster ||
+            !canMove(poolCandidate.value)
+        ) {
             return;
         }
 
@@ -144,6 +167,8 @@ export function useAdopt(props: Readonly<Props>) {
     );
 
     const openAdopt = (vm: Candidate) => {
+        if (!canAdopt(vm) || form.processing) return;
+        form.reset();
         candidate.value = vm;
         form.clearErrors();
         form.cluster = props.cluster;
@@ -160,7 +185,41 @@ export function useAdopt(props: Readonly<Props>) {
                 : form.addresses.filter((existing) => existing !== id);
     };
 
+    watch(
+        () => props.cluster,
+        (cluster) => {
+            selectedCluster.value = cluster;
+            poolDialogOpen.value = false;
+            dialogOpen.value = false;
+            poolCandidate.value = null;
+            candidate.value = null;
+            form.reset();
+        },
+        { flush: 'sync' },
+    );
+    watch(
+        () => props.candidates,
+        () => {
+            if (candidate.value && !canAdopt(candidate.value))
+                dialogOpen.value = false;
+        },
+    );
+    watch(
+        () => props.outside,
+        () => {
+            if (poolCandidate.value && !canMove(poolCandidate.value))
+                poolDialogOpen.value = false;
+        },
+    );
     const submit = () => {
+        if (
+            !dialogOpen.value ||
+            form.processing ||
+            !candidate.value ||
+            !canAdopt(candidate.value) ||
+            props.cluster !== form.cluster
+        )
+            return;
         form.submit(storeAdoption(), {
             onSuccess: () => (dialogOpen.value = false),
         });
@@ -170,7 +229,9 @@ export function useAdopt(props: Readonly<Props>) {
         pool,
         poolCandidate,
         poolDialogOpen,
-        poolForm,
+        poolForm: fields(poolForm, []),
+        canMove,
+        canAdopt,
         openPoolMove,
         submitPoolMove,
         chooseCluster,
@@ -180,7 +241,14 @@ export function useAdopt(props: Readonly<Props>) {
         dialogOpen,
         candidate,
         addressFilter,
-        form,
+        form: fields(form, [
+            'billing_system',
+            'external_id',
+            'external_client_id',
+            'package',
+            'network_model',
+            'addresses',
+        ]),
         filteredAddresses,
         openAdopt,
         toggleAddress,

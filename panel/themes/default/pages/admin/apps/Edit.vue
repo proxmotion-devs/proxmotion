@@ -1,4 +1,15 @@
 <script setup lang="ts">
+import {
+    type RecipeEditorProps as Props,
+    useRecipeEditor,
+    type RecipeInput,
+    type RecipeOutput,
+    type RecipeTab as Tab,
+    CATEGORIES,
+    languageOf,
+    screenLinks,
+    useFormatters,
+} from '@proxmotion/theme-sdk';
 import AdminTabs from '@/components/admin/AdminTabs.vue';
 import AppSystemsPicker from '@/components/admin/AppSystemsPicker.vue';
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
@@ -19,7 +30,7 @@ import {
     Upload,
 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
@@ -33,16 +44,9 @@ import AppInputFields from '@/components/servers/AppInputFields.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { formatPercent } from '@/lib/format';
-import { CATEGORIES, languageOf } from '@/lib/recipes';
-import type { RecipeInput, RecipeOutput } from '@/lib/recipes';
-import { destroy, index } from '@/routes/admin/apps';
-import { show as showServer } from '@/routes/admin/servers';
-import type { Props, Tab } from '@/screens/admin/apps/Edit';
-import { useEdit } from '@/screens/admin/apps/Edit';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Apps', href: index() }] },
+    layout: { breadcrumbs: [{ title: 'Apps', href: screenLinks.apps() }] },
 });
 
 /**
@@ -51,7 +55,8 @@ defineOptions({
  */
 const props = defineProps<Props>();
 const {
-    page,
+    removeRecipe,
+    errors,
     formatDateTime,
     readonly,
     definition,
@@ -105,6 +110,7 @@ const {
     versionOptions,
     diffFrom,
     diffTo,
+    diffFailed,
     diffText,
     loadDiff,
     exportUrl,
@@ -115,7 +121,8 @@ const {
     runImport,
     statusTone,
     statusLabels,
-} = useEdit(props);
+} = useRecipeEditor(props);
+const { formatPercent } = useFormatters();
 </script>
 
 <template>
@@ -125,7 +132,7 @@ const {
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="flex flex-col gap-2">
                 <Link
-                    :href="index()"
+                    :href="screenLinks.apps()"
                     class="flex items-center gap-1 text-sm text-muted-foreground hover:underline"
                 >
                     <ArrowLeft class="h-4 w-4" />
@@ -256,10 +263,10 @@ const {
                         <Upload class="h-4 w-4" />
                         {{ $t('Publish') }}
                     </Button>
-                    <ConfirmDelete
+                    <DeletePrompt
                         v-if="app.source === 'custom' && !app.installed"
                         with-label
-                        :action="destroy(app.slug)"
+                        :submit="removeRecipe"
                         :name="app.name"
                         description="The app and all its versions are deleted. This cannot be undone."
                     />
@@ -277,11 +284,7 @@ const {
                 </li>
             </ul>
         </Notice>
-        <Notice
-            tone="danger"
-            v-for="(error, key) in page.props.errors"
-            :key="key"
-        >
+        <Notice tone="danger" v-for="(error, key) in errors" :key="key">
             {{ error }}
         </Notice>
 
@@ -931,7 +934,9 @@ const {
                                     <td class="px-4 py-3">
                                         <Link
                                             :href="
-                                                showServer(trial.server.uuid)
+                                                screenLinks.showServer(
+                                                    trial.server.uuid,
+                                                )
                                             "
                                             class="font-medium hover:underline"
                                             >{{ trial.server.hostname }}</Link
@@ -1097,6 +1102,9 @@ const {
                             $t('Compare')
                         }}</Button>
                     </div>
+                    <p v-if="diffFailed" role="alert">
+                        {{ $t('The versions could not be compared.') }}
+                    </p>
                     <pre
                         v-if="diffText !== null"
                         class="max-h-[32rem] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs"

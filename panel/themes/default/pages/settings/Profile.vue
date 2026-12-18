@@ -1,28 +1,25 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { screenLinks, useProfile } from '@proxmotion/theme-sdk';
+import { Head } from '@inertiajs/vue3';
 import { Link } from '@inertiajs/vue3';
-import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { edit } from '@/routes/profile';
-import { send } from '@/routes/verification';
-import { useProfile } from '@/screens/settings/Profile';
 
 defineOptions({
     layout: {
         breadcrumbs: [
             {
                 title: 'Profile settings',
-                href: edit(),
+                href: screenLinks.profileSettings(),
             },
         ],
     },
 });
 
-const { page, user } = useProfile();
+const { form, submit, verification, sent } = useProfile();
 </script>
 
 <template>
@@ -37,23 +34,19 @@ const { page, user } = useProfile();
             description="Update your name and email address"
         />
 
-        <Form
-            v-bind="ProfileController.update.form()"
-            class="space-y-6"
-            v-slot="{ errors, processing }"
-        >
+        <form @submit.prevent="submit" class="space-y-6">
             <div class="grid gap-2">
                 <Label for="name">{{ $t('Name') }}</Label>
                 <Input
                     id="name"
                     class="mt-1 block w-full"
                     name="name"
-                    :default-value="user.name"
+                    v-model="form.name"
                     required
                     autocomplete="name"
                     :placeholder="$t('Full name')"
                 />
-                <InputError class="mt-2" :message="errors.name" />
+                <InputError class="mt-2" :message="form.errors.name" />
             </div>
 
             <div class="grid gap-2">
@@ -63,19 +56,19 @@ const { page, user } = useProfile();
                     type="email"
                     class="mt-1 block w-full"
                     name="email"
-                    :default-value="user.email"
+                    v-model="form.email"
                     required
                     autocomplete="username"
                     :placeholder="$t('Email address')"
                 />
-                <InputError class="mt-2" :message="errors.email" />
+                <InputError class="mt-2" :message="form.errors.email" />
             </div>
 
-            <div v-if="page.props.mustVerifyEmail && !user.email_verified_at">
+            <div v-if="verification">
                 <p class="-mt-4 text-sm text-muted-foreground">
                     {{ $t('Your email address is unverified.') }}
                     <Link
-                        :href="send()"
+                        :href="verification"
                         as="button"
                         class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
                     >
@@ -86,7 +79,7 @@ const { page, user } = useProfile();
                 </p>
 
                 <div
-                    v-if="page.props.status === 'verification-link-sent'"
+                    v-if="sent"
                     class="mt-2 text-sm font-medium text-status-success-foreground"
                 >
                     {{
@@ -99,11 +92,12 @@ const { page, user } = useProfile();
 
             <div class="flex items-center gap-4">
                 <Button
-                    :disabled="processing"
+                    :disabled="form.processing"
                     data-test="update-profile-button"
                     >{{ $t('Save') }}</Button
                 >
             </div>
-        </Form>
+            <p role="status" v-if="form.saved">{{ $t('Saved.') }}</p>
+        </form>
     </div>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { useInitials } from '@/composables/useInitials';
+import { useInitials } from '@proxmotion/theme-sdk';
 import type { StaffIdentity } from '@proxmotion/theme-sdk';
 
 type Props = {

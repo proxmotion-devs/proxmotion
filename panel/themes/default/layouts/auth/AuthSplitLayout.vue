@@ -1,15 +1,18 @@
 <script setup lang="ts">
+import {
+    useLayoutLinks,
+    useBranding,
+    type AuthLayoutProps,
+} from '@proxmotion/theme-sdk';
 import { Link } from '@inertiajs/vue3';
-import { useBranding } from '@proxmotion/theme-sdk';
+
 import BrandMark from '@/components/BrandMark.vue';
-import { home } from '@/routes';
+
+const { home } = useLayoutLinks();
 
 const branding = useBranding();
 
-defineProps<{
-    title?: string;
-    description?: string;
-}>();
+defineProps<AuthLayoutProps>();
 </script>
 
 <template>
@@ -21,7 +24,7 @@ defineProps<{
         >
             <div class="absolute inset-0 bg-zinc-900" />
             <Link
-                :href="home()"
+                :href="home"
                 class="relative z-20 flex items-center text-lg font-medium"
             >
                 <BrandMark class="mr-2 size-8 fill-current text-white" />

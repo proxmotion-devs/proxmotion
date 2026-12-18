@@ -1,5 +1,6 @@
+import { fields } from '../../infrastructure';
 import { useForm, usePoll } from '@inertiajs/vue3';
-import { computed, watch } from 'vue';
+import { computed, watch, ref } from 'vue';
 import { retry } from '@/routes/admin/server-batches';
 
 export type Status =
@@ -53,9 +54,34 @@ export function useShow(props: Readonly<Props>) {
     });
 
     const retryForm = useForm({});
-    const retryItem = (position: number) =>
+    const pending = ref(false);
+    const retryItem = (position: number) => {
+        if (
+            pending.value ||
+            retryForm.processing ||
+            !props.items.some(
+                (item) =>
+                    item.position === position &&
+                    item.status === 'failed' &&
+                    item.canRetry &&
+                    !item.configurationChanged,
+            )
+        )
+            return;
+        pending.value = true;
         retryForm.post(retry({ batch: props.batch.uuid, position }).url, {
             preserveScroll: true,
+            onFinish: () => {
+                pending.value = false;
+            },
         });
-    return { labels, ready, failed, retryForm, retryItem };
+    };
+    return {
+        labels,
+        ready,
+        failed,
+        active,
+        retryForm: fields(retryForm, []),
+        retryItem,
+    };
 }

@@ -11,7 +11,7 @@ const render = (power: string | null | undefined) =>
         props: {
             power,
             busy: false,
-            action: () => ({ url: '/power', method: 'post' as const }),
+            server: 's1',
             hostname: 'web1.example.com',
         },
         global: { mocks: { $t: (key: string) => key } },
@@ -38,7 +38,7 @@ describe('PowerControls', () => {
             props: {
                 power: 'stopped',
                 busy: false,
-                action: () => ({ url: '/power', method: 'post' as const }),
+                server: 's1',
                 canSuspend: true,
             },
             global: { mocks: { $t: (key: string) => key } },

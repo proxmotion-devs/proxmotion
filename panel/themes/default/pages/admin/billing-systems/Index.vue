@@ -19,19 +19,26 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { index } from '@/routes/admin/billing-systems';
-import { store as storeWebhook } from '@/routes/admin/billing-systems/webhooks';
-import { show as showWebhook } from '@/routes/admin/webhooks';
-import { WEBHOOK_DELIVERY_TONES } from '@/types/admin';
-import type { Props } from '@/screens/admin/billing-systems/Index';
-import { useIndex } from '@/screens/admin/billing-systems/Index';
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Billing systems', href: index() }] },
+    layout: {
+        breadcrumbs: [
+            { title: 'Billing systems', href: screenLinks.billingSystems() },
+        ],
+    },
 });
 
+import {
+    screenLinks,
+    useBillingSystems,
+    type BillingSystemsProps as Props,
+} from '@proxmotion/theme-sdk';
 const props = defineProps<Props>();
 const {
+    WEBHOOK_DELIVERY_TONES,
+    newToken,
+    dismissToken,
+    showWebhook,
     formatDateTime,
     systemDialogOpen,
     editingSystem,
@@ -51,7 +58,7 @@ const {
     webhookSystem,
     openWebhookForm,
     statusOf,
-} = useIndex(props);
+} = useBillingSystems(props);
 </script>
 
 <template>
@@ -157,7 +164,8 @@ const {
                 </p>
                 <code class="font-mono text-xs break-all select-all">{{
                     newToken.secret
-                }}</code>
+                }}</code
+                ><Button @click="dismissToken">{{ $t('Close') }}</Button>
             </div>
 
             <div class="overflow-x-auto rounded-lg border">
@@ -459,7 +467,7 @@ const {
     <WebhookEndpointDialog
         v-if="webhookSystem"
         v-model:open="webhookDialogOpen"
-        :action="storeWebhook(webhookSystem.uuid)"
+        :system="webhookSystem.uuid"
         :events="webhookEvents"
         :endpoint="null"
         :description="webhookSystem.name"

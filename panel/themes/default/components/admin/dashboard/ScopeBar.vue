@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { NODE_STATUS_LABELS, RANGE_LABELS } from '@/lib/dashboard';
-import type { NodeStatus } from '@/types/admin';
-import type { DashboardRange } from '@/types/dashboard';
+import {
+    overview,
+    type NodeStatus,
+    type DashboardRange,
+} from '@proxmotion/theme-sdk';
+const { NODE_STATUS_LABELS, RANGE_LABELS } = overview;
 
 /**
  * What the dashboard shows: all nodes or one, and over which range

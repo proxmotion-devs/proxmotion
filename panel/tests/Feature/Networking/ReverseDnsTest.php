@@ -51,6 +51,18 @@ class ReverseDnsTest extends TestCase
         ])->save();
     }
 
+    public function test_server_page_only_offers_reverse_dns_for_public_pools(): void
+    {
+        $this->actingAs(User::factory()->withTwoFactor()->create());
+        foreach ([['bridged', true], ['nat', false]] as [$model, $available]) {
+            $this->ipv4Pool->forceFill(['network_model' => $model])->save();
+            $this->get(route('admin.servers.show', $this->server))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('server.addresses.0.rdns_available', $available));
+        }
+    }
+
     private function usePowerDns(bool $requireForward = false): void
     {
         $this->ipv4Pool->forceFill([

@@ -7,7 +7,8 @@ const { branding } = vi.hoisted(() => ({
     branding: { value: {} as Record<string, unknown> },
 }));
 
-vi.mock('@inertiajs/vue3', () => ({
+vi.mock('@inertiajs/vue3', async (original) => ({
+    ...(await original<typeof import('@inertiajs/vue3')>()),
     Head: { template: '<div />' },
     Link: { template: '<a><slot /></a>' },
     router: { reload: vi.fn() },
@@ -142,7 +143,7 @@ const mountWithConsole = (keyboard: 'us' | 'tr-q' = 'us') => {
             console: {
                 url: 'wss://panel.example.com/console-ws?ticket=a',
                 password: 'p1',
-                expires_at: '2026-12-01T00:00:00Z',
+                expires_at: new Date(Date.now() + 60000).toISOString(),
             },
             error: null,
             idleMinutes: 15,
@@ -173,7 +174,7 @@ describe('Console connection', () => {
             console: {
                 url: 'wss://panel.example.com/console-ws?ticket=b',
                 password: 'p2',
-                expires_at: '2026-12-01T00:00:00Z',
+                expires_at: new Date(Date.now() + 60000).toISOString(),
             },
         });
         await flushPromises();

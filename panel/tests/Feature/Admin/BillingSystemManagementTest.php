@@ -34,7 +34,7 @@ class BillingSystemManagementTest extends AdminTestCase
                 ->where('billingSystems.0.tokens.0.name', 'Cron')
                 ->missing('billingSystems.0.tokens.0.token_hash')
                 ->has('scopes', count(ApiScope::cases()))
-                ->where('newToken', null));
+                ->missing('newToken')->missingFlash('newToken'));
     }
 
     public function test_a_token_is_created_for_a_billing_system_and_its_secret_shown_once()
@@ -59,15 +59,15 @@ class BillingSystemManagementTest extends AdminTestCase
         $this->get(route('admin.billing-systems.index'))
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertInertia(function (Assert $page) use (&$secret, $system) {
-                $page->where('newToken.billing_system', $system->uuid)->where('newToken.name', 'Module');
-                $secret = $page->toArray()['props']['newToken']['secret'];
+                $page->hasFlash('newToken.billing_system', $system->uuid)->hasFlash('newToken.name', 'Module');
+                $secret = $page->toArray()['flash']['newToken']['secret'];
             });
 
         $this->assertIsString($secret);
         $this->assertSame($token->id, ApiToken::findActive($secret)?->id);
 
         // Shown once: the next visit has no secret.
-        $plain = $this->get(route('admin.billing-systems.index'))->assertInertia(fn (Assert $page) => $page->where('newToken', null));
+        $plain = $this->get(route('admin.billing-systems.index'))->assertInertia(fn (Assert $page) => $page->missing('newToken')->missingFlash('newToken'));
         $this->assertStringNotContainsString('no-store', (string) $plain->headers->get('Cache-Control'));
 
         $log = AuditLog::query()->where('action', 'api_token.created')->sole();

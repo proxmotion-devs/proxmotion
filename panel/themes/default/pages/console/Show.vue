@@ -10,9 +10,10 @@ import {
 } from '@lucide/vue';
 import BrandMark from '@/components/BrandMark.vue';
 import { Button } from '@/components/ui/button';
-import { CONSOLE_KEYBOARDS } from '@/lib/keysyms';
-import type { Props } from '@/screens/console/Show';
-import { useShow } from '@/screens/console/Show';
+import {
+    useKvmConsole,
+    type KvmConsoleProps as Props,
+} from '@proxmotion/theme-sdk';
 
 const props = defineProps<Props>();
 const {
@@ -27,13 +28,15 @@ const {
     typing,
     keyboard,
     inputMessage,
-    STATE_LABELS,
+    keyboards: CONSOLE_KEYBOARDS,
+    stateLabels,
+    canReconnect,
     reconnect,
     sendCtrlAltDel,
     typeText,
     sendClipboard,
     toggleFullscreen,
-} = useShow(props);
+} = useKvmConsole(props);
 </script>
 
 <template>
@@ -72,7 +75,7 @@ const {
                 "
                 data-test="console-state"
             >
-                {{ $t(STATE_LABELS[state]) }}
+                {{ $t(stateLabels[state]) }}
             </span>
 
             <div class="ml-auto flex flex-wrap gap-2">
@@ -114,7 +117,7 @@ const {
                 <Button
                     size="sm"
                     variant="secondary"
-                    :disabled="state === 'connecting' || state === 'connected'"
+                    :disabled="!canReconnect"
                     @click="reconnect"
                 >
                     <RotateCcw class="h-4 w-4" />

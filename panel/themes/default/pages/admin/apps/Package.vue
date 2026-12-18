@@ -1,24 +1,26 @@
 <script setup lang="ts">
+import {
+    type AppPackageProps as Props,
+    useAppPackage,
+    screenLinks,
+} from '@proxmotion/theme-sdk';
 import { Head, Link } from '@inertiajs/vue3';
 import { PackageCheck } from '@lucide/vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
-import { index as appsIndex } from '@/routes/admin/apps';
-import type { Props } from '@/screens/admin/apps/Package';
-import { usePackage } from '@/screens/admin/apps/Package';
 
 /**
  * An uploaded .proxapp package before it is installed (docs/adr/0042): what it is,
  * what installing it would do, and its changes against the installed version.
  */
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Apps', href: appsIndex() }] },
+    layout: { breadcrumbs: [{ title: 'Apps', href: screenLinks.apps() }] },
 });
 
 const props = defineProps<Props>();
 const { description, statuses, explanations, installing, install, lineClass } =
-    usePackage(props);
+    useAppPackage(props);
 </script>
 
 <template>
@@ -32,7 +34,7 @@ const { description, statuses, explanations, installing, install, lineClass } =
             />
             <div class="flex gap-2">
                 <Button variant="outline" as-child>
-                    <Link :href="appsIndex()">{{ $t('Cancel') }}</Link>
+                    <Link :href="screenLinks.apps()">{{ $t('Cancel') }}</Link>
                 </Button>
                 <Button
                     v-if="statuses[status].installable"

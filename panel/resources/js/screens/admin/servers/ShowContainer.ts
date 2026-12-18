@@ -1,7 +1,8 @@
-import { setLayoutProps, useHttp } from '@inertiajs/vue3';
+import { useServerActivity, useServerTab } from './activity';
+import { setLayoutProps } from '@inertiajs/vue3';
 import { useTaskPolling } from '@/composables/useTaskPolling';
-import { computed, ref, watch } from 'vue';
-import { index, password, show } from '@/routes/admin/servers';
+import { computed, watch } from 'vue';
+import { index, show } from '@/routes/admin/servers';
 import type { Option, ServerStatus, TaskProgress } from '@/types/admin';
 
 export type Props = {
@@ -34,66 +35,77 @@ export type Props = {
     };
 };
 
-export function useShowContainer(props: Readonly<Props>) {
-    setLayoutProps({
-        breadcrumbs: [
-            { title: 'Servers', href: index() },
-            { title: props.server.hostname, href: show(props.server.uuid) },
-        ],
-    });
-
-    const tab = ref('overview');
-    const hasRunningTask = computed(() =>
-        props.tasks.some(
-            (task) => task.status === 'queued' || task.status === 'running',
-        ),
+export type ContainerTab = 'overview' | 'tasks';
+export function useContainerDetails(props: Readonly<Props>) {
+    const uuid = computed(() => props.server.uuid);
+    const title = computed(() => props.server.hostname);
+    watch(
+        [uuid, title],
+        () =>
+            setLayoutProps({
+                breadcrumbs: [
+                    { title: 'Servers', href: index() },
+                    { title: title.value, href: show(uuid.value) },
+                ],
+            }),
+        { immediate: true },
     );
-    const busy = computed(() => props.server.busy || hasRunningTask.value);
-    useTaskPolling(() => props.server.uuid, busy, [
+    const tab = useServerTab<ContainerTab>(
+        () => uuid.value,
+        'overview',
+        (value): value is ContainerTab =>
+            value === 'overview' || value === 'tasks',
+    );
+    const tabs = [
+        { value: 'overview', label: 'Overview' },
+        { value: 'tasks', label: 'Tasks' },
+    ] as const;
+    const { busy, busyReason, runningTasks } = useServerActivity(props);
+    useTaskPolling(() => uuid.value, busy, [
         'server',
         'tasks',
         'live',
         'containerTemplates',
     ]);
-
+    const vmState = computed(() => props.live?.vm ?? null);
     const elsewhere = computed(
-        () => props.live?.vm === 'elsewhere' || props.live?.vm === 'moving',
+        () => vmState.value === 'elsewhere' || vmState.value === 'moving',
     );
-    const passwordRequest = useHttp();
-    const revealedPassword = ref<string | null>(null);
-    const passwordFailed = ref(false);
-    watch(
-        () => {
-            const task = props.tasks.find(
-                (item) => item.type === 'create' || item.type === 'reinstall',
-            );
-            return task ? `${task.uuid}:${task.status}` : null;
-        },
-        () => {
-            revealedPassword.value = null;
-        },
-    );
-
-    async function revealPassword() {
-        passwordFailed.value = false;
-        try {
-            const response = (await passwordRequest.submit(
-                password(props.server.uuid),
-            )) as {
-                password: string | null;
+    const power = computed(() => props.live?.power);
+    const blocked = computed(() => busy.value || vmState.value !== 'present');
+    const notice = computed<{
+        label: string;
+        params: Record<string, string>;
+    } | null>(() => {
+        if (vmState.value === 'moving')
+            return {
+                label: 'Move not finished',
+                params: {} as Record<string, string>,
             };
-            revealedPassword.value = response.password;
-        } catch {
-            passwordFailed.value = true;
-        }
-    }
+        if (vmState.value === 'missing')
+            return {
+                label: 'Proxmox could not find this container in the cluster.',
+                params: {} as Record<string, string>,
+            };
+        if (vmState.value === 'elsewhere')
+            return {
+                label: 'Proxmox reports this container on :node.',
+                params: { node: props.live?.node ?? '' },
+            };
+        return null;
+    });
     return {
+        uuid,
+        title,
         tab,
+        tabs,
         busy,
+        busyReason,
+        runningTasks,
+        vmState,
+        power,
+        blocked,
         elsewhere,
-        passwordRequest,
-        revealedPassword,
-        passwordFailed,
-        revealPassword,
+        notice,
     };
 }

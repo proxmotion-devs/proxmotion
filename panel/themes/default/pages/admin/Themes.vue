@@ -3,14 +3,16 @@ import { Head } from '@inertiajs/vue3';
 import { Check, Palette, Upload, RefreshCw, Trash2 } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
-import { index } from '@/routes/admin/themes';
-import { useThemes } from '@/screens/admin/Themes';
-import type { Props } from '@/screens/admin/Themes';
+import {
+    screenLinks,
+    useThemes,
+    type ThemesProps as Props,
+} from '@proxmotion/theme-sdk';
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Themes', href: index() }] },
+    layout: { breadcrumbs: [{ title: 'Themes', href: screenLinks.themes() }] },
 });
 const props = defineProps<Props>();
-const { form, inspect, input, inspecting, submit } = useThemes(props);
+const { cancel, form, inspect, input, inspecting, submit } = useThemes(props);
 </script>
 <template>
     <Head title="Themes" />
@@ -124,11 +126,7 @@ const { form, inspect, input, inspecting, submit } = useThemes(props);
             <Button
                 variant="outline"
                 :disabled="form.processing"
-                @click="
-                    inspecting = false;
-                    form.reset();
-                    if (input) input.value = '';
-                "
+                @click="cancel"
                 >{{ $t('Cancel') }}</Button
             >
             <Button :disabled="form.processing" @click="submit('install')">{{

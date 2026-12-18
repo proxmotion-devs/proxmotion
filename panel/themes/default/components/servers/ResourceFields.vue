@@ -3,8 +3,8 @@ import FormField from '@/components/admin/FormField.vue';
 import LimitFields from '@/components/servers/LimitFields.vue';
 import SlotFields from '@/components/servers/SlotFields.vue';
 import { Input } from '@/components/ui/input';
-import { toOptionalNumber } from '@/lib/forms';
-import type { NewServerResources } from '@/types/admin';
+import { toOptionalNumber } from '@proxmotion/theme-sdk';
+import type { NewServerResources } from '@proxmotion/theme-sdk';
 
 /**
  * The resources of a custom server (one without a package), entered by hand.

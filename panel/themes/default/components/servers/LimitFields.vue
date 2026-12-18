@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import FormField from '@/components/admin/FormField.vue';
 import { Input } from '@/components/ui/input';
-import { toOptionalNumber } from '@/lib/forms';
-import type { OptionalNumber } from '@/lib/forms';
+import { toOptionalNumber, type OptionalNumber } from '@proxmotion/theme-sdk';
 
 /**
  * CPU and disk limits of a package or server (docs/adr/0034); empty is

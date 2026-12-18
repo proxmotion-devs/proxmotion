@@ -1,4 +1,12 @@
 <script setup lang="ts">
+import { useFormatters, overview } from '@proxmotion/theme-sdk';
+import {
+    screenLinks,
+    type ClusterDetailsProps,
+    useClusterDetails,
+    infrastructureRemoval,
+} from '@proxmotion/theme-sdk';
+
 import { Head, Link } from '@inertiajs/vue3';
 import { Copy, Gauge, Pencil, RefreshCw, ShieldCheck } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
@@ -7,7 +15,7 @@ import ClusterFormDialog from '@/components/admin/ClusterFormDialog.vue';
 import ClusterHaSection from '@/components/admin/ClusterHaSection.vue';
 import IncomingMovesSection from '@/components/admin/IncomingMovesSection.vue';
 import PermissionList from '@/components/admin/PermissionList.vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import HealthProblems from '@/components/admin/HealthProblems.vue';
@@ -26,17 +34,8 @@ import LiveIndicator from '@/components/admin/dashboard/LiveIndicator.vue';
 import NodeHealthTable from '@/components/admin/dashboard/NodeHealthTable.vue';
 import ResourceCharts from '@/components/admin/dashboard/ResourceCharts.vue';
 import ScopeBar from '@/components/admin/dashboard/ScopeBar.vue';
-import { show as showNode } from '@/routes/admin/nodes';
-import { formatBytes, formatPercent, percentage } from '@/lib/format';
-import { nodeCapacity, toPercent } from '@/lib/overcommit';
-import { healthTone, storageView } from '@/lib/storageHealth';
-import { destroy } from '@/routes/admin/clusters';
-import { destroy as destroyNode } from '@/routes/admin/nodes';
 
-import type { Props } from '@/screens/admin/clusters/Show';
-import { useShow } from '@/screens/admin/clusters/Show';
-
-const props = defineProps<Props>();
+const props = defineProps<ClusterDetailsProps>();
 const {
     reloading,
     reload,
@@ -53,6 +52,7 @@ const {
     copyNodeOptions,
     copyStorageOptions,
     openCopy,
+    canCopy,
     submitCopy,
     copyStatusTone,
     copyStatusLabel,
@@ -76,7 +76,11 @@ const {
     submitOvercommit,
     clusterOvercommitCapacity,
     cephLabel,
-} = useShow(props);
+} = useClusterDetails(props);
+const { formatBytes, formatPercent, percentage } = useFormatters();
+const { nodeCapacity, toPercent, healthTone, storageView } = overview;
+const removeCluster = infrastructureRemoval.cluster;
+const removeNode = infrastructureRemoval.node;
 </script>
 
 <template>
@@ -114,9 +118,9 @@ const {
                     <Pencil class="h-4 w-4" />
                     {{ $t('Edit') }}
                 </Button>
-                <ConfirmDelete
+                <DeletePrompt
                     with-label
-                    :action="destroy(cluster.uuid)"
+                    :submit="(finish) => removeCluster(cluster.uuid, finish)"
                     :name="cluster.name"
                     description="The cluster is only removed from the panel. Nothing is changed on Proxmox."
                 />
@@ -412,7 +416,7 @@ const {
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="font-mono text-base font-semibold">
                                 <Link
-                                    :href="showNode(node.uuid)"
+                                    :href="screenLinks.showNode(node.uuid)"
                                     class="hover:underline"
                                     >{{ node.name }}</Link
                                 >
@@ -437,9 +441,9 @@ const {
                                 {{ $t('Placement settings') }}
                             </Button>
                             <!-- Only nodes Proxmox no longer reports (docs/adr/0057). -->
-                            <ConfirmDelete
+                            <DeletePrompt
                                 v-if="node.status === 'unknown'"
-                                :action="destroyNode(node.uuid)"
+                                :submit="(finish) => removeNode(node, finish)"
                                 :name="node.name"
                                 description="Proxmox no longer reports this node. It is only removed from the panel, with its storages and bridges; nothing is changed on Proxmox. It comes back if Proxmox reports it again."
                             />
@@ -902,6 +906,7 @@ const {
         title="Copy the template to a node"
         description="The template is cloned on its own node, moved to the chosen node's storage and made a template there, serving the same OS templates. Proxmox clones a template to another node only onto shared storage; this gives every node its own copy."
         submit-label="Copy"
+        :submit-disabled="!canCopy"
         :processing="copyForm.processing"
         @submit="submitCopy"
     >

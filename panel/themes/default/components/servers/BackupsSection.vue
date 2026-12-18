@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import {
     Archive,
     CalendarClock,
@@ -7,9 +6,7 @@ import {
     Plus,
     RotateCcw,
 } from '@lucide/vue';
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
-import ConfirmDelete from '@/components/admin/ConfirmDelete.vue';
+import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import HostnameConfirmField from '@/components/admin/HostnameConfirmField.vue';
@@ -17,126 +14,36 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
-import { useDateTime } from '@/composables/useDateTime';
 import {
+    useServerBackups,
+    type ServerBackupsProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ServerBackupsProps>();
+
+const {
+    items,
+    full,
+    takeForm,
+    taking,
+    openTake,
+    take,
+    schedule,
+    scheduleForm,
+    scheduling,
+    scheduleOptions,
+    openSchedule,
+    saveSchedule,
+    restoreForm,
+    restoring,
+    restoreOpen,
+    startRestore,
+    restore,
+    formatDateTime,
+    formatBytes,
     BACKUP_SCHEDULE_LABELS,
-    backupScheduleOptions,
-} from '@/lib/backupSchedules';
-import type { BackupSchedule } from '@/lib/backupSchedules';
-import { formatBytes } from '@/lib/format';
-import { confirmsHostname } from '@/lib/hostname';
-import { backupSchedule as scheduleRoute } from '@/routes/admin/servers';
-import {
-    destroy as destroyRoute,
-    restore as restoreRoute,
-    store as storeRoute,
-} from '@/routes/admin/servers/backups';
-import type { ServerBackup, ServerBackups } from '@/types/admin';
-
-/**
- * Backups of a server made by vzdump on a backup storage (docs/adr/0051
- * §4), next to its snapshots. Taking, restoring and deleting are tasks;
- * the list follows once they succeeded. A restore is confirmed by typing
- * the hostname, like a reinstall.
- */
-const props = defineProps<{
-    server: string;
-    hostname: string;
-    backups: ServerBackups;
-    /** A backup task is queued or running. */
-    busy?: boolean;
-    disabled?: boolean;
-    /** Backups kept after a termination (docs/adr/0051 §6): they can only be deleted. */
-    terminated?: boolean;
-}>();
-
-const { formatDateTime } = useDateTime();
-
-const items = computed(() => props.backups.items);
-const full = computed(() => items.value.length >= props.backups.slots);
-
-const takeForm = useForm({ label: '' });
-const taking = ref(false);
-
-const openTake = () => {
-    takeForm.reset();
-    takeForm.clearErrors();
-    taking.value = true;
-};
-
-const take = () =>
-    takeForm.submit(storeRoute(props.server), {
-        preserveScroll: true,
-        onSuccess: () => (taking.value = false),
-    });
-
-// Scheduled backups (docs/adr/0051 §6): the server's own schedule, or '' for its package's.
-const schedule = computed(() => props.backups.schedule);
-const scheduleForm = useForm({ schedule: '' as BackupSchedule | '' });
-const scheduling = ref(false);
-
-const scheduleOptions = computed(() => [
-    {
-        value: '' as BackupSchedule | '',
-        label:
-            schedule.value.package === null
-                ? trans('No scheduled backups (no package)')
-                : trans("Package's: :schedule", {
-                      schedule: trans(
-                          BACKUP_SCHEDULE_LABELS[schedule.value.package],
-                      ),
-                  }),
-    },
-    ...backupScheduleOptions(),
-]);
-
-const openSchedule = () => {
-    scheduleForm.defaults({ schedule: schedule.value.own ?? '' });
-    scheduleForm.reset();
-    scheduleForm.clearErrors();
-    scheduling.value = true;
-};
-
-const saveSchedule = () =>
-    scheduleForm
-        .transform((data) => ({
-            schedule: data.schedule === '' ? null : data.schedule,
-        }))
-        .submit(scheduleRoute(props.server), {
-            preserveScroll: true,
-            onSuccess: () => (scheduling.value = false),
-        });
-
-const restoreForm = useForm({ confirm_hostname: '' });
-const restoring = ref<ServerBackup | null>(null);
-const restoreOpen = computed({
-    get: () => restoring.value !== null,
-    set: (open: boolean) => {
-        if (!open) {
-            restoring.value = null;
-        }
-    },
-});
-
-const startRestore = (backup: ServerBackup) => {
-    restoreForm.reset();
-    restoreForm.clearErrors();
-    restoring.value = backup;
-};
-
-const restore = () => {
-    const backup = restoring.value;
-
-    if (backup !== null) {
-        restoreForm.submit(
-            restoreRoute({ server: props.server, backup: backup.id }),
-            {
-                preserveScroll: true,
-                onSuccess: () => (restoring.value = null),
-            },
-        );
-    }
-};
+    confirmsHostname,
+    remove,
+} = useServerBackups(props);
 </script>
 
 <template>
@@ -306,13 +213,9 @@ const restore = () => {
                         <RotateCcw class="h-4 w-4" />
                         {{ $t('Restore') }}
                     </Button>
-                    <ConfirmDelete
-                        :action="
-                            destroyRoute({
-                                server: server,
-                                backup: backup.id,
-                            })
-                        "
+                    <DeletePrompt
+                        v-if="!disabled && !busy"
+                        :submit="(finish) => remove(backup.id, finish)"
                         :name="backup.label ?? $t('No label')"
                         description="The backup is deleted from its storage. The server itself does not change."
                     />

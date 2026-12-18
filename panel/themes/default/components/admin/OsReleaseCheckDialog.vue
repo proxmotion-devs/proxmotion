@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref, watch } from 'vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
 import { Button } from '@/components/ui/button';
@@ -14,105 +11,24 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
-import type { OsReleaseResult } from '@/lib/osTemplates';
-import { osRelease } from '@/routes/admin/os-templates';
-import { create as createServer } from '@/routes/admin/servers';
-import type { OsTemplate } from '@/types/admin';
+import { Link } from '@inertiajs/vue3';
+import {
+    useOsReleaseCheck,
+    type OsReleaseCheckDialogProps,
+    catalogLinks,
+} from '@proxmotion/theme-sdk';
 
 /**
  * Compares an OS template with /etc/os-release of a running server built
  * from it (docs/adr/0024 §8, 0026): what the server reports next to the
  * template's system and version. Nothing is saved.
  */
-const props = defineProps<{
-    template: OsTemplate;
-}>();
+const props = defineProps<OsReleaseCheckDialogProps>();
 
 const open = defineModel<boolean>('open', { required: true });
 
-const server = ref<string | null>(null);
-const servers = ref<{ value: string; label: string }[]>([]);
-const result = ref<OsReleaseResult | null>(null);
-const error = ref<string | null>(null);
-// No running server uses the template yet: the dialog offers to create one.
-const noServer = ref(false);
-const loading = ref(false);
-// Answers for an earlier request are dropped.
-let generation = 0;
-
-const load = async (wanted: string | null) => {
-    const current = ++generation;
-    loading.value = true;
-    error.value = null;
-    noServer.value = false;
-    result.value = null;
-
-    try {
-        const response = await fetch(
-            osRelease.url(props.template.uuid, {
-                query: wanted === null ? {} : { server: wanted },
-            }),
-            { headers: { Accept: 'application/json' } },
-        );
-        const body = await response.json().catch(() => ({}));
-
-        if (current !== generation) {
-            return;
-        }
-
-        servers.value = body.servers ?? servers.value;
-        server.value = body.server ?? wanted;
-
-        if (response.ok) {
-            result.value = body as OsReleaseResult;
-        } else {
-            error.value =
-                body.message ?? trans('The server could not be checked.');
-            noServer.value = body.no_server === true;
-        }
-    } catch {
-        if (current === generation) {
-            error.value = trans('The server could not be checked.');
-        }
-    } finally {
-        if (current === generation) {
-            loading.value = false;
-        }
-    }
-};
-
-watch(
-    open,
-    (value) => {
-        if (value) {
-            servers.value = [];
-            void load(null);
-        }
-    },
-    { immediate: true },
-);
-
-const pick = (value: string | null) => {
-    if (value !== null && value !== server.value) {
-        void load(value);
-    }
-};
-
-const reported = computed(() => {
-    const release = result.value?.os_release;
-
-    if (!release) {
-        return '';
-    }
-
-    return [
-        `ID=${release.id}`,
-        release.id_like.length ? `ID_LIKE="${release.id_like.join(' ')}"` : '',
-        release.version_id ? `VERSION_ID=${release.version_id}` : '',
-    ]
-        .filter(Boolean)
-        .join(' · ');
-});
+const { server, servers, result, error, noServer, loading, pick, reported } =
+    useOsReleaseCheck(props, open);
 </script>
 
 <template>
@@ -159,9 +75,7 @@ const reported = computed(() => {
                 {{ error }}
                 <Link
                     v-if="noServer"
-                    :href="
-                        createServer({ query: { os_template: template.uuid } })
-                    "
+                    :href="catalogLinks.createServer(template.uuid)"
                     class="mt-2 block font-medium underline"
                     data-test="os-release-create-server"
                 >

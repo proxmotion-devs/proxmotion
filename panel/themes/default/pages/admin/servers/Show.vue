@@ -11,7 +11,7 @@ import {
 } from '@lucide/vue';
 
 import CopyButton from '@/components/admin/CopyButton.vue';
-import TypedConfirmDialog from '@/components/admin/TypedConfirmDialog.vue';
+import ServerConfirmation from '@/components/servers/ServerConfirmation.vue';
 import Notice from '@/components/admin/Notice.vue';
 import DriftList from '@/components/admin/DriftList.vue';
 import ServerStatusBadge from '@/components/admin/ServerStatusBadge.vue';
@@ -52,43 +52,13 @@ import UsageHistorySection from '@/components/servers/UsageHistorySection.vue';
 import UsageSection from '@/components/servers/UsageSection.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { formatBytes, formatMib, formatTraffic } from '@/lib/format';
-import { backingName } from '@/lib/storageDisks';
-import { healthLabel, healthTone } from '@/lib/storageHealth';
-import { show as showCluster } from '@/routes/admin/clusters';
-import { show as showPool } from '@/routes/admin/ip-pools';
 import {
-    addresses as changeAddresses,
-    appEntitlements as grantEntitlement,
-    apps as installApp,
-    console as openConsole,
-    destroy,
-    enableAntiSpoofing,
-    hostname as changeHostname,
-    diskMove as moveDisk,
-    move as moveServer,
-    rdns,
-    reapplyAddresses,
-    rebuild,
-    reinstall,
-    reinstallLimit as updateReinstallLimit,
-    resetPassword,
-    resources,
-    retry,
-    suspend,
-    trialReset,
-    unsuspend,
-    usageExempt,
-    verify,
-} from '@/routes/admin/servers';
-import { finish as finishMove } from '@/routes/admin/servers/moves';
-import { reset as resetReinstalls } from '@/routes/admin/servers/reinstall-limit';
-import {
+    useServerActions,
+    useServerAccess,
     useServerDetails,
     useServerPower,
     type ServerDetailsProps,
 } from '@proxmotion/theme-sdk';
-import { useServerActions } from '@/screens/admin/servers/Show';
 
 const props = withDefaults(
     defineProps<ServerDetailsProps>(),
@@ -104,12 +74,9 @@ const {
     toolsContents,
     toolsAttention,
     busy,
-    powerAction,
-    passwordRequest,
-    revealedPassword,
-    passwordFailed,
-    revealPassword,
     modelLabel,
+    poolUrl,
+    canEditRdns,
     hasFirewall,
     tab,
     tabs,
@@ -122,6 +89,8 @@ const {
     snapshotBusy,
     backupBusy,
     active,
+    verifying,
+    checkAgain,
     vmState,
     vmAway,
     vmStopped,
@@ -129,7 +98,14 @@ const {
     suspending,
     noticePending,
     noticeBusy,
-    noticeVisit,
+    finishPendingMove,
+    clusterUrl,
+    formatBytes,
+    formatMib,
+    formatTraffic,
+    healthTone,
+    healthLabel,
+    backingName,
     finishableMove,
     vmBadge,
     agentDown,
@@ -139,6 +115,14 @@ const {
     antiSpoofingOn,
     toggleTestServer,
 } = { ...useServerDetails(props), ...useServerActions(props) };
+const {
+    consoleUrl,
+    revealedPassword,
+    revealing,
+    passwordFailed,
+    revealPassword,
+    hidePassword,
+} = useServerAccess(props, tab);
 const controller = useServerPower(() => ({
     server: props.server,
     power: props.power,
@@ -191,12 +175,8 @@ const { choose, processing, submitting } = controller;
                 class="flex flex-wrap items-center gap-2"
                 data-test="server-actions"
             >
-                <Button v-if="server.guest_type !== 'lxc'" size="sm" as-child>
-                    <a
-                        :href="openConsole(server.uuid).url"
-                        target="_blank"
-                        rel="noopener"
-                    >
+                <Button v-if="consoleUrl" size="sm" as-child>
+                    <a :href="consoleUrl" target="_blank" rel="noopener">
                         <Monitor class="h-4 w-4" />
                         {{ $t('Console') }}
                     </a>
@@ -205,7 +185,7 @@ const { choose, processing, submitting } = controller;
                     :power="power"
                     :busy="busy"
                     :controller="controller"
-                    :action="powerAction"
+                    :server="server.uuid"
                     :hostname="server.hostname"
                     :can-suspend="server.guest_type !== 'lxc' && !vmBlocked"
                     @suspend="suspending = true"
@@ -213,11 +193,13 @@ const { choose, processing, submitting } = controller;
             </div>
             <!-- Suspend from the power menu: during an incident it is at hand, not at the bottom of the page. -->
             <SuspendDialog
+                :key="server.uuid + '-suspend-menu'"
                 v-if="active"
                 v-model:open="suspending"
                 :trigger="false"
+                :disabled="vmBlocked"
                 :paused="server.suspends_paused"
-                :action="suspend(server.uuid)"
+                :server="server.uuid"
             />
         </div>
 
@@ -227,8 +209,8 @@ const { choose, processing, submitting } = controller;
             :tasks="tasks"
             :hostname="server.hostname"
             :can-retry="server.can_retry"
-            :retry="retry(server.uuid)"
-            :rebuild="server.can_rebuild ? rebuild(server.uuid) : null"
+            :server="server.uuid"
+            :rebuild="server.can_rebuild"
             @show-tasks="tab = 'tasks'"
         />
 
@@ -336,12 +318,7 @@ const { choose, processing, submitting } = controller;
                     class="bg-background"
                     :disabled="busy || processing || noticePending !== null"
                     data-test="vm-moving-finish"
-                    @click="
-                        noticeVisit(
-                            'finish',
-                            finishMove([server.uuid, finishableMove.uuid]),
-                        )
-                    "
+                    @click="finishPendingMove(finishableMove.uuid)"
                 >
                     <Spinner v-if="noticeBusy('finish')" />
                     {{ $t('Finish the move') }}
@@ -430,6 +407,7 @@ const { choose, processing, submitting } = controller;
         >
             <!-- Only hidden on other tabs, so rules being edited survive a look elsewhere. -->
             <FirewallSection
+                :key="server.uuid + '-FirewallSection'"
                 v-if="hasFirewall"
                 v-show="tab === 'firewall'"
                 :server="server.uuid"
@@ -458,11 +436,13 @@ const { choose, processing, submitting } = controller;
                     </h2>
                     <div class="flex flex-wrap gap-2">
                         <ResetPasswordButton
-                            :action="resetPassword(server.uuid)"
+                            :key="server.uuid + '-ResetPasswordButton'"
+                            :server="server.uuid"
                             :disabled="busy || agentDown"
                         />
                         <ReinstallDialog
-                            :action="reinstall(server.uuid)"
+                            :key="server.uuid + '-ReinstallDialog'"
+                            :server="server.uuid"
                             :hostname="server.hostname"
                             :options="reinstallOptions"
                             :current-system="server.os_template"
@@ -476,7 +456,8 @@ const { choose, processing, submitting } = controller;
                             "
                         />
                         <HostnameDialog
-                            :action="changeHostname(server.uuid)"
+                            :key="server.uuid + '-HostnameDialog'"
+                            :server="server.uuid"
                             :hostname="server.hostname"
                             :platform="server.platform"
                             :disabled="vmBlocked"
@@ -527,8 +508,9 @@ const { choose, processing, submitting } = controller;
                             class="flex flex-wrap gap-2"
                         >
                             <AntiSpoofingButton
+                                :key="server.uuid + '-AntiSpoofingButton'"
                                 v-if="offerAntiSpoofing"
-                                :action="enableAntiSpoofing(server.uuid)"
+                                :server="server.uuid"
                                 :addresses="
                                     server.addresses.map(
                                         (address) => address.address,
@@ -537,15 +519,17 @@ const { choose, processing, submitting } = controller;
                                 :disabled="busy"
                             />
                             <ReapplyAddressesButton
+                                :key="server.uuid + '-ReapplyAddressesButton'"
                                 v-if="active"
-                                :action="reapplyAddresses(server.uuid)"
+                                :server="server.uuid"
                                 :disabled="
                                     vmBlocked || server.addresses.length === 0
                                 "
                             />
                             <AddressesDialog
+                                :key="server.uuid + '-AddressesDialog'"
                                 v-if="active"
-                                :action="changeAddresses(server.uuid)"
+                                :server="server.uuid"
                                 :addresses="server.addresses"
                                 :pools="addressPools"
                                 :disabled="vmBlocked"
@@ -559,7 +543,7 @@ const { choose, processing, submitting } = controller;
                     >
                         <li
                             v-for="address in server.addresses"
-                            :key="address.address"
+                            :key="server.uuid + ':' + address.address"
                             class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0"
                         >
                             <div
@@ -581,7 +565,7 @@ const { choose, processing, submitting } = controller;
                                         label="Primary"
                                     />
                                     <Link
-                                        :href="showPool(address.pool.uuid)"
+                                        :href="poolUrl(address)"
                                         class="text-xs text-muted-foreground underline-offset-4 hover:underline"
                                         >{{ address.pool.name }}</Link
                                     >
@@ -609,13 +593,14 @@ const { choose, processing, submitting } = controller;
                                 class="flex shrink-0 items-center gap-1"
                             >
                                 <RdnsDialog
-                                    :action="rdns(server.uuid)"
+                                    v-if="canEditRdns(address)"
+                                    :server="server.uuid"
                                     :address="address.address"
                                     :ptr="address.ptr"
                                 />
                                 <RemoveAddressButton
                                     v-if="!address.primary"
-                                    :action="changeAddresses(server.uuid)"
+                                    :server="server.uuid"
                                     :address="address.address"
                                     :disabled="vmBlocked"
                                 />
@@ -641,8 +626,9 @@ const { choose, processing, submitting } = controller;
                         <div class="flex items-center justify-between gap-2">
                             <h2 class="font-medium">{{ $t('Resources') }}</h2>
                             <ResourcesDialog
+                                :key="server.uuid + '-ResourcesDialog'"
                                 v-if="active"
-                                :action="resources(server.uuid)"
+                                :server="server.uuid"
                                 :options="resourceOptions"
                                 :disabled="vmBlocked"
                             />
@@ -702,6 +688,12 @@ const { choose, processing, submitting } = controller;
                                         :value="revealedPassword"
                                         label="Copy root password"
                                     />
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        @click="hidePassword"
+                                        >{{ $t('Hide password') }}</Button
+                                    >
                                 </dd>
                                 <dd
                                     v-else-if="server.has_password"
@@ -710,7 +702,7 @@ const { choose, processing, submitting } = controller;
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        :disabled="passwordRequest.processing"
+                                        :disabled="revealing"
                                         data-test="reveal-password"
                                         @click="revealPassword"
                                     >
@@ -768,7 +760,7 @@ const { choose, processing, submitting } = controller;
                                 </dd>
                                 <dd class="text-xs">
                                     <Link
-                                        :href="showCluster(server.cluster.uuid)"
+                                        :href="clusterUrl"
                                         class="hover:underline"
                                         >{{ server.cluster.name }}</Link
                                     >
@@ -878,9 +870,10 @@ const { choose, processing, submitting } = controller;
                         </dl>
                         <!-- Moving to another node, cluster or location (docs/adr/0037). -->
                         <MoveHistory
+                            :key="server.uuid + '-MoveHistory'"
                             v-if="moveOptions.moves.length"
                             :moves="moveOptions.moves"
-                            :finish="(move) => finishMove([server.uuid, move])"
+                            :server="server.uuid"
                             :disabled="busy"
                         />
                     </section>
@@ -898,10 +891,11 @@ const { choose, processing, submitting } = controller;
                 />
 
                 <UsageSection
+                    :key="server.uuid + '-UsageSection'"
                     v-if="['active', 'suspended'].includes(server.status)"
                     :usage="usage"
                     :exempt="server.usage_exempt"
-                    :exempt-action="usageExempt(server.uuid)"
+                    :server="server.uuid"
                 />
 
                 <!-- Administrators' tools rather than everyday support, folded away until needed. -->
@@ -913,11 +907,13 @@ const { choose, processing, submitting } = controller;
                     <ServerChecks
                         v-if="active || server.verification"
                         :verification="server.verification"
-                        :action="active ? verify(server.uuid) : undefined"
+                        :action="active ? checkAgain : undefined"
+                        :processing="verifying"
                         :disabled="vmBlocked"
                     />
 
                     <ServerScripts
+                        :key="server.uuid + '-ServerScripts'"
                         v-if="scripts.length || scriptRuns.length"
                         :server-uuid="server.uuid"
                         :hostname="server.hostname"
@@ -928,10 +924,10 @@ const { choose, processing, submitting } = controller;
 
                     <!-- Only the billing system's reinstalls are limited (docs/adr/0045). -->
                     <ReinstallLimitSection
+                        :key="server.uuid + '-ReinstallLimitSection'"
                         v-if="hasReinstallLimit"
                         :limit="reinstallLimit"
-                        :action="updateReinstallLimit(server.uuid)"
-                        :reset-action="resetReinstalls(server.uuid)"
+                        :server="server.uuid"
                     />
 
                     <!-- Moving to another node, cluster or location (docs/adr/0037). -->
@@ -952,14 +948,16 @@ const { choose, processing, submitting } = controller;
                         </div>
                         <div class="flex flex-wrap gap-2">
                             <MoveDialog
-                                :action="moveServer(server.uuid)"
+                                :key="server.uuid + '-MoveDialog'"
+                                :server="server.uuid"
                                 :options="moveOptions"
                                 :hostname="server.hostname"
                                 :disabled="vmBlocked"
                             />
                             <DiskMoveDialog
+                                :key="server.uuid + '-DiskMoveDialog'"
                                 v-if="server.guest_type !== 'lxc'"
-                                :action="moveDisk(server.uuid)"
+                                :server="server.uuid"
                                 :options="diskMove"
                                 :disabled="vmBlocked"
                             />
@@ -989,24 +987,27 @@ const { choose, processing, submitting } = controller;
                     </div>
                     <div class="flex flex-wrap gap-2">
                         <SuspendDialog
+                            :key="server.uuid + '-suspend'"
                             v-if="active"
                             :paused="server.suspends_paused"
-                            :action="suspend(server.uuid)"
+                            :server="server.uuid"
                             :disabled="vmBlocked"
                         />
                         <!-- Suspended by the panel itself: an administrator may make it theirs (docs/adr/0039 §8). -->
                         <SuspendDialog
+                            :key="server.uuid + '-take-over'"
                             v-if="
                                 server.status === 'suspended' &&
                                 server.suspension_cause
                             "
                             take-over
-                            :action="suspend(server.uuid)"
+                            :server="server.uuid"
                             :disabled="busy"
                         />
                         <UnsuspendDialog
+                            :key="server.uuid + '-UnsuspendDialog'"
                             v-if="server.status === 'suspended'"
-                            :action="unsuspend(server.uuid)"
+                            :server="server.uuid"
                             :disabled="busy"
                         />
                     </div>
@@ -1022,8 +1023,10 @@ const { choose, processing, submitting } = controller;
                                 )
                             }}
                         </p>
-                        <TypedConfirmDialog
-                            :action="destroy(server.uuid)"
+                        <ServerConfirmation
+                            :server="server.uuid"
+                            operation="terminate"
+                            :disabled="busy"
                             :hostname="server.hostname"
                             :icon="Trash2"
                             label="Delete server"
@@ -1049,10 +1052,11 @@ const { choose, processing, submitting } = controller;
                     }}
                 </Notice>
                 <AppList
+                    :key="server.uuid + '-AppList'"
                     :apps="apps"
                     :options="appOptions"
                     :unavailable="unavailableApps"
-                    :action="installApp(server.uuid)"
+                    :server="server.uuid"
                     :disabled="!active || agentDown"
                     :revealed="revealedAppOutputs"
                 />
@@ -1063,9 +1067,10 @@ const { choose, processing, submitting } = controller;
                 >
                     <Heading variant="small" title="Paid apps" />
                     <AppEntitlementList
+                        :key="server.uuid + '-AppEntitlementList'"
                         :entitlements="entitlements"
                         :options="entitlementOptions"
-                        :action="grantEntitlement(server.uuid)"
+                        :server="server.uuid"
                         :disabled="server.status === 'terminated'"
                     />
                 </section>
@@ -1090,9 +1095,10 @@ const { choose, processing, submitting } = controller;
                     </div>
                     <div class="flex flex-wrap gap-2">
                         <!-- It wipes the disks: typed hostname, like a reinstall. -->
-                        <TypedConfirmDialog
+                        <ServerConfirmation
                             v-if="server.is_test && active"
-                            :action="trialReset(server.uuid)"
+                            :server="server.uuid"
+                            operation="trial-reset"
                             :hostname="server.hostname"
                             :disabled="vmBlocked"
                             :icon="RotateCcw"
@@ -1124,6 +1130,7 @@ const { choose, processing, submitting } = controller;
             />
 
             <SshKeysSection
+                :key="server.uuid + '-SshKeysSection'"
                 v-else-if="tab === 'ssh-keys'"
                 :server="server.uuid"
                 :ssh-keys="sshKeys"
@@ -1133,6 +1140,7 @@ const { choose, processing, submitting } = controller;
 
             <div v-else-if="tab === 'snapshots'" class="flex flex-col gap-4">
                 <SnapshotsSection
+                    :key="server.uuid + '-SnapshotsSection'"
                     v-if="server.status !== 'terminated'"
                     :server="server.uuid"
                     :hostname="server.hostname"
@@ -1141,6 +1149,7 @@ const { choose, processing, submitting } = controller;
                     :disabled="vmBlocked || backupBusy"
                 />
                 <BackupsSection
+                    :key="server.uuid + '-BackupsSection'"
                     :server="server.uuid"
                     :hostname="server.hostname"
                     :backups="backups"

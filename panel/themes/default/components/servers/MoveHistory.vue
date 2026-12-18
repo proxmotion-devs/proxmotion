@@ -3,50 +3,20 @@ import { RotateCcw } from '@lucide/vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { usePendingVisit } from '@/lib/pendingVisit';
-import { useDateTime } from '@/composables/useDateTime';
-import type {
-    ServerMove,
-    ServerMoveKind,
-    ServerMoveStatus,
-    StatusTone,
-} from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
-
-/**
- * The server's recent moves (docs/adr/0037). A move whose VM Proxmox already
- * moved but whose later steps failed can be finished by a new task.
- */
-const props = defineProps<{
-    moves: ServerMove[];
-    finish: (move: string) => RouteDefinition<'post'>;
-    disabled?: boolean;
-}>();
-
-const { formatDateTime } = useDateTime();
-
-// English keys, translated in the template.
-const kindLabels: Record<ServerMoveKind, string> = {
-    node: 'To another node',
-    cluster: 'To another cluster',
-    location: 'To another location',
-};
-const statusLabels: Record<ServerMoveStatus, string> = {
-    queued: 'Queued',
-    running: 'Running',
-    succeeded: 'Succeeded',
-    failed: 'Failed',
-};
-const statusTone: Record<ServerMoveStatus, StatusTone> = {
-    queued: 'neutral',
-    running: 'progress',
-    succeeded: 'success',
-    failed: 'danger',
-};
-
-const { pending, busy, visit } = usePendingVisit();
-const finishMove = (move: ServerMove) =>
-    visit(move.uuid, props.finish(move.uuid));
+import {
+    useServerMoveHistory,
+    type ServerMoveHistoryProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ServerMoveHistoryProps>();
+const {
+    kindLabels,
+    statusLabels,
+    statusTone,
+    finishMove,
+    formatDateTime,
+    pending,
+    busy,
+} = useServerMoveHistory(props);
 </script>
 
 <template>

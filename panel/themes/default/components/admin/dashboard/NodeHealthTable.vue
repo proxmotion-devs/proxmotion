@@ -1,19 +1,16 @@
 <script setup lang="ts">
+import {
+    overview,
+    useFormatters,
+    screenLinks,
+    type DashboardThresholds,
+    type LiveNode,
+} from '@proxmotion/theme-sdk';
 import { Link } from '@inertiajs/vue3';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
-import {
-    NODE_STATUS_LABELS,
-    NODE_STATUS_TONES,
-    thresholdText,
-} from '@/lib/dashboard';
-import {
-    formatBitRate,
-    formatBytes,
-    formatPercent,
-    percentage,
-} from '@/lib/format';
-import { show as showNode } from '@/routes/admin/nodes';
-import type { DashboardThresholds, LiveNode } from '@/types/dashboard';
+const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
+const { formatBitRate, formatBytes, formatPercent, percentage } =
+    useFormatters();
 
 /**
  * The nodes' live health side by side (docs/adr/0059 §4): a table on wide
@@ -24,7 +21,7 @@ const props = defineProps<{
     thresholds: DashboardThresholds;
 }>();
 
-const href = (node: LiveNode) => showNode(node.uuid).url;
+const href = (node: LiveNode) => screenLinks.showNode(node.uuid).url;
 
 const value = (number: number | null, format: (value: number) => string) =>
     number === null ? '—' : format(number);

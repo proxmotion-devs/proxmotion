@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
 import { RefreshCw } from '@lucide/vue';
-import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -13,30 +11,12 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
-import type { RouteDefinition } from '@/wayfinder';
-
-/**
- * Asks for confirmation, then applies the server's addresses again: the
- * firewall IP set and the address script inside the server (docs/adr/0028 §3).
- */
-const props = defineProps<{
-    action: RouteDefinition<'post'>;
-    disabled?: boolean;
-}>();
-
-const open = ref(false);
-const processing = ref(false);
-
-const confirm = () => {
-    router.visit(props.action, {
-        preserveScroll: true,
-        onStart: () => (processing.value = true),
-        onFinish: () => {
-            processing.value = false;
-            open.value = false;
-        },
-    });
-};
+import {
+    useReapplyAddresses,
+    type ReapplyAddressesProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ReapplyAddressesProps>();
+const { open, processing, confirm } = useReapplyAddresses(props);
 </script>
 
 <template>

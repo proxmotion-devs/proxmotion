@@ -1,42 +1,17 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
 import { Tag } from '@lucide/vue';
-import { ref } from 'vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { OsPlatform } from '@/types/admin';
-import type { RouteDefinition } from '@/wayfinder';
-
-/**
- * Rename the server (docs/adr/0012): in the panel at once, inside the server
- * through the guest agent. Windows applies the name at its next restart.
- */
-const props = defineProps<{
-    action: RouteDefinition<'post'>;
-    hostname: string;
-    platform: OsPlatform;
-    disabled?: boolean;
-}>();
-
-const open = ref(false);
-const form = useForm({ hostname: props.hostname, reboot: false });
-
-const openDialog = () => {
-    form.clearErrors();
-    form.defaults({ hostname: props.hostname, reboot: false });
-    form.reset();
-    open.value = true;
-};
-
-const submit = () =>
-    form.submit(props.action, {
-        preserveScroll: true,
-        onSuccess: () => (open.value = false),
-    });
+import {
+    useServerHostname,
+    type ServerHostnameProps,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<ServerHostnameProps>();
+const { open, form, openDialog, submit } = useServerHostname(props);
 </script>
 
 <template>

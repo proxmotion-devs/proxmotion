@@ -34,7 +34,9 @@ class WebhookEndpointController extends Controller
 
         // A secret shown once: on HTTPS (Web Crypto needs a secure context) keep it out
         // of the browser's history state in plain text.
-        if (request()->secure() && session()->has('new_webhook_secret')) {
+        $token = session()->pull('new_webhook_secret');
+        $reveal = is_array($token) && ($token['endpoint'] ?? null) === $webhookEndpoint->uuid;
+        if (request()->secure() && $reveal) {
             Inertia::encryptHistory();
         }
 
@@ -58,10 +60,13 @@ class WebhookEndpointController extends Controller
                     'created_at' => $delivery->created_at?->toIso8601String(),
                 ]),
             'events' => self::eventOptions(),
-            'newSecret' => session('new_webhook_secret'),
         ]);
 
-        return $this->secretPage($page, session()->has('new_webhook_secret'));
+        if ($reveal) {
+            $page->flash('newWebhookSecret', $token);
+        }
+
+        return $this->secretPage($page, $reveal);
     }
 
     public function store(Request $request, BillingSystem $billingSystem, #[CurrentUser] User $admin): RedirectResponse
@@ -84,7 +89,7 @@ class WebhookEndpointController extends Controller
 
         $this->toast('success', 'Webhook endpoint created.');
 
-        return to_route('admin.webhooks.show', $endpoint)->with('new_webhook_secret', $secret);
+        return to_route('admin.webhooks.show', $endpoint)->with('new_webhook_secret', ['endpoint' => $endpoint->uuid, 'secret' => $secret]);
     }
 
     public function update(Request $request, WebhookEndpoint $webhookEndpoint, #[CurrentUser] User $admin): RedirectResponse
@@ -124,7 +129,7 @@ class WebhookEndpointController extends Controller
 
         $this->toast('success', 'Webhook secret replaced.');
 
-        return to_route('admin.webhooks.show', $webhookEndpoint)->with('new_webhook_secret', $secret);
+        return to_route('admin.webhooks.show', $webhookEndpoint)->with('new_webhook_secret', ['endpoint' => $webhookEndpoint->uuid, 'secret' => $secret]);
     }
 
     public function ping(WebhookEndpoint $webhookEndpoint, Webhooks $webhooks): RedirectResponse

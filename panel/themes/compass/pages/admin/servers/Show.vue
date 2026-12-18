@@ -1,11 +1,24 @@
 <script setup lang="ts">
+import VmOverview from '../../../components/servers/VmOverview.vue';
+import VmApps from '../../../components/servers/VmApps.vue';
+import VmRecovery from '../../../components/servers/VmRecovery.vue';
+import VmUsage from '../../../components/servers/VmUsage.vue';
+import VmFirewall from '../../../components/servers/VmFirewall.vue';
+import VmKeys from '../../../components/servers/VmKeys.vue';
 import { Head } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
     useFormatters,
+    useServerAccess,
+    useServerTaskAnnouncements,
+    useServerRetry,
+    serverStatsChart,
+    useServerTaskHistory,
+    useServerFailure,
     useServerDetails,
     useServerPower,
     useServerStats,
+    useServerUsage,
     useLocale,
     type ServerDetailsProps,
 } from '@proxmotion/theme-sdk';
@@ -14,9 +27,44 @@ const props = withDefaults(defineProps<ServerDetailsProps>(), {
 });
 const { t } = useLocale();
 const { formatPercent } = useFormatters();
-const { title, busy, vmAway, vmBadge, runningTasks, modelLabel } =
-    useServerDetails(props);
-const { stats, failed, loaded } = useServerStats(() =>
+const details = useServerDetails(props);
+const { title, tab, tabs, busy, vmAway, vmBadge, modelLabel } = details;
+const announcements = useServerTaskAnnouncements(props);
+const {
+    consoleUrl,
+    revealedPassword,
+    passwordFailed,
+    revealPassword,
+    hidePassword,
+    revealing,
+} = useServerAccess(props, tab);
+const { retryServer, pending: retrying } = useServerRetry({
+    get server() {
+        return props.server.uuid;
+    },
+    get canRetry() {
+        return props.server.can_retry && !busy.value;
+    },
+});
+const quota = useServerUsage({
+    get server() {
+        return props.server.uuid;
+    },
+    get usage() {
+        return props.usage;
+    },
+    get exempt() {
+        return props.server.usage_exempt;
+    },
+});
+const history = useServerTaskHistory(props);
+const failure = useServerFailure(props);
+const {
+    stats,
+    history: series,
+    failed,
+    loaded,
+} = useServerStats(() =>
     !vmAway.value && ['active', 'suspended'].includes(props.server.status)
         ? props.server.uuid
         : null,
@@ -36,6 +84,17 @@ const {
     power: props.power,
     vm: props.vm?.state,
 }));
+const cpuPath = computed(() => {
+    const end = series.value.at(-1)?.time ?? 0;
+    const start = end - serverStatsChart.HISTORY_MS;
+    return serverStatsChart.linePath(
+        series.value.filter((p) => p.time >= start),
+        (p) => p.cpu_percent,
+        (time) => (300 * (time - start)) / serverStatsChart.HISTORY_MS,
+        (percent) => 50 - Math.min(100, Math.max(0, percent)) / 2,
+        30000,
+    );
+});
 const dialog = ref<HTMLDialogElement>();
 watch(
     pending,
@@ -56,20 +115,139 @@ watch(
             <h1>{{ title }}</h1>
         </div>
         <p v-if="vmAway" role="alert">{{ t(vmBadge) }}</p>
-        <div class="compass-metrics">
-            <div>
-                {{ t('CPU')
-                }}<strong>{{
-                    stats?.cpu_percent != null
-                        ? formatPercent(stats.cpu_percent)
-                        : '—'
-                }}</strong>
+        <nav class="flex gap-3" :aria-label="t('Server sections')">
+            <button
+                v-for="item in tabs"
+                :key="item.value"
+                @click="tab = item.value"
+                :aria-pressed="tab === item.value"
+            >
+                {{ t(item.label) }}
+            </button>
+        </nav>
+        <p role="status" aria-live="polite">{{ announcements }}</p>
+        <button
+            v-if="server.can_retry"
+            :disabled="busy || !!retrying"
+            @click="retryServer"
+        >
+            {{ t('Retry') }}
+        </button>
+        <p v-if="server.can_retry || server.can_rebuild" role="alert">
+            {{ failure.headline.value }} {{ failure.failed.value?.error }}
+        </p>
+        <section v-if="tab === 'tasks'" class="grid gap-3">
+            <article v-for="task in tasks" :key="task.uuid" class="border p-3">
+                <h2>
+                    {{ t(history.TASK_TYPE_LABELS[task.type]) }} ·
+                    {{ t(history.TASK_STATUS_LABELS[task.status]) }}
+                </h2>
+                <p v-if="task.error">{{ task.error }}</p>
+                <p>{{ history.remaining(task) }}</p>
+                <ol>
+                    <li v-for="row in history.stepRows(task)" :key="row.key">
+                        {{ history.stepLabel(row.key) }} ·
+                        {{ t(history.stepState(task, row)) }} {{ row.duration }}
+                        {{ row.step?.message }}
+                    </li>
+                </ol>
+            </article>
+        </section>
+        <VmApps
+            v-else-if="tab === 'apps'"
+            :key="server.uuid + 'apps'"
+            :page="props"
+            :details="details"
+        />
+        <VmUsage v-else-if="tab === 'usage'" :page="props" :details="details" />
+        <VmFirewall
+            v-else-if="tab === 'firewall'"
+            :key="server.uuid + 'fw'"
+            :page="props"
+            :details="details"
+        />
+        <VmKeys
+            v-else-if="tab === 'ssh-keys'"
+            :key="server.uuid + 'keys'"
+            :page="props"
+            :details="details"
+        />
+        <VmRecovery
+            v-else-if="tab === 'snapshots'"
+            :key="server.uuid + 'backups'"
+            :page="props"
+            :details="details"
+        />
+        <template v-else>
+            <div class="compass-metrics">
+                <div>
+                    {{ t('CPU')
+                    }}<strong>{{
+                        stats?.cpu_percent != null
+                            ? formatPercent(stats.cpu_percent)
+                            : '—'
+                    }}</strong>
+                </div>
+                <div
+                    v-if="
+                        usage && ['active', 'suspended'].includes(server.status)
+                    "
+                >
+                    {{ t('Traffic and usage limits') }}
+                    <strong>{{
+                        quota.formatTraffic(quota.traffic.value.counted_bytes)
+                    }}</strong>
+                    <progress
+                        v-if="quota.percent.value !== null"
+                        :aria-label="t('Traffic and usage limits')"
+                        :value="quota.percent.value"
+                        max="100"
+                    />
+                </div>
+                <div>
+                    {{ t('Tasks')
+                    }}<strong aria-live="polite">{{
+                        details.runningTasks.value.length
+                    }}</strong>
+                </div>
             </div>
-            <div>
-                {{ t('Tasks')
-                }}<strong aria-live="polite">{{ runningTasks.length }}</strong>
+            <svg
+                v-if="cpuPath"
+                viewBox="0 0 300 50"
+                class="w-full max-w-lg"
+                role="img"
+                :aria-label="t('CPU')"
+            >
+                <path
+                    :d="cpuPath"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                />
+            </svg>
+            <a
+                v-if="consoleUrl"
+                :href="consoleUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ t('Console') }}</a
+            >
+            <div v-if="server.has_password && server.status !== 'terminated'">
+                <template v-if="revealedPassword"
+                    ><code>{{ revealedPassword }}</code
+                    ><button @click="hidePassword">
+                        {{ t('Hide password') }}
+                    </button></template
+                >
+                <button v-else :disabled="revealing" @click="revealPassword">
+                    {{ t('Show password') }}
+                </button>
+                <p v-if="passwordFailed">
+                    {{ t('Could not read the root password.') }}
+                </p>
             </div>
-        </div>
+            <VmOverview :key="server.uuid" :page="props" :details="details"
+        /></template>
         <p v-if="failed" role="alert">{{ t('Something went wrong.') }}</p>
         <p
             v-else-if="!loaded && !vmAway && server.status === 'active'"

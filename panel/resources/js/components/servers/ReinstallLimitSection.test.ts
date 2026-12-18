@@ -73,11 +73,7 @@ const mountSection = (limit: ReinstallLimitState) =>
     mount(ReinstallLimitSection, {
         props: {
             limit,
-            action: { url: '/admin/servers/x/reinstall-limit', method: 'put' },
-            resetAction: {
-                url: '/admin/servers/x/reinstall-limit/reset',
-                method: 'post',
-            },
+            server: 'x',
         },
         global: {
             mocks: { $t: replace },
@@ -114,7 +110,7 @@ describe('ReinstallLimitSection', () => {
                 url: '/admin/servers/x/reinstall-limit/reset',
                 method: 'post',
             },
-            { preserveScroll: true },
+            { preserveScroll: true, onFinish: expect.any(Function) },
         );
     });
 

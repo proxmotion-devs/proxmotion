@@ -1,6 +1,8 @@
-import { router, useForm } from '@inertiajs/vue3';
+import { router, usePage, useForm } from '@inertiajs/vue3';
 
-import { ref } from 'vue';
+import { show as showWebhook } from '@/routes/admin/webhooks';
+import { WEBHOOK_DELIVERY_TONES } from '@/types/admin';
+import { ref, watch, onScopeDispose } from 'vue';
 import { useDateTime } from '@/composables/useDateTime';
 import { destroy as revokeToken } from '@/routes/admin/api-tokens';
 import { store, update } from '@/routes/admin/billing-systems';
@@ -32,13 +34,36 @@ export type Props = {
     billingSystems: BillingSystem[];
     scopes: { value: string; label: string }[];
     webhookEvents: { value: string; label: string }[];
-    /** Only right after a token was created: its secret, shown once. */
-    newToken: { billing_system: string; name: string; secret: string } | null;
 };
 
 export function useIndex(props: Readonly<Props>) {
     const { formatDateTime } = useDateTime();
 
+    const page = usePage();
+    type TokenReveal = { billing_system: string; name: string; secret: string };
+    const newToken = ref<TokenReveal | null>(null);
+    function dismissToken() {
+        newToken.value = null;
+    }
+    const known = (id: string) =>
+        props.billingSystems.some((system) => system.uuid === id);
+    watch(
+        () => page.flash?.newToken,
+        (value) => {
+            const token = value as TokenReveal | undefined;
+            newToken.value =
+                token && known(token.billing_system) ? token : null;
+        },
+        { immediate: true },
+    );
+    watch(
+        () => props.billingSystems,
+        () => {
+            if (newToken.value && !known(newToken.value.billing_system))
+                dismissToken();
+        },
+    );
+    onScopeDispose(dismissToken);
     // Billing system: add or rename.
     const systemDialogOpen = ref(false);
     const editingSystem = ref<BillingSystem | null>(null);
@@ -53,6 +78,12 @@ export function useIndex(props: Readonly<Props>) {
     };
 
     const submitSystem = () => {
+        if (
+            !systemDialogOpen.value ||
+            systemForm.processing ||
+            (editingSystem.value && !known(editingSystem.value.uuid))
+        )
+            return;
         systemForm.submit(
             editingSystem.value ? update(editingSystem.value.uuid) : store(),
             {
@@ -82,6 +113,7 @@ export function useIndex(props: Readonly<Props>) {
     };
 
     const toggleScope = (scope: string, checked: boolean | 'indeterminate') => {
+        if (!props.scopes.some((item) => item.value === scope)) return;
         tokenForm.scopes =
             checked === true
                 ? [...new Set([...tokenForm.scopes, scope])]
@@ -89,7 +121,15 @@ export function useIndex(props: Readonly<Props>) {
     };
 
     const submitToken = () => {
-        if (!tokenSystem.value) {
+        if (
+            !tokenDialogOpen.value ||
+            tokenForm.processing ||
+            !tokenSystem.value ||
+            !known(tokenSystem.value.uuid) ||
+            tokenForm.scopes.some(
+                (scope) => !props.scopes.some((item) => item.value === scope),
+            )
+        ) {
             return;
         }
 
@@ -103,13 +143,23 @@ export function useIndex(props: Readonly<Props>) {
     const revokeProcessing = ref(false);
 
     const revoke = () => {
-        if (!revoking.value) {
+        if (
+            !revoking.value ||
+            revokeProcessing.value ||
+            !props.billingSystems.some((system) =>
+                system.tokens.some(
+                    (token) =>
+                        token.uuid === revoking.value?.uuid && !token.revoked,
+                ),
+            )
+        ) {
             return;
         }
 
+        revokeProcessing.value = true;
         router.visit(revokeToken(revoking.value.uuid), {
             preserveScroll: true,
-            onStart: () => (revokeProcessing.value = true),
+
             onFinish: () => {
                 revokeProcessing.value = false;
                 revoking.value = null;
@@ -136,6 +186,10 @@ export function useIndex(props: Readonly<Props>) {
             : { tone: 'warning' as const, label: 'Expired' };
     };
     return {
+        newToken,
+        dismissToken,
+        showWebhook,
+        WEBHOOK_DELIVERY_TONES,
         formatDateTime,
         systemDialogOpen,
         editingSystem,

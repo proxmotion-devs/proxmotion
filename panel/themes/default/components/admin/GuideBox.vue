@@ -2,7 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import { ChevronDown, LifeBuoy, Lightbulb, X } from '@lucide/vue';
 import { ref } from 'vue';
-import { help } from '@/routes/admin';
+import { screenLinks } from '@proxmotion/theme-sdk';
 
 /**
  * A short how-to at the top of an admin page. Administrators can hide it;
@@ -72,7 +72,7 @@ const setOpen = (value: boolean) => {
         </div>
         <Link
             v-if="topic"
-            :href="`${help().url}#${topic}`"
+            :href="`${screenLinks.help().url}#${topic}`"
             class="mt-3 inline-flex items-center gap-1 rounded-sm text-guide-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
             <LifeBuoy class="h-4 w-4" />

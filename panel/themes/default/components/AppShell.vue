@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
+import { useLayoutLinks } from '@proxmotion/theme-sdk';
 import { SidebarProvider } from '@/components/ui/sidebar';
-import type { AppVariant } from '@/types';
+import type { AppVariant } from '@proxmotion/theme-sdk';
 
 type Props = {
     variant?: AppVariant;
@@ -11,7 +11,7 @@ withDefaults(defineProps<Props>(), {
     variant: 'sidebar',
 });
 
-const isOpen = usePage().props.sidebarOpen;
+const { sidebarOpen: isOpen } = useLayoutLinks();
 </script>
 
 <template>

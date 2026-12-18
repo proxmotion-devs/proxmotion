@@ -64,7 +64,7 @@ const mountList = (apps: AppInstallation[]) =>
         props: {
             apps,
             options: [],
-            action: { url: '/admin/servers/x/apps', method: 'post' },
+            server: 'x',
             // Cancel stays possible while the server is not active.
             disabled: true,
         },

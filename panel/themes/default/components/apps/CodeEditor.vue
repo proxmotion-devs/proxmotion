@@ -19,7 +19,8 @@ const props = withDefaults(
 
 const value = defineModel<string>({ required: true });
 
-type Monaco = typeof import('@/lib/monaco').monaco;
+import { loadCodeEditor } from '@proxmotion/theme-sdk';
+type Monaco = Awaited<ReturnType<typeof loadCodeEditor>>['monaco'];
 
 const host = ref<HTMLDivElement | null>(null);
 const loading = ref(true);
@@ -34,7 +35,7 @@ const themeName = () =>
     document.documentElement.classList.contains('dark') ? 'vs-dark' : 'vs';
 
 onMounted(async () => {
-    ({ monaco } = await import('@/lib/monaco'));
+    ({ monaco } = await loadCodeEditor());
 
     if (destroyed || host.value === null) {
         return;

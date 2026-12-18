@@ -1,4 +1,5 @@
-import { setLayoutProps, usePage } from '@inertiajs/vue3';
+import { dashboard } from '@/routes/admin';
+import { router, setLayoutProps, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 export type Props = { status: 403 | 404 | 500 | 503 };
@@ -35,5 +36,12 @@ export function useShow(props: Readonly<Props>) {
         title: text.value.title,
         description: text.value.description,
     });
-    return { text, signedIn };
+    const canRetry = computed(
+        () => props.status === 500 || props.status === 503,
+    );
+    const retry = () => {
+        if (canRetry.value) router.reload();
+    };
+    const recovery = computed(() => (signedIn.value ? dashboard() : null));
+    return { text, signedIn, canRetry, retry, recovery };
 }

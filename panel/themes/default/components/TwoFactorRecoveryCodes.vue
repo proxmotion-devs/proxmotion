@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
 import { Eye, EyeOff, LockKeyhole, RefreshCw } from '@lucide/vue';
-import { nextTick, onMounted, ref, useTemplateRef } from 'vue';
+import { nextTick, useTemplateRef } from 'vue';
 import AlertError from '@/components/AlertError.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,31 +10,26 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
-import { regenerateRecoveryCodes } from '@/routes/two-factor';
 
-const { recoveryCodesList, fetchRecoveryCodes, errors } = useTwoFactorAuth();
-const isRecoveryCodesVisible = ref<boolean>(false);
+import { useTwoFactorControls } from '@proxmotion/theme-sdk';
+const {
+    visible: isRecoveryCodesVisible,
+    recoveryCodesList,
+    errors,
+    action,
+    toggleCodes,
+    regenerate,
+} = useTwoFactorControls();
 const recoveryCodeSectionRef = useTemplateRef('recoveryCodeSectionRef');
 
 const toggleRecoveryCodesVisibility = async () => {
-    if (!isRecoveryCodesVisible.value && !recoveryCodesList.value.length) {
-        await fetchRecoveryCodes();
-    }
-
-    isRecoveryCodesVisible.value = !isRecoveryCodesVisible.value;
+    await toggleCodes();
 
     if (isRecoveryCodesVisible.value) {
         await nextTick();
         recoveryCodeSectionRef.value?.scrollIntoView({ behavior: 'smooth' });
     }
 };
-
-onMounted(async () => {
-    if (!recoveryCodesList.value.length) {
-        await fetchRecoveryCodes();
-    }
-});
 </script>
 
 <template>
@@ -70,22 +64,18 @@ onMounted(async () => {
                     }}
                 </Button>
 
-                <Form
+                <form
                     v-if="isRecoveryCodesVisible && recoveryCodesList.length"
-                    v-bind="regenerateRecoveryCodes.form()"
-                    method="post"
-                    :options="{ preserveScroll: true }"
-                    @success="fetchRecoveryCodes"
-                    #default="{ processing }"
+                    @submit.prevent="regenerate"
                 >
                     <Button
                         variant="secondary"
                         type="submit"
-                        :disabled="processing"
+                        :disabled="action.processing"
                     >
                         <RefreshCw /> {{ $t('Regenerate codes') }}
                     </Button>
-                </Form>
+                </form>
             </div>
             <div
                 :class="[

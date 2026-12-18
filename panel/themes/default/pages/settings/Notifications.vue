@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import {
+    screenLinks,
+    type NotificationsProps,
+    useNotifications,
+} from '@proxmotion/theme-sdk';
 import { Head } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { edit } from '@/routes/notifications';
-import type { Props } from '@/screens/settings/Notifications';
-import { useNotifications } from '@/screens/settings/Notifications';
 
 /**
  * The events this administrator gets email about (docs/adr/0044). Mail is
@@ -14,11 +16,16 @@ import { useNotifications } from '@/screens/settings/Notifications';
  */
 defineOptions({
     layout: {
-        breadcrumbs: [{ title: 'Notification settings', href: edit() }],
+        breadcrumbs: [
+            {
+                title: 'Notification settings',
+                href: screenLinks.notificationsSettings(),
+            },
+        ],
     },
 });
 
-const props = defineProps<Props>();
+const props = defineProps<NotificationsProps>();
 const { form, toggle, submit } = useNotifications(props);
 </script>
 
@@ -74,5 +81,6 @@ const { form, toggle, submit } = useNotifications(props);
         <Button type="submit" :disabled="form.processing">
             {{ $t('Save') }}
         </Button>
+        <p role="status" v-if="form.saved">{{ $t('Saved.') }}</p>
     </form>
 </template>
