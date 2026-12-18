@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Servers;
 
+use App\Domain\Networking\ReverseDns\ForwardDns;
 use App\Domain\Networking\ReverseDns\ReverseDns;
+use App\Enums\NetworkModel;
 use App\Enums\ServerStatus;
 use App\Enums\TaskType;
 use App\Models\ApiToken;
 use App\Models\AuditLog;
+use App\Models\IpAddress;
 use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
@@ -27,6 +30,7 @@ final readonly class HostnameChanger
     public function __construct(
         private TaskRunner $tasks,
         private ReverseDns $reverseDns,
+        private ForwardDns $forwardDns,
     ) {}
 
     /**
@@ -48,14 +52,22 @@ final readonly class HostnameChanger
             throw new ProvisioningException('The server is already called :hostname.', ['hostname' => $hostname]);
         }
 
-        $task = DB::transaction(function () use ($server, $hostname, $previous, $reboot, $actor, $ipAddress) {
+        // Only PTRs that simply were the server's name follow it; chosen ones stay. The
+        // new name must pass what a PTR set by hand must (RdnsRequest), or the old PTR
+        // stays: a public address, a name with a dot, and the pool's forward check.
+        // Looked up before the transaction, which DNS answers should not hold open.
+        $following = $server->ipAddresses()->with('pool.dnsProvider')->get()
+            ->filter(fn (IpAddress $address): bool => $address->ptr !== null
+                && strcasecmp(rtrim($address->ptr, '.'), $previous) === 0
+                && $address->pool->network_model !== NetworkModel::Nat
+                && str_contains($hostname, '.')
+                && (! $address->pool->rdns_require_forward || $this->forwardDns->resolvesTo($hostname, $address->address)));
+
+        $task = DB::transaction(function () use ($server, $hostname, $previous, $reboot, $actor, $ipAddress, $following) {
             $server->forceFill(['hostname' => $hostname])->save();
 
-            // Only PTRs that simply were the server's name; chosen ones stay.
-            foreach ($server->ipAddresses()->with('pool.dnsProvider')->get() as $address) {
-                if ($address->ptr !== null && strcasecmp(rtrim($address->ptr, '.'), $previous) === 0) {
-                    $this->reverseDns->update($address, $hostname, $actor, $ipAddress);
-                }
+            foreach ($following as $address) {
+                $this->reverseDns->update($address, $hostname, $actor, $ipAddress);
             }
 
             // Refuses while another task runs or the server is no longer active, which rolls the rename back.
