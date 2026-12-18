@@ -66,7 +66,10 @@ final readonly class InstallationPoller
         try {
             // A failed runner copies the log's last line into the message, which is
             // stored, sent to billing systems and webhooks and mailed: masked like the log.
-            $status = GuestOutputs::masked(GuestOutputs::status($agent, $server->vmid, $directory), fn (string $text) => AppLogs::maskForInstallation($installation, $text));
+            $status = GuestOutputs::status($agent, $server->vmid, $directory);
+            // A failure may name secret outputs the script reported before it failed.
+            $reported = $status['state'] === 'failed' ? AppLogs::reportedSecrets($agent, $server->vmid, $directory, $installation->version->recipe()->outputs) : [];
+            $status = GuestOutputs::masked($status, fn (string $text) => AppLogs::mask(AppLogs::maskForInstallation($installation, $text), $reported));
         } catch (ProxmoxException) {
             // Stopped, rebooting or the agent is down: try again next time, unless it is too late.
             $timedOut && $this->timedOut($installation);
