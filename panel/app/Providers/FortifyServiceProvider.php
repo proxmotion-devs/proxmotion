@@ -119,7 +119,8 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            $username = $request->input(Fortify::username());
+            $throttleKey = Str::transliterate(Str::lower(is_string($username) ? $username : '').'|'.$request->ip());
 
             return Limit::perMinute(5)->by($throttleKey);
         });
@@ -129,9 +130,15 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('passkeys', function (Request $request) {
-            return Limit::perMinute(10)->by(
-                ($request->input('credential.id') ?: $request->session()->getId()).'|'.$request->ip(),
-            );
+            $credential = $request->input('credential.id');
+            $subject = is_string($credential) && $credential !== '' ? $credential : $request->session()->getId();
+
+            // The credential id is chosen by the client, so a limit on it alone is no limit:
+            // the address is limited too, however many credential ids it tries.
+            return [
+                Limit::perMinute(10)->by('passkeys:'.$subject.'|'.$request->ip()),
+                Limit::perMinute(30)->by('passkeys-ip:'.$request->ip()),
+            ];
         });
     }
 }
