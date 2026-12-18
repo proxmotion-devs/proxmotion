@@ -31,6 +31,52 @@ final class UsageHistory
         'year' => ['days' => 365, 'points' => UsageRollup::DAY, 'traffic' => 'period'],
     ];
 
+    /**
+     * The intervals between recorded points, with overlapping panel operations.
+     * A task in the interval does not establish the cause of the missing data.
+     *
+     * @param  list<Point>  $points
+     * @return list<array{from: string, to: string, operations: list<string>}>
+     */
+    public function gaps(Server $server, array $points, int $seconds): array
+    {
+        $gaps = [];
+        $previous = null;
+        foreach ($points as $point) {
+            $time = CarbonImmutable::parse($point['time']);
+            if ($previous !== null && $time->getTimestamp() - $previous->getTimestamp() > 1.5 * $seconds) {
+                $gaps[] = ['from' => $previous, 'to' => $time];
+            }
+            $previous = $time;
+        }
+
+        if ($gaps === []) {
+            return [];
+        }
+
+        $tasks = $server->tasks()
+            ->where('started_at', '<', $gaps[array_key_last($gaps)]['to'])
+            ->where(fn ($query) => $query->whereNull('finished_at')->orWhere('finished_at', '>', $gaps[0]['from']))
+            ->orderBy('started_at')
+            ->get(['type', 'started_at', 'finished_at']);
+
+        $result = [];
+        foreach ($gaps as $gap) {
+            $operations = [];
+            foreach ($tasks as $task) {
+                if ($task->started_at === null || $task->started_at >= $gap['to']) {
+                    break;
+                }
+                if ($task->finished_at === null || $task->finished_at > $gap['from']) {
+                    $operations[] = $task->type->value;
+                }
+            }
+            $result[] = ['from' => $gap['from']->toIso8601String(), 'to' => $gap['to']->toIso8601String(), 'operations' => array_values(array_unique($operations))];
+        }
+
+        return $result;
+    }
+
     private const array SECONDS = ['sample' => UsageCollector::INTERVAL_MINUTES * 60, UsageRollup::HOUR => 3600, UsageRollup::DAY => 86400];
 
     /**
@@ -143,7 +189,7 @@ final class UsageHistory
         return UsageRollup::query()
             ->where('server_id', $server->id)
             ->where('resolution', $resolution)
-            ->where('starts_at', '>=', ($resolution === UsageRollup::DAY ? $from->startOfDay() : $from->startOfHour())->utc())
+            ->where('starts_at', '>=', ($resolution === UsageRollup::DAY ? $from->startOfDay() : $from->startOfHour()))
             ->orderBy('starts_at')
             ->get();
     }
