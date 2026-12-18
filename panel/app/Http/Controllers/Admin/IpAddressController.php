@@ -42,14 +42,19 @@ class IpAddressController extends Controller
 
     public function destroy(Request $request, IpAddress $ipAddress): RedirectResponse
     {
-        if ($ipAddress->server_id !== null || $ipAddress->server_move_id !== null) {
+        $deleted = IpAddress::query()
+            ->whereKey($ipAddress->id)
+            ->whereNull('server_id')
+            ->whereNull('server_move_id')
+            ->delete();
+
+        if ($deleted === 0) {
             $this->toast('error', 'This address is assigned to a server.');
 
             return back();
         }
 
         AuditLog::record('ip_address.deleted', $request->user(), $ipAddress, ['address' => $ipAddress->address], $request->ip());
-        $ipAddress->delete();
 
         $this->toast('success', 'Address deleted.');
 
