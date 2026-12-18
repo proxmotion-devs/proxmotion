@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Responses\ClearsHistoryOnLogout;
 use App\Http\Responses\ConfirmsPasswordOnLogin;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +17,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Contracts\LoginResponse;
+use Laravel\Fortify\Contracts\LogoutResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
@@ -29,6 +31,7 @@ class FortifyServiceProvider extends ServiceProvider
     {
         $this->app->extend(LoginResponse::class, fn (LoginResponse $response) => new ConfirmsPasswordOnLogin($response));
         $this->app->extend(TwoFactorLoginResponse::class, fn (TwoFactorLoginResponse $response) => new ConfirmsPasswordOnLogin($response));
+        $this->app->extend(LogoutResponse::class, fn (LogoutResponse $response) => new ClearsHistoryOnLogout($response));
     }
 
     /**

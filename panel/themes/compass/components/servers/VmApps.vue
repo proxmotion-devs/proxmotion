@@ -70,9 +70,13 @@ const outputs = useAppOutputs();
             <button v-if="app.has_outputs" @click="apps.showOutputs(app)">
                 {{ t('Show details') }}
             </button>
-            <template v-if="page.revealedAppOutputs?.installation === app.uuid">
+            <template
+                v-if="
+                    details.revealedAppOutputs.value?.installation === app.uuid
+                "
+            >
                 <p
-                    v-for="out in page.revealedAppOutputs.outputs"
+                    v-for="out in details.revealedAppOutputs.value.outputs"
                     :key="out.key"
                 >
                     {{ outputs.text(out.label, out.key) }}

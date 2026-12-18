@@ -6,10 +6,17 @@ import { finish as finishMove } from '@/routes/admin/servers/moves';
 import { useServerAccess } from './Access';
 import { appBusy } from './ServerApps';
 import { useServerActivity, useServerTab } from './activity';
-import { router, setLayoutProps } from '@inertiajs/vue3';
+import { router, setLayoutProps, usePage } from '@inertiajs/vue3';
 import { useTaskPolling } from '@/composables/useTaskPolling';
 import { useResizeObserver } from '@vueuse/core';
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onScopeDispose,
+    ref,
+    watch,
+} from 'vue';
 import { useServerPower } from '@/composables/useServerPower';
 import { useDateTime } from '@/composables/useDateTime';
 import { usePendingVisit } from '@/lib/pendingVisit';
@@ -110,7 +117,14 @@ export type Props = {
         created_at: string | null;
     };
     tasks: Task[];
-    revealedAppOutputs: RevealedAppOutputs | null;
+    /**
+     * No longer sent as a prop: revealed outputs arrive as flash data, which
+     * Inertia never writes into the browser's history. Read them from
+     * `useServerDetails().revealedAppOutputs`.
+     *
+     * @deprecated
+     */
+    revealedAppOutputs?: RevealedAppOutputs | null;
     reinstallOptions: ReinstallOptions;
     /** docs/adr/0045 */
     reinstallLimit: ReinstallLimitState;
@@ -166,6 +180,25 @@ export function useServerDetails(props: Readonly<Props>) {
     const uuid = computed(() => props.server.uuid);
     // A server named from its location's template is titled by its address (docs/adr/0031).
     const title = computed(() => props.server.vm_name ?? props.server.hostname);
+
+    // Outputs revealed with *Show details* come once, as flash data, so they
+    // never reach the browser's history; page refreshes and polls keep them
+    // until another server is shown.
+    const page = usePage();
+    const revealedAppOutputs = ref<RevealedAppOutputs | null>(null);
+    watch(
+        () => page.flash?.revealedAppOutputs,
+        (value) => {
+            if (value) revealedAppOutputs.value = value as RevealedAppOutputs;
+        },
+        { immediate: true },
+    );
+    watch(uuid, () => {
+        revealedAppOutputs.value = null;
+    });
+    onScopeDispose(() => {
+        revealedAppOutputs.value = null;
+    });
 
     watch(
         [uuid, title],
@@ -335,7 +368,7 @@ export function useServerDetails(props: Readonly<Props>) {
             (value === 'firewall' && hasFirewall.value) ||
             (value === 'ssh-keys' && hasSshKeys.value) ||
             (value === 'snapshots' && hasSnapshots.value),
-        () => (props.revealedAppOutputs ? 'apps' : null),
+        () => (revealedAppOutputs.value ? 'apps' : null),
     );
     const tabs = computed(() => [
         { value: 'overview' as Tab, label: 'Overview', count: null },
@@ -578,6 +611,7 @@ export function useServerDetails(props: Readonly<Props>) {
 
     return {
         title,
+        revealedAppOutputs,
         formatDateTime,
         hasReinstallLimit,
         canMove,
