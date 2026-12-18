@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Provisioning\Pipelines;
 
-use App\Domain\Servers\GuestScripts;
 use App\Enums\AppInstallationStatus;
-use App\Enums\GuestScriptEvent;
 use App\Enums\PowerAction;
 use App\Enums\TaskType;
 use App\Models\AppInstallation;
@@ -34,7 +32,6 @@ final readonly class SnapshotPipeline
         private ProxmoxClientFactory $clients,
         private VmState $vm,
         private PowerPipeline $power,
-        private GuestScripts $guestScripts,
     ) {}
 
     public function run(Task $task): void
@@ -97,7 +94,10 @@ final readonly class SnapshotPipeline
         // The panel's state back over the snapshot's (docs/adr/0051 §5).
         $this->vm->configure($server, $qemu);
         $task->completeStep('configure');
-        $grown = $this->vm->growDisk($server, $qemu, $client->taskWaiter());
+        // The guest's partition follows with the guest refresh, at once or at the next start.
+        if ($this->vm->growDisk($server, $qemu, $client->taskWaiter())) {
+            $server->forceFill(['disk_resize_pending' => true])->save();
+        }
         $task->completeStep('resize');
         $this->vm->firewall($server, $qemu);
         $task->completeStep('firewall');
@@ -108,12 +108,8 @@ final readonly class SnapshotPipeline
             return;
         }
 
-        // Starting it runs the guest refresh (PowerPipeline).
+        // Starting it runs the guest refresh (PowerPipeline), the disk script too.
         $this->power->power($task, PowerAction::Start);
-
-        if ($grown) {
-            $this->guestScripts->run($task, $server, GuestScriptEvent::DiskResized);
-        }
     }
 
     private function delete(Task $task): void

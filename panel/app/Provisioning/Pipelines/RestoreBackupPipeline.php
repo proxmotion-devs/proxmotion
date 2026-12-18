@@ -8,7 +8,6 @@ use App\Domain\Servers\GuestScripts;
 use App\Domain\Servers\ServerVerifier;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\AppInstallationStatus;
-use App\Enums\GuestScriptEvent;
 use App\Models\AppInstallation;
 use App\Models\Backup;
 use App\Models\Server;
@@ -282,6 +281,7 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
             }
 
             $task->rememberInput('grown', true);
+            $server->forceFill(['disk_resize_pending' => true])->save();
 
             return $qemu->resize($server->vmid, $disk->key, $server->disk_mib);
         }, timeoutSeconds: 600);
@@ -341,11 +341,8 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
      */
     private function refreshGuest(Task $task, Server $server): null
     {
+        // The disk script too, when the restore grew the disk (servers.disk_resize_pending).
         $this->refresh->run($task, $server->refresh(), waitForAgent: false);
-
-        if (($task->input['grown'] ?? false) === true) {
-            $this->guestScripts->run($task, $server, GuestScriptEvent::DiskResized);
-        }
 
         return null;
     }
