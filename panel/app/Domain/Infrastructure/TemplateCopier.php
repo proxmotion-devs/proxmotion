@@ -203,7 +203,7 @@ final readonly class TemplateCopier
             return null;
         }
 
-        if ($copy->deadline_at !== null && $copy->deadline_at->isPast()) {
+        if ($copy->deadline_at !== null && $copy->deadline_at->isPast() && ! $this->finishedLate($copy)) {
             if (($delay = $this->awaitLateClone($copy)) !== null) {
                 return $delay;
             }
@@ -260,6 +260,30 @@ final readonly class TemplateCopier
         }
 
         return null;
+    }
+
+    /**
+     * Whether a copy past its deadline has already done its last slow step: its
+     * migration or conversion ended successfully before this run looked, or only
+     * recording it is left. Failing it then would delete a finished template.
+     */
+    private function finishedLate(TemplateCopy $copy): bool
+    {
+        if ($copy->stage === 'record') {
+            return true;
+        }
+
+        if (! in_array($copy->stage, ['migrate', 'convert'], true) || $copy->upid === null) {
+            return false;
+        }
+
+        try {
+            return $this->clients->forCluster($copy->cluster)->taskWaiter()->check(Upid::parse($copy->upid));
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 
     /**
