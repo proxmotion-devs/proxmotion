@@ -165,6 +165,8 @@ class ConsoleLinkTest extends ApiTestCase
 
     public function test_over_https_the_page_is_kept_out_of_the_browser_history_in_plain_text()
     {
+        // An HTTPS deployment: APP_URL is https, so generated links stay https.
+        config(['app.url' => 'https://localhost']);
         URL::forceScheme('https');
         $this->get($this->issueLink())->assertRedirect();
 
