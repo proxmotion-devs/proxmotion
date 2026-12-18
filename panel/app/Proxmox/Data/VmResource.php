@@ -49,7 +49,8 @@ final readonly class VmResource
             template: (bool) ($data['template'] ?? false),
             status: $string('status'),
             pool: $string('pool'),
-            cpus: $int('maxcpu'),
+            // 0 means "not known" (a guest of a node that does not report, status unknown).
+            cpus: $int('maxcpu') ?: null,
             // 0 means "not known yet" (seen on PVE 9.3.1 seconds after a VM was created).
             memoryBytes: $int('maxmem') ?: null,
             // 0 means "not known yet" (seen on PVE 9.2.2 for a stopped, freshly cloned VM).

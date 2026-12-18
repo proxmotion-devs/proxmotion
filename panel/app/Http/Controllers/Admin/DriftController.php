@@ -91,9 +91,9 @@ class DriftController extends Controller
                 $current->forceFill(['node_id' => $node->id, 'storage_id' => $storageId])->save();
             } elseif ($drift->type === DriftType::ResourceMismatch) {
                 $current->forceFill([
-                    'cpu_cores' => (int) ($drift->actual['cpu_cores'] ?? $current->cpu_cores),
-                    'memory_mib' => (int) ($drift->actual['memory_mib'] ?? $current->memory_mib),
-                    'disk_mib' => (int) ($drift->actual['disk_mib'] ?? $current->disk_mib),
+                    'cpu_cores' => self::positive($drift->actual['cpu_cores'] ?? null) ?? $current->cpu_cores,
+                    'memory_mib' => self::positive($drift->actual['memory_mib'] ?? null) ?? $current->memory_mib,
+                    'disk_mib' => self::positive($drift->actual['disk_mib'] ?? null) ?? $current->disk_mib,
                 ])->save();
             } else {
                 abort(422);
@@ -236,5 +236,10 @@ class DriftController extends Controller
             'expected' => $drift->expected,
             'actual' => $drift->actual,
         ], $request->ip());
+    }
+
+    private static function positive(mixed $value): ?int
+    {
+        return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
     }
 }

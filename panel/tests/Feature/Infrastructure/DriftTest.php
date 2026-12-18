@@ -204,6 +204,41 @@ class DriftTest extends TestCase
         $this->assertNull($this->server->storage_id);
     }
 
+    public function test_a_guest_of_a_node_that_does_not_report_is_no_resource_or_power_drift()
+    {
+        // As Proxmox lists the guests of an offline node: unknown, with zeros.
+        $this->proxmox->offlineNodes = ['pve1'];
+        $this->proxmox->stats[$this->server->vmid] = ['maxcpu' => 0, 'maxmem' => 0, 'maxdisk' => 0, 'uptime' => 0];
+
+        $this->detect();
+
+        $this->assertSame(0, ServerDrift::query()->count());
+    }
+
+    public function test_accepting_never_takes_a_value_proxmox_did_not_know()
+    {
+        $drift = new ServerDrift;
+        $drift->forceFill([
+            'cluster_id' => $this->cluster->id,
+            'server_id' => $this->server->id,
+            'vmid' => $this->server->vmid,
+            'type' => DriftType::ResourceMismatch,
+            'expected' => ['cpu_cores' => $this->server->cpu_cores, 'memory_mib' => $this->server->memory_mib, 'disk_mib' => $this->server->disk_mib],
+            'actual' => ['cpu_cores' => 0, 'memory_mib' => 8192, 'disk_mib' => 0],
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ])->save();
+        $cores = $this->server->cpu_cores;
+        $disk = $this->server->disk_mib;
+
+        $this->actingAs($this->admin)->post(route('admin.drifts.accept', $drift));
+
+        $this->server->refresh();
+        $this->assertSame($cores, $this->server->cpu_cores);
+        $this->assertSame(8192, $this->server->memory_mib);
+        $this->assertSame($disk, $this->server->disk_mib);
+    }
+
     public function test_resources_changed_in_proxmox_can_be_accepted()
     {
         $this->proxmox->vms[$this->server->vmid]['config']['cores'] = 4;
