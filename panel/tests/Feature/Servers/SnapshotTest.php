@@ -161,6 +161,26 @@ class SnapshotTest extends TestCase
         $this->assertTrue(AuditLog::query()->where('action', 'server.snapshot_rolled_back')->exists());
     }
 
+    public function test_a_disk_grown_by_a_rollback_of_a_stopped_server_is_resized_inside_at_its_next_start()
+    {
+        $this->take();
+        // The disk grew after the snapshot, so the rollback brings back the smaller one.
+        $this->server->forceFill(['disk_mib' => $this->server->disk_mib + 10240])->save();
+        $this->proxmox->vms[$this->server->vmid]['status'] = 'stopped';
+
+        $task = $this->snapshots()->rollback($this->server, Snapshot::query()->sole(), $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertNotContains('guest_disk', array_column($task->steps, 'key'));
+        $this->assertTrue($this->server->refresh()->disk_resize_pending, 'The partition follows at the next start.');
+
+        $start = app(ServerPower::class)->request($this->server, PowerAction::Start, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $start->status, (string) $start->error);
+        $this->assertContains('guest_disk', array_column($start->steps, 'key'));
+        $this->assertFalse($this->server->refresh()->disk_resize_pending);
+    }
+
     public function test_no_rollback_while_an_app_script_runs()
     {
         $this->take();
