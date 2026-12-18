@@ -13,7 +13,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
  */
 class Hostname implements ValidationRule
 {
-    private const PATTERN = '/^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i';
+    private const PATTERN = '/\A(?=.{1,253}\z)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\z/i';
 
     public static function isValid(string $value): bool
     {

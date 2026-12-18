@@ -111,7 +111,7 @@ final class InputValidator
             'port' => ['integer', 'between:'.max(1, $input->min ?? 1).','.min(65535, $input->max ?? 65535)],
             'boolean' => ['boolean'],
             'enum' => ['string', Rule::in($input->options)],
-            'slug' => ['string', 'max:'.($input->maxLength ?? 64), 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/'],
+            'slug' => ['string', 'max:'.($input->maxLength ?? 64), 'regex:/\A[a-z0-9]([a-z0-9-]*[a-z0-9])?\z/'],
             'email' => ['string', 'max:254', 'email:rfc'],
             'domain' => ['string', 'max:253', new Hostname],
             // An address the server downloads from: HTTPS only.
