@@ -840,4 +840,28 @@ class BackupTest extends TestCase
         $this->expectException(ProvisioningException::class);
         $this->take();
     }
+
+    public function test_retrying_a_failed_restore_of_a_running_server_whose_vm_config_is_gone_restores_from_scratch()
+    {
+        $this->take();
+        $backup = Backup::query()->sole();
+        $this->server->forceFill(['status' => 'error'])->save();
+        unset($this->proxmox->vms[$this->server->vmid]);
+        $this->server->tasks()->forceCreate([
+            'type' => TaskType::RestoreBackup,
+            'status' => TaskStatus::Failed,
+            'input' => ['backup' => $backup->uuid, 'was_running' => true],
+            'steps' => [],
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.servers.retry', $this->server))
+            ->assertRedirect();
+
+        $retry = $this->server->tasks()->where('type', TaskType::RestoreBackup)->latest('id')->firstOrFail();
+        $this->assertSame(TaskStatus::Succeeded, $retry->status, (string) $retry->error);
+        $this->assertTrue($retry->input['vm_missing'] ?? false);
+        $this->assertTrue($retry->input['was_running'] ?? false);
+        $this->assertArrayHasKey($this->server->vmid, $this->proxmox->vms);
+    }
 }
