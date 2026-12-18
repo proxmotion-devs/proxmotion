@@ -292,15 +292,17 @@ final class IpAllocator
      * the newest ones. The primary address (the first of its version, the one
      * cloud-init configures) always stays.
      *
+     * @param  list<int>  $except  addresses left out (already being released)
      * @return EloquentCollection<int, IpAddress>
      */
-    public function surplus(Server $server, IpVersion $version, int $keep): EloquentCollection
+    public function surplus(Server $server, IpVersion $version, int $keep, array $except = []): EloquentCollection
     {
         // The primary first, then the oldest by assignment: an address with a
         // lower id may have been assigned later (a reused one).
         $addresses = $server->ipAddresses()
             ->reorder()
             ->whereHas('pool', fn ($query) => $query->where('version', $version))
+            ->whereNotIn('id', $except)
             ->orderByDesc('is_primary')
             ->orderBy('assigned_at')
             ->orderBy('id')

@@ -58,7 +58,7 @@ final readonly class AddressChanger
                 $added = $this->additions($server, $current, $change);
                 $primaries = $this->choosePrimaries($server, $current, $remove, $added, $change);
 
-                $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => array_keys($remove)], allowedFrom: [ServerStatus::Active]);
+                $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => array_values(array_unique([...array_keys($remove), ...PendingReleases::of($server)]))], allowedFrom: [ServerStatus::Active]);
 
                 return [
                     'task' => $task,
@@ -93,7 +93,7 @@ final readonly class AddressChanger
     {
         self::ensureActive($server);
 
-        $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => [], 'reapply' => true], allowedFrom: [ServerStatus::Active]);
+        $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => PendingReleases::of($server), 'reapply' => true], allowedFrom: [ServerStatus::Active]);
 
         AuditLog::record('server.addresses_reapplied', $actor, $server, [
             'hostname' => $server->hostname,

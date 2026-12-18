@@ -164,6 +164,24 @@ class ResourceChangeTest extends TestCase
         $this->assertSame([$primary->address], $this->server->ipAddresses()->pluck('address')->all());
     }
 
+    public function test_addresses_a_failed_change_was_to_release_are_released_by_the_next_one()
+    {
+        $this->assertSame(TaskStatus::Succeeded, $this->change(ipv4: 3)->status);
+        [$primary, $older, $newer] = $this->server->ipAddresses()->orderBy('assigned_at')->orderBy('id')->get()->all();
+        // A downgrade failed before it took $older out of the firewall: it is still the server's.
+        $this->server->tasks()->forceCreate(['type' => TaskType::ChangeResources, 'status' => TaskStatus::Failed, 'steps' => [], 'input' => ['release_address_ids' => [$older->id]]]);
+
+        $task = $this->change(ipv4: 3);
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertNull($older->refresh()->server_id, 'The address the failed task was to release is free again.');
+        $this->assertNotContains($older->address, $this->vm()['ipset']);
+        $addresses = $this->server->ipAddresses()->pluck('address')->all();
+        $this->assertCount(3, $addresses, 'The server still has the addresses it pays for.');
+        $this->assertContains($primary->address, $addresses);
+        $this->assertContains($newer->address, $addresses);
+    }
+
     public function test_a_change_that_only_releases_addresses_adds_none()
     {
         $this->change(ipv4: 3);
