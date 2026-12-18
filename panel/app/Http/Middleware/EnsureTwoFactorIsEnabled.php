@@ -22,12 +22,7 @@ class EnsureTwoFactorIsEnabled
     {
         $user = $request->user();
 
-        if (
-            config('proxmotion.require_admin_two_factor')
-            && Features::canManageTwoFactorAuthentication()
-            && $user instanceof User
-            && ! $user->hasEnabledTwoFactorAuthentication()
-        ) {
+        if ($user instanceof User && ! self::satisfiedBy($user)) {
             Inertia::flash('toast', [
                 'type' => 'warning',
                 'message' => __('Administrators must enable two-factor authentication.'),
@@ -37,5 +32,15 @@ class EnsureTwoFactorIsEnabled
         }
 
         return $next($request);
+    }
+
+    /**
+     * Whether the user has the two-factor authentication administrators must have.
+     */
+    public static function satisfiedBy(User $user): bool
+    {
+        return ! config('proxmotion.require_admin_two_factor')
+            || ! Features::canManageTwoFactorAuthentication()
+            || $user->hasEnabledTwoFactorAuthentication();
     }
 }

@@ -60,13 +60,28 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
-            // Live server statistics, for administrators only (docs/adr/0036, 0054).
-            'reverb' => fn () => $request->user() === null ? null : ReverbClient::forPages(),
+            // Live server statistics, for administrators only (docs/adr/0036, 0054): never before
+            // the e-mail address is verified and two-factor authentication is set up.
+            'reverb' => fn () => self::passesAdminGates($request) ? ReverbClient::forPages() : null,
             // The bell's alerts on admin pages (docs/adr/0059 §5); partial reloads leave them out unless asked.
-            'alerts' => fn () => $request->user() instanceof User && $request->routeIs('admin.*')
+            'alerts' => fn () => self::passesAdminGates($request) && $request->routeIs('admin.*')
                 ? app(Attention::class)->items($request->user())
                 : [],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
+    }
+
+    /**
+     * Whether the signed-in user passes the checks of admin pages (verified, 2fa).
+     *
+     * @phpstan-assert-if-true User $request->user()
+     */
+    private static function passesAdminGates(Request $request): bool
+    {
+        $user = $request->user();
+
+        return $user instanceof User
+            && $user->hasVerifiedEmail()
+            && EnsureTwoFactorIsEnabled::satisfiedBy($user);
     }
 }
