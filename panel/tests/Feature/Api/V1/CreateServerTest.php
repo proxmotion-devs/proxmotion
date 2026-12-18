@@ -69,6 +69,15 @@ class CreateServerTest extends ApiTestCase
         $this->assertSame(['hostname' => 'web1.example.com', 'external_id' => 'whmcs-2001'], $log->properties);
     }
 
+    public function test_the_same_ssh_key_sent_several_times_is_stored_once()
+    {
+        $key = PublicKeyTest::ED25519;
+        $this->api('POST', '/api/v1/servers', $this->payload(['ssh_keys' => [$key, $key, $key."\n".$key]]))->assertAccepted();
+
+        $lines = array_values(array_filter(explode("\n", (string) Server::query()->sole()->ssh_keys)));
+        $this->assertCount(1, $lines);
+    }
+
     public function test_without_a_hostname_the_location_template_names_the_server()
     {
         // docs/adr/0031: no template, so a hostname is required.
