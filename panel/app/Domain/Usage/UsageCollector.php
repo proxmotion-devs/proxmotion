@@ -48,6 +48,7 @@ final readonly class UsageCollector
         }
 
         $slot = now()->toImmutable()->floorMinutes(self::INTERVAL_MINUTES);
+        UsageInterruptions::checkpoint($cluster, $servers, $slot);
         try {
             $resources = $this->clients->forCluster($cluster)->cluster()->guests();
         } catch (ProxmoxException $e) {

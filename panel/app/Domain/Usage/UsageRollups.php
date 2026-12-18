@@ -25,10 +25,10 @@ final class UsageRollups
     /**
      * @param  array<int, int>  $serverIds
      */
-    public function roll(array $serverIds, ?CarbonInterface $at = null): void
+    public function roll(array $serverIds, ?CarbonInterface $at = null, ?CarbonInterface $since = null): void
     {
         $at = self::local($at ?? now());
-        $from = $at->startOfHour()->subHour();
+        $from = $since ? self::local($since)->startOfHour() : $at->startOfHour()->subHour();
         $until = $at->startOfHour()->addHour();
         $updated = [...self::AVERAGED, 'samples', 'metric_counts', 'in_bytes', 'out_bytes'];
 
@@ -55,31 +55,77 @@ final class UsageRollups
 
             UsageRollup::query()->upsert($hours, self::UNIQUE, $updated);
 
-            foreach (array_unique([$from->startOfDay()->toDateTimeString(), $at->startOfDay()->toDateTimeString()]) as $day) {
-                $start = CarbonImmutable::parse($day, $at->getTimezone());
-                $dayKey = $start->utc()->toDateTimeString();
-
-                $days = UsageRollup::query()
-                    ->whereIn('server_id', $chunk)
-                    ->where('resolution', UsageRollup::HOUR)
-                    ->where('starts_at', '>=', $start->utc())
-                    ->where('starts_at', '<', $start->addDay()->utc())
-                    ->get()
-                    ->groupBy(fn (UsageRollup $hour) => $hour->server_id.'|'.$dayKey)
-                    ->map(fn ($rows, string $key) => $this->row($key, UsageRollup::DAY, $rows->map(fn (UsageRollup $hour) => [
-                        ...$hour->only(self::AVERAGED),
-                        'weight' => $hour->samples,
-                        'counts' => $hour->metric_counts,
-                        'in_bytes' => $hour->in_bytes,
-                        'out_bytes' => $hour->out_bytes,
-                    ])->all()))
-                    ->values()
-                    ->all();
-
-                if ($days !== []) {
-                    UsageRollup::query()->upsert($days, self::UNIQUE, $updated);
-                }
+            for ($day = $from->startOfDay(); $day < $until; $day = $day->addDay()) {
+                $this->day($chunk, $day);
             }
+        }
+    }
+
+    /**
+     * Older raw samples may have been pruned. Insert only absent hours from
+     * the half-hour archive, preserving existing byte totals and observations.
+     *
+     * @param  array<int, array<string, float|null>>  $halves  keyed by interval start
+     * @return list<int> starts of half-hours actually used
+     */
+    public function recoverHours(int $serverId, array $halves): array
+    {
+        if ($halves === []) {
+            return [];
+        }
+        $hours = [];
+        foreach ($halves as $time => $figures) {
+            $hours[$time - $time % 3600][$time] = $figures;
+        }
+        $existing = UsageRollup::query()->where('server_id', $serverId)->where('resolution', UsageRollup::HOUR)
+            ->whereBetween('starts_at', [CarbonImmutable::createFromTimestampUTC(min(array_keys($hours))), CarbonImmutable::createFromTimestampUTC(max(array_keys($hours)))])
+            ->get(['starts_at'])->mapWithKeys(fn (UsageRollup $row) => [$row->starts_at->getTimestamp() => true])->all();
+        $rows = [];
+        $days = [];
+        $used = [];
+        foreach (array_diff_key($hours, $existing) as $hour => $items) {
+            $start = CarbonImmutable::createFromTimestampUTC($hour);
+            $rows[] = $this->row($serverId.'|'.$start->toDateTimeString(), UsageRollup::HOUR, array_values(array_map(
+                fn (array $values) => [...$values, 'weight' => 6, 'counts' => null, 'in_bytes' => 0, 'out_bytes' => 0], $items
+            )));
+            $days[$start->toDateString()] = $start->startOfDay();
+            array_push($used, ...array_keys($items));
+        }
+        foreach (array_chunk($rows, 50) as $chunk) {
+            UsageRollup::query()->insert($chunk);
+        }
+        foreach ($days as $day) {
+            $this->day([$serverId], $day);
+        }
+
+        return $used;
+    }
+
+    /** @param array<int, int> $chunk */
+    private function day(array $chunk, CarbonImmutable $start): void
+    {
+        $updated = [...self::AVERAGED, 'samples', 'metric_counts', 'in_bytes', 'out_bytes'];
+        $dayKey = $start->utc()->toDateTimeString();
+
+        $days = UsageRollup::query()
+            ->whereIn('server_id', $chunk)
+            ->where('resolution', UsageRollup::HOUR)
+            ->where('starts_at', '>=', $start->utc())
+            ->where('starts_at', '<', $start->addDay()->utc())
+            ->get()
+            ->groupBy(fn (UsageRollup $hour) => $hour->server_id.'|'.$dayKey)
+            ->map(fn ($rows, string $key) => $this->row($key, UsageRollup::DAY, $rows->map(fn (UsageRollup $hour) => [
+                ...$hour->only(self::AVERAGED),
+                'weight' => $hour->samples,
+                'counts' => $hour->metric_counts,
+                'in_bytes' => $hour->in_bytes,
+                'out_bytes' => $hour->out_bytes,
+            ])->all()))
+            ->values()
+            ->all();
+
+        if ($days !== []) {
+            UsageRollup::query()->upsert($days, self::UNIQUE, $updated);
         }
     }
 

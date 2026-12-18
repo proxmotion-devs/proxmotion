@@ -160,15 +160,15 @@ final readonly class QemuResource
     }
 
     /**
-     * Averages per minute of the last hour or day, oldest first (docs/adr/0036).
+     * Minute averages for the last hour or day, half-hour averages for the last month, oldest first (docs/adr/0036).
      *
      * @return list<RrdPoint>
      */
-    public function rrd(int $vmid, bool $day = false): array
+    public function rrd(int $vmid, bool $day = false, bool $month = false): array
     {
         $points = array_map(
             RrdPoint::fromArray(...),
-            ClusterResource::listOfArrays($this->client->get($this->path($vmid, 'rrddata'), ['timeframe' => $day ? 'day' : 'hour', 'cf' => 'AVERAGE'])),
+            ClusterResource::listOfArrays($this->client->get($this->path($vmid, 'rrddata'), ['timeframe' => $month ? 'month' : ($day ? 'day' : 'hour'), 'cf' => 'AVERAGE'])),
         );
         usort($points, fn (RrdPoint $a, RrdPoint $b) => $a->time <=> $b->time);
 

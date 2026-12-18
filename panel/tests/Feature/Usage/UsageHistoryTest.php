@@ -14,6 +14,8 @@ use App\Models\User;
 use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\BuildsInfrastructure;
 use Tests\Support\FakeProxmoxCluster;
 use Tests\TestCase;
@@ -295,6 +297,81 @@ class UsageHistoryTest extends TestCase
         $this->travel(5)->minutes();
         app()->call([new RecoverUsage($this->server->id), 'handle']);
         $this->assertDatabaseCount('usage_samples', 0);
+    }
+
+    public function test_scheduler_downtime_recovers_only_complete_owned_half_hours_without_traffic(): void
+    {
+        $this->server->forceFill(['provisioned_at' => now(), 'memory_mib' => 1024])->save();
+        $this->collect();
+        $start = now()->addMinutes(10)->getTimestamp();
+        $this->proxmox->vms[100]['config']['description'] = 'Server '.$this->server->uuid;
+        $this->proxmox->rrd[100] = [
+            ['time' => $start - 1800, 'cpu' => 0.99],
+            ['time' => $start, 'cpu' => 0.98],
+            ['time' => $start + 1800, 'cpu' => 0.2, 'mem' => 512 * 1048576],
+            ['time' => $start + 3600, 'cpu' => 0.4, 'mem' => 512 * 1048576],
+        ];
+        $this->travel(29)->days();
+        UsageSample::query()->delete();
+        $this->collect(3000);
+        $hour = $this->rollup('hour', '2026-10-15 12:00:00');
+        $this->assertSame(30.0, $hour->cpu_percent);
+        $this->assertSame(50.0, $hour->memory_percent);
+        $this->assertSame(0, $hour->in_bytes);
+        $this->assertDatabaseCount('usage_samples', 1);
+        $this->assertDatabaseHas('usage_interruptions', ['reason' => 'paused', 'coarse' => true, 'recovered' => true]);
+        $this->assertSame(3000, (int) TrafficPeriod::sum('in_bytes'));
+        $this->assertSame(3000, (int) UsageRollup::where('resolution', 'hour')->sum('in_bytes'));
+        $this->assertDatabaseMissing('usage_rollups', ['cpu_percent' => 98]);
+        $this->assertDatabaseMissing('usage_rollups', ['cpu_percent' => 99]);
+    }
+
+    public function test_a_missing_collection_does_not_require_an_api_error_to_recover(): void
+    {
+        $this->collect();
+        $time = now()->getTimestamp();
+        $this->proxmox->vms[100]['config']['description'] = 'Server '.$this->server->uuid;
+        $this->proxmox->rrd[100] = [['time' => $time + 240], ['time' => $time + 300, 'cpu' => 0.42]];
+        $this->travel(10)->minutes();
+        $this->collect();
+        $this->assertDatabaseHas('usage_samples', ['status' => 'rrd', 'cpu_percent' => 42]);
+        $this->assertDatabaseHas('usage_interruptions', ['reason' => 'paused', 'recovered' => true]);
+    }
+
+    public function test_a_cluster_staggers_at_most_fifty_repairs_and_keeps_one_range_per_server(): void
+    {
+        Queue::fake();
+        $cluster = $this->server->cluster;
+        $servers = Server::factory()->count(54)->for($this->node)->sequence(fn ($sequence) => ['vmid' => 200 + $sequence->index])->create();
+        $first = now()->toImmutable();
+        UsageInterruptions::checkpoint($cluster, $servers, $first);
+        $this->travel(40)->days();
+        UsageInterruptions::checkpoint($cluster->fresh(), $servers, now()->toImmutable());
+        $this->assertDatabaseCount('usage_interruptions', 54);
+        $this->assertDatabaseHas('usage_interruptions', ['slot' => now()->subDays(30), 'ends_at' => now()]);
+        UsageInterruptions::resume($cluster, $servers->modelKeys());
+        Queue::assertPushed(RecoverUsage::class, 50);
+        Queue::assertPushed(RecoverUsage::class, fn ($job) => $job->delay === 245);
+    }
+
+    public function test_reused_vmid_cannot_contribute_a_half_hour_straddling_creation(): void
+    {
+        $this->server->forceFill(['provisioned_at' => null])->save();
+        $start = now()->startOfHour();
+        $this->proxmox->vms[100]['config']['description'] = 'Server '.$this->server->uuid;
+        $this->proxmox->rrd[100] = [
+            ['time' => $start->copy()->addMinutes(30)->getTimestamp(), 'cpu' => 0.98],
+            ['time' => $start->copy()->addHour()->getTimestamp(), 'cpu' => 0.99],
+            ['time' => $start->copy()->addMinutes(90)->getTimestamp(), 'cpu' => 0.15],
+        ];
+        DB::table('usage_interruptions')->insert([
+            'server_id' => $this->server->id, 'cluster_id' => $this->server->cluster_id, 'node_id' => $this->server->node_id,
+            'vmid' => 100, 'memory_mib' => 1024, 'slot' => $start, 'ends_at' => $start->copy()->addHours(2), 'reason' => 'paused',
+        ]);
+        $this->travel(3)->days();
+        app()->call([new RecoverUsage($this->server->id), 'handle']);
+        $this->assertDatabaseMissing('usage_rollups', ['resolution' => 'hour', 'starts_at' => $start]);
+        $this->assertSame(15.0, $this->rollup('hour', '2026-10-15 12:00:00')->cpu_percent);
     }
 
     public function test_the_server_page_asks_for_a_range()

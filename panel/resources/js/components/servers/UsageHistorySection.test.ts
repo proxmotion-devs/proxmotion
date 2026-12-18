@@ -82,6 +82,26 @@ const mountSection = () =>
     });
 
 describe('UsageHistorySection', () => {
+    it('identifies half-hour averages after a missed collection', async () => {
+        answer(
+            history({
+                interruptions: [
+                    {
+                        from: '2026-10-15T10:00:00Z',
+                        to: '2026-10-15T11:00:00Z',
+                        reason: 'paused',
+                        recovered: true,
+                        coarse: true,
+                    },
+                ],
+            }),
+        );
+        const wrapper = mountSection();
+        await flushPromises();
+        expect(wrapper.text()).toContain('Collection paused');
+        expect(wrapper.text()).toContain('30-minute RRD averages');
+        wrapper.unmount();
+    });
     it('keeps the connection reason after graph repair', async () => {
         answer(
             history({

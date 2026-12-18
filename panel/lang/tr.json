@@ -2753,6 +2753,8 @@
     "Proxmox TLS verification failed": "Proxmox TLS doğrulaması başarısız",
     "Proxmox API request failed": "Proxmox API isteği başarısız",
     "Recovered from Proxmox RRD": "Proxmox RRD’den tamamlandı",
+    "Collection paused": "Ölçüm toplanmadı",
+    "30-minute RRD averages": "30 dakikalık RRD ortalamaları",
     "Collection history": "Ölçüm geçmişi",
     "Usage history": "Kullanım geçmişi",
     "Averages of what Proxmox reported every 5 minutes.": "Proxmox'un 5 dakikada bir bildirdiği değerlerin ortalamaları.",
