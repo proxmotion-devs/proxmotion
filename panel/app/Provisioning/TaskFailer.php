@@ -109,7 +109,9 @@ final class TaskFailer
 
             $settling = $move->migrated_at === null
                 && $task->stage === 'migrate'
-                && (is_string($task->stageValue('upid')) || $task->stageValue('start_unknown') === true);
+                && (is_string($task->stageValue('upid'))
+                    || $task->stageValue('start_unknown') === true
+                    || $task->stageValue('target_leftover') === true);
 
             $move->markFailed($message, $settling);
 
