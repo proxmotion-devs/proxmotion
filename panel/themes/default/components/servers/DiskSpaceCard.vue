@@ -64,6 +64,10 @@ const primary = computed(() =>
     ),
 );
 
+const otherVolumes = computed(() =>
+    rows.value.filter((row) => row !== primary.value),
+);
+
 const barClass = {
     ok: 'bg-primary',
     filling: 'bg-status-warning-fill',
@@ -168,18 +172,25 @@ const textClass = {
                     />
                 </div>
             </div>
-            <details :open="!primary">
+            <p
+                v-if="primary?.level === 'full'"
+                class="text-sm text-destructive"
+            >
+                {{ $t('Low disk space') }} ·
+                {{ $t(':size free', { size: formatBytes(primary.freeBytes) }) }}
+            </p>
+            <details v-if="otherVolumes.length" :open="!primary">
                 <summary class="cursor-pointer text-sm text-muted-foreground">
-                    {{ $t('File system details') }} ({{ rows.length }})
+                    {{ $t('Other volumes') }} ({{ otherVolumes.length }})
                     <span
-                        v-if="rows.some((row) => row.level === 'full')"
+                        v-if="otherVolumes.some((row) => row.level === 'full')"
                         class="text-destructive"
                         >{{ $t('Low disk space') }}</span
                     >
                 </summary>
                 <ul class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <li
-                        v-for="(fileSystem, index) in rows"
+                        v-for="(fileSystem, index) in otherVolumes"
                         :key="fileSystem.mountpoint"
                         class="flex min-w-0 flex-col gap-2 rounded-xl border p-4"
                         data-test="disk-space-file-system"
