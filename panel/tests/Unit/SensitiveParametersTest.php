@@ -26,6 +26,8 @@ class SensitiveParametersTest extends TestCase
             'GuestAgentResource::setUserPassword' => [GuestAgentResource::class, 'setUserPassword', 'password'],
             'GuestAgentResource::exec' => [GuestAgentResource::class, 'exec', 'input'],
             'GuestAgentResource::run' => [GuestAgentResource::class, 'run', 'input'],
+            'GuestAgentResource::writeFile' => [GuestAgentResource::class, 'writeFile', 'content'],
+            'GuestAgentResource::post' => [GuestAgentResource::class, 'post', 'data'],
             'GuestScripts::run' => [GuestScripts::class, 'run', 'input'],
             'GuestScripts::runScript' => [GuestScripts::class, 'runScript', 'input'],
             'GuestScripts::execute' => [GuestScripts::class, 'execute', 'input'],
