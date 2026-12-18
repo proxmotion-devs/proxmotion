@@ -1286,24 +1286,22 @@ Use disposable guests in a test lab.
   - **VERIFIED** — 161 peak, unique VMIDs/IPs, drained queue and cleanup. The 30/60 post-fix waves passed. [PR
     #152](https://github.com/proxmotion-devs/proxmotion/pull/152)/153 document findings; the real Ceph retry
     trigger was not forced again. [scale-16](#scale-16)
-- [ ] **S2** — `usage:collect`, `infra:sync`, `servers:stats`, `nodes:stats` over 24 h with
+- [x] **S2** — `usage:collect`, `infra:sync`, `servers:stats`, `nodes:stats` over 24 h with
   100+ servers → each run finishes before the next. Single runs with 161 servers on the
   development stack (2026-12-16, about 2 s of it artisan's start on Docker Desktop):
   `usage:collect` 4.7 s, `infra:sync` 9.1 s, `nodes:stats` 3.1 s, `servers:stats` 2.2 s;
-  the 24-hour run is still open.
-  - **PARTIALLY_VERIFIED** — Single-run measurements on 161 guests exist. The continuous 24-hour measurement
-    is open. [scale-16](#scale-16)
+  the subsequent continuous run is recorded below.
+  - **VERIFIED (maintainer accepted shorter duration)** — 2026-12-18, 1.0.4-beta.4, PVE 9.3.1 nested lab, 15 h 15 min with 100 scale servers (108 live in total). 17,181 scheduler runs completed, zero failures, zero failed jobs. All 100 scale servers were sampled by 183 usage collections. The largest collection interval was 5 min 32 s. Docker Desktop development stack; this is a shorter run than the original 24-hour target.
 - [ ] **S3** — Two queue workers and the scheduler on the native install for a week → no
   unexpected failed jobs.
   - **NOT_TESTED** — Two workers handled one older job without duplicate execution. The week-long native
     scheduler run is unrecorded. [lab-11](#lab-11)
-- [ ] **S4** — Dashboard with 100+ servers and 50 Proxmox tasks per cluster → page answers in
+- [x] **S4** — Dashboard with 100+ servers and 50 Proxmox tasks per cluster → page answers in
   under 2 s; *Show more* up to 150.
   With 161 servers (2026-12-16, development stack): the dashboard answered in 1.4–1.7 s
   (45 queries), the server list in 1.5–1.8 s (23 queries), a server page in about 2.3 s (120
-  queries, some repeated per storage); 50 Proxmox tasks and *Show more* are still open.
-  - **PARTIALLY_VERIFIED** — Timing at 161 servers and expansion to 150 were observed separately. 50 Proxmox
-    tasks per cluster under the same load remains open. [scale-16](#scale-16) [lab-16](#lab-16)
+  queries, some repeated per storage).
+  - **VERIFIED (development-stack caveat)** — 2026-12-18, 1.0.4-beta.4, PVE 9.3.1, 108 active servers and an idle queue: warm dashboard 0.9–1.3 s, server list 1.0–1.1 s and task expansion to 150 rows. Proxmox listed 75 cluster/60 standalone recent tasks during the create run; panel-owned tasks are shown as panel tasks. Bind-mounted code on Docker Desktop adds about 1.2 s when OPcache revalidates after idle; this does not measure production image performance.
 
 ## 18. Deferred or blocked
 
@@ -1372,13 +1370,13 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 
 | Feature | Status | Existing IDs | Automated | New ID |
 | --- | --- | --- | --- | --- |
-| Creating an administrator (`CreateAdministrator`, audited, `new_admin` mail) | AUTOMATED_ONLY | — | `PostAuditRegressionsTest`, `AdminNotificationTest` | AD1 |
+| Creating an administrator (`CreateAdministrator`, audited, `new_admin` mail) | VERIFIED | 2026-12-18, development log transport | `PostAuditRegressionsTest`, `AdminNotificationTest` | AD1 |
 | Editing or deleting administrators | NOT_APPLICABLE | — | No such routes; users cannot delete themselves (AGENTS.md §7 rule 10) | — |
 | Enforced 2FA before admin pages | PARTIALLY_VERIFIED | U3 (redirect without 2FA) | `TwoFactorChallengeTest`, `FirstSignInTest` | AD2 |
 | 2FA recovery codes (show, regenerate, sign in with one) | NOT_TESTED | — | none | AD3 |
 | Turning 2FA off with password confirmation | AUTOMATED_ONLY | — | `SecurityTest` (confirmation only) | AD4 |
 | Passkeys: register, sign in, delete, confirm a password | AUTOMATED_ONLY | — | `FirstSignInTest`, `SecurityTest` | AD5 |
-| Profile and password change | AUTOMATED_ONLY | — | `ProfileUpdateTest`, `SecurityTest` | AD6 |
+| Profile and password change | PARTIALLY_VERIFIED | 2026-12-18, email verification finding | `ProfileUpdateTest`, `SecurityTest` | AD6 |
 | Sessions: cookie flags, logout, expiry | PARTIALLY_VERIFIED | G8, U3 | `AuthenticationTest` | AD7 |
 | Login and password-reset throttling | AUTOMATED_ONLY | K31 (reset sender) | `AuthenticationTest`, `PasswordResetTest`, `RateLimitPerRouteTest` | AD8 |
 | Audit log page, actors and masking of secrets | PARTIALLY_VERIFIED | E7, K-items (single events) | `SensitiveParametersTest` | AD9 |
@@ -1491,10 +1489,10 @@ same time must fail with a readable message and change nothing.
 
 #### Administration and security
 
-- [ ] **AD1** — Create an administrator under *Administrators* → audited `user.created`, the
+- [x] **AD1** — Create an administrator under *Administrators* → audited `user.created`, the
   existing administrators get `new_admin` mail, the new one signs in and is led to set up
   2FA; a duplicate email is refused. *Needs:* Mailpit or SMTP.
-  - **AUTOMATED_ONLY** — `PostAuditRegressionsTest`, `AdminNotificationTest`.
+  - **VERIFIED (development mail transport)** — 2026-12-18, 1.0.4-beta.4: administrator creation was audited without a password; duplicate email and weak password refused. The queued new-administrator notice was delivered to all three administrators after provisioning drained, using the log mail transport. External SMTP delivery remains a separate check. Automated: `PostAuditRegressionsTest`, `AdminNotificationTest`.
 - [ ] **AD2** — Turn on 2FA with an authenticator app → a wrong code is refused, the right
   code confirms it, the next login asks for a code, admin pages stay closed until it is given.
   - **PARTIALLY_VERIFIED** — U3 showed the redirect to `/settings/security` for a session
@@ -1511,7 +1509,7 @@ same time must fail with a readable message and change nothing.
   - **AUTOMATED_ONLY** — `FirstSignInTest`, `SecurityTest`.
 - [ ] **AD6** — Change the name, the email (verification asked again) and the password (the
   current one required) → saved; a wrong current password is refused.
-  - **AUTOMATED_ONLY** — `ProfileUpdateTest`, `SecurityTest`.
+  - **PARTIALLY_VERIFIED / FINDING** — 2026-12-18, 1.0.4-beta.4: name and email changes saved and the verified timestamp was cleared. Admin and password pages were blocked pending verification; no automatic verification email appeared in the development mail log. Confirm the resend flow and finish the password scenario. Automated: `ProfileUpdateTest`, `SecurityTest`.
 - [ ] **AD7** — On the native install: session cookies `Secure`, `HttpOnly`, `SameSite=Lax`;
   logout ends the session; an idle session expires after `SESSION_LIFETIME`; a password change
   ends the other sessions of that administrator.
