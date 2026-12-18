@@ -80,9 +80,10 @@ class DriftController extends Controller
             $server->forceFill(['node_id' => $node->id])->save();
         } elseif ($drift->type === DriftType::ResourceMismatch) {
             $server->forceFill([
-                'cpu_cores' => (int) ($drift->actual['cpu_cores'] ?? $server->cpu_cores),
-                'memory_mib' => (int) ($drift->actual['memory_mib'] ?? $server->memory_mib),
-                'disk_mib' => (int) ($drift->actual['disk_mib'] ?? $server->disk_mib),
+                // A value Proxmox did not know (0) never replaces the panel's.
+                'cpu_cores' => self::positive($drift->actual['cpu_cores'] ?? null) ?? $server->cpu_cores,
+                'memory_mib' => self::positive($drift->actual['memory_mib'] ?? null) ?? $server->memory_mib,
+                'disk_mib' => self::positive($drift->actual['disk_mib'] ?? null) ?? $server->disk_mib,
             ])->save();
         } else {
             abort(422);
@@ -200,5 +201,10 @@ class DriftController extends Controller
             'expected' => $drift->expected,
             'actual' => $drift->actual,
         ], $request->ip());
+    }
+
+    private static function positive(mixed $value): ?int
+    {
+        return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
     }
 }
