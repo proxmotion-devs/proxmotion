@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Domain\Servers\GuestScripts;
+use App\Proxmox\Data\VncProxyTicket;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\Resources\GuestAgentResource;
 use App\Proxmox\Resources\QemuResource;
@@ -37,6 +38,7 @@ class SensitiveParametersTest extends TestCase
             'ProxmoxClient::request' => [ProxmoxClient::class, 'request', 'params'],
             'ProxmoxClient::send' => [ProxmoxClient::class, 'send', 'params'],
             'ProxmoxClient::formEncode' => [ProxmoxClient::class, 'formEncode', 'params'],
+            'VncProxyTicket::fromApi' => [VncProxyTicket::class, 'fromApi', 'data'],
         ];
     }
 
