@@ -259,6 +259,9 @@ describe('ServerStatsCards', () => {
         expect(rows[0].find('.bg-destructive').exists()).toBe(true);
         const allocated = wrapper.findAll('[data-test="disk-allocation"]');
         expect(allocated).toHaveLength(1);
+        expect(wrapper.get('details').attributes('open')).toBeUndefined();
+        expect(wrapper.get('details').text()).toContain('/boot');
+        expect(allocated[0].text()).not.toContain('90%');
         expect(allocated[0].text()).toContain('9 GiB / 12 GiB · 75%');
         expect(rows[0].get('.text-destructive').text()).toBe('90%');
         expect(rows[1].text()).toContain('/boot');
