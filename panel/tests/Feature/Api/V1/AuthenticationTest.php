@@ -71,6 +71,22 @@ class AuthenticationTest extends ApiTestCase
         $this->api('GET', '/api/v1/packages')->assertTooManyRequests();
     }
 
+    public function test_disallowed_ip_attempts_count_toward_failure_throttling(): void
+    {
+        [, $restricted] = $this->issueToken(allowedIps: ['198.51.100.7']);
+
+        for ($i = 0; $i < 20; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])
+                ->api('GET', '/api/v1/packages', secret: $restricted)
+                ->assertForbidden();
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])
+            ->api('GET', '/api/v1/packages', secret: $restricted)
+            ->assertTooManyRequests()
+            ->assertHeader('Retry-After');
+    }
+
     public function test_requests_are_rate_limited_per_token()
     {
         for ($i = 0; $i < 120; $i++) {
