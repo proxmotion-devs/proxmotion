@@ -57,6 +57,15 @@ class UsageAdminTest extends TestCase
         return $violation;
     }
 
+    public function test_violations_left_open_on_servers_that_are_gone_are_no_alert()
+    {
+        $this->violation();
+        $this->server->forceFill(['status' => ServerStatus::Terminated])->save();
+
+        $this->get(route('admin.dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('alerts', fn ($alerts) => collect($alerts)->firstWhere('key', 'usage') === null));
+    }
+
     public function test_the_server_page_shows_traffic_violations_and_why_it_was_suspended()
     {
         TrafficPeriod::query()->insert(['server_id' => $this->server->id, 'period_start' => '2026-10-01', 'in_bytes' => 1000, 'out_bytes' => 500, 'created_at' => now(), 'updated_at' => now()]);

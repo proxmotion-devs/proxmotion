@@ -176,6 +176,10 @@ final readonly class TerminateServerPipeline
             'terminated_at' => now(),
             'root_password' => null,
         ])->save();
+
+        // A terminated server's violations are over: left open they stayed on the dashboard
+        // and were never pruned (resolved ones go after 90 days, docs/adr/0039).
+        $server->usageViolations()->open()->update(['resolved_at' => now()]);
     }
 
     /**
