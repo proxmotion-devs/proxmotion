@@ -27,7 +27,7 @@ class DnsProviderRequest extends FormRequest
             'name' => ['required', 'string', 'max:100'],
             'driver' => ['required', Rule::in(DnsProvider::DRIVERS)],
             'api_url' => [Rule::requiredIf($powerDns), 'nullable', 'url:http,https', 'max:255'],
-            'server_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._-]+$/'],
+            'server_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._-]+$/', Rule::notIn(['.', '..'])],
             'api_key' => [Rule::requiredIf($powerDns && ! $hasKey), 'nullable', 'string', 'max:255'],
         ];
     }
