@@ -341,6 +341,30 @@ class BulkProvisioningTest extends TestCase
         $this->assertSame('Initial setup failed', $item->task->refresh()->error);
     }
 
+    public function test_running_task_without_heartbeat_is_failed_after_timeout(): void
+    {
+        Bus::fake([RunServerTask::class]);
+        $this->post(route('admin.server-batches.store'), $this->input())->assertRedirect();
+        $batch = ProvisioningBatch::query()->sole();
+        $service = app(BulkProvisioning::class);
+        $service->advance($batch);
+
+        $item = $batch->items()->where('position', 1)->sole();
+        $task = $item->task;
+        $stale = now()->subSeconds(RunServerTask::TIMEOUT + 10);
+        $task->forceFill([
+            'status' => TaskStatus::Running,
+            'heartbeat_at' => null,
+            'started_at' => $stale,
+            'created_at' => $stale,
+        ])->save();
+
+        $service->advance($batch);
+
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+        $this->assertSame('The installation worker stopped reporting progress.', $task->error);
+    }
+
     /** @return array<string, int|string> */
     private function input(): array
     {
