@@ -77,10 +77,9 @@ final readonly class RunPoller
         }
 
         if ($status['state'] === 'failed') {
-            $this->settle($run, function () use ($run, $status): void {
+            if ($this->settle($run, fn () => $this->runs->failed($run, $status['message'] ?? 'The script failed.', $status['step']))) {
                 $this->logs->finish($run->log);
-                $this->runs->failed($run, $status['message'] ?? 'The script failed.', $status['step']);
-            });
+            }
 
             return;
         }
@@ -94,13 +93,14 @@ final readonly class RunPoller
                 return;
             }
 
-            $settled = $this->settle($run, function () use ($run, $outputs, $status): void {
-                $this->logs->finish($run->log, $outputs);
-                $this->runs->succeeded($run, $outputs, $status['step']);
-            });
+            $settled = $this->settle($run, fn () => $this->runs->succeeded($run, $outputs, $status['step']));
 
-            if ($settled && $run->kind === AppRunKind::Uninstall) {
-                $this->removeDirectory($agent, $server->vmid, $run->installation);
+            if ($settled) {
+                $this->logs->finish($run->log, $outputs);
+
+                if ($run->kind === AppRunKind::Uninstall) {
+                    $this->removeDirectory($agent, $server->vmid, $run->installation);
+                }
             }
 
             return;
@@ -130,11 +130,14 @@ final readonly class RunPoller
 
     private function timedOut(AppRun $run): void
     {
-        $this->settle($run, function () use ($run): void {
-            $this->logs->finish($run->log);
+        $settled = $this->settle($run, function () use ($run): void {
             $this->runs->failed($run, __('The script did not finish within :minutes minutes.', ['minutes' => (string) $run->timeoutMinutes()]));
             StopAppScript::dispatch($run->installation->id, AppGuest::runName($run->uuid));
         });
+
+        if ($settled) {
+            $this->logs->finish($run->log);
+        }
     }
 
     /**

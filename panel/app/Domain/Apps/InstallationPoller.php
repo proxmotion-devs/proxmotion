@@ -78,10 +78,11 @@ final readonly class InstallationPoller
         }
 
         if ($status['state'] === 'failed') {
-            $this->settle($installation, function () use ($installation, $status): void {
-                $this->logs->finish($this->logs->current($installation));
-                $this->installations->failed($installation, $status['message'] ?? 'The installer failed.', $status['step']);
-            });
+            $log = $this->logs->current($installation);
+
+            if ($this->settle($installation, fn () => $this->installations->failed($installation, $status['message'] ?? 'The installer failed.', $status['step']))) {
+                $this->logs->finish($log);
+            }
 
             return;
         }
@@ -95,10 +96,11 @@ final readonly class InstallationPoller
                 return;
             }
 
-            $this->settle($installation, function () use ($installation, $outputs, $status): void {
-                $this->logs->finish($this->logs->current($installation), $outputs);
-                $this->installations->installed($installation, $outputs, $status['step']);
-            });
+            $log = $this->logs->current($installation);
+
+            if ($this->settle($installation, fn () => $this->installations->installed($installation, $outputs, $status['step']))) {
+                $this->logs->finish($log, $outputs);
+            }
 
             return;
         }
@@ -116,11 +118,16 @@ final readonly class InstallationPoller
 
     private function timedOut(AppInstallation $installation): void
     {
-        $this->settle($installation, function () use ($installation): void {
-            $this->logs->finish($this->logs->current($installation));
+        $log = $this->logs->current($installation);
+
+        $settled = $this->settle($installation, function () use ($installation): void {
             $this->installations->failed($installation, __('The installation did not finish within :minutes minutes.', ['minutes' => (string) $installation->timeoutMinutes()]));
             StopAppScript::dispatch($installation->id, AppGuest::installName($installation->uuid, $installation->attempts));
         });
+
+        if ($settled) {
+            $this->logs->finish($log);
+        }
     }
 
     /**
@@ -129,15 +136,20 @@ final readonly class InstallationPoller
      * while the guest was read, and some of those never take the pollers' cache lock.
      *
      * @param  Closure(): void  $write
+     * @return bool whether it was recorded
      */
-    private function settle(AppInstallation $installation, Closure $write): void
+    private function settle(AppInstallation $installation, Closure $write): bool
     {
-        DB::transaction(function () use ($installation, $write): void {
+        return DB::transaction(function () use ($installation, $write): bool {
             $status = AppInstallation::query()->whereKey($installation->id)->lockForUpdate()->value('status');
 
-            if ($status === AppInstallationStatus::Installing) {
-                $write();
+            if ($status !== AppInstallationStatus::Installing) {
+                return false;
             }
+
+            $write();
+
+            return true;
         });
     }
 }

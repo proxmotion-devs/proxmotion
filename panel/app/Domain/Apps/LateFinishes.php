@@ -61,17 +61,23 @@ final readonly class LateFinishes
 
             // Checked again under the row lock: a retry, reinstall or terminate may have
             // moved it while the guest was read, and those never take the cache lock.
-            DB::transaction(function () use ($installation, $attempt, $log, $read): void {
+            $settled = DB::transaction(function () use ($installation, $attempt, $read): bool {
                 $current = AppInstallation::query()->whereKey($installation->id)->lockForUpdate()->first();
 
                 if ($current === null || $current->status !== AppInstallationStatus::Failed || $current->attempts !== $attempt || $current->runs()->exists()) {
-                    return;
+                    return false;
                 }
 
-                $this->logs->finish($log, $read['outputs']);
                 $this->installations->installed($installation, $read['outputs'], $read['step']);
                 AuditLog::record('app.cancel_too_late', null, $installation->server, ['app' => $installation->recipe->slug, 'installation' => $installation->uuid]);
+
+                return true;
             });
+
+            if ($settled) {
+                // Finish the log outside the row lock: reading it talks to the guest agent.
+                $this->logs->finish($log, $read['outputs']);
+            }
         });
     }
 
@@ -101,7 +107,7 @@ final readonly class LateFinishes
             }
 
             // Checked again under the rows' locks, as for installations.
-            $settled = DB::transaction(function () use ($run, $installation, $expected, $log, $read): bool {
+            $settled = DB::transaction(function () use ($run, $installation, $expected, $read): bool {
                 $current = AppInstallation::query()->whereKey($installation->id)->lockForUpdate()->first();
                 $currentRun = AppRun::query()->whereKey($run->id)->lockForUpdate()->first();
 
@@ -110,7 +116,6 @@ final readonly class LateFinishes
                     return false;
                 }
 
-                $this->logs->finish($log, $read['outputs']);
                 $this->runs->succeeded($run, $read['outputs'], $read['step']);
                 AuditLog::record('app.cancel_too_late', null, $installation->server, [
                     'app' => $installation->recipe->slug,
@@ -122,8 +127,13 @@ final readonly class LateFinishes
                 return true;
             });
 
-            if ($settled && $run->kind === AppRunKind::Uninstall) {
-                $this->removeDirectory($installation);
+            if ($settled) {
+                // Finish the log outside the row locks (and before removing an uninstalled app's directory).
+                $this->logs->finish($log, $read['outputs']);
+
+                if ($run->kind === AppRunKind::Uninstall) {
+                    $this->removeDirectory($installation);
+                }
             }
         });
     }
