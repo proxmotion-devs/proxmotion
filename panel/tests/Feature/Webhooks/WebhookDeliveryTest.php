@@ -225,6 +225,7 @@ class WebhookDeliveryTest extends TestCase
             $this->assertSame('https://billing.example.com/hook', $request->url());
             $this->assertSame(['::[fd00::42]:443'], $options['curl'][CURLOPT_CONNECT_TO]);
             $this->assertSame('', $options['proxy']);
+            $this->assertTrue($options['stream']);
 
             return Http::response('', 204);
         });
@@ -256,7 +257,18 @@ class WebhookDeliveryTest extends TestCase
     {
         Http::preventStrayRequests()->fake();
 
-        foreach (['http://127.0.0.1/hook', 'http://localhost:8081/internal/console/redeem', 'http://169.254.169.254/latest/meta-data/', 'http://100.100.100.200/latest/meta-data/', 'http://[64:ff9b::a9fe:a9fe]/latest/', 'http://[ff02::1]/hook'] as $url) {
+        foreach ([
+            'http://127.0.0.1/hook',
+            'http://localhost:8081/internal/console/redeem',
+            'http://169.254.169.254/latest/meta-data/',
+            'http://100.100.100.200/latest/meta-data/',
+            'http://224.0.0.1/hook',
+            'http://[::127.0.0.1]/hook',
+            'http://[::ffff:0:127.0.0.1]/hook',
+            'http://[64:ff9b::a9fe:a9fe]/latest/',
+            'http://[64:ff9b:1::a9fe:a9fe]/latest/',
+            'http://[ff02::1]/hook',
+        ] as $url) {
             $endpoint = WebhookEndpoint::factory()->create(['url' => $url]);
             $delivery = new WebhookDelivery;
             $delivery->forceFill([

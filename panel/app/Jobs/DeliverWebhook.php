@@ -144,7 +144,8 @@ class DeliverWebhook implements ShouldQueue
                 ->connectTimeout(5)
                 ->withoutRedirecting()
                 // The original URL still controls the HTTP Host and TLS certificate name.
-                ->withOptions(['proxy' => '', 'curl' => [CURLOPT_CONNECT_TO => [$target]]])
+                // Stream the response so a hostile receiver cannot exhaust worker memory with a huge body.
+                ->withOptions(['proxy' => '', 'stream' => true, 'curl' => [CURLOPT_CONNECT_TO => [$target]]])
                 ->withUserAgent('Proxmotion-Webhooks/1.0')
                 ->withHeaders([
                     'Proxmotion-Webhook-Id' => $delivery->event_id,
@@ -153,13 +154,17 @@ class DeliverWebhook implements ShouldQueue
                 ])
                 ->withBody($delivery->payload, 'application/json')
                 ->post($endpoint->url);
+
+            $status = $response->status();
+            $successful = $response->successful();
+            $response->toPsrResponse()->getBody()->close();
         } catch (ConnectionException $e) {
             return [null, 'Connection failed: '.$e->getMessage()];
         }
 
-        return $response->successful()
-            ? [$response->status(), null]
-            : [$response->status(), 'HTTP '.$response->status()];
+        return $successful
+            ? [$status, null]
+            : [$status, 'HTTP '.$status];
     }
 
     /**
@@ -215,7 +220,21 @@ class DeliverWebhook implements ShouldQueue
             $ip = (string) inet_ntop(substr($packed, 12));
         }
 
-        foreach (['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '100.100.100.200/32', '::/128', '::1/128', 'fe80::/10', 'fd00:ec2::254/128', '64:ff9b::/96', 'ff00::/8'] as $range) {
+        foreach ([
+            '0.0.0.0/8',
+            '127.0.0.0/8',
+            '169.254.0.0/16',
+            '100.100.100.200/32',
+            '224.0.0.0/4',
+            '::/96',
+            '::1/128',
+            '::ffff:0:0:0/96',
+            'fe80::/10',
+            'fd00:ec2::254/128',
+            '64:ff9b::/96',
+            '64:ff9b:1::/48',
+            'ff00::/8',
+        ] as $range) {
             if (Cidr::parse($range)->contains($ip)) {
                 return true;
             }
