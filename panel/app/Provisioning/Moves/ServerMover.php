@@ -167,7 +167,8 @@ final readonly class ServerMover
 
             $spec = $this->spec($server);
             [$ipv4Pool, $ipv6Pool] = $sameLocation ? [null, null] : $this->targetPools($server, $location, $spec, $target->ipv4Pool);
-            $bridge = $sameLocation ? $this->currentBridge($server) : ($ipv4Pool ?? $ipv6Pool)?->bridge ?? 'vmbr0';
+            $targetPool = $ipv4Pool ?? $ipv6Pool;
+            $bridge = $sameLocation ? $this->currentBridge($server) : ($targetPool === null ? 'vmbr0' : $targetPool->bridge);
 
             $placement = $this->placer->placeMove(
                 $server,
