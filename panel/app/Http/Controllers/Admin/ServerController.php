@@ -845,7 +845,7 @@ class ServerController extends Controller
 
         // The same backup or snapshot again, and whether the server ran before the first attempt.
         if ($type === TaskType::RestoreBackup || $type === TaskType::RollbackSnapshot) {
-            return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', input: array_intersect_key($previous->input ?? [], array_flip(['backup', 'snapshot', 'was_running'])));
+            return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', input: array_intersect_key($previous->input ?? [], array_flip(['backup', 'snapshot', 'was_running', 'vm_missing'])));
         }
 
         if ($server->guest_type === GuestType::Lxc && $type === TaskType::Reinstall) {

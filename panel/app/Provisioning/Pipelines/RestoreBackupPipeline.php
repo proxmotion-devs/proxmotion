@@ -99,20 +99,26 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
         $client = $this->clients->forCluster($server->cluster);
         $qemu = $client->qemu($server->node->name);
 
-        if (! is_bool($task->input['was_running'] ?? null)) {
-            if ($qemu->config($server->vmid) === null) {
-                // Restored from scratch only under a VMID no VM or container of the cluster has.
-                if (! $client->cluster()->isVmidFree($server->vmid)) {
-                    throw ForeignVm::refused($server->vmid);
-                }
+        if (($task->input['vm_missing'] ?? false) === true) {
+            return null;
+        }
 
-                $task->rememberInput('vm_missing', true);
-                $task->rememberInput('was_running', false);
-                $task->completeStep('stop', 'The VM has no configuration (an earlier restore failed): it is restored from scratch.');
-
-                return null;
+        if ($task->stageValue('stop_sent') !== true && $qemu->config($server->vmid) === null) {
+            // Restored from scratch only under a VMID no VM or container of the cluster has.
+            if (! $client->cluster()->isVmidFree($server->vmid)) {
+                throw ForeignVm::refused($server->vmid);
             }
 
+            $task->rememberInput('vm_missing', true);
+            if (! is_bool($task->input['was_running'] ?? null)) {
+                $task->rememberInput('was_running', false);
+            }
+            $task->completeStep('stop', 'The VM has no configuration (an earlier restore failed): it is restored from scratch.');
+
+            return null;
+        }
+
+        if (! is_bool($task->input['was_running'] ?? null)) {
             if ($client->tasks()->activeForVm($server->node->name, $server->vmid) !== []) {
                 return 5;
             }
@@ -120,10 +126,6 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
             $status = $qemu->status($server->vmid);
             // A paused (suspended, docs/adr/0058) server stays off afterwards.
             $task->rememberInput('was_running', $status['status'] === 'running' && ! $status['paused']);
-        }
-
-        if (($task->input['vm_missing'] ?? false) === true) {
-            return null;
         }
 
         if ($task->stageValue('stop_sent') !== true) {
