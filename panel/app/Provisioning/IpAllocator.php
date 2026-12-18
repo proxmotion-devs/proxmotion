@@ -344,7 +344,7 @@ final class IpAllocator
             ->where('ip_pool_id', $pool->id)
             ->when($compatibleWith !== null && $pool->network_model === NetworkModel::Routed, fn ($query) => $query
                 ->where(fn ($mac) => $mac->whereNull('mac_address')
-                    ->orWhereRaw('LOWER(mac_address) = ?', [strtolower($compatibleWith?->mac_address ?? '')])))
+                    ->orWhereRaw('LOWER(mac_address) = ?', [strtolower($compatibleWith->mac_address ?? '')])))
             ->whereNull('server_id')
             // Held for a server moving here from another location (docs/adr/0037 §3).
             ->whereNull('server_move_id')
