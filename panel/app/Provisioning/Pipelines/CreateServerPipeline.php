@@ -619,12 +619,19 @@ final readonly class CreateServerPipeline implements StagedPipeline
     private function firewall(Task $task, Server $server): null
     {
         $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
-        $qemu->enableAntiSpoofing($server->vmid, $this->network->antiSpoofingAddresses($server));
+        $addresses = $this->network->antiSpoofingAddresses($server);
+        // The clone carries the template's firewall file (rules, IP set entries,
+        // aliases): only what the panel writes may stay on the new VM.
+        $qemu->removeLeftoverFirewall($server->vmid);
+        $qemu->enableAntiSpoofing($server->vmid, $addresses);
+        $qemu->pruneAntiSpoofing($server->vmid, $addresses);
         // A reinstall onto the other platform: SSH ⇄ RDP (docs/adr/0035 §3).
         $note = $task->type === TaskType::Reinstall ? ServerFirewalls::followPlatform($server) : null;
 
         // The panel's rules: isolation (docs/adr/0034), DHCP, the server's firewall (docs/adr/0035).
-        $this->firewallRules->apply($qemu, $server);
+        // The panel made this VM, also for an adopted server being reinstalled:
+        // it gets the rules and an input policy, never Proxmox's default DROP alone.
+        $this->firewallRules->apply($qemu, $server, always: true, changing: true);
         $task->completeStep('firewall', $note);
 
         return null;
