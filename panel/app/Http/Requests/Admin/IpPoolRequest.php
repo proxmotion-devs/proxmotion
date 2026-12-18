@@ -91,7 +91,9 @@ class IpPoolRequest extends FormRequest
 
             $zone = $this->input('reverse_zone');
 
-            if (is_string($zone) && $zone !== '' && ! PtrName::inZone(PtrName::for($network->address), $zone)) {
+            // Both ends of the network must lie in the zone, or a zone narrower than the
+            // network (one /24 of a /23) would be accepted and PTRs of the rest refused.
+            if (is_string($zone) && $zone !== '' && (! PtrName::inZone(PtrName::for($network->address), $zone) || ! PtrName::inZone(PtrName::for($network->lastAddress()), $zone))) {
                 $validator->errors()->add('reverse_zone', __('The reverse zone does not cover this network.'));
             }
 

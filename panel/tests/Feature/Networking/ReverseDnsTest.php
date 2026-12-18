@@ -340,4 +340,30 @@ class ReverseDnsTest extends TestCase
         $this->assertSame($this->powerDns->id, $pool->dns_provider_id);
         $this->assertSame('113.0.203.in-addr.arpa', $pool->reverse_zone);
     }
+
+    public function test_a_reverse_zone_must_cover_the_whole_network_not_only_its_first_address()
+    {
+        $this->actingAs(User::factory()->withTwoFactor()->create());
+        $payload = [
+            'name' => $this->ipv4Pool->name,
+            'network_model' => 'bridged',
+            'gateway' => '203.0.113.1',
+            'bridge' => 'vmbr0',
+            'nameservers' => [],
+            'is_active' => true,
+            'dns_provider' => $this->powerDns->uuid,
+        ];
+        $update = fn (string $zone) => $this->put(route('admin.ip-pools.update', $this->ipv4Pool), [...$payload, 'reverse_zone' => $zone]);
+
+        // A /24 zone holds only one half of a /23.
+        $this->ipv4Pool->forceFill(['network' => '203.0.112.0/23'])->save();
+        $update('112.0.203.in-addr.arpa')->assertSessionHasErrors('reverse_zone');
+        $update('0.203.in-addr.arpa')->assertSessionHasNoErrors();
+
+        // A classless zone below a /24 cannot hold its last address.
+        $this->ipv4Pool->forceFill(['network' => '203.0.113.0/24'])->save();
+        $update('0.113.0.203.in-addr.arpa')->assertSessionHasErrors('reverse_zone');
+        $update('113.0.203.in-addr.arpa')->assertSessionHasNoErrors();
+        $update('0.203.in-addr.arpa')->assertSessionHasNoErrors();
+    }
 }
