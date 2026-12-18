@@ -21,6 +21,9 @@ final class RecipeYaml
 
     public const int MAX_DEPTH = 32;
 
+    /** Total expanded string bytes across all keys and scalar values (4x MAX_DEFINITION_BYTES). */
+    public const int MAX_EXPANDED_BYTES = 262144;
+
     /**
      * @throws ParseException
      */
@@ -28,7 +31,8 @@ final class RecipeYaml
     {
         $value = Yaml::parse($text);
         $budget = self::MAX_NODES;
-        self::walk($value, $budget, 0);
+        $bytes = self::MAX_EXPANDED_BYTES;
+        self::walk($value, $budget, $bytes, 0);
 
         return $value;
     }
@@ -50,7 +54,7 @@ final class RecipeYaml
     /**
      * @throws ParseException
      */
-    private static function walk(mixed $value, int &$budget, int $depth): void
+    private static function walk(mixed $value, int &$budget, int &$bytes, int $depth): void
     {
         if (--$budget < 0) {
             throw new ParseException('It has more than '.self::MAX_NODES.' values (anchors and aliases count each time they are used).');
@@ -60,9 +64,25 @@ final class RecipeYaml
             throw new ParseException('It is nested more than '.self::MAX_DEPTH.' levels deep.');
         }
 
+        if (is_string($value)) {
+            $bytes -= strlen($value);
+            if ($bytes < 0) {
+                throw new ParseException('It expands to more than '.self::MAX_EXPANDED_BYTES.' bytes.');
+            }
+
+            return;
+        }
+
         if (is_array($value)) {
-            foreach ($value as $item) {
-                self::walk($item, $budget, $depth + 1);
+            foreach ($value as $key => $item) {
+                if (is_string($key)) {
+                    $bytes -= strlen($key);
+                    if ($bytes < 0) {
+                        throw new ParseException('It expands to more than '.self::MAX_EXPANDED_BYTES.' bytes.');
+                    }
+                }
+
+                self::walk($item, $budget, $bytes, $depth + 1);
             }
         }
     }
