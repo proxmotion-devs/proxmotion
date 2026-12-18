@@ -31,6 +31,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Moves\MoveTarget;
 use App\Provisioning\Moves\ServerMover;
+use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskFailer;
@@ -605,6 +606,26 @@ class ServerMoveTest extends TestCase
         $inputs = (string) ($this->other->guestFiles[$vmid]['/etc/proxmotion/addresses.json'] ?? '');
         $this->assertStringContainsString($new->address, $inputs);
         $this->assertSame(['check', 'shutdown', 'migrate', 'record', 'adopt', 'configure_network', 'firewall', 'start', 'wait_agent', 'guest_addresses', 'verify'], array_column($task->steps, 'key'));
+    }
+
+    public function test_a_new_address_with_its_own_mac_becomes_the_servers_mac()
+    {
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $fra = Location::factory()->create(['code' => 'fra1']);
+        $pool = IpPool::factory()->for($fra)->create(['network' => '198.51.100.0/29', 'gateway' => '198.51.100.1']);
+        app(GenerateIpAddresses::class)->handle($pool);
+        // Failover addresses with a provider-issued virtual MAC each.
+        $pool->addresses()->get()->each(fn (IpAddress $address, int $i) => $address->forceFill(['mac_address' => sprintf('02:00:00:00:00:%02x', $i + 16)])->save());
+        $pvec1 = $this->otherCluster($fra);
+        $vmid = $this->server->vmid;
+
+        $move = $this->move(new MoveTarget(node: $pvec1));
+
+        $this->assertSame(ServerMoveStatus::Succeeded, $move->status, (string) $move->error);
+        $mac = (string) $this->server->refresh()->ipAddresses()->sole()->mac_address;
+        $this->assertSame($mac, $this->server->mac_address);
+        $this->assertStringContainsString("virtio={$mac}", strtolower((string) $this->other->vms[$vmid]['config']['net0']));
+        $this->assertContains(NetworkConfig::linkLocalAddress($mac), $this->other->vms[$vmid]['ipset']);
     }
 
     public function test_a_failed_move_to_another_location_starts_the_server_again_and_frees_the_new_addresses()

@@ -598,6 +598,14 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
             'description' => VmLabels::description($server),
         ], fn ($value) => $value !== null));
 
+        // A new address with a provider-issued MAC changes the VM's MAC: ownership checks
+        // and the anti-spoofing link-local address written next go by the recorded one.
+        $mac = $this->network->macAddress($qemu->config($server->vmid) ?? []);
+
+        if ($mac !== null && $server->mac_address !== $mac) {
+            $server->forceFill(['mac_address' => $mac])->save();
+        }
+
         $task->completeStep('configure_network', VmLabels::applyTags($qemu, $server));
 
         return null;
