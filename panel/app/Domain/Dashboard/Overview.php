@@ -513,6 +513,12 @@ final readonly class Overview
                     $listed[$key] = [...$listed[$key], ...self::space($storage)];
                 }
 
+                // Its health as the node that sees it worst (one node may have lost it).
+                if ($storage->health->isWorseThan($listed[$key]['health'])) {
+                    $listed[$key]['health'] = $storage->health;
+                    $listed[$key]['health_problems'] = $storage->health_problems ?? [];
+                }
+
                 continue;
             }
 

@@ -9,6 +9,7 @@ use App\Enums\StorageHealth;
 use App\Models\AuditLog;
 use App\Models\Cluster;
 use App\Models\Node;
+use App\Models\Storage;
 use App\Models\User;
 use App\Notifications\AdminAlert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -263,6 +264,34 @@ class StorageHealthTest extends TestCase
             $titles = array_filter($alert->lines, fn (array $line) => $line[0] === 'Storage :storage on node :node:');
 
             return count($titles) === 1;
+        });
+    }
+
+    public function test_a_shared_storage_is_mailed_as_the_node_that_sees_it_worst()
+    {
+        $admin = User::factory()->create(['locale' => 'en']);
+        $this->fakeProxmox([
+            '*/api2/json/cluster/status' => $this->proxmoxFixture('cluster-status'),
+            '*/api2/json/nodes' => Http::response(['data' => [
+                ['node' => 'pve1', 'status' => 'online', 'maxcpu' => 8, 'maxmem' => 1024],
+                ['node' => 'pve2', 'status' => 'online', 'maxcpu' => 8, 'maxmem' => 1024],
+            ]]),
+            '*/api2/json/cluster/resources?type=storage' => Http::response(['data' => [
+                ['storage' => 'nfs-vm', 'node' => 'pve1', 'plugintype' => 'nfs', 'content' => 'images', 'shared' => 1, 'status' => 'available', 'disk' => 85, 'maxdisk' => 100],
+                ['storage' => 'nfs-vm', 'node' => 'pve2', 'plugintype' => 'nfs', 'content' => 'images', 'shared' => 1, 'status' => 'available', 'disk' => 99, 'maxdisk' => 100],
+            ]]),
+        ]);
+
+        $this->sync();
+        // Only storages the panel uses are judged by how full they are.
+        Storage::query()->where('name', 'nfs-vm')->update(['use_for_servers' => true]);
+        $this->sync();
+
+        $this->assertSame(StorageHealth::Critical, Storage::query()->where('name', 'nfs-vm')->whereHas('node', fn ($q) => $q->where('name', 'pve2'))->sole()->health);
+        Notification::assertSentTo($admin, AdminAlert::class, function (AdminAlert $alert) {
+            $titles = array_values(array_filter($alert->lines, fn (array $line) => $line[0] === 'Storage :storage on node :node:'));
+
+            return count($titles) === 1 && ($titles[0][1]['node'] ?? null) === 'pve2';
         });
     }
 

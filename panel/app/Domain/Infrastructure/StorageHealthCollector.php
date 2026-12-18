@@ -56,8 +56,8 @@ final readonly class StorageHealthCollector
 
         /** @var list<array{0: string, 1?: array<string, string|int>}> $lines */
         $lines = [];
-        /** @var list<string> $reportedShared shared storages appear once per node, but are mailed once */
-        $reportedShared = [];
+        /** @var array<string, array{rank: int, lines: list<array{0: string, 1?: array<string, string|int>}>}> $shared shared storages appear once per node, but are mailed once: from the node that sees them worst */
+        $shared = [];
 
         foreach ($nodes as $name => $node) {
             $pools = in_array($name, $online, true) ? $this->readNode($client, $node, $check, $lines, $configs) : null;
@@ -66,14 +66,20 @@ final readonly class StorageHealthCollector
                 $storageLines = [];
                 $this->judgeStorage($storage, $configs, $pools, $cluster->ceph_health, $check, $storageLines, $node);
 
-                if ($storageLines !== [] && ! in_array($storage->name, $reportedShared, true)) {
-                    array_push($lines, ...$storageLines);
+                if ($storageLines === []) {
+                    continue;
+                }
 
-                    if ($storage->is_shared) {
-                        $reportedShared[] = $storage->name;
-                    }
+                if (! $storage->is_shared) {
+                    array_push($lines, ...$storageLines);
+                } elseif (! isset($shared[$storage->name]) || $storage->health->rank() > $shared[$storage->name]['rank']) {
+                    $shared[$storage->name] = ['rank' => $storage->health->rank(), 'lines' => $storageLines];
                 }
             }
+        }
+
+        foreach ($shared as $report) {
+            array_push($lines, ...$report['lines']);
         }
 
         if ($lines !== []) {
