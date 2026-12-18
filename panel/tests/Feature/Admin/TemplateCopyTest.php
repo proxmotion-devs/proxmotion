@@ -259,6 +259,26 @@ class TemplateCopyTest extends TestCase
         $this->assertNotContains($copy->vmid, TemplateCopy::heldVmids($this->cluster));
     }
 
+    public function test_a_migration_that_ended_before_the_deadline_was_noticed_still_finishes_the_copy(): void
+    {
+        Queue::fake([CopyTemplate::class]);
+        $this->proxmox->runningPolls['qmigrate'] = 1;
+        $this->copy()->assertSessionHasNoErrors();
+        $copy = TemplateCopy::query()->sole();
+
+        $this->assertSame(10, app(TemplateCopier::class)->advance($copy));
+        $this->assertSame('migrate', $copy->refresh()->stage);
+
+        // The migration ended while no run looked; the next run comes after the deadline.
+        $this->travelTo($copy->deadline_at->addMinute());
+        $this->assertNull(app(TemplateCopier::class)->advance($copy));
+
+        $copy->refresh();
+        $this->assertSame(TemplateCopyStatus::Succeeded, $copy->status, (string) $copy->error);
+        $this->assertTrue($this->proxmox->vms[$copy->vmid]['template']);
+        $this->assertSame('pve2', $this->proxmox->vms[$copy->vmid]['node']);
+    }
+
     public function test_a_clone_past_its_deadline_is_left_to_end_before_the_vm_is_deleted(): void
     {
         Queue::fake([CopyTemplate::class]);
