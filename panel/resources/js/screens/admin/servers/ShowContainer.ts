@@ -1,6 +1,6 @@
 import { setLayoutProps, useHttp } from '@inertiajs/vue3';
 import { useTaskPolling } from '@/composables/useTaskPolling';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { index, password, show } from '@/routes/admin/servers';
 import type { Option, ServerStatus, TaskProgress } from '@/types/admin';
 
@@ -59,9 +59,21 @@ export function useShowContainer(props: Readonly<Props>) {
     const elsewhere = computed(
         () => props.live?.vm === 'elsewhere' || props.live?.vm === 'moving',
     );
+    // Fetched as JSON and kept only here, like the VM page: the password never
+    // becomes a page prop, is dropped when the page or its server changes, and
+    // a late answer for an earlier request is ignored.
     const passwordRequest = useHttp();
     const revealedPassword = ref<string | null>(null);
     const passwordFailed = ref(false);
+
+    let generation = 0;
+    const clearPassword = () => {
+        generation++;
+        revealedPassword.value = null;
+        passwordFailed.value = false;
+    };
+    onBeforeUnmount(clearPassword);
+
     watch(
         () => {
             const task = props.tasks.find(
@@ -69,12 +81,13 @@ export function useShowContainer(props: Readonly<Props>) {
             );
             return task ? `${task.uuid}:${task.status}` : null;
         },
-        () => {
-            revealedPassword.value = null;
-        },
+        clearPassword,
+        { flush: 'sync' },
     );
+    watch(() => props.server.uuid, clearPassword, { flush: 'sync' });
 
     async function revealPassword() {
+        const request = ++generation;
         passwordFailed.value = false;
         try {
             const response = (await passwordRequest.submit(
@@ -82,9 +95,10 @@ export function useShowContainer(props: Readonly<Props>) {
             )) as {
                 password: string | null;
             };
-            revealedPassword.value = response.password;
+            if (request === generation)
+                revealedPassword.value = response.password;
         } catch {
-            passwordFailed.value = true;
+            if (request === generation) passwordFailed.value = true;
         }
     }
     return {
