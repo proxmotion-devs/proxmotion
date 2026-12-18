@@ -151,8 +151,11 @@ final readonly class PowerPipeline
 
         if ($action === PowerAction::Start || $action === PowerAction::Reboot) {
             $this->clearRebootRequired($server, $qemu);
-            // A new QEMU process: old disk copies of a disk move are free now.
-            $this->staleVolumes->clean($server);
+            // Only a new QEMU process frees old disk copies of a disk move: a Start of a VM
+            // that already ran (or was paused) keeps the process that may still hold them.
+            if ($action === PowerAction::Reboot || ! $running) {
+                $this->staleVolumes->clean($server);
+            }
             $this->refreshGuest($task, $server);
         }
     }
