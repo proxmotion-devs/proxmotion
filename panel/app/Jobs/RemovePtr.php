@@ -8,6 +8,7 @@ use App\Domain\Networking\ReverseDns\PtrName;
 use App\Domain\Networking\ReverseDns\ReverseDnsDrivers;
 use App\Models\IpAddress;
 use App\Models\IpPool;
+use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
@@ -20,7 +21,14 @@ class RemovePtr implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 5;
+    public int $tries = 0;
+
+    public int $maxExceptions = 5;
+
+    public function retryUntil(): DateTimeInterface
+    {
+        return now()->addHours(6);
+    }
 
     public function __construct(
         public int $poolId,

@@ -210,6 +210,17 @@ class ReverseDnsTest extends TestCase
         $this->assertSame($publish->middleware()[0]->getLockKey($publish), $remove->middleware()[0]->getLockKey($remove));
     }
 
+    public function test_ptr_lock_contention_does_not_consume_the_exception_budget(): void
+    {
+        $this->freezeTime();
+
+        foreach ([new PublishPtr($this->address->id), new RemovePtr($this->address->ip_pool_id, $this->address->address)] as $job) {
+            $this->assertSame(0, $job->tries);
+            $this->assertSame(5, $job->maxExceptions);
+            $this->assertEquals(now()->addHours(6), $job->retryUntil());
+        }
+    }
+
     public function test_a_delayed_remove_ptr_job_does_not_wipe_a_reassigned_addresses_new_ptr()
     {
         $this->usePowerDns();
