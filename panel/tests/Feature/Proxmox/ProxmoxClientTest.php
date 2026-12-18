@@ -274,6 +274,29 @@ class ProxmoxClientTest extends TestCase
         }
     }
 
+    public function test_a_remote_migration_error_never_echoes_the_target_token(): void
+    {
+        $endpoint = new RemoteEndpoint('192.0.2.20', 8006, 'move@pve!incoming', 'target/secret+value', 'AA:BB');
+        $value = $endpoint->toParameter();
+        Http::preventStrayRequests()->fake(fn () => Create::promiseFor(new Response(400, ['Content-Type' => 'application/json'], json_encode([
+            'errors' => ['target-endpoint' => $value, 'target-storage' => 'cannot use target/secret+value'],
+        ], JSON_THROW_ON_ERROR), '1.1', 'Rejected '.rawurlencode('target/secret+value'))));
+
+        try {
+            $this->client()->post('/nodes/pve1/qemu/100/remote_migrate', ['target-endpoint' => $value, 'target-storage' => 'local-lvm']);
+            $this->fail('Expected an exception.');
+        } catch (ProxmoxRequestFailed $error) {
+            $this->assertStringContainsString('target-endpoint: Invalid value.', $error->getMessage());
+            foreach (['target/secret+value', rawurlencode('target/secret+value'), urlencode('target/secret+value')] as $sensitive) {
+                $this->assertStringNotContainsString($sensitive, $error->getMessage());
+            }
+        }
+
+        foreach (['target/secret+value', 'target%2Fsecret%2Bvalue', 'target%2Fsecret%2Bvalue', 'target\/secret+value'] as $text) {
+            $this->assertStringNotContainsString('secret', $endpoint->mask("failed: {$text}"));
+        }
+    }
+
     public function test_guest_agent_errors_do_not_echo_private_input_or_file_data(): void
     {
         $secret = 'a-test-guest-secret';
