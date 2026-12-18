@@ -37,18 +37,26 @@ final class ErrorPages
         }
 
         if ($status === 419) {
+            if (! self::canGoBack($request)) {
+                return $response;
+            }
+
             Inertia::flash('toast', ['type' => 'error', 'message' => __('The page expired. Please try again.')]);
 
-            return back();
+            return redirect()->to(self::backTarget($request));
         }
 
         if ($status === 429) {
+            if (! self::canGoBack($request)) {
+                return $response;
+            }
+
             $seconds = (int) $response->headers->get('Retry-After', '0');
             Inertia::flash('toast', ['type' => 'error', 'message' => $seconds > 0
                 ? __('Too many requests. Try again in :seconds seconds.', ['seconds' => (string) $seconds])
                 : __('Too many requests. Wait a moment and try again.')]);
 
-            return back();
+            return redirect()->to(self::backTarget($request));
         }
 
         if (! in_array($status, self::STATUSES, true) || ($status === 500 && config('app.debug') === true)) {
@@ -58,6 +66,49 @@ final class ErrorPages
         return Inertia::render('errors/Show', [...self::shared($request), 'status' => $status])
             ->toResponse($request)
             ->setStatusCode($status);
+    }
+
+    /**
+     * Only a form sent from a page goes back to it with a toast. A page itself
+     * (a GET) keeps its plain answer: sent back to itself, it would be refused
+     * again and loop.
+     */
+    private static function canGoBack(Request $request): bool
+    {
+        return ! $request->isMethodSafe();
+    }
+
+    /**
+     * The page the request came from, when it is one of the panel's own pages;
+     * the start page otherwise, so a forged Referer never sends anyone away.
+     */
+    private static function backTarget(Request $request): string
+    {
+        $referer = $request->headers->get('referer');
+        $home = url('/');
+
+        if (! is_string($referer) || $referer === '') {
+            return $home;
+        }
+
+        if (str_starts_with($referer, '/') && ! str_starts_with($referer, '//') && ! str_contains($referer, '\\')) {
+            return $referer;
+        }
+
+        $parts = parse_url($referer);
+
+        if ($parts === false || ! isset($parts['scheme'], $parts['host'])) {
+            return $home;
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
+
+        $sameOrigin = $scheme === $request->getScheme()
+            && strtolower($parts['host']) === strtolower($request->getHost())
+            && $port === $request->getPort();
+
+        return $sameOrigin ? $referer : $home;
     }
 
     /**
