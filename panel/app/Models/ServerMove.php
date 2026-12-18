@@ -87,8 +87,10 @@ class ServerMove extends Model
      */
     public static function unsettledServerIds(?iterable $serverIds = null): array
     {
+        $ids = $serverIds === null ? null : (is_array($serverIds) ? $serverIds : iterator_to_array($serverIds, false));
+
         return array_values(array_unique(array_map('intval', self::query()
-            ->when($serverIds !== null, fn ($query) => $query->whereIn('server_id', is_array($serverIds) ? $serverIds : iterator_to_array($serverIds)))
+            ->when($ids !== null, fn ($query) => $query->whereIn('server_id', $ids))
             ->where(fn ($query) => $query
                 ->where(fn ($unrecorded) => $unrecorded->whereNotNull('migrated_at')->whereNull('recorded_at'))
                 ->orWhereNotNull('settling_at'))
