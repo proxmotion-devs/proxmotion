@@ -10,6 +10,7 @@ use App\Domain\Backups\ServerSnapshots;
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\AppInstallationStatus;
 use App\Enums\BackupKind;
+use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Jobs\RunServerTask;
@@ -338,6 +339,36 @@ class BackupTest extends TestCase
         $this->assertStringContainsString('size=40960M', (string) $this->vm()['config']['scsi0']);
         $this->assertTrue($task->input['grown']);
         $this->assertContains('guest_disk', array_column($task->steps, 'key'));
+    }
+
+    public function test_a_failed_restore_leaves_the_server_in_error_until_it_is_retried()
+    {
+        $this->take();
+        $backup = Backup::query()->sole();
+        $this->proxmox->failBackup = 'unable to restore VM - disk write error';
+
+        $task = $this->backups()->restore($this->server, $backup, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame(ServerStatus::Error, $this->server->refresh()->status, 'Its disk is in no known state.');
+
+        $this->proxmox->failBackup = null;
+        $this->actingAs($this->admin)->post(route('admin.servers.retry', $this->server))->assertSessionHasNoErrors();
+
+        $retry = $this->server->tasks()->latest('id')->firstOrFail();
+        $this->assertSame(TaskType::RestoreBackup, $retry->type);
+        $this->assertSame(TaskStatus::Succeeded, $retry->status, (string) $retry->error);
+        $this->assertSame($backup->uuid, $retry->input['backup']);
+        $this->assertSame(ServerStatus::Active, $this->server->refresh()->status);
+    }
+
+    public function test_a_restore_that_fails_before_the_disk_is_touched_keeps_the_server_active()
+    {
+        $this->take();
+        $this->proxmox->vms[$this->server->vmid]['status'] = 'stopped';
+        app(TaskFailer::class)->fail($this->server->tasks()->forceCreate(['type' => TaskType::RestoreBackup, 'status' => TaskStatus::Running, 'steps' => []]), 'unreachable');
+
+        $this->assertSame(ServerStatus::Active, $this->server->refresh()->status);
     }
 
     public function test_no_restore_while_an_app_script_runs()

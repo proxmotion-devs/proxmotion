@@ -181,6 +181,27 @@ class SnapshotTest extends TestCase
         $this->assertFalse($this->server->refresh()->disk_resize_pending);
     }
 
+    public function test_a_failed_rollback_leaves_the_server_in_error_until_it_is_retried()
+    {
+        $this->take();
+        $snapshot = Snapshot::query()->sole();
+        $this->proxmox->failSnapshot = 'rollback failed: disk error';
+
+        $task = $this->snapshots()->rollback($this->server, $snapshot, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertSame(ServerStatus::Error, $this->server->refresh()->status);
+
+        $this->proxmox->failSnapshot = null;
+        $this->actingAs($this->admin)->post(route('admin.servers.retry', $this->server))->assertSessionHasNoErrors();
+
+        $retry = $this->server->tasks()->latest('id')->firstOrFail();
+        $this->assertSame(TaskType::RollbackSnapshot, $retry->type);
+        $this->assertSame(TaskStatus::Succeeded, $retry->status, (string) $retry->error);
+        $this->assertSame(ServerStatus::Active, $this->server->refresh()->status);
+        $this->assertSame('running', $this->vm()['status'], 'It ran before the first attempt.');
+    }
+
     public function test_no_rollback_while_an_app_script_runs()
     {
         $this->take();

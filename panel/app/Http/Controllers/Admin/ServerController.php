@@ -818,15 +818,23 @@ class ServerController extends Controller
 
     public function retry(Server $server, #[CurrentUser] User $admin): RedirectResponse
     {
-        // Retry whatever left the server in error: a delete, a reinstall or (by default) the creation.
+        // Retry whatever left the server in error: a delete, a reinstall, a restore,
+        // a rollback or (by default) the creation.
         $previous = $server->tasks()->latest('id')->first();
         $type = match ($previous?->type) {
             TaskType::Terminate => TaskType::Terminate,
             TaskType::Reinstall => TaskType::Reinstall,
+            TaskType::RestoreBackup => TaskType::RestoreBackup,
+            TaskType::RollbackSnapshot => TaskType::RollbackSnapshot,
             default => TaskType::Create,
         };
 
         $allowedFrom = $server->isStranded() ? [$server->status] : [ServerStatus::Error];
+
+        // The same backup or snapshot again, and whether the server ran before the first attempt.
+        if ($type === TaskType::RestoreBackup || $type === TaskType::RollbackSnapshot) {
+            return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', input: array_intersect_key($previous->input ?? [], array_flip(['backup', 'snapshot', 'was_running'])));
+        }
 
         if ($server->guest_type === GuestType::Lxc && $type === TaskType::Reinstall) {
             return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', secret: $previous->secret, input: $previous->input);
