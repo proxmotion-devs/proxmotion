@@ -90,9 +90,17 @@ function confirmAction(label: string, go: () => void) {
                 }}<input type="file" @change="ui.importDraft"
             /></label>
             <div v-if="ui.confirmingImport">
-                <button type="button" @click="ui.runImport">
+                <button
+                    type="button"
+                    :disabled="ui.importing"
+                    @click="ui.runImport"
+                >
                     {{ $t('Replace draft') }}</button
-                ><button type="button" @click="ui.confirmingImport = false">
+                ><button
+                    type="button"
+                    :disabled="ui.importing"
+                    @click="ui.confirmingImport = false"
+                >
                     {{ $t('Cancel') }}
                 </button>
             </div>
