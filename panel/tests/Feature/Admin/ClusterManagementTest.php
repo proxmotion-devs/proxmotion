@@ -15,6 +15,7 @@ use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Models\Location;
 use App\Models\Node;
+use App\Models\PlacementGroup;
 use App\Models\Server;
 use App\Models\ServerMove;
 use App\Models\Storage;
@@ -170,9 +171,29 @@ class ClusterManagementTest extends AdminTestCase
         $this->put(route('admin.clusters.update', $target), $this->payload($other, ['token_secret' => '']))
             ->assertSessionHasErrors('location');
 
-        $move->forceFill(['status' => ServerMoveStatus::Succeeded])->save();
+        $move->forceFill(['status' => ServerMoveStatus::Failed, 'migrated_at' => now()])->save();
+        $this->put(route('admin.clusters.update', $target), $this->payload($other, ['token_secret' => '']))
+            ->assertSessionHasErrors('location');
+
+        $move->forceFill(['status' => ServerMoveStatus::Succeeded, 'recorded_at' => now()])->save();
         $this->put(route('admin.clusters.update', $target), $this->payload($other, ['token_secret' => '']))
             ->assertSessionHasNoErrors();
+    }
+
+    public function test_cluster_location_change_preserves_placement_group_membership(): void
+    {
+        Queue::fake();
+        $this->fakeProxmox();
+        $cluster = Cluster::factory()->create();
+        $node = Node::factory()->for($cluster)->create();
+        $group = PlacementGroup::factory()->for($cluster->location)->create();
+        $group->nodes()->attach($node);
+
+        $this->put(route('admin.clusters.update', $cluster), $this->payload(Location::factory()->create(), ['token_secret' => '']))
+            ->assertSessionHasErrors('location');
+
+        $this->assertSame($group->location_id, $cluster->refresh()->location_id);
+        $this->assertTrue($group->nodes()->whereKey($node->id)->exists());
     }
 
     public function test_the_secret_is_never_sent_to_the_browser()
