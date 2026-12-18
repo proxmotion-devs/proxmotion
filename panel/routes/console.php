@@ -60,7 +60,7 @@ Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRoll
 // Scheduled backups in the backup window, and backups of servers terminated longer ago than
 // Keep backups of terminated servers (docs/adr/0051 §6).
 Schedule::command('backups:schedule')->everyTenMinutes()->withoutOverlapping(10);
-Schedule::command('backups:prune')->daily();
+Schedule::command('backups:prune')->daily()->withoutOverlapping(60);
 
 // Follow app installers running inside servers (docs/adr/0015).
 Schedule::command('apps:poll')->everyMinute()->withoutOverlapping(10);
