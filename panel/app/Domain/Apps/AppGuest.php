@@ -41,7 +41,7 @@ final class AppGuest
     {
         $reserved = [...self::LIBRARY_FILES['linux'], ...self::LIBRARY_FILES['windows'], ...array_values(self::STOP_FILES)];
 
-        return in_array(strtolower($path), $reserved, true);
+        return in_array(strtolower(trim($path)), $reserved, true);
     }
 
     /**

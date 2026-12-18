@@ -27,9 +27,9 @@ use Symfony\Component\Yaml\Yaml;
 final readonly class RecipeEditor
 {
     /** Paths a recipe file may have (recipe-v2.schema.json, $defs/script). */
-    public const FILE_PATH = '/^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*\.(sh|ps1)$/';
+    public const FILE_PATH = '/\A[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*\.(sh|ps1)\z/';
 
-    public const SLUG = '/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/';
+    public const SLUG = '/\A[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\z/';
 
     /** At most this much diff text is kept in one audit log entry. */
     public const MAX_DIFF_BYTES = 65536;

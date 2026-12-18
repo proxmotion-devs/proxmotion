@@ -74,7 +74,7 @@ final readonly class AppPackages
 
         $slug = $definition['slug'] ?? null;
 
-        if (! is_string($slug) || preg_match('/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/', $slug) !== 1) {
+        if (! is_string($slug) || preg_match('/\A[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\z/', $slug) !== 1) {
             throw ValidationException::withMessages(['package' => __('The package has no valid slug in its recipe.yaml.')]);
         }
 
