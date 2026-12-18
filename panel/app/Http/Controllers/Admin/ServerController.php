@@ -318,12 +318,6 @@ class ServerController extends Controller
                 ->map(fn (AppRecipe $app) => ['app' => $app, 'problem' => $eligibility->forServer($app, $server)]);
         };
 
-        // A secret shown once: on HTTPS (Web Crypto needs a secure context) keep it out
-        // of the browser's history state in plain text.
-        if (request()->secure() && session()->has('revealed_app_outputs')) {
-            Inertia::encryptHistory();
-        }
-
         $page = Inertia::render('admin/servers/Show', [
             'server' => [
                 'uuid' => $server->uuid,
@@ -383,7 +377,6 @@ class ServerController extends Controller
             ],
             'tasks' => fn () => $this->recentTasks($server, $failer, $plan, $estimates),
             // Outputs of one installed app, after Show details (AppController::outputs()).
-            'revealedAppOutputs' => session('revealed_app_outputs'),
             // Asked from Proxmox after the page has loaded, so a slow cluster does not block it.
             'power' => Inertia::defer(fn () => $liveState()['power']),
             // Whether the VM is where the panel recorded it (ServerLiveState).
@@ -569,7 +562,14 @@ class ServerController extends Controller
                 ->values(),
         ]);
 
-        return $this->secretPage($page, session()->has('revealed_app_outputs'));
+        // Outputs revealed once go as flash data, which Inertia never writes into
+        // the browser's history, so they stay out of it on HTTP as well as HTTPS.
+        $revealed = session('revealed_app_outputs');
+        if (is_array($revealed)) {
+            $page->flash('revealedAppOutputs', $revealed);
+        }
+
+        return $this->secretPage($page, is_array($revealed));
     }
 
     /**

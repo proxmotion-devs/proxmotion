@@ -76,6 +76,20 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_signing_out_clears_the_browsers_page_history()
+    {
+        $user = User::factory()->create();
+
+        $this->assertFalse($this->get(route('login'))->viewData('page')['clearHistory'] ?? false);
+
+        $this->actingAs($user)->post(route('logout'))->assertRedirect(route('home'));
+
+        // The next page tells Inertia to drop its history and the key that
+        // encrypted it, so going back cannot show pages of the session.
+        $this->assertTrue($this->get(route('login'))->viewData('page')['clearHistory'] ?? false);
+        $this->assertFalse($this->get(route('login'))->viewData('page')['clearHistory'] ?? false);
+    }
+
     public function test_users_are_rate_limited()
     {
         $user = User::factory()->create();
