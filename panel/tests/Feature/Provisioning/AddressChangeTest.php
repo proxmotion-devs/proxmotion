@@ -396,4 +396,31 @@ class AddressChangeTest extends TestCase
         $this->post(route('admin.servers.reapply-addresses', $server))->assertRedirect(route('login'));
         $this->assertCount(1, $this->addresses($server));
     }
+
+    public function test_a_reassigned_address_from_before_a_succeeded_task_is_not_released_again()
+    {
+        $server = $this->server(ipv4: 2);
+        $extra = $server->ipAddresses()->where('is_primary', false)->sole();
+
+        // Earlier failed task wanted to release $extra, then a later task succeeded.
+        $server->tasks()->forceCreate([
+            'type' => TaskType::ChangeAddresses,
+            'status' => TaskStatus::Failed,
+            'input' => ['release_address_ids' => [$extra->id]],
+            'steps' => [],
+        ]);
+        $server->tasks()->forceCreate([
+            'type' => TaskType::ChangeAddresses,
+            'status' => TaskStatus::Succeeded,
+            'input' => [],
+            'steps' => [],
+        ]);
+
+        // Reapply must keep $extra instead of stripping it.
+        $addresses = $this->addresses($server);
+        $task = app(AddressChanger::class)->reapply($server, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame($addresses, $this->addresses($server));
+    }
 }

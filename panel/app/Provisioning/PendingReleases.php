@@ -24,10 +24,17 @@ final class PendingReleases
      */
     public static function of(Server $server): array
     {
+        $lastSucceededId = Task::query()
+            ->where('server_id', $server->id)
+            ->whereIn('type', self::TYPES)
+            ->where('status', TaskStatus::Succeeded)
+            ->max('id');
+
         $ids = Task::query()
             ->where('server_id', $server->id)
             ->whereIn('type', self::TYPES)
             ->where('status', TaskStatus::Failed)
+            ->when(is_numeric($lastSucceededId), fn ($query) => $query->where('id', '>', (int) $lastSucceededId))
             ->latest('id')
             ->limit(100)
             ->get(['id', 'input'])
