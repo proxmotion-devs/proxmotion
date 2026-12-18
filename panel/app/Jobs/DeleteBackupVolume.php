@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use App\Models\Backup;
 use App\Provisioning\Pipelines\DeleteBackupPipeline;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -20,7 +21,7 @@ use Throwable;
  * the terminated server) and is logged, so it can be found and removed by
  * hand.
  */
-class DeleteBackupVolume implements ShouldQueue
+class DeleteBackupVolume implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
@@ -29,9 +30,16 @@ class DeleteBackupVolume implements ShouldQueue
     /** Longer than DeleteBackupPipeline's wait for the delete task. */
     public int $timeout = 900;
 
+    public int $uniqueFor = 1800;
+
     private const int RETRY_SECONDS = 300;
 
     public function __construct(public int $backupId) {}
+
+    public function uniqueId(): string
+    {
+        return (string) $this->backupId;
+    }
 
     public function handle(DeleteBackupPipeline $pipeline): void
     {
