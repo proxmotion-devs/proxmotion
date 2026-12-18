@@ -10,6 +10,7 @@ use App\Domain\Servers\ReinstallLimitReached;
 use App\Domain\Servers\ReinstallLimits;
 use App\Domain\Servers\ServerPower;
 use App\Domain\Servers\ServerReinstaller;
+use App\Domain\Usage\SuspensionTakeover;
 use App\Domain\Usage\TrafficPeriods;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
@@ -29,6 +30,7 @@ use App\Provisioning\ResourceChanger;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskRunner;
 use App\Proxmox\Exceptions\ProxmoxException;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -115,22 +117,29 @@ class ServerController extends ApiController
             ->withReinstalls($reinstalls->usage($server));
     }
 
-    public function suspend(Request $request, Server $server): JsonResponse
+    public function suspend(Request $request, Server $server, SuspensionTakeover $takeover): JsonResponse
     {
         $reason = $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? null;
 
         // Suspended by the panel over its traffic quota or a usage limit: the suspension becomes
         // the billing system's, so the panel never unsuspends it by itself (docs/adr/0039 §8).
-        if ($server->status === ServerStatus::Suspended && $server->suspension_cause !== null) {
-            $server->forceFill(['suspension_cause' => null, 'suspension_reason' => $reason ?? $server->suspension_reason])->save();
+        try {
+            $takenOver = $takeover->takeOver($server, $reason);
+        } catch (ProvisioningException $e) {
+            return $this->conflict($e->translatedMessage());
+        }
+
+        if ($takenOver) {
             AuditLog::record('server.suspended', $this->token($request), $server, ['hostname' => $server->hostname, 'taken_over' => true], $request->ip());
 
             return ServerResource::make($server->load(self::with()))->response();
         }
 
-        return $this->startTask($request, $server, TaskType::Suspend, [ServerStatus::Active], 'server.suspended', function () use ($server, $reason) {
-            // Shown in the admin panel; cleared again when the server is unsuspended.
-            $server->forceFill(['suspension_reason' => $reason])->save();
+        // Shown in the admin panel; cleared again when the server is unsuspended. Written
+        // under the server's lock with the task, so a suspension that fails at once never
+        // leaves it on an active server.
+        return $this->startTask($request, $server, TaskType::Suspend, [ServerStatus::Active], 'server.suspended', guard: function (Server $current) use ($reason): void {
+            $current->forceFill(['suspension_reason' => $reason])->save();
         });
     }
 
@@ -255,14 +264,14 @@ class ServerController extends ApiController
      * @param  list<ServerStatus>  $allowedFrom
      * @param  (callable(): void)|null  $queued  runs once the task is queued
      */
-    private function startTask(Request $request, Server $server, TaskType $type, array $allowedFrom, string $auditAction, ?callable $queued = null): JsonResponse
+    private function startTask(Request $request, Server $server, TaskType $type, array $allowedFrom, string $auditAction, ?callable $queued = null, ?Closure $guard = null): JsonResponse
     {
         if (! in_array($server->status, $allowedFrom, true)) {
             return $this->notPossible($server);
         }
 
         try {
-            $task = $this->tasks->start($server, $type, $this->token($request), allowedFrom: $allowedFrom);
+            $task = $this->tasks->start($server, $type, $this->token($request), allowedFrom: $allowedFrom, guard: $guard);
         } catch (ProvisioningException $e) {
             return $this->conflict($e->translatedMessage());
         }
