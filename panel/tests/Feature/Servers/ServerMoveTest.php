@@ -162,6 +162,22 @@ class ServerMoveTest extends TestCase
         $this->assertSame(WebhookEvent::ServerMoved, WebhookEvent::forTask(TaskType::Move, true));
     }
 
+    public function test_a_move_task_is_due_for_redispatch_once_it_is_committed()
+    {
+        Queue::fake([RunServerTask::class]);
+        $pve2 = Node::query()->where('name', 'pve2')->sole();
+
+        $task = $this->move(new MoveTarget(node: $pve2))->tasks()->sole();
+
+        // A dispatch lost after the commit is published again by tasks:redispatch.
+        $this->assertSame(TaskStatus::Queued, $task->status);
+        $this->assertNotNull($task->dispatch_due_at);
+        Queue::assertPushed(RunServerTask::class, 1);
+        $task->forceFill(['dispatch_due_at' => now()->subMinutes(2)])->save();
+        $this->artisan('tasks:redispatch')->assertSuccessful();
+        Queue::assertPushed(RunServerTask::class, 2);
+    }
+
     public function test_a_failed_migration_leaves_the_server_where_it_was()
     {
         $this->proxmox->failMigration = 'migration aborted';
