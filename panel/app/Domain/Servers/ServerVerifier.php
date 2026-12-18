@@ -270,7 +270,7 @@ final readonly class ServerVerifier
     private function guestChecks(GuestAgentResource $agent, Server $server, array $gateways): array
     {
         $dns = (string) PanelSettings::get('verify_dns_name');
-        $dns = preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i', $dns) === 1 ? strtolower($dns) : '';
+        $dns = preg_match('/\A(?=.{1,253}\z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/i', $dns) === 1 ? strtolower($dns) : '';
         $windows = $this->guestScripts->platform($server) === OsPlatform::Windows;
 
         $command = $windows

@@ -31,7 +31,7 @@ class CustomScriptRequest extends FormRequest
             'name' => [
                 'required', 'string', 'max:64',
                 // Letters, digits, spaces and . _ - ( ): it names a task step and a log.
-                'regex:/^[\pL\pN][\pL\pN ._()\-]*$/u',
+                'regex:/\A[\pL\pN][\pL\pN ._()\-]*\z/u',
                 Rule::unique('custom_scripts', 'name')
                     ->where('os_template_id', $template instanceof OsTemplate ? $template->id : null)
                     ->ignore($script instanceof CustomScript ? $script->id : null),

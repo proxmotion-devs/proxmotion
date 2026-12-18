@@ -86,7 +86,7 @@ final class RecipeLoader
     public function load(string $slug): array
     {
         // Only a slug the schema allows becomes part of a path (never ".." or "/").
-        if (preg_match('/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/', $slug) !== 1) {
+        if (preg_match('/\A[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\z/', $slug) !== 1) {
             throw new RecipeInvalid($slug, ['The recipe directory name is not a valid slug.']);
         }
 
@@ -326,7 +326,7 @@ final class RecipeLoader
 
         foreach (is_array($recipe->definition['firewall'] ?? null) ? $recipe->definition['firewall'] : [] as $rule) {
             foreach (is_array($rule) ? $rule : [] as $value) {
-                if (is_string($value) && preg_match('/^\{\{ inputs\.([a-z0-9_]+) \}\}$/', $value, $match) === 1 && $recipe->input($match[1]) === null) {
+                if (is_string($value) && preg_match('/\A\{\{ inputs\.([a-z0-9_]+) \}\}\z/', $value, $match) === 1 && $recipe->input($match[1]) === null) {
                     $errors[] = "Firewall rule refers to the unknown input {$match[1]}.";
                 }
             }
