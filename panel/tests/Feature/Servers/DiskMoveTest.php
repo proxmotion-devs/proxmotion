@@ -334,6 +334,30 @@ class DiskMoveTest extends TestCase
         $this->assertContains($old, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
     }
 
+    public function test_stale_volumes_keeps_volumes_while_snapshots_exist(): void
+    {
+        $vmid = $this->server->vmid;
+        $old = "local-lvm:vm-{$vmid}-cloudinit";
+        $this->proxmox->leftoverVolumes['local-lvm'][] = ['volid' => $old, 'vmid' => $vmid, 'in_use' => false];
+        $this->proxmox->snapshots[$vmid]['snap1'] = ['description' => 'keep', 'snaptime' => 100];
+        $this->server->forceFill(['stale_volumes' => [$old]])->save();
+
+        app(StaleVolumes::class)->clean($this->server);
+
+        $this->assertSame([$old], $this->server->refresh()->stale_volumes);
+        $this->assertContains($old, array_column($this->proxmox->leftoverVolumes['local-lvm'], 'volid'));
+    }
+
+    public function test_stale_volumes_with_pending_keeps_both_active_and_pending_volumes(): void
+    {
+        $refs = StaleVolumes::referenced(StaleVolumes::withPending(
+            ['ide2' => 'local-lvm:vm-5-cloudinit,media=cdrom'],
+            ['ide2' => 'ssd:vm-5-cloudinit,media=cdrom', 'unused0' => 'nfs:5/vm-5-disk-0.qcow2'],
+        ));
+
+        $this->assertSame(['local-lvm:vm-5-cloudinit', 'ssd:vm-5-cloudinit', 'nfs:5/vm-5-disk-0.qcow2'], $refs);
+    }
+
     public function test_stale_volumes_reads_the_volumes_a_configuration_names()
     {
         $this->assertSame(
