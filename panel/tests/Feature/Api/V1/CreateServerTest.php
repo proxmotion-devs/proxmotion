@@ -338,6 +338,31 @@ class CreateServerTest extends ApiTestCase
         $this->assertSame(2, $attempts);
     }
 
+    public function test_conflict_responses_are_not_stored_so_the_request_can_be_retried(): void
+    {
+        $attempts = 0;
+        Route::middleware([AuthenticateApiToken::class, 'api.idempotent'])->post('api/v1/test-conflict', function () use (&$attempts) {
+            return ++$attempts === 1 ? response()->json(['message' => 'Conflict'], 409) : response()->json(['data' => 'ok'], 201);
+        });
+        $headers = ['Idempotency-Key' => 'retry-conflict'];
+
+        $this->api('POST', '/api/v1/test-conflict', headers: $headers)->assertConflict();
+        $this->assertSame(0, IdempotencyKey::query()->count());
+
+        $this->api('POST', '/api/v1/test-conflict', headers: $headers)->assertCreated()->assertHeaderMissing('Idempotent-Replayed');
+        $this->assertSame(2, $attempts);
+    }
+
+    public function test_idempotency_keys_are_case_sensitive(): void
+    {
+        $this->api('POST', '/api/v1/servers', $this->payload(), headers: ['Idempotency-Key' => 'order-a'])->assertAccepted();
+        $this->api('POST', '/api/v1/servers', $this->payload(['hostname' => 'second.example.com', 'external_id' => 'ext-2']), headers: ['Idempotency-Key' => 'order-A'])
+            ->assertAccepted()
+            ->assertHeaderMissing('Idempotent-Replayed');
+
+        $this->assertSame(2, IdempotencyKey::query()->count());
+    }
+
     public function test_stored_answers_are_pruned_after_a_day()
     {
         $this->api('POST', '/api/v1/servers', $this->payload(), headers: ['Idempotency-Key' => 'old'])->assertAccepted();
