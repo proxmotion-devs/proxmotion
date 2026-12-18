@@ -9,6 +9,7 @@ use App\Models\Cluster;
 use App\Models\IpPool;
 use App\Models\Location;
 use App\Models\Node;
+use App\Models\ProxmoxTemplate;
 use App\Models\Server;
 
 /**
@@ -47,6 +48,59 @@ class NodeRemovalTest extends AdminTestCase
         $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
 
         $this->assertNotSoftDeleted($node);
+    }
+
+    private function templateOn(Node $node): ProxmoxTemplate
+    {
+        $node->storages()->forceCreate(['name' => 'local-lvm', 'type' => 'lvmthin', 'content' => ['images'], 'is_shared' => false]);
+
+        return ProxmoxTemplate::query()->forceCreate([
+            'cluster_id' => $node->cluster_id,
+            'node_id' => $node->id,
+            'vmid' => 9000,
+            'name' => 'debian-13',
+            'disk_storages' => ['local-lvm'],
+        ]);
+    }
+
+    public function test_a_removed_nodes_templates_go_with_it_and_the_pages_still_open()
+    {
+        $node = $this->goneNode();
+        $template = $this->templateOn($node);
+
+        $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
+
+        $this->assertSoftDeleted($node);
+        $this->assertModelMissing($template);
+        $this->get(route('admin.os-templates.index'))->assertOk();
+        $this->get(route('admin.clusters.show', $node->cluster))->assertOk();
+    }
+
+    public function test_a_template_left_on_a_removed_node_breaks_nothing()
+    {
+        // Removed before its templates were deleted with it.
+        $node = $this->goneNode();
+        $template = $this->templateOn($node);
+        $node->delete();
+
+        $template = ProxmoxTemplate::query()->findOrFail($template->id);
+        $this->assertTrue($template->node?->is($node));
+        $this->assertFalse($template->onSharedStorage());
+        $this->get(route('admin.os-templates.index'))->assertOk();
+        $this->get(route('admin.clusters.show', $node->cluster))->assertOk();
+    }
+
+    public function test_templates_left_on_removed_nodes_are_deleted_by_the_upgrade()
+    {
+        $node = $this->goneNode();
+        $template = $this->templateOn($node);
+        $node->delete();
+        $kept = $this->templateOn(Node::factory()->create());
+
+        (require database_path('migrations/2026_12_27_000001_delete_templates_of_removed_nodes.php'))->up();
+
+        $this->assertModelMissing($template);
+        $this->assertModelExists($kept);
     }
 
     public function test_a_gone_node_is_removed_and_its_terminated_servers_keep_it()
