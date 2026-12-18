@@ -82,10 +82,10 @@ final class AddressInput
         $outside = [];
         $tooMany = false;
 
-        $tokens = preg_split('/[\s,;]+/', trim($input), flags: PREG_SPLIT_NO_EMPTY) ?: [];
+        $tokens = array_unique(preg_split('/[\s,;]+/', trim($input), flags: PREG_SPLIT_NO_EMPTY) ?: []);
 
         foreach ($tokens as $token) {
-            $expanded = self::expand($token, $version);
+            $expanded = self::expand($token, $version, $network, self::OUTSIDE_KEPT - count($outside));
 
             if ($expanded === null) {
                 $invalid[] = $token;
@@ -118,7 +118,7 @@ final class AddressInput
     /**
      * @return list<string>|null null when the token is not valid for this IP version
      */
-    private static function expand(string $token, IpVersion $version): ?array
+    private static function expand(string $token, IpVersion $version, ?Cidr $network, int $outsideNeeded): ?array
     {
         $flag = $version === IpVersion::V4 ? FILTER_FLAG_IPV4 : FILTER_FLAG_IPV6;
 
@@ -130,14 +130,26 @@ final class AddressInput
             return null; // ranges and blocks are IPv4 only
         }
 
+        $netBounds = null;
+        if ($network !== null && $network->version === 4) {
+            $netFirst = (int) ip2long($network->address);
+            $netBounds = [$netFirst, $netFirst + (1 << (32 - $network->prefix)) - 1];
+        }
+
         // Range: 203.0.113.10-203.0.113.20 (or the short form 203.0.113.10-20)
-        if (preg_match('/^([\d.]+)-([\d.]+)$/', $token, $match) === 1) {
+        if (preg_match('/\A([\d.]+)-([\d.]+)\z/', $token, $match) === 1) {
             $end = str_contains($match[2], '.') ? $match[2] : preg_replace('/\d+$/', $match[2], $match[1]);
             $from = ip2long($match[1]);
             $to = ip2long((string) $end);
 
             if ($from === false || $to === false || $from > $to || $to - $from >= self::MAX_ADDRESSES) {
                 return null;
+            }
+
+            if ($netBounds !== null && ($to < $netBounds[0] || $from > $netBounds[1])) {
+                $limit = max(0, $outsideNeeded);
+
+                return $limit === 0 ? [] : array_map(fn (int $ip) => (string) long2ip($ip), range($from, min($to, $from + $limit - 1)));
             }
 
             return array_map(fn (int $ip) => (string) long2ip($ip), range($from, $to));
@@ -152,8 +164,15 @@ final class AddressInput
             }
 
             $first = (int) ip2long($block->address);
+            $last = $first + (1 << (32 - $block->prefix)) - 1;
 
-            return array_map(fn (int $ip) => (string) long2ip($ip), range($first, $first + 2 ** (32 - $block->prefix) - 1));
+            if ($netBounds !== null && ($last < $netBounds[0] || $first > $netBounds[1])) {
+                $limit = max(0, $outsideNeeded);
+
+                return $limit === 0 ? [] : array_map(fn (int $ip) => (string) long2ip($ip), range($first, min($last, $first + $limit - 1)));
+            }
+
+            return array_map(fn (int $ip) => (string) long2ip($ip), range($first, $last));
         }
 
         return null;

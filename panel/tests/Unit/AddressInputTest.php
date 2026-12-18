@@ -78,4 +78,20 @@ class AddressInputTest extends TestCase
         $this->assertSame($parsed->outside, array_values(array_unique($parsed->outside)));
         $this->assertSame('198.51.0.0', $parsed->outside[0]);
     }
+
+    public function test_many_disjoint_outside_blocks_do_not_exhaust_cpu()
+    {
+        $blocks = [];
+        for ($second = 0; $second < 32; $second++) {
+            for ($third = 0; $third < 256; $third += 16) {
+                $blocks[] = "10.{$second}.{$third}.0/20";
+            }
+        }
+
+        $parsed = AddressInput::parse(implode(' ', $blocks).' 203.0.113.10', IpVersion::V4, Cidr::parse('203.0.113.0/24'));
+
+        $this->assertSame(['203.0.113.10'], $parsed->addresses);
+        $this->assertFalse($parsed->tooMany);
+        $this->assertCount(6, $parsed->outside);
+    }
 }
