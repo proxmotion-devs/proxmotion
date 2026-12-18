@@ -282,6 +282,19 @@ final readonly class AppInstaller
 
                 $this->ensureNothingRunning($current, except: $installation);
                 $this->ensureNotInstalled($current, $installation->app_recipe_id, except: $installation);
+
+                if (! $installation->is_trial) {
+                    $active = (bool) AppRecipe::query()->whereKey($installation->app_recipe_id)->lockForUpdate()->value('is_active');
+
+                    if (! $active) {
+                        throw new AppNotEligible('This app is not available.');
+                    }
+
+                    if ($installation->version->recipe()->billing === 'paid'
+                        && ! $current->appEntitlements()->active()->where('app_recipe_id', $installation->app_recipe_id)->lockForUpdate()->exists()) {
+                        throw new AppNotEntitled('This app has to be bought for the server first.');
+                    }
+                }
             },
         );
         $installation->forceFill(['task_id' => $task->id])->save();
