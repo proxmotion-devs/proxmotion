@@ -159,7 +159,9 @@ class IpPoolRequest extends FormRequest
         $data['reverse_zone'] = $this->filled('reverse_zone') ? strtolower(rtrim($this->string('reverse_zone')->toString(), '.')) : null;
         $data['rdns_require_forward'] = $this->boolean('rdns_require_forward');
         $data['isolate_guests'] = $this->boolean('isolate_guests');
-        $data['gateway'] = $this->filled('gateway') ? $this->string('gateway')->toString() : null;
+        // One spelling per address (2001:0db8::2 and 2001:db8::2 are the same gateway), as the pool's
+        // addresses are stored, so ProtectedAddresses keeps it out of the allocation.
+        $data['gateway'] = $this->filled('gateway') ? Cidr::canonical($this->string('gateway')->toString()) : null;
 
         if ($this->pool() === null) {
             $data['location_id'] = Location::query()->where('uuid', $this->string('location'))->value('id');

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Domain\Infrastructure\ClusterSynchronizer;
+use App\Domain\Networking\ProtectedAddresses;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
 use App\Enums\ServerMoveKind;
@@ -145,6 +146,34 @@ class IpPoolManagementTest extends AdminTestCase
             ->assertSessionHasNoErrors();
 
         $this->assertSame('203.0.113.0/28', IpPool::query()->sole()->network);
+    }
+
+    public function test_an_ipv6_gateway_is_stored_canonically_and_never_handed_out()
+    {
+        $location = Location::factory()->create();
+
+        $this->post(route('admin.ip-pools.store'), $this->payload($location, [
+            'version' => 6,
+            'network' => '2001:db8::/64',
+            'gateway' => '2001:0DB8::2',
+            'nameservers' => ['2001:db8::53'],
+            'add_mode' => 'list',
+            'addresses' => "2001:db8::2\n2001:db8::3",
+        ]))->assertSessionHasNoErrors();
+
+        $pool = IpPool::query()->sole();
+        $this->assertSame('2001:db8::2', $pool->gateway);
+        $this->assertSame(['2001:db8::3'], $pool->addresses()->pluck('address')->all());
+    }
+
+    public function test_a_gateway_saved_in_another_spelling_is_still_protected()
+    {
+        $pool = IpPool::factory()->ipv6()->create();
+        $pool->forceFill(['network' => '2001:db8::/64', 'gateway' => '2001:0db8:0000::2'])->save();
+
+        $protected = app(ProtectedAddresses::class)->for($pool);
+
+        $this->assertSame('Gateway', $protected['2001:db8::2'] ?? null);
     }
 
     public function test_whole_networks_cannot_be_added_for_ipv6()

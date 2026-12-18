@@ -24,7 +24,8 @@ final class ProtectedAddresses
         $protected = [];
 
         if ($pool->gateway !== null) {
-            $protected[$pool->gateway] = 'Gateway';
+            // Pools saved before gateways were canonicalized may spell an IPv6 gateway differently.
+            $protected[Cidr::canonical($pool->gateway)] = 'Gateway';
         }
 
         $network = Cidr::parse($pool->network);
