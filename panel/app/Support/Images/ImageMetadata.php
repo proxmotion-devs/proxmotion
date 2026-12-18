@@ -18,8 +18,13 @@ final class ImageMetadata
     /** PNG chunks holding text or EXIF. */
     private const array PNG_DROPPED = ['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'];
 
-    /** JPEG markers after SOI holding EXIF/XMP (APP1), IPTC (APP13) and comments (COM). */
-    private const array JPEG_DROPPED = [0xE1, 0xED, 0xFE];
+    /**
+     * JPEG markers holding EXIF/XMP (APP1), Ducky (APP12), IPTC (APP13) and comments
+     * (COM). APP2 is dropped too unless it holds an ICC profile, which stays.
+     */
+    private const array JPEG_DROPPED = [0xE1, 0xEC, 0xED, 0xFE];
+
+    private const string JPEG_ICC = "ICC_PROFILE\0";
 
     /** WebP chunks holding EXIF and XMP, and the VP8X flags announcing them. */
     private const array WEBP_DROPPED = ['EXIF', 'XMP '];
@@ -83,8 +88,9 @@ final class ImageMetadata
 
         $out = "\xFF\xD8";
         $offset = 2;
+        $size = strlen($bytes);
 
-        while ($offset + 4 <= strlen($bytes)) {
+        while ($offset + 2 <= $size) {
             if ($bytes[$offset] !== "\xFF") {
                 return null;
             }
@@ -98,23 +104,66 @@ final class ImageMetadata
                 continue;
             }
 
-            // Start of scan: the compressed image follows to the end of the file.
-            if ($marker === 0xDA) {
-                return $out.substr($bytes, $offset);
+            // End of image: anything after it (appended metadata, another file) is left out.
+            if ($marker === 0xD9) {
+                return $out."\xFF\xD9";
+            }
+
+            // Markers without a length: TEM and restart markers.
+            if ($marker === 0x01 || ($marker >= 0xD0 && $marker <= 0xD7)) {
+                $out .= substr($bytes, $offset, 2);
+                $offset += 2;
+
+                continue;
+            }
+
+            if ($offset + 4 > $size) {
+                return null;
             }
 
             // Segment length, itself included.
             $length = (ord($bytes[$offset + 2]) << 8) | ord($bytes[$offset + 3]);
 
-            if ($length < 2 || $offset + 2 + $length > strlen($bytes)) {
+            if ($length < 2 || $offset + 2 + $length > $size) {
                 return null;
             }
 
-            if (! in_array($marker, self::JPEG_DROPPED, true)) {
+            $icc = $marker === 0xE2 && substr($bytes, $offset + 4, strlen(self::JPEG_ICC)) === self::JPEG_ICC;
+
+            if (! in_array($marker, self::JPEG_DROPPED, true) && ($marker !== 0xE2 || $icc)) {
                 $out .= substr($bytes, $offset, 2 + $length);
             }
 
             $offset += 2 + $length;
+
+            // Start of scan: compressed data follows up to the next marker that is not
+            // a stuffed 0xFF00 or a restart marker. Progressive files have several scans,
+            // with more segments (and possibly metadata) between them.
+            if ($marker === 0xDA) {
+                $scan = $offset;
+
+                while (true) {
+                    $next = strpos($bytes, "\xFF", $scan);
+
+                    // A file cut short in its scan holds no marker after it, so no metadata.
+                    if ($next === false || $next + 1 >= $size) {
+                        return $out.substr($bytes, $offset);
+                    }
+
+                    $following = ord($bytes[$next + 1]);
+
+                    if ($following === 0x00 || $following === 0xFF || ($following >= 0xD0 && $following <= 0xD7)) {
+                        $scan = $next + 1;
+
+                        continue;
+                    }
+
+                    break;
+                }
+
+                $out .= substr($bytes, $offset, $next - $offset);
+                $offset = $next;
+            }
         }
 
         return null;
