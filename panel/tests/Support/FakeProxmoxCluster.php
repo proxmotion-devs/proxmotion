@@ -132,6 +132,9 @@ class FakeProxmoxCluster
     /** VM deletions that fail this many times more while listing an RBD pool, deleting nothing. */
     public int $destroyListFailures = 0;
 
+    /** How many firewall rules may still be added before the next one is refused (null: no limit). */
+    public ?int $ruleAddsBeforeFailure = null;
+
     /** Disk resizes that fail this many times more on the storage's lock, changing nothing. */
     public int $resizeLockTimeouts = 0;
 
@@ -1505,6 +1508,10 @@ class FakeProxmoxCluster
      */
     private function addRule(int $vmid, array $data): PromiseInterface
     {
+        if ($this->ruleAddsBeforeFailure !== null && $this->ruleAddsBeforeFailure-- <= 0) {
+            return Http::response(['data' => null, 'errors' => ['rule' => 'refused']], 500);
+        }
+
         // New rules go to the top, as Proxmox puts them without `pos`.
         array_unshift($this->vms[$vmid]['rules'], $data);
 
