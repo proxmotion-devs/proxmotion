@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Migration;
 
+use App\Domain\Networking\ProtectedAddresses;
 use App\Enums\NetworkModel;
 use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
@@ -26,6 +27,7 @@ use App\Provisioning\ResourceLimits;
 use App\Proxmox\Data\BootDisk;
 use App\Proxmox\Data\VmResource;
 use App\Proxmox\ProxmoxClientFactory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -38,6 +40,7 @@ final readonly class AdoptServer
     public function __construct(
         private ProxmoxClientFactory $clients,
         private NetworkConfig $network,
+        private ProtectedAddresses $protected,
     ) {}
 
     /**
@@ -81,6 +84,11 @@ final readonly class AdoptServer
      */
     public function adopt(Cluster $cluster, int $vmid, ?Package $package, NetworkModel $networkModel, array $ipAddressIds, ?User $actor = null, ?string $externalId = null, ?string $externalClientId = null, ?BillingSystem $billingSystem = null): Server
     {
+        // NAT servers need the panel's NAT gateway, which does not exist yet.
+        if ($networkModel === NetworkModel::Nat) {
+            throw ProvisioningException::unsupportedNetworkModel();
+        }
+
         $vm = collect($this->candidates($cluster))->firstWhere('vmid', $vmid)
             ?? throw new ProvisioningException('VM :vmid was not found, is already managed, or is not in the resource pool.', ['vmid' => (string) $vmid]);
 
@@ -148,6 +156,8 @@ final readonly class AdoptServer
                     throw new ProvisioningException('Some of the selected IP addresses are not free or belong to another location.');
                 }
 
+                $this->checkAddresses($addresses, $networkModel);
+
                 $server = new Server;
                 $server->forceFill([
                     'billing_system_id' => $billingSystem?->id,
@@ -200,6 +210,42 @@ final readonly class AdoptServer
                 return $server;
             });
         });
+    }
+
+    /**
+     * The addresses become the server's anti-spoofing IP set once its firewall is applied:
+     * never a gateway, network, broadcast or Proxmox node address, and only addresses of
+     * pools of the server's network model on one bridge and VLAN, as a new server gets.
+     *
+     * @param  Collection<int, IpAddress>  $addresses
+     *
+     * @throws ProvisioningException
+     */
+    private function checkAddresses(Collection $addresses, NetworkModel $networkModel): void
+    {
+        $protected = [];
+        $segment = null;
+
+        foreach ($addresses as $address) {
+            $pool = $address->pool;
+            $protected[$pool->id] ??= $this->protected->for($pool);
+
+            if (isset($protected[$pool->id][$address->address])) {
+                throw new ProvisioningException(':address cannot be given to a server (:reason).', ['address' => $address->address, 'reason' => __($protected[$pool->id][$address->address])]);
+            }
+
+            if ($pool->network_model !== $networkModel) {
+                throw new ProvisioningException(':address is not an address of a pool of the chosen network model.', ['address' => $address->address]);
+            }
+
+            $here = $pool->bridge.'|'.($pool->vlan_tag ?? '');
+
+            if ($segment !== null && $segment !== $here) {
+                throw new ProvisioningException('The selected IP addresses must all be on one bridge and VLAN.');
+            }
+
+            $segment = $here;
+        }
     }
 
     /**

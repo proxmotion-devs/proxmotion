@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Migration\AdoptServer;
+use App\Domain\Networking\ProtectedAddresses;
 use App\Enums\NetworkModel;
 use App\Http\Controllers\Controller;
 use App\Jobs\AddVmToPool;
@@ -31,8 +32,9 @@ use Inertia\Response;
  */
 class AdoptionController extends Controller
 {
-    public function create(Request $request, AdoptServer $adopt): Response
+    public function create(Request $request, AdoptServer $adopt, ProtectedAddresses $protected): Response
     {
+        $protectedByPool = [];
         $cluster = Cluster::query()->where('uuid', $request->string('cluster'))->first();
         $candidates = [];
         $outside = [];
@@ -74,13 +76,21 @@ class AdoptionController extends Controller
             'packages' => Package::query()->orderBy('name')->get(['uuid', 'name'])
                 ->map(fn (Package $package) => ['value' => $package->uuid, 'label' => $package->name]),
             'addresses' => $cluster === null ? [] : IpAddress::query()
+                ->with('pool')
                 ->whereNull('server_id')
                 ->whereNull('server_move_id')
                 ->where('is_reserved', false)
-                ->whereHas('pool', fn ($query) => $query->where('location_id', $cluster->location_id))
+                ->whereHas('pool', fn ($query) => $query->where('location_id', $cluster->location_id)->where('network_model', '!=', NetworkModel::Nat))
                 ->orderBy('id')
                 ->limit(2000)
-                ->get(['id', 'address'])
+                ->get(['id', 'address', 'ip_pool_id'])
+                // Never offered: a gateway, network, broadcast or node address in the IP set would allow spoofing it.
+                ->reject(function (IpAddress $address) use ($protected, &$protectedByPool): bool {
+                    $protectedByPool[$address->ip_pool_id] ??= $protected->for($address->pool);
+
+                    return isset($protectedByPool[$address->ip_pool_id][$address->address]);
+                })
+                ->values()
                 ->map(fn (IpAddress $address) => ['value' => $address->id, 'label' => $address->address]),
         ]);
     }
@@ -133,7 +143,7 @@ class AdoptionController extends Controller
             'external_id' => ['nullable', 'string', 'max:191', Rule::unique('servers', 'live_external_id')->where('billing_system_id', $billingSystem?->id)],
             'external_client_id' => ['nullable', 'string', 'max:191'],
             'package' => ['nullable', 'string', Rule::exists('packages', 'uuid')],
-            'network_model' => ['required', Rule::enum(NetworkModel::class)],
+            'network_model' => ['required', Rule::enum(NetworkModel::class)->except([NetworkModel::Nat])],
             'addresses' => ['array'],
             'addresses.*' => ['integer', 'distinct'],
         ]);
