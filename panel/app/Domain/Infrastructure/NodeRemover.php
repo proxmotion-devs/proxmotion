@@ -86,7 +86,9 @@ final readonly class NodeRemover
             ->where(fn ($query) => $query->where('source_node_id', $node->id)->orWhere('target_node_id', $node->id))
             ->where(fn ($query) => $query
                 ->whereIn('status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
-                ->orWhere(fn ($query) => $query->where('status', ServerMoveStatus::Failed)->whereNotNull('migrated_at')->whereNull('recorded_at')))
+                ->orWhere(fn ($query) => $query->where('status', ServerMoveStatus::Failed)->whereNotNull('migrated_at')->whereNull('recorded_at'))
+                // Failed while Proxmox may still be copying the VM (moves:recheck settles it).
+                ->orWhere(fn ($query) => $query->where('status', ServerMoveStatus::Failed)->whereNotNull('settling_at')))
             ->exists();
     }
 
