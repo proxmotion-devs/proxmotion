@@ -209,9 +209,10 @@ final readonly class AppLogs
         }
 
         $raw = '';
+        $agent = null;
+        $installation = $log->installation;
 
         try {
-            $installation = $log->installation;
             $server = $installation->server;
             $client = $this->clients->forCluster($server->cluster);
             app(VmOwnership::class)->assertServer($client, $server);
@@ -233,6 +234,12 @@ final readonly class AppLogs
             }
         }
 
+        // A script that failed, timed out or was cancelled may have reported (and printed)
+        // secret outputs before it ended: read them only to mask them, never to keep them.
+        $reported = $final && $outputs === [] && $agent !== null
+            ? self::reportedSecrets($agent, $installation->server->vmid, $log->run?->guestDirectory() ?? $installation->guestDirectory(), $log->run?->declaredOutputs() ?? $installation->version->recipe()->outputs)
+            : [];
+
         if (! $final) {
             $end = strrpos($raw, "\n");
 
@@ -244,7 +251,7 @@ final readonly class AppLogs
             }
         }
 
-        $secrets = $this->secrets($log, $outputs);
+        $secrets = [...$this->secrets($log, $outputs), ...$reported];
         $text = self::mask(self::clean($raw), $secrets);
         $existing = $log->content ?? '';
 
@@ -341,6 +348,30 @@ final readonly class AppLogs
     private function secrets(AppLog $log, array $outputs): array
     {
         return self::secretsOf($log->installation, $log->run, $outputs);
+    }
+
+    /**
+     * The secret text outputs a script reported in outputs.json before it ended
+     * without success: only to mask them in its log and status, never kept.
+     *
+     * @param  list<RecipeOutput>  $declared
+     * @return list<string>
+     */
+    public static function reportedSecrets(GuestAgentResource $agent, int $vmid, string $directory, array $declared): array
+    {
+        $declared = array_values(array_filter($declared, fn (RecipeOutput $output): bool => $output->secret && ! $output->isFile()));
+
+        if ($declared === []) {
+            return [];
+        }
+
+        try {
+            $outputs = GuestOutputs::read($agent, $vmid, $directory, $declared);
+        } catch (ProxmoxException) {
+            return [];
+        }
+
+        return array_values(array_map(fn (array $output): string => $output['value'], $outputs));
     }
 
     /**
