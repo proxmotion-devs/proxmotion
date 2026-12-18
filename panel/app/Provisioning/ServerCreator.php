@@ -229,7 +229,7 @@ final readonly class ServerCreator
                 }
 
                 if ($order->app !== null) {
-                    $this->apps->queueOrdered($server, $order->app, $appInputs, $actor, null);
+                    $this->apps->queueOrdered($server, $order->app, $appInputs, $actor, null, newServer: true);
                 }
 
                 $task = $this->tasks->start($server, TaskType::Create, $actor);
