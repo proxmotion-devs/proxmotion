@@ -105,9 +105,19 @@ class ServerMove extends Model
      */
     public function markFailed(string $message, bool $settling = false): void
     {
+        // A note already on a settling move (a VM the stopped copy left at the
+        // target, with how to remove it) stays after the failure's message.
+        $error = $message;
+        $note = trim((string) $this->error);
+        if ($settling && $note !== '' && ! str_contains($note, $message)) {
+            $error = rtrim($message).(preg_match('/[.!?]$/', rtrim($message)) === 1 ? ' ' : '. ').$note;
+        } elseif ($settling && $note !== '') {
+            $error = $note;
+        }
+
         $this->forceFill([
             'status' => ServerMoveStatus::Failed,
-            'error' => $message,
+            'error' => $error,
             'finished_at' => now(),
             'settling_at' => $settling && $this->migrated_at === null ? now() : null,
         ])->save();

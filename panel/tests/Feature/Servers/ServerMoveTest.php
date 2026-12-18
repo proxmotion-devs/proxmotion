@@ -980,6 +980,41 @@ class ServerMoveTest extends TestCase
         $this->assertSame(0, IpAddress::query()->whereNotNull('server_move_id')->count());
     }
 
+    public function test_a_copy_stopped_at_the_deadline_that_left_a_vm_at_the_target_keeps_the_target_held(): void
+    {
+        config(['proxmotion.moves.deadline_minutes' => 30]);
+        $this->proxmox->runningPolls['qmigrate'] = 10;
+        $this->proxmox->stoppedMigrationLeavesTarget = true;
+        $move = $this->queuedLocationMove();
+        $task = $move->tasks()->sole();
+        $held = $move->reservedAddresses()->pluck('id')->all();
+        $this->work(0, $task);
+
+        Carbon::setTestNow(Carbon::now()->addMinutes(31));
+        $this->proxmox->timeouts['GET #^/nodes/[^/]+/tasks/[^/]+/status$#'] = 1;
+        $this->work(1, $task);
+
+        $task->refresh();
+        $move->refresh();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertNotSame([], $this->proxmox->stoppedTasks, 'The copy still running is stopped.');
+        $this->assertArrayHasKey($move->target_vmid, $this->other->vms, 'The stopped copy left its VM at the target.');
+        $this->assertNotNull($move->settling_at, 'Not settled while the target keeps a VM.');
+        $this->assertSame($held, $move->reservedAddresses()->pluck('id')->all());
+        $this->assertContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+        $this->assertStringContainsString('The task did not finish within 30 minutes.', (string) $move->error);
+        $this->assertStringContainsString("qm destroy {$move->target_vmid}", (string) $move->error, 'How to remove it is kept.');
+
+        // An administrator removed it as root: the next look releases the target.
+        unset($this->other->vms[$move->target_vmid]);
+        app()->call([Queue::pushed(StopMoveMigration::class)->last(), 'handle']);
+
+        $move->refresh();
+        $this->assertNull($move->settling_at);
+        $this->assertSame([], $move->reservedAddresses()->pluck('id')->all());
+        $this->assertNotContains($move->target_vmid, ServerMove::heldVmids($move->targetCluster));
+    }
+
     public function test_a_start_of_the_copy_cut_off_by_pveproxy_holds_the_target_until_proxmox_says_the_vm_moved(): void
     {
         // pveproxy gave up forwarding after 30 s, but the source node started the migration
