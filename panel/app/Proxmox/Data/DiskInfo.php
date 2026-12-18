@@ -38,12 +38,25 @@ final readonly class DiskInfo
         return new self(
             devpath: (string) $data['devpath'],
             model: $text($data['model'] ?? null),
-            serial: $text($data['serial'] ?? null),
+            serial: self::serial($text($data['serial'] ?? null)),
             type: $text($data['type'] ?? null),
             sizeBytes: is_numeric($data['size'] ?? null) ? (int) $data['size'] : null,
             used: $text($data['used'] ?? null),
             smart: ($smart = $text($data['health'] ?? null)) !== null ? strtoupper($smart) : null,
             wearout: is_numeric($wearout) ? max(0, min(100, (int) $wearout)) : null,
         );
+    }
+
+    /**
+     * A serial number that identifies a disk, or null: disks behind RAID controllers and
+     * some virtual or NVMe disks report a placeholder every one of them shares.
+     */
+    public static function serial(?string $serial): ?string
+    {
+        if ($serial === null) {
+            return null;
+        }
+
+        return in_array(strtolower(trim($serial)), ['', 'unknown', 'n/a', 'na', 'none', 'null', '0', '-'], true) ? null : $serial;
     }
 }
