@@ -452,12 +452,8 @@ export function useEdit(props: Readonly<Props>) {
         })),
     );
 
-    const openTrial = () => {
-        trialForm.clearErrors();
-        trialForm.server =
-            props.testServers.find((server) => server.problem === null)?.uuid ??
-            null;
-        trialForm.inputs = Object.fromEntries(
+    const defaultTrialInputs = () =>
+        Object.fromEntries(
             props.trialInputs
                 .filter((input) => input.default !== null)
                 .map((input) => [
@@ -465,6 +461,13 @@ export function useEdit(props: Readonly<Props>) {
                     input.default as string | number | boolean,
                 ]),
         );
+
+    const openTrial = () => {
+        trialForm.clearErrors();
+        trialForm.server =
+            props.testServers.find((server) => server.problem === null)?.uuid ??
+            null;
+        trialForm.inputs = defaultTrialInputs();
         trialOpen.value = true;
     };
 
@@ -533,7 +536,10 @@ export function useEdit(props: Readonly<Props>) {
     watch(
         () => trialForm.server,
         () => {
-            if (trialOpen.value) clearInputs();
+            if (trialOpen.value) {
+                trialForm.inputs = defaultTrialInputs();
+                trialForm.clearErrors();
+            }
         },
         { flush: 'sync' },
     );
@@ -604,17 +610,29 @@ export function useEdit(props: Readonly<Props>) {
             }
         },
     });
+    const importing = ref(false);
     const runImport = () => {
         const archive = pendingArchive.value;
 
-        if (archive === null) {
+        if (archive === null || importing.value) {
             return;
         }
 
+        importing.value = true;
         router.post(
             importDraftRoute(props.app.slug),
             { archive },
-            { forceFormData: true, preserveScroll: true, onSuccess: reset },
+            {
+                forceFormData: true,
+                preserveScroll: true,
+                onSuccess: () => {
+                    pendingArchive.value = null;
+                    reset();
+                },
+                onFinish: () => {
+                    importing.value = false;
+                },
+            },
         );
     };
 
@@ -704,6 +722,7 @@ export function useEdit(props: Readonly<Props>) {
         importDraft,
         pendingArchive,
         confirmingImport,
+        importing,
         runImport,
         statusTone,
         statusLabels,

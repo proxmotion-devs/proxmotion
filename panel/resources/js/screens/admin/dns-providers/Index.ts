@@ -1,7 +1,7 @@
 import { fields } from '../infrastructure';
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import { store, test, update } from '@/routes/admin/dns-providers';
 
@@ -57,6 +57,9 @@ export function useIndex() {
         },
         { flush: 'sync' },
     );
+    onScopeDispose(() => {
+        form.api_key = '';
+    });
     const submit = () =>
         dialogOpen.value &&
         !form.processing &&

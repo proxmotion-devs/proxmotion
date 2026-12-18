@@ -58,6 +58,8 @@ export function useAppLog(props: Readonly<AppLogProps>, open: Ref<boolean>) {
         const follow = atEnd();
         loading.value = true;
 
+        let stopRetry = false;
+
         try {
             const response = await fetch(
                 show.url(log, {
@@ -75,6 +77,9 @@ export function useAppLog(props: Readonly<AppLogProps>, open: Ref<boolean>) {
             }
 
             if (!response.ok) {
+                if ([401, 403, 404, 422].includes(response.status)) {
+                    stopRetry = true;
+                }
                 throw new Error(String(response.status));
             }
 
@@ -100,7 +105,7 @@ export function useAppLog(props: Readonly<AppLogProps>, open: Ref<boolean>) {
             if (current === generation) {
                 loading.value = false;
 
-                if (open.value && (live.value || failed.value)) {
+                if (open.value && !stopRetry && (live.value || failed.value)) {
                     timer = setTimeout(load, POLL_MS);
                 }
             }

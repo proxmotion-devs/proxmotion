@@ -685,7 +685,7 @@ export function useShow(props: Readonly<Props>) {
         confirmingReboot,
         restartForChanges: () =>
             props.power === 'running'
-                ? controller.confirm()
+                ? controller.choose('reboot')
                 : controller.choose('start'),
         ...useServerActions(props),
         ...useServerAccess(props, details.tab),

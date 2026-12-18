@@ -1,6 +1,6 @@
 import { fields } from '../infrastructure';
 import { useForm } from '@inertiajs/vue3';
-import { computed, watch, type Ref } from 'vue';
+import { computed, onScopeDispose, watch, type Ref } from 'vue';
 import { store, update } from '@/routes/admin/clusters';
 import type { Cluster, LocationOption } from '@/types/admin';
 
@@ -22,6 +22,10 @@ export function useClusterEditor(
         verify_tls: true,
         resource_pool: 'proxmotion',
         is_active: true,
+    });
+
+    onScopeDispose(() => {
+        form.token_secret = '';
     });
 
     const locationOptions = computed(() =>
