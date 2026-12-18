@@ -147,4 +147,25 @@ class AppEntitlementTest extends TestCase
             $this->assertSame(1, $server->tasks()->count(), 'Only the create task.');
         }
     }
+
+    public function test_a_right_revoked_before_a_reinstall_queues_its_app_is_not_granted_again()
+    {
+        $server = $this->server();
+        $this->entitlements()->grant($server, $this->paid, AppEntitlementSource::Api, null);
+        $installations = $server->appInstallations()->count();
+
+        // ServerReinstaller validated the app while the right was active; a billing
+        // system revoked it before the reinstall's transaction queued the app.
+        $this->entitlements()->revoke($server, $this->paid, null);
+
+        try {
+            app(AppInstaller::class)->queueOrdered($server, $this->paid, [], $this->admin, null);
+            $this->fail('A reinstall queued a paid app whose right was revoked.');
+        } catch (AppNotEntitled) {
+        }
+
+        $this->assertFalse($this->entitlements()->has($server, $this->paid), 'The revoked right came back.');
+        $this->assertSame(1, $server->appEntitlements()->count());
+        $this->assertSame($installations, $server->appInstallations()->count());
+    }
 }
