@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Session\EncryptedStore;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Features;
 use Tests\TestCase;
@@ -17,6 +18,12 @@ class AuthenticationTest extends TestCase
         $response = $this->get(route('login'));
 
         $response->assertOk();
+    }
+
+    public function test_sessions_are_encrypted_by_default(): void
+    {
+        $this->assertTrue(config('session.encrypt'));
+        $this->assertInstanceOf(EncryptedStore::class, app('session')->driver());
     }
 
     public function test_users_can_authenticate_using_the_login_screen()
