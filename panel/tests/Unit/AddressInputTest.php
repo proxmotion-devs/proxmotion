@@ -94,4 +94,16 @@ class AddressInputTest extends TestCase
         $this->assertFalse($parsed->tooMany);
         $this->assertCount(6, $parsed->outside);
     }
+
+    public function test_partially_overlapping_and_non_canonical_blocks_are_clamped_and_deduplicated()
+    {
+        // Many non-canonical tokens referencing the same /20 that only partially overlaps the /24 pool.
+        $tokens = array_map(fn (int $host) => "203.0.112.{$host}/20", range(1, 250));
+        $parsed = AddressInput::parse(implode(' ', $tokens), IpVersion::V4, Cidr::parse('203.0.113.0/24'));
+
+        $this->assertCount(256, $parsed->addresses);
+        $this->assertFalse($parsed->tooMany);
+        $this->assertCount(6, $parsed->outside);
+        $this->assertSame('203.0.112.0', $parsed->outside[0]);
+    }
 }

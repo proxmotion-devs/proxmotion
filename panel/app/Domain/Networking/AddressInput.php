@@ -80,12 +80,13 @@ final class AddressInput
         $addresses = [];
         $invalid = [];
         $outside = [];
+        $seenRanges = [];
         $tooMany = false;
 
         $tokens = array_unique(preg_split('/[\s,;]+/', trim($input), flags: PREG_SPLIT_NO_EMPTY) ?: []);
 
         foreach ($tokens as $token) {
-            $expanded = self::expand($token, $version, $network, self::OUTSIDE_KEPT - count($outside));
+            $expanded = self::expand($token, $version, $network, self::OUTSIDE_KEPT - count($outside), $seenRanges);
 
             if ($expanded === null) {
                 $invalid[] = $token;
@@ -116,9 +117,10 @@ final class AddressInput
     }
 
     /**
+     * @param  array<string, true>  $seenRanges
      * @return list<string>|null null when the token is not valid for this IP version
      */
-    private static function expand(string $token, IpVersion $version, ?Cidr $network, int $outsideNeeded): ?array
+    private static function expand(string $token, IpVersion $version, ?Cidr $network, int $outsideNeeded, array &$seenRanges): ?array
     {
         $flag = $version === IpVersion::V4 ? FILTER_FLAG_IPV4 : FILTER_FLAG_IPV6;
 
@@ -146,13 +148,7 @@ final class AddressInput
                 return null;
             }
 
-            if ($netBounds !== null && ($to < $netBounds[0] || $from > $netBounds[1])) {
-                $limit = max(0, $outsideNeeded);
-
-                return $limit === 0 ? [] : array_map(fn (int $ip) => (string) long2ip($ip), range($from, min($to, $from + $limit - 1)));
-            }
-
-            return array_map(fn (int $ip) => (string) long2ip($ip), range($from, $to));
+            return self::expandBoundedRange($from, $to, $netBounds, $outsideNeeded, $seenRanges);
         }
 
         // Block: 203.0.113.144/29 — every address of the block (a sub-block of the pool's network)
@@ -166,15 +162,57 @@ final class AddressInput
             $first = (int) ip2long($block->address);
             $last = $first + (1 << (32 - $block->prefix)) - 1;
 
-            if ($netBounds !== null && ($last < $netBounds[0] || $first > $netBounds[1])) {
-                $limit = max(0, $outsideNeeded);
-
-                return $limit === 0 ? [] : array_map(fn (int $ip) => (string) long2ip($ip), range($first, min($last, $first + $limit - 1)));
-            }
-
-            return array_map(fn (int $ip) => (string) long2ip($ip), range($first, $last));
+            return self::expandBoundedRange($first, $last, $netBounds, $outsideNeeded, $seenRanges);
         }
 
         return null;
+    }
+
+    /**
+     * @param  array{0: int, 1: int}|null  $netBounds
+     * @param  array<string, true>  $seenRanges
+     * @return list<string>
+     */
+    private static function expandBoundedRange(int $first, int $last, ?array $netBounds, int $outsideNeeded, array &$seenRanges): array
+    {
+        $key = "{$first}-{$last}";
+        if (isset($seenRanges[$key])) {
+            return [];
+        }
+        $seenRanges[$key] = true;
+
+        if ($netBounds === null) {
+            return array_map(fn (int $ip) => (string) long2ip($ip), range($first, $last));
+        }
+
+        [$netFirst, $netLast] = $netBounds;
+        $result = [];
+        $remainingOutside = max(0, $outsideNeeded);
+
+        if ($first < $netFirst && $remainingOutside > 0) {
+            $beforeEnd = min($last, $netFirst - 1, $first + $remainingOutside - 1);
+            foreach (range($first, $beforeEnd) as $ip) {
+                $result[] = (string) long2ip($ip);
+                $remainingOutside--;
+            }
+        }
+
+        $inFirst = max($first, $netFirst);
+        $inLast = min($last, $netLast);
+        if ($inFirst <= $inLast) {
+            foreach (range($inFirst, $inLast) as $ip) {
+                $result[] = (string) long2ip($ip);
+            }
+        }
+
+        if ($last > $netLast && $remainingOutside > 0) {
+            $afterStart = max($first, $netLast + 1);
+            $afterEnd = min($last, $afterStart + $remainingOutside - 1);
+            foreach (range($afterStart, $afterEnd) as $ip) {
+                $result[] = (string) long2ip($ip);
+            }
+        }
+
+        return $result;
     }
 }
