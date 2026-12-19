@@ -19,6 +19,7 @@ class DockerDevelopmentConfigTest extends TestCase
         $nginx = $this->source('nginx.conf');
 
         $this->assertSame('http://nginx:8081', $services['console-proxy']['environment']['PANEL_URL']);
+        $this->assertSame('development', $services['console-proxy']['environment']['NODE_ENV']);
         $this->assertSame(['127.0.0.1:8000:80'], $services['nginx']['ports']);
         $secret = $services['console-proxy']['environment']['CONSOLE_PROXY_SECRET'];
         $this->assertStringContainsString('CONSOLE_PROXY_SECRET:?', $secret);

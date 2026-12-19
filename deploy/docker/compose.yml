@@ -94,6 +94,7 @@ services:
     build:
       context: ../console-proxy
     environment:
+      NODE_ENV: development
       PANEL_URL: http://nginx:8081
       CONSOLE_PROXY_SECRET: "${CONSOLE_PROXY_SECRET:?Set a random CONSOLE_PROXY_SECRET for the development stack}"
 

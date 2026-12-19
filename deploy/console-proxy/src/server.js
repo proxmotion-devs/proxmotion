@@ -13,8 +13,13 @@ if (!panelUrl || !secret) {
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? '')
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
+
+if (process.env.NODE_ENV === 'production' && allowedOrigins.length === 0) {
+    console.error('ALLOWED_ORIGINS must be set in production.');
+    process.exit(1);
+}
 
 const proxy = createConsoleProxy({
     panel: createPanelClient({ baseUrl: panelUrl, secret }),

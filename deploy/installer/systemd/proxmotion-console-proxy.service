@@ -10,7 +10,7 @@ User=proxmotion
 Group=proxmotion
 WorkingDirectory=@PREFIX@/current/console-proxy
 Environment=NODE_ENV=production HOST=127.0.0.1 PORT=8090 PANEL_URL=http://127.0.0.1:8081
-# CONSOLE_PROXY_SECRET, copied from the panel's .env by install.sh.
+# CONSOLE_PROXY_SECRET and ALLOWED_ORIGINS, copied from the panel's .env by install.sh.
 EnvironmentFile=@PREFIX@/shared/console-proxy.env
 ExecStart=/usr/bin/node src/server.js
 Restart=always

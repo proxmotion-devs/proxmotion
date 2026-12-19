@@ -25,6 +25,7 @@ Fill in `.env`:
 | `DB_PASSWORD` | A long random string (`openssl rand -hex 24`) |
 | `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET` | Three random strings (`openssl rand -hex 16`); without them the server page polls instead of showing live figures |
 | `CONSOLE_PROXY_SECRET` | A random string (`openssl rand -hex 32`) |
+| `CONSOLE_PROXY_ALLOWED_ORIGINS` | Optional comma-separated browser origins for the console; defaults to `APP_URL` |
 | `MAIL_*` | Your SMTP server, for password resets and notifications |
 | `PROXMOTION_HTTP_BIND` | Where nginx listens: `80`, or `127.0.0.1:8080` when the TLS proxy runs on the same host |
 | `TRUSTED_PROXIES` | The TLS proxy's address or network (see below) |
