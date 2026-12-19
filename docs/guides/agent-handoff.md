@@ -15,6 +15,14 @@ current: update the *State* and *Next* sections whenever you finish or start a g
 
 ## 1. State at 1.0.3
 
+**2026-12-19 continuation:** the dedicated development panel runs `1.0.6-beta.3`
+plus the merged GA hardening through `b48be58a` (PRs #321–#329). Fresh dependencies,
+Default and Harbor builds and services were verified. The browser smoke confirmed
+noVNC, xterm.js, Reverb, both recipe and guest-script editors, the CSP Report-Only
+header and strict console origins. Default was restored. See AD11 for redacted
+observations, including the prior production-mode listener and TLS proxy. Native
+installation remains open. Prior checked items retain their evidence.
+
 **Tagged version:** v1.0.3 on main. The [release notes](../releases/1.0.3.md)
 describe the scale fixes. The [release workflow](https://github.com/proxmotion-devs/proxmotion/actions/runs/49896224955)
 failed during image build setup and skipped the native archive. Confirm publication
@@ -38,6 +46,15 @@ ZFS replication, plus a standalone node), in the runs of 2026-12-06 to 2026-12-1
 The details, with dates, are struck through in AGENTS.md §10 and listed in Features.md §17.
 
 ## 2. Next, in order
+
+The 2026-12-19 GA hardening and MP1 alignment are complete. For the next non-Windows
+lab continuation, retain the completed AD, AP, BG and MP evidence in §20. Start
+with the remaining background checks (BG1–BG3, BG5–BG6), then server operations
+(SV), reporting (RP), application/editor checks (MP) and panel settings (PS).
+Continue the remaining eligible Proxmox edge cases afterwards. AD7, AD9 and AD11
+retain their specific open assertions. Skip WHMCS, WISECP, Windows-only portions
+and the externally blocked items until their prerequisites or maintainer decisions
+are available.
 
 The IDs refer to [test-backlog.md](test-backlog.md). Start with the first open eligible
 item in the list below. E1, E2, E4 and E6 passed on the PVE 9.3.1 lab. E5 needs an available

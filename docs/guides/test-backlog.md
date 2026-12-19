@@ -1372,34 +1372,34 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 | --- | --- | --- | --- | --- |
 | Creating an administrator (`CreateAdministrator`, audited, `new_admin` mail) | VERIFIED | 2026-12-18, development log transport | `PostAuditRegressionsTest`, `AdminNotificationTest` | AD1 |
 | Editing or deleting administrators | NOT_APPLICABLE | — | No such routes; users cannot delete themselves (AGENTS.md §7 rule 10) | — |
-| Enforced 2FA before admin pages | PARTIALLY_VERIFIED | U3 (redirect without 2FA) | `TwoFactorChallengeTest`, `FirstSignInTest` | AD2 |
-| 2FA recovery codes (show, regenerate, sign in with one) | NOT_TESTED | — | none | AD3 |
-| Turning 2FA off with password confirmation | AUTOMATED_ONLY | — | `SecurityTest` (confirmation only) | AD4 |
-| Passkeys: register, sign in, delete, confirm a password | AUTOMATED_ONLY | — | `FirstSignInTest`, `SecurityTest` | AD5 |
-| Profile and password change | PARTIALLY_VERIFIED | 2026-12-18, email verification finding | `ProfileUpdateTest`, `SecurityTest` | AD6 |
+| Enforced 2FA before admin pages | VERIFIED | U3; 2026-12-19, 1.0.6-beta.3 | `TwoFactorChallengeTest`, `FirstSignInTest` | AD2 |
+| 2FA recovery codes (show, regenerate, sign in with one) | VERIFIED | 2026-12-19, 1.0.6-beta.3 | none | AD3 |
+| Turning 2FA off with password confirmation | VERIFIED | 2026-12-19, 1.0.6-beta.3 | `SecurityTest` (confirmation only) | AD4 |
+| Passkeys: register, sign in, delete, confirm a password | VERIFIED | 2026-12-19, 1.0.6-beta.3, Chrome virtual authenticator | `FirstSignInTest`, `SecurityTest` | AD5 |
+| Profile and password change | VERIFIED | 2026-12-19, 1.0.6-beta.3 | `ProfileUpdateTest`, `SecurityTest` | AD6 |
 | Sessions: cookie flags, logout, expiry | PARTIALLY_VERIFIED | G8, U3 | `AuthenticationTest` | AD7 |
-| Login and password-reset throttling | AUTOMATED_ONLY | K31 (reset sender) | `AuthenticationTest`, `PasswordResetTest`, `RateLimitPerRouteTest` | AD8 |
+| Login and password-reset throttling | VERIFIED | K31 (reset sender); 2026-12-19, 1.0.6-beta.3 (login) | `AuthenticationTest`, `PasswordResetTest`, `RateLimitPerRouteTest` | AD8 |
 | Audit log page, actors and masking of secrets | PARTIALLY_VERIFIED | E7, K-items (single events) | `SensitiveParametersTest` | AD9 |
-| Email verification of an administrator | AUTOMATED_ONLY | — | `EmailVerificationTest` | AD10 |
-| Security headers; Inertia devtools absent outside `local` | AUTOMATED_ONLY | — | `SecurityHeadersTest` | AD11 |
+| Email verification of an administrator | VERIFIED | 2026-12-19, 1.0.6-beta.3, development log transport | `EmailVerificationTest` | AD10 |
+| Security headers; Inertia devtools absent outside `local` | PARTIALLY_VERIFIED | 2026-12-19, 1.0.6-beta.3 + b48be58a, Docker and Chromium | `SecurityHeadersTest` | AD11 |
 | Forgot-password response independent of the account | VERIFIED | K31 | `PasswordResetTest` | — |
 
 #### Billing API
 
 | Feature | Status | Existing IDs | Automated | New ID |
 | --- | --- | --- | --- | --- |
-| Billing systems and token creation (shown once, hashed, scoped) | PARTIALLY_VERIFIED | S1 (real token) | `BillingSystemManagementTest`, `AuthenticationTest` | AP1 |
-| Token revocation and expiry | AUTOMATED_ONLY | — | `AuthenticationTest` | AP2 |
-| Token IP/CIDR restriction behind a TLS proxy | AUTOMATED_ONLY | — | `BillingSystemManagementTest`, `TrustedProxiesTest` | AP3 |
-| Rate limits per token and per address | AUTOMATED_ONLY | — | `AuthenticationTest`, `RateLimitPerRouteTest` | AP4 |
+| Billing systems and token creation (shown once, hashed, scoped) | VERIFIED | 2026-12-19, 1.0.6-beta.3 | `BillingSystemManagementTest`, `AuthenticationTest` | AP1 |
+| Token revocation and expiry | VERIFIED | 2026-12-19, 1.0.6-beta.3 | `AuthenticationTest` | AP2 |
+| Token IP/CIDR restriction behind a TLS proxy | VERIFIED | 2026-12-19, 1.0.6-beta.3 | `BillingSystemManagementTest`, `TrustedProxiesTest` | AP3 |
+| Rate limits per token and per address | VERIFIED | 2026-12-19, 1.0.6-beta.3 | `AuthenticationTest`, `RateLimitPerRouteTest` | AP4 |
 | Scopes | AUTOMATED_ONLY (sufficient) | — | `ScopeTest` | — |
 | Isolation between billing systems | AUTOMATED_ONLY (sufficient) | — | `BillingSystemIsolationTest` | — |
 | Idempotency keys | VERIFIED | R2 (§2.8) | `CreateServerTest` | — |
-| Every write endpoint against a real Proxmox | PARTIALLY_VERIFIED | S1 (create, terminate), R2 | API feature tests | AP5 |
-| Root password fetched once, then `410` | AUTOMATED_ONLY | — | `ServerOperationsTest` | AP6 |
+| Every write endpoint against a real Proxmox | VERIFIED | 2026-12-19, 1.0.6-beta.3, PVE 9.3.1; S1, R2 | API feature tests | AP5 |
+| Root password fetched once, then `410` | VERIFIED | 2026-12-19, 1.0.6-beta.3 | `ServerOperationsTest` | AP6 |
 | Console links | VERIFIED | R3 (§2.8), G8 | `ConsoleLinkTest` | — |
 | Webhook delivery, signature, retries | VERIFIED | G14 | `WebhookDeliveryTest`, `WebhookEventsTest` | — |
-| Webhook admin: test event, log, send again, secret | PARTIALLY_VERIFIED | G14 | `WebhookManagementTest` | AP7 |
+| Webhook admin: test event, log, send again, secret | VERIFIED | G14; 2026-12-19, 1.0.6-beta.3 + b48be58a | `WebhookManagementTest` | AP7 |
 | OpenAPI contract | NOT_APPLICABLE | — | `OpenApiContractTest`, `OpenApiSpecTest` | — |
 
 #### Server management
@@ -1493,73 +1493,163 @@ same time must fail with a readable message and change nothing.
   existing administrators get `new_admin` mail, the new one signs in and is led to set up
   2FA; a duplicate email is refused. *Needs:* Mailpit or SMTP.
   - **VERIFIED (development mail transport)** — 2026-12-18, 1.0.4-beta.4: administrator creation was audited without a password; duplicate email and weak password refused. The queued new-administrator notice was delivered to all three administrators after provisioning drained, using the log mail transport. External SMTP delivery remains a separate check. Automated: `PostAuditRegressionsTest`, `AdminNotificationTest`.
-- [ ] **AD2** — Turn on 2FA with an authenticator app → a wrong code is refused, the right
+- [x] **AD2** — Turn on 2FA with an authenticator app → a wrong code is refused, the right
   code confirms it, the next login asks for a code, admin pages stay closed until it is given.
-  - **PARTIALLY_VERIFIED** — U3 showed the redirect to `/settings/security` for a session
-    without 2FA. Setup with a real authenticator is open.
-- [ ] **AD3** — Show the recovery codes, sign in with one, use the same code again, then
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: an independent RFC 6238 authenticator generated
+    codes against a disposable administrator over the live Docker HTTP routes. Invalid enrollment
+    and login codes returned 422; the valid enrollment and challenged login succeeded, and admin
+    access changed from 401 during the challenge to 200 afterwards. U3 covers the mandatory setup gate.
+- [x] **AD3** — Show the recovery codes, sign in with one, use the same code again, then
   regenerate → the code works once, the old set stops working after regeneration.
-  - **NOT_TESTED** — no automated test either.
-- [ ] **AD4** — Turn 2FA off → the password is asked for first; with
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: recovery codes were fetched over HTTP, the first
+    login using one returned 204, replay returned 422, regeneration yielded a disjoint set,
+    and an unused code from the old set returned 422. The disposable account was removed.
+- [x] **AD4** — Turn 2FA off → the password is asked for first; with
   `PROXMOTION_REQUIRE_ADMIN_2FA=true` the next admin page leads back to the security page.
-  - **AUTOMATED_ONLY** — `SecurityTest` covers the password confirmation only.
-- [ ] **AD5** — Register a passkey, sign in with it, confirm a password with it, delete it →
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: password-confirmed disable returned 200.
+    A separate production-mode Docker PHP-FPM/nginx listener with required 2FA redirected
+    a non-enrolled administrator to security (302), and an expired password confirmation
+    blocked the disable route (423).
+- [x] **AD5** — Register a passkey, sign in with it, confirm a password with it, delete it →
   each works; a deleted passkey no longer signs in. *Needs:* a browser with a platform or
   virtual authenticator.
-  - **AUTOMATED_ONLY** — `FirstSignInTest`, `SecurityTest`.
-- [ ] **AD6** — Change the name, the email (verification asked again) and the password (the
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: a dedicated Chrome test profile with a CTAP2
+    virtual authenticator performed the browser WebAuthn create/get operations and sent their
+    real credentials to the live HTTP routes. Registration, passwordless admin sign-in,
+    password confirmation and deletion succeeded, the database credential was removed, and
+    the same authenticator's later sign-in was refused. The disposable account was removed.
+- [x] **AD6** — Change the name, the email (verification asked again) and the password (the
   current one required) → saved; a wrong current password is refused.
-  - **PARTIALLY_VERIFIED / FINDING** — 2026-12-18, 1.0.4-beta.4: name and email changes saved and the verified timestamp was cleared. Admin and password pages were blocked pending verification; no automatic verification email appeared in the development mail log. Confirm the resend flow and finish the password scenario. Automated: `ProfileUpdateTest`, `SecurityTest`.
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: wrong current password returned 422, valid change
+    returned 302, and the name, new email, password hash and cleared verification timestamp were
+    confirmed in MariaDB. Admin access returned 403 until email verification; explicit resend
+    returned 202. The disposable account was removed. Automated: `ProfileUpdateTest`, `SecurityTest`.
 - [ ] **AD7** — On the native install: session cookies `Secure`, `HttpOnly`, `SameSite=Lax`;
   logout ends the session; an idle session expires after `SESSION_LIFETIME`; a password change
   ends the other sessions of that administrator.
-  - **PARTIALLY_VERIFIED** — cookie flags through the TLS proxy (G8, U3). Expiry and other
-    sessions are open.
-- [ ] **AD8** — Five wrong logins from one address behind the TLS proxy → `429` for that
+  - **PARTIALLY_VERIFIED** — cookie flags through the TLS proxy (G8, U3). On 2026-12-19,
+    1.0.6-beta.3, an independently authenticated second Redis session was rejected with 401
+    after the disposable administrator changed its password. A separate production-mode Docker
+    listener with a one-minute session lifetime also returned 401 after 65 seconds idle.
+    A separate TLS proxy also confirmed `Secure`, `HttpOnly` and `SameSite=Lax` for its session
+    cookie. Native idle expiry remains open.
+- [x] **AD8** — Five wrong logins from one address behind the TLS proxy → `429` for that
   client only, keyed on the forwarded address from `TRUSTED_PROXIES`, never on the proxy's.
-  - **AUTOMATED_ONLY** — `AuthenticationTest`, `RateLimitPerRouteTest`.
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: via a dedicated TLS nginx proxy trusted by a
+    production-mode Docker panel, five wrong logins returned 422 and the sixth returned 429.
+    The same login name from a different forwarded documentation-range address still returned
+    422. The proxy used a temporary certificate trusted by the test HTTP client.
 - [ ] **AD9** — Open *Audit log* after a token creation, a cluster save, a DNS provider save, a
   root password reset and *Show details* of app outputs → each entry names the actor (user or
   token) and address; no secret, token, password or output value appears; filters narrow the list.
-  - **PARTIALLY_VERIFIED** — single events checked during E7 and the K-items.
-- [ ] **AD10** — A new administrator whose email is not verified → verification mail, link
+  - **PARTIALLY_VERIFIED** — single events checked during E7 and the K-items. On 2026-12-19,
+    1.0.6-beta.3, token creation and API password retrieval produced audit records with the
+    expected IP and only non-secret property keys; the still-existing API actor was recorded.
+    The standalone audit log page and filters are not present in this release (the append-only
+    audit trail and actor snapshots are planned in 1.1.0). The page-based assertion remains open.
+- [x] **AD10** — A new administrator whose email is not verified → verification mail, link
   works once, admin pages wait for it.
-  - **AUTOMATED_ONLY** — `EmailVerificationTest`.
+  - **VERIFIED (development mail transport)** — 2026-12-19, 1.0.6-beta.3: the unverified
+    disposable account received 403 on admin routes. The resend endpoint returned 202, a signed
+    link appeared in the development mail log, following it returned 204 and unlocked admin
+    access (200). Repeating the link left the verification timestamp unchanged. External SMTP
+    is a separate check. The disposable account was removed.
 - [ ] **AD11** — On the native and the Docker install: the security headers of
   `SecurityHeadersTest` are present through nginx, and `/_inertia/devtools/entries` answers
   `404` (devtools register only in `local`).
-  - **AUTOMATED_ONLY** — `SecurityHeadersTest`; the devtools route has no test.
+  - **PARTIALLY_VERIFIED** — 2026-12-19, 1.0.6-beta.3 (37b6c6e8), PVE 9.3.1:
+    Composer and npm dependencies installed, Default assets rebuilt, workers, scheduler,
+    Reverb, app and console proxy restarted. `/up` and `/login` returned 200, migrations
+    were current, and a Debian 13 QEMU VM and an unprivileged Debian 13 LXC became active.
+    All six baseline security headers matched through development nginx; HSTS was absent over HTTP
+    as expected. Chrome displayed the Debian login prompts through noVNC and xterm.js, and
+    the proxy logged two opened and closed sessions. Monaco rendered the YAML editor with
+    editable text and 44 lines; private Reverb authorization returned 200 and the live server
+    graphs populated CPU, RAM, network and disk figures. No CSP errors were observed on these
+    browser pages. With the allowlist configured with a trailing slash, the allowed origin
+    reached ticket validation (401 for a dummy ticket); an unlisted origin and a missing
+    origin got 403. The local devtools route returned 200. A separate Docker PHP-FPM listener
+    in production mode behind nginx returned 404 on the devtools route and the expected CSP on
+    the login page; the dedicated TLS proxy returned the expected HSTS header. Native nginx
+    remains open.
+  - **GA hardening regression smoke** — 2026-12-19, 1.0.6-beta.3 with merged GA
+    hardening through `b48be58a` (PRs #321–#329), PVE 9.3.1. Fresh npm dependencies,
+    both Default and Harbor assets, app, workers, scheduler, Reverb, nginx and the
+    console proxy were refreshed. The HTTP login returned 200 with all six enforced
+    headers and the nonce-based CSP Report-Only header. The proxy ran in production
+    mode with its origin allowlist: allowed origin with an invalid ticket → 401,
+    unlisted or missing origin → 403. In a real Chromium browser, noVNC connected
+    to the disposable QEMU guest, xterm.js connected to the unprivileged LXC guest,
+    and live server CPU and network readings changed. The YAML and shell recipe
+    editors and six guest-script editors rendered, including token coloring in the
+    four populated guest editors. Harbor also rendered the YAML and guest-script
+    editors with the expected token coloring. No browser console errors, warnings
+    or CSP violations were captured across those pages. Default was restored.
+    The development Redis returned PONG and the queue had no waiting jobs. A
+    separate disposable production Compose Redis required authentication and its
+    healthcheck passed. Native installation remains untested.
 
 #### Billing API
 
-- [ ] **AP1** — Create a billing system and a token with two scopes → the secret is shown once
+- [x] **AP1** — Create a billing system and a token with two scopes → the secret is shown once
   and only its hash is stored; the token can use its scopes and gets `403` on the others.
-  - **PARTIALLY_VERIFIED** — S1 used a real token for 161 servers.
-- [ ] **AP2** — Revoke a token while a client polls with it; let another expire → both get
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: real admin HTTP created a disposable billing
+    system and token. The secret appeared once in the Inertia response and disappeared on
+    refresh. MariaDB held the matching SHA-256 and the two intended scopes; catalog and server
+    list returned 200, requests needing write or server-secret scope returned 403.
+- [x] **AP2** — Revoke a token while a client polls with it; let another expire → both get
   `401` at once.
-  - **AUTOMATED_ONLY** — `AuthenticationTest`.
-- [ ] **AP3** — Restrict a token to one address behind the TLS proxy → the allowed client
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: a working token was revoked through the admin
+    HTTP endpoint and the next API poll returned 401. A second short-lived token returned
+    200 before expiration and 401 afterwards. The disposable billing system was removed.
+- [x] **AP3** — Restrict a token to one address behind the TLS proxy → the allowed client
   works; another client is refused; a forged `X-Forwarded-For` from an untrusted address does
   not help.
-  - **AUTOMATED_ONLY** — `BillingSystemManagementTest`, `TrustedProxiesTest`.
-- [ ] **AP4** — Exceed a token's rate limit through two php-fpm workers → `429` with
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: a documentation-range source address allowed
+    through the trusted TLS proxy got 200, another got 403, and a direct request with a forged
+    forwarded address from outside the trust boundary also got 403.
+- [x] **AP4** — Exceed a token's rate limit through two php-fpm workers → `429` with
   `Retry-After`, counted in Redis across workers; repeated bad tokens from one address are
   throttled.
-  - **AUTOMATED_ONLY** — `AuthenticationTest`, `RateLimitPerRouteTest`.
-- [ ] **AP5** — With a real token, call each write endpoint once against the lab: power,
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: 135 requests with 16 concurrent clients through
+    production-mode Docker nginx/php-fpm completed in 21.6 seconds (120 HTTP 200, 15 HTTP 429),
+    and all throttled responses supplied `Retry-After`. Of 25 concurrent invalid-token requests
+    from one other address, 22 got 401 and three got 429 with `Retry-After`.
+- [x] **AP5** — With a real token, call each write endpoint once against the lab: power,
   reinstall, password reset, hostname, primary address, package change, rDNS, firewall and rule
   set, snapshots, backups, SSH keys, apps (install, action, upgrade, cancel, uninstall),
   entitlements, suspend and unsuspend → `202` with a task that succeeds; `409` while another task
   runs; `GET /tasks/{id}` reports the result.
-  - **PARTIALLY_VERIFIED** — create and terminate (S1), idempotency (R2 §2.8). The other
-    endpoints were run from the admin panel.
-- [ ] **AP6** — Reset a password through the API and fetch it → returned once, then `410`;
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3, PVE 9.3.1: direct billing API on a
+    disposable Debian 13 VM returned 202 and a successful polled task for create, reboot,
+    password reset, hostname, primary address, resource change, firewall and ruleset, SSH keys,
+    suspend, unsuspend, snapshot create/rollback/delete, backup create/restore/delete and
+    reinstall. A concurrent password reset while create was busy returned 409. The rDNS
+    update returned 200 as defined by its API. A disposable paid Linux app then installed,
+    ran an action, cancelled a running action, upgraded and uninstalled (202 followed by their
+    expected installation/run states). An install without a right returned 422, granting the
+    right returned 201 and revoking returned 200 without removing the installed app. Earlier
+    S1 covers API termination. These synchronous entitlement operations use their API-specific
+    status codes.
+- [x] **AP6** — Reset a password through the API and fetch it → returned once, then `410`;
   without `servers:secrets` → `403`.
-  - **AUTOMATED_ONLY** — `ServerOperationsTest`.
-- [ ] **AP7** — In *Billing systems*: send a test event, read the delivery log, *Send again*,
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3, PVE 9.3.1: the reset of a disposable Debian 13
+    VM returned 202 and its task succeeded. The token without `servers:secrets` got 403, the
+    full-scope token fetched a password once with 200 and `Cache-Control: no-store`, then got 410.
+    No password value was retained in the verification evidence.
+- [x] **AP7** — In *Billing systems*: send a test event, read the delivery log, *Send again*,
   disable an endpoint, replace the secret → the receiver sees the test event, a disabled
   endpoint gets nothing, the new secret signs the next delivery.
-  - **PARTIALLY_VERIFIED** — delivery, signature and retries (G14).
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3 + `b48be58a`, PVE 9.3.1. The regression
+    from the Guzzle upgrade (streaming handler rejected cURL options) was fixed in
+    [PR #321](https://github.com/proxmotion-devs/proxmotion/pull/321). The fixed candidate
+    delivered a 32 MiB receiver response without increasing PHP's reported allocator peak.
+    On merged main the full live administrator workflow passed: creation and one-time
+    secret reveal, test event HTTP 200 with independently verified HMAC, successful
+    delivery log, redelivery with the same event ID, secret rotation (only the new
+    secret validated the next event), and disabling the endpoint. A real reboot task
+    on the disposable API guest succeeded while disabled without creating a delivery.
+    The receiver, endpoint and administrator were removed; the test token was revoked.
 
 #### Server management
 
@@ -1671,9 +1761,12 @@ same time must fail with a readable message and change nothing.
   are logged; the API cannot run them.
   - **PARTIALLY_VERIFIED** — stopping custom scripts on Linux, FreeBSD and Windows
     (2026-12-09 to 2026-12-11).
-- [ ] **MP8** — A Linux app with a secret input and a secret output → neither appears in the
+- [x] **MP8** — A Linux app with a secret input and a secret output → neither appears in the
   stored log.
-  - **PARTIALLY_VERIFIED** — masking seen on a Windows app (2026-12-06).
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3, PVE 9.3.1: a disposable Debian 13 app installed
+    through the API, emitted its generated fixture secret input and secret output, and the
+    recorded app log existed with both values absent. The secret output was available through
+    the full-scope API, with no secret value retained in the verification evidence.
 
 #### Panel settings and interface
 
@@ -1708,20 +1801,32 @@ same time must fail with a readable message and change nothing.
 - [ ] **BG1** — Stop Redis for two minutes while a staged task runs, the scheduler works and a
   server page shows live figures → readable errors meanwhile; after Redis returns the task
   finishes or fails cleanly, nothing runs twice, no lock is left.
-  - **NOT_TESTED**.
+  - **PARTIALLY_VERIFIED** — 2026-12-19, 1.0.6-beta.3, PVE 9.3.1: Redis was stopped for
+    121 seconds during a running staged backup. The API returned 500 during the outage;
+    a production-mode web request timed out. After Redis and the worker returned, the task
+    succeeded, one backup was recorded and no task occupancy remained. The readable browser
+    error assertion remains open.
 - [ ] **BG2** — Kill the worker (`SIGKILL`) during a create and during a backup → the job is taken
   up again after `retry_after` or by `tasks:redispatch`; no Proxmox action is repeated.
   - **PARTIALLY_VERIFIED** — a lost settlement job recovered (TM2).
 - [ ] **BG3** — Stop the scheduler for an hour and start it → missed runs caught up without a
   burst; usage checkpoints, backup windows and redispatch behave as designed.
   - **PARTIALLY_VERIFIED** — scheduler cadence (U2) and the usage checkpoint of 2026-12-18.
-- [ ] **BG4** — Remove a queued task's job from Redis → republished after a minute of grace and
+- [x] **BG4** — Remove a queued task's job from Redis → republished after a minute of grace and
   claimed once.
-  - **AUTOMATED_ONLY** — `StagedTaskTest`.
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3, PVE 9.3.1: while the worker was stopped, exactly
+    one Redis payload for a queued reboot on a disposable API VM was removed. After the worker
+    restarted, scheduled redispatch recovered the task in 103 seconds and it succeeded.
+    Replaying the original generation left the claim, timestamps and steps unchanged.
 - [ ] **BG5** — On a database with history, after `model:prune` and `backups:prune` → usage
   samples older than 48 h, webhook deliveries older than 30 days, app and guest script logs and
   resolved violations older than 90 days gone; rollups kept 35 and 400 days.
-  - **AUTOMATED_ONLY** — `UsageAdminTest`, `AppLogTest`, `BackupScheduleTest`.
+  - **PARTIALLY_VERIFIED** — 2026-12-19, 1.0.6-beta.3, dedicated development MariaDB:
+    real `model:prune` ran against dated fixtures inside a transaction that was then rolled
+    back. All 21 assertions passed: sample, hourly/daily rollup, webhook, app and guest log
+    retention; old resolved versus open violations; and old ordinary/recorded move task removal.
+    Recent tasks and tasks linked to settling/unrecorded moves or errored servers survived.
+    `backups:prune` remains open.
 - [ ] **BG6** — A failed move still settling → `moves:recheck` resolves it within ten minutes;
   `moves:release` refuses before an hour and is audited after.
   - **PARTIALLY_VERIFIED** — TM1, TM2.
@@ -1737,9 +1842,9 @@ used nowhere else.
 | Scope | Unique | Verified | Partial | Automated only | Untested | Blocked | Failed | Verified share |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | §§2–18 before the audit | 171 | 115 | 34 | 0 | 5 | 16 | 1 | 67.3% |
-| §20 new checks | 60 | 0 | 23 | 34 | 3 | 0 | 0 | 0.0% |
-| **All** | 231 | 115 | 57 | 34 | 8 | 16 | 1 | 49.8% |
+| §20 new checks | 60 | 18 | 21 | 20 | 1 | 0 | 0 | 30.0% |
+| **All** | 231 | 133 | 55 | 20 | 6 | 16 | 1 | 57.6% |
 
 The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
-duplicates, as in the 1.0.3 reconciliation. With partial evidence, 172 of 231 checks (74.5%) have some real-system coverage. The billing
+duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-19, 188 of 231 checks (81.4%) have some real-system coverage, including partial evidence. The billing
 modules (§§4–5) stay outside the scope, and Windows checks stay deferred.
