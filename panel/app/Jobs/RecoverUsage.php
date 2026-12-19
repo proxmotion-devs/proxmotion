@@ -175,7 +175,7 @@ final class RecoverUsage implements ShouldBeUnique, ShouldQueue
         }
         $taken = [];
         foreach (UsageSample::query()->where('server_id', $this->serverId)
-            ->where('sampled_at', '>=', CarbonImmutable::createFromTimestampUTC($cut - 150))->get(['sampled_at']) as $sample) {
+            ->where('sampled_at', '>=', CarbonImmutable::createFromTimestamp($cut - 150))->get(['sampled_at']) as $sample) {
             $taken[(int) round($sample->sampled_at->getTimestamp() / 300) * 300] = true;
         }
         $done = $rows = $hours = [];
@@ -198,7 +198,7 @@ final class RecoverUsage implements ShouldBeUnique, ShouldQueue
             if (array_filter($values, is_numeric(...)) === []) {
                 continue;
             }
-            $at = CarbonImmutable::createFromTimestampUTC($time);
+            $at = CarbonImmutable::createFromTimestamp($time);
             $rows[] = ['server_id' => $this->serverId, 'sampled_at' => $at, 'status' => 'rrd', ...$values];
             $hours[$time - $time % 3600] = $at;
             $done[$time] = false;
