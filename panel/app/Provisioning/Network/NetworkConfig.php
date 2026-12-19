@@ -123,28 +123,53 @@ final class NetworkConfig
     private function net0(Server $server, IpAddress $primary, ?string $currentNet0): string
     {
         $model = 'virtio';
+        $modelFound = false;
         $currentMac = null;
         $preserved = [];
+        $managedKeys = ['bridge', 'firewall', 'tag', 'rate', 'macaddr', 'trunks'];
+        $nonModelKeys = [...$managedKeys, 'name', 'hwaddr', 'ip', 'gw', 'ip6', 'gw6', 'mtu', 'queues', 'link_down', 'model'];
 
         if ($currentNet0 !== null && $currentNet0 !== '') {
-            foreach (explode(',', $currentNet0) as $index => $segment) {
+            foreach (explode(',', $currentNet0) as $segment) {
                 $segment = trim($segment);
 
                 if ($segment === '') {
                     continue;
                 }
 
-                if ($index === 0 && preg_match('/^([A-Za-z0-9_-]+)(?:=([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}))?$/', $segment, $match) === 1
-                    && ! in_array(strtolower($match[1]), ['bridge', 'firewall', 'tag', 'rate', 'name', 'hwaddr', 'ip', 'gw', 'ip6', 'gw6'], true)) {
+                if (! $modelFound && preg_match('/\A([A-Za-z0-9_-]+)=([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\z/', $segment, $match) === 1
+                    && ! in_array(strtolower($match[1]), $nonModelKeys, true)) {
                     $model = $match[1];
-                    $currentMac = $match[2] ?? null;
+                    $modelFound = true;
+                    $currentMac = $match[2];
 
                     continue;
                 }
 
                 $key = strstr($segment, '=', true);
 
-                if ($key === false || in_array(strtolower($key), ['bridge', 'firewall', 'tag', 'rate'], true)) {
+                if ($key === false) {
+                    if (! $modelFound && preg_match('/\A[A-Za-z0-9_-]+\z/', $segment) === 1 && ! in_array(strtolower($segment), $nonModelKeys, true)) {
+                        $model = $segment;
+                        $modelFound = true;
+                    }
+
+                    continue;
+                }
+
+                $lowerKey = strtolower($key);
+
+                if (in_array($lowerKey, $managedKeys, true)) {
+                    if ($lowerKey === 'macaddr' && $currentMac === null && preg_match('/\A[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}\z/', substr($segment, strlen($key) + 1)) === 1) {
+                        $currentMac = substr($segment, strlen($key) + 1);
+                    }
+
+                    continue;
+                }
+
+                // Drop any duplicate <model>=<mac> segments when the model was already matched.
+                if (preg_match('/\A[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}\z/', substr($segment, strlen($key) + 1)) === 1
+                    && ! in_array($lowerKey, $nonModelKeys, true)) {
                     continue;
                 }
 
@@ -188,8 +213,16 @@ final class NetworkConfig
      */
     private function macOf(?string $net0): ?string
     {
-        if ($net0 !== null && preg_match('/(?:^\w+|(?:^|,)hwaddr)=([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})/', $net0, $match) === 1) {
-            return $match[1];
+        if ($net0 === null || $net0 === '') {
+            return null;
+        }
+
+        foreach (explode(',', $net0) as $segment) {
+            $segment = trim($segment);
+
+            if (preg_match('/\A(?:hwaddr|macaddr|[A-Za-z0-9_-]+)=([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\z/i', $segment, $match) === 1) {
+                return $match[1];
+            }
         }
 
         return null;
