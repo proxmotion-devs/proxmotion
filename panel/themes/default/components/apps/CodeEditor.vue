@@ -3,12 +3,12 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 /**
  * A code editor for recipe.yaml, recipe scripts (docs/adr/0018 §5) and the
- * guest scripts of OS templates: Monaco Editor with YAML, shell or
- * PowerShell highlighting. Monaco is loaded when the first editor mounts.
+ * guest scripts of OS templates: Monaco Editor with local language highlighting.
+ * Monaco is loaded when the first editor mounts.
  */
 const props = withDefaults(
     defineProps<{
-        language?: 'yaml' | 'shell' | 'powershell';
+        language?: 'yaml' | 'shell' | 'powershell' | 'json' | 'ini';
         readonly?: boolean;
         minHeight?: string;
         ariaLabel?: string;
