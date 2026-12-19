@@ -164,6 +164,13 @@ final readonly class ServerCreator
             }
 
             $additional = array_map(fn (string $address) => $this->ips->freeIpv4Of($ipv4Pool ?? throw ProvisioningException::noAddresses('IPv4'), $address), $order->additionalIpv4);
+            if ($order->networkModel === NetworkModel::Routed && $primary !== null) {
+                foreach ($additional as $address) {
+                    if ($address->mac_address !== null && strcasecmp($address->mac_address, (string) $primary->mac_address) !== 0) {
+                        throw new ProvisioningException(':address needs its own MAC address and cannot be combined with :primary.', ['address' => $address->address, 'primary' => $primary->address]);
+                    }
+                }
+            }
             $ipv6Pool = $spec->ipv6Count === 0
                 ? null
                 : $this->ips->sameNetworkPools($order->location, $order->networkModel, IpVersion::V6, $ipv4Pool)->first();
@@ -222,7 +229,20 @@ final readonly class ServerCreator
                 }
 
                 $chosen = ($primary !== null ? 1 : 0) + count($additional);
-                $this->ips->assign($server, $ipv4Pool, $spec->ipv4Count - $chosen, $ipv6Pool, $spec->ipv6Count);
+                $remainingIpv4 = $spec->ipv4Count - $chosen;
+                if ($order->networkModel === NetworkModel::Routed && $ipv4Pool !== null && $remainingIpv4 > 0) {
+                    $compatibleMac = $primary?->mac_address;
+                    if ($primary === null) {
+                        $firstAssigned = $this->ips->assign($server, $ipv4Pool, 1, null, 0);
+                        $compatibleMac = $firstAssigned[0]->mac_address ?? '';
+                        $remainingIpv4--;
+                    } else {
+                        $compatibleMac ??= '';
+                    }
+                    $this->ips->assign($server, $ipv4Pool, $remainingIpv4, $ipv6Pool, $spec->ipv6Count, compatibleWith: $compatibleMac);
+                } else {
+                    $this->ips->assign($server, $ipv4Pool, $remainingIpv4, $ipv6Pool, $spec->ipv6Count);
+                }
 
                 if ($order->hostname === null) {
                     $this->nameServer($server, $order, $recordTask !== null);
