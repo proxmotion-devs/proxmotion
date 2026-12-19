@@ -1,0 +1,11 @@
+# Exclude generated, vendored, and lock files from AI agent context scans.
+.lab/
+panel/vendor/
+panel/node_modules/
+panel/public/build/
+panel/storage/framework/
+panel/storage/logs/
+panel/composer.lock
+panel/package-lock.json
+deploy/console-proxy/node_modules/
+deploy/console-proxy/package-lock.json

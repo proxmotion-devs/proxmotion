@@ -77,6 +77,13 @@
             "npm run test",
             "@test"
         ],
+        "ci:agent": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan config:clear --no-ansi",
+            "pint --parallel --test --quiet",
+            "phpstan analyse --memory-limit=1G --no-progress --error-format=raw",
+            "@php artisan test --compact"
+        ],
         "types:check": [
             "phpstan analyse --memory-limit=1G"
         ],

@@ -779,3 +779,18 @@ Keep this as a planning item until maintainers explicitly request implementation
 - A release (`chore(release): release <version>`: `panel/VERSION`, `deploy/docker/production/.env.example`) also updates the version in the status line of `README.md` and in `PRODUCT.md`, the verification status in `docs/wiki/Features.md` §17 when something was checked on real systems, and adds `docs/releases/<version>.md` when upgrading needs steps of its own.
 - Do not report unverified Proxmox/WHMCS/Virtualizor behaviour as "working"; state clearly what was not tested.
 - Communicate with the user in the language they use (the maintainers usually write in Turkish); keep everything committed to the repo in English.
+
+### Agent Token & Context Efficiency
+
+- **Targeted local tests first:** while iterating, run only the relevant test file or filter (`php artisan test --filter=…`, `npm test -- <file>`). Run full `composer ci:check` (or `composer ci:agent` for compact PHP output) once right before pushing.
+- **No CI polling loops:** never loop on `gh pr checks` to wait for GitHub Actions. When repository auto-merge is enabled, queue the merge with `gh pr merge <pr> --auto --squash` (or let CI finish without burning agent turns).
+- **Compact outputs & ranged reads:** truncate verbose logs to summaries or the last 30–40 lines on failure. Search by symbol/grep first and read only the needed line range of large files; never read lockfiles (`composer.lock`, `package-lock.json`), `vendor/`, `node_modules/`, or `public/build/` directly unless auditing dependencies.
+- **Small batches:** keep sessions focused on 1–3 PRs and compact/reset context between major milestones.
+
+### Pre-PR Security Checklist
+
+Before opening any PR that changes backend, frontend, or deployment code, verify:
+1. **Routes & authorization:** every admin route is behind `auth`, `verified`, `2fa` and a Policy/FormRequest; every Billing API v1 route is behind `AuthenticateApiToken`, `ScopeToBillingSystem`, and an explicit `api.scope:*` middleware.
+2. **Outbound requests & URLs:** any external URL/webhook/DNS call enforces SSRF / private-IP checks, DNS pinning, and strict timeouts.
+3. **Proxmox & guest agent:** verify `VmOwnership` on VM operations, validate all inputs, keep guest-agent `exec` arguments ASCII-only, and escape shell/PowerShell arguments properly.
+4. **Secrets & logs:** never store plaintext passwords, API tokens, or private keys in `AuditLog`, `Task` records, Inertia props, or error responses; keep sensitive model attributes in `$hidden`.
