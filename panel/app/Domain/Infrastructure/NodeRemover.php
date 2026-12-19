@@ -13,6 +13,7 @@ use App\Models\IpAddress;
 use App\Models\Node;
 use App\Models\ProxmoxTemplate;
 use App\Models\ServerMove;
+use App\Models\TemplateCopy;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -43,6 +44,10 @@ final readonly class NodeRemover
 
         if ($this->hasOpenMoves($node)) {
             throw new NodeNotRemovable('A move from or to this node is not finished yet.');
+        }
+
+        if (TemplateCopy::query()->busy()->where(fn ($query) => $query->where('source_node_id', $node->id)->orWhere('target_node_id', $node->id))->exists()) {
+            throw new NodeNotRemovable('A template copy from or to this node is not finished yet.');
         }
 
         DB::transaction(function () use ($node, $admin, $ipAddress) {
