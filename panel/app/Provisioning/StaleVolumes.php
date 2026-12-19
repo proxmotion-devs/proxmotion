@@ -48,8 +48,26 @@ final readonly class StaleVolumes
     {
         $storage = strstr($volume, ':', true);
 
-        if ($storage === false || ($config !== null && in_array($volume, self::referenced($config), true))) {
+        if ($storage === false) {
             return true;
+        }
+
+        if ($config !== null) {
+            $activeReferenced = self::referenced(array_filter(
+                $config,
+                fn ($key): bool => preg_match('/\Aunused\d+\z/', $key) !== 1,
+                ARRAY_FILTER_USE_KEY,
+            ));
+
+            if (in_array($volume, $activeReferenced, true)) {
+                return true;
+            }
+
+            $unusedKey = self::unusedKey($config, $volume);
+
+            if ($unusedKey !== null) {
+                return $detachFrom !== null && self::removeThroughVm($client, $node, $volume, $config, $detachFrom, $unusedKey);
+            }
         }
 
         try {
@@ -70,23 +88,26 @@ final readonly class StaleVolumes
     }
 
     /**
-     * Attach $volume to VM $vmid as its first free unusedN and delete that:
+     * Attach $volume to VM $vmid as its first free unusedN (or reuse an
+     * existing unusedN slot from an earlier partial attempt) and delete that:
      * Proxmox then frees the volume under the VM's own privileges.
      *
      * @param  array<string, mixed>  $config
      */
-    private static function removeThroughVm(ProxmoxClient $client, string $node, string $volume, array $config, int $vmid): bool
+    private static function removeThroughVm(ProxmoxClient $client, string $node, string $volume, array $config, int $vmid, ?string $existingKey = null): bool
     {
         // Never another VM's volume: deleting the unused disk frees whatever it names.
         if (! self::belongsTo($volume, $vmid)) {
             return false;
         }
 
-        $key = null;
-        for ($index = 0; $index < 256; $index++) {
-            if (! array_key_exists("unused{$index}", $config)) {
-                $key = "unused{$index}";
-                break;
+        $key = $existingKey;
+        if ($key === null) {
+            for ($index = 0; $index < 256; $index++) {
+                if (! array_key_exists("unused{$index}", $config)) {
+                    $key = "unused{$index}";
+                    break;
+                }
             }
         }
 
@@ -96,13 +117,33 @@ final readonly class StaleVolumes
 
         try {
             $qemu = $client->qemu($node);
-            $qemu->updateConfig($vmid, [$key => $volume]);
+            if ($existingKey === null) {
+                $qemu->updateConfig($vmid, [$key => $volume]);
+            }
             $qemu->updateConfig($vmid, [], [$key]);
         } catch (ProxmoxException) {
             return false;
         }
 
         return true;
+    }
+
+    /**
+     * Find the unusedN config key referencing $volume, if any.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private static function unusedKey(array $config, string $volume): ?string
+    {
+        foreach ($config as $key => $value) {
+            if (preg_match('/\Aunused\d+\z/', $key) === 1
+                && is_string($value) && preg_match('/^(?:file=)?([^:,\/=\s]+:[^,\s]+)/', $value, $match) === 1
+                && $match[1] === $volume) {
+                return $key;
+            }
+        }
+
+        return null;
     }
 
     /**
