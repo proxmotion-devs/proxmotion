@@ -112,3 +112,33 @@ jobs:
           if [ -n "$files" ]; then shellcheck $files; else echo "No shell scripts yet"; fi
       - name: Upgrade security and recovery
         run: bash deploy/installer-upgrade-test.sh
+
+  security-audit:
+    name: Dependency security audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Composer security audit
+        working-directory: panel
+        run: composer audit --locked --abandoned=ignore --no-interaction
+
+      - name: Panel npm security audit
+        working-directory: panel
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Console proxy npm security audit
+        working-directory: deploy/console-proxy
+        run: npm audit --omit=dev --audit-level=high
