@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Models\Backup;
+use App\Models\Task;
 use App\Provisioning\Pipelines\DeleteBackupPipeline;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -46,6 +49,17 @@ class DeleteBackupVolume implements ShouldBeUnique, ShouldQueue
         $backup = Backup::query()->with(['cluster', 'node'])->find($this->backupId);
 
         if ($backup === null) {
+            return;
+        }
+
+        // Skip while an API/admin DeleteBackup task is already removing this server's backup.
+        $activeDelete = Task::query()
+            ->where('server_id', $backup->server_id)
+            ->where('type', TaskType::DeleteBackup)
+            ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
+            ->exists();
+
+        if ($activeDelete) {
             return;
         }
 

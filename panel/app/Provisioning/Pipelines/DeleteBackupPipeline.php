@@ -11,7 +11,6 @@ use App\Provisioning\Exceptions\ProvisioningException;
 use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\ProxmoxClientFactory;
-use RuntimeException;
 
 /**
  * Deletes a backup from its storage (docs/adr/0051 §4), through the cluster
@@ -30,7 +29,13 @@ final readonly class DeleteBackupPipeline
         $backup = Backup::query()
             ->where('server_id', $task->server_id)
             ->where('uuid', (string) ($task->input['backup'] ?? ''))
-            ->first() ?? throw new RuntimeException('The backup no longer exists.');
+            ->first();
+
+        if ($backup === null) {
+            $task->completeStep('delete_backup', 'The backup was already deleted.');
+
+            return;
+        }
 
         $this->remove($backup);
         $task->completeStep('delete_backup');
