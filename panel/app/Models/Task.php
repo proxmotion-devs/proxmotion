@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Concerns\HasPublicUuid;
@@ -65,7 +66,11 @@ class Task extends Model
         return self::query()
             ->whereIn('status', [TaskStatus::Succeeded, TaskStatus::Failed])
             ->whereNotNull('finished_at')
-            ->where('finished_at', '<', now()->subDays(self::KEEP_DAYS));
+            ->where('finished_at', '<', now()->subDays(self::KEEP_DAYS))
+            ->whereDoesntHave('move', fn (Builder $query) => $query
+                ->whereNotNull('settling_at')
+                ->orWhere(fn (Builder $q) => $q->whereNotNull('migrated_at')->whereNull('recorded_at')))
+            ->whereDoesntHave('server', fn (Builder $query) => $query->where('status', ServerStatus::Error));
     }
 
     /**
