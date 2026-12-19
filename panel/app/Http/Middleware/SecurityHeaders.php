@@ -25,6 +25,8 @@ final class SecurityHeaders
         'Referrer-Policy' => 'same-origin',
         'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
         'Cross-Origin-Opener-Policy' => 'same-origin',
+        // Enforced baseline CSP compatible with Vite, Monaco, Reverb and noVNC; static upload routes set stricter CSP.
+        'Content-Security-Policy' => "base-uri 'self'; frame-ancestors 'self'; object-src 'none'; form-action 'self'",
     ];
 
     /** A year; only over HTTPS, where browsers take it into account. */

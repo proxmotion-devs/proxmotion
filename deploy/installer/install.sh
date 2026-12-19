@@ -666,6 +666,7 @@ DB_USERNAME=proxmotion
 DB_PASSWORD=$db_password
 
 SESSION_DRIVER=redis
+SESSION_ENCRYPT=true
 SESSION_LIFETIME=120
 SESSION_SECURE_COOKIE=$([ "$letsencrypt" = 1 ] && echo true || echo false)
 CACHE_STORE=redis
