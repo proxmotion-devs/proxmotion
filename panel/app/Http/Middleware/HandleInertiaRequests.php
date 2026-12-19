@@ -58,7 +58,7 @@ class HandleInertiaRequests extends Middleware
             'locale' => App::getLocale(),
             'availableLocales' => Locales::SUPPORTED,
             'auth' => [
-                'user' => $request->user(),
+                'user' => self::userDto($request->user()),
             ],
             // Live server statistics, for administrators only (docs/adr/0036, 0054): never before
             // the e-mail address is verified and two-factor authentication is set up.
@@ -68,6 +68,30 @@ class HandleInertiaRequests extends Middleware
                 ? app(Attention::class)->items($request->user())
                 : [],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+        ];
+    }
+
+    /**
+     * Explicit minimal user fields shared with Inertia pages (avoids leaking
+     * future User columns when the full Eloquent model is serialized).
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function userDto(?User $user): ?array
+    {
+        if (! $user instanceof User) {
+            return null;
+        }
+
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'email_verified_at' => $user->email_verified_at?->toISOString(),
+            'locale' => $user->locale,
+            'two_factor_enabled' => $user->hasEnabledTwoFactorAuthentication(),
+            'created_at' => $user->created_at?->toISOString(),
+            'updated_at' => $user->updated_at?->toISOString(),
         ];
     }
 
