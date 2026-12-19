@@ -11,6 +11,8 @@ use App\Enums\AppRunKind;
 use App\Enums\AppRunStatus;
 use App\Models\Concerns\HasPublicUuid;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -49,9 +51,22 @@ use LogicException;
  */
 class AppRun extends Model
 {
-    use HasPublicUuid;
+    use HasPublicUuid, MassPrunable;
+
+    public const int KEEP_DAYS = 180;
 
     protected $hidden = ['inputs', 'outputs'];
+
+    /**
+     * @return Builder<self>
+     */
+    public function prunable(): Builder
+    {
+        return self::query()
+            ->whereIn('status', [AppRunStatus::Succeeded, AppRunStatus::Failed])
+            ->whereNotNull('finished_at')
+            ->where('finished_at', '<', now()->subDays(self::KEEP_DAYS));
+    }
 
     /**
      * @return array<string, string>
