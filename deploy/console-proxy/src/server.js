@@ -11,8 +11,14 @@ if (!panelUrl || !secret) {
     process.exit(1);
 }
 
+const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
 const proxy = createConsoleProxy({
     panel: createPanelClient({ baseUrl: panelUrl, secret }),
+    allowedOrigins,
 });
 
 proxy.server.listen(port, host, () => {

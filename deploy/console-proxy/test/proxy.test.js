@@ -337,3 +337,30 @@ test('never asks the panel about requests that cannot be a console', async () =>
 
     assert.deepEqual(asked, []);
 });
+
+test('rejects disallowed or missing origins when allowedOrigins is configured', async () => {
+    const panel = fakePanel({ [t('origin')]: connection(['ws://127.0.0.1:1/unused']) });
+    const asked = [];
+    const redeem = panel.redeem.bind(panel);
+    panel.redeem = async (ticket) => {
+        asked.push(ticket);
+
+        return redeem(ticket);
+    };
+    const proxyUrl = await startProxy(panel, { allowedOrigins: ['https://panel.example.com'] });
+    const { port } = new URL(proxyUrl);
+
+    for (const originHeader of ['', 'Origin: https://evil.example\r\n']) {
+        const socket = net.connect(Number(port), '127.0.0.1');
+        socket.on('error', () => {});
+        await once(socket, 'connect');
+        socket.write(
+            `GET /console-ws?ticket=${t('origin')} HTTP/1.1\r\nHost: x\r\n${originHeader}Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+        );
+        const [answer] = await once(socket, 'data');
+        assert.match(answer.toString(), /^HTTP\/1\.1 403 /);
+        socket.destroy();
+    }
+
+    assert.deepEqual(asked, []);
+});
