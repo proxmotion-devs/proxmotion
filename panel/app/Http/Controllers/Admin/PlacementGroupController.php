@@ -13,7 +13,9 @@ use App\Models\PlacementGroup;
 use App\Models\Storage;
 use App\Provisioning\Placement\NodePlacer;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -74,10 +76,16 @@ class PlacementGroupController extends Controller
 
     public function store(PlacementGroupRequest $request): RedirectResponse
     {
-        DB::transaction(function () use ($request) {
-            $group = PlacementGroup::create($request->groupData());
-            $group->nodes()->sync($request->nodeIds());
-            $group->storages()->sync($request->storageIds());
+        $location = $request->location();
+
+        $this->withLocationLocks([$location->id], function () use ($request, $location): void {
+            $this->assertNodesInLocation($request->nodeIds(), $location->id);
+
+            DB::transaction(function () use ($request): void {
+                $group = PlacementGroup::create($request->groupData());
+                $group->nodes()->sync($request->nodeIds());
+                $group->storages()->sync($request->storageIds());
+            });
         });
 
         $this->toast('success', 'Placement group created.');
@@ -87,15 +95,54 @@ class PlacementGroupController extends Controller
 
     public function update(PlacementGroupRequest $request, PlacementGroup $placementGroup): RedirectResponse
     {
-        DB::transaction(function () use ($request, $placementGroup) {
-            $placementGroup->update($request->groupData());
-            $placementGroup->nodes()->sync($request->nodeIds());
-            $placementGroup->storages()->sync($request->storageIds());
+        $location = $request->location();
+        $locks = array_values(array_unique([$placementGroup->location_id, $location->id]));
+        sort($locks);
+
+        $this->withLocationLocks($locks, function () use ($request, $placementGroup, $location): void {
+            $this->assertNodesInLocation($request->nodeIds(), $location->id);
+
+            DB::transaction(function () use ($request, $placementGroup): void {
+                $placementGroup->update($request->groupData());
+                $placementGroup->nodes()->sync($request->nodeIds());
+                $placementGroup->storages()->sync($request->storageIds());
+            });
         });
 
         $this->toast('success', 'Placement group updated.');
 
         return to_route('admin.placement-groups.index');
+    }
+
+    /**
+     * @param  list<int>  $locationIds  sorted ascending
+     * @param  \Closure(): void  $work
+     */
+    private function withLocationLocks(array $locationIds, \Closure $work): void
+    {
+        $id = array_shift($locationIds);
+
+        if ($id === null) {
+            $work();
+
+            return;
+        }
+
+        Cache::lock("provisioning:location:{$id}", 30)->block(15, fn () => $this->withLocationLocks($locationIds, $work));
+    }
+
+    /**
+     * @param  list<int>  $nodeIds
+     */
+    private function assertNodesInLocation(array $nodeIds, int $locationId): void
+    {
+        $outside = Node::query()->whereIn('id', $nodeIds)
+            ->whereDoesntHave('cluster', fn ($query) => $query->where('location_id', $locationId))
+            ->exists();
+
+        if ($outside) {
+            throw ValidationException::withMessages(['node_ids' => __('Choose only nodes of clusters in this location.')]);
+        }
     }
 
     public function destroy(PlacementGroup $placementGroup): RedirectResponse
