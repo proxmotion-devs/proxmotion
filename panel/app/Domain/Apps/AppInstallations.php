@@ -12,6 +12,7 @@ use App\Enums\AppRunStatus;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Server;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -78,32 +79,40 @@ final readonly class AppInstallations
      */
     public function serverWiped(Server $server, string $reason, bool $keepOrdered = false): void
     {
-        foreach ($server->appInstallations()->with('recipe')->get() as $installation) {
-            if ($keepOrdered && $installation->mode === AppInstallMode::Order && $installation->status === AppInstallationStatus::Queued) {
-                continue;
-            }
+        foreach ($server->appInstallations()->pluck('id') as $installationId) {
+            DB::transaction(function () use ($installationId, $reason, $keepOrdered): void {
+                $installation = AppInstallation::query()->with('recipe')->whereKey($installationId)->lockForUpdate()->first();
 
-            // Uninstalls, upgrades and actions end with the system they ran on (docs/adr/0016 §4),
-            // with their own webhooks; an uninstall or upgrade leaves the installation
-            // uninstall_failed or upgrade_failed, so it is not reported as a failed install.
-            foreach ($installation->runs()->whereIn('status', [AppRunStatus::Queued, AppRunStatus::Running])->get() as $run) {
-                $this->runs->failed($run->setRelation('installation', $installation), $reason);
-            }
+                if ($installation === null) {
+                    return;
+                }
 
-            // Uninstalling or upgrading without a run left to fail: not a failed install either.
-            if (in_array($installation->status, [AppInstallationStatus::Uninstalling, AppInstallationStatus::Upgrading], true)) {
-                $installation->forceFill(['status' => AppInstallationStatus::Removed, 'finished_at' => now()])->save();
-            }
+                if ($keepOrdered && $installation->mode === AppInstallMode::Order && $installation->status === AppInstallationStatus::Queued) {
+                    return;
+                }
 
-            if ($installation->status->isBusy()) {
-                $this->failed($installation, $reason);
-            }
+                // Uninstalls, upgrades and actions end with the system they ran on (docs/adr/0016 §4),
+                // with their own webhooks; an uninstall or upgrade leaves the installation
+                // uninstall_failed or upgrade_failed, so it is not reported as a failed install.
+                foreach ($installation->runs()->whereIn('status', [AppRunStatus::Queued, AppRunStatus::Running])->lockForUpdate()->get() as $run) {
+                    $this->runs->failed($run->setRelation('installation', $installation), $reason);
+                }
 
-            $this->logs->closeAll($installation);
+                // Uninstalling or upgrading without a run left to fail: not a failed install either.
+                if (in_array($installation->status, [AppInstallationStatus::Uninstalling, AppInstallationStatus::Upgrading], true)) {
+                    $installation->forceFill(['status' => AppInstallationStatus::Removed, 'finished_at' => now()])->save();
+                }
 
-            if ($installation->status !== AppInstallationStatus::Removed) {
-                $installation->forceFill(['status' => AppInstallationStatus::Removed])->save();
-            }
+                if ($installation->status->isBusy()) {
+                    $this->failed($installation, $reason);
+                }
+
+                $this->logs->closeAll($installation);
+
+                if ($installation->status !== AppInstallationStatus::Removed) {
+                    $installation->forceFill(['status' => AppInstallationStatus::Removed])->save();
+                }
+            });
         }
     }
 
