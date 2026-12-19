@@ -364,3 +364,20 @@ test('rejects disallowed or missing origins when allowedOrigins is configured', 
 
     assert.deepEqual(asked, []);
 });
+
+test('normalizes trailing slashes in configured allowedOrigins', async () => {
+    const upstream = await startUpstream();
+    const panel = fakePanel({ [t('slash')]: connection([upstream.url]) });
+    const proxyUrl = await startProxy(panel, { allowedOrigins: ['https://panel.example.com/'] });
+
+    const client = new WebSocket(`${proxyUrl}?ticket=${t('slash')}`, ['binary'], {
+        origin: 'https://panel.example.com',
+    });
+    const [event] = await Promise.race([
+        once(client, 'open').then(() => ['open']),
+        once(client, 'unexpected-response').then(([, response]) => [response.statusCode]),
+    ]);
+    cleanup.push(() => client.terminate());
+
+    assert.equal(event, 'open');
+});
