@@ -47,7 +47,7 @@ class RateLimitPerRouteTest extends TestCase
         $this->actingAs($user)->get('/_test/polled')->assertOk();
 
         // Laravel first formats the authenticated user's identifier, then the middleware adds the route.
-        $key = hash('sha256', 'test.polled|'.sha1($user->getAuthIdentifier()));
+        $key = hash('sha256', 'test.polled|'.sha1((string) $user->getAuthIdentifier()));
         $this->assertSame(1, RateLimiter::attempts($key));
     }
 
