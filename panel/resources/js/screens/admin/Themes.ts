@@ -36,6 +36,7 @@ export function useThemes(props: Props) {
         key: '',
         package: null as File | null,
         digest: '',
+        trusted: false,
     });
     const inspecting = ref(false);
     const input = ref<HTMLInputElement>();
@@ -43,7 +44,13 @@ export function useThemes(props: Props) {
     function clear() {
         reviewed = undefined;
         inspecting.value = false;
-        form.defaults({ action: '', key: '', package: null, digest: '' });
+        form.defaults({
+            action: '',
+            key: '',
+            package: null,
+            digest: '',
+            trusted: false,
+        });
         form.reset();
         form.clearErrors();
         if (input.value) input.value.value = '';
@@ -107,6 +114,14 @@ export function useThemes(props: Props) {
             !window.confirm(trans('Uninstall this theme version?'))
         )
             return;
+        form.trusted =
+            action === 'install' &&
+            window.confirm(
+                trans(
+                    'Do you trust this publisher and the theme code with access to administrator data?',
+                ),
+            );
+        if (action === 'install' && !form.trusted) return;
         form.action = action;
         form.key = key;
         form.digest =
@@ -134,9 +149,9 @@ export function useThemes(props: Props) {
     }
     function inspect(event: Event) {
         if (form.processing) return;
+        const file = (event.target as HTMLInputElement).files?.[0] ?? null;
         clear();
-        form.package = (event.target as HTMLInputElement).files?.[0] ?? null;
-        if (input.value) input.value.value = '';
+        form.package = file;
         if (form.package) submit('inspect');
     }
     return { cancel, form, inspect, input, inspecting, submit };

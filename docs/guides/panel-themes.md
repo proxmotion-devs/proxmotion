@@ -34,10 +34,10 @@ replace the placeholder with the publisher's verified base64 Ed25519 public key.
 PANEL_THEME_KEYS='{"studio":"BASE64_PUBLIC_KEY"}'
 ```
 
-1. Choose **Install theme** and select a `.proxtheme` file. The panel
+1. Choose **Install theme** and select a signed `.proxtheme` or `.zip` file. Both extensions use the same signed package format. The panel
    verifies the publisher, exact panel release, theme API and file hashes.
    It shows the publisher, size and optional static preview.
-2. Choose **Confirm installation**. The panel uploads the same file again,
+2. Choose **Confirm installation** and explicitly confirm that you trust the publisher and code. The panel uploads the same file again,
    checks it against the preview and installs it inactive. Choose **Activate**
    separately. No build tools are needed on the panel server.
 3. To update, install a newer signed package from the same publisher.

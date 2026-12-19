@@ -136,9 +136,9 @@ class ThemesTest extends AdminTestCase
         $one = $id.'@1.0.0';
         $two = $id.'@2.0.0';
         $path = tempnam(sys_get_temp_dir(), 'theme');
-        $file = fn () => new UploadedFile($path, 'demo.proxtheme', null, null, true);
         try {
             foreach (['1.0.0', '2.0.0'] as $version) {
+                $file = fn () => new UploadedFile($path, $version === '1.0.0' ? 'demo.zip' : 'demo.proxtheme', null, null, true);
                 $manifest = json_encode(['format' => 1, 'name' => 'Coast', 'id' => $id, 'version' => $version, 'panel' => config('proxmotion.version'), 'api' => ThemeBuild::API, 'publisher' => 'fixture', 'files' => ['assets/app.js' => hash('sha256', 'ok'), 'preview.png' => hash('sha256', $preview)], 'script' => 'assets/app.js', 'styles' => []], JSON_THROW_ON_ERROR);
                 $signature = base64_encode(sodium_crypto_sign_detached($manifest, sodium_crypto_sign_secretkey($keys)));
                 if ($version === '2.0.0') {
@@ -182,7 +182,8 @@ class ThemesTest extends AdminTestCase
                 }
                 $digest = hash('sha256', $manifest);
                 $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHas('themeInspection.digest', $digest);
-                $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest])->assertSessionHasNoErrors();
+                $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest])->assertSessionHasErrors('trusted');
+                $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest, 'trusted' => true])->assertSessionHasNoErrors();
                 $this->assertSame($version === '1.0.0' ? 'default' : $one, app(Themes::class)->active());
                 $this->get('/admin/themes')->assertInertia(fn (Assert $page) => $page
                     ->where('themes', fn ($items) => collect($items)->firstWhere('key', $id.'@'.$version)['preview'] === 'data:image/png;base64,'.base64_encode($preview)));
@@ -218,7 +219,7 @@ class ThemesTest extends AdminTestCase
             $zip->addFromString('package.sig', base64_encode(sodium_crypto_sign_detached($replacement, sodium_crypto_sign_secretkey($keys))));
             $zip->addFromString('assets/app.js', 'updated');
             $zip->close();
-            $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $replacementDigest])->assertSessionHasNoErrors();
+            $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $replacementDigest, 'trusted' => true])->assertSessionHasNoErrors();
             $this->post('/admin/themes', ['action' => 'activate', 'key' => $two])->assertSessionHasNoErrors();
             $this->get($asset)->assertNotFound();
             $this->get("/theme-assets/$id/2.0.0/$replacementDigest/assets/app.js")->assertOk();

@@ -76,7 +76,7 @@ Administrators with theme management permission can use **Themes → Install the
 request. Billing tokens and customers have no access. Provide English and
 Turkish labels, confirmations and validation errors throughout.
 
-1. **Upload and inspect.** Accept a `.proxtheme` ZIP containing a signed
+1. **Upload and inspect.** Accept a `.proxtheme` or `.zip` archive containing a signed
    manifest, compiled assets and an optional static PNG preview. Include the
    theme metadata, publisher and key ID, package format, compatible panel
    releases, entry points and SHA-256 digest of every payload file. Bundle
@@ -93,7 +93,7 @@ Turkish labels, confirmations and validation errors throughout.
    compatibility and static preview without loading theme JavaScript.
    Explain that activation grants the theme access to administrator data.
    A signature authenticates the publisher and contents. Operators still
-   need to trust the publisher's code. Install inactive after confirmation.
+   must explicitly confirm that they trust the publisher's code before installation. Install inactive.
 4. **Activate or deactivate.** Let the administrator activate the installed
    version separately. Deactivating the current theme restores default.
 5. **Check for updates.** On request, check an operator-configured publisher

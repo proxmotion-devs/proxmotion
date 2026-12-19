@@ -78,7 +78,8 @@ it('only installs a reviewed file and protects selected and forced themes', asyn
     });
     const { model } = setup(() => useThemes(props));
     const post = vi.spyOn(router, 'post').mockImplementation(() => {});
-    vi.stubGlobal('confirm', () => true);
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
     model.submit('remove', 'other');
     model.submit('activate', 'other');
     model.submit('updates');
@@ -86,8 +87,15 @@ it('only installs a reviewed file and protects selected and forced themes', asyn
     expect(post).not.toHaveBeenCalled();
     model.submit('activate', 'default');
     expect(post).toHaveBeenCalledOnce();
-    const file = new File(['a'], 'a.proxtheme');
-    model.inspect({ target: { files: [file] } } as unknown as Event);
+    const file = new File(['a'], 'a.zip');
+    const input = document.createElement('input');
+    input.type = 'file';
+    const files = new DataTransfer();
+    files.items.add(file);
+    input.files = files.files;
+    model.input.value = input;
+    model.inspect({ target: input } as unknown as Event);
+    expect(model.form.package?.name).toBe(file.name);
     props.inspection = {
         digest: 'abc',
         key: 'a',
@@ -106,9 +114,13 @@ it('only installs a reviewed file and protects selected and forced themes', asyn
     model.submit('install');
     expect(post).not.toHaveBeenCalled();
     props.inspection.digest = 'abc';
+    confirm.mockReturnValueOnce(false);
+    model.submit('install');
+    expect(post).not.toHaveBeenCalled();
     model.submit('install');
     expect(post).toHaveBeenCalledOnce();
     expect(model.form.digest).toBe('abc');
+    expect(model.form.trusted).toBe(true);
     model.cancel();
     expect(model.form.package).toBeNull();
     model.submit('install');

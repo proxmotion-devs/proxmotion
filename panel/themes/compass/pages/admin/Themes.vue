@@ -66,7 +66,7 @@ const { form, inspect, input, inspecting, submit, cancel } = useThemes(props);
             }}<input
                 ref="input"
                 type="file"
-                accept=".proxtheme"
+                accept=".proxtheme,.zip"
                 :disabled="form.processing"
                 @change="inspect"
         /></label>

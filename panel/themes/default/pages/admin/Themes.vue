@@ -41,7 +41,7 @@ const { cancel, form, inspect, input, inspecting, submit } = useThemes(props);
                     ref="input"
                     class="hidden"
                     type="file"
-                    accept=".proxtheme"
+                    accept=".proxtheme,.zip"
                     @change="inspect"
                 />
                 <Button :disabled="form.processing" @click="input?.click()"
