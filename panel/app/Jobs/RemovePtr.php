@@ -12,6 +12,8 @@ use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Remove the PTR of a released address, so the next customer does not
@@ -24,6 +26,8 @@ class RemovePtr implements ShouldQueue
     public int $tries = 0;
 
     public int $maxExceptions = 5;
+
+    public int $timeout = 60;
 
     public function retryUntil(): DateTimeInterface
     {
@@ -69,5 +73,14 @@ class RemovePtr implements ShouldQueue
         }
 
         $driver->remove($pool->reverse_zone, PtrName::for($this->address));
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        Log::warning('Removing PTR failed.', [
+            'pool_id' => $this->poolId,
+            'address' => $this->address,
+            'error' => $exception?->getMessage(),
+        ]);
     }
 }
