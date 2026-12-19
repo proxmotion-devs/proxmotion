@@ -8,6 +8,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Enums\DriftType;
 use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -38,7 +39,19 @@ use Illuminate\Support\Carbon;
  */
 class ServerDrift extends Model
 {
-    use HasPublicUuid;
+    use HasPublicUuid, MassPrunable;
+
+    public const int KEEP_DAYS = 180;
+
+    /**
+     * @return Builder<self>
+     */
+    public function prunable(): Builder
+    {
+        return self::query()
+            ->whereNotNull('resolved_at')
+            ->where('resolved_at', '<', now()->subDays(self::KEEP_DAYS));
+    }
 
     /**
      * @return array<string, string>

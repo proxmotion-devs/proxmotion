@@ -7,6 +7,8 @@ namespace App\Models;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
 use App\Models\Concerns\HasPublicUuid;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -57,7 +59,22 @@ use Illuminate\Support\Facades\DB;
  */
 class ServerMove extends Model
 {
-    use HasPublicUuid;
+    use HasPublicUuid, MassPrunable;
+
+    public const int KEEP_DAYS = 180;
+
+    /**
+     * @return Builder<self>
+     */
+    public function prunable(): Builder
+    {
+        return self::query()
+            ->whereIn('status', [ServerMoveStatus::Succeeded, ServerMoveStatus::Failed])
+            ->whereNull('settling_at')
+            ->where(fn (Builder $query) => $query->whereNull('migrated_at')->orWhereNotNull('recorded_at'))
+            ->whereNotNull('finished_at')
+            ->where('finished_at', '<', now()->subDays(self::KEEP_DAYS));
+    }
 
     /**
      * @return array<string, string>

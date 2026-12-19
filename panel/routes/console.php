@@ -8,10 +8,12 @@ use App\Jobs\CopyTemplate;
 use App\Jobs\RunServerTask;
 use App\Jobs\StopMoveMigration;
 use App\Models\AppLog;
+use App\Models\AppRun;
 use App\Models\AuditLog;
 use App\Models\GuestScriptLog;
 use App\Models\IdempotencyKey;
 use App\Models\ProvisioningBatch;
+use App\Models\ServerDrift;
 use App\Models\ServerMove;
 use App\Models\Task;
 use App\Models\TemplateCopy;
@@ -49,6 +51,9 @@ Schedule::command('model:prune', ['--model' => [WebhookDelivery::class]])->daily
 
 // Drop the logs of app scripts and guest scripts after 90 days (docs/adr/0021, 0023).
 Schedule::command('model:prune', ['--model' => [AppLog::class, GuestScriptLog::class]])->daily()->withoutOverlapping(60)->onOneServer();
+
+// Drop terminal operational history (finished tasks, settled moves, resolved drifts, completed batches, finished app runs) after 180 days.
+Schedule::command('model:prune', ['--model' => [Task::class, ServerMove::class, ServerDrift::class, ProvisioningBatch::class, AppRun::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
 // Count traffic and act on traffic quotas and usage limits (docs/adr/0039); samples are kept 48 hours,
 // their hours 35 days and days 400 days (docs/adr/0050).

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\TaskStatus;
 use App\Models\Concerns\HasPublicUuid;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -20,9 +23,22 @@ use Illuminate\Support\Carbon;
  */
 class ProvisioningBatch extends Model
 {
-    use HasPublicUuid;
+    use HasPublicUuid, MassPrunable;
+
+    public const int KEEP_DAYS = 180;
 
     protected $fillable = ['user_id', 'request_uuid', 'configuration', 'quantity'];
+
+    /**
+     * @return Builder<self>
+     */
+    public function prunable(): Builder
+    {
+        return self::query()
+            ->where('created_at', '<', now()->subDays(self::KEEP_DAYS))
+            ->whereDoesntHave('items', fn (Builder $query) => $query->whereNull('server_id')->whereNull('task_id')->whereNull('error'))
+            ->whereDoesntHave('items.task', fn (Builder $query) => $query->whereIn('status', [TaskStatus::Queued, TaskStatus::Running]));
+    }
 
     protected function casts(): array
     {
