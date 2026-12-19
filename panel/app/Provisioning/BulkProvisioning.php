@@ -84,6 +84,8 @@ final readonly class BulkProvisioning
                 // The worker's maximum runtime has elapsed. Close the lost task
                 // under the same row lock a continuation needs to renew its heartbeat.
                 DB::transaction(function () use ($task, $cutoff): void {
+                    // Match the server-before-task lock order used by TaskRunner.
+                    $task->server()->lockForUpdate()->first();
                     $current = Task::query()->whereKey($task->id)->lockForUpdate()->first();
                     $currentStaleAt = $current !== null ? ($current->heartbeat_at ?? $current->started_at ?? $current->created_at) : null;
 

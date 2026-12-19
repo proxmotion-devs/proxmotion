@@ -252,17 +252,19 @@ final readonly class ServerMover
         }
 
         DB::transaction(function () use ($server, $move, $actor, $ipAddress) {
+            // Match the server-before-move lock order used by TaskFailer::failMove().
+            $lockedServer = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
             $lockedMove = ServerMove::query()->whereKey($move->id)->lockForUpdate()->firstOrFail();
 
-            if (! $lockedMove->canFinish() || $server->moves()->first()?->isNot($lockedMove)) {
+            if (! $lockedMove->canFinish() || $lockedServer->moves()->first()?->isNot($lockedMove)) {
                 throw new ProvisioningException('This move cannot be finished again.');
             }
 
             $lockedMove->forceFill(['status' => ServerMoveStatus::Queued, 'error' => null, 'finished_at' => null])->save();
-            $task = $this->tasks->start($server, TaskType::Move, $actor, allowedFrom: [ServerStatus::Active, ServerStatus::Suspended]);
+            $task = $this->tasks->start($lockedServer, TaskType::Move, $actor, allowedFrom: [ServerStatus::Active, ServerStatus::Suspended]);
             $task->forceFill(['server_move_id' => $lockedMove->id])->save();
 
-            AuditLog::record('server.move_resumed', $actor, $server, $this->auditProperties($lockedMove), $ipAddress);
+            AuditLog::record('server.move_resumed', $actor, $lockedServer, $this->auditProperties($lockedMove), $ipAddress);
         });
     }
 
