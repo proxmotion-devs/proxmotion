@@ -1442,7 +1442,7 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 
 | Feature | Status | Existing IDs | Automated | New ID |
 | --- | --- | --- | --- | --- |
-| Custom app in the recipe editor, draft and publish | AUTOMATED_ONLY | — | `RecipeEditorTest` | MP1 |
+| Custom app in the recipe editor, draft and publish | VERIFIED | 2026-12-19, 1.0.6-beta.3, PVE 9.3.1 | `RecipeEditorTest` | MP1 |
 | Trial runs of drafts and *Reset after trial* | AUTOMATED_ONLY | — | `AppTrialTest` | MP2 |
 | Editing a bundled app in place, *Back to bundled version* | AUTOMATED_ONLY | — | `RecipeEditorTest`, `AppPackageTest` | MP3 |
 | `.proxapp` install with diff, zip import and export | PARTIALLY_VERIFIED | G11 (package install) | `AppPackageTest`, `RecipeArchiveTest` | MP4 |
@@ -1641,9 +1641,16 @@ same time must fail with a readable message and change nothing.
 
 #### App Marketplace
 
-- [ ] **MP1** — Create a custom app in the editor, go through the five tabs, save a draft and
-  publish it → validated, audited with a diff, created inactive until activated.
-  - **AUTOMATED_ONLY** — `RecipeEditorTest`.
+- [x] **MP1** — Create a custom app in the editor, go through the five tabs, save a draft and
+  publish it → the draft remains hidden from the Marketplace until published; publication
+  validates it, records an audit diff and makes the version available on the selected systems.
+  The administrator can deactivate it afterwards (ADR 0018 §3).
+  - **VERIFIED** — 2026-12-19, 1.0.6-beta.3, PVE 9.3.1: Chrome opened all five editor tabs
+    without console errors. Live admin HTTP created, saved, validated and published a
+    disposable draft; the API catalog hid it before publication, offered it afterwards on
+    the selected Debian 13 system and hid it again after deactivation. The draft save and
+    publication both recorded audit diffs. A published custom app also installed successfully
+    on a disposable Debian 13 guest via the billing API.
 - [ ] **MP2** — Try the draft on a test server, read its log, *Reset after trial* → the trial
   runs a frozen copy, is hidden from the API, the reset rolls back to `trial base`.
   - **AUTOMATED_ONLY** — `AppTrialTest`.
