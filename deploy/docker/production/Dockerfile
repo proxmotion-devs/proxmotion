@@ -66,7 +66,10 @@ RUN set -eux; \
 COPY --from=vendor /var/www/panel ./
 # Always keep the recovery build. Both the web and nginx targets use these assets.
 ARG CUSTOM_THEME=default
-RUN npm run build && PANEL_THEME=harbor npm run build && \
+# Wayfinder boots the application, including the encrypted session store. Use a
+# temporary build-only key; the runtime key still comes from the installation.
+RUN export APP_KEY="$(php -r 'echo "base64:".base64_encode(random_bytes(32));')" && \
+    npm run build && PANEL_THEME=harbor npm run build && \\
     if [ "$CUSTOM_THEME" != default ] && [ "$CUSTOM_THEME" != harbor ]; then PANEL_THEME="$CUSTOM_THEME" npm run build; fi && \
     php tools/check-theme-builds.php "$CUSTOM_THEME"
 
