@@ -12,6 +12,8 @@ use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Publish an address's current PTR (or remove it when cleared) through its
@@ -25,6 +27,8 @@ class PublishPtr implements ShouldQueue
     public int $tries = 0;
 
     public int $maxExceptions = 5;
+
+    public int $timeout = 60;
 
     public function retryUntil(): DateTimeInterface
     {
@@ -82,5 +86,13 @@ class PublishPtr implements ShouldQueue
             ->whereKey($address->id)
             ->where(fn ($query) => $ptr === null ? $query->whereNull('ptr') : $query->where('ptr', $ptr))
             ->update(['ptr_synced_at' => now()]);
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        Log::warning('Publishing PTR failed.', [
+            'address_id' => $this->addressId,
+            'error' => $exception?->getMessage(),
+        ]);
     }
 }
