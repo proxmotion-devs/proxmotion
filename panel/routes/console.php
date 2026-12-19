@@ -35,41 +35,41 @@ Artisan::command('updates:check', function (PanelUpdates $updates): int {
     return 0;
 })->purpose('Check the panel release channel without installing an upgrade');
 
-Schedule::command('updates:check')->dailyAt('04:15')->when(fn (): bool => (bool) config('proxmotion.update_checks'))->withoutOverlapping(10);
+Schedule::command('updates:check')->dailyAt('04:15')->when(fn (): bool => (bool) config('proxmotion.update_checks'))->withoutOverlapping(10)->onOneServer();
 
 // Keep nodes, storages, bridges and templates in sync with Proxmox.
 // The lock expires: a killed run (a deploy, the OOM killer) must not stop syncs for a day (the default).
-Schedule::command('infra:sync')->everyFiveMinutes()->withoutOverlapping(30);
+Schedule::command('infra:sync')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer();
 
 // Drop stored answers of the billing API's idempotent requests after a day (docs/adr/0008).
-Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])->hourly();
+Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])->hourly()->withoutOverlapping(30)->onOneServer();
 
 // Drop webhook deliveries after 30 days (docs/adr/0013).
-Schedule::command('model:prune', ['--model' => [WebhookDelivery::class]])->daily();
+Schedule::command('model:prune', ['--model' => [WebhookDelivery::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
 // Drop the logs of app scripts and guest scripts after 90 days (docs/adr/0021, 0023).
-Schedule::command('model:prune', ['--model' => [AppLog::class, GuestScriptLog::class]])->daily();
+Schedule::command('model:prune', ['--model' => [AppLog::class, GuestScriptLog::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
 // Count traffic and act on traffic quotas and usage limits (docs/adr/0039); samples are kept 48 hours,
 // their hours 35 days and days 400 days (docs/adr/0050).
 // The dashboard's live figures; the command skips runs inside the interval of Panel settings (docs/adr/0059).
-Schedule::command('nodes:stats')->everyTenSeconds()->withoutOverlapping(2);
+Schedule::command('nodes:stats')->everyTenSeconds()->withoutOverlapping(2)->onOneServer();
 
-Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping(10);
-Schedule::command('model:prune', ['--model' => [UsageSample::class]])->hourly();
-Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRollup::class]])->daily();
+Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+Schedule::command('model:prune', ['--model' => [UsageSample::class]])->hourly()->withoutOverlapping(30)->onOneServer();
+Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRollup::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
 // Scheduled backups in the backup window, and backups of servers terminated longer ago than
 // Keep backups of terminated servers (docs/adr/0051 §6).
-Schedule::command('backups:schedule')->everyTenMinutes()->withoutOverlapping(10);
-Schedule::command('backups:prune')->daily()->withoutOverlapping(60);
+Schedule::command('backups:schedule')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
+Schedule::command('backups:prune')->daily()->withoutOverlapping(60)->onOneServer();
 
 // Follow app installers running inside servers (docs/adr/0015).
-Schedule::command('apps:poll')->everyMinute()->withoutOverlapping(10);
+Schedule::command('apps:poll')->everyMinute()->withoutOverlapping(10)->onOneServer();
 
 // Live figures of the servers administrators are watching; returns at once when nobody is (docs/adr/0036).
 // The lock expires after a minute: a crashed run must not stop them for a day (the default).
-Schedule::command('servers:stats')->everyTenSeconds()->withoutOverlapping(1);
+Schedule::command('servers:stats')->everyTenSeconds()->withoutOverlapping(1)->onOneServer();
 
 Schedule::call(function (): void {
     ProvisioningBatch::query()
@@ -83,7 +83,7 @@ Schedule::call(function (): void {
                     ->whereRaw('coalesce(heartbeat_at, started_at, created_at) < ?', [now()->subSeconds(RunServerTask::TIMEOUT)]));
         })
         ->eachById(fn (ProvisioningBatch $batch) => AdvanceProvisioningBatch::dispatch($batch->id));
-})->name('servers:advance-bulk')->everyTenSeconds()->onOneServer();
+})->name('servers:advance-bulk')->everyTenSeconds()->withoutOverlapping(1)->onOneServer();
 
 // Recover template copies whose next queue delivery was lost.
 Artisan::command('templates:recheck-copies', function (): void {
@@ -100,7 +100,7 @@ Artisan::command('templates:recheck-copies', function (): void {
     });
 })->purpose('Redispatch overdue template copies');
 
-Schedule::command('templates:recheck-copies')->everyMinute()->withoutOverlapping(5);
+Schedule::command('templates:recheck-copies')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
 // Recover lost queue deliveries without racing a newly submitted migration.
 Artisan::command('tasks:redispatch', function (): void {
@@ -127,7 +127,7 @@ Artisan::command('tasks:redispatch', function (): void {
     });
 })->purpose('Redispatch overdue server task jobs');
 
-Schedule::command('tasks:redispatch')->everyMinute()->withoutOverlapping(2);
+Schedule::command('tasks:redispatch')->everyMinute()->withoutOverlapping(2)->onOneServer();
 
 Artisan::command('moves:recheck', function (): void {
     $moves = ServerMove::query()->where('status', ServerMoveStatus::Failed)
@@ -141,7 +141,7 @@ Artisan::command('moves:recheck', function (): void {
     }
 })->purpose('Recheck failed moves still waiting for Proxmox');
 
-Schedule::command('moves:recheck')->everyTenMinutes()->withoutOverlapping(10);
+Schedule::command('moves:recheck')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 
 Artisan::command('moves:release {uuid}', function (string $uuid): int {
     $move = ServerMove::query()->where('uuid', $uuid)->first();
