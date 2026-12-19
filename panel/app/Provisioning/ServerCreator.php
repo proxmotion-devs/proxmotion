@@ -144,7 +144,8 @@ final readonly class ServerCreator
             }
         }
 
-        return Cache::lock("provisioning:location:{$order->location->id}", 30)->block(15, function () use ($order, $spec, $appInputs, $actor, $recordTask, $admit, $busyClusters) {
+        // Matches ServerMover::LOCK_SECONDS: VmidAllocator::firstFree() may make up to 52 Proxmox calls under this lock.
+        return Cache::lock("provisioning:location:{$order->location->id}", 120)->block(15, function () use ($order, $spec, $appInputs, $actor, $recordTask, $admit, $busyClusters) {
             // A chosen pool or primary decides the pool; the other IPv4 addresses come from the same one.
             $chosenPool = $order->ipv4Pool;
 
