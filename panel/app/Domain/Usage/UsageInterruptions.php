@@ -36,7 +36,7 @@ final class UsageInterruptions
         if ($previous === null) {
             // First run after upgrading: use the newest durable counter as a lower bound.
             $time = $servers->max(fn (Server $s) => $s->usage_counters['time'] ?? 0);
-            $previous = $time ? CarbonImmutable::createFromTimestampUTC((int) $time)->floorMinutes(5) : $slot;
+            $previous = $time ? CarbonImmutable::createFromTimestamp((int) $time)->floorMinutes(5) : $slot;
         }
 
         if ($previous->addMinutes(5) < $slot) {
@@ -175,16 +175,20 @@ final class UsageInterruptions
     /** @return list<array{from: string, to: string, reason: string, recovered: bool, coarse: bool}> */
     public static function intervals(Server $server, string $from, string $to): array
     {
+        $tz = date_default_timezone_get();
+        $fromAt = CarbonImmutable::parse($from)->setTimezone($tz);
+        $toAt = CarbonImmutable::parse($to)->setTimezone($tz);
+
         $rows = DB::table('usage_interruptions')->where('server_id', $server->id)
-            ->where('slot', '<', CarbonImmutable::parse($to))
-            ->where(fn ($q) => $q->where('ends_at', '>', CarbonImmutable::parse($from))
-                ->orWhere('slot', '>=', CarbonImmutable::parse($from)->subMinutes(5)))
+            ->where('slot', '<', $toAt)
+            ->where(fn ($q) => $q->where('ends_at', '>', $fromAt)
+                ->orWhere('slot', '>=', $fromAt->subMinutes(5)))
             ->orderBy('slot')->get(['slot', 'reason', 'recovered', 'ends_at', 'coarse']);
         $result = [];
         foreach ($rows as $row) {
             $start = CarbonImmutable::parse($row->slot);
             $end = ($row->ends_at ? CarbonImmutable::parse($row->ends_at) : $start->addMinutes(5))->toIso8601String();
-            $start = $start->max(CarbonImmutable::parse($from));
+            $start = $start->max($fromAt);
             $last = array_key_last($result);
             if ($last !== null && $result[$last]['to'] === $start->toIso8601String()
                 && $result[$last]['coarse'] === (bool) $row->coarse && $result[$last]['reason'] === $row->reason && $result[$last]['recovered'] === (bool) $row->recovered) {

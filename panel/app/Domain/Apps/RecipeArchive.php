@@ -141,6 +141,10 @@ final readonly class RecipeArchive
             }
 
             if ($relative === 'recipe.yaml') {
+                if ($definition !== null) {
+                    throw self::refused('The archive contains more than one recipe.yaml.');
+                }
+
                 $definition = $this->yaml($this->content($zip, $index, $relative, self::MAX_DEFINITION_BYTES));
 
                 continue;
@@ -148,6 +152,10 @@ final readonly class RecipeArchive
 
             if (preg_match(RecipeEditor::FILE_PATH, $relative) !== 1) {
                 throw self::refused('The archive has a file a recipe cannot have: :path (scripts end in .sh or .ps1).', ['path' => Str::limit($relative, 80)]);
+            }
+
+            if (array_key_exists($relative, $files)) {
+                throw self::refused('The archive contains duplicate entries for :path.', ['path' => Str::limit($relative, 80)]);
             }
 
             $files[$relative] = $this->content($zip, $index, $relative, self::MAX_FILE_BYTES);

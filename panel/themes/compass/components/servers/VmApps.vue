@@ -81,7 +81,7 @@ const outputs = useAppOutputs();
                 >
                     {{ outputs.text(out.label, out.key) }}
                     <a
-                        v-if="out.content_base64"
+                        v-if="out.content_base64 !== null"
                         :href="outputs.fileHref(out.content_base64)"
                         :download="out.filename ?? out.key"
                         >{{ t('Download') }}</a
