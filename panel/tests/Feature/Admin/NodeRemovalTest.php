@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Domain\Infrastructure\NodeNotRemovable;
+use App\Domain\Infrastructure\NodeRemover;
 use App\Enums\NodeStatus;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
@@ -187,5 +189,18 @@ class NodeRemovalTest extends AdminTestCase
 
         $this->get(route('admin.clusters.show', $node->cluster))
             ->assertInertia(fn ($page) => $page->has('nodes', 1)->where('nodes.0.name', 'pve1'));
+    }
+
+    public function test_it_rechecks_node_status_inside_the_transaction_against_a_concurrent_sync()
+    {
+        $node = $this->goneNode();
+        $stale = Node::query()->findOrFail($node->id);
+
+        // Simulate a concurrent ClusterSynchronizer::sync() marking the node back online.
+        Node::query()->whereKey($node->id)->update(['status' => NodeStatus::Online->value]);
+
+        $this->expectException(NodeNotRemovable::class);
+
+        app(NodeRemover::class)->remove($stale, $this->admin);
     }
 }
