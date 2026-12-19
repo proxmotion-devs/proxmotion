@@ -225,7 +225,10 @@ class WebhookDeliveryTest extends TestCase
             $this->assertSame('https://billing.example.com/hook', $request->url());
             $this->assertSame(['::[fd00::42]:443'], $options['curl'][CURLOPT_CONNECT_TO]);
             $this->assertSame('', $options['proxy']);
-            $this->assertTrue($options['stream']);
+            $this->assertFalse($options['stream'] ?? false);
+            $chunk = str_repeat('x', 65536);
+            $this->assertSame(strlen($chunk), $options['sink']->write($chunk));
+            $this->assertSame(0, $options['sink']->getSize());
 
             return Http::response('', 204);
         });

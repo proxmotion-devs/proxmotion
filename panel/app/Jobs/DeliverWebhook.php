@@ -10,6 +10,8 @@ use App\Enums\WebhookDeliveryStatus;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
 use App\Support\Network\OutboundTarget;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
@@ -143,8 +145,13 @@ class DeliverWebhook implements ShouldQueue
                 ->connectTimeout(5)
                 ->withoutRedirecting()
                 // The original URL still controls the HTTP Host and TLS certificate name.
-                // Stream the response so a hostile receiver cannot exhaust worker memory with a huge body.
-                ->withOptions(['proxy' => '', 'stream' => true, 'curl' => [CURLOPT_CONNECT_TO => [$target]]])
+                // Discard the response body while retaining the cURL handler and its pinned address.
+                // Guzzle's streaming handler does not support cURL options.
+                ->withOptions([
+                    'proxy' => '',
+                    'sink' => FnStream::decorate(Utils::streamFor(''), ['write' => static fn (string $chunk): int => strlen($chunk)]),
+                    'curl' => [CURLOPT_CONNECT_TO => [$target]],
+                ])
                 ->withUserAgent('Proxmotion-Webhooks/1.0')
                 ->withHeaders([
                     'Proxmotion-Webhook-Id' => $delivery->event_id,
