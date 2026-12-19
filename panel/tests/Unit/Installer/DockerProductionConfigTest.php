@@ -9,6 +9,37 @@ use Symfony\Component\Yaml\Yaml;
 
 class DockerProductionConfigTest extends TestCase
 {
+    public function test_production_services_authenticate_redis_and_drop_unneeded_capabilities(): void
+    {
+        $compose = Yaml::parseFile(dirname(__DIR__, 4).'/deploy/docker/production/compose.yml');
+        $services = $compose['services'];
+        $password = '${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}';
+
+        foreach (['web', 'worker', 'scheduler', 'reverb', 'migrate'] as $role) {
+            $this->assertSame($password, $services[$role]['environment']['REDIS_PASSWORD']);
+            $this->assertSame(['ALL'], $services[$role]['cap_drop']);
+            $this->assertArrayNotHasKey('cap_add', $services[$role]);
+        }
+
+        $this->assertSame(['redis-server', '--appendonly', 'yes', '--requirepass', $password], $services['redis']['command']);
+        $this->assertSame($password, $services['redis']['environment']['REDISCLI_AUTH']);
+        $this->assertSame(['CMD-SHELL', 'redis-cli ping | grep -qx PONG'], $services['redis']['healthcheck']['test']);
+        $this->assertSame(['ALL'], $services['nginx']['cap_drop']);
+        $this->assertSame(['CHOWN', 'SETUID', 'SETGID', 'NET_BIND_SERVICE'], $services['nginx']['cap_add']);
+        $this->assertSame(['ALL'], $services['console-proxy']['cap_drop']);
+    }
+
+    public function test_all_production_services_have_overridable_resource_limits(): void
+    {
+        $compose = Yaml::parseFile(dirname(__DIR__, 4).'/deploy/docker/production/compose.yml');
+
+        foreach ($compose['services'] as $name => $service) {
+            $limits = $service['deploy']['resources']['limits'];
+            $this->assertMatchesRegularExpression('/^\$\{PROXMOTION_[A-Z_]+_MEMORY_LIMIT:-\d+[mg]\}$/', $limits['memory'], $name);
+            $this->assertMatchesRegularExpression('/^\$\{PROXMOTION_[A-Z_]+_CPU_LIMIT:-\d+\.\d+\}$/', $limits['cpus'], $name);
+        }
+    }
+
     public function test_production_console_proxy_uses_the_public_origin_and_allows_an_override(): void
     {
         $root = dirname(__DIR__, 4);
