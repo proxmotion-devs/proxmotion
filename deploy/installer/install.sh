@@ -690,6 +690,8 @@ REVERB_PUBLIC_PORT=
 REVERB_PUBLIC_SCHEME=
 
 CONSOLE_PROXY_SECRET=$(random 32)
+# Browser console origins (comma-separated). Defaults to APP_URL.
+# CONSOLE_PROXY_ALLOWED_ORIGINS=
 
 # Set your SMTP server for password resets and notifications (docs/adr/0044).
 MAIL_MAILER=log
@@ -766,11 +768,15 @@ configure_services() {
     log "Configuring php-fpm, nginx and the systemd units"
     render "$templates/php-fpm.conf" "/etc/php/$PHP_VERSION/fpm/pool.d/proxmotion.conf"
 
-    # The console proxy needs only its secret from .env.
-    local secret
+    # Give the console proxy its secret and the public browser origins, not the rest of .env.
+    local secret allowed_origins
     secret="$(sed -n 's/^CONSOLE_PROXY_SECRET=//p' "$PREFIX/shared/.env" | tail -n 1)"
+    allowed_origins="$(sed -n 's/^CONSOLE_PROXY_ALLOWED_ORIGINS=//p' "$PREFIX/shared/.env" | tail -n 1)"
+    case "$allowed_origins" in
+        ''|'""'|"''") allowed_origins="$(sed -n 's/^APP_URL=//p' "$PREFIX/shared/.env" | tail -n 1)" ;;
+    esac
     install -m 0640 -o root -g "$APP_USER" /dev/null "$PREFIX/shared/console-proxy.env"
-    printf 'CONSOLE_PROXY_SECRET=%s\n' "$secret" > "$PREFIX/shared/console-proxy.env"
+    printf 'CONSOLE_PROXY_SECRET=%s\nALLOWED_ORIGINS=%s\n' "$secret" "$allowed_origins" > "$PREFIX/shared/console-proxy.env"
 
     install -d /var/www/letsencrypt
     render "$templates/nginx/panel.conf" /etc/nginx/snippets/proxmotion-panel.conf
