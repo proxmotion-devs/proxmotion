@@ -23,6 +23,7 @@ Fill in `.env`:
 | `APP_KEY` | Output of `docker compose run --rm --no-deps migrate php artisan key:generate --show` |
 | `APP_URL` | The panel's HTTPS address, as administrators and billing systems reach it |
 | `DB_PASSWORD` | A long random string (`openssl rand -hex 24`) |
+| `REDIS_PASSWORD` | A separate long random string (`openssl rand -hex 32`) |
 | `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET` | Three random strings (`openssl rand -hex 16`); without them the server page polls instead of showing live figures |
 | `CONSOLE_PROXY_SECRET` | A random string (`openssl rand -hex 32`) |
 | `CONSOLE_PROXY_ALLOWED_ORIGINS` | Optional comma-separated browser origins for the console; defaults to `APP_URL` |
@@ -31,6 +32,9 @@ Fill in `.env`:
 | `TRUSTED_PROXIES` | The TLS proxy's address or network (see below) |
 
 Keep `REVERB_PUBLIC_*` empty: browsers reach Reverb through nginx at `/app` on the panel's address.
+
+Each production service has a CPU and memory limit. Adjust the optional `PROXMOTION_*_LIMIT`
+values in `.env.example` to suit the host and workload.
 
 ### The TLS proxy
 
@@ -56,6 +60,11 @@ docker compose ps
 Sign in at `APP_URL` and set up two-factor authentication. Continue with *Admin → Help* for the setup order.
 
 ## 4. Upgrades
+
+When applying the production Compose file that requires Redis authentication to an existing
+stack, generate and set `REDIS_PASSWORD` in the project environment before starting the updated
+services. Stop the panel services (`web`, `worker`, `scheduler`, `reverb`) before recreating the
+stack so their Redis connections change together. Keep the existing Redis volume.
 
 Read the release notes and apply any Compose changes before starting the new images. For the upgrade from 0.1.2 to 0.1.6, update your local `compose.yml` to the [0.1.6 production Compose file](https://github.com/proxmotion-devs/proxmotion/blob/v0.1.6/deploy/docker/production/compose.yml). If you maintain a customized file, set the `console-proxy` service's `PANEL_URL` to `http://nginx:8081`. The new nginx image serves the console's internal requests on that port.
 

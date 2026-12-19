@@ -13,6 +13,14 @@ x-panel: &panel
   restart: unless-stopped
   security_opt:
     - no-new-privileges:true
+  cap_drop: [ALL]
+  environment:
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+  deploy:
+    resources:
+      limits:
+        memory: ${PROXMOTION_PANEL_MEMORY_LIMIT:-1g}
+        cpus: ${PROXMOTION_PANEL_CPU_LIMIT:-2.0}
   volumes:
     - storage:/var/www/panel/storage
 
@@ -67,6 +75,11 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    deploy:
+      resources:
+        limits:
+          memory: ${PROXMOTION_CONSOLE_MEMORY_LIMIT:-512m}
+          cpus: ${PROXMOTION_CONSOLE_CPU_LIMIT:-1.0}
     environment:
       PANEL_URL: http://nginx:8081
       CONSOLE_PROXY_SECRET: ${CONSOLE_PROXY_SECRET:?Set CONSOLE_PROXY_SECRET in .env}
@@ -77,6 +90,14 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    # nginx's root master prepares its cache directories, binds port 80 and drops privileges.
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE]
+    deploy:
+      resources:
+        limits:
+          memory: ${PROXMOTION_NGINX_MEMORY_LIMIT:-256m}
+          cpus: ${PROXMOTION_NGINX_CPU_LIMIT:-1.0}
     ports:
       - "${PROXMOTION_HTTP_BIND:-80}:80"
     depends_on:
@@ -89,6 +110,11 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: ${PROXMOTION_MARIADB_MEMORY_LIMIT:-2g}
+          cpus: ${PROXMOTION_MARIADB_CPU_LIMIT:-2.0}
     environment:
       MARIADB_DATABASE: ${DB_DATABASE:-proxmotion}
       MARIADB_USER: ${DB_USERNAME:-proxmotion}
@@ -111,11 +137,18 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    deploy:
+      resources:
+        limits:
+          memory: ${PROXMOTION_REDIS_MEMORY_LIMIT:-1g}
+          cpus: ${PROXMOTION_REDIS_CPU_LIMIT:-1.0}
     volumes:
       - redis:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
       interval: 5s
       timeout: 3s
       retries: 20
