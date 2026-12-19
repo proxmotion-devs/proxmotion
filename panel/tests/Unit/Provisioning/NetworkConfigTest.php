@@ -88,6 +88,15 @@ class NetworkConfigTest extends TestCase
         $this->assertSame('aa:bb:cc:dd:ee:ff', app(NetworkConfig::class)->macAddress([
             'net0' => 'bridge=vmbr0,macaddr=AA:BB:CC:DD:EE:FF',
         ]));
+
+        $canonicalParams = app(NetworkConfig::class)->proxmoxParams(
+            $server,
+            'model=e1000,macaddr=AA:BB:CC:DD:EE:FF,bridge=vmbr0,mtu=1500',
+        );
+        $this->assertSame(
+            'e1000=02:00:00:11:22:33,bridge=vmbr1,firewall=1,tag=200,mtu=1500',
+            $canonicalParams['net0'],
+        );
     }
 
     public function test_net0_defaults_to_virtio_when_no_current_net0_is_given(): void
