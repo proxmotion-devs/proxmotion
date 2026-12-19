@@ -126,8 +126,8 @@ final class NetworkConfig
         $modelFound = false;
         $currentMac = null;
         $preserved = [];
-        $managedKeys = ['bridge', 'firewall', 'tag', 'rate', 'macaddr', 'trunks'];
-        $nonModelKeys = [...$managedKeys, 'name', 'hwaddr', 'ip', 'gw', 'ip6', 'gw6', 'mtu', 'queues', 'link_down', 'model'];
+        $managedKeys = ['bridge', 'firewall', 'tag', 'rate', 'macaddr', 'trunks', 'model'];
+        $nonModelKeys = [...$managedKeys, 'name', 'hwaddr', 'ip', 'gw', 'ip6', 'gw6', 'mtu', 'queues', 'link_down'];
 
         if ($currentNet0 !== null && $currentNet0 !== '') {
             foreach (explode(',', $currentNet0) as $segment) {
@@ -160,8 +160,13 @@ final class NetworkConfig
                 $lowerKey = strtolower($key);
 
                 if (in_array($lowerKey, $managedKeys, true)) {
-                    if ($lowerKey === 'macaddr' && $currentMac === null && preg_match('/\A[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}\z/', substr($segment, strlen($key) + 1)) === 1) {
-                        $currentMac = substr($segment, strlen($key) + 1);
+                    $value = substr($segment, strlen($key) + 1);
+
+                    if ($lowerKey === 'macaddr' && $currentMac === null && preg_match('/\A[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}\z/', $value) === 1) {
+                        $currentMac = $value;
+                    } elseif ($lowerKey === 'model' && ! $modelFound && preg_match('/\A[A-Za-z0-9_-]+\z/', $value) === 1) {
+                        $model = $value;
+                        $modelFound = true;
                     }
 
                     continue;
