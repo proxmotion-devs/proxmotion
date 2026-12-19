@@ -4,6 +4,7 @@ namespace Tests\Feature\Http;
 
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Vite;
 use Tests\TestCase;
 
 class SecurityHeadersTest extends TestCase
@@ -19,6 +20,32 @@ class SecurityHeadersTest extends TestCase
         }
 
         $response->assertHeaderMissing('Strict-Transport-Security');
+    }
+
+    public function test_strict_csp_is_report_only_and_scripts_use_the_response_nonce(): void
+    {
+        $response = $this->get(route('login'))->assertOk();
+        $nonce = Vite::cspNonce();
+        $policy = $response->headers->get('Content-Security-Policy-Report-Only');
+
+        $this->assertNotEmpty($nonce);
+        $this->assertIsString($policy);
+        $this->assertStringContainsString("default-src 'self'", $policy);
+        $this->assertStringContainsString("script-src 'self' 'nonce-{$nonce}' 'strict-dynamic'", $policy);
+        $this->assertStringContainsString("connect-src 'self' ws: wss:", $policy);
+        $response->assertHeader('Content-Security-Policy', "base-uri 'self'; frame-ancestors 'self'; object-src 'none'; form-action 'self'");
+
+        preg_match_all('/<script\b[^>]*>/', $response->getContent(), $scripts);
+        $this->assertNotEmpty($scripts[0]);
+        foreach ($scripts[0] as $script) {
+            if (! str_contains($script, 'type="application/json"')) {
+                $this->assertStringContainsString('nonce="'.$nonce.'"', $script);
+            }
+        }
+
+        $next = $this->get(route('login'))->assertOk();
+        $this->assertNotSame($nonce, Vite::cspNonce());
+        $this->assertStringNotContainsString("'nonce-{$nonce}'", $next->headers->get('Content-Security-Policy-Report-Only'));
     }
 
     public function test_the_referer_goes_only_to_the_panel_itself()
