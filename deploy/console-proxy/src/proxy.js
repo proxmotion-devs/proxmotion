@@ -45,7 +45,7 @@ export function createConsoleProxy({
 }) {
     let sessions = 0;
     const allowedOriginSet = new Set(
-        allowedOrigins.map((origin) => origin.trim().toLowerCase()).filter(Boolean),
+        allowedOrigins.map((origin) => origin.trim().toLowerCase().replace(/\/+$/, '')).filter(Boolean),
     );
 
     const wss = new WebSocketServer({
