@@ -37,9 +37,16 @@ export function createConsoleProxy({
     // Bytes queued for a peer that does not read: past this, the session is closed
     // instead of buffering without limit.
     maxBufferedBytes = 16 * 1024 * 1024,
+    // Optional origin allowlist (empty = allow any origin, for backwards compatibility).
+    allowedOrigins = [],
+    // Interval for WebSocket ping/pong liveness checks (0 disables).
+    pingMs = 30_000,
     logger = console,
 }) {
     let sessions = 0;
+    const allowedOriginSet = new Set(
+        allowedOrigins.map((origin) => origin.trim().toLowerCase()).filter(Boolean),
+    );
 
     const wss = new WebSocketServer({
         noServer: true,
@@ -104,6 +111,16 @@ export function createConsoleProxy({
             reject(socket, 400, 'Bad Request');
 
             return;
+        }
+
+        if (allowedOriginSet.size > 0) {
+            const origin = (request.headers.origin ?? '').trim().toLowerCase();
+
+            if (!origin || !allowedOriginSet.has(origin)) {
+                reject(socket, 403, 'Forbidden');
+
+                return;
+            }
         }
 
         // Only something shaped like a panel ticket (64 letters and digits, ConsoleSessions)
@@ -195,12 +212,40 @@ export function createConsoleProxy({
             closed = true;
             clearTimeout(expiryTimer);
             clearInterval(heartbeatTimer);
+            if (pingTimer) {
+                clearInterval(pingTimer);
+            }
             closeQuietly(client, code, reason);
             closeQuietly(upstream, 1000, '');
             logger.info(`console: server ${serverId}: session closed (${reason || code})`);
         };
 
         const expiryTimer = setTimeout(() => close(4000, 'Session expired'), Math.max(0, expiresAt - Date.now()));
+
+        let alive = true;
+        client.on('pong', () => {
+            alive = true;
+        });
+
+        const pingTimer =
+            pingMs > 0
+                ? setInterval(() => {
+                      if (!alive) {
+                          client.terminate();
+                          close(1001, 'Client timed out');
+
+                          return;
+                      }
+
+                      alive = false;
+
+                      try {
+                          client.ping();
+                      } catch {
+                          close(1001, 'Client timed out');
+                      }
+                  }, pingMs)
+                : null;
 
         const heartbeatTimer = setInterval(async () => {
             try {
