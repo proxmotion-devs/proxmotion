@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -37,6 +38,17 @@ class RateLimitPerRouteTest extends TestCase
         $this->actingAs($user)->getJson('/_test/polled')->assertStatus(429);
 
         $this->actingAs($user)->post('/_test/action')->assertOk();
+    }
+
+    public function test_route_counters_use_sha256_signatures(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get('/_test/polled')->assertOk();
+
+        // Laravel first formats the authenticated user's identifier, then the middleware adds the route.
+        $key = hash('sha256', 'test.polled|'.sha1((string) $user->getAuthIdentifier()));
+        $this->assertSame(1, RateLimiter::attempts($key));
     }
 
     public function test_each_route_still_has_its_own_limit_per_user(): void

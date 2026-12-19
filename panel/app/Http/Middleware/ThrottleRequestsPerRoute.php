@@ -24,6 +24,6 @@ class ThrottleRequestsPerRoute extends ThrottleRequests
         $route = $request->route();
         $name = $route === null ? '' : ($route->getName() ?? $route->uri());
 
-        return sha1($name.'|'.parent::resolveRequestSignature($request));
+        return hash('sha256', $name.'|'.parent::resolveRequestSignature($request));
     }
 }
