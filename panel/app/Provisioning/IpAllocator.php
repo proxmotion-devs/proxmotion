@@ -73,7 +73,7 @@ final class IpAllocator
      *
      * @throws ProvisioningException
      */
-    public function assign(Server|ServerMove $server, ?IpPool $ipv4Pool, int $ipv4Count, ?IpPool $ipv6Pool, int $ipv6Count, ?Server $compatibleWith = null): array
+    public function assign(Server|ServerMove $server, ?IpPool $ipv4Pool, int $ipv4Count, ?IpPool $ipv6Pool, int $ipv6Count, Server|string|null $compatibleWith = null): array
     {
         $assigned = [];
 
@@ -109,7 +109,7 @@ final class IpAllocator
      *
      * @throws ProvisioningException
      */
-    public function freeAddress(Location $location, NetworkModel $model, IpVersion $version, ?string $address = null, ?IpPool $sameNetworkAs = null, ?IpPool $pool = null): IpAddress
+    public function freeAddress(Location $location, NetworkModel $model, IpVersion $version, ?string $address = null, ?IpPool $sameNetworkAs = null, ?IpPool $pool = null, Server|string|null $compatibleWith = null): IpAddress
     {
         $pools = $this->sameNetworkPools($location, $model, $version, $sameNetworkAs)
             ->filter(fn (IpPool $candidate) => $pool === null || $candidate->id === $pool->id);
@@ -118,7 +118,7 @@ final class IpAllocator
         if ($address === null) {
             foreach ($pools as $pool) {
                 $free = $version === IpVersion::V4
-                    ? $this->freeIpv4($pool)->orderBy('id')->lockForUpdate()->first()
+                    ? $this->freeIpv4($pool, $compatibleWith)->orderBy('id')->lockForUpdate()->first()
                     : $this->nextIpv6OrNull($pool);
 
                 if ($free !== null) {
@@ -340,13 +340,15 @@ final class IpAllocator
     /**
      * @return Builder<IpAddress>
      */
-    private function freeIpv4(IpPool $pool, ?Server $compatibleWith = null): Builder
+    private function freeIpv4(IpPool $pool, Server|string|null $compatibleWith = null): Builder
     {
+        $compatibleMac = $compatibleWith instanceof Server ? ($compatibleWith->mac_address ?? '') : $compatibleWith;
+
         return IpAddress::query()
             ->where('ip_pool_id', $pool->id)
-            ->when($compatibleWith !== null && $pool->network_model === NetworkModel::Routed, fn ($query) => $query
+            ->when($compatibleMac !== null && $pool->network_model === NetworkModel::Routed, fn ($query) => $query
                 ->where(fn ($mac) => $mac->whereNull('mac_address')
-                    ->orWhereRaw('LOWER(mac_address) = ?', [strtolower($compatibleWith->mac_address ?? '')])))
+                    ->orWhereRaw('LOWER(mac_address) = ?', [strtolower((string) $compatibleMac)])))
             ->whereNull('server_id')
             // Held for a server moving here from another location (docs/adr/0037 §3).
             ->whereNull('server_move_id')

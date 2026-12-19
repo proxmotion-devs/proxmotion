@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Provisioning;
 
 use App\Enums\IpVersion;
+use App\Enums\NetworkModel;
 use App\Enums\ServerStatus;
 use App\Enums\TaskType;
 use App\Models\ApiToken;
@@ -67,7 +68,10 @@ final readonly class PrimaryAddressChanger
                     $release = [];
                     $new = $own;
                 } else {
-                    $new = $this->ips->freeAddress($server->location, $server->network_model, $version, $address, sameNetworkAs: $current->pool);
+                    $compatibleWith = $server->network_model === NetworkModel::Routed && $version === IpVersion::V4
+                        ? ($current->mac_address ?? '')
+                        : null;
+                    $new = $this->ips->freeAddress($server->location, $server->network_model, $version, $address, sameNetworkAs: $current->pool, compatibleWith: $compatibleWith);
                     $release = [$current->id];
                 }
 
