@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -37,12 +38,28 @@ final class SecurityHeaders
      */
     public function handle(Request $request, Closure $next): Response
     {
+        $nonce = Vite::useCspNonce();
         $response = $next($request);
 
         foreach (self::HEADERS as $name => $value) {
             if (! $response->headers->has($name)) {
                 $response->headers->set($name, $value);
             }
+        }
+
+        // Observe stricter script restrictions in browsers while the compatible baseline is enforced.
+        if (! $response->headers->has('Content-Security-Policy-Report-Only')) {
+            $response->headers->set('Content-Security-Policy-Report-Only', implode('; ', [
+                "default-src 'self'",
+                "script-src 'self' 'nonce-{$nonce}' 'strict-dynamic'",
+                "connect-src 'self' ws: wss:",
+                "style-src 'self' 'unsafe-inline'",
+                "img-src 'self' data: blob:",
+                "font-src 'self' data:",
+                "worker-src 'self' blob:",
+                "object-src 'none'",
+                "base-uri 'self'",
+            ]));
         }
 
         // isSecure() believes X-Forwarded-Proto only from TRUSTED_PROXIES.

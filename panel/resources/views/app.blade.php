@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
-        <script>
+        <script nonce="{{ Vite::cspNonce() }}">
             (function() {
                 const appearance = '{{ $appearance ?? "system" }}';
 
@@ -51,7 +51,7 @@
             @foreach ($package['styles'] as $style)
                 <link rel="stylesheet" href="{{ $style }}">
             @endforeach
-            <script type="module" src="{{ $package['script'] }}"></script>
+            <script type="module" nonce="{{ Vite::cspNonce() }}" src="{{ $package['script'] }}"></script>
         @else
             @vite(['resources/css/app.css', 'resources/js/app.ts'])
         @endif
