@@ -47,9 +47,47 @@ class NetworkConfigTest extends TestCase
         );
 
         $this->assertSame(
-            'e1000=AA:BB:CC:DD:EE:FF,bridge=vmbr1,firewall=1,tag=200,rate=125,mtu=9000,queues=4,trunks=10;20,link_down=1',
+            'e1000=AA:BB:CC:DD:EE:FF,bridge=vmbr1,firewall=1,tag=200,rate=125,mtu=9000,queues=4,link_down=1',
             $params['net0'],
         );
+    }
+
+    public function test_net0_handles_reordered_model_and_strips_macaddr_and_trunks(): void
+    {
+        $location = Location::factory()->create();
+        $pool = IpPool::factory()->for($location)->create([
+            'version' => IpVersion::V4,
+            'network' => '203.0.113.0/29',
+            'gateway' => '203.0.113.1',
+            'bridge' => 'vmbr1',
+            'vlan_tag' => 200,
+            'network_model' => NetworkModel::Bridged,
+        ]);
+        $server = Server::factory()->create([
+            'location_id' => $location->id,
+            'network_model' => NetworkModel::Bridged,
+            'port_speed_mbps' => null,
+        ]);
+        IpAddress::query()->forceCreate([
+            'ip_pool_id' => $pool->id,
+            'server_id' => $server->id,
+            'address' => '203.0.113.2',
+            'mac_address' => '02:00:00:11:22:33',
+            'is_primary' => true,
+        ]);
+
+        $params = app(NetworkConfig::class)->proxmoxParams(
+            $server,
+            'bridge=vmbr0,macaddr=AA:BB:CC:DD:EE:FF,e1000=AA:BB:CC:DD:EE:FF,trunks=10;20,mtu=1500',
+        );
+
+        $this->assertSame(
+            'e1000=02:00:00:11:22:33,bridge=vmbr1,firewall=1,tag=200,mtu=1500',
+            $params['net0'],
+        );
+        $this->assertSame('aa:bb:cc:dd:ee:ff', app(NetworkConfig::class)->macAddress([
+            'net0' => 'bridge=vmbr0,macaddr=AA:BB:CC:DD:EE:FF',
+        ]));
     }
 
     public function test_net0_defaults_to_virtio_when_no_current_net0_is_given(): void
