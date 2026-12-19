@@ -11,6 +11,8 @@ x-panel: &panel
   image: ${PROXMOTION_REGISTRY:-ghcr.io/proxmotion-devs}/proxmotion:${PROXMOTION_VERSION:?Set PROXMOTION_VERSION in .env}
   env_file: .env
   restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
   volumes:
     - storage:/var/www/panel/storage
 
@@ -61,6 +63,10 @@ services:
   console-proxy:
     image: ${PROXMOTION_REGISTRY:-ghcr.io/proxmotion-devs}/proxmotion-console-proxy:${PROXMOTION_VERSION:?Set PROXMOTION_VERSION in .env}
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
       PANEL_URL: http://nginx:8081
       CONSOLE_PROXY_SECRET: ${CONSOLE_PROXY_SECRET:?Set CONSOLE_PROXY_SECRET in .env}
@@ -68,6 +74,8 @@ services:
   nginx:
     image: ${PROXMOTION_REGISTRY:-ghcr.io/proxmotion-devs}/proxmotion-nginx:${PROXMOTION_VERSION:?Set PROXMOTION_VERSION in .env}
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "${PROXMOTION_HTTP_BIND:-80}:80"
     depends_on:
@@ -78,6 +86,8 @@ services:
   mariadb:
     image: mariadb:11.8
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       MARIADB_DATABASE: ${DB_DATABASE:-proxmotion}
       MARIADB_USER: ${DB_USERNAME:-proxmotion}
@@ -98,6 +108,8 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis:/data
