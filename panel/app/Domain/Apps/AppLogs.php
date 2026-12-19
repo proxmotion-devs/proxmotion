@@ -261,9 +261,9 @@ final readonly class AppLogs
             // Mask head and tail separately when truncated so head_bytes stays exact.
             if ($log->omitted_bytes > 0) {
                 $maskedHead = self::mask(substr($existing, 0, $log->head_bytes), $secrets);
-                $maskedTail = self::mask(substr($existing, $log->head_bytes), $secrets);
+                $maskedTail = self::mask(substr($existing, $log->head_bytes).$clean, $secrets);
                 $log->head_bytes = strlen($maskedHead);
-                $combined = $maskedHead.$maskedTail.$text;
+                $combined = $maskedHead.$maskedTail;
             } else {
                 // Combine before masking so a secret spanning a chunk boundary is caught.
                 $combined = self::mask($existing.$clean, $secrets);
