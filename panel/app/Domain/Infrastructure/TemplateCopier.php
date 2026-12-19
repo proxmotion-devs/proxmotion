@@ -243,6 +243,8 @@ final readonly class TemplateCopier
                 // A stage's Proxmox task: look once, come back while it runs.
                 if ($copy->upid !== null) {
                     if (! $client->taskWaiter()->check(Upid::parse($copy->upid))) {
+                        $copy->touch();
+
                         return 10;
                     }
 
@@ -267,6 +269,8 @@ final readonly class TemplateCopier
             // that stays unreachable. A start that may have reached Proxmox
             // cannot be repeated safely.
             if ($copy->upid !== null || ! $e->maybeSent) {
+                $copy->touch();
+
                 return 10;
             }
 
