@@ -188,11 +188,16 @@ final readonly class Overview
         /** @var array<int, array<string, array{0: float, 1: float}|float>> $buckets */
         $buckets = [];
 
+        $histories = LiveMetrics::histories(
+            array_values(array_map(fn (Node $node): int => $node->id, $this->nodes->all())),
+            $range,
+        );
+
         foreach ($this->nodes as $node) {
             $cpus = max(1, (int) ($node->cpu_cores ?? 1));
             $memory = max(1, (int) ($node->memory_bytes ?? 1));
 
-            foreach (LiveMetrics::history($node->id, $range) as $point) {
+            foreach ($histories[$node->id] ?? [] as $point) {
                 // Proxmox aligns the points of every node to the same steps.
                 $time = (int) $point[0];
                 $buckets[$time] ??= [];
@@ -427,10 +432,19 @@ final readonly class Overview
      */
     public static function ipAddresses(): array
     {
-        $v4 = fn (Builder $query) => $query->where('version', IpVersion::V4);
-        $total = IpAddress::query()->whereHas('pool', $v4)->count();
-        $used = IpAddress::query()->whereHas('pool', $v4)->where(fn (Builder $query) => $query->whereNotNull('server_id')->orWhereNotNull('server_move_id'))->count();
-        $reserved = IpAddress::query()->whereHas('pool', $v4)->whereNull('server_id')->whereNull('server_move_id')->where('is_reserved', true)->count();
+        /** @var object{total: int|string, used: int|string|null, reserved: int|string|null}|null $row */
+        $row = IpAddress::query()
+            ->join('ip_pools', 'ip_pools.id', '=', 'ip_addresses.ip_pool_id')
+            ->where('ip_pools.version', IpVersion::V4->value)
+            ->selectRaw('COUNT(*) as total')
+            ->selectRaw('SUM(CASE WHEN ip_addresses.server_id IS NOT NULL OR ip_addresses.server_move_id IS NOT NULL THEN 1 ELSE 0 END) as used')
+            ->selectRaw('SUM(CASE WHEN ip_addresses.server_id IS NULL AND ip_addresses.server_move_id IS NULL AND ip_addresses.is_reserved = 1 THEN 1 ELSE 0 END) as reserved')
+            ->toBase()
+            ->first();
+
+        $total = (int) ($row->total ?? 0);
+        $used = (int) ($row->used ?? 0);
+        $reserved = (int) ($row->reserved ?? 0);
 
         return [
             'total' => $total,

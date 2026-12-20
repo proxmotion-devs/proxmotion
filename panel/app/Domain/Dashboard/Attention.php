@@ -20,6 +20,7 @@ use App\Models\Storage;
 use App\Models\Task;
 use App\Models\UsageViolation;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -52,7 +53,9 @@ final class Attention
      */
     public function items(User $user): array
     {
-        $scan = $this->scan();
+        $scan = app()->runningUnitTests()
+            ? $this->scan()
+            : Cache::remember('dashboard.attention.scan', 15, fn (): array => $this->scan());
         $dismissed = $this->dismissed($user, array_map(fn (?array $item) => $item['signature'] ?? null, $scan));
         $items = [];
 
