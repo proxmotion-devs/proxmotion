@@ -180,7 +180,7 @@ test('outbound SSRF guard blocks loopback, metadata, reserved, and tunnel ranges
     }
 });
 
-test('baseline security headers and nonce report-only CSP are sent on responses', function (): void {
+test('baseline security headers and the enforced nonce CSP are sent on responses', function (): void {
     $response = $this->get('/admin');
 
     $response->assertRedirect('/login')
@@ -189,9 +189,9 @@ test('baseline security headers and nonce report-only CSP are sent on responses'
 
     expect((string) $response->headers->get('Content-Security-Policy'))
         ->toContain("frame-ancestors 'self'")
-        ->toContain("object-src 'none'");
-
-    expect((string) $response->headers->get('Content-Security-Policy-Report-Only'))
+        ->toContain("object-src 'none'")
         ->toMatch("/'nonce-[A-Za-z0-9+\\/=]+'/")
         ->toContain("'strict-dynamic'");
+
+    expect($response->headers->has('Content-Security-Policy-Report-Only'))->toBeFalse();
 });

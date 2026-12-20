@@ -22,18 +22,22 @@ class SecurityHeadersTest extends TestCase
         $response->assertHeaderMissing('Strict-Transport-Security');
     }
 
-    public function test_strict_csp_is_report_only_and_scripts_use_the_response_nonce(): void
+    public function test_strict_csp_is_enforced_and_scripts_use_the_response_nonce(): void
     {
         $response = $this->get(route('login'))->assertOk();
         $nonce = Vite::cspNonce();
-        $policy = $response->headers->get('Content-Security-Policy-Report-Only');
+        $policy = $response->headers->get('Content-Security-Policy');
 
         $this->assertNotEmpty($nonce);
         $this->assertIsString($policy);
+        $this->assertSame(SecurityHeaders::policy($nonce), $policy);
         $this->assertStringContainsString("default-src 'self'", $policy);
         $this->assertStringContainsString("script-src 'self' 'nonce-{$nonce}' 'strict-dynamic'", $policy);
         $this->assertStringContainsString("connect-src 'self' ws: wss:", $policy);
-        $response->assertHeader('Content-Security-Policy', "base-uri 'self'; frame-ancestors 'self'; object-src 'none'; form-action 'self'");
+        foreach (["frame-ancestors 'self'", "form-action 'self'", "object-src 'none'", "base-uri 'self'"] as $directive) {
+            $this->assertStringContainsString($directive, $policy);
+        }
+        $response->assertHeaderMissing('Content-Security-Policy-Report-Only');
 
         preg_match_all('/<script\b[^>]*>/', $response->getContent(), $scripts);
         $this->assertNotEmpty($scripts[0]);
@@ -45,7 +49,18 @@ class SecurityHeadersTest extends TestCase
 
         $next = $this->get(route('login'))->assertOk();
         $this->assertNotSame($nonce, Vite::cspNonce());
-        $this->assertStringNotContainsString("'nonce-{$nonce}'", $next->headers->get('Content-Security-Policy-Report-Only'));
+        $this->assertStringNotContainsString("'nonce-{$nonce}'", $next->headers->get('Content-Security-Policy'));
+    }
+
+    public function test_a_running_vite_dev_server_is_allowed_for_its_assets_only(): void
+    {
+        $policy = SecurityHeaders::policy('abc', 'http://localhost:5173');
+
+        $this->assertStringContainsString("style-src 'self' 'unsafe-inline' http://localhost:5173", $policy);
+        $this->assertStringContainsString("font-src 'self' data: http://localhost:5173", $policy);
+        $this->assertStringContainsString("connect-src 'self' ws: wss: http://localhost:5173", $policy);
+        // Scripts stay nonce-only: strict-dynamic ignores host sources.
+        $this->assertStringContainsString("script-src 'self' 'nonce-abc' 'strict-dynamic';", $policy);
     }
 
     public function test_the_referer_goes_only_to_the_panel_itself()
