@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Domain\Usage\TrafficPeriods;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -42,6 +43,19 @@ class TrafficPeriod extends Model
     public function counted(): int
     {
         return TrafficPeriods::counted($this->in_bytes, $this->out_bytes);
+    }
+
+    /**
+     * SARGable DATE equality on MySQL/MariaDB; whereDate fallback for SQLite test casts.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeForPeriodStart(Builder $query, string $date): Builder
+    {
+        return $query->getConnection()->getDriverName() === 'sqlite'
+            ? $query->whereDate('period_start', $date)
+            : $query->where('period_start', $date);
     }
 
     /**

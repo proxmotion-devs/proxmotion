@@ -84,7 +84,7 @@ final readonly class UsageLimits
         $start = TrafficPeriods::start();
         $periods = TrafficPeriod::query()
             ->whereIn('server_id', $servers->modelKeys())
-            ->whereDate('period_start', $start->toDateString())
+            ->forPeriodStart($start->toDateString())
             ->get()
             ->keyBy('server_id');
 
