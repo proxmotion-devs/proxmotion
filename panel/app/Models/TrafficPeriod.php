@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Domain\Usage\TrafficPeriods;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -53,7 +54,9 @@ class TrafficPeriod extends Model
      */
     public function scopeForPeriodStart(Builder $query, string $date): Builder
     {
-        return $query->getConnection()->getDriverName() === 'sqlite'
+        $connection = $query->getConnection();
+
+        return $connection instanceof Connection && $connection->getDriverName() === 'sqlite'
             ? $query->whereDate('period_start', $date)
             : $query->where('period_start', $date);
     }
