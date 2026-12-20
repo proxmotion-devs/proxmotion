@@ -108,7 +108,7 @@ class InstallPanel extends Command
 
         /** @var array{name: string, email: string, password: string} $validated */
         $validated = $validator->validated();
-        $user = $creator->create($validated, null, properties: ['source' => 'install']);
+        $user = $creator->create($validated, null, properties: ['source' => 'install'], owner: true);
 
         $this->components->info("Administrator {$user->email} created.");
 

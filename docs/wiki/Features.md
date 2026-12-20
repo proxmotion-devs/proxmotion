@@ -86,7 +86,16 @@ Every change to Proxmox runs **in the queue**. HTTP requests never wait for Prox
 
 ## 3. Admin panel
 
-The admin panel is for staff. **Every panel user is an administrator**; there are no roles.
+The admin panel is for staff. Access is decided by **roles and permissions** ([ADR 0067](../adr/0067-roles-resource-scopes-and-audit-trail.md)):
+
+- Every page and action needs a permission: viewing servers, each power action, reinstalls, terminations, backups, settings, billing systems and so on. A page or action that has none mapped is refused.
+- A role holds a set of permissions. The built-in roles are *Owner* (everything, and it cannot be locked out), *System administrator*, *Technical support*, *Network administrator*, *Read only* and *Auditor*. Each administrator can also get extra permissions or have some taken away.
+- Panel-wide permissions, such as settings, billing systems, users and themes, count only for administrators who see the whole infrastructure.
+- Nobody changes their own access. Administrators grant only what they hold themselves, only an Owner makes someone an Owner, and the last Owner cannot lose the role.
+- On upgrade, every existing administrator becomes an Owner. The first administrator of a new install is an Owner too. Administrators created later start with no access until someone grants it.
+- The search panel and the live statistics channel follow the same permissions.
+
+The pages to manage roles and administrators, resource scopes (locations, clusters and nodes per administrator), a fuller activity log and per-user themes come in later 1.1.0 changes.
 
 **Search panel** opens with Ctrl+K or Command+K, or the magnifying glass on a phone. Type at least two characters to search servers, clusters, nodes, locations, IP pools, packages, OS templates, published apps, administrators and authorized pages. Try a hostname, IP address, VMID, billing ID or a shortcut such as `backup` or `yedek`.
 

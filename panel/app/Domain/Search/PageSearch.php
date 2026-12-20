@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Search;
 
+use App\Enums\Permission as P;
 use App\Models\User;
 
 final class PageSearch
@@ -27,7 +28,7 @@ final class PageSearch
     {
         $items = [];
         foreach (self::PAGES as $key => $title) {
-            if ($key === 'themes' && ! $admin->can('manage-themes')) {
+            if ($key === 'themes' ? ! $admin->can('manage-themes') : ! self::allowed($admin, $key)) {
                 continue;
             }
             $label = (string) __($title);
@@ -52,5 +53,35 @@ final class PageSearch
         usort($items, static fn ($a, $b) => [$a['rank'], $a['label'], $a['key']] <=> [$b['rank'], $b['label'], $b['key']]);
 
         return array_slice($items, 0, 4);
+    }
+
+    /**
+     * Pages are offered only to administrators who may open them (docs/adr/0067).
+     */
+    private static function allowed(User $admin, string $key): bool
+    {
+        $permission = match (true) {
+            $key === 'help' => null,
+            $key === 'dashboard' => P::DashboardView,
+            $key === 'servers' => P::ServersView,
+            $key === 'create' => P::ServersCreate,
+            $key === 'clusters' => P::ClustersView,
+            $key === 'locations' => P::LocationsView,
+            $key === 'pools' => P::IpPoolsView,
+            $key === 'packages' => P::PackagesView,
+            $key === 'templates' => P::OsTemplatesView,
+            $key === 'apps' => P::AppsView,
+            $key === 'users' => P::UsersView,
+            $key === 'reports' => P::ReportsView,
+            $key === 'drifts' => P::DriftView,
+            $key === 'placements' => P::PlacementGroupsView,
+            $key === 'dns' => P::DnsProvidersView,
+            $key === 'firewalls' => P::FirewallRulesetsView,
+            $key === 'billing' => P::BillingView,
+            $key === 'updates' => P::UpdatesManage,
+            default => P::SettingsView,
+        };
+
+        return $permission === null || $admin->hasPermission($permission);
     }
 }

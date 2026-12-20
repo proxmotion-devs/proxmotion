@@ -1900,6 +1900,23 @@ same time must fail with a readable message and change nothing.
     released the reserved VMID and address and recorded one audit event. Scheduled
     `moves:recheck` cleared a separate settling fixture and reservation in under ten minutes.
 
+### 20.2a Roles and permissions (1.1.0, ADR 0067)
+
+New checks for the access-control work. They are not in the 20.3 totals yet; each later 1.1.0
+PR adds its own.
+
+- [ ] **AC1** — After upgrading a panel with several administrators, every one of them is an
+  Owner and can still do everything. `proxmotion:install` on an empty database makes the first
+  administrator an Owner. An administrator created on *Administrators → New* is refused every
+  admin page (403) until a role is given. Automated: `AccessGrantsTest`.
+- [ ] **AC2** — With a role holding only *View servers* and *Start*: the server list and a server
+  page open, *Start* works, *Stop*, *Reinstall* and *Terminate* answer 403, a made-up server
+  UUID answers 403 for *Stop* (no record lookup) and 404 for *Start*. Automated:
+  `RoutePermissionsTest`.
+- [ ] **AC3** — The search panel lists only kinds of records and pages the administrator may
+  view; the live statistics of a server page are refused without *View servers*. Automated:
+  `AccessGrantsTest` (channel).
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

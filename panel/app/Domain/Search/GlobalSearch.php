@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Search;
 
 use App\Domain\Servers\ServerSearch;
+use App\Enums\Permission as P;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 
@@ -24,6 +25,16 @@ final class GlobalSearch
         }
 
         foreach (self::TYPES as $type) {
+            // Only what the administrator may view (docs/adr/0067); pages filter themselves.
+            $permission = match ($type) {
+                'server' => P::ServersView, 'cluster' => P::ClustersView, 'node' => P::NodesView,
+                'location' => P::LocationsView, 'pool' => P::IpPoolsView, 'package' => P::PackagesView,
+                'template' => P::OsTemplatesView, 'app' => P::AppsView, 'user' => P::UsersView,
+                default => null,
+            };
+            if ($permission !== null && ! $admin->hasPermission($permission)) {
+                continue;
+            }
             try {
                 $items = match ($type) {
                     'server' => $this->servers->ranked($term, 9),

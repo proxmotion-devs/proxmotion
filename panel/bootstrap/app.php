@@ -6,6 +6,7 @@ use App\Http\Controllers\BrandingFileController;
 use App\Http\ErrorPages;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\AuthenticateConsoleProxy;
+use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Http\Middleware\ForceAppUrl;
 use App\Http\Middleware\HandleAppearance;
@@ -90,9 +91,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // binding, so a user who has not passed them never learns whether a record exists.
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureEmailIsVerified::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTwoFactorIsEnabled::class);
+        // Then the route's permissions (docs/adr/0067 §1.5): 403 before any record is looked up.
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsurePermission::class);
 
         $middleware->alias([
             '2fa' => EnsureTwoFactorIsEnabled::class,
+            'admin.permission' => EnsurePermission::class,
             'api.scope' => RequireApiScope::class,
             'api.idempotent' => HandleIdempotency::class,
             // One counter per route for `throttle:N,M`, not one per user for all of them.
