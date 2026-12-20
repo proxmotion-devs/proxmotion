@@ -26,8 +26,6 @@ final class SecurityHeaders
         'Referrer-Policy' => 'same-origin',
         'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
         'Cross-Origin-Opener-Policy' => 'same-origin',
-        // Enforced baseline CSP compatible with Vite, Monaco, Reverb and noVNC; static upload routes set stricter CSP.
-        'Content-Security-Policy' => "base-uri 'self'; frame-ancestors 'self'; object-src 'none'; form-action 'self'",
     ];
 
     /** A year; only over HTTPS, where browsers take it into account. */
@@ -47,19 +45,10 @@ final class SecurityHeaders
             }
         }
 
-        // Observe stricter script restrictions in browsers while the compatible baseline is enforced.
-        if (! $response->headers->has('Content-Security-Policy-Report-Only')) {
-            $response->headers->set('Content-Security-Policy-Report-Only', implode('; ', [
-                "default-src 'self'",
-                "script-src 'self' 'nonce-{$nonce}' 'strict-dynamic'",
-                "connect-src 'self' ws: wss:",
-                "style-src 'self' 'unsafe-inline'",
-                "img-src 'self' data: blob:",
-                "font-src 'self' data:",
-                "worker-src 'self' blob:",
-                "object-src 'none'",
-                "base-uri 'self'",
-            ]));
+        // Enforced: only scripts carrying this response's nonce (and what they load) run.
+        // Static upload routes set a stricter policy of their own, which is kept.
+        if (! $response->headers->has('Content-Security-Policy')) {
+            $response->headers->set('Content-Security-Policy', self::policy($nonce, self::devServer()));
         }
 
         // isSecure() believes X-Forwarded-Proto only from TRUSTED_PROXIES.
@@ -68,5 +57,49 @@ final class SecurityHeaders
         }
 
         return $response;
+    }
+
+    /**
+     * The policy, compatible with Vite, Monaco, Reverb, noVNC and xterm.js. A running
+     * Vite dev server (public/hot) is allowed for styles, fonts and images it serves.
+     */
+    public static function policy(string $nonce, ?string $devServer = null): string
+    {
+        $dev = $devServer === null ? '' : ' '.$devServer;
+
+        return implode('; ', [
+            "default-src 'self'",
+            "script-src 'self' 'nonce-{$nonce}' 'strict-dynamic'",
+            "connect-src 'self' ws: wss:{$dev}",
+            "style-src 'self' 'unsafe-inline'{$dev}",
+            "img-src 'self' data: blob:{$dev}",
+            "font-src 'self' data:{$dev}",
+            "worker-src 'self' blob:",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "frame-ancestors 'self'",
+            "form-action 'self'",
+        ]);
+    }
+
+    /** The origin of a running Vite dev server, from public/hot (development only). */
+    private static function devServer(): ?string
+    {
+        if (! Vite::isRunningHot()) {
+            return null;
+        }
+
+        $url = trim((string) file_get_contents(public_path('hot')));
+        $parts = parse_url($url);
+
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])
+            || ! in_array($parts['scheme'], ['http', 'https'], true)) {
+            return null;
+        }
+
+        $host = str_contains($parts['host'], ':') && ! str_starts_with($parts['host'], '[')
+            ? '['.$parts['host'].']' : $parts['host'];
+
+        return $parts['scheme'].'://'.$host.(isset($parts['port']) ? ':'.$parts['port'] : '');
     }
 }
