@@ -7,7 +7,8 @@ trap 'rm -rf -- "$suite"' EXIT
 
 # Use an isolated prefix. Replace system services, GitHub and Docker so these
 # tests never touch a live host.
-sed "s|^readonly PREFIX=.*|readonly PREFIX=\"$suite/native\"|" "$installer" > "$suite/install.sh"
+sed -e "s|^readonly PREFIX=.*|readonly PREFIX=\"$suite/native\"|" \
+    -e "s|/etc/redis/|$suite/etc-redis/|g" "$installer" > "$suite/install.sh"
 # shellcheck source=/dev/null
 source "$suite/install.sh"
 
@@ -358,4 +359,33 @@ grep -qx 'PROXMOTION_VERSION=0.1.9' .env || fail "Compose did not write the targ
 grep -qx 'PROXMOTION_CHANNEL=rc' .env || fail "Compose changed the saved channel"
 grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment setting"
 [ ! -e .proxmotion-upgrade.pending ] || fail "Completed Compose update left a pending target"
+
+# A first install gives the local Redis a password and loopback addresses through one
+# include, and restarts it once per run.
+redis_etc="$suite/etc-redis"
+mkdir -p "$redis_etc"
+printf 'bind 0.0.0.0\n' > "$redis_etc/redis.conf"
+redis-server() { printf 'Redis server v=7.0.15 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64\n'; }
+chown() { printf '%s\n' "$*" >> "$suite/chown"; }
+systemctl() { printf '%s\n' "$*" >> "$suite/systemctl"; }
+configure_redis_auth 'redis-secret-1'
+configure_redis_auth 'redis-secret-2'
+assert_file "$redis_etc/proxmotion.conf" "$(printf 'bind 127.0.0.1 -::1\nrequirepass redis-secret-2')"
+[ "$(grep -cxF "include $redis_etc/proxmotion.conf" "$redis_etc/redis.conf")" = 1 ] || fail "Redis drop-in included more than once"
+grep -qx 'bind 0.0.0.0' "$redis_etc/redis.conf" || fail "redis.conf lost its own settings"
+if grep -q 'redis-secret' "$redis_etc/redis.conf"; then fail "The Redis password was written into redis.conf"; fi
+assert_file "$suite/chown" "$(printf 'root:redis %s\nroot:redis %s' "$redis_etc/proxmotion.conf" "$redis_etc/proxmotion.conf")"
+assert_file "$suite/systemctl" "$(printf 'restart redis-server\nrestart redis-server')"
+if [ "$(uname -s)" = Linux ]; then
+    [ "$(stat -c %a "$redis_etc/proxmotion.conf")" = 640 ] || fail "Redis drop-in is readable by other users"
+fi
+# Redis before 6.2 has no optional "-" address.
+redis-server() { printf 'Redis server v=6.0.16 sha=00000000:0 malloc=jemalloc-5.2.1 bits=64\n'; }
+configure_redis_auth 'redis-secret-3'
+grep -qx 'bind 127.0.0.1 ::1' "$redis_etc/proxmotion.conf" || fail "Redis 6.0 got an address it cannot read"
+# No redis.conf (Redis elsewhere): nothing is written or restarted.
+rm -f "$redis_etc/redis.conf" "$redis_etc/proxmotion.conf" "$suite/systemctl"
+configure_redis_auth 'redis-secret-4' > /dev/null
+if [ -e "$redis_etc/proxmotion.conf" ] || [ -e "$suite/systemctl" ]; then fail "Redis was configured without its redis.conf"; fi
+
 printf '\nUpgrade security and recovery checks passed.\n'

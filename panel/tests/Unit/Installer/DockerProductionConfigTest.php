@@ -21,8 +21,22 @@ class DockerProductionConfigTest extends TestCase
             $this->assertArrayNotHasKey('cap_add', $services[$role]);
         }
 
-        $this->assertSame(['redis-server', '--appendonly', 'yes', '--requirepass', $password], $services['redis']['command']);
+        // The password is read from standard input, never passed as an argument.
+        $this->assertSame(
+            ['sh', '-c', "exec docker-entrypoint.sh redis-server - <<EOF\nappendonly yes\nrequirepass \$\$REDIS_PASSWORD\nEOF\n"],
+            $services['redis']['command'],
+        );
+        $this->assertStringNotContainsString('--requirepass', implode(' ', $services['redis']['command']));
+        $this->assertSame($password, $services['redis']['environment']['REDIS_PASSWORD']);
         $this->assertSame($password, $services['redis']['environment']['REDISCLI_AUTH']);
+
+        // The data services keep only what their entrypoints need to hand the data
+        // directory to their own user.
+        foreach (['mariadb', 'redis'] as $data) {
+            $this->assertSame(['ALL'], $services[$data]['cap_drop'], $data);
+            $this->assertSame(['CHOWN', 'SETUID', 'SETGID', 'DAC_OVERRIDE'], $services[$data]['cap_add'], $data);
+            $this->assertContains('no-new-privileges:true', $services[$data]['security_opt'], $data);
+        }
         $this->assertSame(['CMD-SHELL', 'redis-cli ping | grep -qx PONG'], $services['redis']['healthcheck']['test']);
         $this->assertSame(['ALL'], $services['nginx']['cap_drop']);
         $this->assertSame(['CHOWN', 'SETUID', 'SETGID', 'NET_BIND_SERVICE'], $services['nginx']['cap_add']);

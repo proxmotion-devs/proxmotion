@@ -82,8 +82,9 @@ return [
                     'scheme' => env('REVERB_SCHEME', 'https'),
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
-                // An empty REVERB_ALLOWED_ORIGINS= means the default, never no origin at all.
-                'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string) (env('REVERB_ALLOWED_ORIGINS') ?: (parse_url((string) env('APP_URL', ''), PHP_URL_HOST) ?: '*')))))),
+                // An empty REVERB_ALLOWED_ORIGINS= means the default: APP_URL's host. Without one,
+                // production refuses every origin and only other environments allow any.
+                'allowed_origins' => array_values(array_filter(array_map('trim', explode(',', (string) (env('REVERB_ALLOWED_ORIGINS') ?: (parse_url((string) env('APP_URL', ''), PHP_URL_HOST) ?: (env('APP_ENV', 'production') === 'production' ? '' : '*'))))))),
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
                 'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),
