@@ -83,6 +83,24 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_admin_history_is_encrypted_over_https_and_loopback_http(): void
+    {
+        $this->actingAs(User::factory()->withTwoFactor()->create());
+
+        foreach (['https://panel.example.test', 'http://localhost', 'http://127.0.0.1'] as $origin) {
+            $response = $this->get($origin.'/admin')->assertOk();
+            $this->assertTrue($response->viewData('page')['encryptHistory']);
+        }
+    }
+
+    public function test_admin_history_encryption_requires_a_trustworthy_origin(): void
+    {
+        $this->actingAs(User::factory()->withTwoFactor()->create());
+
+        $response = $this->get('http://panel.example.test/admin')->assertOk();
+        $this->assertFalse($response->viewData('page')['encryptHistory'] ?? false);
+    }
+
     public function test_signing_out_clears_the_browsers_page_history()
     {
         $user = User::factory()->create();
