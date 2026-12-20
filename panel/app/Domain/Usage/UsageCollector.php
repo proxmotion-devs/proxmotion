@@ -84,7 +84,7 @@ final readonly class UsageCollector
         }
 
         foreach (array_chunk($eligible, 50) as $chunk) {
-            /** @var list<array{server: Server, sample: array{cpu_percent: float|null, memory_percent: float|null, disk_read_bps: int|null, disk_write_bps: int|null, net_in_bps: int|null, net_out_bps: int|null}, counters: array{time: int, netin: int, netout: int, diskread: int, diskwrite: int}}> $chunkRecorded */
+            /** @var list<array{server: Server, sample: array{cpu_percent: float|null, memory_percent: float|null, disk_read_bps: int|null, disk_write_bps: int|null, net_in_bps: int|null, net_out_bps: int|null}, counters: array{time: int, uptime: int|null, net_in: int|null, net_out: int|null, disk_read: int|null, disk_write: int|null}}> $chunkRecorded */
             $chunkRecorded = DB::transaction(function () use ($chunk, $cluster, $time, $period): array {
                 $ids = array_map(fn (array $entry): int => $entry['server']->id, $chunk);
                 $locked = Server::query()
