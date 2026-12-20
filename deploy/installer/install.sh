@@ -775,6 +775,16 @@ configure_services() {
     case "$allowed_origins" in
         ''|'""'|"''") allowed_origins="$(sed -n 's/^APP_URL=//p' "$PREFIX/shared/.env" | tail -n 1)" ;;
     esac
+    secret="${secret%$'\r'}"
+    case "$secret" in
+        \"*\") secret="${secret#\"}"; secret="${secret%\"}" ;;
+        \'*\') secret="${secret#\'}"; secret="${secret%\'}" ;;
+    esac
+    allowed_origins="${allowed_origins%$'\r'}"
+    case "$allowed_origins" in
+        \"*\") allowed_origins="${allowed_origins#\"}"; allowed_origins="${allowed_origins%\"}" ;;
+        \'*\') allowed_origins="${allowed_origins#\'}"; allowed_origins="${allowed_origins%\'}" ;;
+    esac
     install -m 0640 -o root -g "$APP_USER" /dev/null "$PREFIX/shared/console-proxy.env"
     printf 'CONSOLE_PROXY_SECRET=%s\nALLOWED_ORIGINS=%s\n' "$secret" "$allowed_origins" > "$PREFIX/shared/console-proxy.env"
 
