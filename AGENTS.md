@@ -766,7 +766,7 @@ Agreed by the maintainers on 2026-12-18 for 1.1.0 after the current stabilizatio
 - user management;
 - an append-only audit trail that keeps actor and subject snapshots.
 
-Write an ADR first. Until it is built, the rule *every panel user is an administrator* (ADR 0007, §6, §7 rule 10) stays in force.
+Decided in [ADR 0067](docs/adr/0067-roles-resource-scopes-and-audit-trail.md) (2026-12-21), which also adds per-user themes. It is delivered in small PRs: permissions and roles, user management, resource scopes, the audit trail, then per-user themes. Until the permissions PR lands, the rule *every panel user is an administrator* (ADR 0007, §6, §7 rule 10) stays in force; each PR updates §6, §7 and this section for what it builds.
 
 ### Optional panel extensions (proposal only)
 
