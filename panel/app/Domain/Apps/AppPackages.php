@@ -163,22 +163,33 @@ final readonly class AppPackages
      */
     public function remove(AppRecipe $app, ?User $admin, ?string $ipAddress): void
     {
-        if ($app->isCustom()) {
-            throw new PackageRefused('Custom apps are deleted in the editor.');
-        }
+        $slug = DB::transaction(function () use ($app): string {
+            $locked = AppRecipe::query()->whereKey($app->id)->lockForUpdate()->first();
 
-        if ($app->inUse()) {
-            throw new PackageRefused('This app has installations; deactivate it instead.');
-        }
+            if ($locked === null) {
+                throw new PackageRefused('This app has already been removed.');
+            }
 
-        // Billing systems still sell the right to install it (docs/adr/0019).
-        if ($app->entitlements()->active()->exists()) {
-            throw new PackageRefused('Servers have the right to install this app; revoke it or deactivate the app instead.');
-        }
+            if ($locked->isCustom()) {
+                throw new PackageRefused('Custom apps are deleted in the editor.');
+            }
 
-        DB::transaction(fn () => $app->deleteWithHistory());
+            if ($locked->inUse()) {
+                throw new PackageRefused('This app has installations; deactivate it instead.');
+            }
 
-        AuditLog::record('app.removed', $admin, null, ['app' => $app->slug], $ipAddress);
+            // Billing systems still sell the right to install it (docs/adr/0019).
+            if ($locked->entitlements()->active()->exists()) {
+                throw new PackageRefused('Servers have the right to install this app; revoke it or deactivate the app instead.');
+            }
+
+            $slug = $locked->slug;
+            $locked->deleteWithHistory();
+
+            return $slug;
+        });
+
+        AuditLog::record('app.removed', $admin, null, ['app' => $slug], $ipAddress);
     }
 
     /**

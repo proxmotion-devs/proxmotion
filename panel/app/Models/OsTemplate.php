@@ -96,7 +96,7 @@ class OsTemplate extends Model
             },
         ]);
 
-        return $system->versions()->firstOrCreate(['version' => $version]);
+        return $system->versions()->createOrFirst(['version' => $version]);
     }
 
     /**
