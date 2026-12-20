@@ -44,6 +44,21 @@ final class ServerSearchTest extends AdminTestCase
         $this->getJson(self::URL.'?search=203.0.113.1')->assertJsonPath('data.0.address', '203.0.113.1');
     }
 
+    public function test_uuid_search_matches_active_servers_in_suggestions_and_inventory(): void
+    {
+        $server = Server::factory()->create();
+        Server::factory()->status(ServerStatus::Terminated)->create();
+
+        $this->getJson(self::URL.'?search='.$server->uuid)
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.uuid', $server->uuid);
+        $this->getJson(self::URL.'?search='.substr($server->uuid, 0, 12))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.uuid', $server->uuid);
+        $this->get('/admin/servers?search='.$server->uuid)
+            ->assertOk()->assertInertia(fn ($page) => $page->has('servers.data', 1)->where('servers.data.0.uuid', $server->uuid));
+        $this->getJson('/admin/search?search='.$server->uuid)
+            ->assertOk()->assertJsonPath('groups.0.items.0.key', $server->uuid);
+    }
+
     public function test_vmids_are_exact_and_may_repeat_across_clusters(): void
     {
         Server::factory()->count(2)->create(['vmid' => 321, 'hostname' => 'host.test']);
