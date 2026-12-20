@@ -13,7 +13,7 @@ final class ServerSearch
 {
     // EXISTS preserves one result per server even when several addresses match.
     private const MATCH_SQL = "(hostname like ? escape '!' or vm_name like ? escape '!'
-        or external_id like ? escape '!' or external_client_id like ? escape '!'
+        or uuid like ? escape '!' or external_id like ? escape '!' or external_client_id like ? escape '!'
         or exists (select 1 from ip_addresses where ip_addresses.server_id = servers.id and address like ? escape '!')
         or vmid = ?)";
 
@@ -82,6 +82,6 @@ final class ServerSearch
     /** @return list<string|int|null> */
     private function bindings(string $term, string $pattern): array
     {
-        return [$pattern, $pattern, $pattern, $pattern, $pattern, ctype_digit($term) ? (int) $term : null];
+        return [$pattern, $pattern, $pattern, $pattern, $pattern, $pattern, ctype_digit($term) ? (int) $term : null];
     }
 }
