@@ -385,6 +385,44 @@ class BackupScheduleTest extends TestCase
         $this->assertSame([$backup->volume], $this->proxmox->deletedBackupVolumes);
     }
 
+    public function test_pruning_keeps_a_retained_backup_when_the_token_loses_visibility_after_termination(): void
+    {
+        config(['proxmotion.backups.keep_terminated_days' => 7]);
+        $this->proxmox->backupsNeedTheirVm = true;
+        app(ServerBackups::class)->take($this->server, 'retained', $this->admin, null);
+        $backup = Backup::query()->sole();
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-03 12:00', 'UTC'));
+        $terminate = app(TaskRunner::class)->start($this->server->refresh(), TaskType::Terminate, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $terminate->status);
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-11 12:00', 'UTC'));
+        $this->artisan('backups:prune')->assertSuccessful();
+
+        $this->assertModelExists($backup);
+        $this->assertCount(1, $this->proxmox->backupVolumes[$backup->storage]);
+        $this->assertSame([], $this->proxmox->deletedBackupVolumes);
+    }
+
+    public function test_pruning_removes_a_missing_backup_record_when_the_token_can_list_it(): void
+    {
+        config(['proxmotion.backups.keep_terminated_days' => 7]);
+        app(ServerBackups::class)->take($this->server, 'retained', $this->admin, null);
+        $backup = Backup::query()->sole();
+        $this->proxmox->permissions['/vms/'.$backup->vmid] = ['VM.Backup'];
+        $this->proxmox->permissions['/storage/'.$backup->storage] = ['Datastore.Audit'];
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-03 12:00', 'UTC'));
+        app(TaskRunner::class)->start($this->server->refresh(), TaskType::Terminate, $this->admin);
+        $this->proxmox->backupVolumes[$backup->storage] = [];
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-11 12:00', 'UTC'));
+        $this->artisan('backups:prune')->assertSuccessful();
+
+        $this->assertModelMissing($backup);
+        $this->assertSame([], $this->proxmox->deletedBackupVolumes);
+    }
+
     public function test_an_administrator_deletes_a_kept_backup_of_a_terminated_server()
     {
         config(['proxmotion.backups.keep_terminated_days' => 30]);

@@ -65,11 +65,24 @@ final readonly class DeleteBackupPipeline
     public function startRemoval(Backup $backup): ?Upid
     {
         $node = $this->removalNode($backup);
-        $nodes = $this->clients->forCluster($backup->cluster)->nodes();
+        $client = $this->clients->forCluster($backup->cluster);
+        $nodes = $client->nodes();
         $present = collect($nodes->backups($node, $backup->storage, $backup->vmid))
             ->contains(fn (BackupVolume $volume) => $volume->volume === $backup->volume);
 
-        return $present ? $nodes->deleteVolume($node, $backup->storage, $backup->volume) : null;
+        if ($present) {
+            return $nodes->deleteVolume($node, $backup->storage, $backup->volume);
+        }
+
+        // After a VM leaves its pool, Proxmox hides its archives from a pool-limited
+        // token. An empty list is only evidence of deletion with visibility of the VM's backups.
+        $access = $client->access();
+        if (! in_array('VM.Backup', $access->privilegesOn('/vms/'.$backup->vmid), true)
+            || ! in_array('Datastore.Audit', $access->privilegesOn('/storage/'.$backup->storage), true)) {
+            throw new ProvisioningException('The backup could not be confirmed absent. Check the Proxmox token privileges VM.Backup and Datastore.Audit.');
+        }
+
+        return null;
     }
 
     /**

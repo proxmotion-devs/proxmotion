@@ -115,6 +115,10 @@ test('delete backup pipeline falls back to shared storage node when original nod
 
     Http::fake([
         '*/nodes/pve2/storage/shared-bak/content*' => Http::response(['data' => []], 200),
+        '*/access/permissions*' => Http::response(['data' => [
+            '/vms/105' => ['VM.Backup' => 1],
+            '/storage/shared-bak' => ['Datastore.Audit' => 1],
+        ]], 200),
     ]);
 
     $upid = app(DeleteBackupPipeline::class)->startRemoval($backup);
