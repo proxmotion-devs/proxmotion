@@ -13,7 +13,14 @@ current: update the *State* and *Next* sections whenever you finish or start a g
   `.lab/LAB.md`. It holds real addresses, so it must never be committed (AGENTS.md §7 rule 12).
   If it does not exist on your machine, you have no lab; work with faked tests only.
 
-## 1. State at 1.0.3
+## 1. State
+
+**2026-12-20 continuation:** the development lab is on v1.0.6-beta.5 plus `7288acd9`
+(PRs #345–#348). The performance indexes migrated successfully, both themes built,
+Redis and the queue/scheduler/console proxy were healthy. Native release archive installation,
+AD7/AD11 and BG1–BG3/BG5–BG6 passed, as did SV3–SV5 and SV7–SV8. PR #345 preserves
+retained backup records under limited Proxmox visibility, #346 encrypts admin browser history,
+and #347 adds gated UUID search. See §20 for redacted evidence.
 
 **2026-12-19 continuation:** the dedicated development panel runs `1.0.6-beta.3`
 plus the merged GA hardening through `b48be58a` (PRs #321–#329). Fresh dependencies,
@@ -47,12 +54,11 @@ The details, with dates, are struck through in AGENTS.md §10 and listed in Feat
 
 ## 2. Next, in order
 
-The 2026-12-19 GA hardening and MP1 alignment are complete. For the next non-Windows
-lab continuation, retain the completed AD, AP, BG and MP evidence in §20. Start
-with the remaining background checks (BG1–BG3, BG5–BG6), then server operations
-(SV), reporting (RP), application/editor checks (MP) and panel settings (PS).
-Continue the remaining eligible Proxmox edge cases afterwards. AD7, AD9 and AD11
-retain their specific open assertions. Skip WHMCS, WISECP, Windows-only portions
+Retain the completed AD, AP, BG, SV and MP evidence in §20. Continue the remaining
+server operations (SV), then reporting (RP), application/editor checks (MP), panel settings
+(PS) and eligible Proxmox edge cases. SV1 needs ten placeable addresses; SV6 retains the
+keyboard and scale assertions, and SV12 retains its idle and maximum-duration assertions.
+AD9 retains its audit-log page assertion. Skip WHMCS, WISECP, Windows-only portions
 and the externally blocked items until their prerequisites or maintainer decisions
 are available.
 

@@ -578,14 +578,14 @@ E1, E2, E4, E5 and E6 subsequently passed (E5 with its ZFS case on 2026-12-17). 
 The [2026-12-18 coverage audit](docs/guides/test-backlog.md#20-coverage-audit-2026-12-18) matched every
 route, job, scheduled command and ADR against the backlog and added 60 checks for features it
 had missed (administration, API tokens, bulk operations, reports, the recipe editor, settings,
-themes and background work). Through 2026-12-19, 133 of 231 in-scope checks are verified, 55 partly.
+themes and background work). Through 2026-12-20, 145 of 231 in-scope checks are verified, 50 partly.
 
 **1.0.6-beta.3 lab smoke (2026-12-19, PVE 9.3.1)** — AD11 is partially verified:
 the development Docker panel upgraded successfully; Chrome opened noVNC and xterm.js consoles,
 rendered the Monaco editor and received live Reverb statistics. Baseline headers through
 development nginx and the console origin allowlist passed. A separate production-mode Docker
 PHP-FPM/nginx listener returned 404 for Inertia devtools, and a dedicated trusted TLS proxy
-returned HSTS. The native installation remains open.
+returned HSTS. The native installation was still open at this stage.
 
 **GA hardening regression smoke (2026-12-19, 1.0.6-beta.3 + `b48be58a`, PVE 9.3.1):**
 all GA PRs #322–#329 merged with green CI. The live development panel and Default/Harbor
@@ -596,8 +596,7 @@ validation returned 401 for an invalid ticket from the allowed origin and 403 fo
 unlisted and missing origins; the Report-Only CSP and baseline headers were present.
 The disposable production Compose Redis passed authenticated health and refused
 unauthenticated requests. Development Redis and the queue were healthy. Default was
-restored and the disposable browser administrator removed. AD11 remains partial because
-native installation has not been verified.
+restored and the disposable browser administrator removed. Native installation was still open at this stage.
 
 - [x] ~~AD2, AD3: TOTP challenge and one-use recovery codes, including regeneration~~
   (2026-12-19, 1.0.6-beta.3, live Docker HTTP and an independent authenticator).
@@ -609,9 +608,11 @@ native installation has not been verified.
   (2026-12-19, 1.0.6-beta.3, live Docker HTTP including a production-mode listener).
 - [x] ~~AD5: Passkey registration, sign-in, password confirmation, deletion and refused replay~~
   (2026-12-19, 1.0.6-beta.3, Chrome CTAP2 virtual authenticator and live Docker HTTP).
-- AD7 is partial (2026-12-19, 1.0.6-beta.3): invalidation of a second Redis session after a
-  password change, one-minute idle expiration on a production-mode Docker listener, and TLS
-  session cookie flags passed.
+- [x] ~~AD7: Native HTTPS cookie flags, logout, idle expiry and password-change session
+  invalidation~~ (2026-12-20, v1.0.6-beta.5, disposable Debian 13 native install). The Back-button
+  regression was fixed by PR #346 and verified in Chromium.
+- [x] ~~AD11: Native and Docker nginx security headers and production devtools exclusion~~
+  (2026-12-20, v1.0.6-beta.5, native HTTPS; earlier Docker and browser smoke retained).
 - [x] ~~AD8: Login throttled by forwarded client address through a trusted TLS proxy~~
   (2026-12-19, 1.0.6-beta.3, five refusals then 429; another address unaffected).
 - [x] ~~AP1, AP2, AP3, AP4: API token one-time reveal, hash, scopes, revocation, expiration,
@@ -627,17 +628,27 @@ native installation has not been verified.
   endpoint~~ (2026-12-19, 1.0.6-beta.3 + `b48be58a`, PVE 9.3.1). The Guzzle regression
   was fixed in PR #321. The real receiver verified the signatures, the disabled endpoint got
   no event on a successful reboot task, and the disposable fixtures were cleaned up.
-- BG5 is partial (2026-12-19, 1.0.6-beta.3): all 21 transactional MariaDB pruning assertions
-  passed, including the guards for tasks linked to settling/unrecorded moves or errored servers.
-  Backup pruning remains open.
+- [x] ~~BG5: Retention and pruning, including retained backup visibility~~ (2026-12-20,
+  v1.0.6-beta.5 + PR #345, PVE 9.3.1). Prior model pruning passed; the real retained archive
+  was preserved under limited visibility and deleted after expiry with scoped temporary permission.
 - [x] ~~BG4: Redis job loss recovered after redispatch grace, duplicate generation ignored~~
   (2026-12-19, 1.0.6-beta.3, PVE 9.3.1, successful reboot after 103 seconds).
 - [x] ~~MP8: Linux app secret input and output masked in stored logs~~
   (2026-12-19, 1.0.6-beta.3, Debian 13 on PVE 9.3.1).
 - [x] ~~MP1: Custom app draft, all five editor tabs, publishing, audit diffs and deactivation~~
   (2026-12-19, 1.0.6-beta.3, PVE 9.3.1).
-- BG1 is partial (2026-12-19, 1.0.6-beta.3): a 121-second Redis outage during a staged backup
-  recovered to one successful backup and no occupied task; readable browser errors remain open.
+- [x] ~~BG1: Redis outage, staged-task recovery and readable browser error~~ (2026-12-20,
+  v1.0.6-beta.5, includes PR #337). The real browser received a readable 503 and recovered.
+- [x] ~~BG2: Worker SIGKILL during a saved clone and backup UPID, with no duplicate action~~
+  (2026-12-20, v1.0.6-beta.4, PVE 9.3.1).
+- [x] ~~BG3: Scheduler recovery, usage checkpoints, job redispatch and backup-window deduplication~~
+  (2026-12-20, v1.0.6-beta.5, PVE 9.3.1).
+- [x] ~~BG6: Settling-move recheck and audited guarded manual release~~
+  (2026-12-20, v1.0.6-beta.5, real Proxmox verification with synthetic move records).
+- [x] ~~SV3–SV5: Exact placement-group admission, template restrictions and reinstall limits~~
+  (2026-12-20, v1.0.6-beta.5, real API tasks and Chromium wizard).
+- [x] ~~SV7–SV8: OS version and template form, deletion impact/audit, live os-release check~~
+  (2026-12-20, v1.0.6-beta.5, real Chromium and Debian 13 guest).
 
 **1.0.3 scale**
 

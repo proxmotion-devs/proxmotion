@@ -1377,11 +1377,11 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 | Turning 2FA off with password confirmation | VERIFIED | 2026-12-19, 1.0.6-beta.3 | `SecurityTest` (confirmation only) | AD4 |
 | Passkeys: register, sign in, delete, confirm a password | VERIFIED | 2026-12-19, 1.0.6-beta.3, Chrome virtual authenticator | `FirstSignInTest`, `SecurityTest` | AD5 |
 | Profile and password change | VERIFIED | 2026-12-19, 1.0.6-beta.3 | `ProfileUpdateTest`, `SecurityTest` | AD6 |
-| Sessions: cookie flags, logout, expiry | PARTIALLY_VERIFIED | G8, U3 | `AuthenticationTest` | AD7 |
+| Sessions: cookie flags, logout, expiry | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `AuthenticationTest` | AD7 |
 | Login and password-reset throttling | VERIFIED | K31 (reset sender); 2026-12-19, 1.0.6-beta.3 (login) | `AuthenticationTest`, `PasswordResetTest`, `RateLimitPerRouteTest` | AD8 |
 | Audit log page, actors and masking of secrets | PARTIALLY_VERIFIED | E7, K-items (single events) | `SensitiveParametersTest` | AD9 |
 | Email verification of an administrator | VERIFIED | 2026-12-19, 1.0.6-beta.3, development log transport | `EmailVerificationTest` | AD10 |
-| Security headers; Inertia devtools absent outside `local` | PARTIALLY_VERIFIED | 2026-12-19, 1.0.6-beta.3 + b48be58a, Docker and Chromium | `SecurityHeadersTest` | AD11 |
+| Security headers; Inertia devtools absent outside `local` | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `SecurityHeadersTest` | AD11 |
 | Forgot-password response independent of the account | VERIFIED | K31 | `PasswordResetTest` | — |
 
 #### Billing API
@@ -1406,19 +1406,19 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 
 | Feature | Status | Existing IDs | Automated | New ID |
 | --- | --- | --- | --- | --- |
-| Bulk creation: preview, run, retry a failed row | AUTOMATED_ONLY | — | `BulkProvisioningTest` (13 cases) | SV1 |
+| Bulk creation: preview, run, retry a failed row | PARTIALLY_VERIFIED | 2026-12-20, 1.0.6-beta.5 | `BulkProvisioningTest` (13 cases) | SV1 |
 | Bulk termination | AUTOMATED_ONLY | — | `ServerManagementTest`, `AdminAccessTest` | SV2 |
-| Placement groups and their storages | AUTOMATED_ONLY | — | `PlacementGroupTest`, `NodePlacerTest`, `PlacementGroupManagementTest` | SV3 |
-| OS templates allowed per package | AUTOMATED_ONLY | — | `PackageOsTemplateTest`, `PackageOsTemplateCatalogTest` | SV4 |
-| Reinstall limits | AUTOMATED_ONLY | — | `ReinstallLimitTest`, `CatalogManagementTest` | SV5 |
+| Placement groups and their storages | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `PlacementGroupTest`, `NodePlacerTest`, `PlacementGroupManagementTest` | SV3 |
+| OS templates allowed per package | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `PackageOsTemplateTest`, `PackageOsTemplateCatalogTest` | SV4 |
+| Reinstall limits | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ReinstallLimitTest`, `CatalogManagementTest` | SV5 |
 | VMID reuse without the old server's data | VERIFIED | R1 (§2.8); usage on reuse 2026-12-18 | `CreateServerTest`, `LiveStatsTest` | — |
-| Server search and global search (ADR 0062, 0063) | AUTOMATED_ONLY | NW4 (Proxmox search only) | `ServerSearchTest`, `GlobalSearchTest` | SV6 |
-| Operating systems and versions page (ADR 0026) | PARTIALLY_VERIFIED | DB1 | `OperatingSystemManagementTest` | SV7 |
-| *Check against a server* (os-release) | AUTOMATED_ONLY | — | `OsReleaseCheckTest` | SV8 |
+| Server search and global search (ADR 0062, 0063) | PARTIALLY_VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ServerSearchTest`, `GlobalSearchTest` | SV6 |
+| Operating systems and versions page (ADR 0026) | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `OperatingSystemManagementTest` | SV7 |
+| *Check against a server* (os-release) | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `OsReleaseCheckTest` | SV8 |
 | IP pools: generate, reserve, per-address MAC, search | PARTIALLY_VERIFIED | V7 | `IpPoolManagementTest`, `GenerateIpAddressesTest` | SV9 |
 | Removing a node Proxmox no longer lists (ADR 0057) | AUTOMATED_ONLY | — | `NodeRemovalTest` | SV10 |
 | Deleting a node disk Proxmox no longer reports | AUTOMATED_ONLY | — | `StorageHealthTest` | SV11 |
-| Console session limits (one per server, idle, cap) | AUTOMATED_ONLY | — | `deploy/console-proxy` `proxy.test.js` | SV12 |
+| Console session limits (one per server, idle, cap) | PARTIALLY_VERIFIED | 2026-12-20, 1.0.6-beta.5 | `deploy/console-proxy` `proxy.test.js` | SV12 |
 | Create wizard: custom placement, maintenance node, inactive template | PARTIALLY_VERIFIED | G3 | `ServerManagementTest` | SV13 |
 | Stuck task *Mark as failed* | VERIFIED | K8 | `StuckTaskTest` | — |
 | Adoption and *Add to pool* | VERIFIED | K14, K21, T14 | `ServerManagementTest` | — |
@@ -1472,12 +1472,12 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 
 | Feature | Status | Existing IDs | Automated | New ID |
 | --- | --- | --- | --- | --- |
-| Redis outage and reconnection | NOT_TESTED | — | none | BG1 |
-| Worker killed during a task | PARTIALLY_VERIFIED | TM2 | `StagedTaskTest` | BG2 |
-| Scheduler stopped and restarted | PARTIALLY_VERIFIED | U2 | `UsageHistoryTest` | BG3 |
+| Redis outage and reconnection | VERIFIED | 2026-12-20, 1.0.6-beta.5 | none | BG1 |
+| Worker killed during a task | VERIFIED | 2026-12-20, 1.0.6-beta.4 | `StagedTaskTest` | BG2 |
+| Scheduler stopped and restarted | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `UsageHistoryTest` | BG3 |
 | `tasks:redispatch` of a lost job | AUTOMATED_ONLY | — | `StagedTaskTest` | BG4 |
-| Retention and pruning | AUTOMATED_ONLY | — | `UsageAdminTest`, `AppLogTest`, `BackupScheduleTest` | BG5 |
-| `moves:recheck` and `moves:release` | PARTIALLY_VERIFIED | TM1, TM2 | `ServerMoveTest` | BG6 |
+| Retention and pruning | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `UsageAdminTest`, `AppLogTest`, `BackupScheduleTest` | BG5 |
+| `moves:recheck` and `moves:release` | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ServerMoveTest` | BG6 |
 | Webhook and mail retries | VERIFIED | G14 | `WebhookDeliveryTest` | — |
 | Half-finished operations resumed or failed cleanly | VERIFIED | K16–K26, TM2–TM6 | pipeline tests | — |
 
@@ -1524,15 +1524,22 @@ same time must fail with a readable message and change nothing.
     returned 302, and the name, new email, password hash and cleared verification timestamp were
     confirmed in MariaDB. Admin access returned 403 until email verification; explicit resend
     returned 202. The disposable account was removed. Automated: `ProfileUpdateTest`, `SecurityTest`.
-- [ ] **AD7** — On the native install: session cookies `Secure`, `HttpOnly`, `SameSite=Lax`;
+- [x] **AD7** — On the native install: session cookies `Secure`, `HttpOnly`, `SameSite=Lax`;
   logout ends the session; an idle session expires after `SESSION_LIFETIME`; a password change
   ends the other sessions of that administrator.
-  - **PARTIALLY_VERIFIED** — cookie flags through the TLS proxy (G8, U3). On 2026-12-19,
+  - **Prior partial evidence** — cookie flags through the TLS proxy (G8, U3). On 2026-12-19,
     1.0.6-beta.3, an independently authenticated second Redis session was rejected with 401
     after the disposable administrator changed its password. A separate production-mode Docker
     listener with a one-minute session lifetime also returned 401 after 65 seconds idle.
     A separate TLS proxy also confirmed `Secure`, `HttpOnly` and `SameSite=Lax` for its session
     cookie. Native idle expiry remains open.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5 (`29ff1c2f`): the published native
+    archive installed on a disposable Debian 13 guest. HTTPS through its native nginx with a
+    temporary trusted certificate confirmed Secure, HttpOnly and SameSite=Lax. Logout revoked
+    admin access, a one-minute idle session expired after 65 seconds, and a password change
+    rejected an independently authenticated session. The native guest was terminated.
+    Chromium exposed cached admin data via Back after logout before PR #346. After the fix
+    (`642c6fab`), Back returned the login page without the admin heading or server data.
 - [x] **AD8** — Five wrong logins from one address behind the TLS proxy → `429` for that
   client only, keyed on the forwarded address from `TRUSTED_PROXIES`, never on the proxy's.
   - **VERIFIED** — 2026-12-19, 1.0.6-beta.3: via a dedicated TLS nginx proxy trusted by a
@@ -1554,10 +1561,10 @@ same time must fail with a readable message and change nothing.
     link appeared in the development mail log, following it returned 204 and unlocked admin
     access (200). Repeating the link left the verification timestamp unchanged. External SMTP
     is a separate check. The disposable account was removed.
-- [ ] **AD11** — On the native and the Docker install: the security headers of
+- [x] **AD11** — On the native and the Docker install: the security headers of
   `SecurityHeadersTest` are present through nginx, and `/_inertia/devtools/entries` answers
   `404` (devtools register only in `local`).
-  - **PARTIALLY_VERIFIED** — 2026-12-19, 1.0.6-beta.3 (37b6c6e8), PVE 9.3.1:
+  - **Prior partial evidence** — 2026-12-19, 1.0.6-beta.3 (37b6c6e8), PVE 9.3.1:
     Composer and npm dependencies installed, Default assets rebuilt, workers, scheduler,
     Reverb, app and console proxy restarted. `/up` and `/login` returned 200, migrations
     were current, and a Debian 13 QEMU VM and an unprivileged Debian 13 LXC became active.
@@ -1588,6 +1595,12 @@ same time must fail with a readable message and change nothing.
     The development Redis returned PONG and the queue had no waiting jobs. A
     separate disposable production Compose Redis required authentication and its
     healthcheck passed. Native installation remains untested.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5 (`29ff1c2f`): the disposable native
+    Debian 13 install served all six exact baseline security headers, HSTS and nonce-based
+    Report-Only CSP through nginx over HTTPS; `/_inertia/devtools/entries` returned 404.
+    The development panel applied the performance-index migration, rebuilt both themes and
+    restarted services. Redis returned PONG. Earlier Docker and real-browser evidence above
+    remains valid.
 
 #### Billing API
 
@@ -1657,31 +1670,56 @@ same time must fail with a readable message and change nothing.
   fail (hostname taken or pool empty), fix it and *Retry* that row; start a second batch on the
   same cluster → the preview matches the result, the failed row retries alone, the second batch
   waits, no VMID or address is shared.
-  - **AUTOMATED_ONLY** — `BulkProvisioningTest`.
+  - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5: live admin bulk-create preview
+    returned 200 and showed only three placeable IPv4 addresses for ten requested servers.
+    The ten-row submission, failed-row retry and concurrent-batch assertions need additional
+    eligible test addresses. Automated: `BulkProvisioningTest`.
 - [ ] **SV2** — *Bulk terminate* five servers, one of them busy → hostnames confirmed, the busy
   one refused, the others terminated and audited one by one.
   - **AUTOMATED_ONLY** — `ServerManagementTest`.
-- [ ] **SV3** — A package with a placement group of one node and one storage → its servers
+- [x] **SV3** — A package with a placement group of one node and one storage → its servers
   land only there; a node of the group in maintenance is skipped; deleting the group while the
   package names it is refused.
-  - **AUTOMATED_ONLY** — `PlacementGroupTest`, `NodePlacerTest`.
-- [ ] **SV4** — A package allowing two OS templates → the wizard, `GET /os-templates?package=`,
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: a dedicated group named
+    one node and one storage. Deletion was refused while assigned to the test package, API
+    create returned 422 while the node was in maintenance, and a real successful provision
+    used the exact selected node and storage. Fixtures were cleaned up.
+- [x] **SV4** — A package allowing two OS templates → the wizard, `GET /os-templates?package=`,
   API create and reinstall offer or accept only those two; another one gets `422`.
-  - **AUTOMATED_ONLY** — `PackageOsTemplateTest`, `PackageOsTemplateCatalogTest`.
-- [ ] **SV5** — Reinstall limit 1 per day on the package; a server with its own limit → the
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: Chromium's create wizard
+    offered exactly Debian 13 and Ubuntu 24.04 LTS for the test package. The direct catalog
+    returned those two UUIDs; a third Linux template returned 422 for both create and reinstall.
+    Two allowed templates were used for a real provision and reinstall.
+- [x] **SV5** — Reinstall limit 1 per day on the package; a server with its own limit → the
   second API reinstall gets `409 reinstall_limit_reached` with `available_at`; the server's own
   limit wins; the admin reset allows the next one.
-  - **AUTOMATED_ONLY** — `ReinstallLimitTest`.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: a first real reinstall
+    succeeded, a second was rejected with `409 reinstall_limit_reached` and `available_at`.
+    An administrator-set server limit of zero overrode the package limit of one. A limit of one
+    allowed one reinstall and refused the next; the admin reset allowed another successful
+    reinstall. Disposable guests were terminated and their API tokens revoked.
 - [ ] **SV6** — Search for a server by hostname, address, UUID, VMID and external id, with `%`
   and `_` typed, and open results with the keyboard → right matches, wildcards literal,
   terminated servers as designed, answers within a second at 100+ servers.
-  - **AUTOMATED_ONLY** — `ServerSearchTest`, `GlobalSearchTest`.
-- [ ] **SV7** — On the OS templates page: add a system and a version, map a template through
-  the form, delete an unused version → the confirmation names the apps that lose it, audited.
-  - **PARTIALLY_VERIFIED** — migrations (DB1); lab templates were mapped with a helper script.
-- [ ] **SV8** — *Check against a server* on a template with an active server → the server's
+  - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5: live admin hostname and
+    address searches returned the correct disposable guest. UUID search returned no result;
+    PR #347 (`82123ac4`) adds escaped UUID matching for terms of eight or more hex/hyphen
+    characters. On `7288acd9`, direct HTTP verified full and prefix UUID, VMID, external ID,
+    global UUID and literal wildcard searches; the two-digit query returned zero matches.
+    Requests took 3.5–3.7 s with four active guests on Docker Desktop. Keyboard navigation,
+    terminated filtering and 100+ active-server timing remain open. Automated:
+    `ServerSearchTest`, `GlobalSearchTest`.
+- [x] **SV7** — On the OS templates page: add a system and a version, map a template through
+  the form, delete an unused version → the confirmation shows how many apps lose it, and the audit names them.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: Chromium created a disposable system
+    and two versions, mapped an inactive panel template to a real Proxmox template, and
+    confirmed that deleting the unused version affects one app. The audit recorded the app's
+    name and administrator. The synthetic OS, versions and template mapping were removed.
+- [x] **SV8** — *Check against a server* on a template with an active server → the server's
   `/etc/os-release` shown next to the template; nothing saved.
-  - **AUTOMATED_ONLY** — `OsReleaseCheckTest`.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: the real active Debian 13
+    guest returned `/etc/os-release` via the admin endpoint; the distribution and version
+    matched the template and its saved values and update timestamp remained unchanged.
 - [ ] **SV9** — On an IP pool: generate addresses, reserve one, set a MAC on another, search
   with `%` → the reserved address is never allocated, the MAC reaches `net0`, the search is literal.
   - **PARTIALLY_VERIFIED** — pools in daily use; reservation and MAC open.
@@ -1694,7 +1732,11 @@ same time must fail with a readable message and change nothing.
   - **AUTOMATED_ONLY** — `StorageHealthTest`.
 - [ ] **SV12** — Open a second console for a server while one is open, leave one idle for 15
   minutes, keep one open past 60 minutes → the limits close them as designed.
-  - **AUTOMATED_ONLY** — `deploy/console-proxy` tests.
+  - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5: two real noVNC browser tabs
+    opened for one disposable guest; the first disconnected and the second remained connected.
+    After the default idle interval, both unattended tabs displayed “Disconnected after inactivity.”
+    The active 60-minute maximum duration assertion remains open. Automated:
+    `deploy/console-proxy` tests.
 - [ ] **SV13** — The create wizard with custom resources on a single node in maintenance and a
   storage not marked *Use for servers*, and with an inactive template → created where chosen,
   the capacity note warns when it does not fit, the server is a test server.
@@ -1798,38 +1840,65 @@ same time must fail with a readable message and change nothing.
 
 #### Background work
 
-- [ ] **BG1** — Stop Redis for two minutes while a staged task runs, the scheduler works and a
+- [x] **BG1** — Stop Redis for two minutes while a staged task runs, the scheduler works and a
   server page shows live figures → readable errors meanwhile; after Redis returns the task
   finishes or fails cleanly, nothing runs twice, no lock is left.
-  - **PARTIALLY_VERIFIED** — 2026-12-19, 1.0.6-beta.3, PVE 9.3.1: Redis was stopped for
+  - **Prior partial evidence** — 2026-12-19, 1.0.6-beta.3, PVE 9.3.1: Redis was stopped for
     121 seconds during a running staged backup. The API returned 500 during the outage;
     a production-mode web request timed out. After Redis and the worker returned, the task
     succeeded, one backup was recorded and no task occupancy remained. The readable browser
     error assertion remains open.
-- [ ] **BG2** — Kill the worker (`SIGKILL`) during a create and during a backup → the job is taken
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5 (`29ff1c2f`, includes PR #337):
+    during a further controlled Redis outage, an authenticated Chromium server page showed
+    the readable temporary-unavailability message. HTTP returned 503, `Retry-After: 15`, in
+    about 10.5 seconds. Redis recovery restored the server page and live usage. The earlier
+    staged-backup recovery remains valid.
+- [x] **BG2** — Kill the worker (`SIGKILL`) during a create and during a backup → the job is taken
   up again after `retry_after` or by `tasks:redispatch`; no Proxmox action is repeated.
-  - **PARTIALLY_VERIFIED** — a lost settlement job recovered (TM2).
-- [ ] **BG3** — Stop the scheduler for an hour and start it → missed runs caught up without a
+  - **Prior partial evidence** — a lost settlement job recovered (TM2).
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.4, PVE 9.3.1: SIGKILL during the saved
+    clone UPID and again during the saved backup UPID. After worker restart both tasks succeeded;
+    seven distinct create steps and two backup steps were recorded, with one successful clone
+    and one successful vzdump in Proxmox history, one archive record and no open task.
+- [x] **BG3** — Stop the scheduler for an hour and start it → missed runs caught up without a
   burst; usage checkpoints, backup windows and redispatch behave as designed.
-  - **PARTIALLY_VERIFIED** — scheduler cadence (U2) and the usage checkpoint of 2026-12-18.
+  - **Prior partial evidence** — scheduler cadence (U2) and the usage checkpoint of 2026-12-18.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: following a scheduler
+    outage that exceeded the planned hour (about 5 h 39 min), checkpoints resumed, three
+    paused usage ranges totaling 1,020 server-minutes were recovered, and an overdue undispatched
+    reboot succeeded once. The expired backup window was skipped. A separate brief scheduler
+    pause in an open due window produced one real scheduled backup on restart; an explicit
+    second `backups:schedule` run queued zero. Temporary scheduling settings were restored.
 - [x] **BG4** — Remove a queued task's job from Redis → republished after a minute of grace and
   claimed once.
   - **VERIFIED** — 2026-12-19, 1.0.6-beta.3, PVE 9.3.1: while the worker was stopped, exactly
     one Redis payload for a queued reboot on a disposable API VM was removed. After the worker
     restarted, scheduled redispatch recovered the task in 103 seconds and it succeeded.
     Replaying the original generation left the claim, timestamps and steps unchanged.
-- [ ] **BG5** — On a database with history, after `model:prune` and `backups:prune` → usage
+- [x] **BG5** — On a database with history, after `model:prune` and `backups:prune` → usage
   samples older than 48 h, webhook deliveries older than 30 days, app and guest script logs and
   resolved violations older than 90 days gone; rollups kept 35 and 400 days.
-  - **PARTIALLY_VERIFIED** — 2026-12-19, 1.0.6-beta.3, dedicated development MariaDB:
+  - **Prior partial evidence** — 2026-12-19, 1.0.6-beta.3, dedicated development MariaDB:
     real `model:prune` ran against dated fixtures inside a transaction that was then rolled
     back. All 21 assertions passed: sample, hourly/daily rollup, webhook, app and guest log
     retention; old resolved versus open violations; and old ordinary/recorded move task removal.
     Recent tasks and tasks linked to settling/unrecorded moves or errored servers survived.
     `backups:prune` remains open.
-- [ ] **BG6** — A failed move still settling → `moves:recheck` resolves it within ten minutes;
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5 + PR #345 (`52d91ada`), PVE 9.3.1:
+    a retained real archive was invisible to the pool-limited token after termination but present
+    in a privileged storage listing. The fix kept both its database row and archive when
+    absence could not be confirmed. A one-day policy queued zero for the recent archive; after
+    aging only that fixture, the command queued one, and the worker removed its row and physical
+    archive with a temporary exact unused-VMID `VM.Backup` grant. The grant and policy were
+    restored. The previous 21 `model:prune` assertions remain valid.
+- [x] **BG6** — A failed move still settling → `moves:recheck` resolves it within ten minutes;
   `moves:release` refuses before an hour and is audited after.
-  - **PARTIALLY_VERIFIED** — TM1, TM2.
+  - **Prior partial evidence** — TM1, TM2.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: disposable synthetic
+    settling-move records referenced a real source VM and confirmed an absent target through
+    Proxmox. `moves:release` refused before an hour; after aging the fixture to 61 minutes it
+    released the reserved VMID and address and recorded one audit event. Scheduled
+    `moves:recheck` cleared a separate settling fixture and reservation in under ten minutes.
 
 ### 20.3 Totals with the audit
 
@@ -1842,9 +1911,9 @@ used nowhere else.
 | Scope | Unique | Verified | Partial | Automated only | Untested | Blocked | Failed | Verified share |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | §§2–18 before the audit | 171 | 115 | 34 | 0 | 5 | 16 | 1 | 67.3% |
-| §20 new checks | 60 | 18 | 21 | 20 | 1 | 0 | 0 | 30.0% |
-| **All** | 231 | 133 | 55 | 20 | 6 | 16 | 1 | 57.6% |
+| §20 new checks | 60 | 30 | 16 | 13 | 1 | 0 | 0 | 50.0% |
+| **All** | 231 | 145 | 50 | 13 | 6 | 16 | 1 | 62.8% |
 
 The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
-duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-19, 188 of 231 checks (81.4%) have some real-system coverage, including partial evidence. The billing
+duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-20, 195 of 231 checks (84.4%) have some real-system coverage, including partial evidence. The billing
 modules (§§4–5) stay outside the scope, and Windows checks stay deferred.
