@@ -112,7 +112,7 @@ final readonly class UsageCollector
                         'updated_at' => now(),
                     ]);
                     // Added in the database: two collections never overwrite each other's bytes.
-                    TrafficPeriod::query()->where('server_id', $fresh->id)->whereDate('period_start', $period)->toBase()->incrementEach(
+                    TrafficPeriod::query()->where('server_id', $fresh->id)->forPeriodStart($period)->toBase()->incrementEach(
                         ['in_bytes' => $traffic['in'], 'out_bytes' => $traffic['out']],
                         ['updated_at' => now()],
                     );
