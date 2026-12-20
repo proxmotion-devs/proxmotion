@@ -78,21 +78,30 @@ export function createConsoleProxy({
 
         sessions++;
         let counted = true;
+        const onPreAuthTimeout = () => reject(socket, 408, 'Request Timeout');
+        const clearPreAuthTimeout = () => {
+            socket.off('timeout', onPreAuthTimeout);
+            socket.setTimeout(0);
+        };
         const release = () => {
+            clearPreAuthTimeout();
             if (counted) {
                 counted = false;
                 sessions--;
             }
         };
+        socket.setTimeout(upstreamTimeoutMs);
+        socket.once('timeout', onPreAuthTimeout);
         socket.once('close', release);
 
-        handleUpgrade(request, socket, head).catch((error) => {
+        handleUpgrade(request, socket, head, clearPreAuthTimeout).catch((error) => {
+            clearPreAuthTimeout();
             logger.error(`console: upgrade failed: ${error.message}`);
             reject(socket, 500, 'Internal Server Error');
         });
     });
 
-    async function handleUpgrade(request, socket, head) {
+    async function handleUpgrade(request, socket, head, clearPreAuthTimeout) {
         const url = new URL(request.url ?? '/', 'http://localhost');
         const ticket = url.searchParams.get('ticket');
 
@@ -191,6 +200,7 @@ export function createConsoleProxy({
         }
         socket.once('close', () => closeQuietly(upstream, 1000, ''));
 
+        clearPreAuthTimeout();
         wss.handleUpgrade(request, socket, head, (client) => {
             relay(client, upstream, connection, expiresAt);
             flushTerminal?.(client);
