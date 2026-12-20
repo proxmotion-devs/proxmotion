@@ -10,6 +10,7 @@ use App\Support\Locales;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Inertia\Inertia;
+use RedisException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -30,6 +31,19 @@ final class ErrorPages
 
     public static function respond(Response $response, Throwable $exception, Request $request): Response
     {
+        // A Redis outage also prevents reading sessions and the cached branding/settings.
+        // Return an independent response so rendering the error cannot reconnect to Redis.
+        if ($exception instanceof RedisException) {
+            $message = __('The panel is temporarily unavailable. Please try again shortly.');
+            $headers = ['Retry-After' => '15', 'Cache-Control' => 'no-store'];
+
+            if ($request->expectsJson() || $request->is('api/*', 'internal/*')) {
+                return response()->json(['message' => $message], 503, $headers);
+            }
+
+            return response($message, 503, [...$headers, 'Content-Type' => 'text/plain; charset=UTF-8']);
+        }
+
         $status = $response->getStatusCode();
 
         if ($request->expectsJson() || $request->is(...self::SKIPPED_PATHS)) {

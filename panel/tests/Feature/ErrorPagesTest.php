@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
+use RedisException;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -21,6 +22,8 @@ class ErrorPagesTest extends TestCase
         parent::setUp();
 
         Route::middleware('web')->get('/_test/broken', fn () => throw new RuntimeException('Broken.'));
+        Route::middleware('web')->get('/_test/redis-down', fn () => throw new RedisException('Private connection details.'));
+        Route::get('/api/_test/redis-down', fn () => throw new RedisException('Private connection details.'));
         Route::middleware('web')->post('/_test/expired', fn () => throw new TokenMismatchException);
         Route::middleware(['web', 'throttle:1,1'])->post('/_test/limited', fn () => back());
     }
@@ -114,6 +117,28 @@ class ErrorPagesTest extends TestCase
         $this->get('/_test/broken')
             ->assertInternalServerError()
             ->assertSee('Broken.');
+    }
+
+    public function test_a_redis_outage_returns_a_standalone_retryable_browser_error(): void
+    {
+        config(['app.debug' => true]);
+
+        $this->get('/_test/redis-down')
+            ->assertServiceUnavailable()
+            ->assertHeader('Retry-After', '15')
+            ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertSee('The panel is temporarily unavailable. Please try again shortly.')
+            ->assertDontSee('Private connection details.')
+            ->assertHeaderMissing('X-Inertia');
+    }
+
+    public function test_a_redis_outage_returns_a_retryable_api_error(): void
+    {
+        $this->getJson('/api/_test/redis-down')
+            ->assertServiceUnavailable()
+            ->assertHeader('Retry-After', '15')
+            ->assertExactJson(['message' => 'The panel is temporarily unavailable. Please try again shortly.']);
     }
 
     public function test_an_expired_page_goes_back_with_a_toast(): void
