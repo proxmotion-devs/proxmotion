@@ -28,7 +28,7 @@ class DashboardController extends Controller
         return Inertia::render('admin/Dashboard', [
             'scope' => $node?->uuid,
             'range' => $range,
-            'nodeOptions' => Node::query()->with('cluster:id,name')->orderBy('cluster_id')->orderBy('name')->get(['id', 'uuid', 'name', 'cluster_id', 'status'])
+            'nodeOptions' => fn () => Node::query()->with('cluster:id,name')->orderBy('cluster_id')->orderBy('name')->get(['id', 'uuid', 'name', 'cluster_id', 'status'])
                 ->map(fn (Node $option) => ['uuid' => $option->uuid, 'name' => $option->name, 'cluster' => $option->cluster->name, 'status' => $option->status->value])->values(),
             // Reloaded every 15–30 s while the page is visible (docs/adr/0059 §4).
             'refreshSeconds' => max(15, min(30, (int) PanelSettings::get('dashboard_refresh_seconds'))),
@@ -45,8 +45,8 @@ class DashboardController extends Controller
             'storageThresholds' => Overview::storageThresholds(),
             'thresholds' => Overview::thresholds(),
             // The setup order's steps, shown until every one is done.
-            'setup' => $setup->steps(),
-            'stats' => [
+            'setup' => fn () => $setup->steps(),
+            'stats' => fn () => [
                 'locations' => Location::query()->count(),
                 'clusters' => Cluster::query()->count(),
             ],
