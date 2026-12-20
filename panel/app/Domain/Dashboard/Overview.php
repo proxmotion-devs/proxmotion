@@ -188,7 +188,10 @@ final readonly class Overview
         /** @var array<int, array<string, array{0: float, 1: float}|float>> $buckets */
         $buckets = [];
 
-        $histories = LiveMetrics::histories($this->nodes->pluck('id')->all(), $range);
+        $histories = LiveMetrics::histories(
+            array_values(array_map(fn (Node $node): int => $node->id, $this->nodes->all())),
+            $range,
+        );
 
         foreach ($this->nodes as $node) {
             $cpus = max(1, (int) ($node->cpu_cores ?? 1));
