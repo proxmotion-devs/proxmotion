@@ -414,6 +414,8 @@ class BackupTest extends TestCase
         $this->assertSame([$second->volume], array_column($this->proxmox->backupVolumes['backup-nfs'], 'volid'));
 
         $this->proxmox->backupVolumes['backup-nfs'] = [];
+        $this->proxmox->permissions['/vms/'.$second->vmid] = ['VM.Backup'];
+        $this->proxmox->permissions['/storage/'.$second->storage] = ['Datastore.Audit'];
         $task = $this->backups()->delete($this->server, $second, $this->admin, null)->refresh();
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
         $this->assertSame(0, Backup::query()->count());

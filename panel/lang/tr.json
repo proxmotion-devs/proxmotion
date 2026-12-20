@@ -1024,6 +1024,7 @@
     "The page expired. Please try again.": "Sayfanın süresi doldu. Lütfen tekrar deneyin.",
     "Too many requests. Try again in :seconds seconds.": "Çok fazla istek. :seconds saniye sonra tekrar deneyin.",
     "Too many requests. Wait a moment and try again.": "Çok fazla istek. Biraz bekleyip tekrar deneyin.",
+    "The backup could not be confirmed absent. Check the Proxmox token privileges VM.Backup and Datastore.Audit.": "Yedeğin bulunmadığı doğrulanamadı. Proxmox tokenının VM.Backup ve Datastore.Audit yetkilerini kontrol edin.",
     "The panel is temporarily unavailable. Please try again shortly.": "Panel geçici olarak kullanılamıyor. Lütfen kısa süre sonra tekrar deneyin.",
     "The panel could not be reached. Check your connection and try again.": "Panele ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
     "The panel could not finish this request. The error was logged; try again, and look at the panel log if it keeps happening.": "Panel bu isteği tamamlayamadı. Hata kaydedildi; tekrar deneyin, sürerse panel günlüğüne bakın.",
