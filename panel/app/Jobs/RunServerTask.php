@@ -160,17 +160,21 @@ class RunServerTask implements ShouldQueue
             return;
         }
 
-        $fresh = $task->fresh();
+        $updated = Task::query()
+            ->whereKey($task->id)
+            ->where('status', TaskStatus::Running)
+            ->where('dispatch', $this->dispatch)
+            ->update([
+                'status' => TaskStatus::Succeeded->value,
+                'finished_at' => now(),
+                ...($task->type === TaskType::Reinstall && $task->server->guest_type === GuestType::Lxc ? ['secret' => null] : []),
+            ]);
 
-        if ($fresh === null || $fresh->status !== TaskStatus::Running || $fresh->dispatch !== $this->dispatch) {
+        if ($updated === 0) {
             return;
         }
 
-        $task->forceFill([
-            'status' => TaskStatus::Succeeded,
-            'finished_at' => now(),
-            ...($task->type === TaskType::Reinstall && $task->server->guest_type === GuestType::Lxc ? ['secret' => null] : []),
-        ])->save();
+        $task->refresh();
         $failer->notify($task);
     }
 

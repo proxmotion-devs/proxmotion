@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Servers\ReinstallLimits;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -66,7 +67,13 @@ class Task extends Model
         return self::query()
             ->whereIn('status', [TaskStatus::Succeeded, TaskStatus::Failed])
             ->whereNotNull('finished_at')
-            ->where('finished_at', '<', now()->subDays(self::KEEP_DAYS))
+            ->where(fn (Builder $query) => $query
+                ->where('finished_at', '<', now()->subDays(ReinstallLimits::MAX_PERIOD_DAYS))
+                ->orWhere(fn (Builder $q) => $q
+                    ->where('finished_at', '<', now()->subDays(self::KEEP_DAYS))
+                    ->where(fn (Builder $r) => $r
+                        ->where('type', '!=', TaskType::Reinstall)
+                        ->orWhereNull('api_token_id'))))
             ->whereDoesntHave('move', fn (Builder $query) => $query
                 ->whereNotNull('settling_at')
                 ->orWhere(fn (Builder $q) => $q->whereNotNull('migrated_at')->whereNull('recorded_at')))

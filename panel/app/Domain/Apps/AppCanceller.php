@@ -14,6 +14,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Cancels a running installer or run (docs/adr/0030 §4): it fails at once
@@ -40,16 +41,20 @@ final readonly class AppCanceller
     {
         $log = null;
 
-        $this->locked('app-installation-poll:'.$installation->id, function () use ($installation, $actor, &$log) {
+        $this->locked('app-installation-poll:'.$installation->id, function () use ($installation, $actor, &$log): void {
+            DB::transaction(function () use ($installation, $actor, &$log): void {
+                $locked = AppInstallation::query()->whereKey($installation->id)->lockForUpdate()->first();
+
+                if ($locked === null || $locked->status !== AppInstallationStatus::Installing) {
+                    throw new AppInstallConflict('Only a running installation can be cancelled.');
+                }
+
+                // Its log is read to the end by the stop job: a guest that hangs must not hold this request.
+                $log = $this->logs->current($locked);
+                $this->installations->failed($locked, self::message($actor));
+            });
+
             $installation->refresh();
-
-            if ($installation->status !== AppInstallationStatus::Installing) {
-                throw new AppInstallConflict('Only a running installation can be cancelled.');
-            }
-
-            // Its log is read to the end by the stop job: a guest that hangs must not hold this request.
-            $log = $this->logs->current($installation);
-            $this->installations->failed($installation, self::message($actor));
         });
 
         AuditLog::record('app.install_cancelled', $actor, $installation->server, ['app' => $installation->recipe->slug, 'installation' => $installation->uuid], $ipAddress);
@@ -66,14 +71,20 @@ final readonly class AppCanceller
      */
     public function cancelRun(AppRun $run, User|ApiToken $actor, ?string $ipAddress): AppRun
     {
-        $this->locked('app-run-poll:'.$run->id, function () use ($run, $actor) {
+        $this->locked('app-run-poll:'.$run->id, function () use ($run, $actor): void {
+            DB::transaction(function () use ($run, $actor): void {
+                // Lock installation before run to match the lock order in AppInstallations::serverWiped().
+                AppInstallation::query()->whereKey($run->app_installation_id)->lockForUpdate()->first();
+                $locked = AppRun::query()->whereKey($run->id)->lockForUpdate()->first();
+
+                if ($locked === null || $locked->status !== AppRunStatus::Running) {
+                    throw new AppInstallConflict('Only a running script can be cancelled.');
+                }
+
+                $this->runs->failed($locked, self::message($actor));
+            });
+
             $run->refresh();
-
-            if ($run->status !== AppRunStatus::Running) {
-                throw new AppInstallConflict('Only a running script can be cancelled.');
-            }
-
-            $this->runs->failed($run, self::message($actor));
         });
 
         $installation = $run->installation;

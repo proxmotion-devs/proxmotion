@@ -200,6 +200,7 @@ final readonly class DiskMover
 
         // Under the location's lock, so two moves to one storage never both count its free room.
         $task = Cache::lock("provisioning:location:{$server->location_id}", 30)->block(15, function () use ($server, $storage, $actor, $requiredMib) {
+            $storage->refresh();
             $free = $storage->freeBytes();
             $needed = ($requiredMib + self::queuedTo($storage)) * 1024 * 1024;
 
@@ -215,7 +216,15 @@ final readonly class DiskMover
                 'resume' => $server->storage_id === $storage->id,
                 // File storages keep it as qcow2, so it can take snapshots there.
                 'format' => $storage->storesImageFiles() ? 'qcow2' : null,
-            ], allowedFrom: [ServerStatus::Active]);
+            ], allowedFrom: [ServerStatus::Active], guard: function (Server $current) use ($storage): void {
+                if (($refusal = self::unavailable($current)) !== null) {
+                    throw $refusal;
+                }
+
+                if (! self::targets($current)->contains(fn (Storage $target) => $target->is($storage))) {
+                    throw new ProvisioningException('The disk cannot be moved to this storage: choose an available storage of the server\'s node that takes VM disks.');
+                }
+            });
         });
         $from = $task->input['from'] ?? null;
 
