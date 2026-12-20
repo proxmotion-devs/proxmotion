@@ -4,6 +4,7 @@ use App\Domain\Dashboard\Attention;
 use App\Domain\Reports\Reports;
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\PowerAction;
 use App\Http\Controllers\Admin\AdoptionController;
 use App\Http\Controllers\Admin\ApiTokenController;
 use App\Http\Controllers\Admin\AppController;
@@ -235,7 +236,7 @@ Route::get('servers/search', ServerSearchController::class)->middleware('throttl
 Route::resource('servers', ServerController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
 Route::post('servers/{server}/suspend', [ServerController::class, 'suspend'])->middleware('can:manageQemu,server')->name('servers.suspend');
 Route::post('servers/{server}/unsuspend', [ServerController::class, 'unsuspend'])->middleware('can:manageQemu,server')->name('servers.unsuspend');
-Route::post('servers/{server}/power/{action}', [ServerController::class, 'power'])->middleware('throttle:20,1')->name('servers.power');
+Route::post('servers/{server}/power/{action}', [ServerController::class, 'power'])->whereIn('action', array_column(PowerAction::cases(), 'value'))->middleware('throttle:20,1')->name('servers.power');
 // Live figures of the server page, which also mark it as watched (docs/adr/0036).
 Route::get('servers/{server}/stats', ServerStatsController::class)->middleware('throttle:30,1')->name('servers.stats');
 // Usage history of the server page's Usage tab (docs/adr/0050).

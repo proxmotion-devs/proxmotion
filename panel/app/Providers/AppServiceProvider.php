@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Enums\Permission;
 use App\Http\Middleware\StartSession;
 use App\Models\ApiToken;
 use App\Models\Server;
@@ -74,10 +75,16 @@ class AppServiceProvider extends ServiceProvider
             return $server instanceof Server ? $server : throw (new ModelNotFoundException)->setModel(Server::class, [$value]);
         });
 
+        // Permission values are abilities too (docs/adr/0067): @can('servers.reinstall'), can:… middleware.
+        Gate::before(static fn (User $user, string $ability): ?bool => Permission::tryFrom($ability) !== null
+            ? $user->hasPermission($ability) : null);
+
+        // Theme packages need the permission and the deployment's own list (docs/adr/0067 §4).
         Gate::define('manage-themes', static function (User $user): bool {
             $admins = config('proxmotion.theme_admins');
 
-            return $admins === '*' || in_array($user->uuid, array_map('trim', explode(',', (string) $admins)), true);
+            return $user->hasPermission(Permission::ThemesManage)
+                && ($admins === '*' || in_array($user->uuid, array_map('trim', explode(',', (string) $admins)), true));
         });
 
         // Before the channels are registered (bootstrap/app.php, after boot): an unconfigured Reverb must not stop the panel.
