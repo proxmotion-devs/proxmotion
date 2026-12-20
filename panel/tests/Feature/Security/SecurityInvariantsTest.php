@@ -32,6 +32,10 @@ function findForbiddenCallsInApp(array $forbidden): array
             $token = $tokens[$i];
 
             if (! is_array($token)) {
+                if ($token === '`' && isset($forbiddenMap['shell_exec'])) {
+                    $violations[] = "{$file->getRelativePathname()} uses backtick shell execution";
+                }
+
                 continue;
             }
 
