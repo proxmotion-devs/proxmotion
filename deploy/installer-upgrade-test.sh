@@ -39,7 +39,11 @@ if ! command -v flock >/dev/null; then
     lock_compose() { :; }
 fi
 
-chown() { [ "$1" != --reference=.env ] || [ "$EUID" -eq 0 ] || fail "Non-root chown"; }
+# Every chown is logged for the Redis checks below.
+chown() {
+    printf '%s\n' "$*" >> "$suite/chown"
+    [ "$1" != --reference=.env ] || [ "$EUID" -eq 0 ] || fail "Non-root chown"
+}
 if [[ "$(uname -s)" == MINGW* ]]; then
     install() {
         # Git Bash on Windows cannot set POSIX directory permissions.
@@ -218,7 +222,7 @@ as_app() {
 # stays down ($failed_unit).
 printf '0\n' > "$suite/starts"
 systemctl() {
-    [ "$1" = is-active ] || return 0
+    [ "$1" = is-active ] || { printf '%s\n' "$*" >> "$suite/systemctl"; return 0; }
     local starts name="${!#}" state=active
     starts="$(cat "$suite/starts")"
     if [ "$starts" -gt 0 ]; then
@@ -365,9 +369,9 @@ grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment
 redis_etc="$suite/etc-redis"
 mkdir -p "$redis_etc"
 printf 'bind 0.0.0.0\n' > "$redis_etc/redis.conf"
-redis-server() { printf 'Redis server v=7.0.15 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64\n'; }
-chown() { printf '%s\n' "$*" >> "$suite/chown"; }
-systemctl() { printf '%s\n' "$*" >> "$suite/systemctl"; }
+redis_version=7.0.15
+redis-server() { printf 'Redis server v=%s sha=00000000:0 malloc=jemalloc bits=64\n' "$redis_version"; }
+rm -f "$suite/chown" "$suite/systemctl"
 configure_redis_auth 'redis-secret-1'
 configure_redis_auth 'redis-secret-2'
 assert_file "$redis_etc/proxmotion.conf" "$(printf 'bind 127.0.0.1 -::1\nrequirepass redis-secret-2')"
@@ -380,7 +384,7 @@ if [ "$(uname -s)" = Linux ]; then
     [ "$(stat -c %a "$redis_etc/proxmotion.conf")" = 640 ] || fail "Redis drop-in is readable by other users"
 fi
 # Redis before 6.2 has no optional "-" address.
-redis-server() { printf 'Redis server v=6.0.16 sha=00000000:0 malloc=jemalloc-5.2.1 bits=64\n'; }
+redis_version=6.0.16
 configure_redis_auth 'redis-secret-3'
 grep -qx 'bind 127.0.0.1 ::1' "$redis_etc/proxmotion.conf" || fail "Redis 6.0 got an address it cannot read"
 # No redis.conf (Redis elsewhere): nothing is written or restarted.

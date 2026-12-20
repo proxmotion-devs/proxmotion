@@ -616,7 +616,7 @@ configure_redis_auth() {
     [ -f "$conf" ] || { log "Not configuring Redis: $conf does not exist"; return 0; }
 
     # Redis 6.2 and later skip an address that cannot be bound (IPv6 turned off) with "-".
-    if redis-server --version 2> /dev/null | grep -Eq 'v=([7-9]|[1-9][0-9]+)\.|v=6\.([2-9]|[1-9][0-9])\.'; then
+    if grep -Eq 'v=([7-9]|[1-9][0-9]+)\.|v=6\.([2-9]|[1-9][0-9])\.' <<< "$(redis-server --version 2> /dev/null)"; then
         bind='127.0.0.1 -::1'
     fi
 
