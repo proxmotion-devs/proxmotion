@@ -66,8 +66,9 @@ final class OperationsReport implements Report
 
         foreach (Task::query()->where('created_at', '>=', $since)->where('status', TaskStatus::Succeeded)
             ->whereNotNull('started_at')->whereNotNull('finished_at')
+            ->select(['type', 'started_at', 'finished_at'])
             ->toBase()
-            ->get(['type', 'started_at', 'finished_at']) as $task) {
+            ->cursor() as $task) {
             $durations[(string) $task->type][] = max(
                 0,
                 CarbonImmutable::parse((string) $task->finished_at)->getTimestamp()
@@ -129,7 +130,8 @@ final class OperationsReport implements Report
         $rows = array_values(Task::query()->where('created_at', '>=', $since)->where('status', TaskStatus::Failed)
             ->with(['server:id,uuid,hostname', 'user:id,name', 'apiToken:id,billing_system_id', 'apiToken.billingSystem:id,name'])
             ->latest('id')
-            ->get()
+            ->limit(1000)
+            ->get(['id', 'server_id', 'user_id', 'api_token_id', 'type', 'error', 'finished_at', 'updated_at'])
             ->map(fn (Task $task) => [
                 'finished_at' => ($task->finished_at ?? $task->updated_at)?->toIso8601String(),
                 'server' => $task->server->hostname,
