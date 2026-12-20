@@ -11,6 +11,7 @@ use App\Support\Locales;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Vite;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -49,6 +50,13 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        // Logging out clears the encryption key, so administrative data cannot be
+        // recovered by going back through Inertia's history. Web Crypto is available
+        // on HTTPS and loopback origins, including the local development panel.
+        if ($request->user() instanceof User && ($request->secure() || in_array($request->getHost(), ['localhost', '127.0.0.1', '[::1]', '::1'], true))) {
+            Inertia::encryptHistory();
+        }
+
         return [
             ...parent::share($request),
             'name' => Branding::name(),
