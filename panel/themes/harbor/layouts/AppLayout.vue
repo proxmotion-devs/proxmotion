@@ -102,7 +102,7 @@ const { dashboard, isActive } = useLayoutLinks();
     <main
         id="main-content"
         tabindex="-1"
-        class="harbor-width harbor-main min-w-0 outline-none"
+        class="harbor-width harbor-main relative min-w-0 overflow-x-clip outline-none"
     >
         <div v-if="breadcrumbs?.length" class="mb-4">
             <Breadcrumbs :breadcrumbs="breadcrumbs" />
