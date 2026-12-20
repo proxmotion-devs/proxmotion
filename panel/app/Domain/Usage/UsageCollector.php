@@ -64,8 +64,13 @@ final readonly class UsageCollector
         $period = TrafficPeriods::start($now)->toDateString();
         $samples = [];
         $sampled = new Collection;
+        $time = $now->getTimestamp();
 
-        foreach ($servers as $server) {
+        // Filter to servers with a reporting guest and process in deterministic id-ordered
+        // chunks so 1,000+ servers do ~20 transactions instead of 1,000 sequential commits.
+        $eligible = [];
+
+        foreach ($servers->sortBy('id') as $server) {
             $guest = $guests->get($server->vmid);
 
             // Listed without a status (or as unknown) while its node, corosync or pvestatd
@@ -75,63 +80,92 @@ final readonly class UsageCollector
                 continue;
             }
 
-            $time = $now->getTimestamp();
+            $eligible[] = ['server' => $server, 'guest' => $guest];
+        }
 
-            // One short transaction per server: re-read its latest counters under a row
-            // lock so overlapping collections never count the same delta twice, and a
-            // server that moved or terminated mid-collection is never overwritten.
-            $recorded = DB::transaction(function () use ($server, $cluster, $guest, $time, $period): ?array {
-                $fresh = Server::query()->whereKey($server->id)->lockForUpdate()->first();
+        foreach (array_chunk($eligible, 50) as $chunk) {
+            /** @var list<array{server: Server, sample: array{cpu_percent: float|null, memory_percent: float|null, disk_read_bps: int|null, disk_write_bps: int|null, net_in_bps: int|null, net_out_bps: int|null}, counters: array{time: int, netin: int, netout: int, diskread: int, diskwrite: int}}> $chunkRecorded */
+            $chunkRecorded = DB::transaction(function () use ($chunk, $cluster, $time, $period): array {
+                $ids = array_map(fn (array $entry): int => $entry['server']->id, $chunk);
+                $locked = Server::query()
+                    ->whereIn('id', $ids)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
 
-                if ($fresh === null
-                    || ! in_array($fresh->status, [ServerStatus::Active, ServerStatus::Suspended], true)
-                    || $fresh->cluster_id !== $cluster->id
-                    || $fresh->vmid !== $server->vmid) {
-                    return null;
+                $results = [];
+                $periodSeeds = [];
+                $trafficIncrements = [];
+                $counterUpdates = [];
+                $timestamp = now();
+
+                foreach ($chunk as $entry) {
+                    $server = $entry['server'];
+                    $guest = $entry['guest'];
+                    $fresh = $locked->get($server->id);
+
+                    if ($fresh === null
+                        || ! in_array($fresh->status, [ServerStatus::Active, ServerStatus::Suspended], true)
+                        || $fresh->cluster_id !== $cluster->id
+                        || $fresh->vmid !== $server->vmid) {
+                        continue;
+                    }
+
+                    $previous = $fresh->usage_counters;
+
+                    if ($previous !== null && $time < (int) $previous['time']) {
+                        continue;
+                    }
+
+                    [$sample, $traffic, $counters] = $this->measure($fresh, $guest, $time);
+
+                    if ($previous !== null && $time === (int) $previous['time'] && $counters === $previous) {
+                        continue;
+                    }
+
+                    if ($traffic['in'] > 0 || $traffic['out'] > 0) {
+                        $periodSeeds[] = [
+                            'server_id' => $fresh->id,
+                            'period_start' => $period,
+                            'in_bytes' => 0,
+                            'out_bytes' => 0,
+                            'created_at' => $timestamp,
+                            'updated_at' => $timestamp,
+                        ];
+                        $trafficIncrements[$fresh->id] = $traffic;
+                    }
+
+                    $counterUpdates[$fresh->id] = json_encode($counters, JSON_THROW_ON_ERROR);
+                    $results[] = ['server' => $server, 'sample' => $sample, 'counters' => $counters];
                 }
 
-                $previous = $fresh->usage_counters;
+                if ($periodSeeds !== []) {
+                    TrafficPeriod::query()->insertOrIgnore($periodSeeds);
 
-                if ($previous !== null && $time < (int) $previous['time']) {
-                    return null;
+                    foreach ($trafficIncrements as $serverId => $traffic) {
+                        // Added in the database: two collections never overwrite each other's bytes.
+                        TrafficPeriod::query()->where('server_id', $serverId)->forPeriodStart($period)->toBase()->incrementEach(
+                            ['in_bytes' => $traffic['in'], 'out_bytes' => $traffic['out']],
+                            ['updated_at' => $timestamp],
+                        );
+                    }
                 }
 
-                [$sample, $traffic, $counters] = $this->measure($fresh, $guest, $time);
-
-                if ($previous !== null && $time === (int) $previous['time'] && $counters === $previous) {
-                    return null;
+                foreach ($counterUpdates as $serverId => $encodedCounters) {
+                    // Without touching updated_at: this is not a change of the server.
+                    Server::query()->whereKey($serverId)->update(['usage_counters' => $encodedCounters]);
                 }
 
-                if ($traffic['in'] > 0 || $traffic['out'] > 0) {
-                    TrafficPeriod::query()->insertOrIgnore([
-                        'server_id' => $fresh->id,
-                        'period_start' => $period,
-                        'in_bytes' => 0,
-                        'out_bytes' => 0,
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    ]);
-                    // Added in the database: two collections never overwrite each other's bytes.
-                    TrafficPeriod::query()->where('server_id', $fresh->id)->forPeriodStart($period)->toBase()->incrementEach(
-                        ['in_bytes' => $traffic['in'], 'out_bytes' => $traffic['out']],
-                        ['updated_at' => now()],
-                    );
-                }
-
-                // Without touching updated_at: this is not a change of the server.
-                Server::query()->whereKey($fresh->id)->update(['usage_counters' => json_encode($counters, JSON_THROW_ON_ERROR)]);
-
-                return [$sample, $counters];
+                return $results;
             });
 
-            if ($recorded === null) {
-                continue;
+            foreach ($chunkRecorded as $entry) {
+                $server = $entry['server'];
+                $samples[] = ['server_id' => $server->id, 'sampled_at' => $now, ...$entry['sample']];
+                $server->usage_counters = $entry['counters'];
+                $sampled->push($server);
             }
-
-            [$sample, $counters] = $recorded;
-            $samples[] = ['server_id' => $server->id, 'sampled_at' => $now, ...$sample];
-            $server->usage_counters = $counters;
-            $sampled->push($server);
         }
 
         foreach (array_chunk($samples, 200) as $chunk) {
