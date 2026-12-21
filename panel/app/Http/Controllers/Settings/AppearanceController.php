@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Settings;
+
+use App\Domain\Settings\PanelSettings;
+use App\Domain\Settings\Themes;
+use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Light or dark mode, language, and the theme an administrator uses
+ * themself (docs/adr/0067 §4). Guests and the sign-in pages keep the
+ * panel-wide theme; a chosen theme that is removed later falls back to it.
+ */
+class AppearanceController extends Controller
+{
+    public function edit(Request $request, Themes $themes): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $choices = $themes->choices();
+        $panel = PanelSettings::theme();
+
+        return Inertia::render('settings/Appearance', [
+            'themes' => $choices,
+            'theme' => $user->theme !== null && in_array($user->theme, array_column($choices, 'key'), true) ? $user->theme : null,
+            'panelTheme' => collect($choices)->firstWhere('key', $panel)['name'] ?? 'Default',
+            'themeLocked' => (bool) config('proxmotion.force_default'),
+        ]);
+    }
+
+    public function update(Request $request, Themes $themes): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $validated = $request->validate([
+            'theme' => ['nullable', 'string', Rule::in(array_column($themes->choices(), 'key'))],
+        ]);
+        $theme = $validated['theme'] ?? null;
+
+        if ($theme !== $user->theme) {
+            $previous = $user->theme;
+            $user->forceFill(['theme' => $theme])->save();
+            AuditLog::record('user.theme_changed', $user, $user, ['previous' => $previous, 'theme' => $theme], $request->ip());
+        }
+
+        return back();
+    }
+}
