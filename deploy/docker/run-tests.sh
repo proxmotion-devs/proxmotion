@@ -33,7 +33,7 @@ cmd=${CMD:-php artisan test}
 # Feature tests resolve Inertia pages from the Vite manifest.
 if [ ! -f "$panel/public/build/manifest.json" ] && [ -n "${BUILD_FROM:-}" ]; then
   mkdir -p "$panel/public"
-  cp -r "$BUILD_FROM/public/build" "$panel/public/"
+  cp -R "$BUILD_FROM/public/build" "$panel/public/"
 fi
 
 args=""
@@ -42,17 +42,28 @@ if [ "$#" -gt 0 ]; then
 fi
 key="base64:$(head -c 32 /dev/urandom | base64)"
 
-tar -C "$panel" -cf - \
-  --exclude=./vendor --exclude=./node_modules \
-  --exclude=./storage/logs --exclude=./storage/framework/cache/data \
-  --exclude=./storage/framework/sessions --exclude=./storage/framework/views \
-  --exclude=./bootstrap/cache/config.php --exclude=./public/hot \
-  . |
+# Include repository fixtures used by installer and API contract tests. Only
+# source files known to git (including this worktree's new files) are copied;
+# local dependencies, caches and deployment environments stay on the host.
+assets=()
+if [ -d "$panel/public/build" ]; then
+  assets=(panel/public/build)
+fi
+
+git -C "$repo" ls-files --cached --others --exclude-standard -z -- panel deploy docs .github |
+  while IFS= read -r -d '' file; do
+    case "${file##*/}" in
+      .env|.env.*) [[ "$file" == *.example ]] || continue ;;
+    esac
+    printf '%s\0' "$file"
+  done |
+  tar -C "$repo" --null -T - -cf - "${assets[@]}" |
   docker run --rm -i --user 0 \
-    -v "$vendor:/w/vendor:ro" -v "$node:/w/node_modules" \
+    -v "$vendor:/w/panel/vendor:ro" -v "$node:/w/panel/node_modules" \
     --entrypoint sh "$image" -c "
       set -e
+      mkdir -p /w
       tar -C /w -xf -
-      mkdir -p /w/storage/logs /w/storage/framework/cache/data /w/storage/framework/sessions /w/storage/framework/views
-      cd /w
+      mkdir -p /w/panel/storage/logs /w/panel/storage/framework/cache/data /w/panel/storage/framework/sessions /w/panel/storage/framework/views
+      cd /w/panel
       exec env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp APP_KEY=$key sh -c \"$cmd $args\""

@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Admin;
+
+use App\Domain\Health\PanelHealthSource;
+use App\Domain\Installation\Requirement;
+use App\Domain\Installation\Requirements;
+use App\Enums\Permission;
+use App\Jobs\HealthHeartbeat;
+use App\Models\User;
+use App\Support\Broadcasting\ReverbFallback;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
+use Inertia\Testing\AssertableInertia as Assert;
+use Mockery;
+use RuntimeException;
+
+final class SystemHealthTest extends AdminTestCase
+{
+    public function test_permission_and_unrestricted_scope_are_required_before_collecting(): void
+    {
+        $source = Mockery::mock(PanelHealthSource::class);
+        $source->shouldNotReceive('checks');
+        $this->app->instance(PanelHealthSource::class, $source);
+        $user = User::factory()->withTwoFactor()->withPermissions([])->create();
+        $this->actingAs($user)->get('/admin/system-health')->assertForbidden();
+        $user = User::factory()->withTwoFactor()->withPermissions([Permission::SystemHealthView])->create(['scope_all' => false]);
+        $this->actingAs($user)->get('/admin/system-health')->assertForbidden();
+    }
+
+    public function test_page_exposes_only_safe_observations(): void
+    {
+        config(['proxmotion.console.proxy_secret' => 'secret-console-value', 'broadcasting.connections.reverb.secret' => 'secret-reverb-value']);
+        $response = $this->get('/admin/system-health')->assertOk();
+        $response->assertInertia(fn (Assert $page) => $page->component('admin/SystemHealth')->has('checks')->where('checks.0.key', 'database'));
+        $response->assertDontSee('secret-console-value')->assertDontSee('secret-reverb-value')->assertDontSee(storage_path());
+    }
+
+    public function test_database_size_and_failures_are_isolated_and_sanitized(): void
+    {
+        $source = app(PanelHealthSource::class);
+        $this->assertSame('ok', $source->database()[0]->status);
+        $this->assertSame('disabled', $source->databaseSize()[0]->status);
+        $fake = Mockery::mock(PanelHealthSource::class)->makePartial();
+        $fake->shouldReceive('database')->andThrow(new RuntimeException('password=secret /private/path'));
+        $checks = collect($fake->checks())->keyBy('key');
+        $this->assertSame('critical', $checks['database']->status);
+        $this->assertSame('unknown', $checks['host_agent']->status);
+        $this->assertStringNotContainsString('password=secret', json_encode($checks, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_mysql_sizes_include_indexes_totals_and_only_ten_largest_tables(): void
+    {
+        DB::shouldReceive('connection->getDriverName')->andReturn('mysql');
+        DB::shouldReceive('connection->getDatabaseName')->andReturn('panel_test');
+        $rows = [];
+        for ($i = 0; $i < 12; $i++) {
+            $rows[] = (object) ['name' => 'table_'.$i, 'data_bytes' => 20, 'index_bytes' => 10];
+        }
+        DB::shouldReceive('select')->once()->with(Mockery::type('string'), ['panel_test'])->andReturn($rows);
+        $checks = app(PanelHealthSource::class)->databaseSize();
+        $this->assertCount(11, $checks);
+        $this->assertSame(['data' => 240, 'indexes' => 120], $checks[0]->parameters);
+    }
+
+    public function test_worker_and_scheduler_heartbeats_detect_stale_and_missing_work(): void
+    {
+        config(['queue.default' => 'redis']);
+        $source = app(PanelHealthSource::class);
+        foreach (['worker', 'scheduler'] as $component) {
+            Cache::forget('health:'.$component);
+            $this->assertSame('critical', $source->heartbeat($component)[0]->status);
+            $this->assertNull($source->heartbeat($component)[0]->observed_at);
+            Cache::put('health:'.$component, now()->timestamp);
+            $this->assertSame('ok', $source->heartbeat($component)[0]->status);
+            Cache::put('health:'.$component, now()->subSeconds(181)->timestamp);
+            $this->assertSame('critical', $source->heartbeat($component)[0]->status);
+        }
+        (new HealthHeartbeat)->handle();
+        $this->assertSame('ok', $source->heartbeat('worker')[0]->status);
+        config(['queue.default' => 'sync']);
+        $this->assertSame('critical', $source->heartbeat('worker')[0]->status);
+    }
+
+    public function test_cache_redis_queue_and_failed_job_observations(): void
+    {
+        $source = app(PanelHealthSource::class);
+        $this->assertSame('ok', $source->cache()[0]->status);
+        $this->assertSame('disabled', $source->redis()[0]->status);
+        config(['queue.default' => 'redis']);
+        Redis::shouldReceive('connection->ping')->andReturn(true);
+        $this->assertSame('ok', $source->redis()[0]->status);
+        Queue::shouldReceive('connection->size')->andReturn(4);
+        $this->assertSame(4, $source->queue()[0]->parameters['count']);
+        Redis::shouldReceive('connection->lindex')->andReturn(json_encode(['createdAt' => now()->subSeconds(45)->timestamp]));
+        $this->assertSame(45, $source->queueAge()[0]->parameters['seconds']);
+        config(['queue.default' => 'sync']);
+        $this->assertSame('critical', $source->queue()[0]->status);
+        $this->assertSame('unknown', $source->queueAge()[0]->status);
+        $this->assertSame('ok', $source->failedJobs()[0]->status);
+        DB::table('failed_jobs')->insert(['uuid' => 'test', 'connection' => 'redis', 'queue' => 'default', 'payload' => '{}', 'exception' => 'sensitive', 'failed_at' => now()]);
+        $this->assertSame('warning', $source->failedJobs()[0]->status);
+        config(['queue.failed.driver' => null]);
+        $this->assertSame('unknown', $source->failedJobs()[0]->status);
+    }
+
+    public function test_reverb_and_console_configuration_never_return_values(): void
+    {
+        $source = app(PanelHealthSource::class);
+        config(['broadcasting.default' => 'log']);
+        $this->assertSame('disabled', $source->reverb()[0]->status);
+        config(['broadcasting.default' => 'reverb', 'broadcasting.connections.reverb.key' => '', 'broadcasting.connections.reverb.secret' => null]);
+        $this->assertSame('unknown', $source->reverb()[0]->status);
+        ReverbFallback::apply(config());
+        $this->assertSame('log', config('broadcasting.default'));
+        $this->assertSame('unknown', $source->reverb()[0]->status);
+        config([ReverbFallback::CONFIG_KEY => [], 'broadcasting.default' => 'reverb']);
+        config(['broadcasting.connections.reverb.key' => 'secret-key', 'broadcasting.connections.reverb.secret' => 'secret-value', 'broadcasting.connections.reverb.app_id' => 'id']);
+        $this->assertSame('ok', $source->reverb()[0]->status);
+        $this->app->detectEnvironment(fn () => 'production');
+        config(['proxmotion.console.allowed_origins' => null]);
+        $this->assertSame('critical', $source->console()[0]->status);
+        config(['proxmotion.console.allowed_origins' => 'https://example.com', 'proxmotion.console.proxy_secret' => 'secret-value']);
+        $this->assertSame('unknown', $source->console()[0]->status);
+        $this->assertStringNotContainsString('secret-value', json_encode([$source->console(), $source->reverb()], JSON_THROW_ON_ERROR));
+    }
+
+    public function test_php_missing_requirements_and_collector_failures(): void
+    {
+        $requirements = Mockery::mock(Requirements::class);
+        $requirements->shouldReceive('php')->andReturn([new Requirement('PHP extension zip', false)]);
+        $this->app->instance(Requirements::class, $requirements);
+        $this->assertSame('critical', app(PanelHealthSource::class)->php()[0]->status);
+        foreach (['databaseSize' => 'database_size', 'cache' => 'cache', 'redis' => 'redis', 'queue' => 'queue', 'queueAge' => 'queue_age', 'failedJobs' => 'failed_jobs', 'php' => 'php'] as $method => $key) {
+            $fake = Mockery::mock(PanelHealthSource::class)->makePartial();
+            $fake->shouldReceive($method)->andThrow(new RuntimeException('password=hidden-credential'));
+            $checks = collect($fake->checks())->keyBy('key');
+            $this->assertContains($checks[$key]->status, ['critical', 'unknown']);
+            $this->assertStringNotContainsString('hidden-credential', json_encode($checks, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public function test_disks_apply_thresholds_and_sizes_do_not_return_paths(): void
+    {
+        $source = Mockery::mock(PanelHealthSource::class)->makePartial();
+        $source->shouldReceive('diskSpace')->andReturn([20.0, 100.0], [14.0, 100.0], [4.0, 100.0]);
+        foreach (['ok', 'warning', 'critical'] as $status) {
+            $this->assertSame($status, $source->disk('storage_disk', storage_path())[0]->status);
+        }
+        $real = app(PanelHealthSource::class);
+        $this->assertSame('ok', $real->php()[0]->status);
+        $this->assertSame('ok', $real->directorySize('logs_size', storage_path('logs'))[0]->status);
+        $fake = Mockery::mock(PanelHealthSource::class)->makePartial();
+        $fake->shouldReceive('diskSpace')->andReturn([false, false]);
+        $fake->shouldReceive('directorySize')->andThrow(new RuntimeException('secret-path'));
+        $checks = collect($fake->checks())->keyBy('key');
+        $this->assertSame('unknown', $checks['storage_disk']->status);
+        $this->assertSame('unknown', $checks['logs_size']->status);
+    }
+}

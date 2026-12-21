@@ -910,3 +910,7 @@ See `panel/.env.example` for the full list (database, Redis, mail, …).
 - Guides: [OS templates](../guides/os-templates.md) · [ISO templates](../guides/iso-templates.md) · [Windows templates](../guides/windows-templates.md) · [Real Proxmox verification](../guides/real-proxmox-verification.md)
 - [WHMCS module README](https://github.com/proxmotion-devs/proxmotion-WHMCS/blob/main/modules/servers/proxmotion/README.md) · [WISECP module README](https://github.com/proxmotion-devs/proxmotion-WISECP/blob/main/README.md)
 - [CONTRIBUTING.md](../../CONTRIBUTING.md) · [SECURITY.md](../../SECURITY.md)
+
+### Panel system health
+
+The staff-only **System health** page requires `system_health.view` and unrestricted resource scope. It reports database sizing, cache and queue connectivity, worker and scheduler heartbeats, runtime requirements and disk usage, with dated observations and fix hints. It refreshes every 30 seconds. Configuration checks do not establish host service readiness; the host agent of ADR 0072 is not installed by this feature. PHP cannot inspect proxy settings in a separate process environment.

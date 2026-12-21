@@ -1,4 +1,4 @@
-Pages: 48/48 covered, 0 partial, 0 private
+Pages: 49/49 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -213,6 +213,12 @@ Inspection, installation, activation, updates, rollback and recovery.
 Inputs: themes, selected, active, forced, feed, devServer?, inspection, updates
 Controller routes: @/routes/admin/themes:store
 SDK imports: ThemesProps, screenLinks, useThemes
+
+Phase 8 | pages/admin/SystemHealth.vue | covered
+Panel runtime observations, heartbeat freshness and safe fix hints.
+Inputs: checks
+Page test: resources/js/pages/admin/SystemHealth.test.ts
+SDK imports: StatusTone, SystemHealthProps, mergeClasses, screenLinks, useSystemHealth
 
 Phase 8 | pages/admin/Updates.vue | covered
 Version, release channels, availability and deployment-specific instructions.

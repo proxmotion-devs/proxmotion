@@ -5,6 +5,7 @@ use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\AdvanceProvisioningBatch;
 use App\Jobs\CopyTemplate;
+use App\Jobs\HealthHeartbeat;
 use App\Jobs\RunServerTask;
 use App\Jobs\StopMoveMigration;
 use App\Models\AppLog;
@@ -38,6 +39,11 @@ Artisan::command('updates:check', function (PanelUpdates $updates): int {
 })->purpose('Check the panel release channel without installing an upgrade');
 
 Schedule::command('updates:check')->dailyAt('04:15')->when(fn (): bool => (bool) config('proxmotion.update_checks'))->withoutOverlapping(10)->onOneServer();
+
+Schedule::call(fn () => Cache::put('health:scheduler', (int) now()->timestamp, 600))
+    ->name('health:scheduler')->everyMinute();
+Schedule::call(fn () => HealthHeartbeat::dispatch())
+    ->name('health:worker')->everyMinute();
 
 // Keep nodes, storages, bridges and templates in sync with Proxmox.
 // The lock expires: a killed run (a deploy, the OOM killer) must not stop syncs for a day (the default).

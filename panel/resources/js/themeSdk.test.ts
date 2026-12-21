@@ -166,6 +166,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useServerUnsuspend',
         'useServerUsage',
         'useSetupSteps',
+        'useSystemHealth',
         'useTemplateGuide',
         'useTemplateScripts',
         'useThemeChoice',

@@ -289,6 +289,8 @@ return [
     ],
 
     'console' => [
+        // What the installers give the proxy as ALLOWED_ORIGINS: CONSOLE_PROXY_ALLOWED_ORIGINS, else APP_URL.
+        'allowed_origins' => env('CONSOLE_PROXY_ALLOWED_ORIGINS', env('APP_URL')),
         'proxy_secret' => env('CONSOLE_PROXY_SECRET'),
         'websocket_url' => env('CONSOLE_WEBSOCKET_URL'),
         'ticket_seconds' => 15,

@@ -244,6 +244,7 @@ final class RoutePermissions
             'admin.settings.test-email' => P::SettingsManage,
             'admin.themes.index' => P::ThemesManage,
             'admin.themes.store' => P::ThemesManage,
+            'admin.system-health' => P::SystemHealthView,
             'admin.updates.index' => P::UpdatesManage,
             'admin.updates.check' => P::UpdatesManage,
             'admin.panel-backups.index' => P::PanelBackupsView,

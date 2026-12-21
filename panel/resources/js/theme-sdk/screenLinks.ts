@@ -24,6 +24,7 @@ import { index as locations } from '@/routes/admin/locations';
 import { create as createServer } from '@/routes/admin/servers';
 import { edit as notificationsSettings } from '@/routes/notifications';
 import { edit as profileSettings } from '@/routes/profile';
+import { systemHealth } from '@/routes/admin';
 import { dashboard } from '@/routes/admin';
 import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
@@ -47,6 +48,7 @@ export const screenLinks = {
     apps: () => apps(),
     administrators: () => administrators(),
     themes: () => themes(),
+    systemHealth: () => systemHealth(),
     updates: () => updates(),
     panelBackups: () => panelBackups(),
     panelBackupDownload: (uuid: string) => panelBackupDownload(uuid),

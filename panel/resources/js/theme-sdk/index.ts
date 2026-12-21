@@ -1,3 +1,6 @@
+export { useSystemHealth } from '@/screens/admin/SystemHealth';
+export type { Props as SystemHealthProps } from '@/screens/admin/SystemHealth';
+
 /**
  * Public source contracts for panel themes (ADR 0064).
  * Keep this entry point independent of views and free of initialization.

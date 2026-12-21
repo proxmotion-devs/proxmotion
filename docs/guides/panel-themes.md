@@ -1211,3 +1211,5 @@ actions, task updates, the console and both appearance modes before switching.
   `/opt/proxmotion/releases`, where older releases are pruned.
 * An upstream image or archive without the custom build serves default.
   Keep the custom sources and repeat the build for the target release.
+
+`useSystemHealth()` supplies 30-second polling, localized observation times, safe translation replacements, status labels and tones for `SystemHealthProps`. The page requires unrestricted `system_health.view`; health sources expose structured observations rather than environment values or raw exception text.

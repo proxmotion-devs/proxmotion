@@ -53,6 +53,7 @@ use App\Http\Controllers\Admin\ServerSshKeyController;
 use App\Http\Controllers\Admin\ServerStatsController;
 use App\Http\Controllers\Admin\ServerUsageController;
 use App\Http\Controllers\Admin\StorageController;
+use App\Http\Controllers\Admin\SystemHealthController;
 use App\Http\Controllers\Admin\TaskController;
 use App\Http\Controllers\Admin\TemplateCopyController;
 use App\Http\Controllers\Admin\ThemeController;
@@ -78,6 +79,7 @@ Route::middleware('can:manage-themes')->group(function () {
     Route::get('themes', [ThemeController::class, 'index'])->name('themes.index');
     Route::post('themes', [ThemeController::class, 'store'])->middleware('throttle:30,1')->name('themes.store');
 });
+Route::get('system-health', SystemHealthController::class)->name('system-health');
 Route::get('updates', [UpdateController::class, 'index'])->name('updates.index');
 // Backups of the panel itself (docs/adr/0068 §6).
 Route::get('panel-backups', [PanelBackupController::class, 'index'])->name('panel-backups.index');

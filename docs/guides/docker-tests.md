@@ -10,7 +10,7 @@ The development containers set `DB_CONNECTION=mariadb` and other variables of th
 
 On Docker Desktop for Windows and macOS, a folder mounted from the host goes through a file share between the host and Docker's Linux VM. Each file access crosses that share. A PHP test run opens and checks thousands of files for every test: the framework, the application code and the views. Docker's volumes avoid this for `vendor/` and `node_modules/`, but the application code itself was still mounted.
 
-The script copies the source instead. It packs `panel/` with `tar` on the host, where reading is fast, and unpacks it inside the container, where every later read is local. `vendor/` and `node_modules/` still come from the development stack's volumes. The copy takes a few seconds and lives only as long as the container.
+The script copies the source instead. It packs the tracked and new source files under `panel/`, `deploy/`, `docs/` and `.github/` with `tar`, along with the built frontend assets, and preserves that repository layout inside the container. Installer and API contract tests can therefore read their repository fixtures. Ignored dependencies, caches and deployment environment files are excluded; only environment examples are copied. Every later source read is local to the container. `vendor/` and `node_modules/` still come from the development stack's volumes. The copy takes a few seconds and lives only as long as the container.
 
 Measured on the maintainers' Windows 10 workstation (Docker Desktop 4.103 with Engine 29.10, WSL 2 back end, 16 CPUs):
 
