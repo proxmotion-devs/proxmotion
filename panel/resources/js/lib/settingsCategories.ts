@@ -51,6 +51,12 @@ export const SETTINGS_CATEGORIES = [
             "The panel's name, colour, logo and favicon, and where customers on the console page get help.",
     },
     {
+        key: 'panel_backups',
+        title: 'Panel backups',
+        description:
+            'When the panel backs itself up, how many scheduled backups it keeps, and where it sends copies.',
+    },
+    {
         // Shown only: these stay in .env.
         key: 'environment',
         title: 'Set in .env only',

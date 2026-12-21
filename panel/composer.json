@@ -20,6 +20,8 @@
         "laravel/reverb": "^1.12",
         "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1.14",
+        "league/flysystem-aws-s3-v3": "^3.0",
+        "league/flysystem-sftp-v3": "^3.0",
         "opis/json-schema": "^2.6",
         "symfony/yaml": "^7.4"
     },

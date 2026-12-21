@@ -670,6 +670,8 @@ SQL
 APP_NAME=Proxmotion
 APP_ENV=production
 APP_KEY=base64:$(head -c 32 /dev/urandom | base64)
+# Encrypts panel backups (docs/adr/0068): keep a copy with APP_KEY outside this server.
+PROXMOTION_BACKUP_KEY=base64:$(head -c 32 /dev/urandom | base64)
 APP_DEBUG=false
 APP_URL=$url
 APP_LOCALE=en

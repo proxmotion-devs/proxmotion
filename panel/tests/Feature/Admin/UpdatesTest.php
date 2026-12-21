@@ -5,12 +5,22 @@ declare(strict_types=1);
 namespace Tests\Feature\Admin;
 
 use App\Domain\Installation\PanelUpdates;
+use App\Domain\Installation\UpgradePreflight;
+use App\Domain\PanelBackups\BackupKeys;
 use App\Enums\NotificationEvent;
+use App\Enums\Permission;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
+use App\Models\PanelBackup;
+use App\Models\PanelUpgrade;
+use App\Models\Server;
+use App\Models\Task;
 use App\Models\User;
 use App\Notifications\AdminAlert;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 final class UpdatesTest extends AdminTestCase
@@ -91,5 +101,65 @@ final class UpdatesTest extends AdminTestCase
         $this->get('/admin/updates')->assertRedirect();
         $this->post('/admin/updates/check')->assertRedirect();
         Http::assertNothingSent();
+    }
+
+    public function test_the_update_center_offers_newer_versions_with_their_checks_and_history(): void
+    {
+        Http::fake(fn () => Http::response([$this->release('0.1.9-rc.7'), $this->release('0.1.9-rc.6'), $this->release('0.1.9-rc.4')]));
+        $this->post('/admin/updates/check');
+        $upgrade = new PanelUpgrade;
+        $upgrade->forceFill(['from_version' => '0.1.9-rc.4', 'to_version' => '0.1.9-rc.5', 'status' => 'succeeded', 'migrations' => 2, 'started_at' => now(), 'finished_at' => now()])->save();
+
+        $this->get('/admin/updates')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('target', '0.1.9-rc.7')
+            ->where('channels.rc.newer', ['0.1.9-rc.7', '0.1.9-rc.6'])
+            ->where('upgrades.0.to', '0.1.9-rc.5')
+            ->where('upgrades.0.migrations', 2)
+            ->where('can.backup', true)
+            ->missing('preflight')
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('preflight.0.key', 'target')
+                ->where('preflight.0.status', 'ok')
+                ->where('preflight.1.key', 'requirements')
+                ->where('preflight.2.key', 'migrations')
+                ->where('preflight.2.status', 'ok')
+                ->where('preflight.3.key', 'disk')
+                ->where('preflight.4.key', 'backup')
+                ->where('preflight.4.status', 'warning')
+                ->where('preflight.5.key', 'operations')
+                ->where('preflight.5.status', 'ok')));
+
+        // An older release, or a channel without newer ones, is no target.
+        $this->get('/admin/updates?target=0.1.9-rc.4')->assertInertia(fn (Assert $page) => $page
+            ->where('target', '0.1.9-rc.4')
+            ->loadDeferredProps(fn (Assert $reload) => $reload->where('preflight.0.status', 'failed')));
+        $this->get('/admin/updates?channel=stable')->assertInertia(fn (Assert $page) => $page
+            ->where('target', null)
+            ->loadDeferredProps(fn (Assert $reload) => $reload->where('preflight.0.status', 'failed')));
+    }
+
+    public function test_the_checks_see_a_fresh_verified_backup_and_running_operations(): void
+    {
+        config(['proxmotion.panel_backups.key' => BackupKeys::generate()]);
+        $backup = new PanelBackup;
+        $backup->forceFill(['uuid' => (string) Str::uuid(), 'kind' => 'manual', 'status' => 'succeeded', 'size_bytes' => 1024, 'panel_version' => '0.1.9-rc.5', 'verified_at' => now(), 'verify_ok' => true])->save();
+        $task = new Task;
+        $task->forceFill(['server_id' => Server::factory()->create()->id, 'type' => TaskType::Reinstall, 'status' => TaskStatus::Running, 'steps' => []])->save();
+
+        $checks = collect(app(UpgradePreflight::class)->check(null, []))->keyBy('key');
+
+        $this->assertSame('ok', $checks['backup']['status']);
+        $this->assertSame('warning', $checks['operations']['status']);
+        $this->assertSame(['count' => '1'], $checks['operations']['replace']);
+
+        $backup->forceFill(['verified_at' => now()->subDays(2)])->save();
+        $checks = collect(app(UpgradePreflight::class)->check(null, []))->keyBy('key');
+        $this->assertSame('warning', $checks['backup']['status']);
+    }
+
+    public function test_the_page_is_closed_without_the_updates_permission(): void
+    {
+        $other = User::factory()->withPermissions([Permission::PanelBackupsView])->withTwoFactor()->create();
+        $this->actingAs($other)->get('/admin/updates')->assertForbidden();
     }
 }

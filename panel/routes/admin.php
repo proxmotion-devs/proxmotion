@@ -35,6 +35,7 @@ use App\Http\Controllers\Admin\NodeDiskController;
 use App\Http\Controllers\Admin\OperatingSystemController;
 use App\Http\Controllers\Admin\OsTemplateController;
 use App\Http\Controllers\Admin\PackageController;
+use App\Http\Controllers\Admin\PanelBackupController;
 use App\Http\Controllers\Admin\PanelSettingsController;
 use App\Http\Controllers\Admin\PlacementGroupController;
 use App\Http\Controllers\Admin\ProvisioningBatchController;
@@ -77,6 +78,20 @@ Route::middleware('can:manage-themes')->group(function () {
     Route::post('themes', [ThemeController::class, 'store'])->middleware('throttle:30,1')->name('themes.store');
 });
 Route::get('updates', [UpdateController::class, 'index'])->name('updates.index');
+// Backups of the panel itself (docs/adr/0068 §6).
+Route::get('panel-backups', [PanelBackupController::class, 'index'])->name('panel-backups.index');
+Route::post('panel-backups', [PanelBackupController::class, 'store'])->middleware('throttle:6,1')->name('panel-backups.store');
+Route::post('panel-backups/{panelBackup}/verify', [PanelBackupController::class, 'verify'])->middleware('throttle:6,1')->name('panel-backups.verify');
+Route::post('panel-backups/{panelBackup}/test', [PanelBackupController::class, 'test'])->middleware('throttle:6,1')->name('panel-backups.test');
+Route::get('panel-backups/{panelBackup}/download', [PanelBackupController::class, 'download'])
+    ->middleware(['throttle:10,1', 'password.confirm'])->name('panel-backups.download');
+Route::get('panel-backups/{panelBackup}/file', [PanelBackupController::class, 'file'])
+    ->middleware(['signed', 'throttle:10,1'])->name('panel-backups.file');
+Route::get('panel-backups/{panelBackup}/restore', [PanelBackupController::class, 'preview'])
+    ->middleware('password.confirm')->name('panel-backups.preview');
+Route::post('panel-backups/{panelBackup}/restore', [PanelBackupController::class, 'restore'])
+    ->middleware(['throttle:3,1', 'password.confirm'])->name('panel-backups.restore');
+Route::delete('panel-backups/{panelBackup}', [PanelBackupController::class, 'destroy'])->name('panel-backups.destroy');
 Route::post('updates/check', [UpdateController::class, 'check'])->middleware('throttle:4,1')->name('updates.check');
 
 Route::get('settings', [PanelSettingsController::class, 'index'])->name('settings.index');
@@ -236,7 +251,6 @@ Route::get('servers/bulk/{batch}', [ProvisioningBatchController::class, 'show'])
 Route::post('servers/bulk/{batch}/items/{position}/retry', [ProvisioningBatchController::class, 'retry'])
     ->whereNumber('position')->name('server-batches.retry');
 Route::post('servers/adopt', [AdoptionController::class, 'store'])->name('servers.adopt.store');
-Route::post('servers/adopt/pool', [AdoptionController::class, 'addToPool'])->middleware('throttle:30,1')->name('servers.adopt.pool');
 Route::post('servers/bulk-terminate', BulkTerminateController::class)->middleware('throttle:10,1')->name('servers.bulk-terminate');
 Route::get('search', GlobalSearchController::class)->middleware('throttle:admin-search')->name('search');
 Route::get('servers/search', ServerSearchController::class)->middleware('throttle:admin-search')->name('servers.search');

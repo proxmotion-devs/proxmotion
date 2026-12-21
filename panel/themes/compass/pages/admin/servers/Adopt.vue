@@ -119,56 +119,5 @@ const { formatBytes } = useFormatters();
                 {{ $t('Cancel') }}
             </button>
         </form>
-        <h2 v-if="outside.length">{{ $t('Outside the resource pool') }}</h2>
-        <article
-            v-for="vm in outside"
-            :key="vm.vmid"
-            class="flex flex-wrap gap-3"
-        >
-            {{ vm.name }} · {{ vm.type }} · VMID {{ vm.vmid }} · {{ vm.node }} ·
-            {{ vm.pool }}
-            <span v-if="vm.lock">{{
-                $t('Locked (:lock)', { lock: vm.lock })
-            }}</span>
-            <span v-if="vm.pool_move?.state === 'pending'">{{
-                $t('Queued')
-            }}</span>
-            <p v-if="vm.pool_move?.error" role="alert">
-                {{ vm.pool_move.error }}
-            </p>
-            <button v-if="ui.canMove(vm)" @click="ui.openPoolMove(vm)">
-                {{ $t('Add to pool') }}
-            </button>
-        </article>
-        <form
-            v-if="ui.poolDialogOpen && ui.poolCandidate"
-            @submit.prevent="ui.submitPoolMove"
-        >
-            <strong
-                >{{ ui.poolCandidate.name }} · VMID
-                {{ ui.poolCandidate.vmid }}</strong
-            >
-            <p>
-                {{
-                    $t(
-                        'The VM is added to the resource pool :pool on Proxmox. Nothing else changes: it keeps running, and it is not managed until you adopt it.',
-                        { pool: ui.pool ?? '' },
-                    )
-                }}
-            </p>
-            <p
-                v-for="(message, key) in ui.poolForm.errors"
-                :key="key"
-                role="alert"
-            >
-                {{ message }}
-            </p>
-            <button :disabled="ui.poolForm.processing">
-                {{ $t('Add to pool') }}
-            </button>
-            <button type="button" @click="ui.poolDialogOpen = false">
-                {{ $t('Cancel') }}
-            </button>
-        </form>
     </section>
 </template>

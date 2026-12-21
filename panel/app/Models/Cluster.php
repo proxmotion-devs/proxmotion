@@ -116,6 +116,7 @@ class Cluster extends Model
             tokenId: $this->token_id,
             tokenSecret: $this->token_secret,
             verifyTls: $this->verify_tls,
+            resourcePool: $this->resource_pool,
         );
     }
 

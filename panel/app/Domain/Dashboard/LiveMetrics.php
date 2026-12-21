@@ -86,7 +86,9 @@ final class LiveMetrics
     {
         $client = $this->clients->forCluster($cluster);
         $now = now()->getTimestamp();
-        $guests = collect($client->cluster()->guests())->filter(fn (VmResource $guest) => ! $guest->template);
+        // The resource pool's guests and the templates only (docs/adr/0071).
+        $listed = $client->cluster()->guests();
+        $guests = collect($listed)->filter(fn (VmResource $guest) => ! $guest->template);
         $rates = $this->diskRates($cluster, $guests->all(), $now);
         $counted = $this->counted($cluster, $guests->all());
         $nodes = [];
@@ -99,7 +101,7 @@ final class LiveMetrics
             'collected_at' => $now,
             'error' => null,
             'nodes' => $nodes,
-            'tasks' => $this->tasks($client),
+            'tasks' => $this->tasks($client, $listed),
             'traffic' => self::heaviestTraffic($guests->all(), $rates),
         ]);
     }
@@ -457,12 +459,13 @@ final class LiveMetrics
     }
 
     /**
+     * @param  list<VmResource>  $guests  the guests the cluster lists (tasks of others are left out)
      * @return list<array<string, mixed>>
      */
-    private function tasks(ProxmoxClient $client): array
+    private function tasks(ProxmoxClient $client, array $guests): array
     {
         try {
-            $tasks = $client->cluster()->tasks();
+            $tasks = $client->cluster()->tasks($guests);
         } catch (ProxmoxException) {
             return [];
         }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Deferred, Head, Link } from '@inertiajs/vue3';
 import {
     ArrowUpRight,
     CheckCircle2,
@@ -10,6 +10,8 @@ import {
 } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
 import CopyButton from '@/components/admin/CopyButton.vue';
+import NativeSelect from '@/components/admin/NativeSelect.vue';
+import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 
 import {
@@ -33,6 +35,13 @@ const {
     form,
     date,
     refresh,
+    newer,
+    target,
+    choose,
+    failedChecks,
+    preflightTones,
+    upgradeTones,
+    upgradeLabels,
 } = useUpdates(props);
 </script>
 <template>
@@ -248,6 +257,37 @@ const {
                             )
                         }}
                     </p>
+                    <label
+                        v-if="newer.length"
+                        class="flex flex-col gap-1 text-sm"
+                        for="update-target"
+                        >{{ $t('Target version') }}
+                        <NativeSelect
+                            id="update-target"
+                            :model-value="target"
+                            :options="
+                                newer.map((version) => ({
+                                    value: version,
+                                    label: version,
+                                }))
+                            "
+                            data-test="update-target"
+                            @update:model-value="choose($event)"
+                        />
+                    </label>
+                    <p
+                        v-if="failedChecks.length"
+                        role="alert"
+                        class="text-sm text-destructive"
+                    >
+                        {{
+                            $t('Checks failed: :checks', {
+                                checks: failedChecks
+                                    .map((check) => $t(check.label))
+                                    .join(', '),
+                            })
+                        }}
+                    </p>
                     <div
                         v-for="line in commands"
                         :key="line"
@@ -267,7 +307,116 @@ const {
                         }}
                     </p>
                 </section>
-                <section class="space-y-3 rounded-xl border p-5">
+                <section
+                    class="space-y-3 rounded-xl border p-5"
+                    data-test="update-preflight"
+                >
+                    <h2 class="font-semibold">
+                        {{ $t('Before the upgrade') }}
+                    </h2>
+                    <Deferred data="preflight">
+                        <template #fallback>
+                            <p class="text-sm text-muted-foreground">
+                                {{ $t('Checking…') }}
+                            </p>
+                        </template>
+                        <div
+                            v-for="item in preflight"
+                            :key="item.key"
+                            class="flex flex-col gap-1 border-t pt-3 text-sm"
+                            :data-test="'preflight-' + item.key"
+                        >
+                            <div
+                                class="flex items-center justify-between gap-2"
+                            >
+                                <span class="font-medium">{{
+                                    $t(item.label)
+                                }}</span>
+                                <StatusBadge
+                                    :tone="preflightTones[item.status]"
+                                    :label="
+                                        item.status === 'ok'
+                                            ? 'OK'
+                                            : item.status === 'warning'
+                                              ? 'Warning'
+                                              : 'Failed'
+                                    "
+                                />
+                            </div>
+                            <p class="text-muted-foreground">
+                                {{ $t(item.message, item.replace) }}
+                            </p>
+                            <Link
+                                v-if="
+                                    item.key === 'backup' &&
+                                    item.status !== 'ok' &&
+                                    can?.backup
+                                "
+                                :href="screenLinks.panelBackups()"
+                                class="text-sm underline underline-offset-4"
+                                >{{ $t('Back up now') }}</Link
+                            >
+                        </div>
+                    </Deferred>
+                    <p class="text-xs text-muted-foreground">
+                        {{
+                            $t(
+                                'These checks describe the panel. The host upgrade checks the archive or images and the host itself, and stops on its own.',
+                            )
+                        }}
+                    </p>
+                </section>
+                <section
+                    v-if="upgrades?.length"
+                    class="space-y-3 rounded-xl border p-5"
+                    data-test="update-history"
+                >
+                    <h2 class="flex items-center gap-2 font-semibold">
+                        <History class="size-5" />{{ $t('Upgrade history') }}
+                    </h2>
+                    <div
+                        v-for="row in upgrades"
+                        :key="row.id"
+                        class="flex flex-col gap-1 border-t pt-3 text-sm"
+                    >
+                        <div
+                            class="flex flex-wrap items-center justify-between gap-2"
+                        >
+                            <span class="font-mono"
+                                >{{ row.from ?? '—' }} → {{ row.to }}</span
+                            >
+                            <StatusBadge
+                                :tone="upgradeTones[row.status]"
+                                :label="upgradeLabels[row.status]"
+                            />
+                        </div>
+                        <p class="text-xs text-muted-foreground">
+                            <time :datetime="row.started_at">{{
+                                date(row.started_at)
+                            }}</time>
+                            ·
+                            {{
+                                $t(':count migrations', {
+                                    count: String(row.migrations),
+                                })
+                            }}
+                            <template v-if="row.backup">
+                                · {{ $t('Backed up first') }}</template
+                            >
+                        </p>
+                        <p v-if="row.error" class="text-xs text-destructive">
+                            {{ row.error }}
+                        </p>
+                    </div>
+                    <p class="text-xs text-muted-foreground">
+                        {{
+                            $t(
+                                'After a failed upgrade, see the recovery guide.',
+                            )
+                        }}
+                    </p>
+                </section>
+                <section v-else class="space-y-3 rounded-xl border p-5">
                     <h2 class="flex items-center gap-2 font-semibold">
                         <History class="size-5" />{{ $t('Version history') }}
                     </h2>

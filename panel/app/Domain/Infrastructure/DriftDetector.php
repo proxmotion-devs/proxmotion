@@ -30,7 +30,7 @@ final readonly class DriftDetector
     public function __construct(private AdminNotifier $notifier) {}
 
     /**
-     * @param  list<VmResource>  $guests  every guest of the cluster, from /cluster/resources
+     * @param  list<VmResource>  $guests  the guests of the resource pool and the templates, from /cluster/resources (docs/adr/0071)
      * @param  FirewallCheck  $firewall  the VM firewalls looked at in this sync
      */
     public function detect(Cluster $cluster, array $guests, FirewallCheck $firewall = new FirewallCheck): void

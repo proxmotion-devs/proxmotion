@@ -1,4 +1,4 @@
-Pages: 45/45 covered, 0 partial, 0 private
+Pages: 47/47 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -154,8 +154,8 @@ SDK imports: AppInput, AppText, FitProblem, Ipv4FieldsProps, NewServerResources,
 
 Phase 6 | pages/admin/servers/Adopt.vue | covered
 Discovery, conflicts and adoption confirmation.
-Inputs: clusters, cluster, candidates, outside, error, billingSystems, packages, addresses
-Controller routes: @/routes/admin/servers/adopt:pool,store | @/routes/admin/servers:adopt
+Inputs: clusters, cluster, candidates, error, billingSystems, packages, addresses
+Controller routes: @/routes/admin/servers/adopt:store | @/routes/admin/servers:adopt
 SDK imports: ServerAdoptionProps, StatusTone, mergeClasses, screenLinks, useFormatters, useServerAdoption
 
 Phase 6 | pages/admin/servers/bulk/Create.vue | covered
@@ -215,10 +215,22 @@ SDK imports: ThemesProps, screenLinks, useThemes
 
 Phase 8 | pages/admin/Updates.vue | covered
 Version, release channels, availability and deployment-specific instructions.
-Inputs: current, channel, configured, automatic, compose, checked, failed, channels, history
+Inputs: current, channel, configured, automatic, compose, checked, failed, channels, history, target?, preflight?, upgrades?, can?
 Controller routes: @/routes/admin/updates:check
 Page test: resources/js/pages/admin/Updates.test.ts
-SDK imports: UpdatesProps, screenLinks, useUpdates
+SDK imports: StatusTone, UpdatesProps, mergeClasses, screenLinks, useUpdates
+
+Phase 8 | pages/admin/panel-backups/Index.vue | covered
+Backup history, status, checks, restore tests, downloads and deletion.
+Inputs: backups, status, can
+Controller routes: @/routes/admin/panel-backups:destroy,store,test,verify
+SDK imports: PanelBackupRow, PanelBackupsProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useFormatters, usePagination, usePanelBackups
+
+Phase 8 | pages/admin/panel-backups/Restore.vue | covered
+Restore preview, compatibility, APP_KEY match and typed confirmation.
+Inputs: backup, preview, error, confirmation
+Controller routes: @/routes/admin/panel-backups:restore
+SDK imports: PanelBackupRestoreProps, StatusTone, mergeClasses, screenLinks, useFormatters, usePanelBackupRestore
 
 Phase 9 | pages/auth/Login.vue | covered
 Password and passkey login, remember choice, recovery and errors.

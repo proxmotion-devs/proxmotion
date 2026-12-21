@@ -2,6 +2,7 @@ import type { AlertItem } from '@/types/dashboard';
 import { usePage } from '@inertiajs/vue3';
 import { usePermissions } from '@/composables/usePanelContext';
 import { index as updates } from '@/routes/admin/updates';
+import { index as panelBackups } from '@/routes/admin/panel-backups';
 import { index as themes } from '@/routes/admin/themes';
 import { computed } from 'vue';
 import type { ComputedRef } from 'vue';
@@ -175,6 +176,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         )
                             ? 'New'
                             : undefined,
+                    },
+                    {
+                        title: 'Panel backups',
+                        href: panelBackups(),
+                        permission: 'panel_backups.view',
                     },
                     {
                         title: 'Panel settings',

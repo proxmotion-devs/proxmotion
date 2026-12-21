@@ -477,7 +477,20 @@ export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
 export {
     useUpdates,
     type Props as UpdatesProps,
+    type PreflightCheck,
+    type PanelUpgradeRow,
 } from '@/screens/admin/Updates';
+
+export {
+    usePanelBackups,
+    type Props as PanelBackupsProps,
+    type PanelBackupRow,
+} from '@/screens/admin/panel-backups/Index';
+
+export {
+    usePanelBackupRestore,
+    type Props as PanelBackupRestoreProps,
+} from '@/screens/admin/panel-backups/Restore';
 
 export {
     useIndex as useBillingSystems,

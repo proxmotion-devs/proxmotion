@@ -1,4 +1,10 @@
 import { index as updates } from '@/routes/admin/updates';
+import {
+    index as panelBackups,
+    download as panelBackupDownload,
+    preview as panelBackupPreview,
+} from '@/routes/admin/panel-backups';
+import { edit as panelSettingsPage } from '@/routes/admin/settings';
 import { index as themes } from '@/routes/admin/themes';
 import { index as administrators } from '@/routes/admin/users';
 import {
@@ -41,6 +47,10 @@ export const screenLinks = {
     administrators: () => administrators(),
     themes: () => themes(),
     updates: () => updates(),
+    panelBackups: () => panelBackups(),
+    panelBackupDownload: (uuid: string) => panelBackupDownload(uuid),
+    panelBackupPreview: (uuid: string) => panelBackupPreview(uuid),
+    panelBackupSettings: () => panelSettingsPage('panel_backups'),
     billingSystems: () => billingSystems(),
     locations: () => locations(),
     createServer: () => createServer(),

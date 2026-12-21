@@ -45,7 +45,7 @@ final readonly class FirewallChecker
     ) {}
 
     /**
-     * @param  list<VmResource>  $guests  every guest of the cluster, from /cluster/resources
+     * @param  list<VmResource>  $guests  the guests of the resource pool and the templates, from /cluster/resources (docs/adr/0071)
      */
     public function check(Cluster $cluster, array $guests): FirewallCheck
     {

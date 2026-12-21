@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Notifications\AdminNotifier;
+use App\Domain\PanelBackups\BackupKeys;
+use App\Domain\PanelBackups\PanelBackupStore;
 use App\Domain\Settings\PanelSettings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PanelSettingsRequest;
@@ -43,6 +45,9 @@ class PanelSettingsController extends Controller
                 // The mail transport stays in .env (docs/adr/0044 §3); never its host's credentials.
                 'mailer' => (string) config('mail.default'),
                 'mail_from' => config('mail.from.address'),
+                // Panel backups (docs/adr/0068): whether the key and which remote targets are in .env, never their values.
+                'panel_backup_key' => BackupKeys::configured(),
+                'panel_backup_targets' => app(PanelBackupStore::class)->configured(),
             ],
         ]);
     }

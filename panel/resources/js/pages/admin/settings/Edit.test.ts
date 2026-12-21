@@ -111,6 +111,10 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     brand_logo: null,
     brand_logo_dark: null,
     brand_favicon: null,
+    panel_backup_schedule: 'none',
+    panel_backup_time: '02:30',
+    panel_backup_keep: 7,
+    panel_backup_targets: [],
     ...overrides,
 });
 
@@ -131,6 +135,8 @@ const mountPage = (
                 console_proxy: false,
                 mailer: 'log',
                 mail_from: 'panel@example.com',
+                panel_backup_key: true,
+                panel_backup_targets: [],
             },
         },
         global: { mocks: { $t: (key: string) => key } },

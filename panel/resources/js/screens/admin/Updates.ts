@@ -1,5 +1,5 @@
-import { useForm } from '@inertiajs/vue3';
-import { ref, computed } from 'vue';
+import { router, useForm } from '@inertiajs/vue3';
+import { ref, computed, watch } from 'vue';
 import { getActiveLanguage } from 'laravel-vue-i18n';
 import { formatDateTime } from '@/lib/format';
 import { check } from '@/routes/admin/updates';
@@ -25,10 +25,51 @@ export type Props = {
     checked: string | null;
     failed: string | null;
     channels: Partial<
-        Record<Channel, { entries: Release[]; available: boolean }>
+        Record<
+            Channel,
+            { entries: Release[]; available: boolean; newer?: string[] }
+        >
     >;
     history: { version: string; seen: string }[];
+    target?: string | null;
+    preflight?: PreflightCheck[];
+    upgrades?: PanelUpgradeRow[];
+    can?: { backup: boolean };
 };
+export type PreflightStatus = 'ok' | 'warning' | 'failed';
+export type PreflightCheck = {
+    key: string;
+    label: string;
+    status: PreflightStatus;
+    message: string;
+    replace: Record<string, string>;
+};
+export type PanelUpgradeRow = {
+    id: number;
+    from: string | null;
+    to: string;
+    status: 'running' | 'succeeded' | 'failed';
+    migrations: number;
+    backup: string | null;
+    error: string | null;
+    started_at: string;
+    finished_at: string | null;
+};
+export const preflightTones = {
+    ok: 'success',
+    warning: 'warning',
+    failed: 'danger',
+} as const;
+export const upgradeTones = {
+    running: 'progress',
+    succeeded: 'success',
+    failed: 'danger',
+} as const;
+export const upgradeLabels = {
+    running: 'Running',
+    succeeded: 'Succeeded',
+    failed: 'Failed',
+} as const;
 
 export function useUpdates(props: Props) {
     const selected = ref<Channel>(props.channel ?? 'stable');
@@ -36,11 +77,30 @@ export function useUpdates(props: Props) {
     const result = computed(() => props.channels[selected.value]);
     const latest = computed(() => result.value?.entries[0]);
     const form = useForm({});
+    /** Releases of the previewed channel newer than the installed one. */
+    const newer = computed(() => result.value?.newer ?? []);
+    const target = ref<string | null>(props.target ?? null);
+    const failedChecks = computed(() =>
+        (props.preflight ?? []).filter((check) => check.status === 'failed'),
+    );
+    function choose(version: string | null) {
+        target.value = version;
+        router.reload({
+            only: ['preflight', 'target'],
+            data: { channel: selected.value, target: version ?? '' },
+        });
+    }
+    watch(selected, () => {
+        const first = newer.value[0] ?? null;
+        if (first !== target.value) choose(first);
+    });
     const command = computed(() => {
         const prefix = docker.value
             ? 'bash install.sh upgrade --compose'
             : 'sudo proxmotion upgrade';
-        return prefix + ' --' + selected.value;
+        return target.value && newer.value.includes(target.value)
+            ? prefix + ' --version ' + target.value
+            : prefix + ' --' + selected.value;
     });
     const commands = computed(() => {
         const checkOnly = command.value + ' --check';
@@ -56,6 +116,13 @@ export function useUpdates(props: Props) {
     }
     return {
         labels,
+        newer,
+        target,
+        choose,
+        failedChecks,
+        preflightTones,
+        upgradeTones,
+        upgradeLabels,
         commands,
         selected,
         docker,

@@ -49,7 +49,7 @@ class ProxmoxClient
 
     public function cluster(): ClusterResource
     {
-        return new ClusterResource($this);
+        return new ClusterResource($this, $this->connection->resourcePool);
     }
 
     public function nodes(): NodesResource

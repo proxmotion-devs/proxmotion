@@ -414,7 +414,7 @@ class ClusterController extends Controller
         } catch (ProxmoxException $e) {
             if ($e instanceof ProxmoxRequestFailed && $e->status === 403) {
                 throw ValidationException::withMessages([
-                    $tokenField => __('The API token is missing permissions (:error). Give it at least the PVEAuditor role on "/".', ['error' => $e->getMessage()]),
+                    $tokenField => __('The API token is missing permissions (:error). Give it at least Sys.Audit on "/" (a role without VM.Audit).', ['error' => $e->getMessage()]),
                 ]);
             }
 
