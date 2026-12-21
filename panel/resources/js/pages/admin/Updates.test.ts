@@ -8,7 +8,9 @@ import type { Props } from '@/screens/admin/Updates';
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { render: () => null },
+    router: { reload: (...args: unknown[]) => reload(...args) },
 }));
+const reload = vi.fn();
 const data: Props = {
     current: '1.0.0',
     channel: 'stable',
@@ -30,8 +32,33 @@ const data: Props = {
                 },
             ],
             available: true,
+            newer: ['1.0.1-beta.2'],
         },
     },
+    preflight: [
+        {
+            key: 'disk',
+            label: 'Disk space',
+            status: 'failed',
+            message:
+                'Only :free GiB free under storage/; at least :needed GiB is needed.',
+            replace: { free: '0.5', needed: '1.0' },
+        },
+    ],
+    upgrades: [
+        {
+            id: 1,
+            from: '0.9.0',
+            to: '1.0.0',
+            status: 'succeeded',
+            migrations: 3,
+            backup: 'b1',
+            error: null,
+            started_at: '2026-12-14T00:00:00Z',
+            finished_at: '2026-12-14T00:01:00Z',
+        },
+    ],
+    can: { backup: true },
 };
 it.each([
     ['en', 'Updates'],
@@ -56,12 +83,22 @@ it.each([
         expect(view.get('summary').text()).toContain('1.0.1-beta.2');
         expect(view.get('details').text()).toContain('<b>Text only</b>');
         expect(view.find('details b').exists()).toBe(false);
+        expect(reload).toHaveBeenCalledWith({
+            only: ['preflight', 'target'],
+            data: { channel: 'beta', target: '1.0.1-beta.2' },
+        });
         expect(view.findAll('code')[1].text()).toBe(
-            'sudo proxmotion upgrade --beta',
+            'sudo proxmotion upgrade --version 1.0.1-beta.2',
+        );
+        expect(view.get('[data-test="update-history"]').text()).toContain(
+            '0.9.0 → 1.0.0',
+        );
+        expect(view.get('[role="alert"]').text()).toContain(
+            locale === 'en' ? 'Disk space' : 'Disk',
         );
         await choose('Docker Compose');
         expect(view.findAll('code')[1].text()).toBe(
-            'bash install.sh upgrade --compose --beta',
+            'bash install.sh upgrade --compose --version 1.0.1-beta.2',
         );
         await view.setProps({ failed: '2026-12-15T12:00:00Z' });
         expect(view.findAll('code')).toHaveLength(1);
