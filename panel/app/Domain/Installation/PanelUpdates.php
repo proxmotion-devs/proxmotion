@@ -68,7 +68,7 @@ final class PanelUpdates
         $channels = [];
         foreach ($state['catalog'] ?? [] as $name => $entries) {
             $target = $entries[0]['version'] ?? null;
-            $channels[$name] = ['entries' => $entries, 'available' => $target !== null && ReleaseCatalog::channel($current) !== null && version_compare($target, $current, '>')];
+            $channels[$name] = ['entries' => $entries, 'available' => $target !== null && ReleaseCatalog::channel($current) !== null && version_compare($target, $current, '>'), 'newer' => $this->newerVersions((string) $name)];
         }
 
         return [
@@ -79,6 +79,30 @@ final class PanelUpdates
             'checked' => $state['checked'] ?? null, 'failed' => $state['failed'] ?? null,
             'channels' => $channels, 'history' => $state['history'] ?? [],
         ];
+    }
+
+    /**
+     * The releases of a channel newer than the installed version, newest
+     * first: the targets the Update Center offers (docs/adr/0069 §2).
+     *
+     * @return list<string>
+     */
+    public function newerVersions(string $channel): array
+    {
+        $current = (string) config('proxmotion.version');
+        if (ReleaseCatalog::channel($current) === null) {
+            return [];
+        }
+
+        $versions = [];
+        foreach ($this->state()['catalog'][$channel] ?? [] as $entry) {
+            $version = is_array($entry) ? ($entry['version'] ?? null) : null;
+            if (is_string($version) && version_compare($version, $current, '>')) {
+                $versions[] = $version;
+            }
+        }
+
+        return $versions;
     }
 
     public function check(): bool

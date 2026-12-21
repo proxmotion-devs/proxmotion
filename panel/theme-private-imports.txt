@@ -215,10 +215,10 @@ SDK imports: ThemesProps, screenLinks, useThemes
 
 Phase 8 | pages/admin/Updates.vue | covered
 Version, release channels, availability and deployment-specific instructions.
-Inputs: current, channel, configured, automatic, compose, checked, failed, channels, history
+Inputs: current, channel, configured, automatic, compose, checked, failed, channels, history, target?, preflight?, upgrades?, can?
 Controller routes: @/routes/admin/updates:check
 Page test: resources/js/pages/admin/Updates.test.ts
-SDK imports: UpdatesProps, screenLinks, useUpdates
+SDK imports: StatusTone, UpdatesProps, mergeClasses, screenLinks, useUpdates
 
 Phase 8 | pages/admin/panel-backups/Index.vue | covered
 Backup history, status, checks, restore tests, downloads and deletion.

@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Installation\PanelUpdates;
+use App\Domain\Installation\ReleaseCatalog;
+use App\Domain\Installation\UpgradePreflight;
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\PanelUpgrade;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -16,9 +20,36 @@ use Inertia\Response;
 
 final class UpdateController extends Controller
 {
-    public function index(PanelUpdates $updates): Response
+    /**
+     * The Update Center (docs/adr/0069): versions, the checks before an
+     * upgrade to the chosen one, the command and the upgrade history.
+     */
+    public function index(Request $request, #[CurrentUser] User $user, PanelUpdates $updates, UpgradePreflight $preflight): Response
     {
-        return Inertia::render('admin/Updates', $updates->page());
+        $page = $updates->page();
+        $channel = $request->query('channel');
+        $channel = is_string($channel) && isset(ReleaseCatalog::CHANNELS[$channel]) ? $channel : (is_string($page['channel']) ? $page['channel'] : 'stable');
+        $eligible = $updates->newerVersions($channel);
+        $target = $request->query('target');
+        $target = is_string($target) && $target !== '' ? $target : ($eligible[0] ?? null);
+
+        return Inertia::render('admin/Updates', [
+            ...$page,
+            'target' => $target,
+            'preflight' => Inertia::defer(fn (): array => $preflight->check($target, $eligible)),
+            'upgrades' => PanelUpgrade::query()->latest('id')->limit(20)->get()->map(fn (PanelUpgrade $upgrade): array => [
+                'id' => $upgrade->id,
+                'from' => $upgrade->from_version,
+                'to' => $upgrade->to_version,
+                'status' => $upgrade->status,
+                'migrations' => $upgrade->migrations,
+                'backup' => $upgrade->backup_uuid,
+                'error' => $upgrade->error,
+                'started_at' => $upgrade->started_at->toIso8601String(),
+                'finished_at' => $upgrade->finished_at?->toIso8601String(),
+            ])->all(),
+            'can' => ['backup' => $user->hasPermission(Permission::PanelBackupsManage)],
+        ]);
     }
 
     public function check(Request $request, #[CurrentUser] User $user, PanelUpdates $updates): RedirectResponse

@@ -473,6 +473,8 @@ export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
 export {
     useUpdates,
     type Props as UpdatesProps,
+    type PreflightCheck,
+    type PanelUpgradeRow,
 } from '@/screens/admin/Updates';
 
 export {

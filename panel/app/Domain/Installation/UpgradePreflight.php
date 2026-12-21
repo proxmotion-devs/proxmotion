@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Installation;
+
+use App\Domain\PanelBackups\BackupKeys;
+use App\Enums\AppInstallationStatus;
+use App\Enums\AppRunStatus;
+use App\Enums\TaskStatus;
+use App\Models\AppInstallation;
+use App\Models\AppRun;
+use App\Models\PanelBackup;
+use App\Models\Task;
+use Illuminate\Database\Migrations\Migrator;
+use Throwable;
+
+/**
+ * The panel's side of the checks before an upgrade (docs/adr/0069 §2). They
+ * only inform: the host's `proxmotion upgrade` decides, and checks the
+ * archive, the image and the host itself.
+ *
+ * @phpstan-type Check array{key: string, label: string, status: 'ok'|'warning'|'failed', message: string, replace: array<string, string>}
+ */
+final class UpgradePreflight
+{
+    public const int MIN_FREE_BYTES = 1024 ** 3;
+
+    public function __construct(private Requirements $requirements, private Migrator $migrator) {}
+
+    /**
+     * @param  list<string>  $eligible  versions offered on the channel
+     * @return list<Check>
+     */
+    public function check(?string $target, array $eligible): array
+    {
+        return [
+            $this->target($target, $eligible),
+            $this->requirements(),
+            $this->migrations(),
+            $this->disk(),
+            $this->backup(),
+            $this->operations(),
+        ];
+    }
+
+    /**
+     * @param  list<Check>  $checks
+     */
+    public static function failed(array $checks): bool
+    {
+        return in_array('failed', array_column($checks, 'status'), true);
+    }
+
+    /**
+     * @param  'ok'|'warning'|'failed'  $status
+     * @param  array<string, string|int>  $replace
+     * @return Check
+     */
+    private function result(string $key, string $label, string $status, string $message, array $replace = []): array
+    {
+        return ['key' => $key, 'label' => $label, 'status' => $status, 'message' => $message, 'replace' => array_map(strval(...), $replace)];
+    }
+
+    /**
+     * @param  list<string>  $eligible
+     * @return Check
+     */
+    private function target(?string $target, array $eligible): array
+    {
+        $current = (string) config('proxmotion.version');
+
+        if ($target === null) {
+            return $this->result('target', 'Target version', 'failed', 'No newer version is available on this channel.');
+        }
+        if (! in_array($target, $eligible, true) || ! version_compare($target, $current, '>')) {
+            return $this->result('target', 'Target version', 'failed', ':version is not a newer release on this channel.', ['version' => $target]);
+        }
+
+        return $this->result('target', 'Target version', 'ok', 'From :current to :version.', ['current' => $current, 'version' => $target]);
+    }
+
+    /** @return Check */
+    private function requirements(): array
+    {
+        $missing = array_values(array_filter($this->requirements->check(), fn (Requirement $requirement) => $requirement->required && ! $requirement->passed));
+
+        if ($missing === []) {
+            return $this->result('requirements', 'Requirements', 'ok', 'Every requirement is met.');
+        }
+
+        return $this->result('requirements', 'Requirements', 'failed', 'Not met: :items', ['items' => implode(', ', array_map(fn (Requirement $requirement) => $requirement->label, $missing))]);
+    }
+
+    /** @return Check */
+    private function migrations(): array
+    {
+        try {
+            $files = array_keys($this->migrator->getMigrationFiles([...$this->migrator->paths(), database_path('migrations')]));
+            $pending = $this->migrator->repositoryExists() ? count(array_diff($files, $this->migrator->getRepository()->getRan())) : count($files);
+        } catch (Throwable $error) {
+            report($error);
+
+            return $this->result('migrations', 'Pending migrations', 'warning', 'The migrations could not be read.');
+        }
+
+        return $pending === 0
+            ? $this->result('migrations', 'Pending migrations', 'ok', 'Every migration of this version has run.')
+            : $this->result('migrations', 'Pending migrations', 'warning', ':count migrations of this version have not run: finish the earlier upgrade first.', ['count' => $pending]);
+    }
+
+    /** @return Check */
+    private function disk(): array
+    {
+        $free = @disk_free_space(storage_path());
+        if ($free === false) {
+            return $this->result('disk', 'Disk space', 'warning', 'The free space could not be read.');
+        }
+
+        $newest = (int) PanelBackup::query()->succeeded()->latest('id')->value('size_bytes');
+        $needed = max(self::MIN_FREE_BYTES, 3 * $newest);
+        $replace = ['free' => $this->gib((int) $free), 'needed' => $this->gib($needed)];
+
+        return $free >= $needed
+            ? $this->result('disk', 'Disk space', 'ok', ':free GiB free under storage/.', $replace)
+            : $this->result('disk', 'Disk space', 'failed', 'Only :free GiB free under storage/; at least :needed GiB is needed.', $replace);
+    }
+
+    /** @return Check */
+    private function backup(): array
+    {
+        if (! BackupKeys::configured()) {
+            return $this->result('backup', 'Panel backup', 'warning', 'No backup key is set, so the upgrade cannot back up the panel first.');
+        }
+
+        $latest = PanelBackup::query()->latest('id')->first();
+        if ($latest === null || $latest->status !== 'succeeded') {
+            return $this->result('backup', 'Panel backup', 'warning', 'The newest panel backup did not succeed. Back up now before the upgrade.');
+        }
+        if ($latest->verified_at === null || ! $latest->verify_ok || $latest->verified_at->lt(now()->subDay())) {
+            return $this->result('backup', 'Panel backup', 'warning', 'No panel backup was taken and checked in the last 24 hours. Back up now before the upgrade.');
+        }
+
+        return $this->result('backup', 'Panel backup', 'ok', 'The newest backup was checked :time.', ['time' => $latest->verified_at->diffForHumans()]);
+    }
+
+    /** @return Check */
+    private function operations(): array
+    {
+        $count = Task::query()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->count()
+            + PanelBackup::query()->where('status', 'running')->count()
+            + AppInstallation::query()->whereIn('status', AppInstallationStatus::busy())->count()
+            + AppRun::query()->whereIn('status', [AppRunStatus::Queued, AppRunStatus::Running])->count();
+
+        return $count === 0
+            ? $this->result('operations', 'Running operations', 'ok', 'Nothing is running.')
+            : $this->result('operations', 'Running operations', 'warning', ':count operations are running. Maintenance mode pauses them; they continue after the upgrade.', ['count' => $count]);
+    }
+
+    private function gib(int $bytes): string
+    {
+        return number_format($bytes / 1024 ** 3, 1, '.', '');
+    }
+}
