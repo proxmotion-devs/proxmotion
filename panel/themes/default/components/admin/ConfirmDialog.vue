@@ -36,9 +36,10 @@ const confirm = () => {
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent>
+        <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <DialogTitle>{{ $t(title) }}</DialogTitle>
             <DialogDescription>{{ description }}</DialogDescription>
+            <slot />
             <DialogFooter class="gap-2">
                 <DialogClose as-child>
                     <Button variant="secondary">{{ $t('Cancel') }}</Button>

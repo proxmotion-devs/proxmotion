@@ -76,7 +76,7 @@ Administrators with theme management permission can use **Themes → Install the
 request. Billing tokens and customers have no access. Provide English and
 Turkish labels, confirmations and validation errors throughout.
 
-1. **Upload and inspect.** Accept a `.proxtheme` ZIP containing a signed
+1. **Upload and inspect.** Accept a `.proxtheme` or `.zip` archive containing a signed
    manifest, compiled assets and an optional static PNG preview. Include the
    theme metadata, publisher and key ID, package format, compatible panel
    releases, entry points and SHA-256 digest of every payload file. Bundle
@@ -93,7 +93,7 @@ Turkish labels, confirmations and validation errors throughout.
    compatibility and static preview without loading theme JavaScript.
    Explain that activation grants the theme access to administrator data.
    A signature authenticates the publisher and contents. Operators still
-   need to trust the publisher's code. Install inactive after confirmation.
+   must explicitly confirm that they trust the publisher's code before installation. Install inactive.
 4. **Activate or deactivate.** Let the administrator activate the installed
    version separately. Deactivating the current theme restores default.
 5. **Check for updates.** On request, check an operator-configured publisher
@@ -106,15 +106,21 @@ Turkish labels, confirmations and validation errors throughout.
    of inactive package versions. Protect selected and active versions from
    removal and explain how to switch away first.
 
-Signed package asset URLs include the SHA-256 digest of the verified manifest. Reinstalling the same version with different signed contents gives the browser new URLs. Relative imports keep the digest path segment.
+Signed package asset URLs include the SHA-256 digest of the verified manifest. Reinstalling the same version with different signed contents gives the browser new URLs. Relative imports keep the digest path segment. Include the digest in the Inertia asset version so sessions reload even when the theme key is unchanged.
 
 Persist the package registry and immutable versioned assets across native
 and Docker upgrades. Serve only registered assets at versioned URLs with
 fixed content types and no server-side execution. Keep staged files private.
 Serialize changes per theme and publish a version only after its files are
 complete and available to all web instances. A failed install or update
-leaves the previous version usable. Reject different contents for an existing
-ID and version. Audit management actions and failures with actor, publisher,
+leaves the previous version usable. Reject different contents for an existing compatible
+ID and version. For an incompatible panel release or API only, allow a
+rebuild if the old and new manifests verify under the same trusted publisher.
+The core Themes layout shows a single review dialog, including a replacement
+warning. Installation must match the reviewed digests of both manifests.
+Stage and verify the rebuild before moving the previous directory aside,
+restore the previous directory if publication fails and clear a stale
+selection to Default. Activation remains separate. Audit management actions and failures with actor, publisher,
 theme, version and outcome. Recheck installed packages on panel upgrade or
 trust changes. A revoked publisher makes its packages unavailable.
 

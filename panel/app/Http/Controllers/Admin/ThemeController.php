@@ -56,7 +56,13 @@ final class ThemeController extends Controller
                         if (! $file instanceof UploadedFile) {
                             abort(422);
                         }
-                        $details = $packages->upload($file->getPathname(), $action === 'install' ? (string) $request->string('digest') : null);
+                        $details = $packages->upload(
+                            $file->getPathname(),
+                            $action === 'install' ? (string) $request->string('digest') : null,
+                            $request->filled('replaces') ? (string) $request->string('replaces') : null,
+                        );
+                        $audit['digest'] = $details['digest'];
+                        $audit['replaces'] = $details['replaces'];
                         $audit['key'] = $details['key'];
                         $audit['publisher'] = $details['publisher'];
                         if ($action === 'inspect') {

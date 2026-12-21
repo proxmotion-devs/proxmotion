@@ -2,7 +2,7 @@
 import { Head } from '@inertiajs/vue3';
 import { useThemes, type ThemesProps } from '@proxmotion/theme-sdk';
 const props = defineProps<ThemesProps>();
-const { form, inspect, input, inspecting, submit, cancel } = useThemes(props);
+const { form, inspect, input, submit } = useThemes(props);
 </script>
 <template>
     <Head :title="$t('Themes')" />
@@ -66,26 +66,10 @@ const { form, inspect, input, inspecting, submit, cancel } = useThemes(props);
             }}<input
                 ref="input"
                 type="file"
-                accept=".proxtheme"
+                accept=".proxtheme,.zip"
                 :disabled="form.processing"
                 @change="inspect"
         /></label>
-        <section v-if="inspection && inspecting">
-            <h2>{{ inspection.name }} · {{ inspection.publisher }}</h2>
-            <code>{{ inspection.digest }}</code>
-            <p>
-                {{
-                    $t(
-                        'Activated themes can access administrator data. Only install code you trust.',
-                    )
-                }}
-            </p>
-            <button :disabled="form.processing" @click="submit('install')">
-                {{ $t('Install theme') }}</button
-            ><button :disabled="form.processing" @click="cancel">
-                {{ $t('Cancel') }}
-            </button>
-        </section>
         <p role="alert" v-for="(error, key) in form.errors" :key="key">
             {{ error }}
         </p>

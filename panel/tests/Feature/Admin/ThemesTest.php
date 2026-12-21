@@ -7,6 +7,7 @@ namespace Tests\Feature\Admin;
 use App\Domain\Settings\PanelSettings;
 use App\Domain\Settings\ThemePackages;
 use App\Domain\Settings\Themes;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\AuditLog;
 use App\Models\Server;
 use App\Support\ThemeBuild;
@@ -126,6 +127,62 @@ class ThemesTest extends AdminTestCase
         }
     }
 
+    public function test_only_a_reviewed_rebuild_of_an_incompatible_version_can_replace_it(): void
+    {
+        $id = 'lagoon-'.bin2hex(random_bytes(6));
+        $key = $id.'@1.0.0';
+        $keys = sodium_crypto_sign_keypair();
+        $public = base64_encode(sodium_crypto_sign_publickey($keys));
+        config(['proxmotion.theme_keys' => ['studio' => $public, 'another' => $public], 'proxmotion.version' => 'old']);
+        $path = tempnam(sys_get_temp_dir(), 'theme');
+        $file = fn () => new UploadedFile($path, 'theme.zip', null, null, true);
+        $build = function (string $publisher) use ($id, $keys, $path): string {
+            $manifest = json_encode(['format' => 1, 'name' => 'Lagoon', 'id' => $id, 'version' => '1.0.0', 'panel' => config('proxmotion.version'), 'api' => ThemeBuild::API, 'publisher' => $publisher, 'files' => ['app.js' => hash('sha256', 'ok')], 'script' => 'app.js', 'styles' => []], JSON_THROW_ON_ERROR);
+            $zip = new ZipArchive;
+            $zip->open($path, ZipArchive::OVERWRITE);
+            $zip->addFromString('package.json', $manifest);
+            $zip->addFromString('package.sig', base64_encode(sodium_crypto_sign_detached($manifest, sodium_crypto_sign_secretkey($keys))));
+            $zip->addFromString('app.js', 'ok');
+            $zip->close();
+
+            return hash('sha256', $manifest);
+        };
+        try {
+            $old = $build('studio');
+            // A restore may keep the database selection but lose its package directory.
+            PanelSettings::selectTheme($key);
+            $this->assertSame('default', app(Themes::class)->active());
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHasNoErrors();
+            $this->assertSame($key, PanelSettings::theme());
+            $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'trusted' => true, 'digest' => $old])->assertSessionHasNoErrors();
+            $this->assertSame('default', PanelSettings::theme());
+            $this->assertSame('default', app(Themes::class)->active());
+            $this->post('/admin/themes', ['action' => 'activate', 'key' => $key])->assertSessionHasNoErrors();
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHasErrors('theme');
+            $version = app(HandleInertiaRequests::class)->version(request());
+            config(['proxmotion.version' => 'new']);
+            $this->assertSame('default', app(Themes::class)->active());
+            $build('another');
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHasErrors('theme');
+            $new = $build('studio');
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHas('themeInspection.replaces', $old);
+            $install = ['action' => 'install', 'trusted' => true, 'digest' => $new];
+            foreach ([null, $new] as $stale) {
+                $this->post('/admin/themes', $install + ['package' => $file(), 'replaces' => $stale])->assertSessionHasErrors('theme');
+                $this->assertSame($key, PanelSettings::theme());
+                $this->assertSame($old, hash_file('sha256', app(ThemePackages::class)->root()."/$key/package.json"));
+            }
+            $this->post('/admin/themes', $install + ['package' => $file(), 'replaces' => $old])->assertSessionHasNoErrors();
+            $this->assertSame('default', PanelSettings::theme());
+            $this->post('/admin/themes', ['action' => 'activate', 'key' => $key])->assertSessionHasNoErrors();
+            $this->assertSame($key, app(Themes::class)->active());
+            $this->assertNotSame($version, app(HandleInertiaRequests::class)->version(request()));
+        } finally {
+            File::deleteDirectory(app(ThemePackages::class)->root().'/'.$key);
+            unlink($path);
+        }
+    }
+
     public function test_signed_packages_install_inactive_and_can_be_updated_rolled_back_and_removed(): void
     {
         $keys = sodium_crypto_sign_keypair();
@@ -136,9 +193,9 @@ class ThemesTest extends AdminTestCase
         $one = $id.'@1.0.0';
         $two = $id.'@2.0.0';
         $path = tempnam(sys_get_temp_dir(), 'theme');
-        $file = fn () => new UploadedFile($path, 'demo.proxtheme', null, null, true);
         try {
             foreach (['1.0.0', '2.0.0'] as $version) {
+                $file = fn () => new UploadedFile($path, $version === '1.0.0' ? 'demo.zip' : 'demo.proxtheme', null, null, true);
                 $manifest = json_encode(['format' => 1, 'name' => 'Coast', 'id' => $id, 'version' => $version, 'panel' => config('proxmotion.version'), 'api' => ThemeBuild::API, 'publisher' => 'fixture', 'files' => ['assets/app.js' => hash('sha256', 'ok'), 'preview.png' => hash('sha256', $preview)], 'script' => 'assets/app.js', 'styles' => []], JSON_THROW_ON_ERROR);
                 $signature = base64_encode(sodium_crypto_sign_detached($manifest, sodium_crypto_sign_secretkey($keys)));
                 if ($version === '2.0.0') {
@@ -182,10 +239,11 @@ class ThemesTest extends AdminTestCase
                 }
                 $digest = hash('sha256', $manifest);
                 $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHas('themeInspection.digest', $digest);
-                $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest])->assertSessionHasNoErrors();
+                $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest])->assertSessionHasErrors('trusted');
+                $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest, 'trusted' => true])->assertSessionHasNoErrors();
                 $this->assertSame($version === '1.0.0' ? 'default' : $one, app(Themes::class)->active());
                 $this->get('/admin/themes')->assertInertia(fn (Assert $page) => $page
-                    ->where('themes', fn ($items) => collect($items)->firstWhere('key', $id.'@'.$version)['preview'] === 'data:image/png;base64,'.base64_encode($preview)));
+                    ->where('themes', fn ($items) => $items->firstWhere('key', $id.'@'.$version)['preview'] === 'data:image/png;base64,'.base64_encode($preview)));
                 $this->get("/theme-assets/$id/$version/$digest/preview.png")->assertNotFound();
                 $this->get("/theme-assets/$id/$version/$digest/assets/app.js")->assertNotFound()->assertDontSee('data-page');
                 $this->post('/admin/themes', ['action' => 'activate', 'key' => $id.'@'.$version])->assertSessionHasNoErrors();
@@ -218,7 +276,7 @@ class ThemesTest extends AdminTestCase
             $zip->addFromString('package.sig', base64_encode(sodium_crypto_sign_detached($replacement, sodium_crypto_sign_secretkey($keys))));
             $zip->addFromString('assets/app.js', 'updated');
             $zip->close();
-            $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $replacementDigest])->assertSessionHasNoErrors();
+            $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $replacementDigest, 'trusted' => true])->assertSessionHasNoErrors();
             $this->post('/admin/themes', ['action' => 'activate', 'key' => $two])->assertSessionHasNoErrors();
             $this->get($asset)->assertNotFound();
             $this->get("/theme-assets/$id/2.0.0/$replacementDigest/assets/app.js")->assertOk();
