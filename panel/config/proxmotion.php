@@ -9,6 +9,7 @@
 */
 
 return [
+    'agent_socket' => env('PROXMOTION_AGENT_SOCKET', '/run/proxmotion-agent/agent.sock'),
 
     'update_channel' => env('PROXMOTION_CHANNEL'),
     'compose_version' => env('PROXMOTION_VERSION'),

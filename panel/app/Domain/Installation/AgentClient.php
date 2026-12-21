@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Installation;
+
+use Illuminate\Support\Str;
+use RuntimeException;
+
+class AgentClient
+{
+    /** @param array<string, string> $parameters
+     * @return array<string, mixed>
+     */
+    public function request(string $action, array $parameters = [], ?string $requestId = null): array
+    {
+        $path = config()->string('proxmotion.agent_socket');
+        if (config('proxmotion.compose_version') !== null || ! file_exists($path)) {
+            throw new RuntimeException('Host agent unavailable.');
+        }
+        $socket = @stream_socket_client('unix://'.$path, $errno, $error, 2);
+        if ($socket === false) {
+            throw new RuntimeException('Host agent unavailable.');
+        }
+        try {
+            stream_set_timeout($socket, 310);
+            $payload = json_encode(['protocol' => 1, 'request' => $requestId ?? (string) Str::uuid(), 'expires' => now()->getTimestamp() + 300, 'action' => $action, 'parameters' => (object) $parameters], JSON_THROW_ON_ERROR)."\n";
+            if (fwrite($socket, $payload) !== strlen($payload)) {
+                throw new RuntimeException('Host agent unavailable.');
+            }
+            $line = fgets($socket, 262144);
+            $response = is_string($line) ? json_decode($line, true, flags: JSON_THROW_ON_ERROR) : null;
+            if (! is_array($response) || ($response['protocol'] ?? null) !== 1 || ($response['ok'] ?? false) !== true || ! is_array($response['result'] ?? null)) {
+                throw new RuntimeException('Host agent refused the request.');
+            }
+
+            return $response['result'];
+        } finally {
+            fclose($socket);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function plan(?string $target): array
+    {
+        if ($target === null || ReleaseCatalog::channel($target) === null) {
+            return ['status' => 'unavailable'];
+        }
+        try {
+            return $this->request('upgrade.plan', ['version' => $target]);
+        } catch (\Throwable) {
+            return ['status' => 'unavailable'];
+        }
+    }
+}

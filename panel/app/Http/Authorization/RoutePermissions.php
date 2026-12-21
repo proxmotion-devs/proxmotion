@@ -247,6 +247,7 @@ final class RoutePermissions
             'admin.system-health' => P::SystemHealthView,
             'admin.updates.index' => P::UpdatesManage,
             'admin.updates.check' => P::UpdatesManage,
+            'admin.updates.install' => P::UpdatesManage,
             'admin.panel-backups.index' => P::PanelBackupsView,
             'admin.panel-backups.store' => P::PanelBackupsManage,
             'admin.panel-backups.verify' => P::PanelBackupsManage,

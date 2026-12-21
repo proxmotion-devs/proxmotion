@@ -3801,5 +3801,13 @@
     "VLAN :tag": "VLAN :tag",
     "a network card has no firewall flag": "bir ağ kartında güvenlik duvarı işareti yok",
     "LXC requires a chosen node, custom resources, a container archive and one bridged IPv4 address per network card.": "LXC için seçilmiş bir düğüm, özel kaynaklar, bir konteyner arşivi ve her ağ kartı için bir köprülü IPv4 adresi gerekir.",
-    "LXC requires one IPv4 address per network card.": "LXC her ağ kartı için bir IPv4 adresi gerektirir."
+    "LXC requires one IPv4 address per network card.": "LXC her ağ kartı için bir IPv4 adresi gerektirir.",
+    "The panel will be unavailable during the upgrade. Type the version and confirm your password.": "Yükseltme sırasında panel kullanılamaz. Sürümü yazın ve parolanızı onaylayın.",
+    "Install :version": ":version sürümünü kur",
+    "Panel installation requires the native host agent and a signed release. To opt in, run sudo bash install.sh --with-agent on the host.": "Panelden kurulum için yerel ana makine aracısı ve imzalı bir sürüm gerekir. Etkinleştirmek için ana makinede sudo bash install.sh --with-agent çalıştırın.",
+    "Managed upgrade checks did not pass.": "Yönetilen yükseltme denetimleri geçmedi.",
+    "Host agent is available.": "Ana makine aracısı kullanılabilir.",
+    "Host service :unit: :state; restarts: :restarts.": "Ana makine hizmeti :unit: :state; yeniden başlatma: :restarts.",
+    "Inspect the service journal on the host.": "Ana makinede hizmetin günlüğünü inceleyin.",
+    "Install the native agent with sudo bash install.sh --with-agent.": "Yerel aracıyı sudo bash install.sh --with-agent ile kurun."
 }

@@ -30,6 +30,8 @@ archive=""
 admin_name=""
 admin_email=""
 managed_upgrade=0
+with_agent=0
+verify_only=0
 check_only=0
 compose_upgrade=0
 list_only=0
@@ -52,6 +54,7 @@ Usage: install.sh [options]
        proxmotion restore ARCHIVE.pmxbackup [--yes] [--compose]
 
   --check              Show the proposed upgrade without applying it
+  --with-agent         Opt in to the native host agent (existing installs too)
   --list               List published releases, optionally filtered by channel
   --stable             Stable releases only for this run
   --rc                 Include release candidates for this run
@@ -279,6 +282,7 @@ read_only_command() {
 parse_upgrade_options() {
     while [ "$#" -gt 0 ]; do
         case "$1" in
+            --verify-release) verify_only=1; shift ;;
             --check) check_only=1; shift ;;
             --list) list_only=1; shift ;;
             --stable|--rc|--beta)
@@ -395,6 +399,7 @@ handover_release_installer() {
 parse_options() {
     while [ "$#" -gt 0 ]; do
         case "$1" in
+            --with-agent) with_agent=1; shift ;;
             --domain) domain="${2:-}"; shift 2 ;;
             --email) email="${2:-}"; shift 2 ;;
             --letsencrypt) letsencrypt=1; shift ;;
@@ -567,6 +572,7 @@ fetch_release() {
         archive="$work/proxmotion-$version.tar.gz"
     fi
 
+    if [ "$managed_upgrade" = 1 ]; then verify_release_signature "$archive"; fi
     tar --extract --gzip --no-same-owner --no-same-permissions --file="$archive" --directory="$work"
     local unpacked
     unpacked="$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'proxmotion-*' | head -n 1)"
@@ -908,6 +914,50 @@ install_upgrade_command() {
     temporary="$(mktemp "$UPGRADE_COMMAND.XXXXXX")"
     install -m 0755 "$release/installer/install.sh" "$temporary"
     mv -T "$temporary" "$UPGRADE_COMMAND"
+}
+
+verify_release_signature() {
+    local artifact="$1" asset="${2:-proxmotion-$version.tar.gz}" signature="$1.sig"
+    local signers=/usr/local/lib/proxmotion-agent/release-signers
+    [ -f "$signers" ] && [ ! -L "$signers" ] \
+        && [ -z "$(find "$signers" -maxdepth 0 \( ! -user root -o -perm /022 \) -print)" ] \
+        || die "No trusted release signing keys. Use the full installer after verifying the release."
+    release_curl --max-time 60 --max-filesize 16384 -o "$signature" \
+        "https://github.com/$REPOSITORY/releases/download/v$version/$asset.sig" \
+        || die "The release is unsigned."
+    ssh-keygen -Y verify -f "$signers" -I proxmotion-release -n proxmotion-release -s "$signature" \
+        < "$artifact" >/dev/null 2>&1 || die "Release signature verification failed."
+}
+
+verify_remote_release() {
+    if [ -z "$version" ] || ! version_is_valid "$version"; then die "A release version is required."; fi
+    work="$(mktemp -d)"
+    trap 'rm -rf -- "$work"' EXIT
+    # Only the signed checksum file: the upgrade itself verifies the archive's own signature.
+    release_curl --max-time 60 --max-filesize 4096 -o "$work/release.sha256" \
+        "https://github.com/$REPOSITORY/releases/download/v$version/proxmotion-$version.tar.gz.sha256" \
+        || die "Release download failed."
+    verify_release_signature "$work/release.sha256" "proxmotion-$version.tar.gz.sha256"
+    rm -rf -- "$work"
+    trap - EXIT
+}
+
+install_agent() {
+    [ "$with_agent" = 1 ] || [ -f /etc/systemd/system/proxmotion-agent.service ] || return 0
+    install -d -m 0755 -o root -g root /usr/local/lib/proxmotion-agent
+    install -d -m 0700 -o root -g root /var/lib/proxmotion-agent
+    local temporary
+    temporary="$(mktemp /usr/local/lib/proxmotion-agent/agent.py.XXXXXX)"
+    install -m 0755 -o root -g root "$release/installer/agent.py" "$temporary"
+    mv -T "$temporary" /usr/local/lib/proxmotion-agent/agent.py
+    # Never overwrite an operator's trust configuration on upgrade.
+    if [ ! -e /usr/local/lib/proxmotion-agent/release-signers ]; then
+        install -m 0644 -o root -g root "$release/installer/release-signers" /usr/local/lib/proxmotion-agent/release-signers
+    fi
+    install -m 0644 -o root -g root "$release/installer/systemd/proxmotion-agent.service" /etc/systemd/system/proxmotion-agent.service
+    systemctl daemon-reload
+    systemctl enable --quiet proxmotion-agent
+    systemctl restart proxmotion-agent
 }
 
 backup_native_database() {
@@ -1417,6 +1467,11 @@ main() {
         else
             parse_upgrade_options "$@"
         fi
+        if [ "$verify_only" = 1 ]; then
+            [ "$EUID" -eq 0 ] && [ "$compose_upgrade" = 0 ] || die "Native root verification only."
+            verify_remote_release
+            return
+        fi
         if [ "$compose_upgrade" = 1 ]; then
             upgrade_compose
             return
@@ -1488,6 +1543,7 @@ main() {
     start_units
     obtain_certificate
     install_upgrade_command
+    install_agent
     if [ "$managed_upgrade" = 1 ]; then
         finish_native_upgrade
         rm -f -- "$pending"

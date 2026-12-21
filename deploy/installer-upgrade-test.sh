@@ -12,6 +12,13 @@ sed -e "s|^readonly PREFIX=.*|readonly PREFIX=\"$suite/native\"|" \
 # shellcheck source=/dev/null
 source "$suite/install.sh"
 
+# Existing archive/handover fixtures exercise checksum and lock handling.
+# Agent signature policy is exercised separately and never trusts fixture keys.
+verify_release_signature() { :; }
+parse_options --with-agent
+[ "$with_agent" = 1 ] || { echo 'Agent opt-in flag not parsed' >&2; exit 1; }
+with_agent=0
+
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 assert_file() { [ "$(cat "$1")" = "$2" ] || fail "Unexpected contents of $1"; }
 

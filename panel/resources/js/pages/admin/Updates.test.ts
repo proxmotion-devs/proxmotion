@@ -138,7 +138,7 @@ it.each([
         expect(view.get('details').text()).toContain('Text only');
         expect(view.find('details b').exists()).toBe(false);
         expect(reload).toHaveBeenCalledWith({
-            only: ['preflight', 'target'],
+            only: ['preflight', 'target', 'agentPlan'],
             data: { channel: 'beta', target: '1.0.1-beta.2' },
         });
         expect(view.findAll('code')[1].text()).toBe(

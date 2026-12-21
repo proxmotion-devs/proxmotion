@@ -112,6 +112,8 @@ jobs:
           if [ -n "$files" ]; then shellcheck $files; else echo "No shell scripts yet"; fi
       - name: Upgrade security and recovery
         run: bash deploy/installer-upgrade-test.sh
+      - name: Native agent protocol
+        run: cd deploy/installer && python3 -B -m unittest
 
   security-audit:
     name: Dependency security audit

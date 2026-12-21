@@ -76,6 +76,21 @@ jobs:
           sha256sum "proxmotion-$VERSION.tar.gz" > "proxmotion-$VERSION.tar.gz.sha256"
           cp "proxmotion-$VERSION/installer/install.sh" install.sh
 
+      - name: Sign release when configured
+        working-directory: dist
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -n "$RELEASE_SIGNING_KEY" ]; then
+            umask 077
+            key="$(mktemp)"
+            trap 'rm -f "$key"' EXIT
+            printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+            # The checksum file is signed too, so the host agent can check a release
+            # without downloading it; upgrades verify the archive itself.
+            ssh-keygen -Y sign -f "$key" -n proxmotion-release "proxmotion-$VERSION.tar.gz" "proxmotion-$VERSION.tar.gz.sha256"
+          fi
+
       - name: GitHub release
         working-directory: dist
         env:
@@ -91,6 +106,9 @@ jobs:
           fi
           gh release create "$TAG" --verify-tag --title "Proxmotion $VERSION" --generate-notes "${notes[@]}" "${latest[@]}" \
             "proxmotion-$VERSION.tar.gz" "proxmotion-$VERSION.tar.gz.sha256" install.sh
+          if [ -f "proxmotion-$VERSION.tar.gz.sig" ]; then
+            gh release upload "$TAG" "proxmotion-$VERSION.tar.gz.sig" "proxmotion-$VERSION.tar.gz.sha256.sig"
+          fi
 
   images:
     name: Image ${{ matrix.image }}

@@ -43,7 +43,7 @@ class PanelHealthSource implements HealthSource
         ] as $key => $collect) {
             array_push($checks, ...$this->collect($key, $collect));
         }
-        $checks[] = $this->result('host_agent', 'unknown', 'Host agent is not installed.', 'Host service readiness requires the host agent described in ADR 0072.', guide: 'docs/adr/0072-host-agent.md');
+        array_push($checks, ...app(AgentHealthSource::class)->checks());
 
         return $checks;
     }

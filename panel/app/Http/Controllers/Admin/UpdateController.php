@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Installation\AgentClient;
+use App\Domain\Installation\ManagedUpgrades;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StartHostUpgradeRequest;
 use App\Models\AuditLog;
+use App\Models\HostUpgrade;
 use App\Models\PanelUpgrade;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -24,7 +28,7 @@ final class UpdateController extends Controller
      * The Update Center (docs/adr/0069): versions, the checks before an
      * upgrade to the chosen one, the command and the upgrade history.
      */
-    public function index(Request $request, #[CurrentUser] User $user, PanelUpdates $updates, UpgradePreflight $preflight): Response
+    public function index(Request $request, #[CurrentUser] User $user, PanelUpdates $updates, UpgradePreflight $preflight, AgentClient $agent): Response
     {
         $page = $updates->page();
         $channel = $request->query('channel');
@@ -36,6 +40,8 @@ final class UpdateController extends Controller
         return Inertia::render('admin/Updates', [
             ...$page,
             'target' => $target,
+            'agentPlan' => Inertia::defer(fn (): array => $agent->plan($target)),
+            'hostUpgrade' => HostUpgrade::query()->latest('id')->first(['target', 'status', 'observation']),
             'preflight' => Inertia::defer(fn (): array => $preflight->check($target, $eligible)),
             'upgrades' => PanelUpgrade::query()->latest('id')->limit(20)->get()->map(fn (PanelUpgrade $upgrade): array => [
                 'id' => $upgrade->id,
@@ -50,6 +56,14 @@ final class UpdateController extends Controller
             ])->all(),
             'can' => ['backup' => $user->hasPermission(Permission::PanelBackupsManage)],
         ]);
+    }
+
+    public function install(StartHostUpgradeRequest $request, #[CurrentUser] User $user, ManagedUpgrades $managed): RedirectResponse
+    {
+        $request->session()->put('auth.password_confirmed_at', now()->timestamp);
+        $managed->queue($user, $request->string('target')->toString(), $request->string('channel')->toString(), $request->string('plan')->toString(), (int) $request->session()->get('auth.password_confirmed_at'));
+
+        return to_route('admin.updates.index');
     }
 
     public function check(Request $request, #[CurrentUser] User $user, PanelUpdates $updates): RedirectResponse

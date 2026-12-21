@@ -22,14 +22,14 @@ final class DatabaseDump
      * exported nor replaced by a restore. migrations is rebuilt by migrating.
      */
     public const array SKIPPED = [
-        'migrations', 'panel_backups', 'panel_upgrades', 'sessions', 'cache', 'cache_locks',
+        'migrations', 'panel_backups', 'panel_upgrades', 'host_upgrades', 'sessions', 'cache', 'cache_locks',
         'jobs', 'job_batches', 'failed_jobs',
     ];
 
     /**
      * Tables a restore keeps as they are on the installation it runs on.
      */
-    public const array KEPT = ['panel_backups', 'panel_upgrades'];
+    public const array KEPT = ['panel_backups', 'panel_upgrades', 'host_upgrades'];
 
     private const int CHUNK = 500;
 
