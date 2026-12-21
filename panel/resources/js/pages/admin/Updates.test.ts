@@ -9,6 +9,8 @@ import type { Props } from '@/screens/admin/Updates';
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { render: () => null },
+    // These mounts supply resolved props without an Inertia page context.
+    Deferred: { template: '<slot />' },
     router: { reload: (...args: unknown[]) => reload(...args) },
 }));
 const reload = vi.fn();
