@@ -48,6 +48,10 @@ class PanelSettingsTest extends AdminTestCase
             'console_idle_minutes' => 10,
             'console_keyboard' => 'us',
             'docs_url' => 'https://docs.example.com/proxmotion',
+            'panel_backup_schedule' => 'daily',
+            'panel_backup_time' => '03:15',
+            'panel_backup_keep' => 10,
+            'panel_backup_targets' => ['s3'],
             'traffic_reset_day' => 15,
             'traffic_counted' => 'out',
             'traffic_action' => 'suspend',
@@ -166,7 +170,9 @@ class PanelSettingsTest extends AdminTestCase
         $this->assertTrue(ServerMover::crossClusterEnabled());
 
         $entries = AuditLog::query()->where('action', 'settings.updated')->orderBy('id')->get();
-        $this->assertCount(8, $entries);
+        $this->assertSame('daily', PanelSettings::get('panel_backup_schedule'));
+        $this->assertSame(['s3'], PanelSettings::get('panel_backup_targets'));
+        $this->assertCount(9, $entries);
         $this->assertSame(['from' => false, 'to' => true], $entries->first()->properties['changes']['cross_cluster_moves']);
     }
 

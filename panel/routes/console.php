@@ -69,6 +69,9 @@ Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRoll
 Schedule::command('backups:schedule')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 Schedule::command('backups:prune')->daily()->withoutOverlapping(60)->onOneServer();
 
+// Scheduled backups of the panel itself (docs/adr/0068 §4).
+Schedule::command('panel-backups:schedule')->everyTenMinutes()->withoutOverlapping(120)->onOneServer();
+
 // Follow app installers running inside servers (docs/adr/0015).
 Schedule::command('apps:poll')->everyMinute()->withoutOverlapping(10)->onOneServer();
 

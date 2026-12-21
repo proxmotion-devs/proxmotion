@@ -121,6 +121,7 @@ describe('useMainNavigation', () => {
             '/admin/settings/monitoring',
             '/admin/settings/notifications',
             '/admin/settings/branding',
+            '/admin/settings/panel_backups',
             '/admin/settings/environment',
         ]);
     });

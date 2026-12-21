@@ -6,14 +6,19 @@ namespace App\Console\Commands;
 
 use App\Console\Commands\Concerns\PreparesPanel;
 use App\Domain\Installation\Requirements;
+use App\Domain\Installation\UpgradeHistory;
+use App\Domain\PanelBackups\BackupKeys;
+use App\Domain\PanelBackups\PanelBackups;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Migrations\Migrator;
+use Throwable;
 
 #[Signature('proxmotion:upgrade
     {--when-needed : Only when migrations are pending: otherwise check the requirements and change nothing (the migrate role of the Docker images, docs/adr/0054)}
-    {--keep-down : Keep maintenance mode active for the native updater to verify the release}')]
+    {--keep-down : Keep maintenance mode active for the native updater to verify the release}
+    {--skip-backup : Do not take a pre-update panel backup before migrating (docs/adr/0068 §8)}')]
 #[Description('Upgrade the panel after its code changed: maintenance mode, migrate, cache, restart workers (docs/adr/0052)')]
 class UpgradePanel extends Command
 {
@@ -27,7 +32,7 @@ class UpgradePanel extends Command
     public function handle(Requirements $requirements): int
     {
         $options = array_values(array_filter(
-            ['--when-needed', '--keep-down'],
+            ['--when-needed', '--keep-down', '--skip-backup'],
             fn (string $flag): bool => (bool) $this->option(substr($flag, 2)),
         ));
 
@@ -78,12 +83,33 @@ class UpgradePanel extends Command
             @file_put_contents($marker, (string) time());
         }
 
-        // A half-migrated database or stale caches are worse than a closed panel.
-        if (! $this->migrate() || ! $this->attempt(fn () => $this->cacheForProduction() && $this->restartWorkers())) {
+        $pending = 0;
+        $this->attempt(function () use (&$pending): bool {
+            $pending = $this->pendingMigrations();
+
+            return true;
+        });
+
+        $backup = $pending > 0 ? $this->backUp() : null;
+
+        if ($backup === false) {
             $this->components->error(self::STAYS_DOWN);
 
             return self::FAILURE;
         }
+
+        $history = new UpgradeHistory;
+        $history->start($pending, $backup);
+
+        // A half-migrated database or stale caches are worse than a closed panel.
+        if (! $this->migrate() || ! $this->attempt(fn () => $this->cacheForProduction() && $this->restartWorkers())) {
+            $history->finish(false, 'The upgrade failed while migrating or caching.');
+            $this->components->error(self::STAYS_DOWN);
+
+            return self::FAILURE;
+        }
+
+        $history->finish(true);
 
         if (! $wasDown && ! $this->option('keep-down')) {
             if ($this->call('up') !== self::SUCCESS) {
@@ -107,6 +133,50 @@ class UpgradePanel extends Command
     public static function upgradeMarker(string $storagePath): string
     {
         return $storagePath.'/framework/proxmotion-upgrade.down';
+    }
+
+    /**
+     * A pre-update panel backup (docs/adr/0068 §8): its uuid, null when none
+     * was taken (no backup key, or --skip-backup), false when it failed.
+     */
+    private function backUp(): string|false|null
+    {
+        if ($this->option('skip-backup')) {
+            $this->components->warn('No pre-update panel backup was taken (--skip-backup).');
+
+            return null;
+        }
+
+        if (! BackupKeys::configured()) {
+            $this->components->warn('No pre-update panel backup was taken: PROXMOTION_BACKUP_KEY is not set (see the panel backups guide).');
+
+            return null;
+        }
+
+        try {
+            $backup = $this->laravel->make(PanelBackups::class)->create('pre_update', throw: true);
+        } catch (Throwable $error) {
+            $this->components->error('The pre-update panel backup failed: '.$error->getMessage().' Fix it, or run the upgrade again with --skip-backup.');
+
+            return false;
+        }
+
+        $this->components->info("Pre-update panel backup {$backup->file} taken.");
+
+        return $backup->uuid;
+    }
+
+    private function pendingMigrations(): int
+    {
+        /** @var Migrator $migrator */
+        $migrator = $this->laravel->make('migrator');
+        $files = array_keys($migrator->getMigrationFiles([...$migrator->paths(), $this->laravel->databasePath('migrations')]));
+
+        if (! $migrator->repositoryExists()) {
+            return count($files);
+        }
+
+        return count(array_diff($files, $migrator->getRepository()->getRan()));
     }
 
     private function hasPendingMigrations(): bool

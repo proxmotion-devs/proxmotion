@@ -363,4 +363,46 @@ return [
         'throttle_minutes' => (int) env('PROXMOTION_NOTIFICATION_THROTTLE_MINUTES', 60),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Panel backups (docs/adr/0068)
+    |--------------------------------------------------------------------------
+    |
+    | Backups of the panel itself (database, branding, theme packages),
+    | encrypted with key (base64: and 32 bytes, never APP_KEY; keep it with
+    | APP_KEY outside the panel). Without a key no backup is taken.
+    |
+    | schedule is none, daily, weekly (Mondays) or monthly (the 1st) at time
+    | (HH:MM, the panel's time zone); keep scheduled backups are kept. targets
+    | lists the remote targets that get a copy (s3, sftp), each configured
+    | below and only here: their credentials never go to the database.
+    |
+    */
+
+    'panel_backups' => [
+        'key' => env('PROXMOTION_BACKUP_KEY'),
+        'schedule' => (string) env('PROXMOTION_BACKUP_SCHEDULE', 'none'),
+        'time' => (string) env('PROXMOTION_BACKUP_TIME', '02:30'),
+        'keep' => (int) env('PROXMOTION_BACKUP_KEEP', 7),
+        'targets' => array_values(array_filter(array_map('trim', explode(',', (string) env('PROXMOTION_BACKUP_TARGETS', ''))))),
+        's3' => [
+            'endpoint' => env('PROXMOTION_BACKUP_S3_ENDPOINT'),
+            'region' => env('PROXMOTION_BACKUP_S3_REGION', 'us-east-1'),
+            'bucket' => env('PROXMOTION_BACKUP_S3_BUCKET'),
+            'prefix' => (string) env('PROXMOTION_BACKUP_S3_PREFIX', 'proxmotion'),
+            'key' => env('PROXMOTION_BACKUP_S3_KEY'),
+            'secret' => env('PROXMOTION_BACKUP_S3_SECRET'),
+            'path_style' => (bool) env('PROXMOTION_BACKUP_S3_PATH_STYLE', true),
+        ],
+        'sftp' => [
+            'host' => env('PROXMOTION_BACKUP_SFTP_HOST'),
+            'port' => (int) env('PROXMOTION_BACKUP_SFTP_PORT', 22),
+            'username' => env('PROXMOTION_BACKUP_SFTP_USERNAME'),
+            'password' => env('PROXMOTION_BACKUP_SFTP_PASSWORD'),
+            'private_key' => env('PROXMOTION_BACKUP_SFTP_PRIVATE_KEY'),
+            'root' => (string) env('PROXMOTION_BACKUP_SFTP_ROOT', 'proxmotion'),
+            'host_fingerprint' => env('PROXMOTION_BACKUP_SFTP_HOST_FINGERPRINT'),
+        ],
+    ],
+
 ];
