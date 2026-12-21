@@ -385,7 +385,13 @@ it('confirms a panel restore only with the typed name and a compatible backup', 
 
 it('filters the activity log and exports what is filtered', () => {
     const props = reactive({
-        entries: { data: [], current_page: 1, last_page: 1, total: 0, links: [] },
+        entries: {
+            data: [],
+            current_page: 1,
+            last_page: 1,
+            total: 0,
+            links: [],
+        },
         filters: {
             q: null,
             action: 'server.',
@@ -412,7 +418,13 @@ it('filters the activity log and exports what is filtered', () => {
     expect(model.exportUrl.value).toBeNull();
     expect(
         model.actorName({
-            actor: { kind: 'system', uuid: null, name: null, email: null, role: null },
+            actor: {
+                kind: 'system',
+                uuid: null,
+                name: null,
+                email: null,
+                role: null,
+            },
         } as never),
     ).toBe('Proxmotion');
 });

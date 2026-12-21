@@ -136,10 +136,16 @@ const { formatDateTime } = useFormatters();
                 <thead class="bg-muted/50 text-left text-muted-foreground">
                     <tr>
                         <th class="px-3 py-2 font-medium">{{ $t('Time') }}</th>
-                        <th class="px-3 py-2 font-medium">{{ $t('Action') }}</th>
+                        <th class="px-3 py-2 font-medium">
+                            {{ $t('Action') }}
+                        </th>
                         <th class="px-3 py-2 font-medium">{{ $t('By') }}</th>
-                        <th class="px-3 py-2 font-medium">{{ $t('Record') }}</th>
-                        <th class="px-3 py-2 font-medium">{{ $t('Result') }}</th>
+                        <th class="px-3 py-2 font-medium">
+                            {{ $t('Record') }}
+                        </th>
+                        <th class="px-3 py-2 font-medium">
+                            {{ $t('Result') }}
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
@@ -169,9 +175,15 @@ const { formatDateTime } = useFormatters();
                                 <summary class="cursor-pointer">
                                     {{ $t('Details') }}
                                 </summary>
-                                <pre class="mt-1 max-w-md overflow-x-auto whitespace-pre-wrap break-all">{{
-                                    JSON.stringify(entry.properties, null, 2)
-                                }}</pre>
+                                <pre
+                                    class="mt-1 max-w-md overflow-x-auto break-all whitespace-pre-wrap"
+                                    >{{
+                                        JSON.stringify(
+                                            entry.properties,
+                                            null,
+                                            2,
+                                        )
+                                    }}</pre>
                             </details>
                         </td>
                         <td class="px-3 py-2">
@@ -183,7 +195,9 @@ const { formatDateTime } = useFormatters();
                             >
                                 {{ entry.actor.name ?? $t(actorName(entry)) }}
                             </button>
-                            <span v-else>{{ entry.actor.name ?? $t(actorName(entry)) }}</span>
+                            <span v-else>{{
+                                entry.actor.name ?? $t(actorName(entry))
+                            }}</span>
                             <span
                                 v-if="entry.actor.email || entry.actor.role"
                                 class="block text-xs text-muted-foreground"
@@ -213,7 +227,10 @@ const { formatDateTime } = useFormatters();
                                     class="block text-left break-all underline-offset-2 hover:underline"
                                     @click="only(entry.subject.uuid)"
                                 >
-                                    {{ entry.subject.label ?? entry.subject.uuid }}
+                                    {{
+                                        entry.subject.label ??
+                                        entry.subject.uuid
+                                    }}
                                 </button>
                                 <span v-else class="block">{{
                                     entry.subject.label ?? $t('Unknown')
@@ -245,7 +262,11 @@ const { formatDateTime } = useFormatters();
                                 :tone="resultTones[entry.result]"
                                 :label="resultLabels[entry.result]"
                             />
-                            <StatusBadge v-else tone="neutral" label="Unknown" />
+                            <StatusBadge
+                                v-else
+                                tone="neutral"
+                                label="Unknown"
+                            />
                             <span
                                 v-if="entry.result_message"
                                 class="mt-1 block text-xs text-muted-foreground"

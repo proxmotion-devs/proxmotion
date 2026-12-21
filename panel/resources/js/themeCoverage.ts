@@ -466,7 +466,7 @@ export const screens: readonly ScreenSpec[] = [
         phase: 8,
         scope: 'Activity log entries the reader may see, filters, paging and CSV export.',
         state: 'covered',
-        sdk: ['useActivityLog', 'screenLinks'],
+        sdk: ['useActivityLog'],
         fixture: 'themes/compass/pages/admin/activity/Index.vue',
         tests: ['resources/js/themeSdkAdministration.test.ts'],
     },

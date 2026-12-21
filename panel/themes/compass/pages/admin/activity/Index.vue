@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import {
-    useActivityLog,
-    type ActivityLogProps,
-} from '@proxmotion/theme-sdk';
+import { useActivityLog, type ActivityLogProps } from '@proxmotion/theme-sdk';
 const props = defineProps<ActivityLogProps>();
 const { form, apply, reset, exportUrl, actorName, resultLabels } =
     useActivityLog(props);
