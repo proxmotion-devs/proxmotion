@@ -24,6 +24,8 @@ import { router } from '@inertiajs/vue3';
 import { afterEach, it, expect, vi } from 'vite-plus/test';
 import { reactive } from 'vue';
 import {
+    useActivityLog,
+    type ActivityLogProps,
     useAdministrators,
     usePanelBackups,
     usePanelBackupRestore,
@@ -379,4 +381,38 @@ it('confirms a panel restore only with the typed name and a compatible backup', 
     expect(model.canConfirm.value).toBe(true);
     model.form.confirm = 'proxmotion';
     expect(model.canConfirm.value).toBe(false);
+});
+
+it('filters the activity log and exports what is filtered', () => {
+    const props = reactive({
+        entries: { data: [], current_page: 1, last_page: 1, total: 0, links: [] },
+        filters: {
+            q: null,
+            action: 'server.',
+            result: null,
+            source: null,
+            subject: null,
+            from: null,
+            to: null,
+        },
+        sources: ['admin', 'api'],
+        results: ['succeeded', 'failed', 'refused'],
+        canExport: true,
+    } as ActivityLogProps);
+    const { model } = setup(() => useActivityLog(props));
+    const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
+    expect(model.filtered.value).toBe(true);
+    expect(model.exportUrl.value).toContain('/admin/activity/export.csv');
+    expect(model.exportUrl.value).toContain('action=server.');
+    model.only('8b6c1f6e-0000-4000-8000-000000000001');
+    expect(JSON.stringify(visit.mock.calls[0][0])).toContain(
+        'subject=8b6c1f6e-0000-4000-8000-000000000001',
+    );
+    props.canExport = false;
+    expect(model.exportUrl.value).toBeNull();
+    expect(
+        model.actorName({
+            actor: { kind: 'system', uuid: null, name: null, email: null, role: null },
+        } as never),
+    ).toBe('Proxmotion');
 });

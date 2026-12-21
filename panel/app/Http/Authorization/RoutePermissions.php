@@ -234,6 +234,8 @@ final class RoutePermissions
             'admin.reports.index' => P::ReportsView,
             'admin.reports.show' => P::ReportsView,
             'admin.reports.csv' => P::ReportsExport,
+            'admin.activity.index' => P::AuditView,
+            'admin.activity.export' => P::AuditExport,
             'admin.settings.index' => P::SettingsView,
             'admin.settings.edit' => P::SettingsView,
             'admin.settings.update' => P::SettingsManage,

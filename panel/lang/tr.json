@@ -3698,5 +3698,21 @@
     "No panel backup was taken and checked in the last 24 hours. Back up now before the upgrade.": "Son 24 saatte alınıp denetlenmiş bir panel yedeği yok. Yükseltmeden önce şimdi yedekleyin.",
     "The newest backup was checked :time.": "En yeni yedek :time denetlendi.",
     "Nothing is running.": "Süren bir işlem yok.",
-    ":count operations are running. Maintenance mode pauses them; they continue after the upgrade.": ":count işlem sürüyor. Bakım modu onları duraklatır; yükseltmeden sonra devam ederler."
+    ":count operations are running. Maintenance mode pauses them; they continue after the upgrade.": ":count işlem sürüyor. Bakım modu onları duraklatır; yükseltmeden sonra devam ederler.",
+    "Activity log": "Etkinlik kaydı",
+    "Who did what, and to which record. Entries are never changed; you see those your access covers.": "Kim, hangi kayıtta ne yaptı. Kayıtlar hiçbir zaman değiştirilmez; erişiminizin kapsadıklarını görürsünüz.",
+    "Action, person, record or address": "İşlem, kişi, kayıt veya adres",
+    "By": "Yapan",
+    "No entries match these filters.": "Bu filtrelere uyan kayıt yok.",
+    "Nothing has been recorded yet.": "Henüz hiçbir şey kaydedilmedi.",
+    "Admin panel": "Yönetim paneli",
+    "Billing API": "Faturalama API'si",
+    "Background job": "Arka plan işi",
+    "Scheduler": "Zamanlayıcı",
+    "Command line": "Komut satırı",
+    "Refused": "Reddedildi",
+    "Proxmotion": "Proxmotion",
+    "Keep the activity log for (days)": "Etkinlik kaydını saklama süresi (gün)",
+    "Older entries are deleted once a day. Only Owners may change this.": "Daha eski kayıtlar günde bir kez silinir. Bunu yalnızca Sahipler değiştirebilir.",
+    "Only Owners may change how long the activity log is kept.": "Etkinlik kaydının ne kadar saklanacağını yalnızca Sahipler değiştirebilir."
 }

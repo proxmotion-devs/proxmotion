@@ -770,6 +770,20 @@ const {
                         />
                     </FormField>
                     <FormField
+                        label="Keep the activity log for (days)"
+                        for="audit_retention_days"
+                        :error="form.errors.audit_retention_days"
+                        hint="Older entries are deleted once a day. Only Owners may change this."
+                    >
+                        <Input
+                            id="audit_retention_days"
+                            v-model.number="form.audit_retention_days"
+                            type="number"
+                            min="30"
+                            max="3650"
+                        />
+                    </FormField>
+                    <FormField
                         label="Storage warning at (%)"
                         for="storage_warning_percent"
                         :error="form.errors.storage_warning_percent"

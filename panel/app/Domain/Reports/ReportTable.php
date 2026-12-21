@@ -77,7 +77,7 @@ final readonly class ReportTable
      * systems) gets a leading apostrophe: one starting with =, +, -, @ after
      * any white space (spreadsheets skip it), or with a tab or line break.
      */
-    private static function csvValue(string|int|float|bool|null $value): string|int|float|null
+    public static function csvValue(string|int|float|bool|null $value): string|int|float|null
     {
         if (is_bool($value)) {
             return $value ? 'yes' : 'no';

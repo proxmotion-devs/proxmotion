@@ -18,6 +18,7 @@ import { index as locations } from '@/routes/admin/locations';
 import { index as osTemplates } from '@/routes/admin/os-templates';
 import { index as packages } from '@/routes/admin/packages';
 import { index as placementGroups } from '@/routes/admin/placement-groups';
+import { index as activity } from '@/routes/admin/activity';
 import { index as reports, show as reportPage } from '@/routes/admin/reports';
 import { index as servers } from '@/routes/admin/servers';
 import { REPORTS } from '@/lib/reports';
@@ -88,6 +89,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                             title: report.title,
                             href: reportPage(report.key),
                         })),
+                    },
+                    {
+                        title: 'Activity log',
+                        href: activity(),
+                        permission: 'audit.view',
                     },
                 ],
             },

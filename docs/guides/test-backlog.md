@@ -2036,6 +2036,12 @@ PR adds its own.
   - A node added to the location later appears without any change to the scope.
   - The access dialog's preview counts match what the administrator then sees.
   - Automated: `ResourceScopeTest`.
+- [ ] **AC9** — On *Activity log*, in both themes, both languages and on a phone: an
+  Auditor scoped to one node sees their own entries and that node's, not others'; filters by
+  text, action prefix (`server.`), result, source and dates narrow the list; *Export CSV*
+  downloads the same entries and is itself recorded. Sign-in, sign-out, a wrong password and a
+  refused page appear once each; renaming a server leaves older entries with the old name.
+  Automated: `ActivityLogTest`.
 - [ ] **AC8** — Email notifications reach only administrators who see what they are about and
   hold the permission to view it: a failed task on an out-of-scope server, an unreachable
   cluster, or a panel update for someone without *Manage updates*. A limited administrator

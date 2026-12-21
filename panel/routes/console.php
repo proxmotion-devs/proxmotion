@@ -69,6 +69,9 @@ Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRoll
 Schedule::command('backups:schedule')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 Schedule::command('backups:prune')->daily()->withoutOverlapping(60)->onOneServer();
 
+// The activity log beyond its retention (docs/adr/0067 §5.6).
+Schedule::command('audit:prune')->dailyAt('03:40')->withoutOverlapping(60)->onOneServer();
+
 // Scheduled backups of the panel itself (docs/adr/0068 §4).
 Schedule::command('panel-backups:schedule')->everyTenMinutes()->withoutOverlapping(120)->onOneServer();
 
