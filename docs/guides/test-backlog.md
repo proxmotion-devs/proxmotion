@@ -419,7 +419,7 @@ download), and node shell access for the administrator to compare.
   (lower it for the test): the stopped move leaves no volume on the target. Verified 2026-12-16 (PVE 9.3.1) on Ceph RBD with the datacenter `bwlimit: move=2048` and the deadline passed: *Mark as failed* was refused while the copy ran, `qmmove` ended *interrupted by signal*, the target RBD volume was removed, the VM kept its old disk and the task failed.
   - **VERIFIED** — Manual marking was refused during the copy; deadline handling stopped it, preserved the old
     disk and cleaned the target. [lab-16](#lab-16)
-- [ ] **K9** — *Add to pool* for a VM that is in another pool → reported failed
+- [x] **K9** — *Retired 2026-12-21: the panel no longer has Add to pool ([ADR 0071](../adr/0071-pool-only-visibility.md)).* Was: *Add to pool* for a VM that is in another pool → reported failed
   (*already a pool member*), no `vm.added_to_pool` entry, the VM stays in its pool. 2026-12-16 (PVE 9.3.1): with the pool-limited token Proxmox refused it first with `403 … (/vms/199, Permissions.Modify|VM.Allocate)`, shown under the VM, which stayed in its pool; *already a pool member* cannot be reached with that token.
   - **BLOCKED** — pool-limited token is refused by Proxmox (Permissions.Modify/VM.Allocate) before
     the 'already a pool member' check (T14, 2026-12-16); needs a token with VM.Allocate on the VM

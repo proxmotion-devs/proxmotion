@@ -50,7 +50,6 @@ final class RoutePermissions
             'admin.server-batches.retry' => P::ServersCreate,
             'admin.servers.adopt' => P::ServersAdopt,
             'admin.servers.adopt.store' => P::ServersAdopt,
-            'admin.servers.adopt.pool' => P::ServersAdopt,
             'admin.servers.destroy' => P::ServersTerminate,
             'admin.servers.bulk-terminate' => P::ServersTerminate,
             'admin.servers.power' => self::power(...),

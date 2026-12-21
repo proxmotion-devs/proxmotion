@@ -110,6 +110,14 @@ class FakeProxmoxCluster
     public array $permissions = [];
 
     /**
+     * What GET /cluster/tasks answers: Proxmox lists every task of the cluster to a
+     * token with Sys.Audit, also those of guests outside the resource pool.
+     *
+     * @var list<array<string, mixed>>
+     */
+    public array $clusterTasks = [];
+
+    /**
      * Privileges per path that Proxmox reports with propagate = 0, like those a
      * VM inherits from its pool. They are granted all the same.
      *
@@ -461,6 +469,7 @@ class FakeProxmoxCluster
                 ...array_fill_keys($this->unpropagatedPermissions[$query['path']] ?? [], 0),
             ]]),
             $path === '/cluster/resources' => $this->ok($this->resources()),
+            $path === '/cluster/tasks' => $this->ok($this->clusterTasks),
             $path === '/cluster/firewall/options' => $this->ok($this->datacenterFirewall),
             in_array($path, ['/cluster/ha/status/current', '/cluster/ha/resources'], true) => $this->ok([]),
             $path === '/cluster/status' => $this->ok(array_map(fn (string $node) => ['type' => 'node', 'name' => $node, 'online' => 1], $this->nodes)),

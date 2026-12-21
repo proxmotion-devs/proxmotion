@@ -154,8 +154,8 @@ SDK imports: AppInput, AppText, FitProblem, Ipv4FieldsProps, NewServerResources,
 
 Phase 6 | pages/admin/servers/Adopt.vue | covered
 Discovery, conflicts and adoption confirmation.
-Inputs: clusters, cluster, candidates, outside, error, billingSystems, packages, addresses
-Controller routes: @/routes/admin/servers/adopt:pool,store | @/routes/admin/servers:adopt
+Inputs: clusters, cluster, candidates, error, billingSystems, packages, addresses
+Controller routes: @/routes/admin/servers/adopt:store | @/routes/admin/servers:adopt
 SDK imports: ServerAdoptionProps, StatusTone, mergeClasses, screenLinks, useFormatters, useServerAdoption
 
 Phase 6 | pages/admin/servers/bulk/Create.vue | covered

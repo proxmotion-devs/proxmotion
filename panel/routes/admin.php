@@ -236,7 +236,6 @@ Route::get('servers/bulk/{batch}', [ProvisioningBatchController::class, 'show'])
 Route::post('servers/bulk/{batch}/items/{position}/retry', [ProvisioningBatchController::class, 'retry'])
     ->whereNumber('position')->name('server-batches.retry');
 Route::post('servers/adopt', [AdoptionController::class, 'store'])->name('servers.adopt.store');
-Route::post('servers/adopt/pool', [AdoptionController::class, 'addToPool'])->middleware('throttle:30,1')->name('servers.adopt.pool');
 Route::post('servers/bulk-terminate', BulkTerminateController::class)->middleware('throttle:10,1')->name('servers.bulk-terminate');
 Route::get('search', GlobalSearchController::class)->middleware('throttle:admin-search')->name('search');
 Route::get('servers/search', ServerSearchController::class)->middleware('throttle:admin-search')->name('servers.search');
