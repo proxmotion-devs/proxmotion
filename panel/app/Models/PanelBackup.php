@@ -23,7 +23,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $size_bytes the encrypted archive's size
  * @property string|null $sha256 the encrypted archive's SHA-256
  * @property string $panel_version
- * @property array{tables?: array<string, int>, rows?: int, files?: int, migrations?: int, driver?: string}|null $summary
+ * @property array{tables?: array<string, int>, rows?: int, files?: int, migrations?: int, driver?: string, schema_version?: string}|null $summary
  * @property array<string, array{status: string, at: string, error?: array{key: string, replace: array<string, string|int>}}>|null $copies per remote target
  * @property array{key: string, replace: array<string, string|int>}|null $error
  * @property int|null $user_id who started it (null: the schedule or an upgrade)

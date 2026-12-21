@@ -35,6 +35,10 @@ version_only=0
 override_channel=""
 channel=""
 channel_source=""
+assume_yes=0
+keep_database=0
+rollback_to=""
+restore_archive=""
 
 usage() {
     cat <<'USAGE'
@@ -42,6 +46,8 @@ Usage: install.sh [options]
        proxmotion version [--compose]
        proxmotion upgrade [--check] [--version X.Y.Z | --stable | --rc | --beta] [--compose]
        proxmotion upgrade --list [--stable | --rc | --beta] [--compose]
+       proxmotion rollback [--to X.Y.Z] [--keep-database] [--yes] [--compose]
+       proxmotion restore ARCHIVE.pmxbackup [--yes] [--compose]
 
   --check              Show the proposed upgrade without applying it
   --list               List published releases, optionally filtered by channel
@@ -49,6 +55,9 @@ Usage: install.sh [options]
   --rc                 Include release candidates for this run
   --beta               Include release candidates and betas for this run
   --compose            Run in the Docker Compose project directory
+  --to X.Y.Z           rollback: the release to return to (native: the newest older kept one)
+  --keep-database      rollback: keep the database (only after an upgrade without migrations)
+  --yes                rollback, restore: do not ask for confirmation
 
 Automatic discovery needs python3 and curl. Set PROXMOTION_CHANNEL in the
 installation .env to persist a channel. Otherwise follow the installed version.
@@ -1108,13 +1117,263 @@ upgrade_compose() {
     log "Proxmotion $version is running."
 }
 
+# Recovery (docs/adr/0070, docs/guides/panel-recovery.md): back to an earlier release with
+# the data it last saw, or a panel backup restored from the host while the panel is down.
+
+parse_recovery_options() {
+    local command="$1"
+    shift
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --compose) compose_upgrade=1; shift ;;
+            --yes) assume_yes=1; shift ;;
+            --to)
+                [ "$command" = rollback ] || die "Unknown restore option: $1"
+                version_is_valid "${2:-}" || die "--to needs a release such as 1.2.3."
+                rollback_to="$2"
+                shift 2 ;;
+            --keep-database)
+                [ "$command" = rollback ] || die "Unknown restore option: $1"
+                keep_database=1; shift ;;
+            -h|--help) usage; exit 0 ;;
+            -*) die "Unknown $command option: $1" ;;
+            *)
+                if [ "$command" != restore ] || [ -n "$restore_archive" ]; then
+                    die "Unexpected argument: $1"
+                fi
+                restore_archive="$1"; shift ;;
+        esac
+    done
+    if [ "$command" = restore ]; then
+        [ -n "$restore_archive" ] || die "Use proxmotion restore <archive.pmxbackup> [--compose] [--yes]."
+        if [ ! -f "$restore_archive" ] || [ -L "$restore_archive" ]; then
+            die "The archive $restore_archive is not a regular file."
+        fi
+        restore_archive="$(readlink -f "$restore_archive")"
+    fi
+}
+
+confirm_recovery() {
+    printf '\n%s\n' "$1"
+    [ "$assume_yes" = 0 ] || return 0
+    [ -t 0 ] || die "Run it in a terminal to confirm, or give --yes. Nothing was changed."
+    local answer
+    read -r -p "Type yes to continue: " answer
+    [ "$answer" = yes ] || die "Nothing was changed."
+}
+
+# Kept releases older than the installed one, newest first.
+older_releases() {
+    local current="$1" item index
+    local -a found=()
+    while IFS= read -r item; do
+        version_is_valid "$item" || continue
+        is_newer "$current" "$item" || continue
+        [ -f "$PREFIX/releases/$item/panel/VERSION" ] || continue
+        for ((index=0; index<${#found[@]}; index++)); do
+            if is_newer "$item" "${found[index]}"; then
+                break
+            fi
+        done
+        found=("${found[@]:0:index}" "$item" "${found[@]:index}")
+    done < <(find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -printf '%f\n')
+    [ "${#found[@]}" = 0 ] || printf '%s\n' "${found[@]}"
+}
+
+# Whether a release's code has a panel backup restore (1.1.0 and later).
+release_restores_backups() {
+    [ -f "$1/panel/app/Console/Commands/PanelBackups/RestorePanelBackup.php" ]
+}
+
+# The mariadb-dump the native upgrade to the next version took of this one.
+native_dump_of() {
+    find "$PREFIX/backups" -maxdepth 1 -type f -name "before-$1-to-*.sql" -printf '%T@ %p\n' 2>/dev/null \
+        | sort -rn | head -n 1 | cut -d' ' -f2-
+}
+
+rollback_native() {
+    lock_native
+    [ -L "$PREFIX/current" ] || die "A native Proxmotion installation was not found."
+    cd /
+
+    local current target backup="" dump=""
+    current="$(tr -d '[:space:]' < "$PREFIX/current/panel/VERSION")"
+    version_is_valid "$current" || die "The installed version is invalid: $current"
+    target="$rollback_to"
+    if [ -z "$target" ]; then
+        target="$(older_releases "$current" | head -n 1)"
+        [ -n "$target" ] || die "No release older than $current is kept under $PREFIX/releases. Nothing was changed."
+    fi
+    is_newer "$current" "$target" || die "$target is not older than the installed $current. Nothing was changed."
+    release="$PREFIX/releases/$target"
+    [ -d "$release" ] || die "Release $target is not kept under $PREFIX/releases. Install it with install.sh --version $target, then use proxmotion restore. Nothing was changed."
+    version="$target"
+    require_release_files "$release"
+
+    if [ "$keep_database" = 0 ]; then
+        if release_restores_backups "$release"; then
+            backup="$(artisan "$PREFIX/current" panel-backups:find --kind=pre_update --schema-version="$target" 2> /dev/null)" || backup=""
+        fi
+        [ -n "$backup" ] || dump="$(native_dump_of "$target")"
+        [ -n "$backup" ] || [ -n "$dump" ] \
+            || die "No backup of the $target database was found. Nothing was changed. Give --keep-database only if the upgrade to $current ran no migrations."
+    fi
+
+    if [ "$keep_database" = 1 ]; then
+        confirm_recovery "Proxmotion goes back from $current to $target and keeps the database as it is. This only works if the upgrade to $current ran no migrations."
+    else
+        confirm_recovery "Proxmotion goes back from $current to $target with the database of ${backup:-$dump}. Every change made in the panel since that backup is lost. Nothing changes on Proxmox."
+    fi
+
+    enter_upgrade_maintenance "$PREFIX/current"
+    switch_to_release
+    load_saved_options
+    configure_services
+
+    local retry="Fix the cause and rerun sudo proxmotion rollback --to $target."
+    if [ -n "$backup" ]; then
+        log "Restoring the panel backup $backup"
+        artisan "$release" panel-backups:restore "$backup" --force \
+            || die "The restore failed: the panel stays in maintenance mode on $target. $retry"
+    elif [ -n "$dump" ]; then
+        log "Restoring the database dump $dump"
+        if ! mariadb --protocol=socket -e 'DROP DATABASE IF EXISTS proxmotion' \
+            || ! mariadb --protocol=socket < "$dump"; then
+            die "The database could not be restored: the panel stays in maintenance mode on $target. $retry"
+        fi
+        grant_database_privileges
+    fi
+    artisan "$release" proxmotion:upgrade --no-interaction --keep-down \
+        || die "The panel stays in maintenance mode on $target. $retry"
+    systemctl reload "php$PHP_VERSION-fpm"
+    start_units
+    finish_native_upgrade
+    rm -f -- "$PREFIX/upgrade.pending"
+
+    log "Proxmotion is back on $target."
+    [ "$keep_database" = 1 ] || printf 'Restored: %s\nChanges made since that backup are gone.\n' "${backup:-$dump}"
+}
+
+# The PROXMOTION_VERSION of the Compose project's .env.
+compose_configured_version() {
+    local -a pins
+    local current
+    mapfile -t pins < <(sed -nE 's/^[[:space:]]*PROXMOTION_VERSION[[:space:]]*=[[:space:]]*(.*)$/\1/p' .env)
+    [ "${#pins[@]}" -eq 1 ] || die "Set exactly one PROXMOTION_VERSION in .env."
+    current="$(sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//' <<< "${pins[0]}")"
+    version_is_valid "$current" || die "Set exactly one unquoted PROXMOTION_VERSION in .env."
+    printf '%s\n' "$current"
+}
+
+# Recovery runs in the Compose project directory, next to a regular .env file.
+require_compose_project() {
+    if [ ! -f .env ] || [ -L .env ]; then
+        die "Run from the Compose project directory with a regular .env file."
+    fi
+}
+
+rollback_compose() {
+    require_compose_project
+    lock_compose
+
+    local current target backup=""
+    current="$(compose_configured_version)"
+    [ -n "$rollback_to" ] || die "Compose keeps no older releases: give --to X.Y.Z. Nothing was changed."
+    target="$rollback_to"
+    is_newer "$current" "$target" || die "$target is not older than the configured $current. Nothing was changed."
+
+    if [ "$keep_database" = 0 ]; then
+        backup="$(compose_for_version "$current" run --rm -T migrate php artisan panel-backups:find \
+            --kind=pre_update --schema-version="$target" 2> /dev/null | tr -d '\r' | tail -n 1)" || backup=""
+        [ -n "$backup" ] \
+            || die "No pre-update panel backup of $target was found. Nothing was changed. Give --keep-database only if the upgrade to $current ran no migrations."
+        confirm_recovery "Proxmotion goes back from $current to $target with the panel backup $backup. Every change made in the panel since that backup is lost. Nothing changes on Proxmox."
+    else
+        confirm_recovery "Proxmotion goes back from $current to $target and keeps the database as it is. This only works if the upgrade to $current ran no migrations."
+    fi
+
+    log "Pulling Proxmotion $target images"
+    compose_for_version "$target" pull web nginx console-proxy \
+        || die "Could not pull every $target image. Nothing was changed."
+    # Stopped, the panel is closed: nothing writes while the database is replaced.
+    compose_for_version "$current" stop nginx web worker scheduler reverb console-proxy \
+        || die "Could not stop the panel's containers."
+    version="$target"
+    write_compose_version
+    if [ -n "$backup" ]; then
+        log "Restoring the panel backup $backup"
+        compose_for_version "$target" run --rm -T migrate php artisan panel-backups:restore "$backup" --force \
+            || die "The restore failed. The panel is stopped and .env names $target. Fix the cause and rerun proxmotion rollback --compose --to $target."
+    fi
+    compose_for_version "$target" up -d --wait \
+        || die "Compose could not start $target. Check docker compose logs migrate."
+    compose_panel_up || die "The panel does not answer /up. Check docker compose logs web nginx."
+    log "Proxmotion is back on $target."
+    [ -z "$backup" ] || printf 'Restored: %s\nChanges made since that backup are gone.\n' "$backup"
+}
+
+restore_native() {
+    lock_native
+    [ -L "$PREFIX/current" ] || die "A native Proxmotion installation was not found."
+    release_restores_backups "$PREFIX/current" || die "This version cannot restore panel backups. Install 1.1.0 or later first."
+    cd /
+
+    local directory="$PREFIX/shared/storage/app/private/panel-backups" copy
+    install -d -o "$APP_USER" -g "$APP_USER" -m 0700 "$directory"
+    copy="$directory/$(basename "$restore_archive")"
+    if [ "$restore_archive" != "$copy" ]; then
+        [ ! -e "$copy" ] || die "$copy exists already: restore that one, or move it away first."
+        install -o "$APP_USER" -g "$APP_USER" -m 0600 "$restore_archive" "$copy"
+    fi
+    confirm_recovery "Every record of the panel, its branding and theme packages are replaced with $(basename "$copy"). Changes made since it was taken are lost. Nothing changes on Proxmox."
+    artisan "$PREFIX/current" panel-backups:restore "$copy" --force \
+        || die "The restore failed (see above). The archive stays at $copy."
+    log "The panel was restored from $(basename "$copy")."
+}
+
+restore_compose() {
+    require_compose_project
+    lock_compose
+
+    local current work
+    current="$(compose_configured_version)"
+    confirm_recovery "Every record of the panel, its branding and theme packages are replaced with $(basename "$restore_archive"). Changes made since it was taken are lost. Nothing changes on Proxmox."
+    # A copy the container's user can read; the archive itself is encrypted.
+    work="$(mktemp -d)"
+    install -m 0644 "$restore_archive" "$work/restore.pmxbackup"
+    if ! compose_for_version "$current" run --rm -T -v "$work/restore.pmxbackup:/tmp/restore.pmxbackup:ro" \
+        migrate php artisan panel-backups:restore /tmp/restore.pmxbackup --force; then
+        rm -rf -- "$work"
+        die "The restore failed (see above)."
+    fi
+    rm -rf -- "$work"
+    log "The panel was restored from $(basename "$restore_archive")."
+}
+
+recover() {
+    local command="$1"
+    shift
+    parse_recovery_options "$command" "$@"
+    case "$command:$compose_upgrade" in
+        rollback:0) rollback_native ;;
+        rollback:1) rollback_compose ;;
+        restore:0) restore_native ;;
+        restore:1) restore_compose ;;
+    esac
+}
+
 main() {
     if [ "${0##*/}" = proxmotion ]; then
         case "${1:-}" in
-            upgrade|version) ;;
+            upgrade|version|rollback|restore) ;;
             ''|-h|--help) usage; return ;;
-            *) die "Use proxmotion upgrade, proxmotion version or proxmotion --help." ;;
+            *) die "Use proxmotion upgrade, rollback, restore, version or --help." ;;
         esac
+    fi
+
+    if [ "${1:-}" = rollback ] || [ "${1:-}" = restore ]; then
+        recover "$@"
+        return
     fi
 
     if [ "${1:-}" = upgrade ] || [ "${1:-}" = version ]; then
