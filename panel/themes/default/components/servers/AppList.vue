@@ -101,8 +101,7 @@ const {
                     :key="app.slug"
                     class="opacity-70"
                 >
-                    <span class="font-medium">{{ app.name }}</span
-                    >:
+                    <span class="font-medium">{{ app.name }}</span>:
                     {{ app.reason }}
                 </li>
             </ul>

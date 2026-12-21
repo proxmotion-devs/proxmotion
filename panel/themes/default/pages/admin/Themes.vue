@@ -216,8 +216,7 @@ const { cancel, form, inspect, input, inspecting, submit } = useThemes(props);
                         {{ theme.key
                         }}<template v-if="!theme.package && theme.version">
                             · v{{ theme.version }}</template
-                        >
-                        <template v-if="theme.parent">
+                        > <template v-if="theme.parent">
                             · {{ $t('Parent') }} {{ theme.parent }}</template
                         >
                         {{ theme.publisher }}
