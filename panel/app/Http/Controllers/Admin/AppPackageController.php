@@ -66,25 +66,27 @@ class AppPackageController extends Controller
 
     public function install(Request $request, string $package, AppPackages $packages, #[CurrentUser] User $admin): RedirectResponse
     {
-        $data = $this->cached($admin, $package);
+        return Cache::lock("app-package-install:{$admin->id}:{$package}", 30)->block(15, function () use ($request, $package, $packages, $admin): RedirectResponse {
+            $data = $this->cached($admin, $package);
 
-        try {
-            $result = $packages->install($data, $admin, $request->ip());
-        } catch (PackageRefused $e) {
-            $this->toast('error', $e->getMessage());
+            try {
+                $result = $packages->install($data, $admin, $request->ip());
+            } catch (PackageRefused $e) {
+                $this->toast('error', $e->getMessage());
 
-            return back();
-        }
+                return back();
+            }
 
-        Cache::forget(self::key($admin, $package));
-        $this->toast($result === 'held' ? 'info' : 'success', match ($result) {
-            'created' => 'App installed from the package.',
-            'updated' => 'App updated from the package.',
-            'held' => 'Saved for later: an administrator edited this app in place. Compare the new version in the editor.',
-            default => 'This version is installed already.',
+            Cache::forget(self::key($admin, $package));
+            $this->toast($result === 'held' ? 'info' : 'success', match ($result) {
+                'created' => 'App installed from the package.',
+                'updated' => 'App updated from the package.',
+                'held' => 'Saved for later: an administrator edited this app in place. Compare the new version in the editor.',
+                default => 'This version is installed already.',
+            });
+
+            return to_route('admin.apps.index');
         });
-
-        return to_route('admin.apps.index');
     }
 
     /**

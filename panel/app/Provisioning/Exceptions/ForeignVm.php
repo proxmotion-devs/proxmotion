@@ -22,4 +22,10 @@ final class ForeignVm extends RuntimeException
     {
         return new self("VM {$vmid} was not created by Proxmotion for this server (its notes or MAC address belong to another VM), so the panel left it alone. Check the VMID on Proxmox.");
     }
+
+    /** A VM that is not in the cluster's resource pool (docs/adr/0071 §2). */
+    public static function outsidePool(int $vmid, string $pool): self
+    {
+        return new self("VM {$vmid} is not in the resource pool {$pool}, so the panel left it alone. Put it back into the pool on Proxmox if it is this server's.");
+    }
 }

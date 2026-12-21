@@ -4,6 +4,7 @@ use App\Domain\Dashboard\Attention;
 use App\Domain\Reports\Reports;
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\PowerAction;
 use App\Http\Controllers\Admin\AdoptionController;
 use App\Http\Controllers\Admin\ApiTokenController;
 use App\Http\Controllers\Admin\AppController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\Admin\PanelSettingsController;
 use App\Http\Controllers\Admin\PlacementGroupController;
 use App\Http\Controllers\Admin\ProvisioningBatchController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\ServerBackupController;
 use App\Http\Controllers\Admin\ServerController;
 use App\Http\Controllers\Admin\ServerFirewallController;
@@ -206,7 +208,13 @@ Route::post('app-installations/{appInstallation}/uninstall', [AppController::cla
 Route::post('app-installations/{appInstallation}/upgrade', [AppController::class, 'upgrade'])->middleware('throttle:10,1')->name('app-installations.upgrade');
 Route::post('app-installations/{appInstallation}/actions/{action}', [AppController::class, 'action'])->where('action', '[a-z][a-z0-9_]{0,39}')->middleware('throttle:20,1')->name('app-installations.action');
 
-Route::resource('users', UserController::class)->only(['index', 'store']);
+Route::resource('users', UserController::class)->only(['index', 'store', 'update']);
+// Account state and sessions of other administrators (docs/adr/0067 §3).
+Route::post('users/{user}/disable', [UserController::class, 'disable'])->middleware('throttle:20,1')->name('users.disable');
+Route::post('users/{user}/enable', [UserController::class, 'enable'])->middleware('throttle:20,1')->name('users.enable');
+Route::delete('users/{user}/two-factor', [UserController::class, 'resetTwoFactor'])->middleware('throttle:20,1')->name('users.two-factor.reset');
+Route::delete('users/{user}/sessions', [UserController::class, 'endSessions'])->middleware('throttle:20,1')->name('users.sessions.destroy');
+Route::resource('roles', RoleController::class)->only(['store', 'update', 'destroy']);
 Route::resource('billing-systems', BillingSystemController::class)->only(['index', 'store', 'update']);
 Route::post('billing-systems/{billingSystem}/tokens', [ApiTokenController::class, 'store'])->name('billing-systems.tokens.store');
 // Revoking ("destroy") keeps the token for the audit log; it can never be used again.
@@ -228,14 +236,13 @@ Route::get('servers/bulk/{batch}', [ProvisioningBatchController::class, 'show'])
 Route::post('servers/bulk/{batch}/items/{position}/retry', [ProvisioningBatchController::class, 'retry'])
     ->whereNumber('position')->name('server-batches.retry');
 Route::post('servers/adopt', [AdoptionController::class, 'store'])->name('servers.adopt.store');
-Route::post('servers/adopt/pool', [AdoptionController::class, 'addToPool'])->middleware('throttle:30,1')->name('servers.adopt.pool');
 Route::post('servers/bulk-terminate', BulkTerminateController::class)->middleware('throttle:10,1')->name('servers.bulk-terminate');
 Route::get('search', GlobalSearchController::class)->middleware('throttle:admin-search')->name('search');
 Route::get('servers/search', ServerSearchController::class)->middleware('throttle:admin-search')->name('servers.search');
 Route::resource('servers', ServerController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
 Route::post('servers/{server}/suspend', [ServerController::class, 'suspend'])->middleware('can:manageQemu,server')->name('servers.suspend');
 Route::post('servers/{server}/unsuspend', [ServerController::class, 'unsuspend'])->middleware('can:manageQemu,server')->name('servers.unsuspend');
-Route::post('servers/{server}/power/{action}', [ServerController::class, 'power'])->middleware('throttle:20,1')->name('servers.power');
+Route::post('servers/{server}/power/{action}', [ServerController::class, 'power'])->whereIn('action', array_column(PowerAction::cases(), 'value'))->middleware('throttle:20,1')->name('servers.power');
 // Live figures of the server page, which also mark it as watched (docs/adr/0036).
 Route::get('servers/{server}/stats', ServerStatsController::class)->middleware('throttle:30,1')->name('servers.stats');
 // Usage history of the server page's Usage tab (docs/adr/0050).

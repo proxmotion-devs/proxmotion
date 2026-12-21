@@ -142,6 +142,16 @@ export function useDashboard(props: Readonly<Props>) {
             href: servers({ query: { status: 'error' } }),
             danger: props.scopedServers.error > 0,
         },
+        // Servers being terminated are not counted as live; shown only while any are.
+        ...(props.scopedServers.terminating > 0
+            ? [
+                  {
+                      label: 'Being deleted',
+                      value: props.scopedServers.terminating,
+                      href: servers({ query: { status: 'terminating' } }),
+                  },
+              ]
+            : []),
     ]);
 
     const guests = computed(() => {

@@ -608,6 +608,26 @@ server_address() {
     printf 'localhost'
 }
 
+# The local Redis of a first install: loopback only and a password, in a drop-in that
+# redis.conf includes once. Upgrades never call it, so a Redis set up by hand stays as it is.
+configure_redis_auth() {
+    local password="$1" conf=/etc/redis/redis.conf dropin=/etc/redis/proxmotion.conf bind='127.0.0.1 ::1'
+
+    [ -f "$conf" ] || { log "Not configuring Redis: $conf does not exist"; return 0; }
+
+    # Redis 6.2 and later skip an address that cannot be bound (IPv6 turned off) with "-".
+    if grep -Eq 'v=([7-9]|[1-9][0-9]+)\.|v=6\.([2-9]|[1-9][0-9])\.' <<< "$(redis-server --version 2> /dev/null)"; then
+        bind='127.0.0.1 -::1'
+    fi
+
+    ( umask 077; printf 'bind %s\nrequirepass %s\n' "$bind" "$password" > "$dropin" )
+    chown root:redis "$dropin"
+    chmod 0640 "$dropin"
+
+    grep -qxF "include $dropin" "$conf" || printf '\n# Proxmotion (install.sh)\ninclude %s\n' "$dropin" >> "$conf"
+    systemctl restart redis-server
+}
+
 # On the first run only: the database, its user and .env. Later runs never touch .env.
 write_environment() {
     local env="$PREFIX/shared/.env"
@@ -622,8 +642,10 @@ write_environment() {
     fi
 
     log "Creating the database and $env"
-    local db_password url
+    local db_password redis_password url
     db_password="$(random 24)"
+    redis_password="$(random 32)"
+    configure_redis_auth "$redis_password"
 
     mariadb <<SQL
 CREATE DATABASE IF NOT EXISTS proxmotion CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -648,6 +670,8 @@ SQL
 APP_NAME=Proxmotion
 APP_ENV=production
 APP_KEY=base64:$(head -c 32 /dev/urandom | base64)
+# Encrypts panel backups (docs/adr/0068): keep a copy with APP_KEY outside this server.
+PROXMOTION_BACKUP_KEY=base64:$(head -c 32 /dev/urandom | base64)
 APP_DEBUG=false
 APP_URL=$url
 APP_LOCALE=en
@@ -673,6 +697,7 @@ CACHE_STORE=redis
 QUEUE_CONNECTION=redis
 REDIS_CLIENT=phpredis
 REDIS_HOST=127.0.0.1
+REDIS_PASSWORD=$redis_password
 REDIS_PORT=6379
 
 # A TLS proxy in front of nginx: its addresses (docs/adr/0054). Empty when nginx faces the internet.
@@ -734,7 +759,10 @@ grant_database_privileges() {
                 log "Not adding the database user proxmotion@127.0.0.1: DB_PASSWORD in $PREFIX/shared/.env is not one install.sh can use"
                 ;;
             *)
-                mariadb -e "CREATE USER 'proxmotion'@'127.0.0.1' IDENTIFIED BY '$password'"
+                # On standard input, so the password never shows in the process list.
+                mariadb <<SQL
+CREATE USER 'proxmotion'@'127.0.0.1' IDENTIFIED BY '$password';
+SQL
                 ;;
         esac
     fi
@@ -774,6 +802,16 @@ configure_services() {
     allowed_origins="$(sed -n 's/^CONSOLE_PROXY_ALLOWED_ORIGINS=//p' "$PREFIX/shared/.env" | tail -n 1)"
     case "$allowed_origins" in
         ''|'""'|"''") allowed_origins="$(sed -n 's/^APP_URL=//p' "$PREFIX/shared/.env" | tail -n 1)" ;;
+    esac
+    secret="${secret%$'\r'}"
+    case "$secret" in
+        \"*\") secret="${secret#\"}"; secret="${secret%\"}" ;;
+        \'*\') secret="${secret#\'}"; secret="${secret%\'}" ;;
+    esac
+    allowed_origins="${allowed_origins%$'\r'}"
+    case "$allowed_origins" in
+        \"*\") allowed_origins="${allowed_origins#\"}"; allowed_origins="${allowed_origins%\"}" ;;
+        \'*\') allowed_origins="${allowed_origins#\'}"; allowed_origins="${allowed_origins%\'}" ;;
     esac
     install -m 0640 -o root -g "$APP_USER" /dev/null "$PREFIX/shared/console-proxy.env"
     printf 'CONSOLE_PROXY_SECRET=%s\nALLOWED_ORIGINS=%s\n' "$secret" "$allowed_origins" > "$PREFIX/shared/console-proxy.env"

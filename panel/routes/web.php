@@ -6,7 +6,8 @@ use Illuminate\Support\Facades\Route;
 // There is no client panel (docs/adr/0007): customers use their billing system.
 Route::redirect('/', '/admin')->name('home');
 
-Route::middleware(['auth', 'verified', '2fa'])
+// Every admin route needs the permissions RoutePermissions gives it (docs/adr/0067).
+Route::middleware(['auth', 'verified', '2fa', 'admin.permission'])
     ->prefix('admin')
     ->name('admin.')
     ->group(__DIR__.'/admin.php');

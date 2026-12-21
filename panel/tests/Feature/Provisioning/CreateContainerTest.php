@@ -75,6 +75,10 @@ class CreateContainerTest extends TestCase
             if (str_ends_with($path, '/cluster/nextid')) {
                 return Http::response(['data' => 11000]);
             }
+            // The container is created into the resource pool (docs/adr/0071).
+            if ($path === '/api2/json/pools/proxmotion' && $request->method() === 'GET') {
+                return Http::response(['data' => ['members' => $config === null ? [] : [['vmid' => 11000, 'type' => 'lxc']]]]);
+            }
             if (str_ends_with($path, '/lxc') && $request->method() === 'POST') {
                 $this->assertSame('1', (string) $request['unprivileged']);
                 $this->assertSame('nesting=1', $request['features']);

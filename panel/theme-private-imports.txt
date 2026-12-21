@@ -154,8 +154,8 @@ SDK imports: AppInput, AppText, FitProblem, Ipv4FieldsProps, NewServerResources,
 
 Phase 6 | pages/admin/servers/Adopt.vue | covered
 Discovery, conflicts and adoption confirmation.
-Inputs: clusters, cluster, candidates, outside, error, billingSystems, packages, addresses
-Controller routes: @/routes/admin/servers/adopt:pool,store | @/routes/admin/servers:adopt
+Inputs: clusters, cluster, candidates, error, billingSystems, packages, addresses
+Controller routes: @/routes/admin/servers/adopt:store | @/routes/admin/servers:adopt
 SDK imports: ServerAdoptionProps, StatusTone, mergeClasses, screenLinks, useFormatters, useServerAdoption
 
 Phase 6 | pages/admin/servers/bulk/Create.vue | covered
@@ -184,9 +184,9 @@ SDK imports: ContainerDetailsProps, ContainerReinstallProps, PowerAction, Server
 
 Phase 8 | pages/admin/users/Index.vue | covered
 Staff management, account state and protected actions.
-Inputs: users
-Controller routes: @/routes/admin/users:store
-SDK imports: AdministratorsProps, StatusTone, mergeClasses, screenLinks, useAdministrators
+Inputs: users, roles?, permissions?, canManage?, canManageRoles?
+Controller routes: @/routes/admin/roles:destroy,store,update | @/routes/admin/users/sessions:destroy | @/routes/admin/users/two-factor:reset | @/routes/admin/users:disable,enable,store,update
+SDK imports: AdministratorsProps, PermissionOverride, StatusTone, groupPermissions, mergeClasses, screenLinks, useAccessEditor, useAccountActions, useAdministrators, useFormatters, useRoleEditor
 
 Phase 8 | pages/admin/billing-systems/Index.vue | covered
 Integrations, token scopes, one-time display and revocation.

@@ -136,27 +136,32 @@ final readonly class PermissionChecker
         // Pool.Audit: without it Proxmox leaves `pool` out of /cluster/resources, so the
         // panel sees no VM in the pool (adoption, unmanaged VMs in drift reports;
         // verified 2026-12-09, PVE 9.3.1). An ACL on the pool replaces PVEAuditor from /.
-        $vmPrivileges = $pool !== null ? [...$vmPrivileges, 'Pool.Allocate', 'Pool.Audit'] : $vmPrivileges;
+        $poolPrivileges = $pool !== null ? [...$vmPrivileges, 'Pool.Allocate', 'Pool.Audit'] : $vmPrivileges;
 
         $requirements = [
-            ['/', 'Read nodes, storages and networks', ['Sys.Audit', 'Datastore.Audit', 'VM.Audit'], self::DANGEROUS_PRIVILEGES],
-            [$vmPath, 'Create and manage servers', $vmPrivileges, []],
+            // Not VM.Audit: from / it reaches every guest of the datacenter, see /vms below (docs/adr/0071 §3).
+            ['/', 'Read nodes, storages and networks', ['Sys.Audit'], self::DANGEROUS_PRIVILEGES],
+            [$vmPath, 'Create and manage servers', $poolPrivileges, []],
             // Datastore.Audit again: an ACL on /storage replaces PVEAuditor from /, and
             // without it /cluster/resources lists no storage, so every storage
             // became unavailable at the next sync (verified 2026-12-11, PVE 9.3.1).
-            ['/storage', 'Allocate server disks', ['Datastore.AllocateSpace', 'Datastore.Audit'], []],
+            // Never Datastore.Allocate: it reaches every volume and backup of every guest,
+            // also those outside the pool on Proxmox Backup Server (docs/adr/0071 §3).
+            ['/storage', 'Allocate server disks', ['Datastore.AllocateSpace', 'Datastore.Audit'], $pool !== null ? ['Datastore.Allocate'] : []],
             ['/sdn/zones/localnetwork', 'Attach servers to bridges', ['SDN.Use'], []],
         ];
 
         if ($pool !== null) {
-            // With a pool, the token must not be able to touch VMs outside of it.
-            $requirements[] = ['/vms', 'Must not manage VMs outside the resource pool', [], ['VM.Allocate', 'VM.PowerMgmt', 'VM.Config.Disk']];
+            // With a pool, the token must not be able to see or touch VMs outside of it
+            // (/vms is what every VM outside the pool inherits).
+            $requirements[] = ['/vms', 'Must not see or manage VMs outside the resource pool', [], $vmPrivileges];
         }
 
-        // Templates the panel clones (mapped to an OS template) must be clonable — with a
-        // resource pool, that means they must be in it. Other templates on the cluster are not the panel's business.
+        // Templates the panel clones (mapped to an OS template) must be readable and clonable:
+        // in the resource pool, in a templates pool, or with an ACL of their own (docs/adr/0071 §3).
+        // Other templates on the cluster are not the panel's business.
         foreach ($cluster->proxmoxTemplates()->whereHas('osTemplates')->orderBy('vmid')->pluck('vmid') as $vmid) {
-            $requirements[] = ["/vms/{$vmid}", 'Clone this template (it must be in the resource pool)', ['VM.Clone'], []];
+            $requirements[] = ["/vms/{$vmid}", 'Clone this template (PVETemplateUser on it, or the template in a pool the token reads)', ['VM.Audit', 'VM.Clone'], []];
         }
 
         return $requirements;

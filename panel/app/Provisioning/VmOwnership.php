@@ -31,6 +31,9 @@ use App\Proxmox\Resources\QemuResource;
  *    check is left out where an operation of the server itself may just have
  *    changed the MAC (the later runs of a staged task).
  *
+ * assertServer() also refuses a VM that is not a member of the cluster's
+ * resource pool (docs/adr/0071 §2): outside it the panel acts on nothing.
+ *
  * A VMID Proxmox has no VM under passes: there is nothing to protect.
  */
 final readonly class VmOwnership
@@ -54,7 +57,8 @@ final readonly class VmOwnership
     }
 
     /**
-     * Refuse a foreign VM or container under the server's VMID on its node.
+     * Refuse a foreign VM or container under the server's VMID on its node,
+     * and one outside the cluster's resource pool.
      *
      * @throws ForeignVm
      */
@@ -63,6 +67,12 @@ final readonly class VmOwnership
         $config = $server->guest_type === GuestType::Lxc
             ? $client->lxc($server->node->name)->config($server->vmid)
             : $client->qemu($server->node->name)->config($server->vmid);
+
+        $pool = $server->cluster->resource_pool;
+
+        if ($config !== null && $pool !== null && ! in_array($server->vmid, $client->pools()->members($pool), true)) {
+            throw ForeignVm::outsidePool($server->vmid, $pool);
+        }
 
         if ($server->guest_type === GuestType::Lxc) {
             if ($config !== null && ! $server->matchesLxcDescription(trim(is_string($config['description'] ?? null) ? $config['description'] : ''))) {

@@ -44,13 +44,15 @@ class DashboardTest extends TestCase
         Server::factory()->create(['status' => ServerStatus::Provisioning]);
         Server::factory()->create(['status' => ServerStatus::Reinstalling]);
         Server::factory()->create(['status' => ServerStatus::Error]);
+        Server::factory()->create(['status' => ServerStatus::Terminating]);
         Server::factory()->create(['status' => ServerStatus::Terminated]);
 
+        // A server being terminated is neither live nor work in progress.
         $this->get(route('admin.dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('admin/Dashboard')
-                ->where('scopedServers', ['total' => 6, 'active' => 2, 'suspended' => 1, 'busy' => 2, 'error' => 1]));
+                ->where('scopedServers', ['total' => 6, 'active' => 2, 'suspended' => 1, 'busy' => 2, 'terminating' => 1, 'error' => 1]));
     }
 
     public function test_the_alerts_name_the_tasks_that_failed_in_the_last_24_hours(): void

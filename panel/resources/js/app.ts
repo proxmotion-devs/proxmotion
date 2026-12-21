@@ -9,6 +9,7 @@ import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeConnectionToast } from '@/lib/connectionToast';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { installI18n } from '@/lib/i18n';
+import { initializePageLocale } from '@/lib/pageLocale';
 import { visitOptions } from '@/lib/visitDefaults';
 
 // The name of Panel settings > Branding (docs/adr/0053), read on every title.
@@ -68,3 +69,6 @@ initializeFlashToast();
 
 // ...and say so when the panel cannot be reached at all.
 initializeConnectionToast();
+
+// Signing in or out may change the language without a full page load.
+initializePageLocale();

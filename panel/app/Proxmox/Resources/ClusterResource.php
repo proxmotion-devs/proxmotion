@@ -17,7 +17,11 @@ use App\Proxmox\ProxmoxClient;
 
 final readonly class ClusterResource
 {
-    public function __construct(private ProxmoxClient $client) {}
+    /**
+     * @param  string|null  $resourcePool  the cluster's resource pool: guests outside it
+     *                                     (templates aside) are never listed (docs/adr/0071)
+     */
+    public function __construct(private ProxmoxClient $client, private ?string $resourcePool = null) {}
 
     public function status(): ClusterStatus
     {
@@ -81,27 +85,61 @@ final readonly class ClusterResource
     }
 
     /**
+     * The guests of the cluster's resource pool and the templates the token may
+     * read; with no resource pool, every guest (docs/adr/0071 §1). A guest
+     * outside the pool is never listed, counted or matched, even when the token
+     * can read it.
+     *
      * @return list<VmResource>
      */
     public function guests(): array
     {
-        return array_map(
+        $guests = array_map(
             VmResource::fromArray(...),
             self::listOfArrays($this->client->get('/cluster/resources', ['type' => 'vm'])),
         );
+
+        if ($this->resourcePool === null) {
+            return $guests;
+        }
+
+        return array_values(array_filter(
+            $guests,
+            fn (VmResource $guest) => $guest->template || $guest->pool === $this->resourcePool,
+        ));
     }
 
     /**
-     * The cluster's recent tasks, newest first; only those the token may see (Sys.Audit).
+     * The cluster's recent tasks, newest first; only those the token may see
+     * (Sys.Audit), less those of guests outside the resource pool (docs/adr/0071
+     * §1). Tasks without a guest (node tasks) are kept.
      *
+     * @param  list<VmResource>|null  $guests  guests() when the caller read them already
      * @return list<ClusterTask>
      */
-    public function tasks(): array
+    public function tasks(?array $guests = null): array
     {
-        return array_map(
+        $tasks = array_map(
             ClusterTask::fromArray(...),
             self::listOfArrays($this->client->get('/cluster/tasks')),
         );
+
+        if ($this->resourcePool === null) {
+            return $tasks;
+        }
+
+        $visible = array_flip(array_map(fn (VmResource $guest) => $guest->vmid, $guests ?? $this->guests()));
+
+        return array_values(array_filter(
+            $tasks,
+            fn (ClusterTask $task) => ! self::namesGuest($task) || isset($visible[(int) $task->id]),
+        ));
+    }
+
+    /** Whether a task's id is a VMID (guest tasks: qmstart, vzdump of one guest, …). */
+    private static function namesGuest(ClusterTask $task): bool
+    {
+        return $task->id !== null && ctype_digit($task->id);
     }
 
     /**

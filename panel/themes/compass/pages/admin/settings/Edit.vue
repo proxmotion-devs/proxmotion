@@ -22,6 +22,9 @@ const {
     usageActionOptions,
     passwordCharacterOptions,
     passwordExampleText,
+    panelBackupScheduleOptions,
+    panelBackupTargetLabels,
+    togglePanelBackupTarget,
 } = usePanelSettings(props);
 type Field = keyof ReturnType<typeof form.data>;
 const fields = computed(() =>
@@ -39,6 +42,7 @@ const options = computed<
     suspend_mode: suspendModeOptions.value,
     usage_action: usageActionOptions.value,
     password_characters: passwordCharacterOptions.value,
+    panel_backup_schedule: panelBackupScheduleOptions.value,
 }));
 const images = ['logo', 'logo_dark', 'favicon'] as const;
 </script>
@@ -81,6 +85,29 @@ const images = ['logo', 'logo_dark', 'favicon'] as const;
                         {{ item.label }}
                     </option>
                 </select>
+                <span v-else-if="key === 'panel_backup_targets'">
+                    <label
+                        v-for="(label, target) in panelBackupTargetLabels"
+                        :key="target"
+                        ><input
+                            type="checkbox"
+                            :checked="
+                                form.panel_backup_targets.includes(target)
+                            "
+                            :disabled="
+                                !environment.panel_backup_targets.includes(
+                                    target,
+                                )
+                            "
+                            @change="
+                                togglePanelBackupTarget(
+                                    target,
+                                    ($event.target as HTMLInputElement).checked,
+                                )
+                            "
+                        />{{ $t(label) }}</label
+                    >
+                </span>
                 <input
                     v-else-if="typeof form[key] === 'boolean'"
                     type="checkbox"

@@ -5,9 +5,11 @@ namespace App\Providers;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Responses\ClearsHistoryOnLogout;
 use App\Http\Responses\ConfirmsPasswordOnLogin;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -50,6 +52,15 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureActions(): void
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
+
+        // Fortify's own check, refusing disabled accounts with the same answer as a wrong
+        // password, so a disabled account cannot be told apart (docs/adr/0067 §3).
+        Fortify::authenticateUsing(static function (Request $request): ?User {
+            $user = User::query()->where(Fortify::username(), $request->input(Fortify::username()))->first();
+
+            return $user instanceof User && ! $user->isDisabled()
+                && Hash::check((string) $request->input('password'), $user->password) ? $user : null;
+        });
 
         // Return the same response for unknown emails as for sent links so unauthenticated
         // callers cannot enumerate administrator email addresses.

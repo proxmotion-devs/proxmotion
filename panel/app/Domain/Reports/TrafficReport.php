@@ -57,7 +57,7 @@ final class TrafficReport implements Report
         $inLocation = fn (Builder $query) => $query->when($locationId !== null, fn ($query) => $query->where('location_id', $locationId));
 
         $rows = array_values(TrafficPeriod::query()
-            ->whereDate('period_start', $start->toDateString())
+            ->forPeriodStart($start->toDateString())
             ->whereHas('server', $inLocation)
             ->with([
                 'server:id,uuid,hostname,location_id,package_id,billing_system_id,external_id,traffic_bytes',

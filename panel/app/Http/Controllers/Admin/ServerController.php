@@ -484,7 +484,7 @@ class ServerController extends Controller
             'agent' => Inertia::defer(fn () => $liveState()['power'] === 'running' ? $agent->reachable($server) : null),
             'apps' => fn () => $server->appInstallations()
                 ->with([
-                    'recipe:id,slug,name,is_active,latest_version_id', 'recipe.latestVersion', 'version',
+                    'recipe:id,slug,name,is_active,latest_version_id', 'recipe.latestVersion', 'recipe.osVersions:id', 'version',
                     'runs' => fn ($query) => $query->with(['targetVersion', 'log:id,uuid,app_run_id'])->latest('id')->limit(50),
                     // Without their content: the dialog fetches it (docs/adr/0021).
                     'logs' => fn ($query) => $query->select(['id', 'uuid', 'app_installation_id', 'attempt', 'created_at'])->latest('id'),

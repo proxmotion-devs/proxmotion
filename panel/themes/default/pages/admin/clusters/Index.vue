@@ -60,7 +60,7 @@ const removeCluster = infrastructureRemoval.cluster;
                 <li>
                     {{
                         $t(
-                            'Give the user PVEVMAdmin and PVEPoolAdmin on the pool, PVEAuditor on / and PVEDatastoreUser on /storage.',
+                            'Give the user PVEVMAdmin and PVEPoolAdmin on the pool, a role with Sys.Audit, Datastore.Audit and SDN.Audit (no VM.Audit) on /, PVEDatastoreUser on /storage and PVETemplateUser on each template outside the pool.',
                         )
                     }}
                 </li>

@@ -86,7 +86,19 @@ Every change to Proxmox runs **in the queue**. HTTP requests never wait for Prox
 
 ## 3. Admin panel
 
-The admin panel is for staff. **Every panel user is an administrator**; there are no roles.
+The admin panel is for staff. Access is decided by **roles and permissions** ([ADR 0067](../adr/0067-roles-resource-scopes-and-audit-trail.md)):
+
+- Every page and action needs a permission: viewing servers, each power action, reinstalls, terminations, backups, settings, billing systems and so on. A page or action that has none mapped is refused.
+- A role holds a set of permissions. The built-in roles are *Owner* (everything, and it cannot be locked out), *System administrator*, *Technical support*, *Network administrator*, *Read only* and *Auditor*. Each administrator can also get extra permissions or have some taken away.
+- Panel-wide permissions, such as settings, billing systems, users and themes, count only for administrators who see the whole infrastructure.
+- Nobody changes their own access. Administrators grant only what they hold themselves, only an Owner makes someone an Owner, and the last Owner cannot lose the role.
+- On upgrade, every existing administrator becomes an Owner. The first administrator of a new install is an Owner too. Administrators created later start with no access until someone grants it.
+- The search panel and the live statistics channel follow the same permissions. The menu shows only the pages an administrator may open.
+- *Administrators* lists each account with its role, overrides, state, two-factor status, last sign-in (time and address) and who created it. Administrators with *Create, change and disable administrators* set another account's role, single allowed or denied permissions and whether it sees all infrastructure; disable and enable it; reset its two-factor authentication; or end all its sessions. A disabled account cannot sign in, and its open sessions end at their next request. Every change is written to the audit log.
+- The *Roles* tab lists the roles with how many permissions and administrators each has. Administrators with *Manage roles* create, edit, copy and delete roles (not the Owner role, and not one that administrators still hold), with the permissions in groups.
+- An administrator without the dashboard goes to the first page they may open after signing in; one without any permission lands on *Help* with a note to ask for a role.
+
+Resource scopes (locations, clusters and nodes per administrator), a fuller activity log and per-user themes come in later 1.1.0 changes.
 
 **Search panel** opens with Ctrl+K or Command+K, or the magnifying glass on a phone. Type at least two characters to search servers, clusters, nodes, locations, IP pools, packages, OS templates, published apps, administrators and authorized pages. Try a hostname, IP address, VMID, billing ID or a shortcut such as `backup` or `yedek`.
 
@@ -143,7 +155,7 @@ An administrator adds a **cluster** with:
 
 On save the panel **tests the connection** and **detects automatically** whether the host is a standalone node or a cluster.
 
-**Least-privilege tokens.** Proxmotion only needs VM rights on its resource pool. The **permission check** (*Clusters → Check permissions*) lists both **missing** and **excess** privileges, so a root-equivalent token is flagged. The guide documents the exact roles (for example `PVEVMAdmin` + `PVEPoolAdmin` on the pool, `PVEAuditor` on `/`, `PVEDatastoreUser` on `/storage`, `PVESDNUser`), plus `VM.Console` and the guest agent privileges (`VM.GuestAgent.*` on PVE 9, `VM.Monitor` on PVE 8).
+**Least-privilege tokens.** Proxmotion only needs VM rights on its resource pool. The **permission check** (*Clusters → Check permissions*) lists both **missing** and **excess** privileges, so a root-equivalent token is flagged. The guide documents the exact roles (for example `PVEVMAdmin` + `PVEPoolAdmin` on the pool, a role with `Sys.Audit`, `Datastore.Audit` and `SDN.Audit` on `/`, `PVEDatastoreUser` on `/storage`, `PVESDNUser`, `PVETemplateUser` on templates outside the pool). Outside its resource pool the panel lists, counts and acts on nothing but those templates, and the check reports any VM right on `/vms` as excess (ADR 0071), plus `VM.Console` and the guest agent privileges (`VM.GuestAgent.*` on PVE 9, `VM.Monitor` on PVE 8).
 
 **No SSH to hypervisors.** The panel talks to Proxmox only through its HTTP API, and to the inside of VMs only through the QEMU guest agent via that API.
 

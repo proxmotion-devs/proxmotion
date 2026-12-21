@@ -5,12 +5,14 @@ namespace App\Http\Middleware;
 use App\Domain\Dashboard\Attention;
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\Themes;
+use App\Enums\Permission;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbClient;
 use App\Support\Locales;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Vite;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -50,6 +52,13 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        // Logging out clears the encryption key, so administrative data cannot be
+        // recovered by going back through Inertia's history. Web Crypto is available
+        // on HTTPS and loopback origins, including the local development panel.
+        if ($request->user() instanceof User && ($request->secure() || in_array($request->getHost(), ['localhost', '127.0.0.1', '[::1]', '::1'], true))) {
+            Inertia::encryptHistory();
+        }
+
         return [
             ...parent::share($request),
             'name' => Branding::name(),
@@ -63,9 +72,11 @@ class HandleInertiaRequests extends Middleware
             ],
             // Live server statistics, for administrators only (docs/adr/0036, 0054): never before
             // the e-mail address is verified and two-factor authentication is set up.
-            'reverb' => fn () => self::passesAdminGates($request) ? ReverbClient::forPages() : null,
+            'reverb' => fn () => self::passesAdminGates($request) && $request->user()->hasPermission(Permission::ServersView)
+                ? ReverbClient::forPages() : null,
             // The bell's alerts on admin pages (docs/adr/0059 §5); partial reloads leave them out unless asked.
             'alerts' => fn () => self::passesAdminGates($request) && $request->routeIs('admin.*')
+                && $request->user()->hasPermission(Permission::DashboardView)
                 ? app(Attention::class)->items($request->user())
                 : [],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
@@ -91,6 +102,9 @@ class HandleInertiaRequests extends Middleware
             'email_verified_at' => $user->email_verified_at?->toISOString(),
             'locale' => $user->locale,
             'two_factor_enabled' => $user->hasEnabledTwoFactorAuthentication(),
+            // What the pages may offer (docs/adr/0067); the server checks every request again.
+            'is_owner' => $user->isOwner(),
+            'permissions' => array_map(fn (Permission $p): string => $p->value, $user->permissions()),
             'created_at' => $user->created_at?->toISOString(),
             'updated_at' => $user->updated_at?->toISOString(),
         ];

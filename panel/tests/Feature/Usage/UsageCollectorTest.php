@@ -102,9 +102,9 @@ class UsageCollectorTest extends TestCase
 
         $this->collect();
 
-        $this->assertSame(2, $transactions, 'One transaction per server.');
+        $this->assertSame(1, $transactions, 'Chunked transaction for the batch of servers.');
         $this->assertSame([0], $levels['usage_samples'], 'The samples are written once, after the transactions.');
-        $this->assertSame([1, 1, 1, 1], $levels['traffic_periods']);
+        $this->assertSame([1, 1, 1], $levels['traffic_periods']);
         $this->assertSame([1, 1], $levels['servers']);
         $this->assertSame(3_000_000, TrafficPeriod::query()->where('server_id', $second->id)->value('in_bytes'));
         $this->assertSame(4, UsageSample::query()->count());

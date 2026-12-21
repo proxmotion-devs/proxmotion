@@ -14,7 +14,6 @@ use App\Enums\SuspensionCause;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Http\Middleware\HandleInertiaRequests;
-use App\Jobs\AddVmToPool;
 use App\Jobs\RunServerTask;
 use App\Models\AppRecipe;
 use App\Models\AuditLog;
@@ -29,8 +28,8 @@ use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\ServerCreator;
-use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsInfrastructure;
@@ -911,10 +910,8 @@ class ServerManagementTest extends AdminTestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->has('candidates', 1)
                 ->where('candidates.0.vmid', 250)
-                // Outside the pool: listed so administrators know to move it in, never offered.
-                ->has('outside', 1)
-                ->where('outside.0.vmid', 251)
-                ->where('outside.0.pool', null));
+                // Outside the pool: not even listed (docs/adr/0071).
+                ->missing('outside'));
 
         $this->post(route('admin.servers.adopt.store'), [
             'cluster' => $this->cluster->uuid,
@@ -937,62 +934,28 @@ class ServerManagementTest extends AdminTestCase
             ->assertInertia(fn (Assert $page) => $page->has('candidates', 0));
     }
 
-    public function test_a_vm_outside_the_pool_can_be_added_to_it_in_the_queue()
+    public function test_a_vm_outside_the_pool_is_never_listed_or_adopted_until_it_is_moved_into_the_pool_on_proxmox()
     {
         $this->proxmox->addVm(251, 'not-in-pool', pool: null);
-        Queue::fake([AddVmToPool::class]);
+        $this->proxmox->addVm(252, 'other-pool', pool: 'someone-else');
 
-        $this->post(route('admin.servers.adopt.pool'), ['cluster' => $this->cluster->uuid, 'vmid' => 251])->assertSessionHasNoErrors();
-
-        Queue::assertPushed(AddVmToPool::class, fn (AddVmToPool $job) => $job->vmid === 251);
         $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
-            ->assertInertia(fn (Assert $page) => $page->where('outside.0.pool_move.state', 'pending'));
+            ->assertInertia(fn (Assert $page) => $page->has('candidates', 0)->missing('outside'));
 
-        // The job puts it into the pool; then it is offered for adoption.
-        (new AddVmToPool($this->cluster->id, 251))->handle(app(ProxmoxClientFactory::class));
+        $this->post(route('admin.servers.adopt.store'), [
+            'cluster' => $this->cluster->uuid,
+            'vmid' => 251,
+            'network_model' => 'bridged',
+        ])->assertSessionHasErrors('vmid');
+        $this->assertSame(0, Server::query()->count());
+        // The panel no longer offers to move a VM into the pool.
+        $this->assertFalse(Route::has('admin.servers.adopt.pool'));
 
-        $this->assertSame('proxmotion', $this->proxmox->vms[251]['pool'] ?? null);
-        $this->assertTrue(AuditLog::query()->where('action', 'vm.added_to_pool')->exists());
+        // An administrator puts it into the pool in Proxmox: it is offered at the next look.
+        $this->proxmox->vms[251]['pool'] = 'proxmotion';
         $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
-            ->assertInertia(fn (Assert $page) => $page->has('outside', 0)->where('candidates.0.vmid', 251));
-    }
-
-    public function test_a_refused_pool_move_is_shown_on_the_adopt_page()
-    {
-        $this->proxmox->addVm(251, 'not-in-pool', pool: null);
-        $this->proxmox->refusePool = 'Permission check failed (/vms/251, VM.Allocate)';
-
-        (new AddVmToPool($this->cluster->id, 251))->handle(app(ProxmoxClientFactory::class));
-
-        $this->assertNull($this->proxmox->vms[251]['pool'] ?? null);
-        $this->assertTrue(AuditLog::query()->where('action', 'vm.add_to_pool_failed')->exists());
-        $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('outside.0.pool_move.state', 'failed')
-                ->where('outside.0.pool_move.error', fn (string $error) => str_contains($error, 'VM.Allocate')));
-    }
-
-    public function test_a_vm_of_another_pool_is_not_reported_as_added()
-    {
-        // Proxmox answers "already a pool member" for a VM of any pool.
-        $this->proxmox->addVm(251, 'other-pool', pool: 'someone-else');
-
-        (new AddVmToPool($this->cluster->id, 251))->handle(app(ProxmoxClientFactory::class));
-
-        $this->assertSame('someone-else', $this->proxmox->vms[251]['pool']);
-        $this->assertFalse(AuditLog::query()->where('action', 'vm.added_to_pool')->exists());
-        $this->assertTrue(AuditLog::query()->where('action', 'vm.add_to_pool_failed')->exists());
-    }
-
-    public function test_only_vms_outside_the_pool_can_be_added_to_it()
-    {
-        $this->proxmox->addVm(250, 'in-pool', pool: 'proxmotion');
-        Queue::fake([AddVmToPool::class]);
-
-        $this->post(route('admin.servers.adopt.pool'), ['cluster' => $this->cluster->uuid, 'vmid' => 250])->assertSessionHasErrors('vmid');
-        $this->post(route('admin.servers.adopt.pool'), ['cluster' => $this->cluster->uuid, 'vmid' => 999])->assertSessionHasErrors('vmid');
-
-        Queue::assertNothingPushed();
+            ->assertInertia(fn (Assert $page) => $page->has('candidates', 1)->where('candidates.0.vmid', 251));
+        $this->assertSame([], $this->proxmox->writes);
     }
 
     public function test_locked_vms_and_vms_without_a_disk_cannot_be_adopted()
@@ -1100,7 +1063,7 @@ class ServerManagementTest extends AdminTestCase
                 ->where('permissionCheck.4.excess', [])
                 // The template isn't clonable (e.g. not in the pool).
                 ->where('permissionCheck.5.path', '/vms/9000')
-                ->where('permissionCheck.5.missing', ['VM.Clone']));
+                ->where('permissionCheck.5.missing', ['VM.Audit', 'VM.Clone']));
     }
 
     public function test_permission_check_asks_for_the_guest_agent_privilege_of_the_proxmox_version()
@@ -1147,14 +1110,15 @@ class ServerManagementTest extends AdminTestCase
         $this->get(route('admin.clusters.show', $this->cluster))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('permissionCheck.0.excess', ['Permissions.Modify', 'Sys.Modify'])
-                ->where('permissionCheck.4.excess', ['VM.Allocate', 'VM.PowerMgmt', 'VM.Config.Disk']));
+                // Every VM right on /vms reaches the guests outside the pool (docs/adr/0071 §3).
+                ->where('permissionCheck.4.excess', ['VM.Audit', 'VM.Allocate', 'VM.PowerMgmt', 'VM.Config.Disk']));
     }
 
     public function test_privileges_reported_without_propagation_still_count()
     {
         // Proxmox reports a VM's pool-inherited privileges with propagate = 0 (seen on PVE 9.2.2).
         $this->proxmox->unpropagatedPermissions = [
-            '/vms/9000' => ['VM.Clone'],
+            '/vms/9000' => ['VM.Audit', 'VM.Clone'],
             '/' => ['Sys.Modify'],
         ];
 

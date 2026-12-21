@@ -7,6 +7,7 @@ use App\Models\ApiToken;
 use App\Models\Cluster;
 use App\Models\User;
 use App\Models\WebhookEndpoint;
+use App\Support\Network\OutboundTarget;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\Finder\Finder;
@@ -32,6 +33,10 @@ function findForbiddenCallsInApp(array $forbidden): array
             $token = $tokens[$i];
 
             if (! is_array($token)) {
+                if ($token === '`' && isset($forbiddenMap['shell_exec'])) {
+                    $violations[] = "{$file->getRelativePathname()} uses backtick shell execution";
+                }
+
                 continue;
             }
 
@@ -150,4 +155,43 @@ test('sensitive model attributes remain hidden from serialization', function ():
         ->toContain('two_factor_secret')
         ->toContain('two_factor_recovery_codes')
         ->toContain('remember_token');
+});
+
+test('session configuration enforces hardened defaults', function (): void {
+    expect((string) file_get_contents(config_path('session.php')))
+        ->toContain("env('SESSION_ENCRYPT', true)");
+    expect(config('session.http_only'))->toBeTrue();
+    expect(config('session.same_site'))->toBe('lax');
+    expect(config('session.serialization'))->toBe('json');
+});
+
+test('outbound SSRF guard blocks loopback, metadata, reserved, and tunnel ranges', function (): void {
+    $target = app(OutboundTarget::class);
+
+    foreach ([
+        'http://127.0.0.1/hook',
+        'http://169.254.169.254/latest/meta-data/',
+        'http://240.0.0.1/hook',
+        'http://[::1]/hook',
+        'http://[2001::1]/hook',
+        'http://[2002:7f00:1::1]/hook',
+    ] as $url) {
+        expect($target->connectTo($url))->toBeNull();
+    }
+});
+
+test('baseline security headers and the enforced nonce CSP are sent on responses', function (): void {
+    $response = $this->get('/admin');
+
+    $response->assertRedirect('/login')
+        ->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+
+    expect((string) $response->headers->get('Content-Security-Policy'))
+        ->toContain("frame-ancestors 'self'")
+        ->toContain("object-src 'none'")
+        ->toMatch("/'nonce-[A-Za-z0-9+\\/=]+'/")
+        ->toContain("'strict-dynamic'");
+
+    expect($response->headers->has('Content-Security-Policy-Report-Only'))->toBeFalse();
 });

@@ -86,7 +86,9 @@ final class LiveMetrics
     {
         $client = $this->clients->forCluster($cluster);
         $now = now()->getTimestamp();
-        $guests = collect($client->cluster()->guests())->filter(fn (VmResource $guest) => ! $guest->template);
+        // The resource pool's guests and the templates only (docs/adr/0071).
+        $listed = $client->cluster()->guests();
+        $guests = collect($listed)->filter(fn (VmResource $guest) => ! $guest->template);
         $rates = $this->diskRates($cluster, $guests->all(), $now);
         $counted = $this->counted($cluster, $guests->all());
         $nodes = [];
@@ -99,7 +101,7 @@ final class LiveMetrics
             'collected_at' => $now,
             'error' => null,
             'nodes' => $nodes,
-            'tasks' => $this->tasks($client),
+            'tasks' => $this->tasks($client, $listed),
             'traffic' => self::heaviestTraffic($guests->all(), $rates),
         ]);
     }
@@ -179,17 +181,84 @@ final class LiveMetrics
      */
     public static function history(int $nodeId, string $range): array
     {
-        $rrd = Cache::get("dashboard.rrd.{$nodeId}.{$range}");
-        $disk = Cache::get("dashboard.diskio.{$nodeId}.{$range}");
-        $disk = is_array($disk) ? $disk : [];
+        return self::histories([$nodeId], $range)[$nodeId] ?? [];
+    }
+
+    /**
+     * Batch-read history for many nodes in a single cache round-trip.
+     *
+     * @param  list<int>  $nodeIds
+     * @return array<int, list<list<mixed>>>
+     */
+    public static function histories(array $nodeIds, string $range): array
+    {
+        if ($nodeIds === []) {
+            return [];
+        }
+
+        $keys = [];
+        foreach ($nodeIds as $nodeId) {
+            $keys[] = "dashboard.rrd.{$nodeId}.{$range}";
+            $keys[] = "dashboard.diskio.{$nodeId}.{$range}";
+        }
+
+        $cached = Cache::many($keys);
         $bucket = max(60, self::RANGES[$range]['bucket'] ?: 60);
+        $result = [];
+
+        foreach ($nodeIds as $nodeId) {
+            $rrd = $cached["dashboard.rrd.{$nodeId}.{$range}"] ?? null;
+            $disk = $cached["dashboard.diskio.{$nodeId}.{$range}"] ?? null;
+            $result[$nodeId] = self::mergeHistory(
+                is_array($rrd) ? $rrd : [],
+                is_array($disk) ? $disk : [],
+                $bucket,
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Two-pointer merge of time-sorted RRD and disk I/O series in O(R + D).
+     *
+     * @param  array<int, mixed>  $rrd
+     * @param  array<int, mixed>  $disk
+     * @return list<list<mixed>>
+     */
+    private static function mergeHistory(array $rrd, array $disk, int $bucket): array
+    {
+        $diskRows = array_values(array_filter($disk, fn (mixed $row): bool => is_array($row) && isset($row[0]) && is_numeric($row[0])));
+        $diskCount = count($diskRows);
+        $cursor = 0;
         $points = [];
 
-        foreach (is_array($rrd) ? $rrd : [] as $point) {
-            $io = self::nearest($disk, (int) $point[0], $bucket);
-            if (is_array($point)) {
-                $points[] = [...array_values($point), $io[1] ?? null, $io[2] ?? null];
+        foreach ($rrd as $point) {
+            if (! is_array($point)) {
+                continue;
             }
+
+            $time = (int) ($point[0] ?? 0);
+
+            while ($cursor + 1 < $diskCount && (int) $diskRows[$cursor + 1][0] <= $time) {
+                $cursor++;
+            }
+
+            $io = null;
+            foreach ([$cursor, $cursor + 1] as $idx) {
+                if (! isset($diskRows[$idx])) {
+                    continue;
+                }
+
+                $candidate = $diskRows[$idx];
+                $diff = abs((int) $candidate[0] - $time);
+
+                if ($diff <= $bucket && ($io === null || $diff < abs((int) $io[0] - $time))) {
+                    $io = $candidate;
+                }
+            }
+
+            $points[] = [...array_values($point), $io[1] ?? null, $io[2] ?? null];
         }
 
         return $points;
@@ -390,12 +459,13 @@ final class LiveMetrics
     }
 
     /**
+     * @param  list<VmResource>  $guests  the guests the cluster lists (tasks of others are left out)
      * @return list<array<string, mixed>>
      */
-    private function tasks(ProxmoxClient $client): array
+    private function tasks(ProxmoxClient $client, array $guests): array
     {
         try {
-            $tasks = $client->cluster()->tasks();
+            $tasks = $client->cluster()->tasks($guests);
         } catch (ProxmoxException) {
             return [];
         }
@@ -456,22 +526,5 @@ final class LiveMetrics
         }
 
         return null;
-    }
-
-    /**
-     * @param  array<int, mixed>  $rows
-     * @return array<int, mixed>|null
-     */
-    private static function nearest(array $rows, int $time, int $within): ?array
-    {
-        $best = null;
-
-        foreach ($rows as $row) {
-            if (is_array($row) && abs($row[0] - $time) <= $within && ($best === null || abs($row[0] - $time) < abs($best[0] - $time))) {
-                $best = $row;
-            }
-        }
-
-        return $best;
     }
 }

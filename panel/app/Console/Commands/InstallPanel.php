@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Actions\CreateAdministrator;
 use App\Console\Commands\Concerns\PreparesPanel;
+use App\Console\Commands\PanelBackups\GeneratePanelBackupKey;
 use App\Domain\Installation\Requirements;
 use App\Models\User;
 use Illuminate\Console\Attributes\Description;
@@ -42,6 +43,12 @@ class InstallPanel extends Command
     {
         if (blank(config('app.key')) && $this->environmentFileHasEmptyKey()) {
             $this->call('key:generate', ['--force' => true]);
+        }
+
+        // The panel backup key (docs/adr/0068 §2), the same way: only an empty
+        // PROXMOTION_BACKUP_KEY= line is filled in, and the key is never printed.
+        if (blank(config('proxmotion.panel_backups.key')) && GeneratePanelBackupKey::hasEmptyLine($this->laravel->environmentFilePath())) {
+            $this->call('panel-backups:key');
         }
 
         if (! $this->checkRequirements($requirements) || ! $this->migrate()) {
@@ -108,7 +115,7 @@ class InstallPanel extends Command
 
         /** @var array{name: string, email: string, password: string} $validated */
         $validated = $validator->validated();
-        $user = $creator->create($validated, null, properties: ['source' => 'install']);
+        $user = $creator->create($validated, null, properties: ['source' => 'install'], owner: true);
 
         $this->components->info("Administrator {$user->email} created.");
 
