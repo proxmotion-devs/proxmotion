@@ -51,6 +51,9 @@ final readonly class ServerVerifier
      * root file system): FreeBSD's official cloud images keep a 1 GiB swap
      * partition in front of root, and on a 12 GiB disk root then has less
      * than the check's 90 % (FreeBSD 14.4, 2026-12-17).
+     * boot= is the size of separate /boot and EFI file systems: Ubuntu 24.04
+     * and AlmaLinux 9 cloud images keep about 1.1 GiB in them, and on a 10 or
+     * 12 GiB disk root then has less than 90 % (2026-12-21).
      */
     public const LINUX_SCRIPT = <<<'SH'
         echo "hostname=$(hostname 2> /dev/null || cat /proc/sys/kernel/hostname 2> /dev/null)"
@@ -61,6 +64,7 @@ final readonly class ServerVerifier
         else
             echo "swap=$(awk '$2 == "partition" { s += $3 } END { printf "%.0f", s * 1024 }' /proc/swaps 2> /dev/null)"
         fi
+        echo "boot=$(df -P -k /boot /boot/efi /efi 2> /dev/null | awk 'NR > 1 && $1 ~ /^\/dev\// && $NF != "/" && !seen[$NF]++ { s += $(NF - 4) } END { printf "%.0f", s * 1024 }')"
         for gateway in "$1" "$2"; do
             [ "$gateway" = - ] && continue
             target=$gateway
@@ -319,7 +323,7 @@ final readonly class ServerVerifier
         }
 
         $checks[] = $this->hostnameCheck($server, $lines['hostname'] ?? '', $windows);
-        $checks[] = $this->diskCheck($server, $lines['disk'] ?? '', $lines['swap'] ?? '');
+        $checks[] = $this->diskCheck($server, $lines['disk'] ?? '', $lines['swap'] ?? '', $lines['boot'] ?? '');
 
         return $checks;
     }
@@ -347,7 +351,7 @@ final readonly class ServerVerifier
     /**
      * @return array{key: string, status: string, params: array<string, string>, detail: string|null}
      */
-    private function diskCheck(Server $server, string $bytes, string $swapBytes = ''): array
+    private function diskCheck(Server $server, string $bytes, string $swapBytes = '', string $bootBytes = ''): array
     {
         $expected = ['size' => self::size($server->disk_mib)];
 
@@ -358,8 +362,10 @@ final readonly class ServerVerifier
         $mib = intdiv((int) $bytes, 1024 * 1024);
         // Swap partitions on the disk are not the root file system's to have.
         $swapMib = ctype_digit($swapBytes) ? intdiv((int) $swapBytes, 1024 * 1024) : 0;
+        // Nor are separate /boot and EFI file systems.
+        $bootMib = ctype_digit($bootBytes) ? intdiv((int) $bootBytes, 1024 * 1024) : 0;
 
-        return $mib + $swapMib >= $server->disk_mib * self::DISK_TOLERANCE
+        return $mib + $swapMib + $bootMib >= $server->disk_mib * self::DISK_TOLERANCE
             ? ['key' => 'disk', 'status' => 'passed', 'params' => $expected, 'detail' => null]
             : ['key' => 'disk', 'status' => 'failed', 'params' => [...$expected, 'actual' => self::size($mib)], 'detail' => 'The server reports :actual.'];
     }
