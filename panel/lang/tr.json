@@ -3715,5 +3715,10 @@
     "Proxmotion": "Proxmotion",
     "Keep the activity log for (days)": "Etkinlik kaydını saklama süresi (gün)",
     "Older entries are deleted once a day. Only Owners may change this.": "Daha eski kayıtlar günde bir kez silinir. Bunu yalnızca Sahipler değiştirebilir.",
-    "Only Owners may change how long the activity log is kept.": "Etkinlik kaydının ne kadar saklanacağını yalnızca Sahipler değiştirebilir."
+    "Only Owners may change how long the activity log is kept.": "Etkinlik kaydının ne kadar saklanacağını yalnızca Sahipler değiştirebilir.",
+    "Theme": "Tema",
+    "Choose the theme you see. Others keep theirs, and the sign-in page keeps the panel's theme.": "Göreceğiniz temayı seçin. Diğer kullanıcılar kendi temalarını korur; giriş sayfası panelin temasıyla açılır.",
+    "The panel is limited to the Default theme for recovery.": "Panel, kurtarma için Varsayılan temayla sınırlandırıldı.",
+    "Same as the panel": "Panelle aynı",
+    "Now :theme": "Şu an: :theme"
 }

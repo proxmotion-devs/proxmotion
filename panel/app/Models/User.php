@@ -31,6 +31,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $locale
+ * @property string|null $theme the theme they chose (docs/adr/0067 §4); null follows the panel-wide one
  * @property list<string>|null $notification_events NotificationEvent values to get email about; null: NotificationEvent::defaults() (docs/adr/0044)
  * @property int|null $role_id
  * @property list<string>|null $permissions_allow Permission values added to the role's

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Settings;
 
+use App\Models\User;
 use App\Support\ThemeBuild;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
@@ -43,15 +44,45 @@ final class Themes
         return true;
     }
 
-    /** @phpstan-impure Reads the current selection, recovery override and files. */
-    public function active(): string
+    /**
+     * The theme pages are built with: the user's own choice while it is still
+     * deployed and complete, else the panel-wide one (docs/adr/0067 §4).
+     * Guests always get the panel-wide one.
+     *
+     * @phpstan-impure Reads the current selection, recovery override and files.
+     */
+    public function active(?User $user = null): string
     {
         if (config('proxmotion.force_default')) {
             return 'default';
         }
+        if ($user?->theme !== null && $this->available($user->theme, true)) {
+            return $user->theme;
+        }
         $key = PanelSettings::theme();
 
         return $this->available($key) ? $key : 'default';
+    }
+
+    /**
+     * The themes an administrator may choose for themself: deployed and complete.
+     *
+     * @return list<array{key: string, name: string, version: string|null}>
+     */
+    public function choices(): array
+    {
+        if (config('proxmotion.force_default')) {
+            return [['key' => 'default', 'name' => 'Default', 'version' => null]];
+        }
+
+        $choices = [];
+        foreach ($this->listing() as $item) {
+            if ($item['available'] === true) {
+                $choices[] = ['key' => (string) $item['key'], 'name' => (string) $item['name'], 'version' => is_string($item['version']) ? $item['version'] : null];
+            }
+        }
+
+        return $choices;
     }
 
     /** @return array{styles:list<string>,script:string,digest:string}|null */
@@ -108,6 +139,9 @@ final class Themes
     {
         if ($remove) {
             if ($this->packages->validKey($key) && $key !== PanelSettings::theme() && $key !== $this->active() && is_dir($this->packages->root().'/'.$key) && File::deleteDirectory($this->packages->root().'/'.$key)) {
+                // Those who chose it follow the panel-wide theme again.
+                User::query()->where('theme', $key)->update(['theme' => null]);
+
                 return;
             }
         } elseif (($key === 'default' || ! config('proxmotion.force_default')) && $this->available($key, true)) {

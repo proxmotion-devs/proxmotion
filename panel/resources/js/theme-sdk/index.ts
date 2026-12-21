@@ -96,6 +96,11 @@ export type { Props as ErrorPageProps } from '@/screens/errors/Show';
 export { useHelp, useTemplateGuide } from '@/screens/admin/Help';
 export type { Props as HelpProps } from '@/screens/admin/Help';
 export { useNotifications } from '@/screens/settings/Notifications';
+export { useThemeChoice } from '@/screens/settings/Appearance';
+export type {
+    Props as AppearanceProps,
+    ThemeChoice,
+} from '@/screens/settings/Appearance';
 export type { Props as NotificationsProps } from '@/screens/settings/Notifications';
 export { useProfile } from '@/screens/settings/Profile';
 export { useShow as useReports } from '@/screens/admin/reports/Show';

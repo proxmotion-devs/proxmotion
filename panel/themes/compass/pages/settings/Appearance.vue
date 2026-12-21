@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { screenLinks, useAppearance, useLocale } from '@proxmotion/theme-sdk';
+import {
+    screenLinks,
+    useAppearance,
+    useLocale,
+    useThemeChoice,
+    type AppearanceProps,
+} from '@proxmotion/theme-sdk';
 defineOptions({
     layout: {
         breadcrumbs: [
@@ -14,6 +20,8 @@ defineOptions({
 const { locale, availableLocales, updateLocale, pending, error } = useLocale();
 const { appearance, updateAppearance } = useAppearance();
 const modes = { light: 'Light', dark: 'Dark', system: 'System' } as const;
+const props = defineProps<AppearanceProps>();
+const theme = useThemeChoice(props);
 </script>
 <template>
     <section class="compass-panel space-y-4" data-compass="settings/Appearance">
@@ -39,5 +47,22 @@ const modes = { light: 'Light', dark: 'Dark', system: 'System' } as const;
             {{ lang === 'tr' ? 'Türkçe' : 'English' }}
         </button>
         <p role="alert" v-if="error">{{ error }}</p>
+        <h2>{{ $t('Theme') }}</h2>
+        <button
+            :aria-pressed="theme.selected.value === null"
+            :disabled="theme.pending.value || theme.locked.value"
+            @click="theme.choose(null)"
+        >
+            {{ $t('Same as the panel') }}
+        </button>
+        <button
+            v-for="item in theme.choices.value"
+            :key="item.key"
+            :aria-pressed="theme.selected.value === item.key"
+            :disabled="theme.pending.value || theme.locked.value"
+            @click="theme.choose(item.key)"
+        >
+            {{ item.name }}
+        </button>
     </section>
 </template>
