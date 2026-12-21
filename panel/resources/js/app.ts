@@ -1,6 +1,7 @@
 import { createInertiaApp, usePage } from '@inertiajs/vue3';
 import { provideSSRWidth } from '@vueuse/core';
 import { trans } from 'laravel-vue-i18n';
+import ThemeConfirmationHost from '@/ThemeConfirmationHost.vue';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
@@ -19,6 +20,8 @@ void createInertiaApp({
     title: (title) => (title ? `${trans(title)} - ${appName()}` : appName()),
     layout: (name) => {
         switch (true) {
+            case name === 'admin/Themes':
+                return [AppLayout, ThemeConfirmationHost];
             // Error pages also open for visitors who are not signed in.
             case name.startsWith('auth/'):
             case name.startsWith('errors/'):

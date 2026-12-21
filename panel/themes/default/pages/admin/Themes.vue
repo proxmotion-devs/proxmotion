@@ -12,7 +12,7 @@ defineOptions({
     layout: { breadcrumbs: [{ title: 'Themes', href: screenLinks.themes() }] },
 });
 const props = defineProps<Props>();
-const { cancel, form, inspect, input, inspecting, submit } = useThemes(props);
+const { form, inspect, input, submit } = useThemes(props);
 </script>
 <template>
     <Head title="Themes" />
@@ -95,43 +95,6 @@ const { cancel, form, inspect, input, inspecting, submit } = useThemes(props);
             <p v-for="update in updates" :key="update.name + update.version">
                 {{ update.name }} · {{ update.version }} {{ update.notes }}
             </p>
-        </div>
-        <div
-            v-if="inspection && inspecting"
-            class="flex flex-wrap items-center gap-4 rounded-xl border p-5"
-        >
-            <img
-                v-if="inspection.preview"
-                :src="inspection.preview"
-                alt=""
-                class="w-48 rounded-lg"
-            />
-            <div class="flex-1">
-                <h2 class="font-semibold">
-                    {{ inspection.name }} · {{ inspection.key }}
-                </h2>
-                <p class="text-sm text-muted-foreground">
-                    {{ $t('Verified publisher') }} ·
-                    {{ inspection.publisher }} ·
-                    {{ Math.ceil(inspection.size / 1024) }} KiB
-                </p>
-                <p class="mt-2 text-sm">
-                    {{
-                        $t(
-                            'Activated themes can access administrator data. Only install code you trust.',
-                        )
-                    }}
-                </p>
-            </div>
-            <Button
-                variant="outline"
-                :disabled="form.processing"
-                @click="cancel"
-                >{{ $t('Cancel') }}</Button
-            >
-            <Button :disabled="form.processing" @click="submit('install')">{{
-                $t('Confirm installation')
-            }}</Button>
         </div>
         <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
             <article

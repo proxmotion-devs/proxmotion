@@ -37,9 +37,10 @@ PANEL_THEME_KEYS='{"studio":"BASE64_PUBLIC_KEY"}'
 1. Choose **Install theme** and select a signed `.proxtheme` or `.zip` file. Both extensions use the same signed package format. The panel
    verifies the publisher, exact panel release, theme API and file hashes.
    It shows the publisher, size and optional static preview.
-2. Choose **Confirm installation** and explicitly confirm that you trust the publisher and code. The panel uploads the same file again,
-   checks it against the preview and installs it inactive. Choose **Activate**
-   separately. No build tools are needed on the panel server.
+2. Review the verified publisher, version and preview in the panel dialog.
+   Choose **Confirm installation** once if you trust the code. The panel
+   rechecks the package and installs it inactive. Choose **Activate** separately.
+   Cancel or press Escape to discard the selection.
 3. To update, install a newer signed package from the same publisher.
    Activate the previous version to roll back. **Uninstall** removes an
    inactive, unselected package. Bundled and operator-deployed builds stay
@@ -52,9 +53,52 @@ PANEL_THEME_KEYS='{"studio":"BASE64_PUBLIC_KEY"}'
 
 Packages live in `storage/app/private/themes`. Persist this directory across
 upgrades and share it between web instances. Back it up along with the database.
-Packages must be rebuilt for each panel release with a new theme version.
+Rebuild and sign packages for the exact panel release. A compatibility
+rebuild may retain its theme version as described below.
 The maximum upload is 16 MiB, with 64 MiB expanded and 1,500 payload files.
 PHP and proxy limits may be lower. PHP requires ZIP and sodium.
+
+### Custom administrator clients
+
+These actions use the authenticated panel session, CSRF protection and the
+`manage-themes` permission. They are outside the billing API.
+
+Override the Themes view with the public SDK and keep the application layout.
+The core Themes layout owns the confirmation dialog. Existing source views
+using the original SDK calls work when rebuilt for this release. No dialog
+markup or extra confirmation step is needed. Use the file input ref and
+`inspect` handler returned by `useThemes`. Accept both `.proxtheme` and `.zip`.
+Inspection opens the review automatically. Use `submit` for activation and
+removal, with the installed theme key as the second argument.
+
+After an upgrade, a mismatched package falls back to Default. Upload a
+rebuild signed by the same trusted publisher for the current panel and API.
+When the ID and theme version match, the review warns about replacement.
+Cancel to preserve the old files. Confirming replaces the incompatible build
+and resets its selection to Default if it was selected. Activate separately.
+If a restore kept the saved selection but lost the package files, installing
+that same package also resets the selection to Default. Activate it separately.
+Compatible versions cannot be overwritten. Use a new version for updates.
+
+Clients posting directly to `POST /admin/themes` must follow this sequence.
+
+1. Send multipart fields `action=inspect` and `package` (the signed file,
+   up to 16 MiB). Follow the redirect to the Themes page. Read the Inertia
+   `inspection` prop, including `publisher`, `key` and `digest`. Display
+   the verified identity and warn that active code can access admin data.
+2. After explicit trust confirmation, send `action=install`, the same
+   `package`, the 64-character `digest` from inspection and `trusted=1`.
+   If inspection returns a non-null `replaces` field, show the replacement warning
+   and send that exact previous manifest digest as `replaces` with the installation.
+   A stale or missing replacement digest cancels the operation.
+   The digest covers the exact signed manifest bytes. Do not hash the ZIP
+   or preselect trust. Missing or rejected confirmation produces a
+   `trusted` validation error. Changing the file requires a new review.
+3. Check Inertia validation errors after the redirect. For JSON validation
+   responses, handle HTTP 422. Installation leaves the theme inactive.
+   Confirm activation separately and send `action=activate` with the
+   installed `key`. Removal uses `action=remove` with an inactive,
+   unselected `key`. Neither action requires the package or trust field.
 
 ## Publish a package
 
@@ -276,7 +320,7 @@ Use `usePasskeyChallenge('login')` or `usePasskeyChallenge('confirm')` and invok
 
 Use `useAdministrators` for staff creation. Bind the dialog to `dialogOpen` so closing it clears the password. `useBillingSystems` and `useWebhook` expose `newToken` and `newSecret` only for the matching system or endpoint. Offer `dismissToken()` and `dismissSecret()` and never persist these values. Use `useWebhookEditor` for endpoint creation and editing.
 
-Render only the current category's fields with `usePanelSettings`. Images use `useBrandingImage` independently of the settings form. For `useThemes`, pass the file change event to `inspect`, show the package publisher and digest, then call `submit('install')` or `cancel()`. Activate an available previous version to roll back. Use `useUpdates().commands` to show the selected channel and deployment commands. A failed check suppresses the upgrade command.
+Render only the current category's fields with `usePanelSettings`. Images use `useBrandingImage` independently of the settings form. For `useThemes`, pass the file change event to `inspect`. The core layout shows the verified publisher and digest and handles confirmation and cancellation. See [custom administrator clients](#custom-administrator-clients). Activate an available previous version to roll back. Use `useUpdates().commands` to show the selected channel and deployment commands. A failed check suppresses the upgrade command.
 
 ### Phase 7 server activity (development preview)
 
@@ -1100,7 +1144,7 @@ rules. The theme's own version, panel release and Theme API are independent.
 | Source using only the 1.1 SDK | Keep `^1.1` and rebuild. Existing exports are supported. |
 | Source using forms, lists, formatting or bulk confirmation from 1.2 | Set `api` to `^1.2`. Include every parent in the checkout. |
 | Compiled 1.0 or 1.1 assets | Rebuild from source. Vite writes the exact API `1.2` into the output registration. Editing that file cannot update old code. |
-| Signed 1.0 or 1.1 package or a package for another panel release | Obtain a new theme version built and signed for the exact target release and API. Inspect it before activation. A trusted key alone cannot make an incompatible package usable. |
+| Signed 1.0 or 1.1 package or a package for another panel release | Obtain a compatible rebuild signed for the exact target release and API. Inspect it before activation. A trusted key alone cannot make an incompatible package usable. |
 
 ### Update overrides
 

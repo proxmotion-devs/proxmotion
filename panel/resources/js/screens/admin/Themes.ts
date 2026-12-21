@@ -1,6 +1,14 @@
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { ref, onScopeDispose } from 'vue';
+import {
+    computed,
+    ref,
+    shallowRef,
+    onScopeDispose,
+    inject,
+    type InjectionKey,
+    type ShallowRef,
+} from 'vue';
 import { store } from '@/routes/admin/themes';
 
 export type Theme = {
@@ -26,10 +34,24 @@ export type Props = {
         publisher: string;
         size: number;
         digest: string;
+        replaces?: string | null;
         preview: string | null;
     } | null;
     updates: { name: string; version: string; notes: string }[] | null;
 };
+type Action = 'inspect' | 'install' | 'activate' | 'updates' | 'remove';
+
+export type Pending = {
+    action: 'install' | 'activate' | 'remove';
+    key: string;
+    title: string;
+    description: string;
+    inspection?: Props['inspection'];
+    accept: () => void;
+    dismiss: () => void;
+};
+export const themeConfirmation: InjectionKey<ShallowRef<Pending | undefined>> =
+    Symbol('themeConfirmation');
 export function useThemes(props: Props) {
     const form = useForm({
         action: '',
@@ -37,11 +59,27 @@ export function useThemes(props: Props) {
         package: null as File | null,
         digest: '',
         trusted: false,
+        replaces: '',
     });
     const inspecting = ref(false);
     const input = ref<HTMLInputElement>();
     let reviewed: { file: File; digest: string } | undefined;
+    const pending = inject(
+        themeConfirmation,
+        () => shallowRef<Pending>(),
+        true,
+    );
+    const dialogOpen = computed({
+        get: () => !!pending.value,
+        set: (open: boolean) => {
+            if (!open) pending.value = undefined;
+        },
+    });
+    function confirm() {
+        pending.value?.accept();
+    }
     function clear() {
+        pending.value = undefined;
         reviewed = undefined;
         inspecting.value = false;
         form.defaults({
@@ -50,6 +88,7 @@ export function useThemes(props: Props) {
             package: null,
             digest: '',
             trusted: false,
+            replaces: '',
         });
         form.reset();
         form.clearErrors();
@@ -59,11 +98,11 @@ export function useThemes(props: Props) {
         if (!form.processing) clear();
     }
     onScopeDispose(clear);
-    function submit(
-        action: 'inspect' | 'install' | 'activate' | 'updates' | 'remove',
-        key = '',
-    ) {
-        if (form.processing) return;
+    function submit(action: Action, key = '') {
+        if (!pending.value) send(action, key, false);
+    }
+    function send(action: Action, key: string, confirmed: boolean) {
+        if (form.processing && !(action === 'install' && !confirmed)) return;
         const theme = props.themes.find((item) => item.key === key);
         switch (action) {
             case 'inspect':
@@ -101,27 +140,55 @@ export function useThemes(props: Props) {
         }
         const file = form.package;
         if (
-            action === 'activate' &&
-            !window.confirm(
-                trans(
-                    'Switch the theme for everyone, including the sign-in page?',
-                ),
-            )
-        )
+            !confirmed &&
+            (action === 'install' ||
+                action === 'activate' ||
+                action === 'remove')
+        ) {
+            const labels = {
+                install: 'Confirm installation',
+                activate: key === 'default' ? 'Restore default' : 'Activate',
+                remove: 'Uninstall',
+            };
+            const message =
+                action === 'install'
+                    ? trans(
+                          'Do you trust this publisher and the theme code with access to administrator data?',
+                      )
+                    : action === 'activate'
+                      ? trans(
+                            'Switch the theme for everyone, including the sign-in page?',
+                        )
+                      : trans('Uninstall this theme version?');
+            const target =
+                action === 'install'
+                    ? `${props.inspection?.key} · ${props.inspection?.publisher}`
+                    : key;
+            const review = reviewed;
+            const request: Pending = {
+                action,
+                key,
+                inspection: action === 'install' ? props.inspection : null,
+                accept() {
+                    if (pending.value !== request) return;
+                    pending.value = undefined;
+                    if (action === 'install' && review !== reviewed) return;
+                    send(action, key, true);
+                },
+                dismiss() {
+                    if (pending.value !== request) return;
+                    pending.value = undefined;
+                    if (action === 'install') clear();
+                },
+                title: labels[action],
+                description: `${target} — ${message}`,
+            };
+            pending.value = request;
             return;
-        if (
-            action === 'remove' &&
-            !window.confirm(trans('Uninstall this theme version?'))
-        )
-            return;
-        form.trusted =
-            action === 'install' &&
-            window.confirm(
-                trans(
-                    'Do you trust this publisher and the theme code with access to administrator data?',
-                ),
-            );
-        if (action === 'install' && !form.trusted) return;
+        }
+        form.trusted = action === 'install' && confirmed;
+        form.replaces =
+            action === 'install' ? (props.inspection?.replaces ?? '') : '';
         form.action = action;
         form.key = key;
         form.digest =
@@ -143,6 +210,7 @@ export function useThemes(props: Props) {
                 ) {
                     reviewed = { file, digest: inspection.digest };
                     inspecting.value = true;
+                    send('install', '', false);
                 } else clear();
             },
         });
@@ -154,5 +222,15 @@ export function useThemes(props: Props) {
         form.package = file;
         if (form.package) submit('inspect');
     }
-    return { cancel, form, inspect, input, inspecting, submit };
+    return {
+        cancel,
+        form,
+        inspect,
+        input,
+        inspecting,
+        submit,
+        pending,
+        dialogOpen,
+        confirm,
+    };
 }
