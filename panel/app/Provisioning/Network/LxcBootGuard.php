@@ -6,6 +6,7 @@ namespace App\Provisioning\Network;
 
 use App\Domain\Infrastructure\FirewallChecker;
 use App\Models\Server;
+use App\Models\ServerDrift;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\Resources\LxcResource;
@@ -32,9 +33,33 @@ final readonly class LxcBootGuard
 
         $firewall = $client->cluster()->firewall();
 
+        $found = $this->firewallChecker->problems($container, $server);
+
         if (! $firewall->enabled || ! $firewall->ebtables
-            || $this->firewallChecker->problems($container, $server)['problems'] !== []) {
+            || array_filter($found['problems'], fn (string $problem) => ! ServerDrift::isCardProblem($problem)) !== []) {
             throw new ProvisioningException('Check the Proxmox datacenter and LXC guest firewall before starting the container.');
         }
+
+        $difference = $found['differences'][0] ?? null;
+
+        if ($difference !== null) {
+            throw new ProvisioningException(':card of the container differs from the panel: it has :actual instead of :expected. Correct the card in Proxmox, then start the container again.', [
+                'card' => $difference['card'],
+                'actual' => self::describe($difference['problem'], $difference['actual']),
+                'expected' => self::describe($difference['problem'], $difference['expected']),
+            ]);
+        }
+    }
+
+    /** The value as Proxmox writes it: bridge=vmbr0, tag=429, hwaddr=02:00:00:00:00:01. */
+    private static function describe(string $problem, ?string $value): string
+    {
+        $option = match ($problem) {
+            'network_card_bridge_mismatch' => 'bridge',
+            'network_card_vlan_mismatch' => 'tag',
+            default => 'hwaddr',
+        };
+
+        return $option.'='.($value ?? '-');
     }
 }

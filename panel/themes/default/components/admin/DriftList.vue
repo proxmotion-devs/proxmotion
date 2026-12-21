@@ -20,8 +20,10 @@ const {
     pending,
     busy,
     resolve,
-    typeLabels,
+    choices,
+    driftLabel,
     problemSentence,
+    cardDifferences,
     resources,
     list,
     formatDateTime,
@@ -41,7 +43,7 @@ const {
                 />
                 <div class="flex min-w-0 flex-col gap-1 text-sm">
                     <p class="font-medium">
-                        {{ $t(typeLabels[drift.type]) }}
+                        {{ $t(driftLabel(drift)) }}
                         <template v-if="withServer && drift.server">
                             ·
                             <Link
@@ -107,6 +109,13 @@ const {
                             v-else-if="drift.type === 'firewall_mismatch'"
                         >
                             {{ problemSentence(drift.actual?.problems) }}
+                            <span
+                                v-for="line in cardDifferences(drift.actual)"
+                                :key="line"
+                                class="block"
+                                data-test="card-difference"
+                                >{{ line }}</span
+                            >
                             <template v-if="list(drift.actual?.extra).length">
                                 {{
                                     $t('Not assigned to it: :addresses.', {
@@ -220,7 +229,7 @@ const {
                     }}
                 </Button>
                 <AntiSpoofingPrompt
-                    v-if="drift.type === 'firewall_mismatch' && drift.server"
+                    v-if="choices(drift).includes('firewall')"
                     :disabled="pending !== null"
                     :submit="(finish) => resolve(drift, 'firewall', finish)"
                     :addresses="list(drift.expected?.addresses)"

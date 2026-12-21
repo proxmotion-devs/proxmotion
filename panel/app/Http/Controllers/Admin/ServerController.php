@@ -138,7 +138,7 @@ class ServerController extends Controller
             ))
             ->with(['node:id,name', 'location:id,name', 'package:id,name', 'billingSystem:id,name', 'ipAddresses:id,server_id,address'])
             ->withExists(['tasks as has_running_task' => fn ($query) => $query->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])])
-            ->withExists(['drifts as firewall_drift' => fn ($query) => $query->where('type', DriftType::FirewallMismatch)->whereNull('resolved_at')->whereNull('dismissed_at')])
+            ->with(['drifts' => fn ($query) => $query->select(['id', 'server_id', 'type', 'actual'])->where('type', DriftType::FirewallMismatch)->whereNull('resolved_at')->whereNull('dismissed_at')])
             ->latest()
             ->paginate(50)
             ->withQueryString();
@@ -163,7 +163,9 @@ class ServerController extends Controller
                 'package' => $server->package?->name,
                 'addresses' => $server->ipAddresses->pluck('address'),
                 // Its VM firewall does not stop spoofing (docs/adr/0033).
-                'unprotected' => (bool) $server->getAttribute('firewall_drift'),
+                'unprotected' => $server->drifts->contains(fn (ServerDrift $drift) => $drift->hasFirewallProblem()),
+                // A network card is not as the panel recorded it (docs/adr/0076).
+                'card_drift' => $server->drifts->contains(fn (ServerDrift $drift) => $drift->hasCardProblem()),
             ]),
             // Asked from Proxmox after the list is shown: one request per cluster.
             'power' => Inertia::defer(fn () => $powerStates->read($listed)),

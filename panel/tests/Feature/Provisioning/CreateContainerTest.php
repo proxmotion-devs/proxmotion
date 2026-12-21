@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Provisioning;
 
+use App\Domain\Infrastructure\FirewallChecker;
 use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Jobs\RunServerTask;
@@ -10,6 +11,7 @@ use App\Models\ContainerTemplate;
 use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
+use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -302,8 +304,21 @@ class CreateContainerTest extends TestCase
         app()->call([new RunServerTask($server->tasks()->latest('id')->firstOrFail()), 'handle']);
         $this->assertFalse($running);
 
-        $firewall['options']['ipfilter'] = 0;
+        // A card changed in Proxmox: refused with what differs, not blamed on the firewall.
+        $net0 = $config['net0'];
+        $config['net0'] .= ',tag=430';
+        $found = app(FirewallChecker::class)->problems(app(ProxmoxClientFactory::class)->forCluster($this->cluster)->lxc($this->node->name), $server->refresh());
+        $this->assertSame(['network_card_vlan_mismatch'], $found['problems']);
+        $this->assertSame('container', $found['repair']);
         $startsBefore = $starts;
+        $this->post(route('admin.servers.power', [$server, 'start']))->assertRedirect();
+        $start = $server->tasks()->latest('id')->firstOrFail();
+        app()->call([new RunServerTask($start), 'handle']);
+        $this->assertSame('net0 of the container differs from the panel: it has tag=430 instead of tag=-. Correct the card in Proxmox, then start the container again.', $start->refresh()->error);
+        $this->assertSame($startsBefore, $starts);
+        $config['net0'] = $net0;
+
+        $firewall['options']['ipfilter'] = 0;
         $this->post(route('admin.servers.power', [$server, 'start']))->assertRedirect();
         $start = $server->tasks()->latest('id')->firstOrFail();
         app()->call([new RunServerTask($start), 'handle']);

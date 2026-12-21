@@ -205,6 +205,11 @@ const {
                                 tone="warning"
                                 label="Anti-spoofing off"
                             />
+                            <StatusBadge
+                                v-else-if="server.card_drift"
+                                tone="warning"
+                                label="Network card differs"
+                            />
                             <ServerPowerState :power="powerOf(server)" />
                         </span>
                         <span
@@ -339,6 +344,11 @@ const {
                                         v-if="server.unprotected"
                                         tone="warning"
                                         label="Anti-spoofing off"
+                                    />
+                                    <StatusBadge
+                                        v-else-if="server.card_drift"
+                                        tone="warning"
+                                        label="Network card differs"
                                     />
                                 </div>
                                 <ServerPowerState

@@ -3809,5 +3809,20 @@
     "Host agent is available.": "Ana makine aracısı kullanılabilir.",
     "Host service :unit: :state; restarts: :restarts.": "Ana makine hizmeti :unit: :state; yeniden başlatma: :restarts.",
     "Inspect the service journal on the host.": "Ana makinede hizmetin günlüğünü inceleyin.",
-    "Install the native agent with sudo bash install.sh --with-agent.": "Yerel aracıyı sudo bash install.sh --with-agent ile kurun."
+    "Install the native agent with sudo bash install.sh --with-agent.": "Yerel aracıyı sudo bash install.sh --with-agent ile kurun.",
+    "a network card is missing": "bir ağ kartı eksik",
+    "a network card is on another bridge": "bir ağ kartı başka bir köprüde",
+    "a network card has another VLAN tag": "bir ağ kartının VLAN etiketi farklı",
+    "a network card has another MAC address": "bir ağ kartının MAC adresi farklı",
+    "the addresses do not fit the network cards of the server": "adresler sunucunun ağ kartlarına uymuyor",
+    ":card is on bridge :actual instead of :expected.": ":card kartının köprüsü :actual, olması gereken :expected.",
+    ":card has VLAN tag :actual instead of :expected.": ":card kartının VLAN etiketi :actual, olması gereken :expected.",
+    ":card has MAC address :actual instead of :expected.": ":card kartının MAC adresi :actual, olması gereken :expected.",
+    "To write bridge, VLAN tag and MAC address back, open the server and choose Edit IP addresses, then Apply again.": "Köprü, VLAN etiketi ve MAC adresini geri yazmak için sunucuyu açıp IP adreslerini düzenle, ardından Yeniden uygula seçeneğini kullanın.",
+    "Network card differs from the panel": "Ağ kartı panelden farklı",
+    "Network card differs": "Ağ kartı farklı",
+    ":card is missing; its recorded MAC address is :expected.": ":card kartı yok; kayıtlı MAC adresi: :expected.",
+    "The panel cannot change the network card of a container: correct it in Proxmox, or reinstall the server.": "Panel bir konteynerin ağ kartını değiştiremez: kartı Proxmox'ta düzeltin veya sunucuyu yeniden kurun.",
+    "The panel changes nothing on this VM while net0 does not have its recorded MAC address: set it in Proxmox first, then open the server and choose Edit IP addresses, then Apply again.": "net0 kayıtlı MAC adresini taşımadıkça panel bu VM'de hiçbir şeyi değiştirmez: önce adresi Proxmox'ta ayarlayın, ardından sunucuyu açıp IP adreslerini düzenle, sonra Yeniden uygula seçeneğini kullanın.",
+    ":card of the container differs from the panel: it has :actual instead of :expected. Correct the card in Proxmox, then start the container again.": "Konteynerin :card kartı panelden farklı: :expected olması gerekirken :actual taşıyor. Kartı Proxmox'ta düzeltip konteyneri yeniden başlatın."
 }
