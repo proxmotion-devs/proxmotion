@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Enums\TemplateCopyStatus;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -44,7 +46,7 @@ use Illuminate\Support\Carbon;
  */
 class TemplateCopy extends Model
 {
-    use HasPublicUuid;
+    use HasPublicUuid, RespectsAccessScope;
 
     /**
      * @return array<string, string>
@@ -121,5 +123,15 @@ class TemplateCopy extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('source_node_id'), $scope->nodes);
     }
 }

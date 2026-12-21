@@ -19,7 +19,7 @@ class LocationController extends Controller
     public function index(): Response
     {
         return Inertia::render('admin/locations/Index', [
-            'locations' => Location::query()
+            'locations' => Location::query()->inScope()
                 ->withCount(['clusters', 'ipPools'])
                 ->orderBy('name')
                 ->get()
@@ -39,6 +39,9 @@ class LocationController extends Controller
 
     public function store(LocationRequest $request): RedirectResponse
     {
+        // A new location is outside every limited scope (docs/adr/0067 §2.6).
+        abort_unless($request->user()?->hasUnrestrictedScope() === true, 403);
+
         $location = Location::create($request->locationData());
         AuditLog::record('location.created', $request->user(), $location, ['name' => $location->name, 'code' => $location->code], $request->ip());
 
@@ -64,7 +67,7 @@ class LocationController extends Controller
             'pools' => $location->ipPools()->count(),
             'servers' => $location->servers()->count(),
             'groups' => $location->placementGroups()->count(),
-            'moves' => ServerMove::query()
+            'moves' => ServerMove::query()->inScope()
                 ->where(fn ($query) => $query->where('source_location_id', $location->id)->orWhere('target_location_id', $location->id))
                 ->count(),
         ];

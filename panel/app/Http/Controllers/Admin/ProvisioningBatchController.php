@@ -35,7 +35,7 @@ class ProvisioningBatchController extends Controller
         return Inertia::render('admin/servers/bulk/Create', [
             'requestUuid' => (string) Str::uuid(),
             'maxQuantity' => BulkProvisioning::MAX_QUANTITY,
-            'locations' => Location::query()->orderBy('name')->get()->map(fn (Location $location) => [
+            'locations' => Location::query()->inScope()->orderBy('name')->get()->map(fn (Location $location) => [
                 'value' => $location->uuid,
                 'label' => $location->name,
                 'disabled' => ($location->hostname_template ?? '') === '',
@@ -105,7 +105,7 @@ class ProvisioningBatchController extends Controller
     /** @return array{Location, Package|null, OsTemplate, NetworkModel} */
     private function selection(BulkServerRequest $request): array
     {
-        $location = Location::query()->where('uuid', $request->string('location'))->first();
+        $location = Location::query()->inScope()->where('uuid', $request->string('location'))->first();
         $package = $request->isCustom()
             ? null
             : Package::query()->where('uuid', $request->string('package'))->where('is_active', true)->first();

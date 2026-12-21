@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Dashboard;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\IpVersion;
 use App\Enums\NodeStatus;
@@ -72,12 +73,12 @@ final readonly class Overview
      */
     public static function for(?int $clusterId = null, ?int $nodeId = null): self
     {
-        return new self(Node::query()
+        return new self(Node::query()->inScope()
             ->with('cluster:id,uuid,name,is_active,token_id,incoming_token_id')
             ->when($clusterId !== null, fn (Builder $query) => $query->where('cluster_id', $clusterId))
             ->when($nodeId !== null, fn (Builder $query) => $query->whereKey($nodeId))
             ->orderBy('cluster_id')->orderBy('name')
-            ->get(), $clusterId === null && $nodeId === null);
+            ->get(), $clusterId === null && $nodeId === null && AccessScope::current()->unrestricted);
     }
 
     /**
@@ -248,7 +249,7 @@ final readonly class Overview
             default => null,
         };
 
-        $panel = $source === 'proxmox' ? collect() : Task::query()
+        $panel = $source === 'proxmox' ? collect() : Task::query()->inScope()
             // The node a task ran on, or the server's for tasks queued before that was recorded.
             ->where(fn (Builder $query) => $query->whereIn('node_id', $nodeIds)
                 ->orWhere(fn (Builder $query) => $query->whereNull('node_id')
@@ -438,7 +439,7 @@ final readonly class Overview
     public static function ipAddresses(): array
     {
         /** @var object{total: int|string, used: int|string|null, reserved: int|string|null}|null $row */
-        $row = IpAddress::query()
+        $row = IpAddress::query()->inScope()
             ->join('ip_pools', 'ip_pools.id', '=', 'ip_addresses.ip_pool_id')
             ->where('ip_pools.version', IpVersion::V4->value)
             ->selectRaw('COUNT(*) as total')

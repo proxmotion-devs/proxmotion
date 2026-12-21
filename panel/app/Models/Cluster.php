@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Infrastructure\StorageHealthCheck;
 use App\Enums\ClusterType;
 use App\Enums\NodeStatus;
 use App\Enums\StorageHealth;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use App\Proxmox\ProxmoxConnection;
 use Closure;
 use Database\Factories\ClusterFactory;
@@ -65,6 +67,8 @@ class Cluster extends Model
 {
     /** @use HasFactory<ClusterFactory> */
     use HasFactory, HasPublicUuid;
+
+    use RespectsAccessScope;
 
     /**
      * @return array<string, string>
@@ -233,5 +237,15 @@ class Cluster extends Model
     public function servers(): HasMany
     {
         return $this->hasMany(Server::class);
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('id'), $scope->clusters);
     }
 }

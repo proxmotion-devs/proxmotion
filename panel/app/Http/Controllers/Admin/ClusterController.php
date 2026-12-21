@@ -44,7 +44,7 @@ class ClusterController extends Controller
     public function index(): Response
     {
         return Inertia::render('admin/clusters/Index', [
-            'clusters' => Cluster::query()
+            'clusters' => Cluster::query()->inScope()
                 ->with('location:id,uuid,name')
                 ->withCount(['nodes', ...Cluster::storageHealthCounts()])
                 ->orderBy('name')
@@ -179,7 +179,7 @@ class ClusterController extends Controller
                 'copy_storages' => $this->copyStorages($cluster, $template),
             ]),
             // Copies of templates to other nodes, the latest first.
-            'templateCopies' => TemplateCopy::query()
+            'templateCopies' => TemplateCopy::query()->inScope()
                 ->where('cluster_id', $cluster->id)
                 ->with(['sourceNode:id,name', 'targetNode:id,name'])
                 ->latest('id')
@@ -364,7 +364,7 @@ class ClusterController extends Controller
 
         // A move from or to the cluster is kept as the server's history, and a
         // move still running holds its target VMID and addresses (docs/adr/0037).
-        $moves = ServerMove::query()
+        $moves = ServerMove::query()->inScope()
             ->where(fn ($query) => $query->where('source_cluster_id', $cluster->id)->orWhere('target_cluster_id', $cluster->id))
             ->count();
 
@@ -505,7 +505,7 @@ class ClusterController extends Controller
      */
     private function locationOptions(): Collection
     {
-        return Location::query()->orderBy('name')->get(['uuid', 'name'])
+        return Location::query()->inScope()->orderBy('name')->get(['uuid', 'name'])
             ->map(fn (Location $location) => ['uuid' => $location->uuid, 'name' => $location->name]);
     }
 }

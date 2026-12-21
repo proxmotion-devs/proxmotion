@@ -135,7 +135,7 @@ class ServerRequest extends FormRequest
             : null;
 
         return new NewServer(
-            location: Location::query()->where('uuid', $this->string('location'))->firstOrFail(),
+            location: Location::query()->inScope()->where('uuid', $this->string('location'))->firstOrFail(),
             spec: $this->spec(),
             package: $this->package(),
             osTemplate: $this->filled('os_template') ? OsTemplate::query()->where('uuid', $this->string('os_template'))->firstOrFail() : null,
@@ -147,12 +147,12 @@ class ServerRequest extends FormRequest
             externalClientId: $this->filled('external_client_id') ? $this->string('external_client_id')->trim()->toString() : null,
             billingSystem: $this->billingSystem(),
             primaryIpv4: $this->ipv4Addresses()[0] ?? null,
-            ipv4Pool: $this->filled('ipv4_pool') ? IpPool::query()->where('uuid', $this->string('ipv4_pool'))->firstOrFail() : null,
+            ipv4Pool: $this->filled('ipv4_pool') ? IpPool::query()->inScope()->where('uuid', $this->string('ipv4_pool'))->firstOrFail() : null,
             additionalIpv4: array_slice($this->ipv4Addresses(), 1),
             app: $this->filled('app') ? AppRecipe::query()->with('latestVersion')->where('slug', $this->string('app'))->firstOrFail() : null,
             appInputs: $this->filled('app') ? (array) $this->input('app_inputs', []) : [],
             placementGroup: $this->custom() && $this->input('placement') === 'group'
-                ? PlacementGroup::query()->where('uuid', $this->string('placement_group'))->firstOrFail()
+                ? PlacementGroup::query()->inScope()->where('uuid', $this->string('placement_group'))->firstOrFail()
                 : null,
             node: $node,
             storage: $node !== null && $this->filled('storage') ? $this->string('storage')->toString() : null,
@@ -182,7 +182,7 @@ class ServerRequest extends FormRequest
             return null;
         }
 
-        return Node::query()->where('uuid', $this->string('node'))->firstOrFail();
+        return Node::query()->inScope()->where('uuid', $this->string('node'))->firstOrFail();
     }
 
     private function billingSystem(): ?BillingSystem

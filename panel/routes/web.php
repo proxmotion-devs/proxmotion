@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Route;
 Route::redirect('/', '/admin')->name('home');
 
 // Every admin route needs the permissions RoutePermissions gives it (docs/adr/0067).
-Route::middleware(['auth', 'verified', '2fa', 'admin.permission'])
+Route::middleware(['auth', 'verified', '2fa', 'admin.permission', 'admin.scope'])
     ->prefix('admin')
     ->name('admin.')
     ->group(__DIR__.'/admin.php');

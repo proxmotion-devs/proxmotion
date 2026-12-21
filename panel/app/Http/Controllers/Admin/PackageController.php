@@ -55,7 +55,7 @@ class PackageController extends Controller
                 ->map(fn (OsTemplate $template) => ['id' => $template->id, 'name' => $template->name, 'active' => $template->is_active]),
             'firewallRulesets' => FirewallRuleset::query()->orderBy('name')->get(['uuid', 'name', 'is_active'])
                 ->map(fn (FirewallRuleset $ruleset) => ['value' => $ruleset->uuid, 'label' => $ruleset->is_active ? $ruleset->name : $ruleset->name.' ('.__('inactive').')']),
-            'placementGroups' => PlacementGroup::query()->with('location:id,name')->orderBy('name')->get(['id', 'name', 'location_id'])
+            'placementGroups' => PlacementGroup::query()->inScope()->with('location:id,name')->orderBy('name')->get(['id', 'name', 'location_id'])
                 ->map(fn (PlacementGroup $group) => ['id' => $group->id, 'name' => $group->name, 'location' => $group->location->name]),
         ]);
     }

@@ -466,6 +466,10 @@ export {
     type PermissionItem,
     type PermissionGroup,
     type Override as PermissionOverride,
+    type ScopeEffect,
+    type ScopeRow,
+    type ScopeTreeLocation,
+    type ScopeType,
 } from '@/screens/admin/users/Index';
 
 export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';

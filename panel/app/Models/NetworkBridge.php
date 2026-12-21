@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
+use App\Models\Concerns\RespectsAccessScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -24,6 +27,8 @@ use Illuminate\Support\Carbon;
  */
 class NetworkBridge extends Model
 {
+    use RespectsAccessScope;
+
     /**
      * @return array<string, string>
      */
@@ -41,5 +46,15 @@ class NetworkBridge extends Model
     public function node(): BelongsTo
     {
         return $this->belongsTo(Node::class);
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('node_id'), $scope->nodes);
     }
 }

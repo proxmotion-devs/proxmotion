@@ -206,7 +206,7 @@ class CustomScriptController extends Controller
             return back();
         }
 
-        $server = Server::query()->where('uuid', $validated['server'])->firstOrFail();
+        $server = Server::query()->inScope()->where('uuid', $validated['server'])->firstOrFail();
 
         // A draft has never run on customers' servers: anywhere but on a test
         // server it runs only with the hostname typed again.

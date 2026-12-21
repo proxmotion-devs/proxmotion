@@ -96,7 +96,7 @@ class NodeController extends Controller
     {
         $servers = Server::query()->occupying()->where('node_id', $node->id)->orderBy('hostname')->get();
         $power = $powerStates->read($servers);
-        $targets = Node::query()
+        $targets = Node::query()->inScope()
             ->where('cluster_id', $node->cluster_id)
             ->whereKeyNot($node->id)
             ->with(['storages' => fn ($query) => $query->where('is_available', true)->orderBy('name')])
@@ -141,7 +141,7 @@ class NodeController extends Controller
             $node->update(['is_maintenance' => true]);
         }
 
-        $target = Node::query()->where('uuid', $request->string('target_node')->toString())->sole();
+        $target = Node::query()->inScope()->where('uuid', $request->string('target_node')->toString())->sole();
         $storage = $request->filled('storage') ? $request->string('storage')->toString() : null;
         $results = $evacuation->queue($node, $request->serverUuids(), new MoveTarget(node: $target, storage: $storage, routedConfirmed: $request->boolean('routed_confirmed')), $admin, $request->ip());
 

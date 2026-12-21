@@ -20,7 +20,7 @@ final class ServerSearch
     /** @return Builder<Server> */
     public function matching(string $term): Builder
     {
-        $query = Server::query();
+        $query = Server::query()->inScope();
         if ($term !== '') {
             $query->whereRaw(self::MATCH_SQL, $this->bindings($term, Like::contains($term)));
         }

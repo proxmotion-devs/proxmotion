@@ -7,15 +7,20 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\CreateAdministrator;
 use App\Domain\Access\AccessGrants;
 use App\Domain\Access\AccessRefused;
+use App\Domain\Access\AccessScope;
 use App\Domain\Access\UserAccess;
 use App\Domain\Notifications\AdminNotifier;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
+use App\Models\Cluster;
+use App\Models\Location;
+use App\Models\Node;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -28,6 +33,7 @@ class UserController extends Controller
 {
     public function index(#[CurrentUser] User $admin, AccessGrants $grants): Response
     {
+        $scopes = self::scopeRowsByUser();
         $roles = Role::query()->withCount('users')->orderByDesc('is_owner')->orderByDesc('is_system')->orderBy('name')->get();
 
         return Inertia::render('admin/users/Index', [
@@ -49,6 +55,7 @@ class UserController extends Controller
                     'role_name' => $user->role?->name,
                     'is_owner' => $user->isOwner(),
                     'scope_all' => $user->scope_all,
+                    'scope' => $scopes[$user->id] ?? [],
                     'allow' => $user->permissions_allow ?? [],
                     'deny' => $user->permissions_deny ?? [],
                     'is_self' => $user->is($admin),
@@ -65,6 +72,7 @@ class UserController extends Controller
                 'assignable' => $grants->mayAssign($admin, $role),
             ]),
             'permissions' => self::catalogue(),
+            'scopeTree' => self::scopeTree(),
             'canManage' => $admin->hasPermission(Permission::UsersManage),
             'canManageRoles' => $admin->hasPermission(Permission::RolesManage),
         ]);
@@ -93,7 +101,15 @@ class UserController extends Controller
             'deny' => ['array', 'max:'.count($values)],
             'deny.*' => ['string', Rule::in($values)],
             'scope_all' => ['required', 'boolean'],
+            'scope' => ['sometimes', 'array', 'max:2000'],
+            'scope.*.type' => ['required', 'string', Rule::in(AccessScope::TYPES)],
+            'scope.*.id' => ['required', 'integer', 'min:1'],
+            'scope.*.effect' => ['required', 'string', Rule::in([AccessScope::INCLUDE, AccessScope::EXCLUDE])],
         ]);
+
+        /** @var list<array{type: string, id: int|string, effect: string}>|null $rows */
+        $rows = $validated['scope'] ?? null;
+        $scope = $rows === null ? null : self::existingScope($rows);
 
         $role = isset($validated['role']) ? Role::query()->where('uuid', $validated['role'])->firstOrFail() : null;
 
@@ -105,6 +121,7 @@ class UserController extends Controller
             Permission::fromValues($validated['deny'] ?? []),
             (bool) $validated['scope_all'],
             $request->ip(),
+            $scope,
         ), 'Access of :name saved.', $user);
     }
 
@@ -159,5 +176,65 @@ class UserController extends Controller
         $this->toast('success', $done, ['name' => $user->name]);
 
         return back();
+    }
+
+    /**
+     * Locations with their clusters and nodes, for the scope editor.
+     *
+     * @return list<array{id: int, name: string, clusters: list<array{id: int, name: string, nodes: list<array{id: int, name: string}>}>}>
+     */
+    private static function scopeTree(): array
+    {
+        $nodes = [];
+        foreach (Node::query()->orderBy('name')->get(['id', 'cluster_id', 'name']) as $node) {
+            $nodes[$node->cluster_id][] = ['id' => $node->id, 'name' => $node->name];
+        }
+
+        $clusters = [];
+        foreach (Cluster::query()->orderBy('name')->get(['id', 'location_id', 'name']) as $cluster) {
+            $clusters[$cluster->location_id][] = ['id' => $cluster->id, 'name' => $cluster->name, 'nodes' => $nodes[$cluster->id] ?? []];
+        }
+
+        $tree = [];
+        foreach (Location::query()->orderBy('name')->get(['id', 'name']) as $location) {
+            $tree[] = ['id' => $location->id, 'name' => $location->name, 'clusters' => $clusters[$location->id] ?? []];
+        }
+
+        return $tree;
+    }
+
+    /**
+     * @return array<int, list<array{type: string, id: int, effect: string}>>
+     */
+    private static function scopeRowsByUser(): array
+    {
+        $rows = [];
+        foreach (DB::table('user_scopes')->orderBy('id')->get(['user_id', 'scope_type', 'scope_id', 'effect']) as $row) {
+            /** @var object{user_id: int|string, scope_type: string, scope_id: int|string, effect: string} $row */
+            $rows[(int) $row->user_id][] = ['type' => $row->scope_type, 'id' => (int) $row->scope_id, 'effect' => $row->effect];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The rows that name an existing location, cluster or node; others are left out.
+     *
+     * @param  list<array{type: string, id: int|string, effect: string}>  $rows
+     * @return list<array{type: string, id: int, effect: string}>
+     */
+    private static function existingScope(array $rows): array
+    {
+        $ids = fn (string $type): array => array_map('intval', array_column(array_filter($rows, fn (array $row): bool => $row['type'] === $type), 'id'));
+        $known = [
+            AccessScope::LOCATION => Location::query()->whereIn('id', $ids(AccessScope::LOCATION))->pluck('id')->all(),
+            AccessScope::CLUSTER => Cluster::query()->whereIn('id', $ids(AccessScope::CLUSTER))->pluck('id')->all(),
+            AccessScope::NODE => Node::query()->whereIn('id', $ids(AccessScope::NODE))->pluck('id')->all(),
+        ];
+
+        return array_values(array_map(
+            fn (array $row): array => ['type' => $row['type'], 'id' => (int) $row['id'], 'effect' => $row['effect']],
+            array_filter($rows, fn (array $row): bool => in_array((int) $row['id'], $known[$row['type']] ?? [], true)),
+        ));
     }
 }

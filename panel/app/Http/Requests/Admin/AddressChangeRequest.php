@@ -62,7 +62,7 @@ class AddressChangeRequest extends FormRequest
 
     public function toChange(): AddressChange
     {
-        $pools = IpPool::query()->whereIn('uuid', array_filter(array_map(
+        $pools = IpPool::query()->inScope()->whereIn('uuid', array_filter(array_map(
             fn ($row) => is_array($row) ? ($row['pool'] ?? null) : null,
             (array) $this->validated('add', []),
         )))->get()->keyBy('uuid');

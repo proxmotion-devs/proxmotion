@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Enums\GuestScriptEvent;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
@@ -46,7 +48,7 @@ use Illuminate\Support\Carbon;
  */
 class GuestScriptLog extends Model
 {
-    use HasPublicUuid, MassPrunable;
+    use HasPublicUuid, MassPrunable, RespectsAccessScope;
 
     public const int KEEP_DAYS = 90;
 
@@ -107,5 +109,15 @@ class GuestScriptLog extends Model
     public function customScript(): BelongsTo
     {
         return $this->belongsTo(CustomScript::class);
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('server_id'), fn ($servers) => $servers->select('id')->from('servers')->whereIn('node_id', $scope->nodes));
     }
 }

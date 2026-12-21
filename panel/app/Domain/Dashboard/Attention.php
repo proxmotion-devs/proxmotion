@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Dashboard;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NodeStatus;
@@ -55,7 +56,8 @@ final class Attention
     {
         $scan = app()->runningUnitTests()
             ? $this->scan()
-            : Cache::remember('dashboard.attention.scan', 15, fn (): array => $this->scan());
+            // Scanned once per resource scope (docs/adr/0067 §2.4).
+            : Cache::remember('dashboard.attention.scan.'.self::scopeKey(), 15, fn (): array => $this->scan());
         $dismissed = $this->dismissed($user, array_map(fn (?array $item) => $item['signature'] ?? null, $scan));
         $items = [];
 
@@ -83,21 +85,21 @@ final class Attention
         $memoryAlert = (int) PanelSettings::get('alert_memory_percent');
         $node = fn (array $row, string $detail) => ['name' => $row['name'], 'detail' => $detail, 'href' => route('admin.nodes.show', $row['uuid'])];
 
-        $failed = Task::query()->where('status', TaskStatus::Failed)->where('finished_at', '>=', now()->subDay())
+        $failed = Task::query()->inScope()->where('status', TaskStatus::Failed)->where('finished_at', '>=', now()->subDay())
             ->with('server:id,uuid,hostname')->latest('finished_at')->get(['id', 'server_id', 'error', 'finished_at']);
-        $errors = Server::query()->where('status', ServerStatus::Error)->latest('id')->get(['id', 'uuid', 'hostname']);
-        $clusters = Cluster::query()->whereNotNull('last_sync_error')->get(['id', 'uuid', 'name', 'last_sync_error']);
-        $offline = Node::query()->where('status', '!=', NodeStatus::Online)->get(['id', 'uuid', 'name', 'status']);
-        $storages = Storage::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name,cluster_id')->get(['id', 'name', 'health', 'node_id', 'is_shared'])
+        $errors = Server::query()->inScope()->where('status', ServerStatus::Error)->latest('id')->get(['id', 'uuid', 'hostname']);
+        $clusters = Cluster::query()->inScope()->whereNotNull('last_sync_error')->get(['id', 'uuid', 'name', 'last_sync_error']);
+        $offline = Node::query()->inScope()->where('status', '!=', NodeStatus::Online)->get(['id', 'uuid', 'name', 'status']);
+        $storages = Storage::query()->inScope()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name,cluster_id')->get(['id', 'name', 'health', 'node_id', 'is_shared'])
             // A shared storage has a row per node but counts once per cluster: as the node
             // that sees it worst, so a critical outage on one node is never hidden.
             ->sortByDesc(fn (Storage $storage) => $storage->health->rank())
             ->unique(fn (Storage $storage) => $storage->is_shared ? "{$storage->node->cluster_id}:{$storage->name}" : "id:{$storage->id}");
-        $disks = NodeDisk::query()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name')->get(['id', 'devpath', 'health', 'node_id']);
+        $disks = NodeDisk::query()->inScope()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name')->get(['id', 'devpath', 'health', 'node_id']);
         $violations = UsageViolation::query()->open()
-            ->whereHas('server', fn ($query) => $query->whereIn('status', [ServerStatus::Active, ServerStatus::Suspended]))
+            ->whereHas('server', fn ($query) => $query->inScope()->whereIn('status', [ServerStatus::Active, ServerStatus::Suspended]))
             ->with('server:id,uuid,hostname')->latest('id')->get();
-        $drifts = ServerDrift::query()->visible()->pluck('id');
+        $drifts = ServerDrift::query()->inScope()->visible()->pluck('id');
         $memory = array_values(array_filter($live, fn (array $row) => $row['memory_total'] > 0 && $memoryAlert <= $row['memory_used'] / $row['memory_total'] * 100));
         $iowait = array_values(array_filter($live, fn (array $row) => $row['iowait_alert']));
         $ip = Overview::ipAddresses();
@@ -132,6 +134,13 @@ final class Attention
             'usage' => self::item($violations->pluck('id'), 'warning', null,
                 $violations->map(fn (UsageViolation $violation) => ['name' => $violation->server->hostname, 'detail' => $violation->kind->label(), 'href' => route('admin.servers.show', $violation->server)])),
         ];
+    }
+
+    private static function scopeKey(): string
+    {
+        $scope = AccessScope::current();
+
+        return $scope->unrestricted ? 'all' : hash('xxh128', implode(',', $scope->nodes).'|'.implode(',', $scope->clusters).'|'.implode(',', $scope->locations));
     }
 
     /**

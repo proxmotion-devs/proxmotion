@@ -55,7 +55,7 @@ final class OperationsReport implements Report
 
     private function taskTypes(CarbonInterface $since): ReportTable
     {
-        $counts = Task::query()->where('created_at', '>=', $since)
+        $counts = Task::query()->inScope()->where('created_at', '>=', $since)
             ->groupBy('type', 'status')
             ->selectRaw('type, status, count(*) as tasks')
             ->toBase()
@@ -64,7 +64,7 @@ final class OperationsReport implements Report
         /** @var array<string, list<int>> $durations */
         $durations = [];
 
-        foreach (Task::query()->where('created_at', '>=', $since)->where('status', TaskStatus::Succeeded)
+        foreach (Task::query()->inScope()->where('created_at', '>=', $since)->where('status', TaskStatus::Succeeded)
             ->whereNotNull('started_at')->whereNotNull('finished_at')
             ->select(['type', 'started_at', 'finished_at'])
             ->toBase()
@@ -127,7 +127,7 @@ final class OperationsReport implements Report
 
     private function failedTasks(CarbonInterface $since): ReportTable
     {
-        $rows = array_values(Task::query()->where('created_at', '>=', $since)->where('status', TaskStatus::Failed)
+        $rows = array_values(Task::query()->inScope()->where('created_at', '>=', $since)->where('status', TaskStatus::Failed)
             ->with(['server:id,uuid,hostname', 'user:id,name', 'apiToken:id,billing_system_id', 'apiToken.billingSystem:id,name'])
             ->latest('id')
             ->limit(1000)
@@ -163,7 +163,7 @@ final class OperationsReport implements Report
 
     private function apps(CarbonInterface $since): ReportTable
     {
-        $counts = AppInstallation::query()->where('created_at', '>=', $since)->where('is_trial', false)
+        $counts = AppInstallation::query()->inScope()->where('created_at', '>=', $since)->where('is_trial', false)
             ->groupBy('app_recipe_id', 'status')
             ->selectRaw('app_recipe_id, status, count(*) as installations')
             ->toBase()

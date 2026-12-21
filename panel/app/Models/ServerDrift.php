@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\DriftType;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
@@ -39,7 +41,7 @@ use Illuminate\Support\Carbon;
  */
 class ServerDrift extends Model
 {
-    use HasPublicUuid, MassPrunable;
+    use HasPublicUuid, MassPrunable, RespectsAccessScope;
 
     public const int KEEP_DAYS = 180;
 
@@ -107,5 +109,17 @@ class ServerDrift extends Model
     public function resolve(string $resolution, ?User $by = null): void
     {
         $this->forceFill(['resolved_at' => now(), 'resolution' => $resolution, 'resolved_by' => $by?->id])->save();
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('cluster_id'), $scope->clusters)
+            ->where(fn ($drift) => $drift->whereNull($drift->qualifyColumn('server_id'))
+                ->orWhereIn($drift->qualifyColumn('server_id'), fn ($servers) => $servers->select('id')->from('servers')->whereIn('node_id', $scope->nodes)));
     }
 }

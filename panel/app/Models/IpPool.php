@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use Database\Factories\IpPoolFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -42,6 +45,8 @@ class IpPool extends Model
 {
     /** @use HasFactory<IpPoolFactory> */
     use HasFactory, HasPublicUuid;
+
+    use RespectsAccessScope;
 
     /**
      * @return array<string, string>
@@ -81,5 +86,15 @@ class IpPool extends Model
     public function addresses(): HasMany
     {
         return $this->hasMany(IpAddress::class);
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('location_id'), $scope->locations);
     }
 }

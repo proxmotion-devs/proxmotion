@@ -28,7 +28,7 @@ trait FiltersByLocation
         return [
             'label' => __('Location'),
             'all' => __('All locations'),
-            'options' => array_values(Location::query()->orderBy('name')->get(['uuid', 'name'])
+            'options' => array_values(Location::query()->inScope()->orderBy('name')->get(['uuid', 'name'])
                 ->map(fn (Location $location) => ['value' => $location->uuid, 'label' => $location->name])
                 ->values()
                 ->all()),
@@ -37,6 +37,6 @@ trait FiltersByLocation
 
     protected function locationId(string|int|null $uuid): ?int
     {
-        return $uuid === null ? null : Location::query()->where('uuid', $uuid)->value('id');
+        return $uuid === null ? null : Location::query()->inScope()->where('uuid', $uuid)->value('id');
     }
 }

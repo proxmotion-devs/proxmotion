@@ -49,7 +49,7 @@ class DashboardController extends Controller
         }
 
         // All nodes, or the one chosen (docs/adr/0059 §4); an unknown node shows all.
-        $node = is_string($request->query('scope')) ? Node::query()->where('uuid', $request->query('scope'))->first() : null;
+        $node = is_string($request->query('scope')) ? Node::query()->inScope()->where('uuid', $request->query('scope'))->first() : null;
         $range = in_array($request->query('range'), Overview::RANGES, true) ? (string) $request->query('range') : 'hour';
         $overview = Overview::for(nodeId: $node?->id);
         $tasks = Overview::taskQuery($request);
@@ -57,7 +57,7 @@ class DashboardController extends Controller
         return Inertia::render('admin/Dashboard', [
             'scope' => $node?->uuid,
             'range' => $range,
-            'nodeOptions' => fn () => Node::query()->with('cluster:id,name')->orderBy('cluster_id')->orderBy('name')->get(['id', 'uuid', 'name', 'cluster_id', 'status'])
+            'nodeOptions' => fn () => Node::query()->inScope()->with('cluster:id,name')->orderBy('cluster_id')->orderBy('name')->get(['id', 'uuid', 'name', 'cluster_id', 'status'])
                 ->map(fn (Node $option) => ['uuid' => $option->uuid, 'name' => $option->name, 'cluster' => $option->cluster->name, 'status' => $option->status->value])->values(),
             // Reloaded every 15–30 s while the page is visible (docs/adr/0059 §4).
             'refreshSeconds' => max(15, min(30, (int) PanelSettings::get('dashboard_refresh_seconds'))),
@@ -76,8 +76,8 @@ class DashboardController extends Controller
             // The setup order's steps, shown until every one is done.
             'setup' => fn () => $setup->steps(),
             'stats' => fn () => [
-                'locations' => Location::query()->count(),
-                'clusters' => Cluster::query()->count(),
+                'locations' => Location::query()->inScope()->count(),
+                'clusters' => Cluster::query()->inScope()->count(),
             ],
         ]);
     }

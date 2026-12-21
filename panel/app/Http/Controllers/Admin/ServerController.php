@@ -179,7 +179,7 @@ class ServerController extends Controller
 
         return Inertia::render('admin/servers/Create', [
             'billingSystems' => BillingSystem::options(),
-            'locations' => Location::query()->orderBy('name')->get(['uuid', 'name', 'code', 'hostname_template'])
+            'locations' => Location::query()->inScope()->orderBy('name')->get(['uuid', 'name', 'code', 'hostname_template'])
                 // With a template, the hostname may stay empty (docs/adr/0031).
                 ->map(fn (Location $location) => ['value' => $location->uuid, 'label' => $location->name, 'code' => $location->code, 'hostname_template' => $location->hostname_template]),
             'packages' => Package::query()->where('is_active', true)->with(['placementGroups:id,uuid', 'osTemplates:id,uuid'])->orderBy('sort_order')->orderBy('name')->get()
@@ -196,7 +196,7 @@ class ServerController extends Controller
                 ]),
             // Active IPv4 pools with their free addresses, for choosing the addresses by hand.
             'ipv4Pools' => function () use ($ips) {
-                $pools = IpPool::query()
+                $pools = IpPool::query()->inScope()
                     ->where('is_active', true)
                     ->where('version', IpVersion::V4)
                     ->with('location:id,uuid')
@@ -213,7 +213,7 @@ class ServerController extends Controller
                     'addresses' => $summaries[$pool->id]['addresses'] ?? [],
                 ]);
             },
-            'placementGroups' => PlacementGroup::query()->with(['location:id,uuid', 'storages:id,name,node_id', 'storages.node' => fn ($node) => $node->withoutTrashed()->select(['id', 'uuid'])])->orderBy('name')->get()
+            'placementGroups' => PlacementGroup::query()->inScope()->with(['location:id,uuid', 'storages:id,name,node_id', 'storages.node' => fn ($node) => $node->withoutTrashed()->select(['id', 'uuid'])])->orderBy('name')->get()
                 ->map(fn (PlacementGroup $group) => [
                     'value' => $group->uuid,
                     'label' => $group->name,
@@ -235,7 +235,7 @@ class ServerController extends Controller
             // Nodes of active clusters with the storages that take VM disks, for choosing the placement by hand;
             // not those Proxmox no longer reports (docs/adr/0057).
             'nodes' => function () use ($placer) {
-                $nodes = Node::query()
+                $nodes = Node::query()->inScope()
                     ->whereHas('cluster', fn ($query) => $query->where('is_active', true))
                     ->where('status', '!=', NodeStatus::Unknown)
                     ->with(['cluster.location:id,uuid', 'placementGroups:id,uuid', 'storages' => fn ($query) => $query->where('is_available', true)->orderBy('name')])
@@ -470,7 +470,7 @@ class ServerController extends Controller
                 ->whereNotNull('content')
                 ->get(['uuid', 'name'])
                 ->map(fn (CustomScript $script) => ['uuid' => $script->uuid, 'name' => $script->name]),
-            'scriptRuns' => fn () => GuestScriptLog::query()
+            'scriptRuns' => fn () => GuestScriptLog::query()->inScope()
                 ->where('server_id', $server->id)
                 ->whereNotNull('script_name')
                 ->with(['server:id,uuid,hostname', 'task:id,status,type,input'])

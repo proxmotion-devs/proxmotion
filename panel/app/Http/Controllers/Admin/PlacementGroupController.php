@@ -28,7 +28,7 @@ class PlacementGroupController extends Controller
     public function index(NodePlacer $placer): Response
     {
         return Inertia::render('admin/placement-groups/Index', [
-            'groups' => PlacementGroup::query()
+            'groups' => PlacementGroup::query()->inScope()
                 ->with(['location:id,uuid,name', 'nodes:id,name', 'storages:id,name,node_id'])
                 ->withCount('packages')
                 ->orderBy('name')
@@ -42,11 +42,11 @@ class PlacementGroupController extends Controller
                     'storage_ids' => $group->storages->pluck('id'),
                     'packages_count' => $group->getAttribute('packages_count'),
                 ]),
-            'locations' => Location::query()->orderBy('name')->get(['uuid', 'name'])
+            'locations' => Location::query()->inScope()->orderBy('name')->get(['uuid', 'name'])
                 ->map(fn (Location $location) => ['value' => $location->uuid, 'label' => $location->name]),
             // Not nodes Proxmox no longer reports, unless a group still has them (docs/adr/0057).
             'nodes' => function () use ($placer) {
-                $nodes = Node::query()
+                $nodes = Node::query()->inScope()
                     ->where(fn ($query) => $query->where('status', '!=', NodeStatus::Unknown)->orWhereHas('placementGroups'))
                     ->with(['cluster:id,name,location_id', 'cluster.location:id,uuid', 'storages' => fn ($query) => $query->orderBy('name')])
                     ->orderBy('name')
@@ -138,7 +138,9 @@ class PlacementGroupController extends Controller
     {
         $outside = Node::query()->whereIn('id', $nodeIds)
             ->whereDoesntHave('cluster', fn ($query) => $query->where('location_id', $locationId))
-            ->exists();
+            ->exists()
+            // Nodes outside the administrator's scope look like missing ones (docs/adr/0067 §2.5).
+            || Node::query()->inScope()->whereIn('id', $nodeIds)->count() !== count(array_unique($nodeIds));
 
         if ($outside) {
             throw ValidationException::withMessages(['node_ids' => __('Choose only nodes of clusters in this location.')]);

@@ -45,6 +45,8 @@ export type AdministratorItem = {
     role_name: string | null;
     is_owner: boolean;
     scope_all: boolean;
+    /** The rows of a limited scope (docs/adr/0067 §2). */
+    scope: ScopeRow[];
     allow: string[];
     deny: string[];
     is_self: boolean;
@@ -52,10 +54,83 @@ export type AdministratorItem = {
     editable: boolean;
 };
 
+export type ScopeType = 'location' | 'cluster' | 'node';
+export type ScopeEffect = 'include' | 'exclude';
+export type ScopeRow = { type: ScopeType; id: number; effect: ScopeEffect };
+
+export type ScopeTreeLocation = {
+    id: number;
+    name: string;
+    clusters: {
+        id: number;
+        name: string;
+        nodes: { id: number; name: string }[];
+    }[];
+};
+
+export type ScopePreview = {
+    locations: number;
+    clusters: number;
+    nodes: number;
+};
+
+/**
+ * What a limited scope covers, as the server computes it: included nodes
+ * (through their location, cluster or themselves) minus excluded ones; a
+ * cluster or location counts when it holds such a node or is included itself.
+ */
+export function previewScope(
+    tree: ScopeTreeLocation[],
+    rows: ScopeRow[],
+): ScopePreview {
+    const has = (type: ScopeType, id: number, effect: ScopeEffect) =>
+        rows.some(
+            (row) =>
+                row.type === type && row.id === id && row.effect === effect,
+        );
+    const clusters = new Set<number>();
+    const locations = new Set<number>();
+    let nodes = 0;
+    for (const location of tree) {
+        const locationOut = has('location', location.id, 'exclude');
+        for (const cluster of location.clusters) {
+            const clusterOut =
+                locationOut || has('cluster', cluster.id, 'exclude');
+            const clusterIn =
+                has('location', location.id, 'include') ||
+                has('cluster', cluster.id, 'include');
+            let seen = 0;
+            for (const node of cluster.nodes) {
+                const inScope =
+                    (clusterIn || has('node', node.id, 'include')) &&
+                    !clusterOut &&
+                    !has('node', node.id, 'exclude');
+                if (inScope) seen++;
+            }
+            nodes += seen;
+            if (
+                !clusterOut &&
+                (seen > 0 || has('cluster', cluster.id, 'include'))
+            )
+                clusters.add(cluster.id);
+            if (
+                !locationOut &&
+                (seen > 0 || has('cluster', cluster.id, 'include'))
+            )
+                locations.add(location.id);
+        }
+        if (!locationOut && has('location', location.id, 'include'))
+            locations.add(location.id);
+    }
+    return { locations: locations.size, clusters: clusters.size, nodes };
+}
+
 export type Props = {
     users: AdministratorItem[];
     roles?: RoleItem[];
     permissions?: PermissionItem[];
+    /** Locations with their clusters and nodes, for the scope editor. */
+    scopeTree?: ScopeTreeLocation[];
     canManage?: boolean;
     canManageRoles?: boolean;
 };
@@ -112,7 +187,7 @@ export function useIndex() {
 }
 
 /** The access dialog of one administrator: role, overrides and scope. */
-export function useAccessEditor() {
+export function useAccessEditor(tree: () => ScopeTreeLocation[] = () => []) {
     const editing = ref<AdministratorItem | null>(null);
     const open = ref(false);
     const form = useForm({
@@ -120,7 +195,37 @@ export function useAccessEditor() {
         allow: [] as string[],
         deny: [] as string[],
         scope_all: false,
+        scope: [] as ScopeRow[],
     });
+
+    /** How one location, cluster or node is set: included, excluded or neither. */
+    const scopeOf = (type: ScopeType, id: number): ScopeEffect | 'none' =>
+        form.scope.find((row) => row.type === type && row.id === id)?.effect ??
+        'none';
+
+    const setScope = (
+        type: ScopeType,
+        id: number,
+        effect: ScopeEffect | 'none',
+    ) => {
+        const rest = form.scope.filter(
+            (row) => !(row.type === type && row.id === id),
+        );
+        form.scope = effect === 'none' ? rest : [...rest, { type, id, effect }];
+    };
+
+    /** Includes every location: everything that exists now and later in them. */
+    const includeAll = () => {
+        form.scope = tree().map((location) => ({
+            type: 'location' as const,
+            id: location.id,
+            effect: 'include' as const,
+        }));
+    };
+    const clearScope = () => {
+        form.scope = [];
+    };
+    const preview = computed(() => previewScope(tree(), form.scope));
 
     const edit = (user: AdministratorItem) => {
         if (!user.editable || form.processing) return;
@@ -130,6 +235,7 @@ export function useAccessEditor() {
             allow: [...user.allow],
             deny: [...user.deny],
             scope_all: user.scope_all,
+            scope: user.scope.map((row) => ({ ...row })),
         });
         form.reset();
         form.clearErrors();
@@ -159,7 +265,20 @@ export function useAccessEditor() {
         });
     };
 
-    return { editing, open, form, edit, overrideOf, setOverride, submit };
+    return {
+        editing,
+        open,
+        form,
+        edit,
+        overrideOf,
+        setOverride,
+        submit,
+        scopeOf,
+        setScope,
+        includeAll,
+        clearScope,
+        preview,
+    };
 }
 
 /** Disable, enable, reset two-factor authentication and end sessions. */

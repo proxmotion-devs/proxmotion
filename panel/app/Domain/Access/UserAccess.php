@@ -8,6 +8,7 @@ use App\Enums\Permission;
 use App\Models\AuditLog;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -22,8 +23,9 @@ final class UserAccess
     /**
      * @param  list<Permission>  $allow
      * @param  list<Permission>  $deny
+     * @param  list<array{type: string, id: int, effect: string}>|null  $scope  the scope's rows when the scope is limited; null keeps them
      */
-    public function update(User $actor, User $target, ?Role $role, array $allow, array $deny, bool $scopeAll, ?string $ipAddress = null): void
+    public function update(User $actor, User $target, ?Role $role, array $allow, array $deny, bool $scopeAll, ?string $ipAddress = null, ?array $scope = null): void
     {
         $this->mustEdit($actor, $target);
 
@@ -42,7 +44,25 @@ final class UserAccess
 
         $before = self::snapshot($target);
 
-        $this->grants->keepingAnOwner(function () use ($target, $role, $allow, $deny, $scopeAll): void {
+        // Only administrators who see everything hold users.manage (a global permission), so
+        // a limited actor never reaches this; refused anyway (docs/adr/0067 §2.3).
+        if ($scope !== null && self::scopeRows($target) !== self::normalise($scope) && ! $actor->hasUnrestrictedScope()) {
+            throw new AccessRefused('Only administrators who see the whole infrastructure can give that scope.');
+        }
+
+        $this->grants->keepingAnOwner(function () use ($target, $role, $allow, $deny, $scopeAll, $scope): void {
+            if ($scope !== null) {
+                DB::table('user_scopes')->where('user_id', $target->id)->delete();
+                DB::table('user_scopes')->insert(array_map(fn (array $row): array => [
+                    'user_id' => $target->id,
+                    'scope_type' => $row['type'],
+                    'scope_id' => $row['id'],
+                    'effect' => $row['effect'],
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ], self::unique($scope)));
+            }
+
             $target->forceFill([
                 'role_id' => $role?->id,
                 'permissions_allow' => self::values($allow),
@@ -135,7 +155,7 @@ final class UserAccess
     }
 
     /**
-     * @return array{role: string|null, allow: list<string>, deny: list<string>, scope_all: bool}
+     * @return array{role: string|null, allow: list<string>, deny: list<string>, scope_all: bool, scope: list<string>}
      */
     private static function snapshot(User $user): array
     {
@@ -144,7 +164,55 @@ final class UserAccess
         sort($allow);
         sort($deny);
 
-        return ['role' => $user->role?->name, 'allow' => $allow, 'deny' => $deny, 'scope_all' => $user->scope_all];
+        return ['role' => $user->role?->name, 'allow' => $allow, 'deny' => $deny, 'scope_all' => $user->scope_all, 'scope' => self::scopeRows($user)];
+    }
+
+    /**
+     * The user's scope rows as `type:id:effect`, sorted.
+     *
+     * @return list<string>
+     */
+    public static function scopeRows(User $user): array
+    {
+        $rows = DB::table('user_scopes')->where('user_id', $user->id)->get(['scope_type', 'scope_id', 'effect'])
+            ->map(fn (object $row): string => $row->scope_type.':'.$row->scope_id.':'.$row->effect)
+            ->all();
+        sort($rows);
+
+        return $rows;
+    }
+
+    /**
+     * @param  list<array{type: string, id: int, effect: string}>  $scope
+     * @return list<string>
+     */
+    private static function normalise(array $scope): array
+    {
+        $rows = array_map(fn (array $row): string => $row['type'].':'.$row['id'].':'.$row['effect'], self::unique($scope));
+        sort($rows);
+
+        return $rows;
+    }
+
+    /**
+     * One row per resource; an exclusion wins over an inclusion of the same resource.
+     *
+     * @param  list<array{type: string, id: int, effect: string}>  $scope
+     * @return list<array{type: string, id: int, effect: string}>
+     */
+    private static function unique(array $scope): array
+    {
+        $rows = [];
+
+        foreach ($scope as $row) {
+            $key = $row['type'].':'.$row['id'];
+
+            if (! isset($rows[$key]) || $row['effect'] === AccessScope::EXCLUDE) {
+                $rows[$key] = $row;
+            }
+        }
+
+        return array_values($rows);
     }
 
     /**

@@ -39,7 +39,7 @@ final class ServerInventoryReport implements Report
     {
         $locationId = $this->locationId($filters['location']);
 
-        $rows = array_values(Server::query()->occupying()
+        $rows = array_values(Server::query()->inScope()->occupying()
             ->when($locationId !== null, fn ($query) => $query->where('location_id', $locationId))
             ->with(['location:id,name', 'package:id,name', 'osTemplate:id,name', 'billingSystem:id,name'])
             ->get(['id', 'status', 'location_id', 'package_id', 'os_template_id', 'billing_system_id', 'cpu_cores', 'memory_mib', 'disk_mib'])
@@ -123,7 +123,7 @@ final class ServerInventoryReport implements Report
             $months[$month] = ['month' => $month, 'created' => 0, 'adopted' => 0, 'terminated' => 0, 'net' => 0];
         }
 
-        $servers = Server::query()
+        $servers = Server::query()->inScope()
             ->when($locationId !== null, fn ($query) => $query->where('location_id', $locationId))
             ->where(fn ($query) => $query->where('created_at', '>=', $first)->orWhere('terminated_at', '>=', $first))
             ->toBase()

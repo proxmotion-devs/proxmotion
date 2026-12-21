@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Enums\ClusterType;
 use App\Enums\NodeStatus;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use Database\Factories\NodeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -51,6 +54,8 @@ class Node extends Model
 {
     /** @use HasFactory<NodeFactory> */
     use HasFactory, HasPublicUuid, SoftDeletes;
+
+    use RespectsAccessScope;
 
     /** @var array<string, mixed> */
     protected $attributes = [
@@ -139,5 +144,15 @@ class Node extends Model
     public function placementGroups(): BelongsToMany
     {
         return $this->belongsToMany(PlacementGroup::class);
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('id'), $scope->nodes);
     }
 }

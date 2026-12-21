@@ -35,7 +35,7 @@ class AdoptionController extends Controller
     public function create(Request $request, AdoptServer $adopt, ProtectedAddresses $protected): Response
     {
         $protectedByPool = [];
-        $cluster = Cluster::query()->where('uuid', $request->string('cluster'))->first();
+        $cluster = Cluster::query()->inScope()->where('uuid', $request->string('cluster'))->first();
         $candidates = [];
         $outside = [];
         $error = null;
@@ -66,7 +66,7 @@ class AdoptionController extends Controller
         }
 
         return Inertia::render('admin/servers/Adopt', [
-            'clusters' => Cluster::query()->orderBy('name')->get(['uuid', 'name', 'resource_pool'])
+            'clusters' => Cluster::query()->inScope()->orderBy('name')->get(['uuid', 'name', 'resource_pool'])
                 ->map(fn (Cluster $c) => ['value' => $c->uuid, 'label' => $c->name, 'resource_pool' => $c->resource_pool]),
             'cluster' => $cluster?->uuid,
             'candidates' => $candidates,
@@ -75,7 +75,7 @@ class AdoptionController extends Controller
             'billingSystems' => BillingSystem::options(),
             'packages' => Package::query()->orderBy('name')->get(['uuid', 'name'])
                 ->map(fn (Package $package) => ['value' => $package->uuid, 'label' => $package->name]),
-            'addresses' => $cluster === null ? [] : IpAddress::query()
+            'addresses' => $cluster === null ? [] : IpAddress::query()->inScope()
                 ->with('pool')
                 ->whereNull('server_id')
                 ->whereNull('server_move_id')
@@ -105,7 +105,7 @@ class AdoptionController extends Controller
             'cluster' => ['required', 'string', Rule::exists('clusters', 'uuid')],
             'vmid' => ['required', 'integer', 'min:100'],
         ]);
-        $cluster = Cluster::query()->where('uuid', $validated['cluster'])->firstOrFail();
+        $cluster = Cluster::query()->inScope()->where('uuid', $validated['cluster'])->firstOrFail();
         $vmid = (int) $validated['vmid'];
 
         if ($cluster->resource_pool === null) {
@@ -150,7 +150,7 @@ class AdoptionController extends Controller
 
         try {
             $server = $adopt->adopt(
-                cluster: Cluster::query()->where('uuid', $validated['cluster'])->firstOrFail(),
+                cluster: Cluster::query()->inScope()->where('uuid', $validated['cluster'])->firstOrFail(),
                 vmid: (int) $validated['vmid'],
                 package: isset($validated['package']) ? Package::query()->where('uuid', $validated['package'])->firstOrFail() : null,
                 networkModel: NetworkModel::from($validated['network_model']),

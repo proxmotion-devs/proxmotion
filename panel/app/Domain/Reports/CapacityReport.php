@@ -40,7 +40,7 @@ final class CapacityReport implements Report
     {
         $locationId = $this->locationId($filters['location']);
 
-        $nodes = Node::query()
+        $nodes = Node::query()->inScope()
             ->with(['cluster.location', 'storages'])
             ->when($locationId !== null, fn ($query) => $query->whereHas('cluster', fn ($query) => $query->where('location_id', $locationId)))
             ->get()
@@ -60,7 +60,7 @@ final class CapacityReport implements Report
      */
     private function nodes(array $nodes): ReportTable
     {
-        $booked = Server::query()->occupying()
+        $booked = Server::query()->inScope()->occupying()
             ->groupBy('node_id')
             ->selectRaw('node_id, count(*) as servers, coalesce(sum(cpu_cores), 0) as cpu, coalesce(sum(memory_mib), 0) as memory')
             ->toBase()
@@ -144,7 +144,7 @@ final class CapacityReport implements Report
      */
     private function storages(array $nodes): ReportTable
     {
-        $bookedByStorage = Server::query()->occupying()->whereNotNull('storage_id')
+        $bookedByStorage = Server::query()->inScope()->occupying()->whereNotNull('storage_id')
             ->groupBy('storage_id')
             ->selectRaw('storage_id, coalesce(sum(disk_mib), 0) as disk')
             ->toBase()
@@ -242,7 +242,7 @@ final class CapacityReport implements Report
      */
     private function ipPools(?int $locationId): ReportTable
     {
-        $pools = IpPool::query()
+        $pools = IpPool::query()->inScope()
             ->with('location:id,name')
             ->when($locationId !== null, fn ($query) => $query->where('location_id', $locationId))
             ->withCount([

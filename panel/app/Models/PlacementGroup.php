@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use Database\Factories\PlacementGroupFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -35,6 +38,8 @@ class PlacementGroup extends Model
 {
     /** @use HasFactory<PlacementGroupFactory> */
     use HasFactory, HasPublicUuid;
+
+    use RespectsAccessScope;
 
     /**
      * @return BelongsTo<Location, $this>
@@ -92,5 +97,15 @@ class PlacementGroup extends Model
     public static function nodeIdsOf(Collection $groups): array
     {
         return array_values($groups->flatMap(fn (PlacementGroup $group) => $group->nodes->map(fn (Node $node) => $node->id))->unique()->all());
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('location_id'), $scope->locations);
     }
 }

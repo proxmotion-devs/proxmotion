@@ -103,7 +103,7 @@ class ClusterRequest extends FormRequest
     public function clusterData(): array
     {
         $data = $this->safe()->except(['location', 'token_secret']);
-        $data['location_id'] = Location::query()->where('uuid', $this->string('location'))->value('id');
+        $data['location_id'] = Location::query()->inScope()->where('uuid', $this->string('location'))->value('id') ?? abort(404);
         $data['hosts'] = array_values($this->array('hosts'));
         $data['resource_pool'] = $this->filled('resource_pool') ? $this->string('resource_pool')->toString() : null;
 
