@@ -16,6 +16,7 @@
     "Stable": "Kararlı",
     "Release candidate": "Sürüm adayı",
     "Beta": "Beta",
+    "Being deleted": "Siliniyor",
     "Previewing a channel leaves the host preference unchanged.": "Kanalı önizlemek sunucudaki tercihi değiştirmez.",
     "Check for updates to load the release list.": "Sürüm listesini yüklemek için güncellemeleri kontrol edin.",
     "No published releases for this channel.": "Bu kanalda yayımlanmış sürüm yok.",

@@ -360,7 +360,10 @@ final readonly class Overview
     /**
      * The panel's servers on the nodes that still occupy capacity, by what they are doing.
      *
-     * @return array{total: int, active: int, suspended: int, busy: int, error: int}
+     * Servers being terminated are counted apart and left out of the total:
+     * they are going away, so they are neither live servers nor work in progress.
+     *
+     * @return array{total: int, active: int, suspended: int, busy: int, terminating: int, error: int}
      */
     public function servers(): array
     {
@@ -374,13 +377,15 @@ final readonly class Overview
             ->map(fn ($count): int => (int) $count)
             ->all();
 
-        $busy = array_filter(ServerStatus::cases(), fn (ServerStatus $status) => $status->isBusy());
+        $busy = array_filter(ServerStatus::cases(), fn (ServerStatus $status) => $status->isBusy() && $status !== ServerStatus::Terminating);
+        $terminating = $counts[ServerStatus::Terminating->value] ?? 0;
 
         return [
-            'total' => array_sum($counts),
+            'total' => array_sum($counts) - $terminating,
             'active' => $counts[ServerStatus::Active->value] ?? 0,
             'suspended' => $counts[ServerStatus::Suspended->value] ?? 0,
             'busy' => array_sum(array_map(fn (ServerStatus $status) => $counts[$status->value] ?? 0, $busy)),
+            'terminating' => $terminating,
             'error' => $counts[ServerStatus::Error->value] ?? 0,
         ];
     }

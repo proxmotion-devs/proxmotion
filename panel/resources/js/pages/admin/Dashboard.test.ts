@@ -39,7 +39,14 @@ const alert = (overrides: Partial<AlertItem> = {}): AlertItem => ({
     ...overrides,
 });
 
-const servers = { total: 10, active: 8, suspended: 1, busy: 1, error: 0 };
+const servers = {
+    total: 10,
+    active: 8,
+    suspended: 1,
+    busy: 1,
+    terminating: 0,
+    error: 0,
+};
 
 const GIB = 1024 ** 3;
 
