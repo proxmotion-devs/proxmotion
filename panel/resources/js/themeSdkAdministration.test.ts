@@ -25,6 +25,11 @@ import { afterEach, it, expect, vi } from 'vite-plus/test';
 import { reactive } from 'vue';
 import {
     useAdministrators,
+    usePanelBackups,
+    usePanelBackupRestore,
+    type PanelBackupsProps,
+    type PanelBackupRestoreProps,
+    type PanelBackupRow,
     useThemes,
     useUpdates,
     type ThemesProps,
@@ -245,4 +250,98 @@ it('closes webhook drafts when switching systems', async () => {
     const submit = vi.spyOn(model.form, 'submit');
     model.submit();
     expect(submit).not.toHaveBeenCalled();
+});
+
+const backupRow = (
+    overrides: Partial<PanelBackupRow> = {},
+): PanelBackupRow => ({
+    uuid: 'b1',
+    kind: 'manual',
+    status: 'succeeded',
+    file: 'proxmotion-20270110T023000Z-b1.pmxbackup',
+    size: 1024,
+    panel_version: '1.1.0',
+    rows: 10,
+    tables: 2,
+    files: 1,
+    copies: [],
+    error: null,
+    by: 'Ada',
+    created_at: '2027-01-10T02:30:00Z',
+    finished_at: '2027-01-10T02:31:00Z',
+    local: true,
+    verified_at: null,
+    verify_ok: null,
+    verify_error: null,
+    restore_tested_at: null,
+    restore_test_ok: null,
+    restore_test_error: null,
+    restored_at: null,
+    ...overrides,
+});
+it('starts panel backups and checks once at a time, only with a key', () => {
+    const props = reactive({
+        backups: {
+            data: [backupRow()],
+            current_page: 1,
+            last_page: 1,
+            total: 1,
+            links: [],
+        },
+        status: {
+            last_attempt: null,
+            last_success: null,
+            last_verified: null,
+            last_restore_test: null,
+            next_scheduled: null,
+            schedule: 'none',
+            key: false,
+            targets: [],
+            busy: false,
+            restore: null,
+        },
+        can: { manage: true, restore: true, settings: true },
+    } as PanelBackupsProps);
+    const { model } = setup(() => usePanelBackups(props));
+    const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
+    model.backUpNow();
+    expect(visit).not.toHaveBeenCalled();
+    props.status.key = true;
+    model.backUpNow();
+    model.check(props.backups.data[0]);
+    expect(visit).toHaveBeenCalledOnce();
+    expect(JSON.stringify(visit.mock.calls[0][0])).toContain(
+        '/admin/panel-backups',
+    );
+    expect(model.usable(backupRow({ status: 'failed', file: null }))).toBe(
+        false,
+    );
+});
+it('confirms a panel restore only with the typed name and a compatible backup', () => {
+    const props = reactive({
+        backup: backupRow(),
+        preview: {
+            panel_version: '1.1.0',
+            created_at: '2027-01-10T02:30:00Z',
+            kind: 'manual',
+            driver: 'sqlite',
+            tables: [{ table: 'users', rows: 1 }],
+            rows: 1,
+            files: 0,
+            migrations: 3,
+            compatible: true,
+            missing_migrations: 0,
+            extra_migrations: 0,
+            app_key_matches: false,
+        },
+        error: null,
+        confirmation: 'Proxmotion',
+    } as PanelBackupRestoreProps);
+    const { model } = setup(() => usePanelBackupRestore(props));
+    model.form.confirm = 'Proxmotion';
+    expect(model.canConfirm.value).toBe(false);
+    props.preview!.app_key_matches = true;
+    expect(model.canConfirm.value).toBe(true);
+    model.form.confirm = 'proxmotion';
+    expect(model.canConfirm.value).toBe(false);
 });

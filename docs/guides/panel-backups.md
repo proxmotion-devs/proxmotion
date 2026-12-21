@@ -79,7 +79,17 @@ php artisan panel-backups:restore <uuid|file|path>
 
 `panel-backups:test` leaves the live database alone. Run it now and then, so you know that a backup really restores.
 
-## 5. Restoring
+## 5. The Panel backups page
+
+*Admin → Panel backups* lists every backup with its kind, status, content, remote copies and the results of its checks, and shows the last attempt, the last success, the last check and restore test and when the next scheduled backup runs. Three permissions decide what an administrator may do there:
+
+- **View panel backups** (`panel_backups.view`): the page itself.
+- **Take, check, download and delete panel backups** (`panel_backups.manage`): *Back up now*, *Check*, *Test restore*, *Download* and *Delete*. These run in the queue; the page refreshes while one runs. A download asks for the password again and gives a link that works for five minutes and only for the administrator who asked for it; it is audited as `panel.backup_downloaded`. Deleting a backup deletes its archive here and on every remote target.
+- **Restore panel backups** (`panel_backups.restore`): *Restore* asks for the password, shows what the backup holds (version, tables and rows, files) and whether its schema and `APP_KEY` match the panel, and runs only after the panel's name is typed again. The restore then runs in the queue as described below; the page shows its steps and its result.
+
+A failed scheduled or pre-update backup sends the *A scheduled or pre-update panel backup failed* email (under *Settings → Notifications*) and shows on the dashboard until a later backup succeeds.
+
+## 6. Restoring
 
 A restore replaces every record of the panel and the branding and theme files with the backup. Changes made since the backup was taken are lost. It does not change anything on Proxmox: servers created since then still exist there and show up as drift after the next sync.
 
@@ -99,6 +109,6 @@ The history of backups and upgrades survives the restore. The restore is audited
 
 The command works while the panel is down, so you can use it after a failed upgrade. To restore on a new host, see [ADR 0070](../adr/0070-recovery.md).
 
-## 6. Upgrades
+## 7. Upgrades
 
 `proxmotion:upgrade` takes a `pre_update` backup before it runs pending migrations. A failed backup keeps the panel in maintenance mode and stops the upgrade. Without a backup key it only warns. `--skip-backup` skips the backup, for example when you have just taken one.

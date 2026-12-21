@@ -11,6 +11,7 @@ export const ALERT_LABELS: Record<string, string> = {
     'ip-pool': ':percent% of IPv4 addresses are in use',
     'clusters-failing': 'Clusters that failed to sync',
     drift: 'Differences between Proxmox and the panel',
+    'panel-backup': 'A panel backup failed',
     'panel-update': 'A panel update is available',
     usage: 'Servers over their limits',
 };

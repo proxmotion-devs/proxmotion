@@ -15,7 +15,7 @@ final class PageSearch
         'packages' => 'Packages', 'templates' => 'OS templates', 'apps' => 'Apps',
         'users' => 'Administrators', 'reports' => 'Reports', 'drifts' => 'Drift report',
         'placements' => 'Placement groups', 'dns' => 'DNS providers', 'firewalls' => 'Firewall rule sets',
-        'billing' => 'Billing systems', 'themes' => 'Themes', 'updates' => 'Updates', 'help' => 'Help',
+        'billing' => 'Billing systems', 'themes' => 'Themes', 'updates' => 'Updates', 'panel-backups' => 'Panel backups', 'help' => 'Help',
         'settings' => 'Panel settings', 'settings.servers' => 'Servers', 'settings.backups' => 'Backups',
         'settings.network' => 'Network security', 'settings.usage' => 'Usage and quotas',
         'settings.general' => 'Console, drift report and help', 'settings.monitoring' => 'Monitoring',
@@ -81,6 +81,7 @@ final class PageSearch
             $key === 'firewalls' => P::FirewallRulesetsView,
             $key === 'billing' => P::BillingView,
             $key === 'updates' => P::UpdatesManage,
+            $key === 'panel-backups' => P::PanelBackupsView,
             default => P::SettingsView,
         };
 
