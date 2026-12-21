@@ -29,6 +29,8 @@ export type Props = {
         console_proxy: boolean;
         mailer: string;
         mail_from: string | null;
+        panel_backup_key: boolean;
+        panel_backup_targets: ('s3' | 'sftp')[];
     };
 };
 
@@ -109,6 +111,10 @@ export function useEdit(props: Readonly<Props>) {
         brand_color: props.settings.brand_color ?? '',
         support_email: props.settings.support_email ?? '',
         support_url: props.settings.support_url ?? '',
+        panel_backup_schedule: props.settings.panel_backup_schedule,
+        panel_backup_time: props.settings.panel_backup_time,
+        panel_backup_keep: props.settings.panel_backup_keep,
+        panel_backup_targets: [...props.settings.panel_backup_targets],
     });
 
     useUnsavedChanges(() => form.isDirty);
@@ -175,6 +181,22 @@ export function useEdit(props: Readonly<Props>) {
             label: trans('Pause (memory kept, carries on where it was)'),
         },
     ]);
+
+    // Backups of the panel itself (docs/adr/0068 §4).
+    const panelBackupScheduleOptions = computed(() => [
+        { value: 'none', label: trans('Only when started by hand') },
+        { value: 'daily', label: trans('Every day') },
+        { value: 'weekly', label: trans('Every Monday') },
+        { value: 'monthly', label: trans('On the 1st of every month') },
+    ]);
+    const panelBackupTargetLabels = {
+        s3: 'S3-compatible storage',
+        sftp: 'SFTP server',
+    } as const;
+    const togglePanelBackupTarget = (target: 's3' | 'sftp', on: boolean) => {
+        const others = form.panel_backup_targets.filter((t) => t !== target);
+        form.panel_backup_targets = on ? [...others, target] : others;
+    };
 
     const usageActionOptions = computed(() => [
         { value: 'none', label: trans('Only record it') },
@@ -255,6 +277,9 @@ export function useEdit(props: Readonly<Props>) {
         countedOptions,
         trafficActionOptions,
         suspendModeOptions,
+        panelBackupScheduleOptions,
+        panelBackupTargetLabels,
+        togglePanelBackupTarget,
         usageActionOptions,
         submit,
         passwordCharacterOptions,

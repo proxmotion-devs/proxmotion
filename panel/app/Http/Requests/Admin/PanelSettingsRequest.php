@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Domain\PanelBackups\PanelBackups;
+use App\Domain\PanelBackups\PanelBackupStore;
 use App\Domain\Servers\PasswordGenerator;
 use App\Domain\Servers\ServerSshKeys;
 use App\Domain\Settings\PanelSettings;
@@ -133,7 +135,14 @@ class PanelSettingsRequest extends FormRequest
             'brand_color' => ['nullable', 'string', Rule::regex('/^#[0-9a-fA-F]{6}$/')],
             'support_email' => ['nullable', 'string', 'max:255', 'email'],
             'support_url' => ['nullable', 'string', 'max:255', 'url:https'],
-        ], array_flip($this->fields()));
+            // Backups of the panel itself (docs/adr/0068 §4); targets are configured in .env only.
+            'panel_backup_schedule' => ['required', Rule::in(PanelBackups::SCHEDULES)],
+            'panel_backup_time' => ['required', 'string', 'date_format:H:i'],
+            'panel_backup_keep' => ['required', 'integer', 'min:1', 'max:365'],
+            'panel_backup_targets' => ['present', 'array'],
+        ], array_flip($this->fields())) + (in_array('panel_backup_targets', $this->fields(), true)
+            ? ['panel_backup_targets.*' => ['string', Rule::in(PanelBackupStore::TARGETS)]]
+            : []);
     }
 
     /**
@@ -243,6 +252,10 @@ class PanelSettingsRequest extends FormRequest
             'brand_color' => fn () => ($color = $optionalString('brand_color')) === null ? null : strtolower($color),
             'support_email' => fn () => ($email = $optionalString('support_email')) === null ? null : strtolower($email),
             'support_url' => fn () => $optionalString('support_url'),
+            'panel_backup_schedule' => fn () => (string) $data['panel_backup_schedule'],
+            'panel_backup_time' => fn () => (string) $data['panel_backup_time'],
+            'panel_backup_keep' => fn () => (int) $data['panel_backup_keep'],
+            'panel_backup_targets' => fn () => array_values(array_unique(array_map(strval(...), (array) ($data['panel_backup_targets'] ?? [])))),
         ];
 
         // Only the page's category: the other settings keep their values.

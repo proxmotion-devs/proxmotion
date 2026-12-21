@@ -96,6 +96,11 @@ export type PanelSettings = {
     brand_logo: string | null;
     brand_logo_dark: string | null;
     brand_favicon: string | null;
+    /** Panel backups (docs/adr/0068 §4). */
+    panel_backup_schedule: 'none' | 'daily' | 'weekly' | 'monthly';
+    panel_backup_time: string;
+    panel_backup_keep: number;
+    panel_backup_targets: ('s3' | 'sftp')[];
 };
 
 export type Cluster = {

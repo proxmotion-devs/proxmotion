@@ -43,6 +43,9 @@ const {
     passwordCharacterOptions,
     passwordExampleText,
     passwordSkipsCloudInit,
+    panelBackupScheduleOptions,
+    panelBackupTargetLabels,
+    togglePanelBackupTarget,
     sectionClass,
 } = usePanelSettings(props);
 </script>
@@ -436,6 +439,108 @@ const {
                         />
                     </FormField>
                 </div>
+            </section>
+        </template>
+
+        <template v-if="category === 'panel_backups'">
+            <Notice
+                v-if="!environment.panel_backup_key"
+                tone="warning"
+                data-test="settings-panel-backup-key"
+            >
+                {{
+                    $t(
+                        'No backup key is set: add PROXMOTION_BACKUP_KEY to .env (see the panel backups guide).',
+                    )
+                }}
+            </Notice>
+            <section :class="sectionClass" data-test="settings-panel-backups">
+                <Heading
+                    variant="small"
+                    title="Scheduled panel backups"
+                    description="Backups of the panel's own database, branding and theme packages, encrypted with PROXMOTION_BACKUP_KEY. Keep that key and APP_KEY outside this server: without them no backup can be restored."
+                />
+                <div class="grid gap-4 sm:grid-cols-3">
+                    <FormField
+                        label="Schedule"
+                        for="panel_backup_schedule"
+                        :error="form.errors.panel_backup_schedule"
+                    >
+                        <NativeSelect
+                            id="panel_backup_schedule"
+                            v-model="form.panel_backup_schedule"
+                            :options="panelBackupScheduleOptions"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Time"
+                        for="panel_backup_time"
+                        :error="form.errors.panel_backup_time"
+                        hint="In the panel's time zone."
+                    >
+                        <Input
+                            id="panel_backup_time"
+                            v-model="form.panel_backup_time"
+                            type="time"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Scheduled backups kept"
+                        for="panel_backup_keep"
+                        :error="form.errors.panel_backup_keep"
+                        hint="Older ones are deleted, here and on the remote targets. Manual backups stay until deleted."
+                    >
+                        <Input
+                            id="panel_backup_keep"
+                            v-model.number="form.panel_backup_keep"
+                            type="number"
+                            min="1"
+                            max="365"
+                        />
+                    </FormField>
+                </div>
+            </section>
+            <section
+                :class="sectionClass"
+                data-test="settings-panel-backup-targets"
+            >
+                <Heading
+                    variant="small"
+                    title="Remote copies"
+                    description="Every backup is kept on this server. Ticked targets also get a copy. Their addresses and credentials are set in .env only."
+                />
+                <label
+                    v-for="(label, target) in panelBackupTargetLabels"
+                    :key="target"
+                    class="flex items-center gap-2 text-sm"
+                >
+                    <Checkbox
+                        :model-value="
+                            form.panel_backup_targets.includes(target)
+                        "
+                        :disabled="
+                            !environment.panel_backup_targets.includes(target)
+                        "
+                        @update:model-value="
+                            (value) =>
+                                togglePanelBackupTarget(target, value === true)
+                        "
+                    />
+                    {{ $t(label) }}
+                    <StatusBadge
+                        v-if="
+                            !environment.panel_backup_targets.includes(target)
+                        "
+                        label="Not configured in .env"
+                        tone="neutral"
+                    />
+                </label>
+                <p
+                    v-if="form.errors.panel_backup_targets"
+                    class="text-sm text-destructive"
+                >
+                    {{ form.errors.panel_backup_targets }}
+                </p>
             </section>
         </template>
 

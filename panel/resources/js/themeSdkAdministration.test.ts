@@ -210,7 +210,11 @@ it('preserves the settings form during an image removal and blocks repeats', () 
 it('sends only the current settings fields and keeps test mail in notifications', () => {
     const props = reactive({
         category: 'branding',
-        settings: { protected_networks: [], notification_recipients: [] },
+        settings: {
+            protected_networks: [],
+            notification_recipients: [],
+            panel_backup_targets: [],
+        },
         fields: ['brand_name'],
         environment: { mailer: 'log' },
     } as unknown as PanelSettingsProps);

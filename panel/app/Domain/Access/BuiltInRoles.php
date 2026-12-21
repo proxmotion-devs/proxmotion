@@ -28,11 +28,12 @@ final class BuiltInRoles
                 'permissions' => [],
             ],
             'System administrator' => [
-                'description' => 'Everything except administrators, roles, the activity log and updates.',
+                'description' => 'Everything except administrators, roles, the activity log, updates and panel backups.',
                 'owner' => false,
                 'permissions' => self::allExcept([
                     Permission::UsersView, Permission::UsersManage, Permission::RolesManage,
                     Permission::AuditView, Permission::AuditExport, Permission::UpdatesManage,
+                    Permission::PanelBackupsManage, Permission::PanelBackupsRestore,
                 ]),
             ],
             'Technical support' => [

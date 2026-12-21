@@ -81,6 +81,10 @@ final class PanelSettings
         'brand_logo' => 'branding.logo',
         'brand_logo_dark' => 'branding.logo_dark',
         'brand_favicon' => 'branding.favicon',
+        'panel_backup_schedule' => 'panel_backups.schedule',
+        'panel_backup_time' => 'panel_backups.time',
+        'panel_backup_keep' => 'panel_backups.keep',
+        'panel_backup_targets' => 'panel_backups.targets',
     ];
 
     /**
@@ -134,6 +138,7 @@ final class PanelSettings
         'monitoring' => ['dashboard_refresh_seconds', 'alert_iowait_percent', 'alert_memory_percent', 'alert_ip_pool_percent', 'disk_read_minutes', 'disk_life_warning_percent', 'disk_life_critical_percent', 'disk_temperature_warning', 'disk_temperature_critical'],
         'notifications' => ['notifications_enabled', 'notification_recipients', 'notification_throttle_minutes'],
         'branding' => ['brand_name', 'brand_color', 'support_email', 'support_url'],
+        'panel_backups' => ['panel_backup_schedule', 'panel_backup_time', 'panel_backup_keep', 'panel_backup_targets'],
         'environment' => [],
     ];
 
@@ -149,6 +154,14 @@ final class PanelSettings
     public static function selectTheme(string $key): void
     {
         DB::table('settings')->updateOrInsert(['key' => 'theme'], ['value' => json_encode($key, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+        Cache::forget(self::CACHE_KEY);
+    }
+
+    /**
+     * Forget the cached values, e.g. after a restore replaced the table.
+     */
+    public static function flush(): void
+    {
         Cache::forget(self::CACHE_KEY);
     }
 
