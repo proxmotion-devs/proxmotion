@@ -184,9 +184,9 @@ SDK imports: ContainerDetailsProps, ContainerReinstallProps, PowerAction, Server
 
 Phase 8 | pages/admin/users/Index.vue | covered
 Staff management, account state and protected actions.
-Inputs: users
-Controller routes: @/routes/admin/users:store
-SDK imports: AdministratorsProps, StatusTone, mergeClasses, screenLinks, useAdministrators
+Inputs: users, roles?, permissions?, canManage?, canManageRoles?
+Controller routes: @/routes/admin/roles:destroy,store,update | @/routes/admin/users/sessions:destroy | @/routes/admin/users/two-factor:reset | @/routes/admin/users:disable,enable,store,update
+SDK imports: AdministratorsProps, PermissionOverride, StatusTone, groupPermissions, mergeClasses, screenLinks, useAccessEditor, useAccountActions, useAdministrators, useFormatters, useRoleEditor
 
 Phase 8 | pages/admin/billing-systems/Index.vue | covered
 Integrations, token scopes, one-time display and revocation.

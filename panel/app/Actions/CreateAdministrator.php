@@ -48,6 +48,7 @@ class CreateAdministrator
             'email_verified_at' => now(),
             'role_id' => $owner ? Role::owner()->id : null,
             'scope_all' => $owner,
+            'created_by_id' => $by?->id,
         ])->save();
 
         AuditLog::record('user.created', $by, $user, ['email' => $user->email, ...$properties], $ipAddress);

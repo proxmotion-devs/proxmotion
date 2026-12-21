@@ -8,6 +8,7 @@ use App\Enums\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -72,32 +73,39 @@ final class AccessGrants
     }
 
     /**
-     * Runs $change, which may take the Owner role from $target, and refuses
-     * it when no other Owner would be left. The Owners are locked while it
-     * runs, so two concurrent changes cannot both remove one.
+     * Runs $change, which may take the Owner role from someone, disable an
+     * Owner or delete one, and refuses it when no active Owner would be left
+     * (docs/adr/0067 §1.8). The active Owners are locked while it runs, so two
+     * concurrent changes cannot both remove one.
      *
      * @template T
      *
      * @param  Closure(): T  $change
      * @return T
      */
-    public function keepingAnOwner(User $target, Closure $change): mixed
+    public function keepingAnOwner(Closure $change): mixed
     {
-        return DB::transaction(function () use ($target, $change) {
-            $owners = User::query()
-                ->whereHas('role', fn ($query) => $query->where('is_owner', true))
-                ->lockForUpdate()
-                ->pluck('id');
+        return DB::transaction(function () use ($change) {
+            $before = self::activeOwners()->lockForUpdate()->pluck('id');
 
             $result = $change();
 
-            $still = $target->fresh('role');
-            if ($owners->contains($target->id) && $still?->isOwner() !== true && $owners->count() <= 1) {
-                throw new AccessRefused('The last Owner cannot lose the Owner role.');
+            if ($before->isNotEmpty() && ! self::activeOwners()->exists()) {
+                throw new AccessRefused('The last active Owner cannot lose the Owner role, be disabled or be deleted.');
             }
 
             return $result;
         });
+    }
+
+    /**
+     * @return Builder<User>
+     */
+    private static function activeOwners(): Builder
+    {
+        return User::query()
+            ->whereNull('disabled_at')
+            ->whereHas('role', fn ($query) => $query->where('is_owner', true));
     }
 
     /**

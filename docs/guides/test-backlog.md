@@ -2017,6 +2017,17 @@ PR adds its own.
 - [ ] **AC3** — The search panel lists only kinds of records and pages the administrator may
   view; the live statistics of a server page are refused without *View servers*. Automated:
   `AccessGrantsTest` (channel).
+- [ ] **AC4** — On *Administrators*, an Owner gives a new administrator a role, one allowed
+  and one denied permission; the menu and pages follow at the next request. A manager without
+  *Terminate servers* cannot give a role or override that holds it, nor change an Owner or
+  themself. Automated: `UserManagementTest`.
+- [ ] **AC5** — *Disable* signs the administrator out of an open browser at the next click and
+  refuses their sign-in with the same message as a wrong password; *Enable* lets them back.
+  *End sessions* signs out every browser; *Reset 2FA* asks for setup at the next sign-in. The
+  last active Owner cannot be disabled or lose the role. Automated: `UserManagementTest`.
+- [ ] **AC6** — On the *Roles* tab, create, copy, edit and delete a role in Turkish and English,
+  in Default and Harbor and on a phone; a role with administrators cannot be deleted, the Owner
+  role cannot be edited. Each change is audited.
 
 ### 20.3 Totals with the audit
 

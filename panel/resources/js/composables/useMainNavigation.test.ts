@@ -5,7 +5,32 @@ import {
 } from '@/composables/useMainNavigation';
 import { toUrl } from '@/lib/utils';
 
-const permissions = vi.hoisted(() => ({ manageThemes: true }));
+const permissions = vi.hoisted(() => ({
+    manageThemes: true,
+    auth: {
+        user: {
+            permissions: [
+                'dashboard.view',
+                'servers.view',
+                'drift.view',
+                'reports.view',
+                'locations.view',
+                'clusters.view',
+                'ip_pools.view',
+                'placement_groups.view',
+                'dns_providers.view',
+                'os_templates.view',
+                'packages.view',
+                'firewall_rulesets.view',
+                'apps.view',
+                'billing.view',
+                'users.view',
+                'updates.manage',
+                'settings.view',
+            ] as string[],
+        },
+    },
+}));
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     usePage: () => ({ props: permissions }),
@@ -98,5 +123,22 @@ describe('useMainNavigation', () => {
             '/admin/settings/branding',
             '/admin/settings/environment',
         ]);
+    });
+    it('hides pages the administrator has no permission for', () => {
+        const all = permissions.auth.user.permissions;
+        permissions.auth.user.permissions = ['servers.view'];
+        try {
+            expect(
+                useMainNavigationGroups().value.map((group) => ({
+                    title: group.title,
+                    items: group.items.map((item) => item.title),
+                })),
+            ).toEqual([
+                { title: 'Operate', items: ['Servers'] },
+                { title: 'Panel', items: ['Themes', 'Help'] },
+            ]);
+        } finally {
+            permissions.auth.user.permissions = all;
+        }
     });
 });

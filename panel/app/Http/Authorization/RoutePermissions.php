@@ -29,7 +29,7 @@ final class RoutePermissions
 
         return [
             // Dashboard, search and help
-            'admin.dashboard' => P::DashboardView,
+            'admin.dashboard' => self::ANYONE, // the controller sends those without the dashboard elsewhere
             'admin.dashboard.attention.dismiss' => P::DashboardView,
             'admin.dashboard.attention.restore' => P::DashboardView,
             'admin.search' => self::ANYONE,
@@ -247,6 +247,14 @@ final class RoutePermissions
             'admin.updates.check' => P::UpdatesManage,
             'admin.users.index' => P::UsersView,
             'admin.users.store' => P::UsersManage,
+            'admin.users.update' => P::UsersManage,
+            'admin.users.disable' => P::UsersManage,
+            'admin.users.enable' => P::UsersManage,
+            'admin.users.two-factor.reset' => P::UsersManage,
+            'admin.users.sessions.destroy' => P::UsersManage,
+            'admin.roles.store' => P::RolesManage,
+            'admin.roles.update' => P::RolesManage,
+            'admin.roles.destroy' => P::RolesManage,
         ];
     }
 
@@ -265,6 +273,26 @@ final class RoutePermissions
             $rule === self::ANYONE => true,
             $rule instanceof P => $has($rule),
             $rule instanceof \Closure => ($permission = $rule($request)) !== null && $has($permission),
+            isset($rule['any']) => array_filter($rule['any'], $has) !== [],
+            default => count(array_filter($rule['all'], $has)) === count($rule['all']),
+        };
+    }
+
+    /**
+     * Whether a route without parameters that decide its permission is open
+     * to someone holding $has (for links and landing pages, not a check of
+     * a request).
+     *
+     * @param  callable(P): bool  $has
+     */
+    public static function allowsName(string $name, callable $has): bool
+    {
+        $rule = self::map()[$name] ?? null;
+
+        return match (true) {
+            $rule === null, $rule instanceof \Closure => false,
+            $rule === self::ANYONE => true,
+            $rule instanceof P => $has($rule),
             isset($rule['any']) => array_filter($rule['any'], $has) !== [],
             default => count(array_filter($rule['all'], $has)) === count($rule['all']),
         };

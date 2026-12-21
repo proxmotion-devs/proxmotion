@@ -93,9 +93,12 @@ The admin panel is for staff. Access is decided by **roles and permissions** ([A
 - Panel-wide permissions, such as settings, billing systems, users and themes, count only for administrators who see the whole infrastructure.
 - Nobody changes their own access. Administrators grant only what they hold themselves, only an Owner makes someone an Owner, and the last Owner cannot lose the role.
 - On upgrade, every existing administrator becomes an Owner. The first administrator of a new install is an Owner too. Administrators created later start with no access until someone grants it.
-- The search panel and the live statistics channel follow the same permissions.
+- The search panel and the live statistics channel follow the same permissions. The menu shows only the pages an administrator may open.
+- *Administrators* lists each account with its role, overrides, state, two-factor status, last sign-in (time and address) and who created it. Administrators with *Create, change and disable administrators* set another account's role, single allowed or denied permissions and whether it sees all infrastructure; disable and enable it; reset its two-factor authentication; or end all its sessions. A disabled account cannot sign in, and its open sessions end at their next request. Every change is written to the audit log.
+- The *Roles* tab lists the roles with how many permissions and administrators each has. Administrators with *Manage roles* create, edit, copy and delete roles (not the Owner role, and not one that administrators still hold), with the permissions in groups.
+- An administrator without the dashboard goes to the first page they may open after signing in; one without any permission lands on *Help* with a note to ask for a role.
 
-The pages to manage roles and administrators, resource scopes (locations, clusters and nodes per administrator), a fuller activity log and per-user themes come in later 1.1.0 changes.
+Resource scopes (locations, clusters and nodes per administrator), a fuller activity log and per-user themes come in later 1.1.0 changes.
 
 **Search panel** opens with Ctrl+K or Command+K, or the magnifying glass on a phone. Type at least two characters to search servers, clusters, nodes, locations, IP pools, packages, OS templates, published apps, administrators and authorized pages. Try a hostname, IP address, VMID, billing ID or a shortcut such as `backup` or `yedek`.
 

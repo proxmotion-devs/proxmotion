@@ -274,7 +274,7 @@ Use `usePasskeyChallenge('login')` or `usePasskeyChallenge('confirm')` and invok
 
 ### Phase 8 administration (development preview)
 
-Use `useAdministrators` for staff creation. Bind the dialog to `dialogOpen` so closing it clears the password. `useBillingSystems` and `useWebhook` expose `newToken` and `newSecret` only for the matching system or endpoint. Offer `dismissToken()` and `dismissSecret()` and never persist these values. Use `useWebhookEditor` for endpoint creation and editing.
+Use `useAdministrators` for staff creation, `useAccessEditor` for an administrator's role, overrides and scope (`overrideOf`, `setOverride`), `useAccountActions` for disabling, enabling, two-factor reset and ending sessions (`ask` then `confirm`), and `useRoleEditor` with `groupPermissions` for roles. Show these controls only where the page props say `canManage`, `canManageRoles` or a row's `editable`; the server checks again. Bind the dialog to `dialogOpen` so closing it clears the password. `useBillingSystems` and `useWebhook` expose `newToken` and `newSecret` only for the matching system or endpoint. Offer `dismissToken()` and `dismissSecret()` and never persist these values. Use `useWebhookEditor` for endpoint creation and editing.
 
 Render only the current category's fields with `usePanelSettings`. Images use `useBrandingImage` independently of the settings form. For `useThemes`, pass the file change event to `inspect`, show the package publisher and digest, then call `submit('install')` or `cancel()`. Activate an available previous version to roll back. Use `useUpdates().commands` to show the selected channel and deployment commands. A failed check suppresses the upgrade command.
 

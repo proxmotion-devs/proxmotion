@@ -28,6 +28,8 @@ import {
 import { index as users } from '@/routes/admin/users';
 export type NavigationItem = {
     title: string;
+    /** Permission value the page needs; the item is hidden without it. */
+    permission?: string;
     href: { url: string; method: 'get' };
     badge?: string;
     items?: NavigationItem[];
@@ -38,90 +40,154 @@ export type NavigationGroup = { title: string; items: NavigationItem[] };
 
 /**
  * Main navigation in groups: daily work first, then what is set up once.
- * Every panel user is an administrator (docs/adr/0007). Titles are English
- * keys, translated by the navigation components.
+ * Pages the administrator has no permission for are left out (visibility
+ * only, docs/adr/0067). Titles are English keys, translated by the
+ * navigation components.
  */
 export function useNavigation(): ComputedRef<NavigationGroup[]> {
     const page = usePage();
-    const { manageThemes } = usePermissions();
-    return computed(() => [
-        {
-            title: 'Operate',
-            items: [
-                { title: 'Dashboard', href: dashboard() },
-                { title: 'Servers', href: servers() },
-                { title: 'Drift report', href: drifts() },
-                {
-                    title: 'Reports',
-                    href: reports(),
-                    items: REPORTS.map((report) => ({
-                        title: report.title,
-                        href: reportPage(report.key),
-                    })),
-                },
-            ],
-        },
-        {
-            title: 'Infrastructure',
-            items: [
-                { title: 'Locations', href: locations() },
-                { title: 'Clusters', href: clusters() },
-                { title: 'IP pools', href: ipPools() },
-                {
-                    title: 'Placement groups',
-                    href: placementGroups(),
-                },
-                { title: 'DNS providers', href: dnsProviders() },
-            ],
-        },
-        {
-            title: 'Catalog',
-            items: [
-                { title: 'OS templates', href: osTemplates() },
-                { title: 'Packages', href: packages() },
-                {
-                    title: 'Firewall rule sets',
-                    href: firewallRulesets(),
-                },
-                { title: 'Apps', href: apps() },
-            ],
-        },
-        {
-            title: 'Administration',
-            items: [
-                {
-                    title: 'Billing systems',
-                    href: billingSystems(),
-                },
-                { title: 'Administrators', href: users() },
-            ],
-        },
-        {
-            title: 'Panel',
-            items: [
-                ...(manageThemes.value
-                    ? [{ title: 'Themes', href: themes() }]
-                    : []),
-                {
-                    title: 'Updates',
-                    href: updates(),
-                    badge: (page.props.alerts as AlertItem[] | undefined)?.some(
-                        (alert) =>
-                            alert.key === 'panel-update' && !alert.dismissed,
-                    )
-                        ? 'New'
-                        : undefined,
-                },
-                {
-                    title: 'Panel settings',
-                    href: panelSettings(),
-                    items: SETTINGS_CATEGORIES.map((category) => ({
-                        title: category.title,
-                        href: panelSettingsPage(category.key),
-                    })),
-                },
-                { title: 'Help', href: help() },
-            ],
-        },
-    ]);
+    const { manageThemes, can } = usePermissions();
+    return computed(() =>
+        groups()
+            .map((group) => ({
+                title: group.title,
+                items: group.items.filter(
+                    (item) =>
+                        item.permission === undefined || can(item.permission),
+                ),
+            }))
+            .filter((group) => group.items.length > 0),
+    );
+
+    function groups(): NavigationGroup[] {
+        return [
+            {
+                title: 'Operate',
+                items: [
+                    {
+                        title: 'Dashboard',
+                        href: dashboard(),
+                        permission: 'dashboard.view',
+                    },
+                    {
+                        title: 'Servers',
+                        href: servers(),
+                        permission: 'servers.view',
+                    },
+                    {
+                        title: 'Drift report',
+                        href: drifts(),
+                        permission: 'drift.view',
+                    },
+                    {
+                        title: 'Reports',
+                        href: reports(),
+                        permission: 'reports.view',
+                        items: REPORTS.map((report) => ({
+                            title: report.title,
+                            href: reportPage(report.key),
+                        })),
+                    },
+                ],
+            },
+            {
+                title: 'Infrastructure',
+                items: [
+                    {
+                        title: 'Locations',
+                        href: locations(),
+                        permission: 'locations.view',
+                    },
+                    {
+                        title: 'Clusters',
+                        href: clusters(),
+                        permission: 'clusters.view',
+                    },
+                    {
+                        title: 'IP pools',
+                        href: ipPools(),
+                        permission: 'ip_pools.view',
+                    },
+                    {
+                        title: 'Placement groups',
+                        href: placementGroups(),
+                        permission: 'placement_groups.view',
+                    },
+                    {
+                        title: 'DNS providers',
+                        href: dnsProviders(),
+                        permission: 'dns_providers.view',
+                    },
+                ],
+            },
+            {
+                title: 'Catalog',
+                items: [
+                    {
+                        title: 'OS templates',
+                        href: osTemplates(),
+                        permission: 'os_templates.view',
+                    },
+                    {
+                        title: 'Packages',
+                        href: packages(),
+                        permission: 'packages.view',
+                    },
+                    {
+                        title: 'Firewall rule sets',
+                        href: firewallRulesets(),
+                        permission: 'firewall_rulesets.view',
+                    },
+                    { title: 'Apps', href: apps(), permission: 'apps.view' },
+                ],
+            },
+            {
+                title: 'Administration',
+                items: [
+                    {
+                        title: 'Billing systems',
+                        href: billingSystems(),
+                        permission: 'billing.view',
+                    },
+                    {
+                        title: 'Administrators',
+                        href: users(),
+                        permission: 'users.view',
+                    },
+                ],
+            },
+            {
+                title: 'Panel',
+                items: [
+                    ...(manageThemes.value
+                        ? [{ title: 'Themes', href: themes() }]
+                        : []),
+                    {
+                        title: 'Updates',
+                        href: updates(),
+                        permission: 'updates.manage',
+                        badge: (
+                            page.props.alerts as AlertItem[] | undefined
+                        )?.some(
+                            (alert) =>
+                                alert.key === 'panel-update' &&
+                                !alert.dismissed,
+                        )
+                            ? 'New'
+                            : undefined,
+                    },
+                    {
+                        title: 'Panel settings',
+                        href: panelSettings(),
+                        permission: 'settings.view',
+                        items: SETTINGS_CATEGORIES.map((category) => ({
+                            title: category.title,
+                            href: panelSettingsPage(category.key),
+                        })),
+                    },
+                    { title: 'Help', href: help() },
+                ],
+            },
+        ];
+    }
 }

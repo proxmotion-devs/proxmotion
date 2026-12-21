@@ -775,7 +775,7 @@ Agreed by the maintainers on 2026-12-18 for 1.1.0 after the current stabilizatio
 - user management;
 - an append-only audit trail that keeps actor and subject snapshots.
 
-Decided in [ADR 0067](docs/adr/0067-roles-resource-scopes-and-audit-trail.md) (2026-12-21), which also adds per-user themes. It is delivered in small PRs: permissions and roles, user management, resource scopes, the audit trail, then per-user themes. Done: permissions, built-in roles, per-user overrides and the route map (every existing user became an Owner; administrators created later start without access). Still open: the user and role pages, resource scopes, the audit trail and per-user themes; each PR updates §6, §7 and this section for what it builds.
+Decided in [ADR 0067](docs/adr/0067-roles-resource-scopes-and-audit-trail.md) (2026-12-21), which also adds per-user themes. It is delivered in small PRs: permissions and roles, user management, resource scopes, the audit trail, then per-user themes. Done: permissions, built-in roles, per-user overrides and the route map (every existing user became an Owner; administrators created later start without access); the *Administrators* page with roles, overrides, disabling (`users.disabled_at`), ending sessions (`users.session_epoch`, checked by `EnsureAccountIsActive`), two-factor reset, last sign-in and creator, the *Roles* tab (`RoleController`, `Domain/Access/RoleAdmin`, `UserAccess`) and the home page sending administrators without the dashboard to the first page they may open (else *Help*). Still open: resource scopes, the audit trail and per-user themes; each PR updates §6, §7 and this section for what it builds.
 
 ### Optional panel extensions (proposal only)
 

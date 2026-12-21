@@ -37,7 +37,13 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property list<string>|null $permissions_deny Permission values taken away; a deny always wins
  * @property bool $scope_all whether the resource scope is unrestricted (docs/adr/0067 §2)
  * @property int $access_version raised whenever the user's access changes
+ * @property Carbon|null $disabled_at disabled users cannot sign in (docs/adr/0067 §3)
+ * @property int|null $created_by_id
+ * @property Carbon|null $last_login_at
+ * @property string|null $last_login_ip
+ * @property int $session_epoch raised to end every session of the user (docs/adr/0067 §2.9)
  * @property-read Role|null $role
+ * @property-read User|null $createdBy
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -68,6 +74,9 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             'permissions_deny' => 'array',
             'scope_all' => 'boolean',
             'access_version' => 'integer',
+            'disabled_at' => 'datetime',
+            'last_login_at' => 'datetime',
+            'session_epoch' => 'integer',
         ];
     }
 
@@ -99,6 +108,19 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     /**
+     * @return BelongsTo<User, $this>
+     */
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'created_by_id');
+    }
+
+    public function isDisabled(): bool
+    {
+        return $this->disabled_at !== null;
+    }
+
+    /**
      * @return BelongsTo<Role, $this>
      */
     public function role(): BelongsTo
@@ -127,6 +149,11 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
      */
     public function permissions(): array
     {
+        // A disabled account holds nothing, even when one of its sessions is still open.
+        if ($this->isDisabled()) {
+            return [];
+        }
+
         if ($this->isOwner()) {
             return Permission::cases();
         }

@@ -456,7 +456,16 @@ export { useServerRetry } from '@/screens/admin/servers/Retry';
 
 export {
     useIndex as useAdministrators,
+    useAccessEditor,
+    useAccountActions,
+    useRoleEditor,
+    groupPermissions,
     type Props as AdministratorsProps,
+    type AdministratorItem,
+    type RoleItem,
+    type PermissionItem,
+    type PermissionGroup,
+    type Override as PermissionOverride,
 } from '@/screens/admin/users/Index';
 
 export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
