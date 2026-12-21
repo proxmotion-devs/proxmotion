@@ -254,6 +254,8 @@ if ! command -v flock >/dev/null || [ "$EUID" -ne 0 ]; then
 fi
 STUBS
     # Inject stubs before main in both processes; the target has different bytes.
+    # Keep variables literal for expansion in the generated script.
+    # shellcheck disable=SC2016
     sed '/^    main "\$@"/i\    source "$HANDOVER_STUBS"' "$suite/install.sh" > "$suite/old.sh"
     cp "$suite/old.sh" "$release/installer/install.sh"
     printf '\n# Target release installer\n' >> "$release/installer/install.sh"
@@ -284,7 +286,11 @@ STUBS
 # Read fake values without opening any settings file. Stop before host writes.
 console_origin_diagnostic() (
     local origin="$1" url="$2" release=unused
+    # Called indirectly by configure_services from the sourced installer.
+    # shellcheck disable=SC2329
     render() { :; }
+    # Called indirectly by configure_services from the sourced installer.
+    # shellcheck disable=SC2329
     sed() {
         case "$2" in
             *CONSOLE_PROXY_SECRET*) printf 'test-secret\n' ;;
@@ -293,6 +299,8 @@ console_origin_diagnostic() (
             *) fail 'Unexpected settings read' ;;
         esac
     }
+    # Called indirectly by configure_services from the sourced installer.
+    # shellcheck disable=SC2329
     install() { exit 0; }
     configure_services
 )
