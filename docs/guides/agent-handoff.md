@@ -15,6 +15,13 @@ current: update the *State* and *Next* sections whenever you finish or start a g
 
 ## 1. State
 
+**2026-12-20 second round:** on v1.0.6-beta.5 plus PRs #359 (locale per page) and #360
+(Harbor on narrow screens), SV9, SV13, RP1, RP2, RP4, RP5, MP2–MP7, PS1–PS3 and PS5–PS7 passed.
+RP5 stopped the scheduler and worker for two hours: the gap was recovered from RRD and the
+traffic totals stayed consistent. RP3 (spreadsheet import), RP8 and PS4 remain partial. PS6
+found that theme packages refuse Harbor's SVG asset and that PHP's 2 MB upload limit caps
+package size; see the backlog entries.
+
 **2026-12-20 continuation:** the development lab is on v1.0.6-beta.5 plus `7288acd9`
 (PRs #345–#348). The performance indexes migrated successfully, both themes built,
 Redis and the queue/scheduler/console proxy were healthy. Native release archive installation,
@@ -54,9 +61,9 @@ The details, with dates, are struck through in AGENTS.md §10 and listed in Feat
 
 ## 2. Next, in order
 
-Retain the completed AD, AP, BG, SV and MP evidence in §20. Continue the remaining
-server operations (SV), then reporting (RP), application/editor checks (MP), panel settings
-(PS) and eligible Proxmox edge cases. SV1 needs ten placeable addresses; SV6 retains the
+Retain the completed AD, AP, BG, SV, RP, MP and PS evidence in §20. Finish the partial
+RP3, RP8 and PS4, then IPv6 V1 on the lab's ULA pool for Ubuntu, a RHEL-family template and
+FreeBSD (Debian 13 passed on 2026-12-17), then eligible Proxmox edge cases. SV1 needs ten placeable addresses; SV6 retains the
 keyboard and scale assertions, and SV12 retains its idle and maximum-duration assertions.
 AD9 retains its audit-log page assertion. Skip WHMCS, WISECP, Windows-only portions
 and the externally blocked items until their prerequisites or maintainer decisions
