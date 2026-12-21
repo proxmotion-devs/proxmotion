@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-21
+- **Proposed amendment (1.0.8):** [ADR 0072](0072-host-agent.md) lets the panel request an upgrade through a separately installed privileged host agent. Until accepted and implemented, the command-only boundary below stands.
 
 ## Context
 
