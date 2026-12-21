@@ -6,6 +6,7 @@ use App\Http\Controllers\BrandingFileController;
 use App\Http\ErrorPages;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\AuthenticateConsoleProxy;
+use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Http\Middleware\ForceAppUrl;
@@ -76,6 +77,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->authenticateSessions();
 
         $middleware->web(append: [
+            // Disabled accounts and ended sessions sign out before anything else runs (docs/adr/0067 §3).
+            EnsureAccountIsActive::class,
             ThrottlePasswordReset::class,
             SetLocale::class,
             HandleAppearance::class,
@@ -89,6 +92,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(SubstituteBindings::class, RequireApiScope::class);
         // Admin pages: e-mail verification and two-factor authentication before route model
         // binding, so a user who has not passed them never learns whether a record exists.
+        // A disabled account or an ended session signs out before any other check (docs/adr/0067 §3).
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureAccountIsActive::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureEmailIsVerified::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTwoFactorIsEnabled::class);
         // Then the route's permissions (docs/adr/0067 §1.5): 403 before any record is looked up.

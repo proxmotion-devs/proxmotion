@@ -39,6 +39,7 @@ use App\Http\Controllers\Admin\PanelSettingsController;
 use App\Http\Controllers\Admin\PlacementGroupController;
 use App\Http\Controllers\Admin\ProvisioningBatchController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\ServerBackupController;
 use App\Http\Controllers\Admin\ServerController;
 use App\Http\Controllers\Admin\ServerFirewallController;
@@ -207,7 +208,13 @@ Route::post('app-installations/{appInstallation}/uninstall', [AppController::cla
 Route::post('app-installations/{appInstallation}/upgrade', [AppController::class, 'upgrade'])->middleware('throttle:10,1')->name('app-installations.upgrade');
 Route::post('app-installations/{appInstallation}/actions/{action}', [AppController::class, 'action'])->where('action', '[a-z][a-z0-9_]{0,39}')->middleware('throttle:20,1')->name('app-installations.action');
 
-Route::resource('users', UserController::class)->only(['index', 'store']);
+Route::resource('users', UserController::class)->only(['index', 'store', 'update']);
+// Account state and sessions of other administrators (docs/adr/0067 §3).
+Route::post('users/{user}/disable', [UserController::class, 'disable'])->middleware('throttle:20,1')->name('users.disable');
+Route::post('users/{user}/enable', [UserController::class, 'enable'])->middleware('throttle:20,1')->name('users.enable');
+Route::delete('users/{user}/two-factor', [UserController::class, 'resetTwoFactor'])->middleware('throttle:20,1')->name('users.two-factor.reset');
+Route::delete('users/{user}/sessions', [UserController::class, 'endSessions'])->middleware('throttle:20,1')->name('users.sessions.destroy');
+Route::resource('roles', RoleController::class)->only(['store', 'update', 'destroy']);
 Route::resource('billing-systems', BillingSystemController::class)->only(['index', 'store', 'update']);
 Route::post('billing-systems/{billingSystem}/tokens', [ApiTokenController::class, 'store'])->name('billing-systems.tokens.store');
 // Revoking ("destroy") keeps the token for the audit log; it can never be used again.

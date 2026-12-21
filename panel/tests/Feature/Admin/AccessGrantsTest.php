@@ -159,7 +159,7 @@ class AccessGrantsTest extends TestCase
         $this->expectException(AccessRefused::class);
 
         try {
-            $grants->keepingAnOwner($owner, fn () => $owner->forceFill(['role_id' => $other->id])->save());
+            $grants->keepingAnOwner(fn () => $owner->forceFill(['role_id' => $other->id])->save());
         } finally {
             $this->assertTrue($owner->fresh()?->isOwner());
         }
@@ -171,7 +171,7 @@ class AccessGrantsTest extends TestCase
         $owner = User::factory()->create();
         User::factory()->create();
 
-        $grants->keepingAnOwner($owner, fn () => $owner->forceFill(['role_id' => Role::named('Read only')->id])->save());
+        $grants->keepingAnOwner(fn () => $owner->forceFill(['role_id' => Role::named('Read only')->id])->save());
 
         $this->assertFalse($owner->fresh()?->isOwner());
     }
