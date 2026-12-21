@@ -124,9 +124,51 @@ Use `sudo proxmotion upgrade --version X.Y.Z` to select a specific release. If y
 sudo bash install.sh --version 0.2.0
 ```
 
-The host command downloads and checks the archive, takes a local database snapshot, puts the panel into maintenance mode, switches to the new release and runs its migrations. It checks the units and the local HTTP endpoint. An administrator's pre-existing maintenance mode stays in place. The billing systems get `503` during maintenance and retry.
+The host command downloads and checks the archive, then hands over to that release's installer when its contents differ. The target installer runs with the same arguments and the native installation lock held throughout. It takes a local database snapshot, puts the panel into maintenance mode, rewrites service configuration, switches to the new release and runs its migrations. It checks the units and the local HTTP endpoint. An administrator's pre-existing maintenance mode stays in place. The billing systems get `503` during maintenance and retry. The pending target is recorded only after a successful backup; a resumed upgrade reuses that backup.
 
 If a migration or health check fails, check the panel logs and run `sudo proxmotion upgrade` again. The updater remembers the interrupted target and reuses the backup. If recovery requires restoring the earlier version after migrations ran, restore its database backup and matching release together. Keep copies of the shared `.env` and storage with your regular backups.
+
+### Console proxy fails after an upgrade
+
+Older host commands run their own installer steps even after downloading a newer
+release. They can leave `shared/console-proxy.env` without `ALLOWED_ORIGINS`, causing
+`proxmotion-console-proxy.service` to exit with `ALLOWED_ORIGINS must be set in production.`
+The handover fix applies once the host command contains it; it cannot repair an
+older copy already running on a host.
+
+To repair a stuck host, run the downloaded target release's installer directly
+(replace `<version>` with that release's version):
+
+```bash
+sudo bash /opt/proxmotion/releases/<version>/installer/install.sh --version <version>
+```
+
+If `/opt/proxmotion/upgrade.pending` exists, use the target installer in managed
+mode so it resumes the pending upgrade and retains the existing backup:
+
+```bash
+sudo bash /opt/proxmotion/releases/<version>/installer/install.sh upgrade --version <version>
+```
+
+Alternatively, add `ALLOWED_ORIGINS=<APP_URL>` to
+`/opt/proxmotion/shared/console-proxy.env`, replacing `<APP_URL>` with the panel's
+actual public origin, such as `https://panel.example.com`, then restart the unit:
+
+```bash
+sudo systemctl restart proxmotion-console-proxy.service
+```
+
+Retain the existing `CONSOLE_PROXY_SECRET` and file permissions. Set
+`CONSOLE_PROXY_ALLOWED_ORIGINS` or `APP_URL` in `/opt/proxmotion/shared/.env` as well,
+so later installer runs regenerate the correct allowlist. An empty allowlist now
+produces an installer warning; the proxy still refuses to start in production.
+After the temporary repair, rerun the pending managed upgrade to finish its checks.
+
+For `proxmotion upgrade --compose`, image updates still use the project's local
+Compose file and settings. Before upgrading, compare them with the target release's
+`deploy/docker/production/compose.yml` and `.env.example`, applying new keys and
+service settings while preserving local customizations. The updater does not
+automatically replace these files.
 
 ## What goes where
 
