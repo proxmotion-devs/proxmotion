@@ -68,7 +68,7 @@ export const screens: readonly ScreenSpec[] = [
     {
         page: 'settings/Appearance',
         phase: 2,
-        scope: 'Locale, appearance, the user\'s own theme, saved preferences and settings navigation.',
+        scope: "Locale, appearance, the user's own theme, saved preferences and settings navigation.",
         state: 'covered',
         sdk: ['useAppearance', 'useLocale', 'useThemeChoice', 'screenLinks'],
         fixture: 'themes/compass/pages/settings/Appearance.vue',

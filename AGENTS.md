@@ -798,7 +798,9 @@ The audit trail is also done:
 - **Recorded.** Sign-ins, sign-outs and failed sign-ins (`auth.*`), two-factor and passkey changes (`Listeners/RecordAuthActivity`), and `access.denied` at most once per user, route and minute (`EnsurePermission`).
 - **Reading.** *Activity log* (`ActivityLogController`, `audit.view`) shows the entries `AuditLog::visibleTo()` allows: all for unrestricted users, else their own and those whose node, cluster or location is in scope. Filters, and a CSV export (`audit.export`, formula-like text escaped, audited as `audit.exported`).
 
-Still open: per-user themes. Each PR updates §6, §7 and this section for what it builds.
+Per-user themes are also done: `users.theme` (null follows the panel), chosen under *Settings → Appearance* (`Settings/AppearanceController`, SDK `useThemeChoice`) from the deployed, complete themes, audited as `user.theme_changed`. `Themes::active($user)` uses it while it stays deployed and complete, else the panel-wide theme; guests and the sign-in pages always get the panel-wide one, `PANEL_THEME_FORCE_DEFAULT` overrides every choice, theme assets are served only for the theme the visitor's pages use, and removing a package clears it from the users who chose it.
+
+Every part of ADR 0067 is built; what is left are the open access-control (AC) browser checks of the test backlog.
 
 ### Optional panel extensions (proposal only)
 

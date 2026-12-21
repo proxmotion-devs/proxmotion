@@ -112,7 +112,7 @@ The admin panel is for staff. Access is decided by **roles and permissions** ([A
   - direct requests.
 - **Creating locations.** Only an administrator who sees everything can create a location.
 
-Per-user themes come in a later 1.1.0 change.
+- **Per-user themes.** Each administrator may choose their own theme under *Settings → Appearance*, or keep *Same as the panel*. Others keep theirs, and the sign-in pages always use the panel's theme. A chosen theme that is removed or breaks falls back to the panel's theme, and the recovery override (`PANEL_THEME_FORCE_DEFAULT`) wins over every choice.
 
 **Search panel** opens with Ctrl+K or Command+K, or the magnifying glass on a phone. Type at least two characters to search servers, clusters, nodes, locations, IP pools, packages, OS templates, published apps, administrators and authorized pages. Try a hostname, IP address, VMID, billing ID or a shortcut such as `backup` or `yedek`.
 

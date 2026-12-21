@@ -12,6 +12,14 @@
 3. Choose **Restore default** to deactivate the selected theme. The saved
    choice overrides `PANEL_THEME`, which still applies before the first save.
 
+**Your own theme.** Under **Settings → Appearance** (**Ayarlar → Görünüm**)
+each administrator may choose any deployed, compatible theme for themself, or
+**Same as the panel**. Others keep their own choice, and the sign-in and
+two-factor pages always use the panel's theme. A chosen theme that is later
+removed or breaks falls back to the panel's theme, and
+`PANEL_THEME_FORCE_DEFAULT` overrides every choice. Choosing a theme here needs
+no theme permission.
+
 All staff can manage themes by default. To restrict this, set
 `PANEL_THEME_ADMINS` to a comma-separated list of administrator UUIDs.
 Refresh the Laravel config cache or recreate Compose services after editing

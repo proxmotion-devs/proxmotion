@@ -27,9 +27,10 @@ Controller routes: @/routes/admin:dashboard
 SDK imports: ErrorPageProps, useErrorPage
 
 Phase 2 | pages/settings/Appearance.vue | covered
-Locale, appearance, saved preferences and settings navigation.
-Inputs: shared context or local props
-SDK imports: screenLinks, useAppearance, useLocale
+Locale, appearance, the user's own theme, saved preferences and settings navigation.
+Inputs: themes?, theme?, panelTheme?, themeLocked?
+Controller routes: @/routes/appearance:theme
+SDK imports: AppearanceProps, screenLinks, useAppearance, useLocale, useThemeChoice
 
 Phase 2 | pages/settings/Notifications.vue | covered
 Event choices, defaults and save feedback.

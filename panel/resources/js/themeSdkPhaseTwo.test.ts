@@ -192,6 +192,36 @@ it('persists the appearance selected by the active theme', async () => {
     v.unmount();
 });
 
+it('saves the own theme of a user and sends no repeat', () => {
+    const put = vi.spyOn(router, 'put').mockImplementation(() => {});
+    const v = mount(Appearance, {
+        global,
+        props: {
+            themes: [
+                { key: 'default', name: 'Default', version: null },
+                { key: 'harbor', name: 'Harbor', version: '1.0.0' },
+            ],
+            theme: null,
+            panelTheme: 'Default',
+            themeLocked: false,
+        },
+    });
+    const harbor = v
+        .findAll('button')
+        .find((b) => b.text().includes('Harbor'))!;
+    void harbor.trigger('click');
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0]![1]).toEqual({ theme: 'harbor' });
+    // The current choice is not sent again.
+    void v
+        .findAll('button')
+        .find((b) => b.text().includes('Same as the panel'))!
+        .trigger('click');
+    expect(put).toHaveBeenCalledTimes(1);
+    v.unmount();
+    put.mockRestore();
+});
+
 it('keeps task filters on expansion, dismisses alerts in order and protects present disks', () => {
     const reload = vi.spyOn(router, 'reload').mockImplementation(() => {});
     const post = vi.spyOn(router, 'post').mockImplementation(() => {});

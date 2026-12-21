@@ -2042,6 +2042,11 @@ PR adds its own.
   downloads the same entries and is itself recorded. Sign-in, sign-out, a wrong password and a
   refused page appear once each; renaming a server leaves older entries with the old name.
   Automated: `ActivityLogTest`.
+- [ ] **AC10** — Under *Settings → Appearance*, in both languages and on a phone: choosing
+  Harbor switches only that administrator's pages (another browser signed in as someone else
+  and the sign-in page keep the panel's theme); *Same as the panel* switches back; with
+  `PANEL_THEME_FORCE_DEFAULT=true` everyone gets Default; removing a chosen theme package
+  returns its users to the panel's theme. Automated: `UserThemeTest`.
 - [ ] **AC8** — Email notifications reach only administrators who see what they are about and
   hold the permission to view it: a failed task on an out-of-scope server, an unreachable
   cluster, or a panel update for someone without *Manage updates*. A limited administrator

@@ -168,6 +168,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useSetupSteps',
         'useTemplateGuide',
         'useTemplateScripts',
+        'useThemeChoice',
         'useThemes',
         'useTwoFactorChallenge',
         'useTwoFactorControls',
