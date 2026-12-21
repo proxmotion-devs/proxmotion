@@ -14,6 +14,7 @@ use App\Models\Cluster;
 use App\Models\DashboardDismissal;
 use App\Models\Node;
 use App\Models\NodeDisk;
+use App\Models\PanelBackup;
 use App\Models\Server;
 use App\Models\ServerDrift;
 use App\Models\Storage;
@@ -33,7 +34,7 @@ use Illuminate\Support\Str;
 final class Attention
 {
     /** The items, most urgent first. */
-    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'clusters-failing', 'drift', 'usage', 'panel-update'];
+    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update'];
 
     /** How many things of an item are named. */
     private const int SUBJECTS = 5;
@@ -98,6 +99,9 @@ final class Attention
             ->whereHas('server', fn ($query) => $query->whereIn('status', [ServerStatus::Active, ServerStatus::Suspended]))
             ->with('server:id,uuid,hostname')->latest('id')->get();
         $drifts = ServerDrift::query()->visible()->pluck('id');
+        // A failed scheduled or pre-update panel backup, until a backup succeeds (docs/adr/0068 §5).
+        $backupFailed = PanelBackup::query()->whereIn('kind', ['scheduled', 'pre_update'])->where('status', 'failed')->latest('id')->first();
+        $backupFailed = $backupFailed !== null && ! PanelBackup::query()->succeeded()->where('id', '>', $backupFailed->id)->exists() ? $backupFailed : null;
         $memory = array_values(array_filter($live, fn (array $row) => $row['memory_total'] > 0 && $memoryAlert <= $row['memory_used'] / $row['memory_total'] * 100));
         $iowait = array_values(array_filter($live, fn (array $row) => $row['iowait_alert']));
         $ip = Overview::ipAddresses();
@@ -127,6 +131,8 @@ final class Attention
             'clusters-failing' => self::item($clusters->pluck('id'), 'warning', route('admin.clusters.index'),
                 $clusters->map(fn (Cluster $cluster) => ['name' => $cluster->name, 'detail' => Str::limit((string) $cluster->last_sync_error, 120), 'href' => route('admin.clusters.show', $cluster)])),
             'drift' => self::item($drifts, 'warning', route('admin.drifts.index'), []),
+            'panel-backup' => $backupFailed === null ? null : self::item([$backupFailed->id], 'warning', route('admin.panel-backups.index'),
+                [['name' => (string) $backupFailed->created_at?->toDateTimeString(), 'detail' => Str::limit((string) __($backupFailed->error['key'] ?? '', $backupFailed->error['replace'] ?? []), 120), 'href' => route('admin.panel-backups.index')]]),
             'panel-update' => $update === null ? null : self::item([$update], 'warning', route('admin.updates.index'),
                 [['name' => $update, 'detail' => null, 'href' => route('admin.updates.index')]]),
             'usage' => self::item($violations->pluck('id'), 'warning', null,

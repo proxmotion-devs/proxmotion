@@ -11,6 +11,7 @@ use App\Enums\UsageKind;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Cluster;
+use App\Models\PanelBackup;
 use App\Models\Task;
 use App\Models\UsageViolation;
 use App\Models\User;
@@ -274,6 +275,26 @@ final class AdminNotifier
             [['Review the release notes and upgrade instructions on the Updates page.']],
             route('admin.updates.index'),
         ), "version:{$version}");
+    }
+
+    /**
+     * A scheduled or pre-update backup of the panel itself failed
+     * (docs/adr/0068 §5). The archive is never attached.
+     */
+    public function panelBackupFailed(PanelBackup $backup): void
+    {
+        $this->send(NotificationEvent::PanelBackupFailed, fn () => new AdminAlert(
+            NotificationEvent::PanelBackupFailed,
+            'A panel backup failed',
+            [],
+            [
+                [$backup->kind === 'pre_update'
+                    ? 'The backup taken before an upgrade failed, so the upgrade did not run. The panel stays in maintenance mode until it is fixed.'
+                    : 'The scheduled backup of the panel failed. The previous backups are kept.'],
+                ['Error: :error', ['error' => self::error(__($backup->error['key'] ?? '', $backup->error['replace'] ?? []))]],
+            ],
+            route('admin.panel-backups.index'),
+        ), "panel-backup:{$backup->kind}");
     }
 
     public function adminCreated(User $user, User $by): void

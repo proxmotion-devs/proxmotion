@@ -29,10 +29,10 @@ final class PanelBackupFailed extends RuntimeException
     /**
      * What is stored as a backup's error: the key and its placeholders.
      *
-     * @return array{key: string, replace: array<string, string|int>}
+     * @return array{key: string, replace: array<string, string>}
      */
     public function toError(): array
     {
-        return ['key' => $this->key, 'replace' => $this->replace];
+        return ['key' => $this->key, 'replace' => array_map(strval(...), $this->replace)];
     }
 }

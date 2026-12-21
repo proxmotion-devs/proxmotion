@@ -476,6 +476,17 @@ export {
 } from '@/screens/admin/Updates';
 
 export {
+    usePanelBackups,
+    type Props as PanelBackupsProps,
+    type PanelBackupRow,
+} from '@/screens/admin/panel-backups/Index';
+
+export {
+    usePanelBackupRestore,
+    type Props as PanelBackupRestoreProps,
+} from '@/screens/admin/panel-backups/Restore';
+
+export {
     useIndex as useBillingSystems,
     type Props as BillingSystemsProps,
 } from '@/screens/admin/billing-systems/Index';
