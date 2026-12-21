@@ -5,6 +5,7 @@ use App\Domain\Reports\Reports;
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\PowerAction;
+use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\AdoptionController;
 use App\Http\Controllers\Admin\ApiTokenController;
 use App\Http\Controllers\Admin\AppController;
@@ -108,6 +109,8 @@ Route::delete('settings/branding/images/{image}', [BrandingImageController::clas
     ->whereIn('image', array_keys(Branding::IMAGES));
 
 // Reports (docs/adr/0046): each table also as CSV.
+Route::get('activity', [ActivityLogController::class, 'index'])->name('activity.index');
+Route::get('activity/export.csv', [ActivityLogController::class, 'export'])->name('activity.export');
 Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
 Route::get('reports/{report}', [ReportController::class, 'show'])->name('reports.show')
     ->whereIn('report', array_keys(Reports::PAGES));

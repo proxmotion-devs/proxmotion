@@ -74,6 +74,7 @@ class PanelSettingsRequest extends FormRequest
             'verify_dns_name' => ['nullable', 'string', 'max:253', new Hostname],
             'protected_networks' => ['nullable', 'string', 'max:4000', new NetworkList],
             'drift_stopped_grace_minutes' => ['required', 'integer', 'min:0', 'max:10080'],
+            'audit_retention_days' => ['required', 'integer', 'min:30', 'max:3650'],
             // Storage health (docs/adr/0047).
             'storage_warning_percent' => ['required', 'integer', 'min:50', 'max:99'],
             'storage_critical_percent' => ['required', 'integer', 'min:51', 'max:100', 'gt:storage_warning_percent'],
@@ -175,6 +176,15 @@ class PanelSettingsRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            $data = $validator->getData();
+
+            // Only Owners shorten or lengthen the audit trail (docs/adr/0067 §5.6).
+            if (array_key_exists('audit_retention_days', $data) && (int) $data['audit_retention_days'] !== (int) PanelSettings::get('audit_retention_days') && ! $this->user()?->isOwner()) {
+                $validator->errors()->add('audit_retention_days', __('Only Owners may change how long the activity log is kept.'));
+            }
+        });
+
+        $validator->after(function (Validator $validator): void {
             if (! in_array('password_characters', $this->fields(), true) || $validator->errors()->hasAny(['password_characters', 'password_prefix', 'password_suffix'])) {
                 return;
             }
@@ -216,6 +226,7 @@ class PanelSettingsRequest extends FormRequest
             'verify_dns_name' => fn () => ($name = $optionalString('verify_dns_name')) === null ? null : strtolower($name),
             'protected_networks' => fn () => NetworkList::canonical($optionalString('protected_networks')),
             'drift_stopped_grace_minutes' => fn () => (int) $data['drift_stopped_grace_minutes'],
+            'audit_retention_days' => fn () => (int) $data['audit_retention_days'],
             'storage_warning_percent' => fn () => (int) $data['storage_warning_percent'],
             'storage_critical_percent' => fn () => (int) $data['storage_critical_percent'],
             'console_max_minutes' => fn () => (int) $data['console_max_minutes'],

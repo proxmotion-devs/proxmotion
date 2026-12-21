@@ -1,4 +1,4 @@
-Pages: 47/47 covered, 0 partial, 0 private
+Pages: 48/48 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -219,6 +219,12 @@ Inputs: current, channel, configured, automatic, compose, checked, failed, chann
 Controller routes: @/routes/admin/updates:check
 Page test: resources/js/pages/admin/Updates.test.ts
 SDK imports: StatusTone, UpdatesProps, mergeClasses, screenLinks, useUpdates
+
+Phase 8 | pages/admin/activity/Index.vue | covered
+Activity log entries the reader may see, filters, paging and CSV export.
+Inputs: entries, filters, sources, results, canExport
+Controller routes: @/routes/admin/activity:exportMethod,index
+SDK imports: ActivityLogProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useActivityLog, useFormatters, usePagination
 
 Phase 8 | pages/admin/panel-backups/Index.vue | covered
 Backup history, status, checks, restore tests, downloads and deletion.

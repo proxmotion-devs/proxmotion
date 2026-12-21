@@ -112,7 +112,7 @@ The admin panel is for staff. Access is decided by **roles and permissions** ([A
   - direct requests.
 - **Creating locations.** Only an administrator who sees everything can create a location.
 
-A fuller activity log and per-user themes come in later 1.1.0 changes.
+Per-user themes come in a later 1.1.0 change.
 
 **Search panel** opens with Ctrl+K or Command+K, or the magnifying glass on a phone. Type at least two characters to search servers, clusters, nodes, locations, IP pools, packages, OS templates, published apps, administrators and authorized pages. Try a hostname, IP address, VMID, billing ID or a shortcut such as `backup` or `yedek`.
 
@@ -153,6 +153,13 @@ Pages that need explaining start with a **guide box**: a short how-to that admin
 ### 3.3 Audit log
 
 Security-relevant actions are written to the audit log with their actor (an administrator or an API token): console sessions, power actions, password resets, reinstalls, rDNS changes, drift actions, guest script changes, recipe changes (with a version diff), revealing app outputs, administrator creation and more.
+
+Since 1.1.0 ([ADR 0067](../adr/0067-roles-resource-scopes-and-audit-trail.md) §5):
+
+- **Kept as it was.** Each entry keeps the actor's name, email and role and the record's name, VMID, addresses and place at that moment, so it stays readable after a rename or deletion. Entries are never changed.
+- **More events.** Sign-ins, sign-outs, failed sign-ins, two-factor and passkey changes, and refused pages (at most once a minute per administrator and page).
+- **Activity log page.** Administrators with *View the activity log* filter entries by text, action, result, source, record and date; those with *Export the activity log* download them as CSV. A limited administrator sees their own entries and those of their scope.
+- **Retention.** Entries older than *Keep the activity log for* (365 days by default; only Owners change it) are deleted once a day, and the clean-up is itself recorded.
 
 ---
 

@@ -482,6 +482,13 @@ export {
 } from '@/screens/admin/Updates';
 
 export {
+    useActivityLog,
+    type Props as ActivityLogProps,
+    type ActivityEntry,
+    type ActivityFilters,
+} from '@/screens/admin/activity/Index';
+
+export {
     usePanelBackups,
     type Props as PanelBackupsProps,
     type PanelBackupRow,

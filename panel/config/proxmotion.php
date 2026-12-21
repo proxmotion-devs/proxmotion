@@ -218,6 +218,21 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Audit trail (docs/adr/0067 §5.6)
+    |--------------------------------------------------------------------------
+    |
+    | Entries older than this many days are deleted by the daily
+    | audit:prune, which records how many it removed. Only Owners may
+    | change it on Panel settings.
+    |
+    */
+
+    'audit' => [
+        'retention_days' => (int) env('PROXMOTION_AUDIT_RETENTION_DAYS', 365),
+    ],
+
     'drift' => [
         'stopped_grace_minutes' => (int) env('PROXMOTION_DRIFT_STOPPED_GRACE_MINUTES', 60),
     ],

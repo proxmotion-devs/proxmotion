@@ -462,6 +462,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/themeSdkAdministration.test.ts'],
     },
     {
+        page: 'admin/activity/Index',
+        phase: 8,
+        scope: 'Activity log entries the reader may see, filters, paging and CSV export.',
+        state: 'covered',
+        sdk: ['useActivityLog'],
+        fixture: 'themes/compass/pages/admin/activity/Index.vue',
+        tests: ['resources/js/themeSdkAdministration.test.ts'],
+    },
+    {
         page: 'admin/panel-backups/Index',
         phase: 8,
         scope: 'Backup history, status, checks, restore tests, downloads and deletion.',

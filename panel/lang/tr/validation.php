@@ -251,6 +251,7 @@ return [
         'domain' => 'alan adı',
         'draft' => 'taslak',
         'drift_stopped_grace_minutes' => 'durdurulmuş sunucu drift bekleme süresi',
+        'audit_retention_days' => 'etkinlik kaydı saklama süresi',
         'driver' => 'sürücü',
         'duration' => 'süre',
         'email' => 'e-posta adresi',

@@ -51,6 +51,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useAccountActions',
         'useAccountMenu',
         'useAccountSecurity',
+        'useActivityLog',
         'useAdminAlerts',
         'useAdministrators',
         'useAntiSpoofingPrompt',
