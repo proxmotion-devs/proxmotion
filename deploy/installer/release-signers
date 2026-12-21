@@ -1,3 +1,4 @@
-# No trusted keys are shipped yet. Managed upgrades fail closed.
-# Add: proxmotion-release namespaces="proxmotion-release" ssh-ed25519 <public key>
+# Keys whose releases the host agent may install (ADR 0072).
+# Format: proxmotion-release namespaces="proxmotion-release" ssh-ed25519 <public key>
 # Keep this file root:root 0644 at /usr/local/lib/proxmotion-agent/release-signers.
+proxmotion-release namespaces="proxmotion-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJt8AmDpJFy9iPn4u6bswEqLETybIkpV0asFWsfdHMVT
