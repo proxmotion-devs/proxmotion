@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (phase 1, snapshots, built 2026-10-28; phase 2, manual backups and restore, built 2026-10-29; phase 3, schedules and retention, built 2026-11-02)
 - **Date:** 2026-10-28
+- **Proposed extension (1.0.8):** [ADR 0074](0074-customer-backups.md), linked to [roadmap #209](https://github.com/proxmotion-devs/proxmotion/issues/209), changes full-slot on-demand requests, adds monthly schedules, exports and customer downloads. Its status is Proposed; the accepted behavior below remains the implementation baseline.
 
 ## Context
 
