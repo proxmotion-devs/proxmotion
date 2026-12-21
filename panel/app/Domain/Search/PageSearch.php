@@ -20,6 +20,7 @@ final class PageSearch
         'settings.network' => 'Network security', 'settings.usage' => 'Usage and quotas',
         'settings.general' => 'Console, drift report and help', 'settings.monitoring' => 'Monitoring',
         'settings.notifications' => 'Notifications', 'settings.branding' => 'Branding',
+        'settings.panel_backups' => 'Panel backups',
         'settings.environment' => 'Set in .env only',
     ];
 
@@ -34,6 +35,7 @@ final class PageSearch
             $label = (string) __($title);
             $aliases = match ($key) {
                 'settings.backups' => ['backup', 'yedek'],
+                'settings.panel_backups' => ['panel backup', 'panel yedek'],
                 'create' => ['new server', 'yeni sunucu', 'sunucu oluştur'],
                 'themes' => ['theme', 'tema'],
                 'updates' => ['update', 'güncelle'],

@@ -3590,5 +3590,9 @@
     "This file is not a Proxmotion panel backup.": "Bu dosya bir Proxmotion panel yedeği değil.",
     "View panel backups": "Panel yedeklerini görüntüleme",
     "Take, check, download and delete panel backups": "Panel yedeklerini alma, denetleme, indirme ve silme",
-    "Restore the panel from a backup": "Paneli bir yedekten geri yükleme"
+    "Restore the panel from a backup": "Paneli bir yedekten geri yükleme",
+    "This backup comes from a newer database schema (:version) than this panel has. Install Proxmotion :version, restore the backup, then upgrade.": "Bu yedek, bu panelinkinden daha yeni bir veritabanı şemasından (:version) geliyor. Proxmotion :version kurun, yedeği geri yükleyin, ardından yükseltin.",
+    "This backup comes from an older database schema (:version). Install Proxmotion :version, restore the backup there, then upgrade.": "Bu yedek daha eski bir veritabanı şemasından (:version) geliyor. Proxmotion :version kurun, yedeği orada geri yükleyin, ardından yükseltin.",
+    "The restore failed after the database was emptied: the panel stays in maintenance mode. :error": "Geri yükleme, veritabanı boşaltıldıktan sonra başarısız oldu: panel bakım modunda kalıyor. :error",
+    "The restore failed after the database was emptied: the panel stays in maintenance mode. Restore the backup :backup taken just before. :error": "Geri yükleme, veritabanı boşaltıldıktan sonra başarısız oldu: panel bakım modunda kalıyor. Hemen öncesinde alınan :backup yedeğini geri yükleyin. :error"
 }

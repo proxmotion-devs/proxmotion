@@ -8,7 +8,7 @@ Proxmotion kendi durumunu yedekleyebilir: veritabanını, marka görsellerini ve
 
 ## 1. Yedeğin içeriği
 
-Her yedek, yedek dizininde tek bir dosyadır: `panel-<zaman>-<tür>.pmxbak`. Varsayılan dizin `storage/app/private/panel-backups`'tır: yerel kurulumda `/opt/proxmotion/shared/storage` altında, Docker Compose'da `storage` biriminde.
+Her yedek, yedek dizininde tek bir dosyadır: `proxmotion-<UTC zaman>-<uuid>.pmxbackup`. Varsayılan dizin `storage/app/private/panel-backups`'tır: yerel kurulumda `/opt/proxmotion/shared/storage` altında, Docker Compose'da `storage` biriminde.
 
 - **Veritabanı:** her tablo, birincil anahtar sırasıyla ve tek bir işlem içinde okunarak JSON satırları olarak yazılır. Oturumlar, önbellek, kuyruktaki işler ve migration tablosu alınmaz. Geri yükleme için aynı veritabanı sunucusu ya da sürümü gerekmez.
 - **Marka görselleri** ve **tema paketleri**.
@@ -84,15 +84,15 @@ php artisan panel-backups:restore <uuid|dosya|yol>
 Geri yükleme, panelin bütün kayıtlarını, marka ve tema dosyalarını yedektekilerle değiştirir. Yedekten sonra yapılan değişiklikler kaybolur. Proxmox'ta hiçbir şeyi değiştirmez: o tarihten sonra oluşturulan sunucular orada durmaya devam eder ve bir sonraki eşitlemeden sonra sapma olarak görünür.
 
 ```bash
-php artisan panel-backups:restore panel-20270110-023000-scheduled.pmxbak
+php artisan panel-backups:restore proxmotion-20270110T023000Z-<uuid>.pmxbackup
 ```
 
 Komut şunları yapar:
 
-1. arşivi denetler ve başka bir `APP_KEY` ile alınmış yedeği reddeder (`--allow-different-app-key` verilmedikçe; bu durumda şifreli değerler okunamaz kalır);
+1. arşivi denetler; migration'ları koddakilerden farklı olan (kurulması gereken sürümü söyler) ya da başka bir `APP_KEY` ile alınmış yedeği reddeder (`--allow-different-app-key` verilmedikçe; bu durumda şifreli değerler okunamaz kalır);
 2. mevcut durumu `pre_restore` olarak yedekler (örneğin veritabanı bozuksa `--no-safety-backup` ile atlanır);
 3. paneli bakım moduna alır;
-4. satırları değiştirir. Yedek daha eski bir sürümdense veritabanı önce boşaltılır ve o sürümün migration'larıyla yeniden kurulur. Bu durumda kodun da o sürüm olması gerekir (bkz. [ADR 0070](../../adr/0070-recovery.md));
+4. satırları değiştirir. Veritabanının kendisi başka bir şemadaysa, örneğin başarısız bir yükseltmeden sonra, önce boşaltılır ve kodun migration'larıyla yeniden kurulur (bkz. [ADR 0070](../../adr/0070-recovery.md));
 5. dosyaları geri yükler, işçilere yeniden başlama sinyali verir ve paneli yeniden açar.
 
 Yedeklerin ve yükseltmelerin geçmişi geri yüklemeden sonra da kalır. Geri yükleme `panel.backup_restored` olarak denetim kaydına yazılır.

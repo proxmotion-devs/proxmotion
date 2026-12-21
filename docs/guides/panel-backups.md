@@ -8,7 +8,7 @@ Proxmotion can back up its own state: the database, the branding images and the 
 
 ## 1. What a backup holds
 
-Each backup is one file, `panel-<time>-<kind>.pmxbak`, in the backup directory. The default is `storage/app/private/panel-backups`: under `/opt/proxmotion/shared/storage` on a native install, and on the `storage` volume with Docker Compose.
+Each backup is one file, `proxmotion-<UTC time>-<uuid>.pmxbackup`, in the backup directory. The default is `storage/app/private/panel-backups`: under `/opt/proxmotion/shared/storage` on a native install, and on the `storage` volume with Docker Compose.
 
 - **The database:** every table as JSON lines, in primary-key order, read in one transaction. Sessions, cache, queued jobs and the migrations table are left out. A restore never needs the same database server or version.
 - **Branding images** and **theme packages**.
@@ -84,15 +84,15 @@ php artisan panel-backups:restore <uuid|file|path>
 A restore replaces every record of the panel and the branding and theme files with the backup. Changes made since the backup was taken are lost. It does not change anything on Proxmox: servers created since then still exist there and show up as drift after the next sync.
 
 ```bash
-php artisan panel-backups:restore panel-20270110-023000-scheduled.pmxbak
+php artisan panel-backups:restore proxmotion-20270110T023000Z-<uuid>.pmxbackup
 ```
 
 The command:
 
-1. checks the archive and refuses a backup taken with another `APP_KEY` (unless you pass `--allow-different-app-key`, which leaves encrypted values unreadable);
+1. checks the archive and refuses a backup whose migrations differ from the code's (it names the version to install) or that was taken with another `APP_KEY` (unless you pass `--allow-different-app-key`, which leaves encrypted values unreadable);
 2. backs up the current state as `pre_restore` (skip with `--no-safety-backup`, e.g. when the database is broken);
 3. puts the panel into maintenance mode;
-4. replaces the rows. If the backup comes from an older version, the database is emptied and rebuilt with that version's migrations first. The code must then be that version too (see [ADR 0070](../adr/0070-recovery.md));
+4. replaces the rows. If the database itself is on another schema, e.g. after a failed upgrade, it is emptied and rebuilt with the code's migrations first (see [ADR 0070](../adr/0070-recovery.md));
 5. restores the files, signals the workers to restart and opens the panel again.
 
 The history of backups and upgrades survives the restore. The restore is audited as `panel.backup_restored`.
