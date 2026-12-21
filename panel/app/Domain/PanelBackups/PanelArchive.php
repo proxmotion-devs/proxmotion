@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\PanelBackups;
 
+use App\Domain\Installation\UpgradeHistory;
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\ThemePackages;
 use FilesystemIterator;
@@ -40,6 +41,18 @@ final class PanelArchive
             'branding' => Storage::disk('local')->path(Branding::DIRECTORY),
             'themes' => $this->themes->root(),
         ];
+    }
+
+    /**
+     * The version whose schema the database has: a pre-update backup is
+     * taken by the new code before it migrates, so its database is still
+     * the previous version's (docs/adr/0070 §1).
+     */
+    public static function schemaVersion(string $kind): string
+    {
+        $current = (string) config('proxmotion.version');
+
+        return $kind === 'pre_update' ? (UpgradeHistory::previousVersion() ?? $current) : $current;
     }
 
     /**
@@ -87,6 +100,7 @@ final class PanelArchive
             $manifest = [
                 'format' => self::FORMAT,
                 'panel_version' => (string) config('proxmotion.version'),
+                'schema_version' => self::schemaVersion($kind),
                 'created_at' => now()->toIso8601String(),
                 'kind' => $kind,
                 'driver' => $dump->driver(),

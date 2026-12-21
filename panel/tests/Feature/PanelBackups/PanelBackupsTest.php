@@ -370,4 +370,25 @@ class PanelBackupsTest extends TestCase
         $this->artisan('proxmotion:upgrade', ['--skip-backup' => true])->assertSuccessful();
         $this->assertSame('succeeded', PanelUpgrade::query()->sole()->status);
     }
+
+    public function test_a_pre_update_backup_records_the_schema_it_holds_and_can_be_found(): void
+    {
+        config(['proxmotion.version' => '1.1.0']);
+        $upgrade = new PanelUpgrade;
+        $upgrade->forceFill(['from_version' => '0.9.0', 'to_version' => '1.0.0', 'status' => 'succeeded', 'migrations' => 1, 'started_at' => now()])->save();
+
+        $before = $this->backups()->create('pre_update');
+        $manual = $this->backups()->create('manual');
+
+        $this->assertSame('1.0.0', $before->summary['schema_version'] ?? null);
+        $this->assertSame('1.1.0', $manual->summary['schema_version'] ?? null);
+        $this->assertSame('1.0.0', $this->backups()->inspect((string) $before->path())['schema_version']);
+
+        $this->artisan('panel-backups:find', ['--schema-version' => '1.0.0'])->expectsOutput((string) $before->file)->assertSuccessful();
+        $this->artisan('panel-backups:find', ['--schema-version' => '0.9.0'])->assertFailed();
+        $this->artisan('panel-backups:find', ['--kind' => 'manual', '--schema-version' => '1.1.0'])->expectsOutput((string) $manual->file)->assertSuccessful();
+
+        File::delete((string) $before->path());
+        $this->artisan('panel-backups:find', ['--schema-version' => '1.0.0'])->assertFailed();
+    }
 }

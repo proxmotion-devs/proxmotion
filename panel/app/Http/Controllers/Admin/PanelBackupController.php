@@ -179,7 +179,7 @@ final class PanelBackupController extends Controller
         }
 
         if (! $preview['compatible']) {
-            return $this->refuse('This backup comes from another database schema (:version). Install Proxmotion :version and restore it there from the command line.', ['version' => $preview['panel_version']]);
+            return $this->refuse('This backup comes from another database schema (:version). Install Proxmotion :version and restore it there from the command line.', ['version' => $preview['schema_version']]);
         }
 
         if (! $preview['app_key_matches']) {

@@ -107,7 +107,7 @@ The command:
 
 The history of backups and upgrades survives the restore. The restore is audited as `panel.backup_restored`.
 
-The command works while the panel is down, so you can use it after a failed upgrade. To restore on a new host, see [ADR 0070](../adr/0070-recovery.md).
+The command works while the panel is down, so you can use it after a failed upgrade. To restore on a new host or roll back an upgrade, see [Recovering the panel](panel-recovery.md).
 
 ## 7. Upgrades
 
