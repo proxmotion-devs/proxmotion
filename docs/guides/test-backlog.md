@@ -939,8 +939,18 @@ Use disposable guests in a test lab.
     created with 1 IPv4 + 2 IPv6: ipconfig0 ip6=fd42:1::2/64,gw6=fd42:1::1, fd42:1::3 added by the
     guest script, both plus the MAC's link-local in ipfilter-net0, every check from inside passed
     incl. the IPv6 gateway, both reachable from node B; a self-added fd42:1::99 source was dropped
-    by the firewall. Open: Ubuntu, AlmaLinux, Windows, FreeBSD; reachability from the internet (no
-    IPv6 uplink). [lab-17](#lab-17)
+    by the firewall. [lab-17](#lab-17)
+  - 2026-12-21 PVE 9.3.1, same pool on the standalone node, dev panel at main 701d0d1a
+    (1.0.6-beta.5): Ubuntu 24.04, AlmaLinux 9.9 and FreeBSD 14.4 each created with 1 IPv4 (lab
+    pool 10.251.1.0/24) + 2 IPv6: ipconfig0 carried the first IPv6 address with gw6=fd42:1::1, the
+    guest script added the second, ipfilter-net0 held both plus the MAC's link-local, all six
+    IPv6 and three IPv4 addresses answered from node B, the second address reached the gateway
+    and a self-added fd42:1::99 source was dropped (100% loss). Addresses, both gateways and the
+    hostname passed inside; DNS failed as expected (no resolver on the private network). Finding:
+    the disk check failed on the 10 GiB Ubuntu and 12 GiB AlmaLinux servers although root was
+    grown, because their separate /boot and EFI file systems (about 1.0-1.2 GB) were not counted;
+    fixed in [PR #367](https://github.com/proxmotion-devs/proxmotion/pull/367). Open: Windows
+    (deferred) and reachability from the internet (no IPv6 uplink).
 - [ ] **V2** — Routed /64 per server → address from the /64; reachable from outside.
   - **BLOCKED** — 2026-12-18: not implemented in the panel. IpAllocator gives single IPv6 addresses
     (next offset) from the pool's shared prefix, and NetworkConfig writes ip6=<address>/<pool
