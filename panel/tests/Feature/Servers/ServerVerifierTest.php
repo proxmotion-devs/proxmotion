@@ -188,6 +188,28 @@ class ServerVerifierTest extends TestCase
         $this->assertSame('failed', $this->statuses($server)['disk']);
     }
 
+    public function test_separate_boot_partitions_count_towards_the_disk()
+    {
+        // A root of 36000 MiB next to about 1.1 GiB of /boot and EFI file
+        // systems on a 40 GiB disk, as Ubuntu 24.04's and AlmaLinux 9's cloud
+        // images are laid out.
+        $this->proxmox->verifyOutput[self::VMID] = "hostname=web1.example.com\ndisk=37748736000\nswap=0\nboot=1178599424\ngateway=203.0.113.1 ok\ndns=ok\n";
+
+        $server = app(ServerCreator::class)->create($this->order())->refresh();
+
+        $this->assertSame('passed', $this->statuses($server)['disk']);
+        $this->assertCount(1, $this->proxmox->verifyCommands[self::VMID]);
+    }
+
+    public function test_without_boot_partitions_the_same_root_fails_its_check()
+    {
+        $this->proxmox->verifyOutput[self::VMID] = "hostname=web1.example.com\ndisk=37748736000\nswap=0\nboot=0\ngateway=203.0.113.1 ok\ndns=ok\n";
+
+        $server = app(ServerCreator::class)->create($this->order())->refresh();
+
+        $this->assertSame('failed', $this->statuses($server)['disk']);
+    }
+
     public function test_a_disk_that_passes_its_check_is_left_alone()
     {
         $server = app(ServerCreator::class)->create($this->order())->refresh();
