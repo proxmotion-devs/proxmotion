@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\PanelBackups;
 
 use App\Console\Commands\UpgradePanel;
+use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Settings\PanelSettings;
 use App\Models\AuditLog;
 use App\Models\PanelBackup;
@@ -345,6 +346,42 @@ final class PanelBackups
     public function due(?CarbonImmutable $now = null): ?CarbonImmutable
     {
         $now ??= CarbonImmutable::now();
+        $moment = $this->scheduledMoment($now);
+
+        if ($moment === null || $now->lt($moment)) {
+            return null;
+        }
+
+        $taken = PanelBackup::query()->where('kind', 'scheduled')->where('created_at', '>=', $moment)->exists();
+
+        return $taken ? null : $moment;
+    }
+
+    /**
+     * When the next scheduled backup starts: the moment due now, else the
+     * next one of the schedule; null without a schedule.
+     */
+    public function next(?CarbonImmutable $now = null): ?CarbonImmutable
+    {
+        $now ??= CarbonImmutable::now();
+        $moment = $this->scheduledMoment($now);
+
+        if ($moment === null || $now->lt($moment) || $this->due($now) !== null) {
+            return $moment;
+        }
+
+        return match (PanelSettings::get('panel_backup_schedule')) {
+            'weekly' => $moment->addWeek(),
+            'monthly' => $moment->addMonthNoOverflow(),
+            default => $moment->addDay(),
+        };
+    }
+
+    /**
+     * The schedule's moment in the current day, week or month.
+     */
+    private function scheduledMoment(CarbonImmutable $now): ?CarbonImmutable
+    {
         $schedule = PanelSettings::get('panel_backup_schedule');
         $time = (string) PanelSettings::get('panel_backup_time');
 
@@ -357,15 +394,8 @@ final class PanelBackups
             'weekly' => $now->startOfWeek(CarbonImmutable::MONDAY),
             'monthly' => $now->startOfMonth(),
         };
-        $moment = $day->setTime((int) $hm[1], (int) $hm[2]);
 
-        if ($now->lt($moment)) {
-            return null;
-        }
-
-        $taken = PanelBackup::query()->where('kind', 'scheduled')->where('created_at', '>=', $moment)->exists();
-
-        return $taken ? null : $moment;
+        return $day->setTime((int) $hm[1], (int) $hm[2]);
     }
 
     /**
@@ -545,6 +575,10 @@ final class PanelBackups
         }
 
         $backup->forceFill(['status' => 'failed', 'error' => $this->error($error), 'finished_at' => now()])->save();
+
+        if (in_array($backup->kind, ['scheduled', 'pre_update'], true)) {
+            app(AdminNotifier::class)->panelBackupFailed($backup);
+        }
     }
 
     /**

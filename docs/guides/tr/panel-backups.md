@@ -79,7 +79,17 @@ php artisan panel-backups:restore <uuid|dosya|yol>
 
 `panel-backups:test` canlı veritabanına dokunmaz. Bir yedeğin gerçekten geri yüklendiğinden emin olmak için ara sıra çalıştırın.
 
-## 5. Geri yükleme
+## 5. Panel yedekleri sayfası
+
+*Yönetim → Panel yedekleri* her yedeği türü, durumu, içeriği, uzak kopyaları ve denetimlerinin sonuçlarıyla listeler; son denemeyi, son başarılı yedeği, son denetimi ve geri yükleme testini ve bir sonraki zamanlanmış yedeğin ne zaman çalışacağını gösterir. Bir yöneticinin orada ne yapabileceğini üç yetki belirler:
+
+- **Panel yedeklerini görüntüleme** (`panel_backups.view`): sayfanın kendisi.
+- **Panel yedeklerini alma, denetleme, indirme ve silme** (`panel_backups.manage`): *Şimdi yedekle*, *Denetle*, *Geri yüklemeyi test et*, *İndir* ve *Sil*. Bunlar kuyrukta çalışır; biri sürerken sayfa kendini yeniler. İndirme parolayı yeniden sorar ve yalnızca isteyen yönetici için beş dakika geçerli bir bağlantı verir; `panel.backup_downloaded` olarak denetim kaydına yazılır. Bir yedeği silmek, arşivini burada ve bütün uzak hedeflerde siler.
+- **Panel yedeklerini geri yükleme** (`panel_backups.restore`): *Geri yükle* parolayı sorar, yedeğin içeriğini (sürüm, tablolar ve satırlar, dosyalar) ve şemasının ve `APP_KEY`'inin panelinkiyle eşleşip eşleşmediğini gösterir; yalnızca panelin adı yeniden yazıldıktan sonra çalışır. Geri yükleme ardından aşağıda anlatıldığı gibi kuyrukta çalışır; sayfa adımlarını ve sonucunu gösterir.
+
+Başarısız bir zamanlanmış ya da güncelleme öncesi yedek, *Zamanlanmış ya da güncelleme öncesi bir panel yedeği başarısız oldu* e-postasını gönderir (*Ayarlar → Bildirimler* altında) ve daha sonraki bir yedek başarılı olana kadar panoda görünür.
+
+## 6. Geri yükleme
 
 Geri yükleme, panelin bütün kayıtlarını, marka ve tema dosyalarını yedektekilerle değiştirir. Yedekten sonra yapılan değişiklikler kaybolur. Proxmox'ta hiçbir şeyi değiştirmez: o tarihten sonra oluşturulan sunucular orada durmaya devam eder ve bir sonraki eşitlemeden sonra sapma olarak görünür.
 
@@ -99,6 +109,6 @@ Yedeklerin ve yükseltmelerin geçmişi geri yüklemeden sonra da kalır. Geri y
 
 Komut panel kapalıyken de çalışır; başarısız bir yükseltmeden sonra kullanabilirsiniz. Yeni bir sunucuya geri yükleme için bkz. [ADR 0070](../../adr/0070-recovery.md).
 
-## 6. Yükseltmeler
+## 7. Yükseltmeler
 
 `proxmotion:upgrade`, bekleyen migration'ları çalıştırmadan önce bir `pre_update` yedeği alır. Başarısız bir yedek paneli bakım modunda tutar ve yükseltmeyi durdurur. Yedek anahtarı yoksa yalnızca uyarır. `--skip-backup` yedeği atlar; örneğin az önce bir yedek aldıysanız.

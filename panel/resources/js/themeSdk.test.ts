@@ -108,6 +108,8 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useOsTemplates',
         'usePackageCatalog',
         'usePagination',
+        'usePanelBackupRestore',
+        'usePanelBackups',
         'usePanelSettings',
         'usePasskeyChallenge',
         'usePasskeyManagement',
