@@ -453,6 +453,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/themeSdkAdministration.test.ts'],
     },
     {
+        page: 'admin/SystemHealth',
+        phase: 8,
+        scope: 'Panel runtime observations, heartbeat freshness and safe fix hints.',
+        state: 'covered',
+        sdk: ['useSystemHealth'],
+        fixture: 'themes/compass/pages/admin/SystemHealth.vue',
+        tests: ['resources/js/pages/admin/SystemHealth.test.ts'],
+    },
+    {
         page: 'admin/Updates',
         phase: 8,
         scope: 'Version, release channels, availability and deployment-specific instructions.',

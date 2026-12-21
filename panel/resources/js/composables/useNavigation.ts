@@ -6,6 +6,7 @@ import { index as panelBackups } from '@/routes/admin/panel-backups';
 import { index as themes } from '@/routes/admin/themes';
 import { computed } from 'vue';
 import type { ComputedRef } from 'vue';
+import { systemHealth } from '@/routes/admin';
 import { dashboard, help } from '@/routes/admin';
 import { index as apps } from '@/routes/admin/apps';
 import { index as billingSystems } from '@/routes/admin/billing-systems';
@@ -169,6 +170,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                     ...(manageThemes.value
                         ? [{ title: 'Themes', href: themes() }]
                         : []),
+                    {
+                        title: 'System health',
+                        href: systemHealth(),
+                        permission: 'system_health.view',
+                    },
                     {
                         title: 'Updates',
                         href: updates(),

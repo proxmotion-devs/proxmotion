@@ -55,7 +55,7 @@ class Requirements
     /**
      * @return list<Requirement>
      */
-    private function php(): array
+    public function php(): array
     {
         $results = [new Requirement('PHP '.self::MIN_PHP.' or newer', version_compare(PHP_VERSION, self::MIN_PHP, '>='), note: PHP_VERSION)];
 

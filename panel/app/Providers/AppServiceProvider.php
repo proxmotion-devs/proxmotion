@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Domain\Health\HealthSource;
+use App\Domain\Health\PanelHealthSource;
 use App\Enums\Permission;
 use App\Http\Middleware\StartSession;
 use App\Models\ApiToken;
@@ -35,6 +37,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(HealthSource::class, PanelHealthSource::class);
         // `php artisan serve` hands its PHP server only the variables listed here. Without TEMP and TMP,
         // PHP on Windows uses C:\Windows as its temporary directory, where Symfony Process cannot
         // write a command's output, so the App Store's refresh could not run git (docs/adr/0041).

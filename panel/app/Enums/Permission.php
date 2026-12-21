@@ -96,6 +96,7 @@ enum Permission: string
     case SettingsView = 'settings.view';
     case SettingsManage = 'settings.manage';
     case ThemesManage = 'themes.manage';
+    case SystemHealthView = 'system_health.view';
     case UpdatesManage = 'updates.manage';
     case PanelBackupsView = 'panel_backups.view';
     case PanelBackupsManage = 'panel_backups.manage';
@@ -218,6 +219,7 @@ enum Permission: string
             self::SettingsView => 'View panel settings',
             self::SettingsManage => 'Change panel settings and branding',
             self::ThemesManage => 'Manage themes',
+            self::SystemHealthView => 'View system health',
             self::UpdatesManage => 'Check for and view updates',
             self::PanelBackupsView => 'View panel backups',
             self::PanelBackupsManage => 'Take, check, download and delete panel backups',
@@ -242,7 +244,7 @@ enum Permission: string
             self::OsTemplatesManage,
             self::AppsManage,
             self::BillingView, self::BillingManage, self::BillingTokensManage,
-            self::SettingsView, self::SettingsManage, self::ThemesManage, self::UpdatesManage,
+            self::SettingsView, self::SettingsManage, self::ThemesManage, self::UpdatesManage, self::SystemHealthView,
             self::PanelBackupsView, self::PanelBackupsManage, self::PanelBackupsRestore,
             self::UsersView, self::UsersManage, self::RolesManage,
         ], true);
