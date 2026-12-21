@@ -1,7 +1,8 @@
 import { router, useForm } from '@inertiajs/vue3';
-import { ref, computed, watch } from 'vue';
+import { h, ref, computed, watch } from 'vue';
 import { getActiveLanguage } from 'laravel-vue-i18n';
 import { formatDateTime } from '@/lib/format';
+import { releaseNotesNodes } from '@/lib/releaseNotes';
 import { check } from '@/routes/admin/updates';
 
 export const labels = {
@@ -15,6 +16,7 @@ type Release = {
     channel: Channel;
     url: string;
     notes: string;
+    notes_html?: string;
 };
 export type Props = {
     current: string;
@@ -72,6 +74,8 @@ export const upgradeLabels = {
 } as const;
 
 export function useUpdates(props: Props) {
+    const releaseNotes = (release: Release) =>
+        h('div', {}, releaseNotesNodes(release.notes_html ?? '', release.url));
     const selected = ref<Channel>(props.channel ?? 'stable');
     const docker = ref(props.compose);
     const result = computed(() => props.channels[selected.value]);
@@ -115,6 +119,7 @@ export function useUpdates(props: Props) {
         form.post(check().url, { preserveScroll: true });
     }
     return {
+        releaseNotes,
         labels,
         newer,
         target,

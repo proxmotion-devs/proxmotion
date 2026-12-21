@@ -71,9 +71,11 @@ final class UpgradePreflight
         $current = (string) config('proxmotion.version');
 
         if ($target === null) {
-            return $this->result('target', 'Target version', 'failed', 'No newer version is available on this channel.');
+            return $eligible === []
+                ? $this->result('target', 'Target version', 'ok', 'Up to date: no newer version on this channel.')
+                : $this->result('target', 'Target version', 'failed', 'Choose a target version.');
         }
-        if (! in_array($target, $eligible, true) || ! version_compare($target, $current, '>')) {
+        if (ReleaseCatalog::channel($target) === null || ! in_array($target, $eligible, true) || ! version_compare($target, $current, '>')) {
             return $this->result('target', 'Target version', 'failed', ':version is not a newer release on this channel.', ['version' => $target]);
         }
 

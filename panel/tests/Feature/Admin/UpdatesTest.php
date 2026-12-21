@@ -135,7 +135,44 @@ final class UpdatesTest extends AdminTestCase
             ->loadDeferredProps(fn (Assert $reload) => $reload->where('preflight.0.status', 'failed')));
         $this->get('/admin/updates?channel=stable')->assertInertia(fn (Assert $page) => $page
             ->where('target', null)
-            ->loadDeferredProps(fn (Assert $reload) => $reload->where('preflight.0.status', 'failed')));
+            ->loadDeferredProps(fn (Assert $reload) => $reload->where('preflight.0.status', 'ok')));
+    }
+
+    public function test_the_latest_stable_release_is_up_to_date_and_has_formatted_notes(): void
+    {
+        config(['proxmotion.version' => '1.0.7']);
+        $release = $this->release('1.0.7', false);
+        $release['body'] = "# Proxmotion 1.0.7\n\n- **Fixed** updates\n\n[`1.0.6-beta.7`](1.0.6-beta.7.md)\n\n<script>alert(1)</script>";
+        Http::fake(fn () => Http::response([$release]));
+        $this->post('/admin/updates/check')->assertRedirect();
+
+        $this->get('/admin/updates')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('target', null)
+            ->where('channels.stable.available', false)
+            ->where('channels.stable.newer', [])
+            ->where('channels.stable.entries.0.notes_html', fn (string $html): bool => str_contains($html, '<h1>Proxmotion 1.0.7</h1>') && str_contains($html, '<strong>Fixed</strong>') && ! str_contains($html, '<script>'))
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('preflight.0.status', 'ok')
+                ->where('preflight.0.message', 'Up to date: no newer version on this channel.')));
+
+        foreach (['1.0.6', '1.0.7', 'invalid'] as $target) {
+            $this->get('/admin/updates?target='.$target)->assertInertia(fn (Assert $page) => $page
+                ->loadDeferredProps(fn (Assert $reload) => $reload->where('preflight.0.status', 'failed')));
+        }
+    }
+
+    public function test_target_checks_distinguish_up_to_date_from_invalid_targets(): void
+    {
+        $preflight = app(UpgradePreflight::class);
+        $target = $preflight->check(null, [])[0];
+        $this->assertSame('ok', $target['status']);
+        $this->assertFalse(UpgradePreflight::failed([$target]));
+        foreach (['0.1.8', '0.1.9-rc.5', 'invalid'] as $version) {
+            $target = $preflight->check($version, [$version])[0];
+            $this->assertSame('failed', $target['status']);
+            $this->assertTrue(UpgradePreflight::failed([$target]));
+        }
+        $this->assertSame('failed', $preflight->check(null, ['0.1.9-rc.6'])[0]['status']);
     }
 
     public function test_the_checks_see_a_fresh_verified_backup_and_running_operations(): void
