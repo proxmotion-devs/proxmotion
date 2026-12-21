@@ -7,6 +7,7 @@ import {
 } from '@proxmotion/theme-sdk';
 const props = defineProps<UpdatesProps>();
 const {
+    releaseNotes,
     selected,
     docker,
     result,
@@ -95,8 +96,10 @@ const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
             </Deferred>
         </section>
         <article v-for="entry in result?.entries" :key="entry.version">
-            <a :href="entry.url">{{ entry.version }}</a>
-            <p>{{ entry.notes }}</p>
+            <a :href="entry.url" target="_blank" rel="noopener noreferrer">{{
+                entry.version
+            }}</a>
+            <component :is="releaseNotes(entry)" />
         </article>
         <section v-if="upgrades?.length" data-test="update-history">
             <h2>{{ $t('Upgrade history') }}</h2>

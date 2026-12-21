@@ -68,6 +68,7 @@ final class PanelUpdates
         $channels = [];
         foreach ($state['catalog'] ?? [] as $name => $entries) {
             $target = $entries[0]['version'] ?? null;
+            $entries = array_map(static fn (array $entry): array => [...$entry, 'notes_html' => ReleaseNotes::render($entry['notes'])], $entries);
             $channels[$name] = ['entries' => $entries, 'available' => $target !== null && ReleaseCatalog::channel($current) !== null && version_compare($target, $current, '>'), 'newer' => $this->newerVersions((string) $name)];
         }
 

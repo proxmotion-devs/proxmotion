@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vite-plus/test';
 import type { App } from 'vue';
 import { installI18n } from '@/lib/i18n';
 import Updates from '@/pages/admin/Updates.vue';
+import CompassUpdates from '../../../../themes/compass/pages/admin/Updates.vue';
 import type { Props } from '@/screens/admin/Updates';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
@@ -28,6 +29,7 @@ const data: Props = {
                     version: '1.0.1-beta.2',
                     channel: 'beta',
                     notes: '<b>Text only</b>',
+                    notes_html: '<p>Text only</p>',
                     url: 'https://github.com/proxmotion-devs/proxmotion/releases/tag/v1.0.1-beta.2',
                 },
             ],
@@ -60,6 +62,56 @@ const data: Props = {
     ],
     can: { backup: true },
 };
+it.each([Updates, CompassUpdates])(
+    'shows an up-to-date target without a failure summary in each theme',
+    (page) => {
+        const view = mount(page, {
+            props: {
+                ...data,
+                current: '1.0.7',
+                target: null,
+                channels: {
+                    stable: {
+                        entries: [
+                            {
+                                version: '1.0.7',
+                                channel: 'stable',
+                                url: 'https://github.com/proxmotion-devs/proxmotion/releases/tag/v1.0.7',
+                                notes: '# Proxmotion 1.0.7',
+                                notes_html:
+                                    '<h1>Proxmotion 1.0.7</h1><ul><li>Fixed updates</li></ul>',
+                            },
+                        ],
+                        available: false,
+                        newer: [],
+                    },
+                },
+                preflight: [
+                    {
+                        key: 'target',
+                        label: 'Target version',
+                        status: 'ok',
+                        message:
+                            'Up to date: no newer version on this channel.',
+                        replace: {},
+                    },
+                ],
+            },
+            global: { plugins: [(app: App) => installI18n(app, 'en')] },
+        });
+        expect(view.get('[data-test="preflight-target"]').text()).toContain(
+            'OK',
+        );
+        expect(view.text()).toContain(
+            'Up to date: no newer version on this channel.',
+        );
+        expect(view.text()).not.toContain('Checks failed:');
+        expect(view.findAll('[role="alert"]')).toHaveLength(0);
+        expect(view.get('h3').text()).toBe('Proxmotion 1.0.7');
+        expect(view.text()).toContain('Fixed updates');
+        view.unmount();
+    },
+);
 it.each([
     ['en', 'Updates'],
     ['tr', 'Güncellemeler'],
@@ -81,7 +133,7 @@ it.each([
                 .trigger('click');
         await choose('Beta');
         expect(view.get('summary').text()).toContain('1.0.1-beta.2');
-        expect(view.get('details').text()).toContain('<b>Text only</b>');
+        expect(view.get('details').text()).toContain('Text only');
         expect(view.find('details b').exists()).toBe(false);
         expect(reload).toHaveBeenCalledWith({
             only: ['preflight', 'target'],

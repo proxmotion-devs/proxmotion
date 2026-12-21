@@ -26,6 +26,7 @@ defineOptions({
 });
 const props = defineProps<Props>();
 const {
+    releaseNotes,
     selected,
     docker,
     result,
@@ -209,12 +210,11 @@ const {
                                 $t(labels[release.channel])
                             }}</span>
                         </summary>
-                        <p
+                        <component
+                            :is="releaseNotes(release)"
                             v-if="release.notes"
-                            class="mt-4 max-h-72 overflow-auto text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap"
-                        >
-                            {{ release.notes }}
-                        </p>
+                            class="mt-4 max-h-72 space-y-3 overflow-auto text-sm leading-relaxed wrap-anywhere [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_h3]:text-base [&_h3]:font-medium [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_ul]:list-disc [&_ul]:pl-5"
+                        />
                         <a
                             :href="release.url"
                             target="_blank"
