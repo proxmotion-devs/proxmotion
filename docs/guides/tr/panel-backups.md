@@ -107,7 +107,7 @@ Komut şunları yapar:
 
 Yedeklerin ve yükseltmelerin geçmişi geri yüklemeden sonra da kalır. Geri yükleme `panel.backup_restored` olarak denetim kaydına yazılır.
 
-Komut panel kapalıyken de çalışır; başarısız bir yükseltmeden sonra kullanabilirsiniz. Yeni bir sunucuya geri yükleme için bkz. [ADR 0070](../../adr/0070-recovery.md).
+Komut panel kapalıyken de çalışır; başarısız bir yükseltmeden sonra kullanabilirsiniz. Yeni bir sunucuya geri yükleme ya da bir yükseltmeyi geri alma için bkz. [Paneli kurtarma](panel-recovery.md).
 
 ## 7. Yükseltmeler
 

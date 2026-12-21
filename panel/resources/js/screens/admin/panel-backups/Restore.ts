@@ -7,6 +7,7 @@ export type Props = {
     backup: PanelBackupRow;
     preview: {
         panel_version: string;
+        schema_version: string;
         created_at: string;
         kind: string;
         driver: string;

@@ -86,6 +86,7 @@ final class PanelBackups
                     'files' => count(array_filter(array_keys($built['manifest']['entries']), fn (int|string $entry): bool => str_starts_with((string) $entry, 'files/'))),
                     'migrations' => count($built['manifest']['migrations']),
                     'driver' => $built['manifest']['driver'],
+                    'schema_version' => $built['manifest']['schema_version'],
                 ],
                 'finished_at' => now(),
             ])->save();
@@ -150,7 +151,7 @@ final class PanelBackups
     /**
      * What a restore of $path would bring back, after checking the archive.
      *
-     * @return array{panel_version: string, created_at: string, kind: string, driver: string, tables: array<string, int>, rows: int, files: int, migrations: int, compatible: bool, missing_migrations: list<string>, extra_migrations: list<string>, app_key_matches: bool}
+     * @return array{panel_version: string, schema_version: string, created_at: string, kind: string, driver: string, tables: array<string, int>, rows: int, files: int, migrations: int, compatible: bool, missing_migrations: list<string>, extra_migrations: list<string>, app_key_matches: bool}
      */
     public function inspect(string $path): array
     {
@@ -445,7 +446,7 @@ final class PanelBackups
 
     /**
      * @param  array<string, mixed>  $manifest
-     * @return array{panel_version: string, created_at: string, kind: string, driver: string, tables: array<string, int>, rows: int, files: int, migrations: int, compatible: bool, missing_migrations: list<string>, extra_migrations: list<string>, app_key_matches: bool}
+     * @return array{panel_version: string, schema_version: string, created_at: string, kind: string, driver: string, tables: array<string, int>, rows: int, files: int, migrations: int, compatible: bool, missing_migrations: list<string>, extra_migrations: list<string>, app_key_matches: bool}
      */
     private function describe(array $manifest): array
     {
@@ -459,6 +460,7 @@ final class PanelBackups
 
         return [
             'panel_version' => (string) ($manifest['panel_version'] ?? ''),
+            'schema_version' => (string) ($manifest['schema_version'] ?? $manifest['panel_version'] ?? ''),
             'created_at' => (string) ($manifest['created_at'] ?? ''),
             'kind' => (string) ($manifest['kind'] ?? ''),
             'driver' => (string) ($manifest['driver'] ?? ''),
@@ -474,7 +476,7 @@ final class PanelBackups
     }
 
     /**
-     * @param  array{panel_version: string, compatible: bool, missing_migrations: list<string>, extra_migrations: list<string>}  $description
+     * @param  array{schema_version: string, compatible: bool, missing_migrations: list<string>, extra_migrations: list<string>}  $description
      */
     private function assertCompatible(array $description): void
     {
@@ -484,7 +486,7 @@ final class PanelBackups
 
         throw new PanelBackupFailed($description['missing_migrations'] !== []
             ? 'This backup comes from a newer database schema (:version) than this panel has. Install Proxmotion :version, restore the backup, then upgrade.'
-            : 'This backup comes from an older database schema (:version). Install Proxmotion :version, restore the backup there, then upgrade.', ['version' => $description['panel_version']]);
+            : 'This backup comes from an older database schema (:version). Install Proxmotion :version, restore the backup there, then upgrade.', ['version' => $description['schema_version']]);
     }
 
     /**

@@ -356,6 +356,7 @@ it('confirms a panel restore only with the typed name and a compatible backup', 
         backup: backupRow(),
         preview: {
             panel_version: '1.1.0',
+            schema_version: '1.1.0',
             created_at: '2027-01-10T02:30:00Z',
             kind: 'manual',
             driver: 'sqlite',

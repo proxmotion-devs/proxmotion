@@ -123,7 +123,7 @@ const { formatNumber, formatDateTime } = useFormatters();
             {{
                 $t(
                     'This backup comes from another database schema (:version). Install Proxmotion :version and restore it there from the command line.',
-                    { version: preview.panel_version },
+                    { version: preview.schema_version },
                 )
             }}
         </Notice>

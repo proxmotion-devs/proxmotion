@@ -1,9 +1,27 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
-import { useUpdates, type UpdatesProps } from '@proxmotion/theme-sdk';
+import { Deferred, Head, Link } from '@inertiajs/vue3';
+import {
+    screenLinks,
+    useUpdates,
+    type UpdatesProps,
+} from '@proxmotion/theme-sdk';
 const props = defineProps<UpdatesProps>();
-const { selected, docker, result, commands, form, labels, refresh, date } =
-    useUpdates(props);
+const {
+    selected,
+    docker,
+    result,
+    commands,
+    form,
+    labels,
+    newer,
+    target,
+    choose,
+    failedChecks,
+    upgradeLabels,
+    refresh,
+    date,
+} = useUpdates(props);
+const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
 </script>
 <template>
     <Head :title="$t('Updates')" />
@@ -22,12 +40,82 @@ const { selected, docker, result, commands, form, labels, refresh, date } =
             </option>
         </select>
         <label><input type="checkbox" v-model="docker" />Docker Compose</label>
+        <label v-if="newer.length">
+            {{ $t('Target version') }}
+            <select
+                :value="target"
+                data-test="update-target"
+                @change="choose(($event.target as HTMLSelectElement).value)"
+            >
+                <option
+                    v-for="version in newer"
+                    :key="version"
+                    :value="version"
+                >
+                    {{ version }}
+                </option>
+            </select>
+        </label>
+        <p role="alert" v-if="failedChecks.length">
+            {{
+                $t('Checks failed: :checks', {
+                    checks: failedChecks
+                        .map((check) => $t(check.label))
+                        .join(', '),
+                })
+            }}
+        </p>
         <pre v-for="line in commands" :key="line">{{ line }}</pre>
+        <section data-test="update-preflight">
+            <h2>{{ $t('Before the upgrade') }}</h2>
+            <Deferred data="preflight">
+                <template #fallback>
+                    <p>{{ $t('Checking…') }}</p>
+                </template>
+                <dl>
+                    <template v-for="item in preflight" :key="item.key">
+                        <dt :data-test="'preflight-' + item.key">
+                            {{ $t(item.label) }} ·
+                            {{ $t(statusLabels[item.status]) }}
+                        </dt>
+                        <dd>
+                            {{ $t(item.message, item.replace) }}
+                            <Link
+                                v-if="
+                                    item.key === 'backup' &&
+                                    item.status !== 'ok' &&
+                                    can?.backup
+                                "
+                                :href="screenLinks.panelBackups()"
+                                >{{ $t('Back up now') }}</Link
+                            >
+                        </dd>
+                    </template>
+                </dl>
+            </Deferred>
+        </section>
         <article v-for="entry in result?.entries" :key="entry.version">
             <a :href="entry.url">{{ entry.version }}</a>
             <p>{{ entry.notes }}</p>
         </article>
-        <ul>
+        <section v-if="upgrades?.length" data-test="update-history">
+            <h2>{{ $t('Upgrade history') }}</h2>
+            <ul>
+                <li v-for="row in upgrades" :key="row.id">
+                    {{ row.from ?? '—' }} → {{ row.to }} ·
+                    {{ $t(upgradeLabels[row.status]) }} ·
+                    {{ date(row.started_at) }} ·
+                    {{
+                        $t(':count migrations', {
+                            count: String(row.migrations),
+                        })
+                    }}
+                    <span v-if="row.error"> · {{ row.error }}</span>
+                </li>
+            </ul>
+            <p>{{ $t('After a failed upgrade, see the recovery guide.') }}</p>
+        </section>
+        <ul v-else>
             <li v-for="item in history" :key="item.seen">
                 {{ item.version }} · {{ date(item.seen) }}
             </li>
