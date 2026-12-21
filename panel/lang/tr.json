@@ -1,5 +1,6 @@
 {
     "Could not publish the theme. Check storage permissions and retry.": "Tema kurulum dosyaları taşınamadı. Depolama izinlerini kontrol edip yeniden deneyin.",
+    "This archive is missing package.json at its root. Upload the compiled, signed .proxtheme or .zip from the publisher, not the source code.": "Arşivin kök dizininde package.json eksik. Kaynak kod yerine yayıncının derlenmiş ve imzalanmış .proxtheme veya .zip paketini yükleyin.",
     "The theme archive is malformed or contains unsupported files.": "Tema arşivi bozuk veya desteklenmeyen dosyalar içeriyor.",
     "This theme publisher is not trusted. Check the configured publisher keys.": "Bu tema yayıncısına güvenilmiyor. Tanımlı yayıncı anahtarlarını kontrol edin.",
     "The theme signature is missing or invalid. Obtain a signed package from the publisher.": "Tema imzası eksik veya geçersiz. Yayıncıdan imzalı bir paket alın.",
