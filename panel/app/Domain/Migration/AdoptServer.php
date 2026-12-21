@@ -44,37 +44,24 @@ final readonly class AdoptServer
     ) {}
 
     /**
-     * VMs in the cluster (and its resource pool, if set) that the panel doesn't manage yet.
+     * The QEMU VMs of the cluster's resource pool (of the whole cluster without
+     * one) that the panel doesn't manage yet. Guests outside the pool are never
+     * listed (docs/adr/0071): moved into the pool on Proxmox, a VM becomes a
+     * candidate at the next look.
      *
      * @return list<VmResource>
      */
     public function candidates(Cluster $cluster): array
     {
-        return $this->unmanaged($cluster)['candidates'];
-    }
-
-    /**
-     * VMs and containers the panel doesn't manage: those it can adopt (QEMU VMs
-     * of the resource pool) and those outside the pool, which it can only
-     * list, since its token has no rights on them. Moved into the pool on
-     * Proxmox, a VM becomes a candidate at the next look.
-     *
-     * @return array{candidates: list<VmResource>, outside: list<VmResource>}
-     */
-    public function unmanaged(Cluster $cluster): array
-    {
         // Servers moving into the cluster hold their VMID (docs/adr/0037 §6).
         $managed = [...Server::query()->occupying()->where('cluster_id', $cluster->id)->pluck('vmid')->all(), ...ServerMove::heldVmids($cluster), ...TemplateCopy::heldVmids($cluster)];
-        $guests = array_filter(
-            $this->clients->forCluster($cluster)->cluster()->guests(),
-            fn (VmResource $vm) => ! $vm->template && ! in_array($vm->vmid, $managed, true),
-        );
-        $inPool = fn (VmResource $vm) => $cluster->resource_pool === null || $vm->pool === $cluster->resource_pool;
 
-        return [
-            'candidates' => array_values(array_filter($guests, fn (VmResource $vm) => $vm->type === 'qemu' && $inPool($vm))),
-            'outside' => array_values(array_filter($guests, fn (VmResource $vm) => ! $inPool($vm))),
-        ];
+        return array_values(array_filter(
+            $this->clients->forCluster($cluster)->cluster()->guests(),
+            fn (VmResource $vm) => ! $vm->template && $vm->type === 'qemu' && ! in_array($vm->vmid, $managed, true)
+                // guests() filters by the pool already; kept for clients built without it.
+                && ($cluster->resource_pool === null || $vm->pool === $cluster->resource_pool),
+        ));
     }
 
     /**

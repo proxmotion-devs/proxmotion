@@ -81,7 +81,8 @@ const check = reactive(
                 :key="t.uuid"
                 class="flex flex-wrap gap-3"
             >
-                <strong>{{ t.name }}</strong>{{ ui.systemOf(t) }}
+                <strong>{{ t.name }}</strong
+                >{{ ui.systemOf(t) }}
                 {{ ui.mappedLabel(t) }}
                 <Link :href="catalogLinks.scripts(t.uuid)">{{
                     $t('Scripts')

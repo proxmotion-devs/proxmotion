@@ -193,6 +193,44 @@ class LiveMetricsTest extends TestCase
         $this->assertSame(300.0, $pve1['guest_net_out']);
     }
 
+    public function test_guests_outside_the_resource_pool_are_not_counted_shown_or_in_the_tasks()
+    {
+        $this->cluster->forceFill(['resource_pool' => 'proxmotion'])->save();
+        $bytes = 0;
+        $guest = fn (int $vmid, string $name, ?string $pool, int $bytes) => ['vmid' => $vmid, 'name' => $name, 'node' => 'pve1', 'type' => 'qemu', 'status' => 'running', 'template' => 0, 'pool' => $pool,
+            'maxcpu' => 2, 'maxmem' => 2147483648, 'diskread' => 0, 'diskwrite' => 0, 'uptime' => $bytes > 0 ? 110 : 100, 'netin' => $bytes, 'netout' => $bytes];
+        $this->fake([
+            '*/api2/json/cluster/resources?type=vm' => function () use (&$bytes, $guest) {
+                return Http::response(['data' => [
+                    $guest(101, 'ours', 'proxmotion', $bytes),
+                    // Proxmox Backup Server and someone else's VM, readable by an old token.
+                    $guest(102, 'pbs', null, $bytes),
+                    $guest(103, 'theirs', 'other', $bytes),
+                    ['vmid' => 9000, 'name' => 'template', 'node' => 'pve1', 'type' => 'qemu', 'status' => 'stopped', 'template' => 1],
+                ]]);
+            },
+            '*/api2/json/cluster/tasks' => Http::response(['data' => [
+                ['upid' => 'UPID:pve1:1:1:1:qmstart:101:root@pam:', 'node' => 'pve1', 'type' => 'qmstart', 'id' => '101', 'starttime' => 300, 'endtime' => 301, 'status' => 'OK'],
+                ['upid' => 'UPID:pve1:1:1:1:vzdump:102:root@pam:', 'node' => 'pve1', 'type' => 'vzdump', 'id' => '102', 'starttime' => 200, 'endtime' => 201, 'status' => 'failed'],
+                ['upid' => 'UPID:pve1:1:1:1:qmstop:103:root@pam:', 'node' => 'pve1', 'type' => 'qmstop', 'id' => '103', 'starttime' => 100, 'endtime' => 101, 'status' => 'OK'],
+            ]]),
+        ]);
+
+        $this->travelTo(now());
+        app(LiveMetrics::class)->collect($this->cluster->refresh());
+        $this->travel(10)->seconds();
+        $bytes = 1000;
+        app(LiveMetrics::class)->collect($this->cluster);
+
+        $live = LiveMetrics::cluster($this->cluster->id);
+        $pve1 = $live['nodes'][$this->pve1()->id];
+        $this->assertSame(1, $pve1['vms_running']);
+        $this->assertSame(2, $pve1['vcpus_sold']);
+        $this->assertSame(['ours'], array_column($live['traffic'], 'name'));
+        $this->assertSame(100.0, $pve1['guest_net_in']);
+        $this->assertSame(['101'], array_column($live['tasks'], 'id'));
+    }
+
     public function test_an_unreachable_cluster_keeps_its_last_figures_with_the_error()
     {
         $vms = $this->proxmoxFixture('cluster-resources-vm');

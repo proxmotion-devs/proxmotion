@@ -1,12 +1,9 @@
 import { fields } from '../infrastructure';
 import { router, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { adopt } from '@/routes/admin/servers';
-import {
-    pool as addToPool,
-    store as storeAdoption,
-} from '@/routes/admin/servers/adopt';
+import { store as storeAdoption } from '@/routes/admin/servers/adopt';
 import { NETWORK_MODELS } from '@/types/admin';
 import type { NetworkModel, Option } from '@/types/admin';
 
@@ -18,8 +15,6 @@ export type Candidate = {
     pool: string | null;
     /** A config lock on Proxmox (clone, migrate, backup…). */
     lock?: string | null;
-    /** A move into the pool under way, or why it failed. */
-    pool_move?: { state: 'pending' | 'failed'; error: string | null } | null;
     status: string | null;
     cpus: number | null;
     memory_bytes: number | null;
@@ -28,9 +23,8 @@ export type Candidate = {
 export type Props = {
     clusters: (Option & { resource_pool: string | null })[];
     cluster: string | null;
+    /** The resource pool's VMs only: the panel sees nothing outside it. */
     candidates: Candidate[];
-    /** VMs and containers outside the resource pool: listed only. */
-    outside: Candidate[];
     error: string | null;
     billingSystems: Option[];
     packages: Option[];
@@ -45,84 +39,12 @@ export function useAdopt(props: Readonly<Props>) {
                 ?.resource_pool ?? null,
     );
 
-    // Moving a VM outside the resource pool into it (AddVmToPool).
-    const poolCandidate = ref<Candidate | null>(null);
-    const poolDialogOpen = ref(false);
-    const poolForm = useForm({ cluster: '', vmid: 0 });
-
-    const canMove = (vm: Candidate) =>
-        !!props.cluster &&
-        !!pool.value &&
-        props.outside.some(
-            (item) =>
-                item.vmid === vm.vmid &&
-                item.type === 'qemu' &&
-                item.pool_move?.state !== 'pending',
-        );
     const canAdopt = (vm: Candidate) =>
         !!props.cluster &&
         props.candidates.some(
             (item) =>
                 item.vmid === vm.vmid && !item.lock && item.type === 'qemu',
         );
-    const openPoolMove = (vm: Candidate) => {
-        if (!canMove(vm)) return;
-        poolCandidate.value = vm;
-        poolForm.clearErrors();
-        poolDialogOpen.value = true;
-    };
-
-    const submitPoolMove = () => {
-        if (
-            !poolDialogOpen.value ||
-            poolForm.processing ||
-            !poolCandidate.value ||
-            !props.cluster ||
-            !canMove(poolCandidate.value)
-        ) {
-            return;
-        }
-
-        poolForm.cluster = props.cluster;
-        poolForm.vmid = poolCandidate.value.vmid;
-        poolForm.submit(addToPool(), {
-            preserveScroll: true,
-            onSuccess: () => {
-                poolDialogOpen.value = false;
-            },
-        });
-    };
-
-    // While a move runs, the lists are read again every 3 s until it is done.
-    let pollTimer: ReturnType<typeof setTimeout> | null = null;
-    const stopPolling = () => {
-        if (pollTimer !== null) {
-            clearTimeout(pollTimer);
-            pollTimer = null;
-        }
-    };
-    watch(
-        () => props.outside,
-        (outside) => {
-            stopPolling();
-
-            if (outside.some((vm) => vm.pool_move?.state === 'pending')) {
-                pollTimer = setTimeout(
-                    () =>
-                        router.reload({
-                            only: ['candidates', 'outside'],
-                            // Never cancels an adoption submitted meanwhile.
-                            async: true,
-                            showProgress: false,
-                        }),
-                    3000,
-                );
-            }
-        },
-        { immediate: true },
-    );
-    onBeforeUnmount(stopPolling);
-
     const chooseCluster = (uuid: string | null) => {
         router.visit(adopt({ query: uuid ? { cluster: uuid } : {} }));
     };
@@ -189,9 +111,7 @@ export function useAdopt(props: Readonly<Props>) {
         () => props.cluster,
         (cluster) => {
             selectedCluster.value = cluster;
-            poolDialogOpen.value = false;
             dialogOpen.value = false;
-            poolCandidate.value = null;
             candidate.value = null;
             form.reset();
         },
@@ -202,13 +122,6 @@ export function useAdopt(props: Readonly<Props>) {
         () => {
             if (candidate.value && !canAdopt(candidate.value))
                 dialogOpen.value = false;
-        },
-    );
-    watch(
-        () => props.outside,
-        () => {
-            if (poolCandidate.value && !canMove(poolCandidate.value))
-                poolDialogOpen.value = false;
         },
     );
     const submit = () => {
@@ -227,13 +140,7 @@ export function useAdopt(props: Readonly<Props>) {
     return {
         selectedCluster,
         pool,
-        poolCandidate,
-        poolDialogOpen,
-        poolForm: fields(poolForm, []),
-        canMove,
         canAdopt,
-        openPoolMove,
-        submitPoolMove,
         chooseCluster,
         billingSystemOptions,
         packageOptions,

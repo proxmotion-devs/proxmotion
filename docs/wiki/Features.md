@@ -155,7 +155,7 @@ An administrator adds a **cluster** with:
 
 On save the panel **tests the connection** and **detects automatically** whether the host is a standalone node or a cluster.
 
-**Least-privilege tokens.** Proxmotion only needs VM rights on its resource pool. The **permission check** (*Clusters → Check permissions*) lists both **missing** and **excess** privileges, so a root-equivalent token is flagged. The guide documents the exact roles (for example `PVEVMAdmin` + `PVEPoolAdmin` on the pool, `PVEAuditor` on `/`, `PVEDatastoreUser` on `/storage`, `PVESDNUser`), plus `VM.Console` and the guest agent privileges (`VM.GuestAgent.*` on PVE 9, `VM.Monitor` on PVE 8).
+**Least-privilege tokens.** Proxmotion only needs VM rights on its resource pool. The **permission check** (*Clusters → Check permissions*) lists both **missing** and **excess** privileges, so a root-equivalent token is flagged. The guide documents the exact roles (for example `PVEVMAdmin` + `PVEPoolAdmin` on the pool, a role with `Sys.Audit`, `Datastore.Audit` and `SDN.Audit` on `/`, `PVEDatastoreUser` on `/storage`, `PVESDNUser`, `PVETemplateUser` on templates outside the pool). Outside its resource pool the panel lists, counts and acts on nothing but those templates, and the check reports any VM right on `/vms` as excess (ADR 0071), plus `VM.Console` and the guest agent privileges (`VM.GuestAgent.*` on PVE 9, `VM.Monitor` on PVE 8).
 
 **No SSH to hypervisors.** The panel talks to Proxmox only through its HTTP API, and to the inside of VMs only through the QEMU guest agent via that API.
 

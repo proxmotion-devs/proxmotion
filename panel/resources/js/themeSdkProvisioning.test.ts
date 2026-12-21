@@ -43,7 +43,6 @@ const adoption: ServerAdoptionProps = {
             disk_bytes: 1024,
         },
     ],
-    outside: [],
     error: null,
     packages: [],
     billingSystems: [],
@@ -203,26 +202,22 @@ it('ignores an older LXC node response and submits only container settings', asy
     });
     scope.stop();
 });
-it('submits the confirmed VM and keeps pool moves separate from adoption', () => {
+it('submits only a confirmed VM of the resource pool', () => {
     const scope = effectScope();
     const data = reactive(structuredClone(adoption));
-    data.outside = [{ ...data.candidates[0], vmid: 101, pool: null }];
     const api = scope.run(() => useServerAdoption(data))!;
     const post = vi.spyOn(router, 'post').mockImplementation(() => {});
-    api.openAdopt(data.outside[0]);
+    // A VM the page does not list (outside the pool) is never adopted.
+    api.openAdopt({ ...data.candidates[0], vmid: 101, pool: null });
     api.submit();
     expect(post).not.toHaveBeenCalled();
-    api.openPoolMove(data.outside[0]);
-    api.submitPoolMove();
-    expect(post.mock.calls[0][1]).toMatchObject({ cluster: 'c', vmid: 101 });
     api.openAdopt(data.candidates[0]);
     api.form.external_id = 'service';
     api.submit();
-    expect(post.mock.calls[1][1]).toMatchObject({
+    expect(post.mock.calls[0][1]).toMatchObject({
         cluster: 'c',
         vmid: 100,
         external_id: 'service',
     });
-    expect(post.mock.calls[0][0]).not.toEqual(post.mock.calls[1][0]);
     scope.stop();
 });

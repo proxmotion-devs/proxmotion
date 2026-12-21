@@ -52,6 +52,18 @@ POOL=proxmotion-test ./build-templates.sh        # or add existing templates:
 pveum pool modify proxmotion-test --vms 9000,9001
 ```
 
+Templates may also stay outside the pool ([ADR 0071](../adr/0071-pool-only-visibility.md)): give the
+token `PVETemplateUser` (`VM.Audit`, `VM.Clone`) on each of them, or put them into a templates
+pool the token reads:
+
+```bash
+pveum acl modify /vms/9000 --users proxmotion@pve --roles PVETemplateUser
+# or: a templates pool
+pveum pool add proxmotion-templates --comment "Templates Proxmotion clones"
+pveum pool modify proxmotion-templates --vms 9000,9001
+pveum acl modify /pool/proxmotion-templates --users proxmotion@pve --roles PVETemplateUser,PVEPoolUser
+```
+
 ### 2.3 User, roles and token
 
 The panel asks for least privilege and flags excess ones. Create a dedicated user whose
@@ -73,10 +85,19 @@ Role for allocating disks:
 pveum role add ProxmotionStorage --privs "Datastore.AllocateSpace,Datastore.Audit"
 ```
 
+Role for reading nodes, storages and networks, **without `VM.Audit`**. `PVEAuditor` on `/` would let
+the token read every guest of the datacenter, also those outside the pool (Proxmox Backup Server,
+the datacenter manager, other customers' VMs). The panel never shows them
+([ADR 0071](../adr/0071-pool-only-visibility.md)), and a leaked token must not reach them either:
+
+```bash
+pveum role add ProxmotionAudit --privs "Sys.Audit,Datastore.Audit,SDN.Audit"
+```
+
 ACLs:
 
 ```bash
-pveum acl modify / --users proxmotion@pve --roles PVEAuditor
+pveum acl modify / --users proxmotion@pve --roles ProxmotionAudit
 pveum acl modify /pool/proxmotion-test --users proxmotion@pve --roles ProxmotionServers
 pveum acl modify /storage --users proxmotion@pve --roles ProxmotionStorage
 pveum acl modify /sdn/zones/localnetwork --users proxmotion@pve --roles PVESDNUser
@@ -95,11 +116,28 @@ pveum user token add proxmotion@pve panel --privsep 0
 9.2.2): instead of the two custom roles, give the user `PVEVMAdmin` and `PVEPoolAdmin` on
 `/pool/proxmotion-test` and `PVEDatastoreUser` on `/storage`. This grants a bit more than the
 panel needs (e.g. migrate, snapshots, backups of the pool's VMs), but nothing outside the pool.
+Keep `ProxmotionAudit` on `/`; never `PVEAuditor` there, and never `Datastore.Allocate` on
+`/storage` (it reaches every volume and backup of every guest).
 
 ```bash
 pveum acl modify /pool/proxmotion-test --users proxmotion@pve --roles PVEVMAdmin,PVEPoolAdmin
 pveum acl modify /storage --users proxmotion@pve --roles PVEDatastoreUser
 ```
+
+**Not verified in the lab yet** (ADR 0071 §3, read on paper against Proxmox's ACL model):
+
+- with `ProxmotionAudit` on `/`, `/cluster/resources?type=vm` lists the pool's guests and the
+  templates with `PVETemplateUser`, nothing else; nodes and storages are still listed;
+- the permission check reports no missing and no excess privilege, and reports `VM.Audit` on
+  `/vms` as excess with the old `PVEAuditor` on `/`;
+- the dashboard, the node page, drift and the adoption page show no guest outside the pool, and
+  *recent Proxmox tasks* none of their tasks;
+- a server is created from a template outside the pool (clone, sync of its disks);
+- a backup of a pool server on a Proxmox Backup Server storage is taken, listed, restored and
+  deleted, while that storage's backups of other guests are not listed
+  (`check_volume_access`: `VM.Backup` on the owner VM);
+- a server whose VM is taken out of the pool in Proxmox is refused (*is not in the resource
+  pool*) and reported missing by drift; put back, it works again.
 
 ## 3. Prepare the panel
 

@@ -22,6 +22,8 @@ final readonly class ProxmoxConnection
         #[SensitiveParameter] public string $tokenSecret,
         public bool $verifyTls = true,
         public int $timeoutSeconds = 20,
+        /** The cluster's resource pool: guests outside it are never listed (docs/adr/0071). */
+        public ?string $resourcePool = null,
     ) {
         if ($hosts === []) {
             throw new InvalidArgumentException('At least one Proxmox host is required.');
@@ -54,6 +56,7 @@ final readonly class ProxmoxConnection
             'tokenId' => $this->tokenId,
             'tokenSecret' => '********',
             'verifyTls' => $this->verifyTls,
+            'resourcePool' => $this->resourcePool,
         ];
     }
 }
