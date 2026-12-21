@@ -1,0 +1,28 @@
+[Unit]
+Description=Proxmotion native host agent
+After=network.target
+
+[Service]
+Type=simple
+User=root
+Group=proxmotion
+UMask=0077
+RuntimeDirectory=proxmotion-agent
+RuntimeDirectoryMode=0750
+StateDirectory=proxmotion-agent
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/proxmotion-agent/agent.py
+Restart=on-failure
+KillMode=process
+# The detached upgrade must survive replacement of this service and needs
+# root host access to packages, units and release directories.
+PrivateTmp=true
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

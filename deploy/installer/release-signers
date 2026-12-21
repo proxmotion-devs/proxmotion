@@ -1,0 +1,3 @@
+# No trusted keys are shipped yet. Managed upgrades fail closed.
+# Add: proxmotion-release namespaces="proxmotion-release" ssh-ed25519 <public key>
+# Keep this file root:root 0644 at /usr/local/lib/proxmotion-agent/release-signers.

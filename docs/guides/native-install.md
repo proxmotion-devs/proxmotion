@@ -170,6 +170,41 @@ Compose file and settings. Before upgrading, compare them with the target releas
 service settings while preserving local customizations. The updater does not
 automatically replace these files.
 
+### Installing updates from the panel
+
+With the optional host agent, an administrator can install a signed release from
+**Panel → Updates** instead of running the command. Install the agent once on the host:
+
+```bash
+sudo bash install.sh --with-agent
+```
+
+The agent runs as root and listens on `/run/proxmotion-agent/agent.sock`. Only the
+`proxmotion` user can reach the socket, and the agent accepts only four actions: read
+health, check a release, start an upgrade, read an upgrade's state. **Install <version>**
+appears when:
+
+- the release is signed and its signature verifies against
+  `/usr/local/lib/proxmotion-agent/release-signers`;
+- every check on the page passes;
+- the administrator holds *updates.manage* with an unrestricted scope, types the version
+  and confirms their password.
+
+The upgrade then runs as `sudo proxmotion upgrade --version <version>` would, in its own
+systemd unit, and the page shows its phase and output. Without the agent, or for an
+unsigned release, the page shows the command as before.
+
+To trust the project's release key, add its line to `release-signers` (owned by root, not
+writable by others):
+
+```text
+proxmotion-release namespaces="proxmotion-release" ssh-ed25519 AAAA...
+```
+
+Maintainers create the key once with `ssh-keygen -t ed25519 -f release-signing -C proxmotion-release`
+and store the private key as the repository secret `RELEASE_SIGNING_KEY`. The release
+workflow then signs `proxmotion-<version>.tar.gz` and its `.sha256`.
+
 ## What goes where
 
 | Path | |

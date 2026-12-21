@@ -81,6 +81,7 @@ Route::middleware('can:manage-themes')->group(function () {
 });
 Route::get('system-health', SystemHealthController::class)->name('system-health');
 Route::get('updates', [UpdateController::class, 'index'])->name('updates.index');
+Route::post('updates/install', [UpdateController::class, 'install'])->middleware('throttle:4,1')->name('updates.install');
 // Backups of the panel itself (docs/adr/0068 §6).
 Route::get('panel-backups', [PanelBackupController::class, 'index'])->name('panel-backups.index');
 Route::post('panel-backups', [PanelBackupController::class, 'store'])->middleware('throttle:6,1')->name('panel-backups.store');

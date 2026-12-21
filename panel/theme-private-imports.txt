@@ -222,8 +222,8 @@ SDK imports: StatusTone, SystemHealthProps, mergeClasses, screenLinks, useSystem
 
 Phase 8 | pages/admin/Updates.vue | covered
 Version, release channels, availability and deployment-specific instructions.
-Inputs: current, channel, configured, automatic, compose, checked, failed, channels, history, target?, preflight?, upgrades?, can?
-Controller routes: @/routes/admin/updates:check
+Inputs: current, channel, configured, automatic, compose, checked, failed, channels, history, target?, preflight?, upgrades?, can?, agentPlan?, hostUpgrade?
+Controller routes: @/routes/admin/updates:check,install
 Page test: resources/js/pages/admin/Updates.test.ts
 SDK imports: StatusTone, UpdatesProps, mergeClasses, screenLinks, useUpdates
 

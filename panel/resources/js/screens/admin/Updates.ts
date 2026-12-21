@@ -1,9 +1,9 @@
 import { router, useForm } from '@inertiajs/vue3';
-import { h, ref, computed, watch } from 'vue';
+import { h, ref, computed, watch, onUnmounted } from 'vue';
 import { getActiveLanguage } from 'laravel-vue-i18n';
 import { formatDateTime } from '@/lib/format';
 import { releaseNotesNodes } from '@/lib/releaseNotes';
-import { check } from '@/routes/admin/updates';
+import { check, install } from '@/routes/admin/updates';
 
 export const labels = {
     stable: 'Stable',
@@ -37,6 +37,12 @@ export type Props = {
     preflight?: PreflightCheck[];
     upgrades?: PanelUpgradeRow[];
     can?: { backup: boolean };
+    agentPlan?: { status: string; plan?: string; version?: string };
+    hostUpgrade?: {
+        target: string;
+        status: string;
+        observation: { phase?: string; logs?: string[] } | null;
+    } | null;
 };
 export type PreflightStatus = 'ok' | 'warning' | 'failed';
 export type PreflightCheck = {
@@ -81,6 +87,36 @@ export function useUpdates(props: Props) {
     const result = computed(() => props.channels[selected.value]);
     const latest = computed(() => result.value?.entries[0]);
     const form = useForm({});
+    const installForm = useForm({
+        target: '',
+        channel: '',
+        plan: '',
+        confirm_version: '',
+        password: '',
+    });
+    const canInstall = computed(
+        () =>
+            !docker.value &&
+            props.agentPlan?.status === 'signed' &&
+            props.agentPlan.version === target.value &&
+            !!props.preflight?.length &&
+            props.preflight.every((item) => item.status === 'ok') &&
+            !['queued', 'running'].includes(props.hostUpgrade?.status ?? ''),
+    );
+    const poll = setInterval(() => {
+        if (['queued', 'running'].includes(props.hostUpgrade?.status ?? ''))
+            router.reload({ only: ['hostUpgrade'] });
+    }, 15000);
+    onUnmounted(() => clearInterval(poll));
+    function startUpgrade() {
+        if (!canInstall.value || installForm.processing) return;
+        installForm.target = target.value ?? '';
+        installForm.channel = selected.value;
+        installForm.plan = props.agentPlan?.plan ?? '';
+        installForm.post(install().url, {
+            onFinish: () => installForm.reset('password'),
+        });
+    }
     /** Releases of the previewed channel newer than the installed one. */
     const newer = computed(() => result.value?.newer ?? []);
     const target = ref<string | null>(props.target ?? null);
@@ -90,7 +126,7 @@ export function useUpdates(props: Props) {
     function choose(version: string | null) {
         target.value = version;
         router.reload({
-            only: ['preflight', 'target'],
+            only: ['preflight', 'target', 'agentPlan'],
             data: { channel: selected.value, target: version ?? '' },
         });
     }
@@ -120,6 +156,9 @@ export function useUpdates(props: Props) {
     }
     return {
         releaseNotes,
+        canInstall,
+        installForm,
+        startUpgrade,
         labels,
         newer,
         target,

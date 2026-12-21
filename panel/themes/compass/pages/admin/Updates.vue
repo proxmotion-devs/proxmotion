@@ -7,6 +7,9 @@ import {
 } from '@proxmotion/theme-sdk';
 const props = defineProps<UpdatesProps>();
 const {
+    canInstall,
+    installForm,
+    startUpgrade,
     releaseNotes,
     selected,
     docker,
@@ -28,6 +31,66 @@ const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
     <Head :title="$t('Updates')" />
     <section>
         <h1>{{ $t('Updates') }}</h1>
+        <section v-if="canInstall">
+            <p>
+                {{
+                    $t(
+                        'The panel will be unavailable during the upgrade. Type the version and confirm your password.',
+                    )
+                }}
+            </p>
+            <form @submit.prevent="startUpgrade">
+                <label>
+                    {{ $t('Target version') }}
+                    <input
+                        v-model="installForm.confirm_version"
+                        :placeholder="target ?? ''"
+                        autocomplete="off"
+                    />
+                </label>
+                <label>
+                    {{ $t('Password') }}
+                    <input
+                        v-model="installForm.password"
+                        type="password"
+                        autocomplete="current-password"
+                    />
+                </label>
+                <p
+                    role="alert"
+                    v-if="
+                        installForm.errors.confirm_version ||
+                        installForm.errors.target ||
+                        installForm.errors.password ||
+                        installForm.errors.plan
+                    "
+                >
+                    {{
+                        installForm.errors.confirm_version ||
+                        installForm.errors.target ||
+                        installForm.errors.password ||
+                        installForm.errors.plan
+                    }}
+                </p>
+                <button
+                    type="submit"
+                    :disabled="
+                        installForm.processing ||
+                        installForm.confirm_version !== target ||
+                        !installForm.password
+                    "
+                >
+                    {{ $t('Install :version', { version: target ?? '' }) }}
+                </button>
+            </form>
+        </section>
+        <div v-if="hostUpgrade" role="status">
+            <p>
+                {{ hostUpgrade.target }} ·
+                {{ hostUpgrade.observation?.phase ?? hostUpgrade.status }}
+            </p>
+            <pre>{{ hostUpgrade.observation?.logs?.join('\n') }}</pre>
+        </div>
         <p>{{ current }} · {{ checked ? date(checked) : $t('Never') }}</p>
         <button :disabled="form.processing" @click="refresh">
             {{ $t('Check for updates') }}

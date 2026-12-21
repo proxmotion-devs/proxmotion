@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Installation\PanelUpdates;
+use App\Domain\Installation\ReleaseCatalog;
+use App\Domain\Installation\UpgradePreflight;
 use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\AdvanceProvisioningBatch;
@@ -26,6 +28,19 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
+
+Artisan::command('agent:preflight {target}', function (UpgradePreflight $preflight, PanelUpdates $updates): int {
+    $target = $this->argument('target');
+    if (! is_string($target)) {
+        return 1;
+    }
+    $channel = ReleaseCatalog::channel($target);
+    if ($channel === null) {
+        return 1;
+    }
+
+    return array_filter($preflight->check($target, $updates->newerVersions($channel)), fn (array $check): bool => $check['status'] !== 'ok') === [] ? 0 : 1;
+})->purpose('Repeat all managed upgrade checks for the native agent');
 
 Artisan::command('updates:check', function (PanelUpdates $updates): int {
     if (! $updates->check()) {

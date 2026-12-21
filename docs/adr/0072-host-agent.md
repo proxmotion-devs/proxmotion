@@ -1,6 +1,6 @@
 # 72. A privileged agent on the panel host
 
-- **Status:** Proposed
+- **Status:** Accepted (native installs built in 1.0.8-beta.2; Compose not yet)
 - **Date:** 2026-12-21
 - **Amends:** [ADR 0069](0069-update-center.md) §1; [ADR 0070](0070-recovery.md) remains the recovery contract.
 - **Brief:** [master roadmap #209](https://github.com/proxmotion-devs/proxmotion/issues/209), design work for 1.0.8.
@@ -168,3 +168,40 @@ enabled by this proposal.
   and recovery before managed upgrades can be offered.
 - This is a proposal only. The agent and the real-host recovery paths are
   not claimed to be implemented or verified by this record.
+
+## What is built (1.0.8-beta.2)
+
+- **Native agent.** `deploy/installer/agent.py` is installed root-owned to
+  `/usr/local/lib/proxmotion-agent/` by `install.sh --with-agent`, and kept up to date by
+  later runs once installed. It uses the Python 3 standard library only and runs as the
+  `proxmotion-agent` unit. It listens on `/run/proxmotion-agent/agent.sock`
+  (`root:proxmotion 0660`) and accepts only peers whose `SO_PEERCRED` user is `proxmotion`.
+- **Protocol 1.** Requests are one JSON line of at most 8 KiB with exactly the fields
+  `protocol`, `request`, `expires`, `action` and `parameters`. A replayed `request` uuid returns
+  the stored answer. At most 60 requests are accepted per minute. Parameters are only a release
+  version matching the release pattern and uuids; the agent takes no paths, URLs or shell text.
+- **Actions.**
+  - `health.read`: unit states, restarts and filtered journal lines; load, memory, disk;
+    sizes of the storage and database directories.
+  - `upgrade.plan`: whether the target's signed checksum file verifies against
+    `release-signers`. Cached for ten minutes, so no archive is downloaded.
+  - `upgrade.start`: once per plan and only while no operation is queued or running. It runs
+    `proxmotion upgrade --version <v>` in a transient unit of its own (`systemd-run`), outside
+    the agent's sandbox, so a restart of the agent cannot end it.
+  - `operation.status`: phase, exit status and the last 200 filtered log lines, from a journal
+    in `/var/lib/proxmotion-agent` (root, 0700). An operation found `running` after a crash is
+    never started again.
+- **Signatures.** The release workflow signs the archive and its `.sha256` with
+  `ssh-keygen -Y sign -n proxmotion-release` when the secret `RELEASE_SIGNING_KEY` is set. A
+  managed `proxmotion upgrade` verifies the signature of the archive it installs; without a
+  trusted key or a signature, the page keeps showing the command.
+- **Panel.** `AgentClient` talks to the socket, and System health shows the agent's
+  observations (`AgentHealthSource`). On *Updates*, *Install <version>* needs `updates.manage`,
+  an unrestricted scope, the version typed and the password, and every Update Center check
+  passing. `SubmitHostUpgrade` starts the operation, checks again first, then follows it. Each
+  step is audited as `panel.upgrade_requested`, `_started`, `_succeeded` or `_failed`
+  (`host_upgrades`).
+- **Not built:** the Compose helper, component updates.
+- **Not verified on a real host:** the socket, the peer check, `systemd-run`, signature
+  verification and a full upgrade through the agent have so far run only in unit tests.
+

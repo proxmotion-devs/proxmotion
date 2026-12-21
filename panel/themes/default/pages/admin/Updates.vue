@@ -9,6 +9,7 @@ import {
     ArrowUpCircle,
 } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
+import ManagedUpgrade from '@/components/admin/ManagedUpgrade.vue';
 import CopyButton from '@/components/admin/CopyButton.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
@@ -26,6 +27,9 @@ defineOptions({
 });
 const props = defineProps<Props>();
 const {
+    canInstall,
+    installForm,
+    startUpgrade,
     releaseNotes,
     selected,
     docker,
@@ -63,6 +67,13 @@ const {
                 }}</Button
             >
         </div>
+        <ManagedUpgrade
+            :available="canInstall"
+            :target="target"
+            :form="installForm"
+            :operation="hostUpgrade"
+            @start="startUpgrade"
+        />
         <div
             v-if="failed"
             role="alert"
