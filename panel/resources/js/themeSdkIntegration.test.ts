@@ -139,7 +139,13 @@ it.runIf(compass)(
                 scope: null,
                 range: 'hour',
                 refreshSeconds: 60,
-                scopedServers: { active: 3, suspended: 0, busy: 1, error: 0 },
+                scopedServers: {
+                    active: 3,
+                    suspended: 0,
+                    busy: 1,
+                    terminating: 0,
+                    error: 0,
+                },
             } as unknown as DashboardProps,
             global: { plugins },
         });

@@ -135,7 +135,7 @@ export type IpAddressUse = {
 };
 
 export type ServerCounts = Record<
-    'total' | 'active' | 'suspended' | 'busy' | 'error',
+    'total' | 'active' | 'suspended' | 'busy' | 'terminating' | 'error',
     number
 >;
 

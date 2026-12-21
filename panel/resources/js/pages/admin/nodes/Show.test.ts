@@ -92,7 +92,14 @@ const mountPage = (node: Partial<LiveNode> = {}, storages = [storage()]) =>
             },
             history: [],
             recentTasks: [],
-            servers: { total: 2, active: 2, suspended: 0, busy: 0, error: 0 },
+            servers: {
+                total: 2,
+                active: 2,
+                suspended: 0,
+                busy: 0,
+                terminating: 0,
+                error: 0,
+            },
             disks: [],
             storages,
             thresholds: {
