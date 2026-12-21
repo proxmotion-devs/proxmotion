@@ -67,11 +67,11 @@ const tick = async (
 };
 
 describe('Ipv4Fields', () => {
-    it('offers the pools of the location and network model, without those too small', () => {
+    it('offers pools of the location and network model, allowing additional networks', () => {
         expect(poolOptions(mountFields(2))).toEqual([
             { value: '', disabled: false },
             { value: 'main', disabled: false },
-            { value: 'tiny', disabled: true },
+            { value: 'tiny', disabled: false },
         ]);
     });
 
@@ -121,5 +121,15 @@ describe('Ipv4Fields', () => {
 
         await wrapper.setProps({ count: 0 });
         expect(wrapper.find('#ipv4_pool').exists()).toBe(false);
+    });
+    it('allows additional addresses from a pool on another VLAN', async () => {
+        const wrapper = mountFields(2, 'main');
+        await flushPromises();
+        await tick(wrapper, '203.0.113.2');
+        await tick(wrapper, '198.51.100.2');
+        expect(wrapper.props('addresses')).toEqual([
+            '203.0.113.2',
+            '198.51.100.2',
+        ]);
     });
 });

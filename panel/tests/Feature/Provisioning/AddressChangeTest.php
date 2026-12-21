@@ -246,8 +246,8 @@ class AddressChangeTest extends TestCase
         $this->assertRefused($server, new AddressChange, 'Nothing to change');
         $this->assertRefused($server, new AddressChange(remove: [$taken]), 'not an address of this server');
         $this->assertRefused($server, new AddressChange(add: [new AddressAddition(IpVersion::V4, address: $taken)]), 'not a free address');
-        $this->assertRefused($server, new AddressChange(add: [new AddressAddition(IpVersion::V4, address: '198.51.100.3')]), 'not a free address');
-        $this->assertRefused($server, new AddressChange(add: [new AddressAddition(IpVersion::V4, $other)]), 'cannot be used for this server');
+        $this->assertRefused($server, new AddressChange(add: [new AddressAddition(IpVersion::V4, address: '198.51.100.3')]), 'has no bridge');
+        $this->assertRefused($server, new AddressChange(add: [new AddressAddition(IpVersion::V4, $other)]), 'has no bridge');
         $this->assertRefused($server, new AddressChange(primary: [4 => $taken]), 'not an address the server keeps');
         $this->assertRefused($server, new AddressChange(primary: [4 => $primary], add: [new AddressAddition(IpVersion::V4, address: $primary)]), 'not a free address');
     }

@@ -127,4 +127,17 @@ class NetworkConfigTest extends TestCase
 
         $this->assertSame('virtio=02:00:00:11:22:33,bridge=vmbr0,firewall=1', $params['net0']);
     }
+
+    public function test_a_legacy_single_card_keeps_the_exact_proxmox_parameters(): void
+    {
+        $pool = IpPool::factory()->create(['network' => '203.0.113.0/29', 'gateway' => '203.0.113.1', 'nameservers' => ['192.0.2.53'], 'bridge' => 'vmbr0', 'vlan_tag' => null]);
+        $server = Server::factory()->create(['network_model' => NetworkModel::Bridged, 'port_speed_mbps' => 1000, 'network_cards' => null, 'mac_address' => null]);
+        IpAddress::query()->forceCreate(['ip_pool_id' => $pool->id, 'server_id' => $server->id, 'address' => '203.0.113.2', 'is_primary' => true]);
+        IpAddress::query()->forceCreate(['ip_pool_id' => $pool->id, 'server_id' => $server->id, 'address' => '203.0.113.3']);
+        $this->assertSame([
+            'net0' => 'virtio=BC:24:11:AA:BB:CC,bridge=vmbr0,firewall=1,rate=125',
+            'ipconfig0' => 'ip=203.0.113.2/29,gw=203.0.113.1',
+            'nameserver' => '192.0.2.53',
+        ], app(NetworkConfig::class)->proxmoxParams($server, 'virtio=BC:24:11:AA:BB:CC,bridge=vmbr0'));
+    }
 }

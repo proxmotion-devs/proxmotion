@@ -31,7 +31,7 @@ use App\Proxmox\Resources\QemuResource;
 final readonly class ChangeResourcesPipeline
 {
     /** Configuration keys whose pending change needs a restart of the VM. */
-    private const RESTART_KEYS = ['cores', 'sockets', 'memory', 'net0'];
+    private const RESTART_KEYS = ['cores', 'sockets', 'memory', 'net0', 'net1', 'net2', 'net3'];
 
     public function __construct(
         private ProxmoxClientFactory $clients,
@@ -96,13 +96,10 @@ final readonly class ChangeResourcesPipeline
 
     private function updateAddresses(Task $task, Server $server, QemuResource $qemu): void
     {
-        $releaseIds = array_map('intval', (array) ($task->input['release_address_ids'] ?? []));
+        $releaseIds = array_values(array_map('intval', (array) ($task->input['release_address_ids'] ?? [])));
         $releasing = IpAddress::query()->whereIn('id', $releaseIds)->where('server_id', $server->id)->get();
-        $released = array_values($releasing->map(fn (IpAddress $address) => $address->address)->all());
-        $keep = array_values(array_diff($this->network->antiSpoofingAddresses($server), $released));
-
-        $qemu->enableAntiSpoofing($server->vmid, $keep);
-        $qemu->removeFromAntiSpoofing($server->vmid, $released);
+        $this->network->applyCards($server, $qemu, $releaseIds);
+        $this->network->applyAntiSpoofing($server, $qemu, $releaseIds);
 
         // Only now, out of the firewall, may another server get them.
         $this->ips->releaseAddresses($releasing);

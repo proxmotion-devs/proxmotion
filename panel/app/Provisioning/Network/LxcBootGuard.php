@@ -20,11 +20,14 @@ final readonly class LxcBootGuard
     {
         $interfaces = array_filter(array_keys($config), fn (string $key): bool => preg_match('/^net[0-9]+$/D', $key) === 1);
 
+        $expected = array_map(fn (int $index) => 'net'.$index, array_keys((new NetworkCards)->cards($server)));
+        $filtered = array_filter($interfaces, fn (string $key) => QemuResource::interfaceFirewalled((string) $config[$key]));
+
         if (! $server->node->lxc_provisioning_enabled
             || (int) ($config['unprivileged'] ?? 0) !== 1
-            || count($interfaces) !== 1
+            || array_diff($interfaces, $expected) !== [] || array_diff($expected, $interfaces) !== [] || count($filtered) !== count($expected)
             || ! QemuResource::interfaceFirewalled((string) ($config['net0'] ?? ''))) {
-            throw new ProvisioningException('The LXC container is outside the unprivileged, filtered single-interface pilot configuration.');
+            throw new ProvisioningException('The LXC container is outside the unprivileged, filtered pilot network configuration.');
         }
 
         $firewall = $client->cluster()->firewall();

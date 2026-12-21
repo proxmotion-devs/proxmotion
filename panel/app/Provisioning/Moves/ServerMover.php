@@ -29,6 +29,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Exceptions\TaskAlreadyRunning;
 use App\Provisioning\IpAllocator;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Pipelines\MoveDiskPipeline;
 use App\Provisioning\Placement\MovePlacement;
 use App\Provisioning\Placement\NodePlacer;
@@ -174,9 +175,16 @@ final readonly class ServerMover
                 $server,
                 $spec,
                 $bridge,
-                new PlacementRules(groups: $groups, node: $target->node, storage: $target->storage),
+                new PlacementRules(groups: $groups, node: $target->node, storage: $target->storage, bridges: $sameLocation ? array_values(array_unique(array_column((new NetworkCards)->cards($server), 'bridge'))) : ($ipv6Pool === null ? [] : [$ipv6Pool->bridge])),
                 fn (Cluster $cluster) => self::clusterRefusal($server, $cluster),
             );
+            if ($sameLocation) {
+                foreach ((new NetworkCards)->cards($server) as $card) {
+                    if (! $placement->node->bridges()->where('name', $card['bridge'])->where('is_active', true)->exists()) {
+                        throw new ProvisioningException('The chosen node does not have the bridge :bridge.', ['bridge' => $card['bridge']]);
+                    }
+                }
+            }
             $kind = match (true) {
                 $placement->node->cluster_id === $server->cluster_id => ServerMoveKind::Node,
                 $sameLocation => ServerMoveKind::Cluster,
@@ -346,7 +354,8 @@ final readonly class ServerMover
 
         if ($spec->ipv6Count > 0) {
             $ipv6Pool = $this->ips->sameNetworkPools($location, $server->network_model, IpVersion::V6, $ipv4Pool)->first()
-                ?? throw new ProvisioningException('The target location has no IPv6 pool for this server on the same bridge and VLAN.');
+                ?? $this->ips->ipv6Pool($location, $server->network_model, $spec->ipv6Count)
+                ?? throw ProvisioningException::noAddresses('IPv6');
         }
 
         return [$ipv4Pool, $ipv6Pool];

@@ -9,6 +9,7 @@ use App\Enums\TaskType;
 use App\Models\Server;
 use App\Models\Task;
 use App\Provisioning\Network\LxcBootGuard;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
 use App\Provisioning\Stages\StagedPipeline;
@@ -118,11 +119,7 @@ final readonly class CreateContainerPipeline implements StagedPipeline
             return 5;
         }
 
-        $mac = $this->network->macAddress($config);
-
-        if ($mac !== null && $server->mac_address !== $mac) {
-            $server->forceFill(['mac_address' => $mac])->save();
-        }
+        (new NetworkCards)->recordMacs($server, $config);
 
         return null;
     }
@@ -151,11 +148,9 @@ final readonly class CreateContainerPipeline implements StagedPipeline
             throw new RuntimeException('The LXC network interface firewall is disabled.');
         }
 
-        $allowed = $this->network->antiSpoofingAddresses($server);
         // A VM moved away from this cluster under the same VMID may have left its firewall file.
         $container->removeLeftoverFirewall($server->vmid);
-        $container->enableAntiSpoofing($server->vmid, $allowed);
-        $container->pruneAntiSpoofing($server->vmid, $allowed);
+        $this->network->applyAntiSpoofing($server, $container);
         $this->firewall->apply($container, $server);
 
         return null;
@@ -199,13 +194,7 @@ final readonly class CreateContainerPipeline implements StagedPipeline
             ? "virtio={$server->mac_address}"
             : null;
         $network = $this->network->proxmoxParams($server, $preservedNet0);
-        $net0 = explode(',', $network['net0'] ?? '');
-        $model = array_shift($net0);
-        $ip = $network['ipconfig0'] ?? throw new RuntimeException('The LXC container needs a reserved IPv4 address.');
-        if (str_starts_with($model, 'virtio=')) {
-            $net0[] = 'hwaddr='.substr((string) $model, 7);
-        }
-
+        $interfaces = $this->network->containerInterfaces($server, ['net0' => $preservedNet0]);
         $password = $task->secret ?? $server->root_password;
         $storage = $server->storage()->first() ?? throw new RuntimeException('The LXC storage is missing.');
 
@@ -216,7 +205,8 @@ final readonly class CreateContainerPipeline implements StagedPipeline
             'hostname' => $server->hostname,
             'cores' => $server->cpu_cores,
             'memory' => $server->memory_mib,
-            'net0' => implode(',', ['name=eth0', ...$net0, $ip]),
+            ...$interfaces,
+            'net0' => $interfaces['net0'] ?? throw new RuntimeException('The LXC container needs a reserved IPv4 address.'),
             'description' => self::description($server, $task),
             ...($server->cluster->resource_pool === null ? [] : ['pool' => $server->cluster->resource_pool]),
             ...(isset($network['nameserver']) ? ['nameserver' => $network['nameserver']] : []),

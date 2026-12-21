@@ -3789,5 +3789,17 @@
     "Use a supported PHP version and install the required extensions. Worker PHP settings may differ.": "Desteklenen bir PHP sürümü kullanın ve gerekli uzantıları kurun. İşçinin PHP ayarları farklı olabilir.",
     "Directory size: :bytes bytes.": "Dizin boyutu: :bytes bayt.",
     "Review retention before removing old logs or stored data.": "Eski günlükleri veya depolanan verileri silmeden önce saklama ayarlarını inceleyin.",
-    "Configure matching CONSOLE_PROXY_SECRET settings in the panel and proxy. Set the panel HTTPS origin in CONSOLE_PROXY_ALLOWED_ORIGINS (or APP_URL) and restart the proxy. For a stuck native upgrade, rerun the target release installer as described in the guide. The proxy may have a separate environment that PHP cannot inspect.": "Panel ve vekil için aynı CONSOLE_PROXY_SECRET ayarını yapılandırın. Panelin HTTPS kaynağını CONSOLE_PROXY_ALLOWED_ORIGINS (veya APP_URL) içinde ayarlayın ve vekili yeniden başlatın. Takılan yerel yükseltmeler için kılavuzda anlatıldığı gibi hedef sürümün kurucusunu yeniden çalıştırın. Vekil, PHP tarafından incelenemeyen ayrı bir ortam kullanabilir."
+    "Configure matching CONSOLE_PROXY_SECRET settings in the panel and proxy. Set the panel HTTPS origin in CONSOLE_PROXY_ALLOWED_ORIGINS (or APP_URL) and restart the proxy. For a stuck native upgrade, rerun the target release installer as described in the guide. The proxy may have a separate environment that PHP cannot inspect.": "Panel ve vekil için aynı CONSOLE_PROXY_SECRET ayarını yapılandırın. Panelin HTTPS kaynağını CONSOLE_PROXY_ALLOWED_ORIGINS (veya APP_URL) içinde ayarlayın ve vekili yeniden başlatın. Takılan yerel yükseltmeler için kılavuzda anlatıldığı gibi hedef sürümün kurucusunu yeniden çalıştırın. Vekil, PHP tarafından incelenemeyen ayrı bir ortam kullanabilir.",
+    "A server can have at most :count network cards.": "Bir sunucunun en fazla :count ağ kartı olabilir.",
+    "The server node has no bridge :bridge.": "Sunucunun düğümünde :bridge köprüsü yok.",
+    "The selected address networks must match the existing network cards, with the primary on net0.": "Seçilen adreslerin ağları mevcut ağ kartlarıyla eşleşmeli ve birincil adres net0 üzerinde olmalıdır.",
+    "The LXC container is outside the unprivileged, filtered pilot network configuration.": "LXC konteyneri ayrıcalıksız, filtrelenmiş pilot ağ yapılandırmasının dışında.",
+    "a network card differs from the panel": "bir ağ kartı paneldekinden farklı",
+    "Each bridge and VLAN uses its own network card, up to four. Changes use network hotplug when available; pending changes need a restart.": "Her köprü ve VLAN kendi ağ kartını kullanır, en fazla dört. Değişiklikler mümkünse ağ kartının çalışırken takılmasıyla uygulanır; bekleyen değişiklikler yeniden başlatma gerektirir.",
+    "No active pool of this location and network model.": "Bu konum ve ağ modelinde etkin havuz yok.",
+    "Untagged": "Etiketsiz",
+    "VLAN :tag": "VLAN :tag",
+    "a network card has no firewall flag": "bir ağ kartında güvenlik duvarı işareti yok",
+    "LXC requires a chosen node, custom resources, a container archive and one bridged IPv4 address per network card.": "LXC için seçilmiş bir düğüm, özel kaynaklar, bir konteyner arşivi ve her ağ kartı için bir köprülü IPv4 adresi gerekir.",
+    "LXC requires one IPv4 address per network card.": "LXC her ağ kartı için bir IPv4 adresi gerektirir."
 }

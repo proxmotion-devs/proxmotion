@@ -49,8 +49,9 @@ export function useDriftActions(props: {
         ipfilter_off: 'the IP filter is off',
         macfilter_off: 'the MAC filter is off',
         radv_on: 'router advertisements are allowed',
-        interface_firewall_off: 'net0 has no firewall flag',
+        interface_firewall_off: 'a network card has no firewall flag',
         dhcp_server_allowed: 'the DHCP server rules are missing',
+        network_cards_differ: 'a network card differs from the panel',
         addresses_differ: 'the IP set differs from the panel',
         isolation_rules_missing:
             'the isolation rules are missing or out of order',

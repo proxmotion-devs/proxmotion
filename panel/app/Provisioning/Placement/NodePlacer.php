@@ -92,7 +92,7 @@ final class NodePlacer
             $remote = $local === null ? $this->sharedTemplate($templates, $node) : null;
             $storage = $local === null && $remote === null ? null : $this->pickStorage($node, $spec, $rules->groups, sharedOnly: $local === null);
 
-            if ($storage === null || ! $this->hasBridge($node, $bridge) || ! $this->fits($node, $spec)) {
+            if ($storage === null || (! $this->hasBridge($node, $bridge) || collect($rules->bridges)->contains(fn (string $required) => ! $this->hasBridge($node, $required))) || ! $this->fits($node, $spec)) {
                 $onlyRemoteTemplate = $onlyRemoteTemplate
                     || ($local === null && $storage === null && $this->hasBridge($node, $bridge) && $this->fits($node, $spec) && $this->pickStorage($node, $spec, $rules->groups) !== null);
 
@@ -167,7 +167,7 @@ final class NodePlacer
             throw new ProvisioningException('The chosen node is not online.');
         }
 
-        if (! $this->hasBridge($node, $bridge)) {
+        if ((! $this->hasBridge($node, $bridge) || collect($rules->bridges)->contains(fn (string $required) => ! $this->hasBridge($node, $required)))) {
             throw new ProvisioningException('The chosen node does not have the bridge :bridge.', ['bridge' => $bridge]);
         }
 
@@ -232,7 +232,7 @@ final class NodePlacer
                 throw new ProvisioningException('The chosen node is not online.');
             }
 
-            if (! $this->hasBridge($node, $bridge)) {
+            if ((! $this->hasBridge($node, $bridge) || collect($rules->bridges)->contains(fn (string $required) => ! $this->hasBridge($node, $required)))) {
                 throw new ProvisioningException('The chosen node does not have the bridge :bridge.', ['bridge' => $bridge]);
             }
 
@@ -284,7 +284,7 @@ final class NodePlacer
         foreach ($nodes as $node) {
             $storage = $this->keptStorage($server, $node) ?? $this->pickStorage($node, $spec, $rules->groups, copiedFrom: $server->storage);
 
-            if ($storage === null || ! $this->hasBridge($node, $bridge) || ! $this->fits($node, $spec)) {
+            if ($storage === null || (! $this->hasBridge($node, $bridge) || collect($rules->bridges)->contains(fn (string $required) => ! $this->hasBridge($node, $required))) || ! $this->fits($node, $spec)) {
                 continue;
             }
 

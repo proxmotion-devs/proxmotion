@@ -10,9 +10,11 @@ use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Models\Cluster;
+use App\Models\IpAddress;
 use App\Models\Server;
 use App\Models\ServerDrift;
 use App\Provisioning\Network\GuestIsolation;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
 use App\Proxmox\Data\VmResource;
@@ -39,7 +41,6 @@ final readonly class FirewallChecker
 
     public function __construct(
         private ProxmoxClientFactory $clients,
-        private NetworkConfig $network,
         private GuestIsolation $isolation,
         private ServerFirewall $serverFirewall,
     ) {}
@@ -100,6 +101,7 @@ final readonly class FirewallChecker
             if ($problems['problems'] !== []) {
                 $findings[] = [DriftType::FirewallMismatch, $server->vmid, $server->id, ['addresses' => $problems['expected']], [
                     'problems' => $problems['problems'],
+                    'cards' => $problems['cards'],
                     'missing' => $problems['missing'],
                     'extra' => $problems['extra'],
                 ]];
@@ -140,14 +142,14 @@ final readonly class FirewallChecker
             'vmid' => $server->vmid,
             'type' => DriftType::FirewallMismatch,
             'expected' => ['addresses' => $problems['expected']],
-            'actual' => ['problems' => $problems['problems'], 'missing' => $problems['missing'], 'extra' => $problems['extra']],
+            'actual' => ['cards' => $problems['cards'], 'problems' => $problems['problems'], 'missing' => $problems['missing'], 'extra' => $problems['extra']],
             'first_seen_at' => $drift->exists ? $drift->first_seen_at : now(),
             'last_seen_at' => now(),
         ])->save();
     }
 
     /**
-     * @return array{problems: list<string>, expected: list<string>, missing: list<string>, extra: list<string>}
+     * @return array{problems: list<string>, expected: list<string>, missing: list<string>, extra: list<string>, cards: array<string, list<string>>}
      *
      * @throws ProxmoxException
      */
@@ -173,8 +175,28 @@ final readonly class FirewallChecker
             $problems[] = 'radv_on';
         }
 
-        if (! QemuResource::interfaceFirewalled((string) (($guest->config($server->vmid) ?? [])['net0'] ?? ''))) {
-            $problems[] = 'interface_firewall_off';
+        $config = $guest->config($server->vmid) ?? [];
+        $cards = (new NetworkCards)->cards($server);
+        $cardProblems = [];
+        foreach ($cards as $index => $card) {
+            $name = 'net'.$index;
+            $value = (string) ($config[$name] ?? '');
+            if (! QemuResource::interfaceFirewalled($value)) {
+                $problems[] = 'interface_firewall_off';
+                $cardProblems[$name][] = 'interface_firewall_off';
+            }
+            if (count($cards) > 1) {
+                $optionsOfCard = [];
+                foreach (explode(',', $value) as $part) {
+                    [$key, $text] = array_pad(explode('=', $part, 2), 2, '');
+                    $optionsOfCard[$key] = $text;
+                }
+                $mac = (new NetworkConfig)->macAddress(['net0' => $value]);
+                if (($optionsOfCard['bridge'] ?? null) !== $card['bridge'] || (isset($optionsOfCard['tag']) ? (int) $optionsOfCard['tag'] : null) !== $card['vlan_tag'] || ($card['mac'] !== null && strcasecmp((string) $mac, $card['mac']) !== 0)) {
+                    $problems[] = 'network_cards_differ';
+                    $cardProblems[$name][] = 'network_cards_differ';
+                }
+            }
         }
 
         $allRules = $guest->firewallRules($server->vmid);
@@ -226,25 +248,31 @@ final readonly class FirewallChecker
             }
         }
 
-        $expected = array_map(self::normalize(...), $this->network->allowedAddresses($server));
-        // The set also holds the IPv6 link-local address of the server's MAC
-        // (NetworkConfig::antiSpoofingAddresses()). Servers set up before it
-        // was added lack it, so it is never missing; any other link-local
-        // entry (a stale MAC's, one added by hand) is an extra one.
-        $linkLocal = NetworkConfig::linkLocalAddress($server->mac_address);
-        $linkLocal = $linkLocal === null ? null : self::normalize($linkLocal);
-        $actual = array_values(array_filter(
-            array_map(self::normalize(...), in_array('ipfilter-net0', $sets, true) ? $guest->antiSpoofingAddresses($server->vmid) : []),
-            fn (string $address) => $address !== $linkLocal,
-        ));
-        $missing = array_values(array_diff($expected, $actual));
-        $extra = array_values(array_diff($actual, $expected));
-
+        $expected = [];
+        $missing = [];
+        $extra = [];
+        foreach ($cards as $index => $card) {
+            $wanted = array_map(fn (IpAddress $ip) => self::normalize($ip->address), $card['addresses']);
+            $link = NetworkConfig::linkLocalAddress($card['mac']);
+            if ($index > 0 && $link !== null) {
+                $wanted[] = $link;
+            }
+            $actual = array_values(array_filter(
+                array_map(self::normalize(...), in_array('ipfilter-net'.$index, $sets, true) ? $guest->antiSpoofingAddresses($server->vmid, $index) : []),
+                fn (string $ip) => $index > 0 || $ip !== $link,
+            ));
+            if (array_diff($wanted, $actual) !== [] || array_diff($actual, $wanted) !== []) {
+                $cardProblems['net'.$index][] = 'addresses_differ';
+            }
+            $expected = [...$expected, ...$wanted];
+            $missing = [...$missing, ...array_diff($wanted, $actual)];
+            $extra = [...$extra, ...array_diff($actual, $wanted)];
+        }
         if ($missing !== [] || $extra !== []) {
             $problems[] = 'addresses_differ';
         }
 
-        return ['problems' => $problems, 'expected' => $expected, 'missing' => $missing, 'extra' => $extra];
+        return ['problems' => array_values(array_unique($problems)), 'expected' => $expected, 'missing' => $missing, 'extra' => $extra, 'cards' => $cardProblems];
     }
 
     /**

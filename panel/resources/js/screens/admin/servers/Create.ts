@@ -499,7 +499,6 @@ export function useCreate(props: Readonly<Props>) {
                           ...(lxc.value
                               ? {
                                     os_template: null,
-                                    ipv4_count: 1,
                                     ipv6_count: 0,
                                     traffic_gb: null,
                                     cpu_limit: null,

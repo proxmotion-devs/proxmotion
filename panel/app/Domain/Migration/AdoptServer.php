@@ -22,6 +22,7 @@ use App\Models\TemplateCopy;
 use App\Models\User;
 use App\Provisioning\BackupSlots;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\ResourceLimits;
 use App\Proxmox\Data\BootDisk;
@@ -123,8 +124,8 @@ final readonly class AdoptServer
             throw new ProvisioningException('VM :vmid has no network interface (net0) with a MAC address, so it cannot be adopted.', ['vmid' => (string) $vm->vmid]);
         }
 
-        return Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem) {
-            return DB::transaction(function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem) {
+        return Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem, $config) {
+            return DB::transaction(function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem, $config) {
                 Cluster::query()->whereKey($cluster->id)->lockForUpdate()->firstOrFail();
 
                 $taken = Server::query()->occupying()->where('cluster_id', $cluster->id)->where('vmid', $vm->vmid)->exists()
@@ -188,6 +189,36 @@ final readonly class AdoptServer
                     $address->forceFill(['server_id' => $server->id, 'is_primary' => $isPrimary, 'assigned_at' => now()])->save();
                 }
 
+                $map = [];
+                foreach ($config as $name => $value) {
+                    if (preg_match('/^net([0-9]+)$/', $name, $match) === 1 && (int) $match[1] >= NetworkCards::MAX_CARDS) {
+                        throw new ProvisioningException('A server can have at most :count network cards.', ['count' => (string) NetworkCards::MAX_CARDS]);
+                    }
+                    if (preg_match('/^net([0-3])$/', $name, $match) !== 1 || ! is_string($value)) {
+                        continue;
+                    }
+                    $parts = [];
+                    foreach (explode(',', $value) as $part) {
+                        [$key, $text] = array_pad(explode('=', $part, 2), 2, '');
+                        $parts[$key] = $text;
+                    }
+                    $map[(int) $match[1]] = ['bridge' => $parts['bridge'] ?? '', 'vlan_tag' => isset($parts['tag']) ? (int) $parts['tag'] : null, 'mac' => $this->network->macAddress(['net0' => $value])];
+                }
+                if (count(array_unique(array_map(fn (array $card) => $card['bridge'].'|'.($card['vlan_tag'] ?? ''), $map))) !== count($map)) {
+                    throw new ProvisioningException('The selected address networks must match the existing network cards, with the primary on net0.');
+                }
+                $server->forceFill(['network_cards' => $map])->save();
+                $cards = (new NetworkCards)->cards($server);
+                if (count($map) > 1 && count($cards) !== count($map)) {
+                    throw new ProvisioningException('The selected address networks must match the existing network cards, with the primary on net0.');
+                }
+                foreach ($cards as $index => $card) {
+                    if (! isset($map[$index]) || $card['bridge'] !== $map[$index]['bridge'] || $card['vlan_tag'] !== $map[$index]['vlan_tag'] || $map[$index]['mac'] === null) {
+                        throw new ProvisioningException('The selected address networks must match the existing network cards, with the primary on net0.');
+                    }
+                }
+                (new NetworkCards)->reserve($server);
+
                 $task = new Task;
                 $task->forceFill([
                     'server_id' => $server->id,
@@ -217,7 +248,6 @@ final readonly class AdoptServer
     private function checkAddresses(Collection $addresses, NetworkModel $networkModel): void
     {
         $protected = [];
-        $segment = null;
 
         foreach ($addresses as $address) {
             $pool = $address->pool;
@@ -231,13 +261,6 @@ final readonly class AdoptServer
                 throw new ProvisioningException(':address is not an address of a pool of the chosen network model.', ['address' => $address->address]);
             }
 
-            $here = $pool->bridge.'|'.($pool->vlan_tag ?? '');
-
-            if ($segment !== null && $segment !== $here) {
-                throw new ProvisioningException('The selected IP addresses must all be on one bridge and VLAN.');
-            }
-
-            $segment = $here;
         }
     }
 

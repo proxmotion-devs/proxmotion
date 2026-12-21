@@ -14,6 +14,7 @@ use App\Models\Location;
 use App\Models\Server;
 use App\Models\ServerMove;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Network\NetworkCards;
 use App\Support\Network\Cidr;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -472,5 +473,9 @@ final class IpAllocator
         }
 
         $this->releaseAddresses($old);
+        // Target pools may consolidate the old cards; retain the primary identity unless they require a vMAC.
+        $targetPrimary = $server->ipAddresses()->with('pool')->first();
+        $server->forceFill(['network_cards' => null, 'mac_address' => $targetPrimary->mac_address ?? $server->mac_address])->save();
+        (new NetworkCards)->reserve($server);
     }
 }

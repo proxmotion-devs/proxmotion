@@ -8,6 +8,7 @@ use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
 use App\Models\IpAddress;
 use App\Models\Server;
+use App\Provisioning\Network\NetworkCards;
 
 /**
  * A server's addresses as guest scripts get them (docs/adr/0009, 0010):
@@ -56,6 +57,44 @@ final readonly class GuestAddresses
         }
 
         return $inputs;
+    }
+
+    /**
+     * Pipe-delimited, validated scalar records so shell guests need no JSON parser.
+     * netN|MAC|primary4|gateway4|primary6|gateway6|cloud4|cloud6|additional CSV
+     *
+     * @param  array<string, mixed>  $config
+     * @return list<string>
+     */
+    public function cards(Server $server, array $config): array
+    {
+        $cards = (new NetworkCards)->cards($server);
+        if (count($cards) < 2) {
+            return [];
+        }
+        $primary = $this->primaries($server);
+        $cloud = self::cloudInit($config);
+        $records = [];
+        foreach ($cards as $index => $card) {
+            $values = ['net'.$index, $card['mac'] ?? ''];
+            $all = array_map(fn (IpAddress $ip) => $ip->address.'/'.$this->prefix($server, $ip, $ip->pool->version), $card['addresses']);
+            $primaries = [];
+            foreach (['ipv4', 'ipv6'] as $version) {
+                $address = $primary['primary_'.$version];
+                $here = $address !== null && in_array($address, $all, true);
+                $values[] = $here ? $address : '';
+                $values[] = $here ? ($primary['gateway_'.$version] ?? '') : '';
+                if ($here) {
+                    $primaries[] = $address;
+                }
+            }
+            $values[] = $index === 0 ? ($cloud['cloudinit_ipv4'] ?? '') : '';
+            $values[] = $index === 0 ? ($cloud['cloudinit_ipv6'] ?? '') : '';
+            $values[] = implode(',', array_values(array_diff($all, $primaries)));
+            $records[] = implode('|', $values);
+        }
+
+        return $records;
     }
 
     /**

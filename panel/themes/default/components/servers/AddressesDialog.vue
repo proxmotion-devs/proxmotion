@@ -48,7 +48,7 @@ const {
     <FormDialog
         v-model:open="open"
         title="Edit IP addresses"
-        description="Added addresses come from pools on the server's network. Changes are applied inside the server through the guest agent, without a restart."
+        description="Each bridge and VLAN uses its own network card, up to four. Changes use network hotplug when available; pending changes need a restart."
         submit-label="Update"
         :processing="form.processing"
         @submit="submit"
@@ -75,7 +75,10 @@ const {
                             >{{ address.address }}</span
                         >
                         <span class="text-xs text-muted-foreground"
-                            >({{ address.pool.name }})</span
+                            >({{ address.pool.name
+                            }}<template v-if="typeof address.card === 'number'">
+                                ? net{{ address.card }}</template
+                            >)</span
                         >
                     </span>
                     <label class="flex items-center gap-2 text-xs">
@@ -108,11 +111,7 @@ const {
                 </Button>
             </div>
             <p v-if="pools.length === 0" class="text-sm text-muted-foreground">
-                {{
-                    $t(
-                        'No active pool of this location, network model, bridge and VLAN.',
-                    )
-                }}
+                {{ $t('No active pool of this location and network model.') }}
             </p>
             <div
                 v-for="(row, index) in rows"

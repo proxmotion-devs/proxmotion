@@ -25,6 +25,7 @@ use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\Placement\PlacementRules;
 use App\Proxmox\Exceptions\ProxmoxException;
@@ -98,10 +99,10 @@ final readonly class ServerCreator
 
         if ($order->lxcArchive !== null && ($order->node === null || $order->package !== null || $order->billingSystem !== null
             || $template !== null || $order->app !== null
-            || $order->networkModel !== NetworkModel::Bridged || $spec->ipv4Count !== 1 || $spec->ipv6Count !== 0
+            || $order->networkModel !== NetworkModel::Bridged || $spec->ipv4Count < 1 || $spec->ipv4Count > 4 || $spec->ipv6Count !== 0
             || $spec->trafficBytes !== null || $spec->limits != new ResourceLimits || $spec->slots != new BackupSlots
         )) {
-            throw new ProvisioningException('LXC requires a chosen node, custom resources, a container archive and one bridged IPv4 address.');
+            throw new ProvisioningException('LXC requires a chosen node, custom resources, a container archive and one bridged IPv4 address per network card.');
         }
 
         if ($spec->ipv4Count + $spec->ipv6Count === 0) {
@@ -160,21 +161,22 @@ final readonly class ServerCreator
             };
             $ipv4Pool = $primary->pool ?? $chosenPool ?? $this->ips->ipv4Pool($order->location, $order->networkModel, $spec->ipv4Count);
 
-            if ($ipv4Pool !== null && $this->ips->freeIpv4Count($ipv4Pool) < $spec->ipv4Count) {
+            if ($ipv4Pool !== null && $this->ips->freeIpv4Count($ipv4Pool) < $spec->ipv4Count - count($order->additionalIpv4)) {
                 throw ProvisioningException::noAddresses('IPv4');
             }
 
-            $additional = array_map(fn (string $address) => $this->ips->freeIpv4Of($ipv4Pool ?? throw ProvisioningException::noAddresses('IPv4'), $address), $order->additionalIpv4);
+            $additional = array_map(fn (string $address) => $this->ips->freeAddress($order->location, $order->networkModel, IpVersion::V4, $address), $order->additionalIpv4);
             if ($order->networkModel === NetworkModel::Routed && $primary !== null) {
                 foreach ($additional as $address) {
-                    if ($address->mac_address !== null && strcasecmp($address->mac_address, (string) $primary->mac_address) !== 0) {
+                    if (NetworkCards::key($address->pool) === NetworkCards::key($primary->pool) && $address->mac_address !== null && strcasecmp($address->mac_address, (string) $primary->mac_address) !== 0) {
                         throw new ProvisioningException(':address needs its own MAC address and cannot be combined with :primary.', ['address' => $address->address, 'primary' => $primary->address]);
                     }
                 }
             }
             $ipv6Pool = $spec->ipv6Count === 0
                 ? null
-                : $this->ips->sameNetworkPools($order->location, $order->networkModel, IpVersion::V6, $ipv4Pool)->first();
+                : $this->ips->sameNetworkPools($order->location, $order->networkModel, IpVersion::V6, $ipv4Pool)->first()
+                    ?? $this->ips->ipv6Pool($order->location, $order->networkModel, $spec->ipv6Count);
 
             // Without an IPv6 pool in the location the server gets IPv4 only, but never no address at all.
             if ($ipv4Pool === null && $ipv6Pool === null) {
@@ -188,6 +190,7 @@ final readonly class ServerCreator
                 node: $order->node,
                 storage: $order->storage,
                 busyClusters: $busyClusters,
+                bridges: array_values(array_unique([...array_map(fn (IpAddress $ip) => $ip->pool->bridge, $additional), ...($ipv6Pool === null ? [] : [$ipv6Pool->bridge])])),
             );
             $placement = $order->lxcArchive === null
                 ? $this->placer->place($order->location, $spec, $order->osTemplate ?? throw ProvisioningException::noTemplate(), $bridge, $rules)
@@ -252,6 +255,8 @@ final readonly class ServerCreator
                 if ($order->app !== null) {
                     $this->apps->queueOrdered($server, $order->app, $appInputs, $actor, null, newServer: true);
                 }
+
+                (new NetworkCards)->reserve($server);
 
                 $task = $this->tasks->start($server, TaskType::Create, $actor);
                 $recordTask?->__invoke($server, $task);

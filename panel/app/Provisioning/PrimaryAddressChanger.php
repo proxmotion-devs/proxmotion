@@ -15,6 +15,7 @@ use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Network\NetworkCards;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -75,13 +76,10 @@ final readonly class PrimaryAddressChanger
                     $release = [$current->id];
                 }
 
-                // A provider-issued virtual MAC (failover addresses) lives in net0, which needs a restart.
-                if ($new->mac_address !== null && strcasecmp($new->mac_address, (string) $current->mac_address) !== 0) {
-                    throw new ProvisioningException(':address needs its own MAC address; reinstall the server with it instead.', ['address' => $new->address]);
-                }
-
                 $server->ipAddresses()->whereKey($current->id)->update(['is_primary' => false]);
                 $new->forceFill(['server_id' => $server->id, 'is_primary' => true, 'assigned_at' => $new->assigned_at ?? now()])->save();
+
+                (new NetworkCards)->reserve($server, $release);
 
                 $task = $this->tasks->start($server, TaskType::ChangePrimaryAddress, $actor, input: ['release_address_ids' => array_values(array_unique([...$release, ...PendingReleases::of($server)]))], allowedFrom: [ServerStatus::Active]);
 

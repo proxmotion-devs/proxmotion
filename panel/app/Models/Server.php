@@ -46,6 +46,7 @@ use Illuminate\Support\Carbon;
  * @property GuestType $guest_type
  * @property string|null $lxc_archive
  * @property string|null $mac_address
+ * @property array<int, array{bridge: string, vlan_tag: int|null, mac: string|null}>|null $network_cards
  * @property string $hostname
  * @property string|null $vm_name the Proxmox VM name of a server named from its template before 2026-10-20, its primary address (docs/adr/0031 §2a); see vmName()
  * @property ServerStatus $status
@@ -118,6 +119,7 @@ class Server extends Model
     protected function casts(): array
     {
         return [
+            'network_cards' => 'array',
             'guest_type' => GuestType::class,
             'vmid' => 'integer',
             'status' => ServerStatus::class,

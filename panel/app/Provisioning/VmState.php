@@ -6,6 +6,7 @@ namespace App\Provisioning;
 
 use App\Domain\Infrastructure\FirewallChecker;
 use App\Models\Server;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
 use App\Proxmox\Data\BootDisk;
@@ -37,20 +38,16 @@ final readonly class VmState
     {
         $current = $qemu->config($server->vmid) ?? throw new RuntimeException("VM {$server->vmid} does not exist.");
         $params = ['cores' => $server->cpu_cores, 'sockets' => 1, 'memory' => $server->memory_mib];
-        // net0 carries the port speed; the MAC address and bridge stay the same.
-        $network = $this->network->proxmoxParams($server, is_string($current['net0'] ?? null) ? $current['net0'] : null);
-
-        if (isset($network['net0'])) {
-            $params['net0'] = $network['net0'];
-        }
+        $params += $this->network->interfaces($server, $current);
+        $obsolete = array_values(array_filter(array_keys($current), fn (string $key) => preg_match('/^net[0-9]+$/', $key) === 1 && ! isset($params[$key])));
 
         // CPU and disk limits (docs/adr/0034); Proxmox applies them to a running VM at once.
         $limits = ResourceLimits::of($server)->proxmoxConfig($current);
-        $qemu->updateConfig($server->vmid, [...$params, ...$limits['params']], $limits['delete']);
+        $qemu->updateConfig($server->vmid, [...$params, ...$limits['params']], [...$limits['delete'], ...$obsolete]);
 
         // Record the MAC Proxmox actually has after the config update.
         $updated = $qemu->config($server->vmid) ?? $current;
-        $server->forceFill(['mac_address' => $this->network->macAddress($updated) ?? $this->network->macAddress($current) ?? $server->mac_address])->save();
+        (new NetworkCards)->recordMacs($server, $updated);
     }
 
     /**
@@ -83,11 +80,11 @@ final readonly class VmState
      */
     public function firewall(Server $server, QemuResource $qemu): void
     {
-        $keep = $this->network->antiSpoofingAddresses($server);
-        $qemu->enableAntiSpoofing($server->vmid, $keep);
-        $qemu->pruneAntiSpoofing($server->vmid, $keep);
+        $this->network->applyAntiSpoofing($server, $qemu);
         $this->firewallRules->apply($qemu, $server, always: true);
-        $qemu->enableInterfaceFirewall($server->vmid);
+        foreach ((new NetworkCards)->cards($server) as $index => $card) {
+            $qemu->enableInterfaceFirewall($server->vmid, $index);
+        }
         // Read it back at once: a firewall drift closes now, not after the next sync.
         $this->firewall->recheck($server, $qemu);
     }

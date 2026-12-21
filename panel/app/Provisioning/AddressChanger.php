@@ -16,6 +16,7 @@ use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Network\NetworkCards;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,8 @@ final readonly class AddressChanger
                 $remove = $this->removals($current, $change);
                 $added = $this->additions($server, $current, $change);
                 $primaries = $this->choosePrimaries($server, $current, $remove, $added, $change);
+
+                (new NetworkCards)->reserve($server, array_values(array_unique([...array_keys($remove), ...PendingReleases::of($server)])));
 
                 $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => array_values(array_unique([...array_keys($remove), ...PendingReleases::of($server)]))], allowedFrom: [ServerStatus::Active]);
 
@@ -134,39 +137,24 @@ final readonly class AddressChanger
      */
     private function additions(Server $server, EloquentCollection $current, AddressChange $change): array
     {
-        // Every address of the server is on net0, so all share one bridge and VLAN.
-        $network = $current->first()?->pool;
-        $firstIpv4 = $current->first(fn (IpAddress $ip) => $ip->pool->version === IpVersion::V4);
-        $mac = $firstIpv4 !== null ? ($firstIpv4->mac_address ?? $server->mac_address) : $server->mac_address;
-        $hasIpv4 = $firstIpv4 !== null;
         $added = [];
-
         foreach ($change->add as $addition) {
-            if ($addition->pool !== null && ! $this->usable($server, $addition->version, $network, $addition->pool)) {
+            if ($addition->pool !== null && ! $this->usable($server, $addition->version, null, $addition->pool)) {
                 throw new ProvisioningException('The pool :pool cannot be used for this server.', ['pool' => $addition->pool->name]);
             }
-
             $address = $addition->address === null ? null : PrimaryAddressChanger::normalize($addition->address);
-            $compatibleWith = $server->network_model === NetworkModel::Routed && $addition->version === IpVersion::V4 && ($mac !== null || $hasIpv4)
-                ? ($mac ?? '')
-                : null;
-            $new = $this->ips->freeAddress($server->location, $server->network_model, $addition->version, $address, sameNetworkAs: $network, pool: $addition->pool, compatibleWith: $compatibleWith);
-
-            // A provider-issued virtual MAC (failover addresses) lives in net0, which needs a restart.
-            if ($new->mac_address !== null && strcasecmp($new->mac_address, (string) $mac) !== 0) {
-                throw new ProvisioningException(':address needs its own MAC address; reinstall the server with it instead.', ['address' => $new->address]);
+            $compatibleMac = null;
+            if ($server->network_model === NetworkModel::Routed) {
+                foreach ((new NetworkCards)->cards($server) as $card) {
+                    if ($addition->pool === null || NetworkCards::key($addition->pool) === $card['bridge'].'|'.($card['vlan_tag'] ?? '')) {
+                        $compatibleMac = $card['mac'] ?? '';
+                        break;
+                    }
+                }
             }
-
+            $new = $this->ips->freeAddress($server->location, $server->network_model, $addition->version, $address, pool: $addition->pool, compatibleWith: $compatibleMac);
             $new->forceFill(['server_id' => $server->id, 'is_primary' => false, 'assigned_at' => now()])->save();
             $added[] = $new->loadMissing('pool');
-
-            // A server without addresses (an adopted one) takes the first one's network:
-            // the others must share its bridge and VLAN, as they all go on net0.
-            $network ??= $new->pool;
-            $mac ??= $new->mac_address;
-            if ($addition->version === IpVersion::V4) {
-                $hasIpv4 = true;
-            }
         }
 
         return $added;

@@ -39,25 +39,25 @@ trait GuestFirewall
      *
      * @param  list<string>  $addresses  IPs the VM may use on net0
      */
-    public function enableAntiSpoofing(int $vmid, array $addresses): void
+    public function enableAntiSpoofing(int $vmid, array $addresses, int $card = 0): void
     {
         $base = $this->path($vmid, 'firewall');
 
         $this->client->put("{$base}/options", self::ANTI_SPOOFING_OPTIONS);
 
         // Proxmox uses the IP set "ipfilter-net0" to decide which addresses net0 may use.
-        if (! $this->hasAntiSpoofingSet($vmid)) {
-            $this->client->post("{$base}/ipset", ['name' => 'ipfilter-net0', 'comment' => 'Managed by Proxmotion']);
+        if (! $this->hasAntiSpoofingSet($vmid, $card)) {
+            $this->client->post("{$base}/ipset", ['name' => 'ipfilter-net'.$card, 'comment' => 'Managed by Proxmotion']);
         }
 
         $current = array_map(
             fn (string $cidr) => self::canonicalAntiSpoofing($cidr),
-            $this->antiSpoofingEntries($vmid),
+            $this->antiSpoofingEntries($vmid, $card),
         );
 
         foreach ($addresses as $address) {
             if (! in_array(self::canonicalAntiSpoofing($address), $current, true)) {
-                $this->client->post("{$base}/ipset/ipfilter-net0", ['cidr' => $address]);
+                $this->client->post("{$base}/ipset/ipfilter-net{$card}", ['cidr' => $address]);
             }
         }
     }
@@ -442,11 +442,11 @@ trait GuestFirewall
      * Whether the VM firewall has an IP set for net0 (Proxmox lists no
      * entries for a missing set, as for an empty one).
      */
-    public function hasAntiSpoofingSet(int $vmid): bool
+    public function hasAntiSpoofingSet(int $vmid, int $card = 0): bool
     {
         $names = array_map(fn (array $set) => $set['name'] ?? null, ClusterResource::listOfArrays($this->client->get($this->path($vmid, 'firewall/ipset'))));
 
-        return in_array('ipfilter-net0', $names, true);
+        return in_array('ipfilter-net'.$card, $names, true);
     }
 
     /**
@@ -456,11 +456,11 @@ trait GuestFirewall
      *
      * @return list<string>
      */
-    public function antiSpoofingAddresses(int $vmid): array
+    public function antiSpoofingAddresses(int $vmid, int $card = 0): array
     {
         return array_values(array_filter(array_map(
             fn (string $cidr) => self::canonicalAntiSpoofing($cidr),
-            $this->antiSpoofingEntries($vmid),
+            $this->antiSpoofingEntries($vmid, $card),
         ), fn (string $address) => $address !== ''));
     }
 
@@ -470,12 +470,12 @@ trait GuestFirewall
      *
      * @param  list<string>  $keep
      */
-    public function pruneAntiSpoofing(int $vmid, array $keep): void
+    public function pruneAntiSpoofing(int $vmid, array $keep, int $card = 0): void
     {
-        $base = $this->path($vmid, 'firewall/ipset/ipfilter-net0');
+        $base = $this->path($vmid, 'firewall/ipset/ipfilter-net'.$card);
         $canonical = array_map(fn (string $address) => self::canonicalAntiSpoofing($address), $keep);
 
-        foreach ($this->antiSpoofingEntries($vmid) as $cidr) {
+        foreach ($this->antiSpoofingEntries($vmid, $card) as $cidr) {
             if ($cidr !== '' && ! in_array(self::canonicalAntiSpoofing($cidr), $canonical, true)) {
                 $this->client->delete("{$base}/".rawurlencode($cidr));
             }
@@ -487,12 +487,12 @@ trait GuestFirewall
      *
      * @param  list<string>  $addresses
      */
-    public function removeFromAntiSpoofing(int $vmid, array $addresses): void
+    public function removeFromAntiSpoofing(int $vmid, array $addresses, int $card = 0): void
     {
-        $base = $this->path($vmid, 'firewall/ipset/ipfilter-net0');
+        $base = $this->path($vmid, 'firewall/ipset/ipfilter-net'.$card);
         $canonical = array_map(fn (string $address) => self::canonicalAntiSpoofing($address), $addresses);
 
-        foreach ($this->antiSpoofingEntries($vmid) as $cidr) {
+        foreach ($this->antiSpoofingEntries($vmid, $card) as $cidr) {
             if (in_array(self::canonicalAntiSpoofing($cidr), $canonical, true)) {
                 $this->client->delete("{$base}/".rawurlencode($cidr));
             }
@@ -504,11 +504,11 @@ trait GuestFirewall
      *
      * @return list<string>
      */
-    private function antiSpoofingEntries(int $vmid): array
+    private function antiSpoofingEntries(int $vmid, int $card = 0): array
     {
         return array_map(
             fn (array $entry) => is_string($entry['cidr'] ?? null) ? $entry['cidr'] : '',
-            ClusterResource::listOfArrays($this->client->get($this->path($vmid, 'firewall/ipset/ipfilter-net0'))),
+            ClusterResource::listOfArrays($this->client->get($this->path($vmid, 'firewall/ipset/ipfilter-net'.$card))),
         );
     }
 

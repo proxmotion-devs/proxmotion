@@ -41,21 +41,11 @@ final readonly class AddressesPipeline
         $server = $task->server;
         $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
 
-        $releaseIds = array_map('intval', (array) ($task->input['release_address_ids'] ?? []));
+        $releaseIds = array_values(array_map('intval', (array) ($task->input['release_address_ids'] ?? [])));
         $releasing = IpAddress::query()->whereIn('id', $releaseIds)->where('server_id', $server->id)->get();
-        $released = array_values($releasing->map(fn (IpAddress $address) => $address->address)->all());
-        $keep = array_values(array_diff($this->network->antiSpoofingAddresses($server), $released));
-
         $reapply = ($task->input['reapply'] ?? false) === true;
-        $qemu->enableAntiSpoofing($server->vmid, $keep);
-
-        // "Apply again" makes the IP set exactly the server's addresses (docs/adr/0028 §3)
-        // and turns net0's firewall flag back on (docs/adr/0033).
-        if ($reapply) {
-            $qemu->pruneAntiSpoofing($server->vmid, $keep);
-        } else {
-            $qemu->removeFromAntiSpoofing($server->vmid, $released);
-        }
+        $this->network->applyCards($server, $qemu, $releaseIds);
+        $this->network->applyAntiSpoofing($server, $qemu, $releaseIds);
 
         // Only now, out of the firewall, may another server get it.
         $this->ips->releaseAddresses($releasing);
@@ -69,6 +59,8 @@ final readonly class AddressesPipeline
         }
         $task->completeStep('addresses', VmLabels::apply($qemu, $server));
 
-        $this->guestScripts->run($task, $server, GuestScriptEvent::AddressesChanged);
+        if (! $server->guest_refresh_pending) {
+            $this->guestScripts->run($task, $server, GuestScriptEvent::AddressesChanged);
+        }
     }
 }

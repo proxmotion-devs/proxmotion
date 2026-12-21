@@ -29,7 +29,7 @@ export function useServerIpv4(
         { value: '', label: trans('Automatic (first pool with room)') },
         ...usablePools.value.map((candidate) => ({
             value: candidate.value,
-            disabled: candidate.free < props.count,
+            disabled: candidate.free === 0,
             label: trans(':pool — :free free', {
                 pool: candidate.label,
                 free: String(candidate.free),
@@ -62,10 +62,16 @@ export function useServerIpv4(
     watch(
         () => [pool.value, props.count] as const,
         ([, count]) => {
-            const free = chosenPool.value?.addresses ?? [];
-            const kept = addresses.value
-                .filter((address) => free.includes(address))
-                .slice(0, Math.max(count, 0));
+            const free = chosenPool.value
+                ? usablePools.value.flatMap((candidate) => candidate.addresses)
+                : [];
+            const kept =
+                addresses.value.length > 0 &&
+                !chosenPool.value?.addresses.includes(addresses.value[0])
+                    ? []
+                    : addresses.value
+                          .filter((address) => free.includes(address))
+                          .slice(0, Math.max(count, 0));
 
             if (kept.length !== addresses.value.length) {
                 addresses.value = kept;
@@ -75,12 +81,46 @@ export function useServerIpv4(
 
     const shown = computed(() => {
         const term = search.value.trim();
-        const free = chosenPool.value?.addresses ?? [];
+        const free = chosenPool.value
+            ? usablePools.value.flatMap((candidate) => candidate.addresses)
+            : [];
 
         return term === ''
             ? free
             : free.filter((address) => address.includes(term));
     });
+
+    const addressLabel = (address: string) => {
+        const candidate = usablePools.value.find((item) =>
+            item.addresses.includes(address),
+        );
+        if (!candidate?.bridge) return '';
+        const primaryPool =
+            usablePools.value.find((item) =>
+                item.addresses.includes(addresses.value[0] ?? ''),
+            ) ?? chosenPool.value;
+        const key = (item: Ipv4PoolOption) =>
+            `${item.bridge}|${item.vlan_tag ?? ''}`;
+        const networks = primaryPool ? [key(primaryPool)] : [];
+        addresses.value.forEach((selected) => {
+            const owner = usablePools.value.find((item) =>
+                item.addresses.includes(selected),
+            );
+            if (owner && !networks.includes(key(owner)))
+                networks.push(key(owner));
+        });
+        const index = networks.includes(key(candidate))
+            ? networks.indexOf(key(candidate))
+            : networks.length;
+        const vlan =
+            candidate.vlan_tag == null
+                ? trans('Untagged')
+                : trans('VLAN :tag', { tag: String(candidate.vlan_tag) });
+        return `net${index} ? ${candidate.bridge} ? ${vlan}`;
+    };
+    const canChoose = (address: string) =>
+        addresses.value.length > 0 ||
+        (chosenPool.value?.addresses.includes(address) ?? false);
 
     const toggle = (address: string, value: boolean | 'indeterminate') => {
         addresses.value =
@@ -107,5 +147,7 @@ export function useServerIpv4(
         toggle,
         full,
         addressError,
+        addressLabel,
+        canChoose,
     };
 }

@@ -102,4 +102,14 @@ class FreebsdAddressesScriptTest extends TestCase
         $this->assertContains('ifconfig vtnet0 inet 203.0.113.12/24 alias', $calls);
         $this->assertFileDoesNotExist($this->dir.'/state/primary-ipv4.applied');
     }
+
+    public function test_multiple_cards_are_found_by_mac_and_keep_separate_address_state(): void
+    {
+        file_put_contents($this->dir.'/bin/ifconfig', "#!/bin/sh\necho \"ifconfig \$*\" >> \"\$STUB_LOG\"\ncase \"\$*\" in\n-l) echo 'vtnet0 vtnet1' ;;\nvtnet0) echo 'ether 52:54:00:12:34:56' ;;\nvtnet1) echo 'ether 52:54:00:12:34:57' ;;\nesac\n");
+        $calls = $this->run_("cards=net0|52:54:00:12:34:56|203.0.113.2/29|203.0.113.1|||||\ncards=net1|52:54:00:12:34:57|||||||198.51.100.2/29\n");
+        $this->assertContains('ifconfig vtnet0 inet 203.0.113.2/29 alias', $calls);
+        $this->assertContains('ifconfig vtnet1 inet 198.51.100.2/29 alias', $calls);
+        $this->assertSame("198.51.100.2/29\n", file_get_contents($this->dir.'/state/cards/525400123457/addresses.applied'));
+        $this->assertNotContains('route add default 198.51.100.1', $calls);
+    }
 }

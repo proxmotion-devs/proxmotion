@@ -68,6 +68,39 @@ export function useServerAddresses(props: Readonly<ServerAddressesProps>) {
             label: `IPv${version}`,
         })),
     );
+    const cardLabel = (pool: AddressPoolOption) => {
+        if (!pool.bridge) return pool.label;
+        const used = new Map<string, number>();
+        const key = (candidate: AddressPoolOption) =>
+            `${candidate.bridge}|${candidate.vlan_tag ?? ''}`;
+        props.pools.forEach((candidate) => {
+            if (typeof candidate.card === 'number')
+                used.set(key(candidate), candidate.card);
+        });
+        for (const row of rows.value) {
+            const candidate = props.pools.find(
+                (item) => item.value === row.pool,
+            );
+            if (candidate && !used.has(key(candidate))) {
+                const index =
+                    [0, 1, 2, 3].find(
+                        (number) => ![...used.values()].includes(number),
+                    ) ?? 4;
+                used.set(key(candidate), index);
+            }
+        }
+        const index =
+            used.get(key(pool)) ??
+            [0, 1, 2, 3].find(
+                (number) => ![...used.values()].includes(number),
+            ) ??
+            4;
+        const vlan =
+            pool.vlan_tag == null
+                ? trans('Untagged')
+                : trans('VLAN :tag', { tag: String(pool.vlan_tag) });
+        return `${pool.label} ? net${index} ? ${pool.bridge} ? ${vlan}`;
+    };
     const poolOptions = (version: Version) => [
         { value: '', label: trans('Any pool of this network') },
         ...props.pools
@@ -76,9 +109,9 @@ export function useServerAddresses(props: Readonly<ServerAddressesProps>) {
                 value: pool.value,
                 label:
                     pool.free === null
-                        ? pool.label
+                        ? cardLabel(pool)
                         : trans(':pool, :count free', {
-                              pool: pool.label,
+                              pool: cardLabel(pool),
                               count: String(pool.free),
                           }),
             })),
