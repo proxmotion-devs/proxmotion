@@ -207,6 +207,109 @@ mv "$PREFIX/releases/0.1.9/panel/vendor/autoload.php" "$suite/autoload.php"
 version=0.1.9 expect_failure "release at $PREFIX/releases/0.1.9 is incomplete" fetch_release
 mv "$suite/autoload.php" "$PREFIX/releases/0.1.9/panel/vendor/autoload.php"
 
+# Exercise a real exec into a different release installer. Only the host effects
+# are stubbed; main, target selection, pending state and (on Linux) fd 9 are real.
+(
+    export HANDOVER_STUBS="$suite/handover-stubs.sh" HANDOVER_LOG="$suite/handover-log"
+    release="$PREFIX/releases/0.1.9"
+    cat > "$HANDOVER_STUBS" <<'STUBS'
+load_saved_options() { :; }
+check_options() { :; }
+check_system() { :; }
+latest_version() { echo 0.1.9; }
+resolve_channel() { channel=stable; channel_source=test; }
+fetch_release() { echo fetch >> "$HANDOVER_LOG"; require_release_files "$release"; }
+backup_before_upgrade() {
+    echo backup >> "$HANDOVER_LOG"
+    [ "${HANDOVER_FAILURE:-}" != backup ] || die 'test backup failed'
+}
+enter_upgrade_maintenance() { :; }
+link_shared() { :; }
+write_environment() { :; }
+grant_database_privileges() { :; }
+save_options() { :; }
+configure_services() {
+    [ "${PROXMOTION_INSTALLER_HANDOVER:-}/installer/install.sh" = "$INSTALLER_SCRIPT" ] \
+        || die 'old installer steps ran'
+    if command -v flock >/dev/null && [ "$EUID" -eq 0 ]; then
+        (
+            exec 9<&-
+            exec 8<"$PREFIX"
+            if flock -n 8; then die 'native lock was lost across exec'; fi
+        )
+    fi
+    echo target-services >> "$HANDOVER_LOG"
+}
+upgrade() { [ "${HANDOVER_FAILURE:-}" != migration ] || die 'test migration failed'; }
+start_units() { :; }
+obtain_certificate() { :; }
+install_upgrade_command() { :; }
+finish_native_upgrade() { :; }
+prune_releases() {
+    [ ! -f "$PREFIX/upgrade.pending" ] || die 'pending target was not cleared'
+    exit 0
+}
+if ! command -v flock >/dev/null || [ "$EUID" -ne 0 ]; then
+    lock_native() { :; }
+fi
+STUBS
+    # Inject stubs before main in both processes; the target has different bytes.
+    # Keep variables literal for expansion in the generated script.
+    # shellcheck disable=SC2016
+    sed '/^    main "\$@"/i\    source "$HANDOVER_STUBS"' "$suite/install.sh" > "$suite/old.sh"
+    cp "$suite/old.sh" "$release/installer/install.sh"
+    printf '\n# Target release installer\n' >> "$release/installer/install.sh"
+    ln -s "$PREFIX/releases/0.1.2" "$PREFIX/current"
+    # An automatic selection is pinned across exec, with no second fetch or backup.
+    bash "$suite/old.sh" upgrade > "$suite/result"
+    assert_file "$HANDOVER_LOG" "$(printf 'fetch\nbackup\ntarget-services')"
+    : > "$HANDOVER_LOG"
+    HANDOVER_FAILURE=backup expect_failure 'test backup failed' bash "$suite/old.sh" upgrade --version 0.1.9
+    [ ! -f "$PREFIX/upgrade.pending" ] || fail "Backup failure recorded a pending upgrade"
+    : > "$HANDOVER_LOG"
+    HANDOVER_FAILURE=migration expect_failure 'test migration failed' bash "$suite/old.sh" upgrade --version 0.1.9
+    assert_file "$PREFIX/upgrade.pending" 0.1.9
+    assert_file "$HANDOVER_LOG" "$(printf 'fetch\nbackup\ntarget-services')"
+    : > "$HANDOVER_LOG"
+    bash "$suite/old.sh" upgrade --version 0.1.9 > "$suite/result"
+    assert_file "$HANDOVER_LOG" target-services
+    # Identical installers continue in place; an unexpected second handover fails.
+    release="$suite"
+    mkdir -p "$release/installer"
+    cp "$suite/install.sh" "$release/installer/install.sh"
+    handover_release_installer upgrade --version 0.1.9
+    printf '\n# Different again\n' >> "$release/installer/install.sh"
+    PROXMOTION_INSTALLER_HANDOVER="$release" expect_failure 'handover loop' handover_release_installer upgrade
+    rm "$PREFIX/current"
+)
+
+# Read fake values without opening any settings file. Stop before host writes.
+console_origin_diagnostic() (
+    local origin="$1" url="$2" release=unused
+    # Called indirectly by configure_services from the sourced installer.
+    # shellcheck disable=SC2329
+    render() { :; }
+    # Called indirectly by configure_services from the sourced installer.
+    # shellcheck disable=SC2329
+    sed() {
+        case "$2" in
+            *CONSOLE_PROXY_SECRET*) printf 'test-secret\n' ;;
+            *CONSOLE_PROXY_ALLOWED_ORIGINS*) printf '%s\n' "$origin" ;;
+            *APP_URL*) printf '%s\n' "$url" ;;
+            *) fail 'Unexpected settings read' ;;
+        esac
+    }
+    # Called indirectly by configure_services from the sourced installer.
+    # shellcheck disable=SC2329
+    install() { exit 0; }
+    configure_services
+)
+console_origin_diagnostic '' '' > "$suite/result" 2>&1
+grep -Fq 'Warning: console proxy ALLOWED_ORIGINS is empty' "$suite/result" || fail 'Missing console origin warning'
+grep -Fq 'Set CONSOLE_PROXY_ALLOWED_ORIGINS or APP_URL' "$suite/result" || fail 'Missing console repair instructions'
+console_origin_diagnostic '""' 'https://panel.example.com' > "$suite/result" 2>&1
+if grep -Fq 'Warning:' "$suite/result"; then fail 'Valid APP_URL fallback warned'; fi
+
 framework="$PREFIX/shared/storage/framework"
 mkdir -p "$framework" "$PREFIX/current"
 release="$PREFIX/releases/0.1.9"

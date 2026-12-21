@@ -19,6 +19,8 @@ readonly KEEP_RELEASES=3
 readonly UPGRADE_COMMAND="/usr/local/bin/proxmotion"
 # Use system executables when the installer is run from an arbitrary directory.
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
+INSTALLER_SCRIPT="$(readlink -f "${BASH_SOURCE[0]}")"
+readonly INSTALLER_SCRIPT
 
 domain=""
 email=""
@@ -365,8 +367,29 @@ lock_native() {
     [ -z "$(find "$PREFIX" -maxdepth 0 \( ! -user root -o -perm /022 \) -print)" ] \
         || die "$PREFIX must be owned by root and writable only by root."
     # Lock the root-owned directory itself. Neither command can replace the lock inode.
-    exec 9<"$PREFIX"
+    if [ -n "${PROXMOTION_INSTALLER_HANDOVER:-}" ]; then
+        [ "$PROXMOTION_INSTALLER_HANDOVER/installer/install.sh" = "$INSTALLER_SCRIPT" ] \
+            && [ /proc/self/fd/9 -ef "$PREFIX" ] \
+            || die "Invalid installer handover or missing native lock. Rerun sudo proxmotion upgrade."
+        # exec preserves this open file description and its flock. Reopening fd 9
+        # would release the lock (or contend with an inherited copy in a child).
+    else
+        exec 9<"$PREFIX"
+    fi
     flock -n 9 || die "Another native installation or upgrade is running."
+}
+
+handover_release_installer() {
+    cmp -s "$INSTALLER_SCRIPT" "$release/installer/install.sh" && return 0
+    [ -z "${PROXMOTION_INSTALLER_HANDOVER:-}" ] \
+        || die "Installer handover loop detected. Rerun sudo proxmotion upgrade."
+    log "Continuing with the installer from Proxmotion $version"
+    # EXIT traps do not run on exec. Remove only the download workspace here,
+    # before any maintenance or backup begins; the verified release stays put.
+    if [ -n "${work:-}" ]; then rm -rf -- "$work"; fi
+    trap - EXIT
+    export PROXMOTION_INSTALLER_HANDOVER="$release"
+    exec bash "$release/installer/install.sh" "$@"
 }
 
 parse_options() {
@@ -809,6 +832,7 @@ configure_services() {
     local secret allowed_origins
     secret="$(sed -n 's/^CONSOLE_PROXY_SECRET=//p' "$PREFIX/shared/.env" | tail -n 1)"
     allowed_origins="$(sed -n 's/^CONSOLE_PROXY_ALLOWED_ORIGINS=//p' "$PREFIX/shared/.env" | tail -n 1)"
+    allowed_origins="${allowed_origins%$'\r'}"
     case "$allowed_origins" in
         ''|'""'|"''") allowed_origins="$(sed -n 's/^APP_URL=//p' "$PREFIX/shared/.env" | tail -n 1)" ;;
     esac
@@ -822,6 +846,9 @@ configure_services() {
         \"*\") allowed_origins="${allowed_origins#\"}"; allowed_origins="${allowed_origins%\"}" ;;
         \'*\') allowed_origins="${allowed_origins#\'}"; allowed_origins="${allowed_origins%\'}" ;;
     esac
+    if [ -z "${allowed_origins//[[:space:],]/}" ]; then
+        printf '\nWarning: console proxy ALLOWED_ORIGINS is empty; the console proxy will refuse to start in production. Set CONSOLE_PROXY_ALLOWED_ORIGINS or APP_URL in %s/shared/.env, then rerun this installer.\n' "$PREFIX" >&2
+    fi
     install -m 0640 -o root -g "$APP_USER" /dev/null "$PREFIX/shared/console-proxy.env"
     printf 'CONSOLE_PROXY_SECRET=%s\nALLOWED_ORIGINS=%s\n' "$secret" "$allowed_origins" > "$PREFIX/shared/console-proxy.env"
 
@@ -1363,6 +1390,7 @@ recover() {
 }
 
 main() {
+    local -a invocation=("$@")
     if [ "${0##*/}" = proxmotion ]; then
         case "${1:-}" in
             upgrade|version|rollback|restore) ;;
@@ -1402,6 +1430,14 @@ main() {
     local pending="$PREFIX/upgrade.pending" current
     if [ "$managed_upgrade" = 1 ]; then
         current="$(cat "$PREFIX/current/panel/VERSION")"
+        if [ -n "${PROXMOTION_INSTALLER_HANDOVER:-}" ]; then
+            # Pin automatic discovery to the release already verified by the
+            # previous process, without recording a pending upgrade before backup.
+            version="${PROXMOTION_INSTALLER_HANDOVER##*/}"
+            version_is_valid "$version" \
+                && [ "$PROXMOTION_INSTALLER_HANDOVER" = "$PREFIX/releases/$version" ] \
+                || die "Invalid installer handover target."
+        fi
         select_upgrade_target "$current" "$pending"
     elif [ -f "$pending" ]; then
         die "A managed upgrade is pending. Rerun sudo proxmotion upgrade to finish it."
@@ -1413,11 +1449,12 @@ main() {
     check_system
     if [ "$managed_upgrade" = 1 ]; then
         release="$PREFIX/releases/$version"
-        if [ -f "$pending" ] && [ -d "$release" ]; then
+        if { [ -f "$pending" ] || [ -n "${PROXMOTION_INSTALLER_HANDOVER:-}" ]; } && [ -d "$release" ]; then
             require_release_files "$release"
         else
             fetch_release
         fi
+        handover_release_installer "${invocation[@]}"
         if [ ! -f "$pending" ]; then
             backup_before_upgrade "$current"
             record_target "$pending"
