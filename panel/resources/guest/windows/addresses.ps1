@@ -14,13 +14,54 @@
 # routes the default route through its gateway and removes the configured
 # address unless it is still listed. Registers a scheduled task that runs it
 # again at every startup. Safe to run any number of times.
+param([string]$Card = '')
+
 $ErrorActionPreference = 'Stop'
 
 $dir = 'C:\ProgramData\Proxmotion'
 $state = Join-Path $dir 'addresses.applied'
 $config = Get-Content -Raw -Path (Join-Path $dir 'addresses.json') | ConvertFrom-Json
 
+# Each card uses the same MAC-based implementation and separate persistent state.
+if (-not $Card -and $config.cards) {
+    foreach ($record in $config.cards) {
+        & $PSCommandPath -Card ([string]$record)
+    }
+    exit 0
+}
+
+$stateDir = $dir
+if ($Card) {
+    $fields = $Card.Split('|')
+    if ($fields.Count -ne 9 -or $fields[0] -notmatch '^net[0-3]$' -or $fields[1] -notmatch '^[0-9a-fA-F:]{17}$') {
+        throw 'Invalid network card inputs.'
+    }
+    $config = [pscustomobject]@{
+        mac = $fields[1]; primary_ipv4 = $fields[2]; gateway_ipv4 = $fields[3]
+        primary_ipv6 = $fields[4]; gateway_ipv6 = $fields[5]
+        cloudinit_ipv4 = $fields[6]; cloudinit_ipv6 = $fields[7]
+        addresses = @($fields[8].Split(',') | Where-Object { $_ })
+    }
+    $stateDir = Join-Path $dir ('cards\' + $fields[1].Replace(':', '').ToLowerInvariant())
+    if (-not (Test-Path $stateDir) -and $fields[0] -eq 'net0') {
+        New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+        foreach ($file in @('addresses.applied', 'primary-ipv4.applied', 'primary-ipv6.applied')) {
+            $legacy = Join-Path $dir $file
+            if (Test-Path $legacy) { Copy-Item -Path $legacy -Destination (Join-Path $stateDir $file) }
+        }
+    }
+    New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+    $state = Join-Path $stateDir 'addresses.applied'
+}
+
 $mac = ([string]$config.mac).Replace(':', '-').ToUpperInvariant()
+if (-not $Card) {
+    $cardState = Join-Path $dir ('cards\' + ([string]$config.mac).Replace(':', '').ToLowerInvariant())
+    if (Test-Path $cardState) {
+        $stateDir = $cardState
+        $state = Join-Path $stateDir 'addresses.applied'
+    }
+}
 
 # One run at a time: after a start the scheduled task below and the panel's own
 # run overlapped, and the second failed to write addresses.applied ("used by
@@ -77,6 +118,11 @@ if (-not $adapter) {
 }
 
 $index = $adapter.ifIndex
+if ($Card -and $fields[0] -ne 'net0') {
+    $adapter | Enable-NetAdapter -Confirm:$false
+    Set-NetIPInterface -InterfaceIndex $index -Dhcp Disabled
+    Set-NetIPInterface -InterfaceIndex $index -AddressFamily IPv6 -RouterDiscovery Disabled
+}
 
 # Only well-formed addresses with a prefix are used.
 function Split-Address([string]$entry) {
@@ -128,7 +174,7 @@ Set-Content -Path $state -Value $wanted -Encoding ASCII
 function Set-Primary([string]$family) {
     $text = [string]$config."primary_ipv$family"
     $primary = Split-Address $text
-    $file = Join-Path $dir "primary-ipv$family.applied"
+    $file = Join-Path $stateDir "primary-ipv$family.applied"
     $previous = ''
 
     if (Test-Path $file) {
@@ -136,6 +182,10 @@ function Set-Primary([string]$family) {
     }
 
     if (-not $primary) {
+        if ($previous) {
+            $oldDefault = if ($family -eq '4') { '0.0.0.0/0' } else { '::/0' }
+            Get-NetRoute -InterfaceIndex $index -DestinationPrefix $oldDefault -ErrorAction SilentlyContinue | Remove-NetRoute -Confirm:$false
+        }
         # The server lost its last address of this version: drop the one applied earlier.
         $address = Split-Address $previous
         if ($address -and $wanted -notcontains $previous) {
@@ -186,3 +236,12 @@ function Set-Primary([string]$family) {
 
 Set-Primary '4'
 Set-Primary '6'
+
+# A secondary adapter needs an eligible source for its connected networks;
+# SkipAsSource on every address would force traffic to use net0's address.
+if ($Card) {
+    foreach ($family in @('InterNetwork', 'InterNetworkV6')) {
+        $first = $wanted | ForEach-Object { Split-Address $_ } | Where-Object { $_ -and ([System.Net.IPAddress]::Parse($_.Address)).AddressFamily.ToString() -eq $family } | Select-Object -First 1
+        if ($first) { Set-NetIPAddress -InterfaceIndex $index -IPAddress $first.Address -SkipAsSource $false }
+    }
+}

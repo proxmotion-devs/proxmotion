@@ -378,16 +378,16 @@ final readonly class QemuResource
      *
      * @return bool whether net0 had to be changed
      */
-    public function enableInterfaceFirewall(int $vmid): bool
+    public function enableInterfaceFirewall(int $vmid, int $card = 0): bool
     {
-        $net0 = (string) (($this->config($vmid) ?? [])['net0'] ?? '');
+        $net0 = (string) (($this->config($vmid) ?? [])['net'.$card] ?? '');
 
         if ($net0 === '' || self::interfaceFirewalled($net0)) {
             return false;
         }
 
         $options = array_values(array_filter(explode(',', $net0), fn (string $option) => ! str_starts_with($option, 'firewall=')));
-        $this->updateConfig($vmid, ['net0' => implode(',', [...$options, 'firewall=1'])]);
+        $this->updateConfig($vmid, ['net'.$card => implode(',', [...$options, 'firewall=1'])]);
 
         return true;
     }

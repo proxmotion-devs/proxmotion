@@ -85,6 +85,7 @@ use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Exceptions\TaskAlreadyRunning;
 use App\Provisioning\IpAllocator;
 use App\Provisioning\Moves\DiskMover;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Placement\NodePlacer;
 use App\Provisioning\ResourceChanger;
@@ -207,6 +208,8 @@ class ServerController extends Controller
                 return $pools->map(fn (IpPool $pool) => [
                     'value' => $pool->uuid,
                     'label' => "{$pool->name} ({$pool->network})",
+                    'bridge' => $pool->bridge,
+                    'vlan_tag' => $pool->vlan_tag,
                     'location' => $pool->location->uuid,
                     'network_model' => $pool->network_model,
                     'free' => $summaries[$pool->id]['free'] ?? 0,
@@ -320,6 +323,8 @@ class ServerController extends Controller
                 ->map(fn (AppRecipe $app) => ['app' => $app, 'problem' => $eligibility->forServer($app, $server)]);
         };
 
+        $cardNetworks = array_map(fn (array $card) => $card['bridge'].'|'.($card['vlan_tag'] ?? ''), (new NetworkCards)->cards($server));
+
         $page = Inertia::render('admin/servers/Show', [
             'server' => [
                 'uuid' => $server->uuid,
@@ -366,6 +371,7 @@ class ServerController extends Controller
                     'version' => $address->pool->version,
                     'primary' => $server->ipAddresses->first(fn (IpAddress $other) => $other->pool->version === $address->pool->version)?->is($address) ?? false,
                     'pool' => ['uuid' => $address->pool->uuid, 'name' => $address->pool->name],
+                    'card' => array_search(NetworkCards::key($address->pool), $cardNetworks, true),
                     'ptr' => $address->ptr,
                     'rdns_available' => $address->pool->network_model !== NetworkModel::Nat,
                     'ptr_pending' => $address->ptr !== null && $address->ptr_synced_at === null,
@@ -444,15 +450,18 @@ class ServerController extends Controller
                 ];
             },
             // Pools addresses may be added from: same location, network model, bridge and VLAN (docs/adr/0028).
-            'addressPools' => function () use ($server, $ips) {
+            'addressPools' => function () use ($server, $ips, $cardNetworks) {
                 $pools = collect(IpVersion::cases())
-                    ->flatMap(fn (IpVersion $version) => $ips->sameNetworkPools($server->location, $server->network_model, $version, $server->ipAddresses->first()?->pool));
+                    ->flatMap(fn (IpVersion $version) => $ips->sameNetworkPools($server->location, $server->network_model, $version));
                 $summaries = $ips->freeIpv4Summaries($pools, self::CHOOSABLE_ADDRESSES);
 
                 return $pools->map(fn (IpPool $pool) => [
                     'value' => $pool->uuid,
                     'label' => "{$pool->name} ({$pool->network})",
+                    'bridge' => $pool->bridge,
+                    'vlan_tag' => $pool->vlan_tag,
                     'version' => $pool->version,
+                    'card' => array_search(NetworkCards::key($pool), $cardNetworks, true),
                     // IPv6 pools make new addresses inside their network on demand.
                     'free' => $pool->version === IpVersion::V4 ? ($summaries[$pool->id]['free'] ?? 0) : null,
                     'addresses' => $pool->version === IpVersion::V4 ? ($summaries[$pool->id]['addresses'] ?? []) : [],

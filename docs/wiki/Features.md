@@ -914,3 +914,7 @@ See `panel/.env.example` for the full list (database, Redis, mail, …).
 ### Panel system health
 
 The staff-only **System health** page requires `system_health.view` and unrestricted resource scope. It reports database sizing, cache and queue connectivity, worker and scheduler heartbeats, runtime requirements and disk usage, with dated observations and fix hints. It refreshes every 30 seconds. Configuration checks do not establish host service readiness; the host agent of ADR 0072 is not installed by this feature. PHP cannot inspect proxy settings in a separate process environment.
+
+### Network cards for additional VLANs (1.0.8)
+
+Addresses on different bridge/VLAN pairs get separate network cards (at most four). net0 follows the primary network; card indices and MACs survive reinstall, rebuild, backup restore and snapshot rollback. Each card has its own anti-spoofing IP set and the package's port rate. The address editor and creation wizard offer pools across networks. Extra interfaces are configured by MAC through the guest agent without changing cloud-init identity. [IP pool guide](../guides/ip-pools.md), [ADR 0076](../adr/0076-network-cards-per-vlan.md). Automated fixtures cover the implementation; real multi-card hotplug and guest networking have not been verified.

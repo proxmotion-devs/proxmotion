@@ -16,6 +16,7 @@ use App\Models\GuestScriptLog;
 use App\Models\OsTemplate;
 use App\Models\Server;
 use App\Models\Task;
+use App\Provisioning\Network\NetworkCards;
 use App\Proxmox\Data\GuestExecStatus;
 use App\Proxmox\Exceptions\GuestAgentException;
 use App\Proxmox\Exceptions\GuestCommandCancelled;
@@ -420,6 +421,9 @@ final readonly class GuestScripts
         }
 
         $config = $client->qemu($server->node->name)->config($server->vmid) ?? [];
+        if ($slot->event === GuestScriptEvent::AddressesChanged) {
+            (new NetworkCards)->recordMacs($server, $config);
+        }
         $mac = self::macOf($config);
 
         if ($mac === null && $slot->custom === null && $slot->event === GuestScriptEvent::AddressesChanged) {
@@ -539,7 +543,7 @@ final readonly class GuestScripts
      */
     public function afterInstall(Task $task, Server $server): void
     {
-        if ($this->addresses->additional($server) !== []) {
+        if ($this->addresses->additional($server) !== [] || count((new NetworkCards)->cards($server)) > 1) {
             $this->run($task, $server, GuestScriptEvent::AddressesChanged);
         }
 
@@ -861,7 +865,8 @@ final readonly class GuestScripts
             // The primary may differ from the one cloud-init configured (docs/adr/0011).
             GuestScriptEvent::AddressesChanged => ['addresses' => $this->addresses->additional($server)]
                 + $this->addresses->primaries($server)
-                + GuestAddresses::cloudInit($config),
+                + GuestAddresses::cloudInit($config)
+                + ($this->addresses->cards($server, $config) === [] ? [] : ['cards' => $this->addresses->cards($server, $config)]),
             GuestScriptEvent::DiskResized => ['disk_mib' => $server->disk_mib],
             GuestScriptEvent::PasswordReset => ['username' => $platform->administrator()],
             GuestScriptEvent::HostnameChanged => ['previous_hostname' => is_string($task?->input['previous_hostname'] ?? null) ? $task->input['previous_hostname'] : null],

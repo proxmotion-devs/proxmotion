@@ -21,6 +21,7 @@ use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\IpAllocator;
 use App\Provisioning\Moves\ServerMover;
 use App\Provisioning\Moves\TargetFingerprint;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
 use App\Provisioning\Stages\HandlesDeadline;
@@ -488,6 +489,10 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
      */
     private function targetBridge(ServerMove $move): string
     {
+        if ($move->kind !== ServerMoveKind::Location && count((new NetworkCards)->cards($move->server)) > 1) {
+            return '1'; // Proxmox's identity bridge mapping.
+        }
+
         $address = $move->kind === ServerMoveKind::Location
             ? $move->reservedAddresses()->with('pool')->first()
             : $move->server->ipAddresses()->with('pool')->first();
@@ -598,8 +603,8 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         $current = $qemu->config($server->vmid) ?? [];
         $params = $this->network->proxmoxParams($server, is_string($current['net0'] ?? null) ? $current['net0'] : null);
 
+        $this->network->applyCards($server, $qemu);
         $qemu->updateConfig($server->vmid, array_filter([
-            'net0' => $params['net0'] ?? null,
             'nameserver' => $params['nameserver'] ?? null,
             'description' => VmLabels::description($server),
         ], fn ($value) => $value !== null));
@@ -628,11 +633,11 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
     {
         $server = $this->server($move);
         $qemu = $this->target($move)->qemu($move->targetNode->name);
-        $addresses = $this->network->antiSpoofingAddresses($server);
 
-        $qemu->enableAntiSpoofing($server->vmid, $addresses);
-        $qemu->pruneAntiSpoofing($server->vmid, $addresses);
-        $qemu->enableInterfaceFirewall($server->vmid);
+        $this->network->applyAntiSpoofing($server, $qemu);
+        foreach ((new NetworkCards)->cards($server) as $index => $card) {
+            $qemu->enableInterfaceFirewall($server->vmid, $index);
+        }
         $this->firewallRules->apply($qemu, $server, always: true);
         $this->firewall->recheck($server, $qemu);
         $task->completeStep('firewall');

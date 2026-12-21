@@ -23,6 +23,7 @@ use App\Models\Task;
 use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\LinkedClones;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
 use App\Provisioning\ResourceLimits;
@@ -484,6 +485,18 @@ final readonly class CreateServerPipeline implements StagedPipeline
             : null;
         $net0 = $previousNet0 ?? $preservedNet0 ?? (is_string($current['net0'] ?? null) ? $current['net0'] : null);
 
+        // The deleted VM's real net0 MAC wins over the one stored for card 0: an
+        // administrator may have changed it in Proxmox, and licences or DHCP leases
+        // follow it (ADR 0076).
+        $previousMac = $previousNet0 !== null ? $this->network->macAddress(['net0' => $previousNet0]) : null;
+        if ($previousMac !== null) {
+            $cards = $server->network_cards ?? [];
+            if (isset($cards[0]) && strcasecmp((string) ($cards[0]['mac'] ?? ''), $previousMac) !== 0) {
+                $cards[0]['mac'] = $previousMac;
+                $server->forceFill(['network_cards' => $cards])->save();
+            }
+        }
+
         $params = [
             'name' => $server->vmName(),
             'description' => VmLabels::description($server),
@@ -496,7 +509,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
             // Cloudbase-Init's own `username` decides and the field only labels the VM.
             'ciuser' => $this->guestScripts->platform($server)->administrator(),
             'ciupgrade' => 0,
-            ...$this->network->proxmoxParams($server, $net0),
+            ...$this->network->proxmoxParams($server, ['net0' => $net0] + $current),
         ];
 
         if ($server->root_password !== null) {
@@ -514,7 +527,7 @@ final readonly class CreateServerPipeline implements StagedPipeline
 
         // Proxmox generates the MAC address on clone; record the one the VM really has.
         $config = $qemu->config($server->vmid) ?? [];
-        $server->forceFill(['mac_address' => $this->network->macAddress($config)])->save();
+        (new NetworkCards)->recordMacs($server, $config);
         $task->completeStep('configure', VmLabels::applyTags($qemu, $server));
 
         return null;
@@ -619,12 +632,10 @@ final readonly class CreateServerPipeline implements StagedPipeline
     private function firewall(Task $task, Server $server): null
     {
         $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
-        $addresses = $this->network->antiSpoofingAddresses($server);
         // The clone carries the template's firewall file (rules, IP set entries,
         // aliases): only what the panel writes may stay on the new VM.
         $qemu->removeLeftoverFirewall($server->vmid);
-        $qemu->enableAntiSpoofing($server->vmid, $addresses);
-        $qemu->pruneAntiSpoofing($server->vmid, $addresses);
+        $this->network->applyAntiSpoofing($server, $qemu);
         // A reinstall onto the other platform: SSH ⇄ RDP (docs/adr/0035 §3).
         $note = $task->type === TaskType::Reinstall ? ServerFirewalls::followPlatform($server) : null;
 

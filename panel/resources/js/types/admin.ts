@@ -628,6 +628,7 @@ export type MoveOptions = {
 
 /** One address on the server page. */
 export type ServerAddress = {
+    card?: number | false;
     address: string;
     version: 4 | 6;
     /** The primary address of its version (listed first). */
@@ -640,6 +641,9 @@ export type ServerAddress = {
 
 /** A pool addresses may be added from (same location, network model, bridge and VLAN; docs/adr/0028). */
 export type AddressPoolOption = Option & {
+    bridge?: string;
+    vlan_tag?: number | null;
+    card?: number | false;
     version: 4 | 6;
     /** Free IPv4 addresses; null for IPv6 pools, which make new addresses on demand. */
     free: number | null;
@@ -1085,6 +1089,8 @@ export type PlacementGroup = {
 
 /** An active IPv4 pool offered on the create form, with its first free addresses. */
 export type Ipv4PoolOption = Option & {
+    bridge?: string;
+    vlan_tag?: number | null;
     location: string;
     network_model: NetworkModel;
     /** All free addresses; `addresses` may list only the first of them. */

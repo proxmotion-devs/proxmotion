@@ -8,6 +8,8 @@ use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
 use App\Models\IpAddress;
 use App\Models\Server;
+use App\Proxmox\Resources\LxcResource;
+use App\Proxmox\Resources\QemuResource;
 use App\Support\Network\Cidr;
 
 /**
@@ -16,26 +18,23 @@ use App\Support\Network\Cidr;
  *
  * Limitation: Proxmox's built-in cloud-init configures one IPv4 and one IPv6
  * address per interface. Additional addresses are assigned and allowed by the
- * anti-spoofing filter, but must be configured inside the OS for now.
+ * anti-spoofing filter; the address guest script configures them by MAC (ADR 0076).
  */
 final class NetworkConfig
 {
     /**
-     * @param  string|null  $currentNet0  the VM's current net0, to keep its MAC address
+     * @param  string|array<string, mixed>|null  $currentNet0  the VM's current net0, to keep its MAC address
      * @return array<string, string>
      */
-    public function proxmoxParams(Server $server, ?string $currentNet0 = null): array
+    public function proxmoxParams(Server $server, string|array|null $currentNet0 = null): array
     {
         $addresses = $server->ipAddresses()->with('pool')->orderBy('id')->get();
-        $ipv4 = $addresses->first(fn (IpAddress $address) => $address->pool->version === IpVersion::V4);
-        $ipv6 = $addresses->first(fn (IpAddress $address) => $address->pool->version === IpVersion::V6);
-        $primary = $ipv4 ?? $ipv6;
 
-        $params = [];
-
-        if ($primary !== null) {
-            $params['net0'] = $this->net0($server, $primary, $currentNet0);
-        }
+        $current = is_array($currentNet0) ? $currentNet0 : ['net0' => $currentNet0];
+        $params = $this->interfaces($server, $current);
+        $card0 = (new NetworkCards)->cards($server)[0]['addresses'] ?? [];
+        $ipv4 = collect($card0)->first(fn (IpAddress $ip) => $ip->pool->version === IpVersion::V4);
+        $ipv6 = collect($card0)->first(fn (IpAddress $ip) => $ip->pool->version === IpVersion::V6);
 
         $ipconfig = [];
 
@@ -68,6 +67,97 @@ final class NetworkConfig
         }
 
         return $params;
+    }
+
+    /**
+     * @param  array<string, mixed>  $current
+     * @param  list<int>  $except
+     * @return array<string, string>
+     */
+    public function interfaces(Server $server, array $current = [], array $except = []): array
+    {
+        $params = [];
+        foreach ((new NetworkCards)->cards($server, $except) as $index => $card) {
+            $key = 'net'.$index;
+            $keepCurrent = $card['mac'] !== null || ($index === 0 && ($server->network_cards === null || $server->provisioned_at === null));
+            $params[$key] = $this->net0($server, $card['addresses'][0], $keepCurrent && is_string($current[$key] ?? null) ? $current[$key] : null, $card['mac']);
+        }
+
+        return $params;
+    }
+
+    /** LXC names match their stable card indices; only the primary routes by default.
+     * @param  array<string, mixed>  $current
+     * @return array<string, string>
+     */
+    public function containerInterfaces(Server $server, array $current = []): array
+    {
+        $result = [];
+        $interfaces = $this->interfaces($server, $current);
+        $config = $this->proxmoxParams($server, $current);
+        foreach ((new NetworkCards)->cards($server) as $index => $card) {
+            $key = 'net'.$index;
+            $parts = explode(',', $interfaces[$key]);
+            $model = array_shift($parts);
+            if (str_contains((string) $model, '=')) {
+                $parts[] = 'hwaddr='.explode('=', (string) $model, 2)[1];
+            }
+            $ip = $index === 0 ? ($config['ipconfig0'] ?? '') : '';
+            if ($index !== 0) {
+                foreach ($card['addresses'] as $address) {
+                    $name = $address->pool->version === IpVersion::V4 ? 'ip' : 'ip6';
+                    $prefix = $server->network_model === NetworkModel::Routed && $name === 'ip' ? 32 : Cidr::parse($address->pool->network)->prefix;
+                    $parts[] = $name.'='.$address->address.'/'.$prefix;
+                }
+            }
+            $result[$key] = implode(',', ['name=eth'.$index, ...$parts, ...($ip === '' ? [] : [$ip])]);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Configure cards without touching cloud-init identity.
+     *
+     * @param  list<int>  $except
+     */
+    public function applyCards(Server $server, QemuResource $guest, array $except = []): void
+    {
+        $current = $guest->config($server->vmid) ?? [];
+        $params = $this->interfaces($server, $current, $except);
+        $delete = array_values(array_filter(array_keys($current), fn (string $key) => preg_match('/^net[0-9]+$/', $key) === 1 && ! isset($params[$key])));
+        $guest->updateConfig($server->vmid, $params, $delete);
+        (new NetworkCards)->recordMacs($server, $guest->config($server->vmid) ?? [], $except);
+        $pending = array_filter(array_keys($guest->pendingChanges($server->vmid)), fn (string $key) => preg_match('/^net[0-9]+$/', $key) === 1);
+        if ($pending !== []) {
+            $server->forceFill(['reboot_required' => true, 'guest_refresh_pending' => true])->save();
+        }
+    }
+
+    /**
+     * Exactly one anti-spoofing set per card, including its own link-local address.
+     *
+     * @param  list<int>  $except
+     */
+    public function applyAntiSpoofing(Server $server, QemuResource|LxcResource $guest, array $except = []): void
+    {
+        $cards = (new NetworkCards)->cards($server, $except);
+        $active = [];
+        foreach ($cards as $index => $card) {
+            $active[] = 'ipfilter-net'.$index;
+            $keep = array_map(fn (IpAddress $ip) => $ip->address, $card['addresses']);
+            $link = self::linkLocalAddress($card['mac']);
+            if ($link !== null) {
+                $keep[] = $link;
+            }
+            $guest->enableAntiSpoofing($server->vmid, $keep, $index);
+            $guest->pruneAntiSpoofing($server->vmid, $keep, $index);
+        }
+        foreach ($guest->ipsetNames($server->vmid) as $name) {
+            if (preg_match('/^ipfilter-net([0-9]+)$/', $name, $match) === 1 && ! in_array($name, $active, true)) {
+                $guest->pruneAntiSpoofing($server->vmid, [], (int) $match[1]);
+            }
+        }
     }
 
     /**
@@ -120,7 +210,7 @@ final class NetworkConfig
         return (string) inet_ntop($packed);
     }
 
-    private function net0(Server $server, IpAddress $primary, ?string $currentNet0): string
+    private function net0(Server $server, IpAddress $primary, ?string $currentNet0, ?string $storedMac = null): string
     {
         $model = 'virtio';
         $modelFound = false;
@@ -184,7 +274,10 @@ final class NetworkConfig
 
         // A provider-issued virtual MAC (failover IPs) wins; otherwise keep the
         // VM's MAC so re-running provisioning doesn't change it.
-        $mac = $primary->mac_address ?? $currentMac ?? $this->macOf($currentNet0);
+        $mac = $storedMac ?? $primary->mac_address ?? $currentMac ?? $this->macOf($currentNet0);
+        if ($mac !== null && $currentMac !== null && strcasecmp($mac, $currentMac) === 0) {
+            $mac = $currentMac;
+        }
         $parts = [$mac !== null ? "{$model}={$mac}" : $model, "bridge={$primary->pool->bridge}", 'firewall=1'];
 
         if ($primary->pool->vlan_tag !== null) {

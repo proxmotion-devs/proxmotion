@@ -13,6 +13,7 @@ use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Placement\NodePlacer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -76,6 +77,8 @@ final readonly class ResourceChanger
                     ...$target->limits->columns(),
                     ...$target->slots->columns(),
                 ])->save();
+
+                (new NetworkCards)->reserve($server, $release);
 
                 return $this->tasks->start($server, TaskType::ChangeResources, $actor, input: [
                     'release_address_ids' => $release,

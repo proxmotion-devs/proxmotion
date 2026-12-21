@@ -30,7 +30,7 @@ final class LxcResource
      * degraded (verified 2026-12-09, PVE 9.3.1). Tokens of other users than
      * root@pam may set it; other feature flags they may not.
      *
-     * @param  array{vmid: int, ostemplate: string, rootfs: string, hostname: string, cores: int, memory: int, net0: string, pool?: string, description?: string, nameserver?: string, password?: string, 'ssh-public-keys'?: string}  $config
+     * @param  array<string, int|string>  $config
      */
     public function create(#[SensitiveParameter] array $config): Upid
     {

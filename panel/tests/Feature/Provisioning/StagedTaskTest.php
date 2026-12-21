@@ -234,6 +234,8 @@ class StagedTaskTest extends TestCase
         $vm = &$this->proxmox->vms[$server->vmid];
         $vm['config']['net0'] = (string) preg_replace('/=[0-9A-F:]{17}/i', '=BC:24:11:AA:BB:CC', (string) $vm['config']['net0']);
         unset($vm);
+        // Legacy servers may have no persisted card identity yet.
+        $server->forceFill(['network_cards' => null, 'mac_address' => null])->save();
 
         Queue::fake([RunServerTask::class]);
         $this->proxmox->runningPolls['qmdestroy'] = 1;

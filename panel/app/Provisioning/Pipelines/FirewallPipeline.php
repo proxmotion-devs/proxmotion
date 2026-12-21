@@ -6,6 +6,7 @@ namespace App\Provisioning\Pipelines;
 
 use App\Domain\Infrastructure\FirewallChecker;
 use App\Models\Task;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\ServerFirewall;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\Resources\QemuResource;
@@ -36,7 +37,9 @@ final readonly class FirewallPipeline
             if ((int) ($qemu->firewallOptions($server->vmid)['enable'] ?? 0) !== 1) {
                 $qemu->enableFirewall($server->vmid);
             }
-            $qemu->enableInterfaceFirewall($server->vmid);
+            foreach ((new NetworkCards)->cards($server) as $index => $card) {
+                $qemu->enableInterfaceFirewall($server->vmid, $index);
+            }
         }
 
         // Read it back at once: a firewall drift closes now, not after the next sync.

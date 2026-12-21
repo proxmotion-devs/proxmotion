@@ -18,8 +18,17 @@ const props = defineProps<Ipv4FieldsProps>();
 const pool = defineModel<string>('pool', { required: true });
 const addresses = defineModel<string[]>('addresses', { required: true });
 
-const { search, poolOptions, chosenPool, shown, toggle, full, addressError } =
-    useServerIpv4(props, pool, addresses);
+const {
+    search,
+    poolOptions,
+    chosenPool,
+    shown,
+    toggle,
+    full,
+    addressError,
+    addressLabel,
+    canChoose,
+} = useServerIpv4(props, pool, addresses);
 </script>
 
 <template>
@@ -70,10 +79,16 @@ const { search, poolOptions, chosenPool, shown, toggle, full, addressError } =
                 >
                     <Checkbox
                         :model-value="addresses.includes(address)"
-                        :disabled="full && !addresses.includes(address)"
+                        :disabled="
+                            (full && !addresses.includes(address)) ||
+                            !canChoose(address)
+                        "
                         @update:model-value="(value) => toggle(address, value)"
                     />
                     {{ address }}
+                    <span class="font-sans text-xs text-muted-foreground">{{
+                        addressLabel(address)
+                    }}</span>
                     <span
                         v-if="addresses[0] === address"
                         class="font-sans text-xs text-muted-foreground"

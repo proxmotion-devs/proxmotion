@@ -17,6 +17,7 @@ final readonly class PlacementRules
      * @param  Collection<int, PlacementGroup>|null  $groups  placement groups (nodes and storages loaded) to stay in; null for none (docs/adr/0020)
      * @param  Node|null  $node  a node chosen by an administrator; null to pick one
      * @param  string|null  $storage  the name of a storage of the chosen node; null to pick one
+     * @param  list<string>  $bridges  every additional bridge the guest needs
      * @param  list<int>  $busyClusters  clusters temporarily at their bulk installation limit
      */
     public function __construct(
@@ -24,5 +25,6 @@ final readonly class PlacementRules
         public ?Node $node = null,
         public ?string $storage = null,
         public array $busyClusters = [],
+        public array $bridges = [],
     ) {}
 }

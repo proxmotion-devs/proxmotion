@@ -35,7 +35,7 @@ const fields = [
 <template>
     <div class="grid gap-4 sm:grid-cols-3">
         <FormField
-            v-for="field in container ? fields.slice(0, 3) : fields"
+            v-for="field in container ? fields.slice(0, 4) : fields"
             :key="field.key"
             :label="field.label"
             :for="field.key"

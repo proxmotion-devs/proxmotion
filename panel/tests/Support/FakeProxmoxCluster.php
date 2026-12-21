@@ -486,10 +486,26 @@ class FakeProxmoxCluster
             (bool) preg_match('#^/nodes/([^/]+)/vzdump$#', $path, $m) && $method === 'POST' => $this->vzdump($m[1], $data),
             (bool) preg_match('#^/nodes/([^/]+)/storage/([^/]+)/content$#', $path, $m) && $method === 'GET' => $this->backupList(urldecode($m[2]), $query),
             (bool) preg_match('#^/nodes/([^/]+)/storage/([^/]+)/content/(.+)$#', $path, $m) && $method === 'DELETE' => $this->deleteBackupVolume($m[1], urldecode($m[2]), urldecode($m[3])),
+            (bool) preg_match('#^/nodes/([^/]+)/lxc$#', $path, $m) && $method === 'POST' => $this->createContainer($m[1], $data),
             (bool) preg_match('#^/nodes/([^/]+)/qemu$#', $path, $m) && $method === 'POST' => $this->restoreBackup($m[1], $data),
-            (bool) preg_match('#^/nodes/([^/]+)/qemu/(\d+)(.*)$#', $path, $m) => $this->qemu($method, $m[1], (int) $m[2], $m[3], $data),
+            (bool) preg_match('#^/nodes/([^/]+)/(?:qemu|lxc)/(\d+)(.*)$#', $path, $m) => $this->qemu($method, $m[1], (int) $m[2], $m[3], $data),
             default => Http::response(['data' => null], 501),
         };
+    }
+
+    /** @param array<string, mixed> $data */
+    private function createContainer(string $node, array $data): PromiseInterface
+    {
+        $vmid = (int) $data['vmid'];
+        foreach ($data as $key => &$value) {
+            if (preg_match('/^net[0-9]+$/', $key) === 1 && is_string($value) && ! str_contains($value, 'hwaddr=')) {
+                $value .= ',hwaddr=BC:24:11:'.sprintf('%02X:%02X:%02X', $vmid % 256, random_int(0, 255), random_int(0, 255));
+            }
+        }
+        unset($value);
+        $this->vms[$vmid] = ['node' => $node, 'pool' => isset($data['pool']) ? (string) $data['pool'] : null, 'template' => false, 'status' => 'stopped', 'config' => $data, 'ipset' => null, 'firewall' => [], 'rules' => []];
+
+        return $this->upid($node, 'vzcreate', $vmid);
     }
 
     /**
@@ -858,17 +874,20 @@ class FakeProxmoxCluster
      */
     private function defaultInterfaces(int $vmid): array
     {
-        $config = $this->vms[$vmid]['config'];
-        $mac = preg_match('/=([0-9A-F]{2}(:[0-9A-F]{2}){5})/i', (string) ($config['net0'] ?? ''), $match) === 1 ? strtolower($match[1]) : '';
-        $addresses = array_map(fn (string $cidr) => [
-            'ip-address' => explode('/', $cidr)[0],
-            'ip-address-type' => str_contains($cidr, ':') ? 'ipv6' : 'ipv4',
-        ], $this->vms[$vmid]['ipset'] ?? []);
+        $interfaces = [['name' => 'lo', 'hardware-address' => '00:00:00:00:00:00', 'ip-addresses' => [['ip-address' => '127.0.0.1', 'ip-address-type' => 'ipv4']]]];
+        foreach ($this->vms[$vmid]['config'] as $key => $value) {
+            if (preg_match('/^net([0-9]+)$/', $key, $number) !== 1 || ! is_string($value)) {
+                continue;
+            }
+            $mac = preg_match('/=([0-9A-F]{2}(:[0-9A-F]{2}){5})/i', $value, $match) === 1 ? strtolower($match[1]) : '';
+            $entries = $key === 'net0' ? ($this->vms[$vmid]['ipset'] ?? []) : ($this->vms[$vmid]['ipsets']['ipfilter-'.$key] ?? []);
+            $interfaces[] = ['name' => 'eth'.$number[1], 'hardware-address' => $mac, 'ip-addresses' => array_map(fn (string $cidr) => [
+                'ip-address' => explode('/', $cidr)[0],
+                'ip-address-type' => str_contains($cidr, ':') ? 'ipv6' : 'ipv4',
+            ], $entries)];
+        }
 
-        return [
-            ['name' => 'lo', 'hardware-address' => '00:00:00:00:00:00', 'ip-addresses' => [['ip-address' => '127.0.0.1', 'ip-address-type' => 'ipv4']]],
-            ['name' => 'eth0', 'hardware-address' => $mac, 'ip-addresses' => $addresses],
-        ];
+        return $interfaces;
     }
 
     /**
@@ -1008,10 +1027,10 @@ class FakeProxmoxCluster
         }
 
         // Proxmox generates a MAC when none is given.
-        $net0 = (string) ($this->vms[$vmid]['config']['net0'] ?? '');
-
-        if ($net0 !== '' && ! preg_match('/^\w+=[0-9A-F:]{17}/i', $net0)) {
-            $this->vms[$vmid]['config']['net0'] = preg_replace('/^(\w+)/', '$1=BC:24:11:'.sprintf('%02X:%02X:%02X', $vmid % 256, random_int(0, 255), random_int(0, 255)), $net0, 1);
+        foreach ($this->vms[$vmid]['config'] as $key => $net) {
+            if (preg_match('/^net[0-9]+$/', $key) === 1 && is_string($net) && $net !== '' && ! preg_match('/^\w+=[0-9A-F:]{17}/i', $net)) {
+                $this->vms[$vmid]['config'][$key] = preg_replace('/^(\w+)/', '$1=BC:24:11:'.sprintf('%02X:%02X:%02X', $vmid % 256, random_int(0, 255), random_int(0, 255)), $net, 1);
+            }
         }
 
         return $this->ok(null);
@@ -1221,7 +1240,13 @@ class FakeProxmoxCluster
         $vm['pool'] = null;
         $vm['status'] = ($data['online'] ?? '0') === '1' && $vm['status'] === 'running' ? 'running' : 'stopped';
         $vm['config']['scsi0'] = (string) preg_replace('/^[^:]+:[^,]+/', $data['target-storage'].":vm-{$newId}-disk-0", (string) $vm['config']['scsi0']);
-        $vm['config']['net0'] = (string) preg_replace('/bridge=[^,]+/', 'bridge='.$data['target-bridge'], (string) $vm['config']['net0']);
+        if (($data['target-bridge'] ?? '') !== '1') {
+            foreach ($vm['config'] as $key => $value) {
+                if (preg_match('/^net[0-9]+$/', $key) === 1 && is_string($value)) {
+                    $vm['config'][$key] = (string) preg_replace('/bridge=[^,]+/', 'bridge='.$data['target-bridge'], $value);
+                }
+            }
+        }
         $target->vms[$newId] = $vm;
 
         if (($data['delete'] ?? '0') === '1') {

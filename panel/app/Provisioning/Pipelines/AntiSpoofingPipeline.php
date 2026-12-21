@@ -6,6 +6,7 @@ namespace App\Provisioning\Pipelines;
 
 use App\Domain\Infrastructure\FirewallChecker;
 use App\Models\Task;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
 use App\Proxmox\ProxmoxClientFactory;
@@ -31,11 +32,11 @@ final readonly class AntiSpoofingPipeline
     {
         $server = $task->server;
         $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
-        $addresses = $this->network->antiSpoofingAddresses($server);
 
-        $qemu->enableAntiSpoofing($server->vmid, $addresses);
-        $qemu->pruneAntiSpoofing($server->vmid, $addresses);
-        $qemu->enableInterfaceFirewall($server->vmid);
+        $this->network->applyAntiSpoofing($server, $qemu);
+        foreach ((new NetworkCards)->cards($server) as $index => $card) {
+            $qemu->enableInterfaceFirewall($server->vmid, $index);
+        }
         $this->firewallRules->apply($qemu, $server, always: true);
 
         // Read it back at once, so the page shows the result (and the drift closes) now, not after the next sync.

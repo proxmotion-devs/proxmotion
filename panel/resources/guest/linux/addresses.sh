@@ -30,7 +30,55 @@ var() {
     sed -n "s/^$1=//p" "$VARS" | head -n 1
 }
 
+# ADR 0076: apply each card by MAC, with separate persistent state. No eval.
+if [ -z "${PM_CARD:-}" ] && grep -q '^cards=' "$VARS"; then
+    sed -n 's/^cards=//p' "$VARS" | while IFS= read -r card_record; do
+        PM_CARD="$card_record" sh "$0"
+    done
+    exit 0
+fi
+
+if [ -n "${PM_CARD:-}" ]; then
+    IFS='|' read -r card_name card_mac card_primary4 card_gateway4 card_primary6 card_gateway6 card_cloud4 card_cloud6 card_addresses << EOF
+$PM_CARD
+EOF
+    case "$card_name" in net[0-3]) ;; *) exit 2 ;; esac
+    case "$card_mac" in '' | *[!0-9a-fA-F:]* ) exit 2 ;; esac
+    legacy_state="$STATE_DIR"
+    STATE_DIR="$STATE_DIR/cards/$(printf '%s' "$card_mac" | tr -d ':' | tr 'A-F' 'a-f')"
+    # Migrate the old net0 state once, so removed addresses are still recognised.
+    if [ ! -d "$STATE_DIR" ] && [ "$card_name" = net0 ] && [ "$(sed -n 's/^mac=//p' "$VARS" | head -n 1 | tr 'A-F' 'a-f')" = "$(printf '%s' "$card_mac" | tr 'A-F' 'a-f')" ]; then
+        mkdir -p "$STATE_DIR"
+        for applied_file in addresses.applied primary-ipv4.applied primary-ipv6.applied; do
+            if [ -f "$legacy_state/$applied_file" ]; then
+                cp "$legacy_state/$applied_file" "$STATE_DIR/$applied_file"
+            fi
+        done
+    fi
+    STATE="$STATE_DIR/addresses.applied"
+    WANTED="$CONFIG_DIR/$card_name.list"
+    var() {
+        case "$1" in
+            mac) printf '%s\n' "$card_mac" ;;
+            primary_ipv4) printf '%s\n' "$card_primary4" ;;
+            gateway_ipv4) printf '%s\n' "$card_gateway4" ;;
+            primary_ipv6) printf '%s\n' "$card_primary6" ;;
+            gateway_ipv6) printf '%s\n' "$card_gateway6" ;;
+            cloudinit_ipv4) printf '%s\n' "$card_cloud4" ;;
+            cloudinit_ipv6) printf '%s\n' "$card_cloud6" ;;
+        esac
+    }
+fi
+
 mac=$(var mac | tr 'A-F' 'a-f')
+# Returning to one card keeps the state written while the server had several.
+if [ -z "${PM_CARD:-}" ]; then
+    card_state="$STATE_DIR/cards/$(printf '%s' "$mac" | tr -d ':')"
+    if [ -d "$card_state" ]; then
+        STATE_DIR="$card_state"
+        STATE="$STATE_DIR/addresses.applied"
+    fi
+fi
 iface=""
 
 for dev in /sys/class/net/*; do
@@ -45,9 +93,24 @@ if [ -z "$mac" ] || [ -z "$iface" ]; then
     exit 2
 fi
 
+# Extra adapters have no cloud-init configuration. Keep NetworkManager from
+# starting an automatic DHCP connection (and a competing default route).
+if [ -n "${PM_CARD:-}" ] && [ "$card_name" != net0 ]; then
+    if command -v nmcli > /dev/null 2>&1; then
+        mkdir -p /etc/NetworkManager/conf.d
+        printf '[device-proxmotion-%s]\nmatch-device=mac:%s\nmanaged=0\n' "$card_name" "$mac" > "/etc/NetworkManager/conf.d/90-proxmotion-$card_name.conf"
+        nmcli device set "$iface" managed no 2> /dev/null || true
+    fi
+    ip link set dev "$iface" up
+fi
+
 mkdir -p "$STATE_DIR"
 [ -f "$STATE" ] || : > "$STATE"
-sed -n 's/^addresses=//p' "$VARS" > "$WANTED"
+if [ -n "${PM_CARD:-}" ]; then
+    printf '%s\n' "$card_addresses" | tr ',' '\n' > "$WANTED"
+else
+    sed -n 's/^addresses=//p' "$VARS" > "$WANTED"
+fi
 
 # Only addresses (hex digits, dots, colons and a prefix), nothing else reaches `ip`.
 valid() {
@@ -216,7 +279,14 @@ keep_with_networkd() {
     file=$(networkctl status "$iface" 2> /dev/null | sed -n 's/^ *Network File: //p' | head -n 1)
     case "$file" in
         /*.network) ;;
-        *) return 0 ;;
+        *)
+            if [ -z "${PM_CARD:-}" ] || [ "$card_name" = net0 ]; then
+                return 0
+            fi
+            mkdir -p /etc/systemd/network
+            file="/etc/systemd/network/05-proxmotion-$card_name.network"
+            printf '[Match]\nMACAddress=%s\n[Network]\nDHCP=no\nIPv6AcceptRA=no\n' "$mac" > "$file"
+            ;;
     esac
     dir="/etc/systemd/network/$(basename "$file").d"
     conf="$dir/proxmotion-addresses.conf"

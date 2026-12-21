@@ -11,6 +11,7 @@ use App\Enums\OsPlatform;
 use App\Models\IpAddress;
 use App\Models\Server;
 use App\Models\Task;
+use App\Provisioning\Network\NetworkCards;
 use App\Proxmox\Data\GuestNetworkInterface;
 use App\Proxmox\Exceptions\GuestAgentException;
 use App\Proxmox\Exceptions\GuestCommandDisabled;
@@ -250,19 +251,20 @@ final readonly class ServerVerifier
             return $check('skipped', 'The guest agent did not report its network interfaces.');
         }
 
-        $mac = $server->mac_address === null ? null : strtolower($server->mac_address);
-        $interface = array_values(array_filter($interfaces, fn (GuestNetworkInterface $interface) => $mac !== null && $interface->mac === $mac))[0] ?? null;
-
-        if ($interface === null) {
-            return $check('failed', 'No network interface has the MAC address :mac.', ['mac' => (string) $server->mac_address]);
+        foreach ((new NetworkCards)->cards($server) as $card) {
+            $mac = $card['mac'] === null ? null : strtolower($card['mac']);
+            $interface = array_values(array_filter($interfaces, fn (GuestNetworkInterface $interface) => $mac !== null && $interface->mac === $mac))[0] ?? null;
+            if ($interface === null) {
+                return $check('failed', 'No network interface has the MAC address :mac.', ['mac' => (string) $mac]);
+            }
+            $present = array_map(fn (string $ip) => (string) inet_pton($ip), $interface->addresses);
+            $missing = array_values(array_filter(array_map(fn (IpAddress $ip) => $ip->address, $card['addresses']), fn (string $ip) => ! in_array((string) inet_pton($ip), $present, true)));
+            if ($missing !== []) {
+                return $check('failed', 'Missing on :interface: :addresses.', ['interface' => $interface->name, 'addresses' => implode(', ', $missing)]);
+            }
         }
 
-        $present = array_map(fn (string $address) => (string) inet_pton($address), array_filter($interface->addresses, fn (string $address) => filter_var($address, FILTER_VALIDATE_IP) !== false));
-        $missing = array_values(array_filter($expected, fn (string $address) => ! in_array((string) inet_pton($address), $present, true)));
-
-        return $missing === []
-            ? $check('passed')
-            : $check('failed', 'Missing on :interface: :addresses.', ['interface' => $interface->name, 'addresses' => implode(', ', $missing)]);
+        return $check('passed');
     }
 
     /**
