@@ -209,7 +209,7 @@ class GuestScriptController extends Controller
             return back();
         }
 
-        $server = Server::query()->where('uuid', $validated['server'])->firstOrFail();
+        $server = Server::query()->inScope()->where('uuid', $validated['server'])->firstOrFail();
 
         // A draft has never run on customers' servers: anywhere but on a test
         // server it runs only with the hostname typed again.
@@ -276,7 +276,7 @@ class GuestScriptController extends Controller
         $logs = [];
 
         foreach (GuestScriptEvent::cases() as $event) {
-            $logs[$event->value] = array_values(GuestScriptLog::query()
+            $logs[$event->value] = array_values(GuestScriptLog::query()->inScope()
                 ->where('os_template_id', $osTemplate->id)
                 ->where('event', $event->value)
                 // Custom scripts run at events too; they are listed with their script.

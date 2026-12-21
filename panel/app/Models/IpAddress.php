@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
+use App\Models\Concerns\RespectsAccessScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -30,6 +33,8 @@ use Illuminate\Support\Carbon;
 #[Fillable(['address', 'mac_address', 'is_reserved', 'notes'])]
 class IpAddress extends Model
 {
+    use RespectsAccessScope;
+
     /**
      * @return array<string, string>
      */
@@ -57,5 +62,15 @@ class IpAddress extends Model
     public function pool(): BelongsTo
     {
         return $this->belongsTo(IpPool::class, 'ip_pool_id');
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('ip_pool_id'), fn ($pools) => $pools->select('id')->from('ip_pools')->whereIn('location_id', $scope->locations));
     }
 }

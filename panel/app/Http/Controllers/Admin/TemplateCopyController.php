@@ -41,7 +41,7 @@ class TemplateCopyController extends Controller
             'storage' => ['required', 'string', 'max:255'],
         ]);
 
-        $node = Node::query()->where('uuid', $data['node'])->where('cluster_id', $proxmoxTemplate->cluster_id)->first()
+        $node = Node::query()->inScope()->where('uuid', $data['node'])->where('cluster_id', $proxmoxTemplate->cluster_id)->first()
             ?? throw ValidationException::withMessages(['node' => __('Choose a node of the template\'s cluster.')]);
         $storage = $node->storages()->where('name', $data['storage'])->first();
 

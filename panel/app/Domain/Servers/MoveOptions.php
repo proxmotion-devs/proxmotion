@@ -35,7 +35,7 @@ final readonly class MoveOptions
     public function for(Server $server): array
     {
         $refusal = ServerMover::serverRefusal($server);
-        $nodes = Node::query()
+        $nodes = Node::query()->inScope()
             ->where('id', '!=', $server->node_id)
             ->whereHas('cluster', fn ($query) => $query->where('is_active', true))
             ->with(['cluster.location:id,uuid,name', 'storages' => fn ($query) => $query->where('is_available', true)->orderBy('name')])

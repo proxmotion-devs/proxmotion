@@ -26,10 +26,10 @@ final class ResourceSearch
     public function find(string $type, string $term): array
     {
         [$query, $predicate] = match ($type) {
-            'cluster' => [Cluster::query(), self::NAME],
-            'node' => [Node::query()->select(['node_context' => Cluster::query()->select('name')->whereColumn('clusters.id', 'nodes.cluster_id')]), self::NAME." or address like ? escape '!'"],
-            'location' => [Location::query(), self::NAME],
-            'pool' => [IpPool::query(), self::POOL],
+            'cluster' => [Cluster::query()->inScope(), self::NAME],
+            'node' => [Node::query()->inScope()->select(['node_context' => Cluster::query()->select('name')->whereColumn('clusters.id', 'nodes.cluster_id')]), self::NAME." or address like ? escape '!'"],
+            'location' => [Location::query()->inScope(), self::NAME],
+            'pool' => [IpPool::query()->inScope(), self::POOL],
             'package' => [Package::query(), self::NAME],
             'template' => [OsTemplate::query(), self::NAME." or distribution like ? escape '!' or version like ? escape '!'"],
             'app' => [AppRecipe::query()->whereNotNull('latest_version_id'), self::NAME." or slug like ? escape '!'"],

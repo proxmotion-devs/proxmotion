@@ -98,7 +98,21 @@ The admin panel is for staff. Access is decided by **roles and permissions** ([A
 - The *Roles* tab lists the roles with how many permissions and administrators each has. Administrators with *Manage roles* create, edit, copy and delete roles (not the Owner role, and not one that administrators still hold), with the permissions in groups.
 - An administrator without the dashboard goes to the first page they may open after signing in; one without any permission lands on *Help* with a note to ask for a role.
 
-Resource scopes (locations, clusters and nodes per administrator), a fuller activity log and per-user themes come in later 1.1.0 changes.
+- **Resource scopes.** An administrator who does not see all infrastructure sees only the locations, clusters and nodes in their scope. The scope is set in the access dialog of *Administrators* as a tree:
+  - Including a location or cluster also covers what is added to it later.
+  - An exclusion always wins, so a location can be included without one of its nodes.
+  - The dialog shows how many nodes, clusters and locations the scope covers.
+  - An empty scope sees nothing.
+- **What a scope limits.** Outside the scope, servers, nodes, clusters, IP pools, placement groups, tasks, backups, snapshots and app installations look like missing ones (404). This holds for:
+  - lists and search;
+  - dashboard figures, alerts and reports with their CSV files;
+  - server move and placement targets;
+  - the live statistics channel;
+  - email notifications;
+  - direct requests.
+- **Creating locations.** Only an administrator who sees everything can create a location.
+
+A fuller activity log and per-user themes come in later 1.1.0 changes.
 
 **Search panel** opens with Ctrl+K or Command+K, or the magnifying glass on a phone. Type at least two characters to search servers, clusters, nodes, locations, IP pools, packages, OS templates, published apps, administrators and authorized pages. Try a hostname, IP address, VMID, billing ID or a shortcut such as `backup` or `yedek`.
 

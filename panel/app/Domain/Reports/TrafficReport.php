@@ -56,7 +56,7 @@ final class TrafficReport implements Report
         $locationId = $this->locationId($filters['location']);
         $inLocation = fn (Builder $query) => $query->when($locationId !== null, fn ($query) => $query->where('location_id', $locationId));
 
-        $rows = array_values(TrafficPeriod::query()
+        $rows = array_values(TrafficPeriod::query()->inScope()
             ->forPeriodStart($start->toDateString())
             ->whereHas('server', $inLocation)
             ->with([
@@ -147,7 +147,7 @@ final class TrafficReport implements Report
      */
     private function violations(CarbonImmutable $start, Closure $inLocation): ReportTable
     {
-        $rows = array_values(UsageViolation::query()
+        $rows = array_values(UsageViolation::query()->inScope()
             ->where('created_at', '>=', $start)
             ->where('created_at', '<', TrafficPeriods::end($start))
             ->whereHas('server', $inLocation)

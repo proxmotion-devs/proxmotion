@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Apps\AppGuest;
 use App\Enums\AppInstallationStatus;
 use App\Enums\AppInstallMode;
 use App\Enums\OsPlatform;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use Carbon\CarbonInterface;
 use Database\Factories\AppInstallationFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -52,6 +55,8 @@ class AppInstallation extends Model
 {
     /** @use HasFactory<AppInstallationFactory> */
     use HasFactory, HasPublicUuid;
+
+    use RespectsAccessScope;
 
     protected $hidden = ['inputs', 'outputs'];
 
@@ -164,5 +169,15 @@ class AppInstallation extends Model
     public function deadline(): ?CarbonInterface
     {
         return $this->started_at?->copy()->addMinutes($this->timeoutMinutes());
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('server_id'), fn ($servers) => $servers->select('id')->from('servers')->whereIn('node_id', $scope->nodes));
     }
 }

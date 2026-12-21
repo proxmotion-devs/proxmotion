@@ -52,11 +52,12 @@ class MoveServerRequest extends FormRequest
         $storage = $this->string('storage')->toString();
 
         return new MoveTarget(
-            node: $byGroup ? null : $this->node(),
-            group: $byGroup ? $this->group() : null,
+            // A target outside the administrator's scope looks like a missing one (docs/adr/0067 §2.6).
+            node: $byGroup ? null : ($this->node() ?? abort(404)),
+            group: $byGroup ? ($this->group() ?? abort(404)) : null,
             storage: $byGroup || $storage === '' ? null : $storage,
             routedConfirmed: $this->boolean('routed_confirmed'),
-            ipv4Pool: $pool === '' ? null : IpPool::query()->where('uuid', $pool)->first(),
+            ipv4Pool: $pool === '' ? null : IpPool::query()->inScope()->where('uuid', $pool)->firstOrFail(),
         );
     }
 
@@ -81,14 +82,14 @@ class MoveServerRequest extends FormRequest
     {
         $uuid = $this->input('node');
 
-        return is_string($uuid) ? Node::query()->with('cluster.location')->where('uuid', $uuid)->first() : null;
+        return is_string($uuid) ? Node::query()->inScope()->with('cluster.location')->where('uuid', $uuid)->first() : null;
     }
 
     private function group(): ?PlacementGroup
     {
         $uuid = $this->input('placement_group');
 
-        return is_string($uuid) ? PlacementGroup::query()->with('location')->where('uuid', $uuid)->first() : null;
+        return is_string($uuid) ? PlacementGroup::query()->inScope()->with('location')->where('uuid', $uuid)->first() : null;
     }
 
     private function targetServer(): Server

@@ -166,7 +166,7 @@ class IpPoolRequest extends FormRequest
         $data['gateway'] = $this->filled('gateway') ? Cidr::canonical($this->string('gateway')->toString()) : null;
 
         if ($this->pool() === null) {
-            $data['location_id'] = Location::query()->where('uuid', $this->string('location'))->value('id');
+            $data['location_id'] = Location::query()->inScope()->where('uuid', $this->string('location'))->value('id') ?? abort(404);
             $data['version'] = $this->integer('version');
             $data['network'] = (string) Cidr::parse($this->string('network')->toString());
         }

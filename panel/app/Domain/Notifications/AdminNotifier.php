@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Notifications;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NotificationEvent;
+use App\Enums\Permission;
 use App\Enums\UsageAction;
 use App\Enums\UsageKind;
 use App\Models\AppInstallation;
@@ -18,6 +20,7 @@ use App\Models\User;
 use App\Models\WebhookDelivery;
 use App\Notifications\AdminAlert;
 use Closure;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -36,7 +39,7 @@ final class AdminNotifier
 
     public function taskFailed(Task $task): void
     {
-        $this->send(NotificationEvent::TaskFailed, function () use ($task) {
+        $this->send(NotificationEvent::TaskFailed, $task->server, Permission::ServersView, function () use ($task) {
             $server = $task->server;
             $replace = ['type' => $task->type->value, 'server' => $server->vmName()];
 
@@ -60,7 +63,7 @@ final class AdminNotifier
      */
     public function backupFailed(Task $task): void
     {
-        $this->send(NotificationEvent::BackupFailed, function () use ($task) {
+        $this->send(NotificationEvent::BackupFailed, $task->server, Permission::ServersView, function () use ($task) {
             $server = $task->server;
             $replace = ['server' => $server->vmName()];
 
@@ -87,7 +90,7 @@ final class AdminNotifier
      */
     public function backupsOverSlots(Task $task, int $excess, array $errors): void
     {
-        $this->send(NotificationEvent::BackupFailed, function () use ($task, $excess, $errors) {
+        $this->send(NotificationEvent::BackupFailed, $task->server, Permission::ServersView, function () use ($task, $excess, $errors) {
             $server = $task->server;
             $replace = ['server' => $server->vmName()];
 
@@ -109,7 +112,7 @@ final class AdminNotifier
      */
     public function appInstallFailed(AppInstallation $installation): void
     {
-        $this->send(NotificationEvent::AppFailed, function () use ($installation) {
+        $this->send(NotificationEvent::AppFailed, $installation->server, Permission::ServersView, function () use ($installation) {
             if ($installation->is_trial) {
                 return null;
             }
@@ -135,7 +138,7 @@ final class AdminNotifier
      */
     public function appRunFailed(AppRun $run): void
     {
-        $this->send(NotificationEvent::AppFailed, function () use ($run) {
+        $this->send(NotificationEvent::AppFailed, $run->installation->server, Permission::ServersView, function () use ($run) {
             $installation = $run->installation;
 
             if ($installation->is_trial) {
@@ -160,7 +163,7 @@ final class AdminNotifier
 
     public function usageExceeded(UsageViolation $violation): void
     {
-        $this->send(NotificationEvent::UsageExceeded, function () use ($violation) {
+        $this->send(NotificationEvent::UsageExceeded, $violation->server, Permission::ServersView, function () use ($violation) {
             $server = $violation->server;
             // Traffic is counted in bytes; mails show decimal GB like the billing modules.
             $traffic = $violation->kind === UsageKind::Traffic;
@@ -194,7 +197,7 @@ final class AdminNotifier
      */
     public function driftDetected(Cluster $cluster, int $count): void
     {
-        $this->send(NotificationEvent::DriftDetected, fn () => new AdminAlert(
+        $this->send(NotificationEvent::DriftDetected, $cluster, Permission::DriftView, fn () => new AdminAlert(
             NotificationEvent::DriftDetected,
             'Drift found on cluster :cluster',
             ['cluster' => $cluster->name],
@@ -208,7 +211,7 @@ final class AdminNotifier
      */
     public function clusterUnreachable(Cluster $cluster, string $error): void
     {
-        $this->send(NotificationEvent::ClusterUnreachable, fn () => new AdminAlert(
+        $this->send(NotificationEvent::ClusterUnreachable, $cluster, Permission::ClustersView, fn () => new AdminAlert(
             NotificationEvent::ClusterUnreachable,
             'Cluster :cluster cannot be reached',
             ['cluster' => $cluster->name],
@@ -229,7 +232,7 @@ final class AdminNotifier
      */
     public function storageUnhealthy(Cluster $cluster, array $lines): void
     {
-        $this->send(NotificationEvent::StorageUnhealthy, fn () => new AdminAlert(
+        $this->send(NotificationEvent::StorageUnhealthy, $cluster, Permission::NodesView, fn () => new AdminAlert(
             NotificationEvent::StorageUnhealthy,
             'Storage problem on cluster :cluster',
             ['cluster' => $cluster->name],
@@ -246,7 +249,7 @@ final class AdminNotifier
      */
     public function webhookFailed(WebhookDelivery $delivery): void
     {
-        $this->send(NotificationEvent::WebhookFailed, function () use ($delivery) {
+        $this->send(NotificationEvent::WebhookFailed, null, Permission::BillingView, function () use ($delivery) {
             $billingSystem = $delivery->endpoint->billingSystem->name;
 
             return new AdminAlert(
@@ -268,7 +271,7 @@ final class AdminNotifier
 
     public function panelUpdate(string $version): void
     {
-        $this->send(NotificationEvent::PanelUpdate, fn () => new AdminAlert(
+        $this->send(NotificationEvent::PanelUpdate, null, Permission::UpdatesManage, fn () => new AdminAlert(
             NotificationEvent::PanelUpdate,
             'Panel version :version is available',
             ['version' => $version],
@@ -283,7 +286,7 @@ final class AdminNotifier
      */
     public function panelBackupFailed(PanelBackup $backup): void
     {
-        $this->send(NotificationEvent::PanelBackupFailed, fn () => new AdminAlert(
+        $this->send(NotificationEvent::PanelBackupFailed, null, Permission::PanelBackupsView, fn () => new AdminAlert(
             NotificationEvent::PanelBackupFailed,
             'A panel backup failed',
             [],
@@ -299,7 +302,7 @@ final class AdminNotifier
 
     public function adminCreated(User $user, User $by): void
     {
-        $this->send(NotificationEvent::AdminCreated, fn () => new AdminAlert(
+        $this->send(NotificationEvent::AdminCreated, null, Permission::UsersView, fn () => new AdminAlert(
             NotificationEvent::AdminCreated,
             'New administrator :email',
             ['email' => $user->email],
@@ -324,9 +327,11 @@ final class AdminNotifier
 
     /**
      * @param  Closure(): (AdminAlert|null)  $alert  the mail, made only when it is sent; null to send none
+     * @param  Model|null  $about  the record it is about: only administrators who have it in scope get it (docs/adr/0067 §2.8)
+     * @param  Permission  $needs  the permission to see what it is about
      * @param  string|null  $throttle  events with the same key are sent once per throttle window
      */
-    private function send(NotificationEvent $event, Closure $alert, ?string $throttle = null): void
+    private function send(NotificationEvent $event, ?Model $about, Permission $needs, Closure $alert, ?string $throttle = null): void
     {
         try {
             if (! PanelSettings::get('notifications_enabled')) {
@@ -347,8 +352,12 @@ final class AdminNotifier
 
             $admins = User::query()
                 ->whereNotNull('email_verified_at')
+                ->whereNull('disabled_at')
+                ->with('role')
                 ->get()
-                ->filter(fn (User $user) => $user->wantsNotification($event));
+                ->filter(fn (User $user) => $user->wantsNotification($event)
+                    && $user->hasPermission($needs)
+                    && ($about === null || AccessScope::for($user)->allows($about)));
 
             Notification::send($admins, $notification);
 

@@ -320,7 +320,7 @@ class AppRecipeController extends Controller
             'inputs' => ['nullable', 'array'],
         ]);
 
-        $server = Server::query()->where('uuid', $data['server'])->firstOrFail();
+        $server = Server::query()->inScope()->where('uuid', $data['server'])->firstOrFail();
 
         try {
             $this->refused(fn () => $trials->try($appRecipe, $server, $data['inputs'] ?? [], $admin, $request->ip()));

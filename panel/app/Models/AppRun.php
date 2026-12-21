@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Apps\RecipeAction;
 use App\Domain\Apps\RecipeInput;
 use App\Domain\Apps\RecipeOutput;
 use App\Enums\AppRunKind;
 use App\Enums\AppRunStatus;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
@@ -51,7 +53,7 @@ use LogicException;
  */
 class AppRun extends Model
 {
-    use HasPublicUuid, MassPrunable;
+    use HasPublicUuid, MassPrunable, RespectsAccessScope;
 
     public const int KEEP_DAYS = 180;
 
@@ -199,5 +201,16 @@ class AppRun extends Model
     public function deadline(): ?CarbonInterface
     {
         return $this->started_at?->copy()->addMinutes($this->timeoutMinutes());
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('app_installation_id'), fn ($installations) => $installations->select('id')->from('app_installations')
+            ->whereIn('server_id', fn ($servers) => $servers->select('id')->from('servers')->whereIn('node_id', $scope->nodes)));
     }
 }

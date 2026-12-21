@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
+use App\Models\Concerns\RespectsAccessScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -26,6 +29,8 @@ use Illuminate\Support\Carbon;
  */
 class ProxmoxTemplate extends Model
 {
+    use RespectsAccessScope;
+
     /**
      * @return array<string, string>
      */
@@ -198,5 +203,15 @@ class ProxmoxTemplate extends Model
     public function osTemplates(): BelongsToMany
     {
         return $this->belongsToMany(OsTemplate::class);
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('node_id'), $scope->nodes);
     }
 }

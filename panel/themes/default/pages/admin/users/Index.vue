@@ -27,6 +27,8 @@ import {
     useRoleEditor,
     type AdministratorsProps as Props,
     type PermissionOverride,
+    type ScopeEffect,
+    type ScopeType,
 } from '@proxmotion/theme-sdk';
 defineOptions({
     layout: {
@@ -38,7 +40,7 @@ defineOptions({
 
 const props = defineProps<Props>();
 const { dialogOpen, form, openForm, submit } = useAdministrators();
-const access = useAccessEditor();
+const access = useAccessEditor(() => props.scopeTree ?? []);
 const accounts = useAccountActions();
 const roleEditor = useRoleEditor();
 const { formatDateTime } = useFormatters();
@@ -63,6 +65,44 @@ const overrideOptions = [
     { value: 'allow', label: trans('Allow') },
     { value: 'deny', label: trans('Deny') },
 ];
+
+const scopeOptions = [
+    { value: 'none', label: trans('Not chosen') },
+    { value: 'include', label: trans('Include') },
+    { value: 'exclude', label: trans('Exclude') },
+];
+const scopeSearch = ref('');
+const matches = (name: string) =>
+    name.toLowerCase().includes(scopeSearch.value.trim().toLowerCase());
+// A location or cluster stays listed while it or something under it matches.
+const scopeTree = computed(() =>
+    (props.scopeTree ?? [])
+        .map((location) => ({
+            ...location,
+            clusters: location.clusters
+                .map((cluster) => ({
+                    ...cluster,
+                    nodes:
+                        matches(cluster.name) || matches(location.name)
+                            ? cluster.nodes
+                            : cluster.nodes.filter((node) =>
+                                  matches(node.name),
+                              ),
+                }))
+                .filter(
+                    (cluster) =>
+                        matches(location.name) ||
+                        matches(cluster.name) ||
+                        cluster.nodes.length > 0,
+                ),
+        }))
+        .filter(
+            (location) =>
+                matches(location.name) || location.clusters.length > 0,
+        ),
+);
+const setScope = (type: ScopeType, id: number, value: string | null) =>
+    access.setScope(type, id, (value ?? 'none') as ScopeEffect | 'none');
 
 const accessRole = computed({
     get: () => access.form.role ?? '',
@@ -488,6 +528,153 @@ const confirmText = computed(() => {
                 }}</span>
             </span>
         </label>
+        <section
+            v-if="!access.form.scope_all"
+            class="grid gap-3 rounded-md border p-3"
+            :aria-label="$t('Infrastructure scope')"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-medium">
+                    {{ $t('Infrastructure scope') }}
+                </h3>
+                <div class="flex flex-wrap gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        @click="access.includeAll"
+                    >
+                        {{ $t('Include all locations') }}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        @click="access.clearScope"
+                    >
+                        {{ $t('Clear') }}
+                    </Button>
+                </div>
+            </div>
+            <p class="text-xs text-muted-foreground">
+                {{
+                    $t(
+                        'Include a location or cluster to cover what is added to it later too. An exclusion always wins. Records outside the scope look like missing ones.',
+                    )
+                }}
+            </p>
+            <Input
+                v-model="scopeSearch"
+                type="search"
+                :placeholder="$t('Search locations, clusters and nodes')"
+                :aria-label="$t('Search locations, clusters and nodes')"
+            />
+            <p
+                class="text-sm"
+                :class="
+                    access.preview.value.nodes === 0
+                        ? 'text-status-warning-text'
+                        : 'text-muted-foreground'
+                "
+                aria-live="polite"
+            >
+                {{
+                    access.preview.value.nodes === 0 &&
+                    access.preview.value.locations === 0
+                        ? $t('This administrator sees no infrastructure.')
+                        : $t(
+                              'Sees :nodes nodes in :clusters clusters and :locations locations.',
+                              {
+                                  nodes: String(access.preview.value.nodes),
+                                  clusters: String(
+                                      access.preview.value.clusters,
+                                  ),
+                                  locations: String(
+                                      access.preview.value.locations,
+                                  ),
+                              },
+                          )
+                }}
+            </p>
+            <Notice v-if="access.form.errors.scope" tone="danger">
+                {{ access.form.errors.scope }}
+            </Notice>
+            <p
+                v-if="scopeTree.length === 0"
+                class="text-sm text-muted-foreground"
+            >
+                {{ $t('Nothing matches.') }}
+            </p>
+            <ul class="grid max-h-80 gap-1 overflow-y-auto text-sm">
+                <li v-for="location in scopeTree" :key="location.id">
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-2"
+                    >
+                        <span class="min-w-0 font-medium break-words">
+                            {{ location.name }}
+                        </span>
+                        <NativeSelect
+                            class="w-32"
+                            :aria-label="location.name"
+                            :model-value="
+                                access.scopeOf('location', location.id)
+                            "
+                            :options="scopeOptions"
+                            @update:model-value="
+                                setScope('location', location.id, $event)
+                            "
+                        />
+                    </div>
+                    <ul class="mt-1 grid gap-1 border-l ps-3 sm:ps-4">
+                        <li
+                            v-for="cluster in location.clusters"
+                            :key="cluster.id"
+                        >
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-2"
+                            >
+                                <span class="min-w-0 break-words">
+                                    {{ cluster.name }}
+                                </span>
+                                <NativeSelect
+                                    class="w-32"
+                                    :aria-label="cluster.name"
+                                    :model-value="
+                                        access.scopeOf('cluster', cluster.id)
+                                    "
+                                    :options="scopeOptions"
+                                    @update:model-value="
+                                        setScope('cluster', cluster.id, $event)
+                                    "
+                                />
+                            </div>
+                            <ul class="mt-1 grid gap-1 border-l ps-3 sm:ps-4">
+                                <li
+                                    v-for="node in cluster.nodes"
+                                    :key="node.id"
+                                    class="flex flex-wrap items-center justify-between gap-2 text-muted-foreground"
+                                >
+                                    <span class="min-w-0 break-words">
+                                        {{ node.name }}
+                                    </span>
+                                    <NativeSelect
+                                        class="w-32"
+                                        :aria-label="node.name"
+                                        :model-value="
+                                            access.scopeOf('node', node.id)
+                                        "
+                                        :options="scopeOptions"
+                                        @update:model-value="
+                                            setScope('node', node.id, $event)
+                                        "
+                                    />
+                                </li>
+                            </ul>
+                        </li>
+                    </ul>
+                </li>
+            </ul>
+        </section>
         <Notice
             v-if="access.form.errors.allow || access.form.errors.deny"
             tone="danger"

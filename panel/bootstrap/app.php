@@ -8,6 +8,7 @@ use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\AuthenticateConsoleProxy;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsurePermission;
+use App\Http\Middleware\EnsureResourceScope;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Http\Middleware\ForceAppUrl;
 use App\Http\Middleware\HandleAppearance;
@@ -98,10 +99,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTwoFactorIsEnabled::class);
         // Then the route's permissions (docs/adr/0067 §1.5): 403 before any record is looked up.
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsurePermission::class);
+        // After route model binding: bound records outside the scope answer 404 (docs/adr/0067 §2.5).
+        $middleware->appendToPriorityList(SubstituteBindings::class, EnsureResourceScope::class);
 
         $middleware->alias([
             '2fa' => EnsureTwoFactorIsEnabled::class,
             'admin.permission' => EnsurePermission::class,
+            'admin.scope' => EnsureResourceScope::class,
             'api.scope' => RequireApiScope::class,
             'api.idempotent' => HandleIdempotency::class,
             // One counter per route for `throttle:N,M`, not one per user for all of them.

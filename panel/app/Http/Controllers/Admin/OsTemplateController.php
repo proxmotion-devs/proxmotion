@@ -39,7 +39,7 @@ class OsTemplateController extends Controller
             'systems' => 'systems',
             default => 'vm',
         };
-        $proxmoxTemplates = ProxmoxTemplate::query()
+        $proxmoxTemplates = ProxmoxTemplate::query()->inScope()
             ->with(['cluster:id,name', 'node:id,name'])
             ->withCount('osTemplates')
             ->orderBy('cluster_id')

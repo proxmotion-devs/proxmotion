@@ -74,7 +74,7 @@ final class NodePlacer
             throw ProvisioningException::firewallOff();
         }
 
-        $nodes = Node::query()
+        $nodes = Node::query()->inScope()
             ->whereIn('cluster_id', $templates->pluck('cluster_id')->unique())
             ->where('status', NodeStatus::Online)
             ->where('is_maintenance', false)
@@ -269,7 +269,7 @@ final class NodePlacer
             throw new ProvisioningException('Choose a node or a placement group.');
         }
 
-        $nodes = Node::query()
+        $nodes = Node::query()->inScope()
             ->whereIn('id', PlacementGroup::nodeIdsOf($rules->groups))
             ->where('id', '!=', $server->node_id)
             ->where('status', NodeStatus::Online)

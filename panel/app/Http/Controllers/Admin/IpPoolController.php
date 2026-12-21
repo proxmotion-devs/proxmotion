@@ -33,7 +33,7 @@ class IpPoolController extends Controller
     {
         return Inertia::render('admin/ip-pools/Index', [
             'dnsProviders' => $this->dnsProviderOptions(),
-            'pools' => IpPool::query()
+            'pools' => IpPool::query()->inScope()
                 ->with(['location:id,uuid,name', 'dnsProvider:id,uuid'])
                 ->withCount([
                     'addresses',
@@ -48,7 +48,7 @@ class IpPoolController extends Controller
                     'reserved_count' => $pool->getAttribute('reserved_count'),
                     'assigned_count' => $pool->getAttribute('assigned_count'),
                 ]),
-            'locations' => Location::query()->orderBy('name')->get(['uuid', 'name'])
+            'locations' => Location::query()->inScope()->orderBy('name')->get(['uuid', 'name'])
                 ->map(fn (Location $location) => ['uuid' => $location->uuid, 'name' => $location->name]),
         ]);
     }

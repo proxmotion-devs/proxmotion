@@ -48,7 +48,9 @@ class PlacementGroupRequest extends FormRequest
             $location = $this->location();
             $outside = Node::query()->whereIn('id', $this->nodeIds())
                 ->whereDoesntHave('cluster', fn ($query) => $query->where('location_id', $location->id))
-                ->exists();
+                ->exists()
+                // Nodes outside the administrator's scope look like missing ones (docs/adr/0067 §2.5).
+                || Node::query()->inScope()->whereIn('id', $this->nodeIds())->count() !== count(array_unique($this->nodeIds()));
 
             if ($outside) {
                 $validator->errors()->add('node_ids', __('Choose only nodes of clusters in this location.'));
@@ -64,7 +66,7 @@ class PlacementGroupRequest extends FormRequest
 
     public function location(): Location
     {
-        return Location::query()->where('uuid', $this->string('location'))->firstOrFail();
+        return Location::query()->inScope()->where('uuid', $this->string('location'))->firstOrFail();
     }
 
     /**

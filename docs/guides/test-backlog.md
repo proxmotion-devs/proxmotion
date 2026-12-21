@@ -2028,6 +2028,19 @@ PR adds its own.
 - [ ] **AC6** — On the *Roles* tab, create, copy, edit and delete a role in Turkish and English,
   in Default and Harbor and on a phone; a role with administrators cannot be deleted, the Owner
   role cannot be edited. Each change is audited.
+- [ ] **AC7** — Give an administrator a scope of one location without one of its nodes, and
+  check it in both themes and on a phone:
+  - Lists, search, dashboard figures, alerts and reports (with their CSV files) show only what
+    is inside the scope. Records outside it answer 404 when opened directly, including server
+    stats and the live channel.
+  - A node added to the location later appears without any change to the scope.
+  - The access dialog's preview counts match what the administrator then sees.
+  - Automated: `ResourceScopeTest`.
+- [ ] **AC8** — Email notifications reach only administrators who see what they are about and
+  hold the permission to view it: a failed task on an out-of-scope server, an unreachable
+  cluster, or a panel update for someone without *Manage updates*. A limited administrator
+  cannot create a location, place a server on an out-of-scope node or group, or move a server
+  there.
 
 ### 20.3 Totals with the audit
 

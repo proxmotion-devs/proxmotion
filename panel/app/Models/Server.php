@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Enums\BackupSchedule;
 use App\Enums\GuestType;
 use App\Enums\NetworkModel;
@@ -14,6 +15,7 @@ use App\Enums\SuspensionCause;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use Database\Factories\ServerFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
@@ -102,6 +104,8 @@ class Server extends Model
 {
     /** @use HasFactory<ServerFactory> */
     use HasFactory, HasPublicUuid;
+
+    use RespectsAccessScope;
 
     /** @var array<string, mixed> */
     protected $attributes = [
@@ -373,5 +377,15 @@ class Server extends Model
     public function latestCreationTask(): HasOne
     {
         return $this->hasOne(Task::class)->ofMany(['id' => 'max'], fn (Builder $query) => $query->where('type', TaskType::Create));
+    }
+
+    /**
+     * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn($query->qualifyColumn('node_id'), $scope->nodes);
     }
 }

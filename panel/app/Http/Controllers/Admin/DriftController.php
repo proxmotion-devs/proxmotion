@@ -36,14 +36,14 @@ class DriftController extends Controller
     public function index(): Response
     {
         return Inertia::render('admin/drifts/Index', [
-            'drifts' => ServerDrift::query()
+            'drifts' => ServerDrift::query()->inScope()
                 ->visible()
                 ->with(['cluster:id,uuid,name', 'server:id,uuid,hostname,status'])
                 ->latest('first_seen_at')
                 ->paginate(50)
                 ->through(fn (ServerDrift $drift) => self::present($drift)),
             // Ignored ones while they last, to be shown again.
-            'ignored' => ServerDrift::query()
+            'ignored' => ServerDrift::query()->inScope()
                 ->whereNull('resolved_at')
                 ->whereNotNull('dismissed_at')
                 ->with(['cluster:id,uuid,name', 'server:id,uuid,hostname,status'])
@@ -87,7 +87,7 @@ class DriftController extends Controller
                 }
 
                 if ($drift->type === DriftType::NodeMismatch) {
-                    $node = Node::query()
+                    $node = Node::query()->inScope()
                         ->where('cluster_id', $drift->cluster_id)
                         ->where('name', $drift->actual['node'] ?? '')
                         ->first();
