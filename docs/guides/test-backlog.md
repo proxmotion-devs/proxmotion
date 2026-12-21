@@ -1415,11 +1415,11 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 | Server search and global search (ADR 0062, 0063) | PARTIALLY_VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ServerSearchTest`, `GlobalSearchTest` | SV6 |
 | Operating systems and versions page (ADR 0026) | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `OperatingSystemManagementTest` | SV7 |
 | *Check against a server* (os-release) | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `OsReleaseCheckTest` | SV8 |
-| IP pools: generate, reserve, per-address MAC, search | PARTIALLY_VERIFIED | V7 | `IpPoolManagementTest`, `GenerateIpAddressesTest` | SV9 |
+| IP pools: generate, reserve, per-address MAC, search | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `IpPoolManagementTest`, `GenerateIpAddressesTest` | SV9 |
 | Removing a node Proxmox no longer lists (ADR 0057) | AUTOMATED_ONLY | — | `NodeRemovalTest` | SV10 |
 | Deleting a node disk Proxmox no longer reports | AUTOMATED_ONLY | — | `StorageHealthTest` | SV11 |
 | Console session limits (one per server, idle, cap) | PARTIALLY_VERIFIED | 2026-12-20, 1.0.6-beta.5 | `deploy/console-proxy` `proxy.test.js` | SV12 |
-| Create wizard: custom placement, maintenance node, inactive template | PARTIALLY_VERIFIED | G3 | `ServerManagementTest` | SV13 |
+| Create wizard: custom placement, maintenance node, inactive template | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ServerManagementTest` | SV13 |
 | Stuck task *Mark as failed* | VERIFIED | K8 | `StuckTaskTest` | — |
 | Adoption and *Add to pool* | VERIFIED | K14, K21, T14 | `ServerManagementTest` | — |
 
@@ -1427,15 +1427,15 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 
 | Feature | Status | Existing IDs | Automated | New ID |
 | --- | --- | --- | --- | --- |
-| Capacity report | AUTOMATED_ONLY | — | `ReportsTest` | RP1 |
-| Traffic and usage report of a period | AUTOMATED_ONLY | — | `ReportsTest` | RP2 |
-| Inventory and operations reports, CSV export | AUTOMATED_ONLY | — | `ReportsTest` | RP3 |
+| Capacity report | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ReportsTest` | RP1 |
+| Traffic and usage report of a period | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ReportsTest` | RP2 |
+| Inventory and operations reports, CSV export | PARTIALLY_VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ReportsTest` | RP3 |
 | CSV formula escaping | AUTOMATED_ONLY (sufficient) | — | `ReportsTest` | — |
-| Usage history ranges and gap notes | PARTIALLY_VERIFIED | 2026-12-18 fb14 ranges | `UsageHistoryTest` | RP4 |
-| Readings missed while the panel was down, recovered from RRD | PARTIALLY_VERIFIED | TM2 gap repaired by hand | `UsageHistoryTest` | RP5 |
+| Usage history ranges and gap notes | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `UsageHistoryTest` | RP4 |
+| Readings missed while the panel was down, recovered from RRD | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `UsageHistoryTest` | RP5 |
 | RRD recovery limits (30 days, 50 per collection, retries) | AUTOMATED_ONLY | — | `UsageHistoryTest` | RP6 |
 | *Disk space* per operating system | PARTIALLY_VERIFIED | U4 (Linux); FreeBSD 2026-12-18 | `DiskSpaceTest` | RP7 |
-| Notification preferences and alert thresholds | PARTIALLY_VERIFIED | G14, T9 | `NotificationSettingsTest`, `AdminNotificationTest` | RP8 |
+| Notification preferences and alert thresholds | PARTIALLY_VERIFIED | G14, T9; 2026-12-20, 1.0.6-beta.5 | `NotificationSettingsTest`, `AdminNotificationTest` | RP8 |
 | Dashboard alerts, banner and bell | VERIFIED | A1, A2 | `AlertsTest` | — |
 
 #### App Marketplace
@@ -1443,13 +1443,13 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 | Feature | Status | Existing IDs | Automated | New ID |
 | --- | --- | --- | --- | --- |
 | Custom app in the recipe editor, draft and publish | VERIFIED | 2026-12-19, 1.0.6-beta.3, PVE 9.3.1 | `RecipeEditorTest` | MP1 |
-| Trial runs of drafts and *Reset after trial* | AUTOMATED_ONLY | — | `AppTrialTest` | MP2 |
-| Editing a bundled app in place, *Back to bundled version* | AUTOMATED_ONLY | — | `RecipeEditorTest`, `AppPackageTest` | MP3 |
-| `.proxapp` install with diff, zip import and export | PARTIALLY_VERIFIED | G11 (package install) | `AppPackageTest`, `RecipeArchiveTest` | MP4 |
+| Trial runs of drafts and *Reset after trial* | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `AppTrialTest` | MP2 |
+| Editing a bundled app in place, *Back to bundled version* | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `RecipeEditorTest`, `AppPackageTest` | MP3 |
+| `.proxapp` install with diff, zip import and export | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `AppPackageTest`, `RecipeArchiveTest` | MP4 |
 | Archive refusals (size, paths) | AUTOMATED_ONLY (sufficient) | — | `RecipeArchiveTest` | — |
-| Paid apps and entitlements | AUTOMATED_ONLY | — | `AppEntitlementTest`, `AppEntitlementApiTest` | MP5 |
-| *Choose systems* and unavailable apps with reasons | PARTIALLY_VERIFIED | G11 | `AppManagementTest` | MP6 |
-| Custom guest scripts, manual and on events | PARTIALLY_VERIFIED | stop verified 2026-12-09 to 12-11 | `CustomScriptsTest`, `CancelScriptTest` | MP7 |
+| Paid apps and entitlements | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `AppEntitlementTest`, `AppEntitlementApiTest` | MP5 |
+| *Choose systems* and unavailable apps with reasons | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `AppManagementTest` | MP6 |
+| Custom guest scripts, manual and on events | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `CustomScriptsTest`, `CancelScriptTest` | MP7 |
 | Guest script drafts and run logs | VERIFIED | AGENTS.md §10 *Guest scripts* (2026-12-09) | `GuestScriptsTest` | — |
 | Masking secrets in app logs | PARTIALLY_VERIFIED | Windows run 2026-12-06 | `AppLogTest` | MP8 |
 | App cancel and late finishes | VERIFIED | G11 | `AppCancelTest` | — |
@@ -1458,13 +1458,13 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 
 | Feature | Status | Existing IDs | Automated | New ID |
 | --- | --- | --- | --- | --- |
-| Every *Panel settings* category, applied without a restart | PARTIALLY_VERIFIED | A3, G9, G4 (single settings) | `PanelSettingsTest` | PS1 |
-| Branding: logos, favicon, colour, name | AUTOMATED_ONLY | — | `BrandingTest`, `BrandedMailViewsTest`, `ImageMetadataTest` | PS2 |
-| Updates page and release channels (ADR 0061) | AUTOMATED_ONLY | I2 (CLI upgrader) | `UpdatesTest` | PS3 |
-| Help page and setup progress | AUTOMATED_ONLY | — | `HelpPageTest` | PS4 |
-| Turkish and English | PARTIALLY_VERIFIED | G14 (mail in both) | `LocaleTest`, `TranslationsTest` | PS5 |
-| Default and Harbor parity, signed theme packages | PARTIALLY_VERIFIED | R4 (§2.8) | `ThemesTest`, `ThemeBuildTest` | PS6 |
-| Narrow screens (phone, tablet) | NOT_TESTED | — | none | PS7 |
+| Every *Panel settings* category, applied without a restart | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `PanelSettingsTest` | PS1 |
+| Branding: logos, favicon, colour, name | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `BrandingTest`, `BrandedMailViewsTest`, `ImageMetadataTest` | PS2 |
+| Updates page and release channels (ADR 0061) | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `UpdatesTest` | PS3 |
+| Help page and setup progress | PARTIALLY_VERIFIED | 2026-12-20, 1.0.6-beta.5 | `HelpPageTest` | PS4 |
+| Turkish and English | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `LocaleTest`, `TranslationsTest` | PS5 |
+| Default and Harbor parity, signed theme packages | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ThemesTest`, `ThemeBuildTest` | PS6 |
+| Narrow screens (phone, tablet) | VERIFIED | 2026-12-20, 1.0.6-beta.5 | none | PS7 |
 | Unsaved-changes guard, pending visits, guide boxes | AUTOMATED_ONLY (sufficient) | — | Vitest | — |
 | Error pages | AUTOMATED_ONLY (sufficient) | — | `ErrorPagesTest` | — |
 
@@ -1720,9 +1720,14 @@ same time must fail with a readable message and change nothing.
   - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: the real active Debian 13
     guest returned `/etc/os-release` via the admin endpoint; the distribution and version
     matched the template and its saved values and update timestamp remained unchanged.
-- [ ] **SV9** — On an IP pool: generate addresses, reserve one, set a MAC on another, search
+- [x] **SV9** — On an IP pool: generate addresses, reserve one, set a MAC on another, search
   with `%` → the reserved address is never allocated, the MAC reaches `net0`, the search is literal.
-  - **PARTIALLY_VERIFIED** — pools in daily use; reservation and MAC open.
+  - **Prior partial evidence** — pools in daily use; reservation and MAC open.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: an inactive documentation-range
+    pool generated five usable addresses. A create naming a reserved address was refused with
+    422, and the reserved address stayed unassigned. An address with a per-address MAC was
+    assigned to a real guest, and Proxmox's `net0` carried that MAC. A `%` search matched
+    literally. The fixtures were removed.
 - [ ] **SV10** — A node leaves its cluster → *Not reported*; *Delete* is refused while a live
   server is on it and allowed after; a later sync restores it if Proxmox lists it again.
   *Needs:* a disposable node (the current lab must be kept).
@@ -1737,28 +1742,51 @@ same time must fail with a readable message and change nothing.
     After the default idle interval, both unattended tabs displayed “Disconnected after inactivity.”
     The active 60-minute maximum duration assertion remains open. Automated:
     `deploy/console-proxy` tests.
-- [ ] **SV13** — The create wizard with custom resources on a single node in maintenance and a
+- [x] **SV13** — The create wizard with custom resources on a single node in maintenance and a
   storage not marked *Use for servers*, and with an inactive template → created where chosen,
   the capacity note warns when it does not fit, the server is a test server.
-  - **PARTIALLY_VERIFIED** — many creates through the wizard (G3); these choices open.
+  - **Prior partial evidence** — many creates through the wizard (G3); these choices open.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: the wizard's capacity note warned
+    for an oversized custom server. A custom server with an inactive template was then created
+    on a single node in maintenance and a storage not marked *Use for servers*. It became
+    active there as a test server. The node and storage flags were restored and the guest
+    terminated.
 
 #### Reports and monitoring
 
-- [ ] **RP1** — *Reports → Capacity* for a location → node, storage and pool figures match
+- [x] **RP1** — *Reports → Capacity* for a location → node, storage and pool figures match
   Proxmox and the placement's free capacity after over-commit.
-  - **AUTOMATED_ONLY** — `ReportsTest`.
-- [ ] **RP2** — *Traffic* for the current period → per-server bytes match `traffic_periods` and
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: four nodes, five storages and four
+    IP pools on the capacity report matched live Proxmox sizes, the placement's free capacity
+    after over-commit, and the pool counts in MariaDB.
+- [x] **RP2** — *Traffic* for the current period → per-server bytes match `traffic_periods` and
   the period follows the reset day.
-  - **AUTOMATED_ONLY** — `ReportsTest`.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: the period followed the configured reset day.
+    The 100 rows on the page and all 293 per-server rows of its CSV matched `traffic_periods`
+    in MariaDB.
 - [ ] **RP3** — *Inventory* and *Operations* for 7, 30 and 365 days, each table as CSV → the CSV
   has the page's filters, opens in a spreadsheet, formula-like text stays text.
-  - **AUTOMATED_ONLY** — `ReportsTest`.
-- [ ] **RP4** — The *Usage* tab over a day, week, month and year on a server with a reinstall and
+  - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5: the *Operations* page for 7, 30 and
+    365 days and the *Inventory* page linked CSVs carrying the page's filter. Each of the 15
+    tables parsed as quoted CSV (`text/csv`, UTF-8) with one column count per file and the
+    page's rows plus its total row. Formula-like failure text was escaped in all three ranges.
+    Opening the files in a spreadsheet application remains open. Automated: `ReportsTest`.
+- [x] **RP4** — The *Usage* tab over a day, week, month and year on a server with a reinstall and
   a move → one series, gaps marked with their reason.
-  - **PARTIALLY_VERIFIED** — fb14 ranges and gap notes, 2026-12-18.
-- [ ] **RP5** — Stop the scheduler and workers for two hours, then start them → the gap is
+  - **Prior partial evidence** — fb14 ranges and gap notes, 2026-12-18.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: Chromium showed all four ranges for a guest
+    that had been reinstalled and moved, as one ordered series without duplicate points.
+    The ranges of a guest with recovered readings marked those gaps with their reason (*paused*).
+- [x] **RP5** — Stop the scheduler and workers for two hours, then start them → the gap is
   recorded and filled from Proxmox's RRD; traffic counters do not change.
-  - **PARTIALLY_VERIFIED** — the TM2 gap was recorded and filled by an explicit repair.
+  - **VERIFIED** (2026-12-20, 1.0.6-beta.5, PVE 9.3.1) — the development scheduler and worker
+    were stopped from 20:11 to 22:11 UTC with one running guest. The first collection after the
+    restart recorded one interruption for the gap (20:15–22:15) and recovered it from RRD:
+    24 samples on the five-minute marks filled the hour rollups (12 in 21:00). No task or job was
+    left behind. The month's traffic still equalled the day rollup: the counter delta of the gap
+    was added once, to the first hour after the restart, never doubled or lost. RRD recovery
+    fills averages only, so the gap's bytes are not spread over its hours.
+  - Prior partial evidence — the TM2 gap was recorded and filled by an explicit repair.
 - [ ] **RP6** — More than 50 guests to recover, and a gap older than 30 days → 50 per
   collection, retries after 15 minutes and 6 hours, nothing older than 30 days. *Needs:* S2's
   guests.
@@ -1769,7 +1797,12 @@ same time must fail with a readable message and change nothing.
 - [ ] **RP8** — Untick an event under *Settings → Notifications*, trigger it and another →
   only the ticked one mails; a repeat is throttled; a changed threshold on *Panel settings*
   raises or clears the alert.
-  - **PARTIALLY_VERIFIED** — delivery in both languages (G14), storage alert (T9).
+  - **Prior partial evidence** — delivery in both languages (G14), storage alert (T9).
+  - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5: a disposable administrator with one
+    event ticked received only that event; the unticked one sent nothing, and a repeat was
+    throttled. A live node-memory alert was raised and cleared when the threshold was set
+    directly to 1 % and back. The form allows 50–100 % and the lab nodes use about 7–9 %, so
+    crossing the threshold from the form remains open.
 
 #### App Marketplace
 
@@ -1783,26 +1816,47 @@ same time must fail with a readable message and change nothing.
     the selected Debian 13 system and hid it again after deactivation. The draft save and
     publication both recorded audit diffs. A published custom app also installed successfully
     on a disposable Debian 13 guest via the billing API.
-- [ ] **MP2** — Try the draft on a test server, read its log, *Reset after trial* → the trial
+- [x] **MP2** — Try the draft on a test server, read its log, *Reset after trial* → the trial
   runs a frozen copy, is hidden from the API, the reset rolls back to `trial base`.
-  - **AUTOMATED_ONLY** — `AppTrialTest`.
-- [ ] **MP3** — Edit a bundled app in place, install a newer package of it, compare, then *Back
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: a real `trial base` snapshot was
+    taken before the trial. The trial installed the frozen copy, not a later edit of the
+    draft. Its log was readable on the admin page. The trial and the test server stayed
+    hidden from the billing API (404). *Reset after trial* rolled back to `trial base`,
+    removed the guest's marker file and was audited.
+- [x] **MP3** — Edit a bundled app in place, install a newer package of it, compare, then *Back
   to bundled version* → `-local.N` versions, the new bundled version stored unpublished.
-  - **AUTOMATED_ONLY** — `RecipeEditorTest`, `AppPackageTest`.
-- [ ] **MP4** — Export a version as zip and import it as a new custom app; install a package
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: a synthetic bundled app was edited in place
+    and published as a `-local.N` version. A newer package of it was stored without being
+    published or replacing the local version. The editor compared both, and *Back to bundled
+    version* restored the package's version.
+- [x] **MP4** — Export a version as zip and import it as a new custom app; install a package
   that changes a version in use → import works; the in-use version is not replaced.
-  - **PARTIALLY_VERIFIED** — package installs with a diff (G11).
-- [ ] **MP5** — Make a lab copy of an app paid: install without a right, grant it from the
+  - **Prior partial evidence** — package installs with a diff (G11).
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: an invalid package was refused
+    with 422. A version exported as zip was imported as a new custom draft. A package changing
+    a version installed on a real guest was refused, and the installed version's checksum was
+    unchanged. The fixtures were removed.
+- [x] **MP5** — Make a lab copy of an app paid: install without a right, grant it from the
   server page and the API, revoke it → refused without, allowed with, the installed app kept.
-  - **AUTOMATED_ONLY** — `AppEntitlementTest`, `AppEntitlementApiTest`.
-- [ ] **MP6** — Tick and untick systems with *Choose systems* → the server page lists the app or
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: a lab copy of an app made paid was
+    refused with 422 without a right. A grant from the server page allowed it; after a revoke,
+    an API grant allowed it again. Revoking left the real installed app in place, and its
+    uninstall succeeded.
+- [x] **MP6** — Tick and untick systems with *Choose systems* → the server page lists the app or
   greys it with the reason; the API catalog follows.
-  - **PARTIALLY_VERIFIED** — systems ticked through a helper during G11.
-- [ ] **MP7** — A custom script marked manual and one on `provisioned` and `addresses_changed`
+  - **Prior partial evidence** — systems ticked through a helper during G11.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: an unticked system hid the app from the API
+    catalog, and the server page showed the reason. A ticked system offered it in both.
+    Repeated ticks and unticks followed at once.
+- [x] **MP7** — A custom script marked manual and one on `provisioned` and `addresses_changed`
   → the manual one is offered under *Run script*, the others run after the fixed script and
   are logged; the API cannot run them.
-  - **PARTIALLY_VERIFIED** — stopping custom scripts on Linux, FreeBSD and Windows
+  - **Prior partial evidence** — stopping custom scripts on Linux, FreeBSD and Windows
     (2026-12-09 to 2026-12-11).
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, PVE 9.3.1: only the published manual script
+    was offered under *Run script*, and its real run was logged. Scripts on `provisioned`
+    (a real reinstall) and `addresses_changed` (*Apply again*) ran after the fixed script,
+    both logged. The billing API could not run them.
 - [x] **MP8** — A Linux app with a secret input and a secret output → neither appears in the
   stored log.
   - **VERIFIED** — 2026-12-19, 1.0.6-beta.3, PVE 9.3.1: a disposable Debian 13 app installed
@@ -1812,31 +1866,68 @@ same time must fail with a readable message and change nothing.
 
 #### Panel settings and interface
 
-- [ ] **PS1** — Save every category of *Panel settings* with a valid and an invalid value → the
+- [x] **PS1** — Save every category of *Panel settings* with a valid and an invalid value → the
   invalid one is refused with its field; the valid one takes effect in the web process and in
   queued jobs without a restart.
-  - **PARTIALLY_VERIFIED** — single settings during A3, G4 and G9.
-- [ ] **PS2** — Upload a PNG, JPEG and WebP logo, a dark logo and a favicon, try an SVG, pick a
+  - **Prior partial evidence** — single settings during A3, G4 and G9.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: all eight editable categories saved a valid
+    value and refused an invalid one with its field; the web process used the new values at
+    once. The environment category is read-only. A long-running worker that was never
+    restarted sent a real queued test mail with the new brand name. All settings were restored.
+- [x] **PS2** — Upload a PNG, JPEG and WebP logo, a dark logo and a favicon, try an SVG, pick a
   colour close to the warning amber → SVG refused, metadata stripped, the warning shown; the
   name reaches page titles, mail and the console page with the support contacts.
-  - **AUTOMATED_ONLY** — `BrandingTest` with a fake disk.
-- [ ] **PS3** — The *Updates* page on a beta install, with `PROXMOTION_CHANNEL` set and unset
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: PNG, JPEG and WebP logos were served with
+    their metadata removed; a dark logo and a favicon were uploaded; an SVG was refused with
+    422. Chromium showed the amber-colour warning and the name in page titles. The signed
+    console page showed the name and the support contacts, and a real queued mail carried
+    the name.
+- [x] **PS3** — The *Updates* page on a beta install, with `PROXMOTION_CHANNEL` set and unset
   and GitHub unreachable → the inferred channel, the override, a readable error; `updates:check`
   alerts once per version.
-  - **AUTOMATED_ONLY** — `UpdatesTest`.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: unset, the channel was inferred as beta.
+    `PROXMOTION_CHANNEL=stable` (compose override) was shown as stable and configured. With
+    the GitHub API pointed at an unreachable address, the check failed in 7 s with a readable
+    alert and toast. Two real checks with the version set back to 1.0.6-beta.4 announced
+    1.0.6-beta.5 once and sent exactly one mail, in the recipient's language. Everything was
+    restored.
 - [ ] **PS4** — *Help* on a fresh install → setup steps unticked, ticked one by one as they are
   done; guide links follow the documentation address.
-  - **AUTOMATED_ONLY** — `HelpPageTest`.
-- [ ] **PS5** — Switch the language per administrator → kept across sessions; pages, toasts,
+  - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5, disposable fresh install (SQLite):
+    *Help* started with all six steps unticked. Creating a location, a package and a billing
+    system ticked their steps. A documentation address saved on *Panel settings* became the
+    target of the guide link. The cluster, IP pool and OS template steps need a real Proxmox
+    on a fresh install and remain open. Automated: `HelpPageTest`.
+- [x] **PS5** — Switch the language per administrator → kept across sessions; pages, toasts,
   validation and error pages in that language; mail in the recipient's language.
-  - **PARTIALLY_VERIFIED** — mail in both languages (G14).
-- [ ] **PS6** — Activate Harbor and walk every admin page and flow (wizard, server tabs, console,
+  - **Prior partial evidence** — mail in both languages (G14).
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, disposable fresh install: switching to
+    English stored the locale; pages, a toast, validation and the 404 page were English. A
+    second administrator kept Turkish. The new-administrator mail reached each recipient in
+    their own language. Finding: after signing out and in, the panel kept the sign-in page's
+    language; fixed in [PR #359](https://github.com/proxmotion-devs/proxmotion/pull/359) and
+    verified after a rebuild.
+- [x] **PS6** — Activate Harbor and walk every admin page and flow (wizard, server tabs, console,
   editor, reports); install a signed `.proxtheme`, then an unsigned or changed one → the same
   features as Default; unsigned or changed packages refused.
-  - **PARTIALLY_VERIFIED** — activation and layout (R4 §2.8).
-- [ ] **PS7** — Use the dashboard, server list, server page, wizard and console at 375 px and
+  - **Prior partial evidence** — activation and layout (R4 §2.8).
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5, disposable fresh install and the development
+    panel: 30 admin and settings pages rendered in Harbor without script errors. On real
+    servers, the wizard, all seven server tabs and the noVNC console worked in Harbor. The
+    editor and both consoles were covered by the GA smoke. A signed `.proxtheme` (extending
+    Default) was inspected, installed, activated, served its CSS and uninstalled. Unsigned
+    and changed copies and a wrong digest were refused. Findings: the guide's example extending Harbor
+    cannot be packed, because packages refuse Harbor's SVG asset; PHP's default 2 MB upload
+    limit refused the 2.3 MB package until raised.
+- [x] **PS7** — Use the dashboard, server list, server page, wizard and console at 375 px and
   768 px in both themes → readable, every action reachable.
-  - **NOT_TESTED**.
+  - **VERIFIED** — 2026-12-20, v1.0.6-beta.5 + PR #360: no page was wider than the viewport
+    at 375 and 768 px in either theme. Checked pages included the dashboard, server list,
+    wizard, clusters, IP pools and settings pages. A real IPv6-only Debian 13 guest was created
+    through the wizard at 375 px. All seven server tabs and the connected noVNC console, scaled
+    to the width, were clean in both themes. Finding: Harbor at 375 px was up to 714 px wide on
+    table pages; fixed in [PR #360](https://github.com/proxmotion-devs/proxmotion/pull/360).
+    The disposable guest was terminated.
 
 #### Background work
 
@@ -1911,9 +2002,9 @@ used nowhere else.
 | Scope | Unique | Verified | Partial | Automated only | Untested | Blocked | Failed | Verified share |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | §§2–18 before the audit | 171 | 115 | 34 | 0 | 5 | 16 | 1 | 67.3% |
-| §20 new checks | 60 | 30 | 16 | 13 | 1 | 0 | 0 | 50.0% |
-| **All** | 231 | 145 | 50 | 13 | 6 | 16 | 1 | 62.8% |
+| §20 new checks | 60 | 48 | 8 | 4 | 0 | 0 | 0 | 80.0% |
+| **All** | 231 | 163 | 42 | 4 | 5 | 16 | 1 | 70.6% |
 
 The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
-duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-20, 195 of 231 checks (84.4%) have some real-system coverage, including partial evidence. The billing
+duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-20, 205 of 231 checks (88.7%) have some real-system coverage, including partial evidence. The billing
 modules (§§4–5) stay outside the scope, and Windows checks stay deferred.

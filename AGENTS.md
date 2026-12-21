@@ -578,7 +578,7 @@ E1, E2, E4, E5 and E6 subsequently passed (E5 with its ZFS case on 2026-12-17). 
 The [2026-12-18 coverage audit](docs/guides/test-backlog.md#20-coverage-audit-2026-12-18) matched every
 route, job, scheduled command and ADR against the backlog and added 60 checks for features it
 had missed (administration, API tokens, bulk operations, reports, the recipe editor, settings,
-themes and background work). Through 2026-12-20, 145 of 231 in-scope checks are verified, 50 partly.
+themes and background work). Through 2026-12-20, 163 of 231 in-scope checks are verified, 42 partly.
 
 **1.0.6-beta.3 lab smoke (2026-12-19, PVE 9.3.1)** — AD11 is partially verified:
 the development Docker panel upgraded successfully; Chrome opened noVNC and xterm.js consoles,
@@ -649,6 +649,15 @@ restored and the disposable browser administrator removed. Native installation w
   (2026-12-20, v1.0.6-beta.5, real API tasks and Chromium wizard).
 - [x] ~~SV7–SV8: OS version and template form, deletion impact/audit, live os-release check~~
   (2026-12-20, v1.0.6-beta.5, real Chromium and Debian 13 guest).
+- [x] ~~SV9, SV13: remaining server-wizard and server-list checks~~ (2026-12-20, v1.0.6-beta.5,
+  PVE 9.3.1, real Chromium).
+- [x] ~~RP1, RP2, RP4, RP5: capacity and traffic reports, usage history, and a two-hour scheduler
+  and worker outage recovered from RRD with traffic totals unchanged~~ (2026-12-20,
+  v1.0.6-beta.5, PVE 9.3.1). RP3 (spreadsheet import of the CSVs) and RP8 remain partial.
+- [x] ~~MP2–MP7: recipe editor, packages, archives, trials and systems ticks~~ (2026-12-20,
+  v1.0.6-beta.5, PVE 9.3.1).
+- [x] ~~PS1–PS3, PS5–PS7: panel settings, branding, updates, locale switching, themes and
+  narrow viewports~~ (2026-12-20, v1.0.6-beta.5 with PRs #359 and #360). PS4 remains partial.
 
 **1.0.3 scale**
 
