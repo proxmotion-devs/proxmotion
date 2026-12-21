@@ -31,6 +31,26 @@ class ThemesTest extends AdminTestCase
             ->assertSee('min-height: 100dvh;', false);
     }
 
+    public function test_source_archives_explain_how_to_get_an_installable_package(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'theme');
+        try {
+            $zip = new ZipArchive;
+            $zip->open($path, ZipArchive::OVERWRITE);
+            $zip->addFromString('material/theme.json', '{}');
+            $zip->addFromString('material/pages/admin/Dashboard.vue', '<template />');
+            $zip->close();
+
+            foreach (['material.proxtheme', 'source.zip'] as $name) {
+                $file = new UploadedFile($path, $name, null, null, true);
+                $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file])
+                    ->assertSessionHasErrors(['theme' => __('This archive is missing package.json at its root. Upload the compiled, signed .proxtheme or .zip from the publisher, not the source code.')]);
+            }
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function test_negative_archive_sizes_are_rejected_before_reading(): void
     {
         $this->expectException(ValidationException::class);

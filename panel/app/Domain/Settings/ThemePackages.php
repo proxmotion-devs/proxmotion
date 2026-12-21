@@ -168,6 +168,7 @@ final class ThemePackages
         $tmp = $this->root().'/.stage-'.bin2hex(random_bytes(16));
         try {
             $this->check($zip->numFiles <= 1502);
+            $this->check($zip->locateName('package.json') !== false, 'This archive is missing package.json at its root. Upload the compiled, signed .proxtheme or .zip from the publisher, not the source code.');
             $names = [];
             $total = 0;
             for ($i = 0; $i < $zip->numFiles; $i++) {
