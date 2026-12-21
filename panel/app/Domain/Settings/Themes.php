@@ -43,6 +43,7 @@ final class Themes
         return true;
     }
 
+    /** @phpstan-impure Reads the current selection, recovery override and files. */
     public function active(): string
     {
         if (config('proxmotion.force_default')) {
@@ -53,7 +54,7 @@ final class Themes
         return $this->available($key) ? $key : 'default';
     }
 
-    /** @return array{styles:list<string>,script:string}|null */
+    /** @return array{styles:list<string>,script:string,digest:string}|null */
     public function entries(string $key): ?array
     {
         $data = $this->packages->installed($key);
@@ -62,7 +63,7 @@ final class Themes
         }
         $url = fn (string $file): string => route('theme.asset', [$data['id'], $data['version'], $data['digest'], $file], false);
 
-        return ['styles' => array_values(array_map($url, $data['styles'])), 'script' => $url($data['script'])];
+        return ['digest' => $data['digest'], 'styles' => array_values(array_map($url, $data['styles'])), 'script' => $url($data['script'])];
     }
 
     /** @return list<array<string,mixed>> */
