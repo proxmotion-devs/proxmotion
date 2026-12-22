@@ -216,7 +216,8 @@ SDK imports: ThemesProps, screenLinks, useThemes
 
 Phase 8 | pages/admin/SystemHealth.vue | covered
 Panel runtime observations, heartbeat freshness and safe fix hints.
-Inputs: checks, problems?
+Inputs: checks, problems?, failedJobs?, canRemoveFailedJobs?
+Controller routes: @/routes/admin/system-health/failed-jobs:destroy
 Page test: resources/js/pages/admin/SystemHealth.test.ts
 SDK imports: StatusTone, SystemHealthProps, mergeClasses, screenLinks, useSystemHealth
 
