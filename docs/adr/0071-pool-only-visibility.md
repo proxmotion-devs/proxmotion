@@ -76,3 +76,7 @@ These are listed for the lab in `docs/guides/real-proxmox-verification.md`.
 - A server whose VM leaves the pool stops being acted on and shows as missing in drift. Putting the VM back restores it.
 - Existing installations keep working with `PVEAuditor` on `/`, but the permission check now reports `VM.Audit` on `/vms` as excess until the ACLs are changed.
 - One more `GET /pools/{pool}` before each server task and each guest read.
+
+## Addendum 2026-12-22: missing guests under a pool-only token
+
+Proxmox checks the permission before it looks for the guest. A token whose `VM.Audit` covers only the pool gets `403 Permission check failed (/vms/<vmid>, VM.Audit)` for a VMID nobody uses, where a token with `PVEAuditor` on `/` reads `does not exist` (verified on PVE 9.3.1). Up to 1.0.8-beta.4 the panel took that for an error, so with the ACLs of this ADR every new server failed before its clone. `ClusterResource::isMissingGuest()` now asks `GET /cluster/nextid?vmid=` on such a 403: a free VMID is a missing guest, a used one belongs to a guest outside the pool and stays refused.

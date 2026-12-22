@@ -330,6 +330,12 @@ class FakeProxmoxCluster
     /** @var array<string, string> per API host: the node that answers there (remote migrations land on it) */
     public array $hostNodes = [];
 
+    /**
+     * The token holds VM rights on its resource pool only (docs/adr/0071): asked about a VMID nobody
+     * uses, Proxmox then answers 403 instead of "does not exist" (PVE 9.3.1, 2026-12-22).
+     */
+    public bool $poolOnlyToken = true;
+
     /** @var list<int> VMIDs that answer "does not exist" on every node but their own, as Proxmox does after a migration */
     public array $strictNode = [];
 
@@ -593,6 +599,10 @@ class FakeProxmoxCluster
         }
 
         if ($vm === null) {
+            if ($this->poolOnlyToken && ! isset($this->vms[$vmid])) {
+                return Create::promiseFor(new Psr7Response(403, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "Permission check failed (/vms/{$vmid}, VM.Audit)"));
+            }
+
             // Proxmox puts this message in the HTTP status line.
             return Create::promiseFor(new Psr7Response(500, ['Content-Type' => 'application/json'], '{"data":null}', '1.1', "Configuration file 'nodes/{$node}/qemu-server/{$vmid}.conf' does not exist"));
         }

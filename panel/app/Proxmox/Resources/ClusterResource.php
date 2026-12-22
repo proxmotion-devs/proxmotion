@@ -177,6 +177,34 @@ final readonly class ClusterResource
     }
 
     /**
+     * Whether a failed request about a guest means that it does not exist on
+     * the node it was asked on. Proxmox checks permissions before it looks for
+     * the guest: a token with rights on its resource pool only (docs/adr/0071)
+     * gets 403 for a VMID nobody uses as well as for a guest outside the pool,
+     * and only the free VMIDs tell the two apart (PVE 9.3.1, 2026-12-22).
+     *
+     * @throws ProxmoxException when the guest exists but the token may not see it
+     */
+    public function isMissingGuest(int $vmid, ProxmoxRequestFailed $e): bool
+    {
+        if ($e->status === 500) {
+            return str_contains($e->getMessage(), 'does not exist');
+        }
+
+        if ($e->status !== 403 || ! str_contains($e->getMessage(), "/vms/{$vmid}, VM.Audit")) {
+            return false;
+        }
+
+        if ($this->isVmidFree($vmid)) {
+            return true;
+        }
+
+        $pool = $this->resourcePool ?? '-';
+
+        throw new ProxmoxRequestFailed("VM {$vmid} is not in the resource pool {$pool}, so the panel left it alone. Put it back into the pool on Proxmox if it is this server's.", 403);
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public static function listOfArrays(mixed $data): array
