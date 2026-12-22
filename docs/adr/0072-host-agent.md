@@ -212,7 +212,7 @@ enabled by this proposal.
   `compose.yml` belongs to the profile `updater`, so it runs only when the operator sets
   `COMPOSE_PROFILES=updater` in `.env`. It mounts the Docker socket and the project directory and
   has no port. The Docker socket makes it root-equivalent on the host.
-- **Who may ask.** The socket lies on a volume shared with `web` and `worker` only. The agent
+- **Who may ask.** The socket lies on a volume shared with `web`, `worker` and `scheduler` only. The agent
   accepts only peers with the uid of `www-data` in the panel image. This replaces the mounted
   credential of §1: the same containers would hold it, so it would keep out nobody.
 - **Signed images.** The release workflow writes the digests of the pushed images to

@@ -1236,6 +1236,17 @@ compose_for_version() {
     PROXMOTION_VERSION="$target" docker compose --env-file .env "$@"
 }
 
+# Every image of a version that `up` would start, before anything changes.
+pull_compose_images() {
+    log "Pulling Proxmotion $1 images"
+    compose_for_version "$1" pull web nginx console-proxy || die "$2"
+    # Only where .env turns the updater on. Releases before 1.0.8-beta.6 have none.
+    if compose_for_version "$1" config --services | grep -x updater > /dev/null; then
+        compose_for_version "$1" pull updater \
+            || die "$2 If $1 has no updater yet, remove COMPOSE_PROFILES=updater from .env, run docker compose --profile updater rm -sf updater, and run this again."
+    fi
+}
+
 write_compose_version() {
     local temporary
     temporary="$(mktemp .env.proxmotion.XXXXXX)"
@@ -1279,17 +1290,12 @@ upgrade_compose() {
     [ -n "$installed" ] || installed="unavailable (configured $current)"
     select_upgrade_target "$current" "$pending" "$installed"
 
-    local -a services=(web nginx console-proxy)
     if [ "$verify_images" = 1 ]; then
         work="$(mktemp -d)"
         trap 'rm -rf -- "$work"' EXIT
         fetch_image_digests
-        # The helper itself, when .env turns it on.
-        if compose_for_version "$version" config --services | grep -x updater > /dev/null; then services+=(updater); fi
     fi
-    log "Pulling Proxmotion $version images"
-    compose_for_version "$version" pull "${services[@]}" \
-        || die "Could not pull every target image. The Compose version was not changed by this run."
+    pull_compose_images "$version" "Could not pull every target image. The Compose version was not changed by this run."
     [ "$verify_images" = 0 ] || check_image_digests
     [ -f "$pending" ] || record_target "$pending"
     # Releases up to 1.0.8-beta.4 record which version runs only in this daily check; the backup the
@@ -1556,9 +1562,7 @@ rollback_compose() {
         confirm_recovery "Proxmotion goes back from $current to $target and keeps the database as it is. This only works if the upgrade to $current ran no migrations."
     fi
 
-    log "Pulling Proxmotion $target images"
-    compose_for_version "$target" pull web nginx console-proxy \
-        || die "Could not pull every $target image. Nothing was changed."
+    pull_compose_images "$target" "Could not pull every $target image. Nothing was changed."
     # Stopped, the panel is closed: nothing writes while the database is replaced.
     compose_for_version "$current" stop nginx web worker scheduler reverb console-proxy \
         || die "Could not stop the panel's containers."

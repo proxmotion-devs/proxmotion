@@ -574,6 +574,7 @@ docker() {
             [ "$PROXMOTION_VERSION" = 0.1.9 ] && [ "$*" = 'compose --env-file .env pull web nginx console-proxy' ] \
                 || fail "Unexpected images or target"
             [ "${pull_result:-success}" = success ] ;;
+        config) echo web ;;
         up)
             [ "$PROXMOTION_VERSION" = 0.1.9 ] && [ "$*" = 'compose --env-file .env up -d --wait' ] \
                 || fail "Unexpected Compose apply arguments"
@@ -638,7 +639,8 @@ grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment
                 printf '%s\n' mariadb:11.8 localhost:5005/x/proxmotion:0.1.9 ghcr.io/x/proxmotion-nginx:0.1.9 \
                     ghcr.io/x/proxmotion-console-proxy:0.1.9 ghcr.io/x/proxmotion-updater:0.1.9 ;;
             'image inspect '*) printf '%s\n\n' "${*: -1}@${pulled:-$digest}" ;;
-            'compose --env-file .env pull web nginx console-proxy updater') echo pull >> "$suite/images-log" ;;
+            'compose --env-file .env pull web nginx console-proxy') ;;
+            'compose --env-file .env pull updater') echo pull >> "$suite/images-log" ;;
             'compose --env-file .env up -d --wait') echo up >> "$suite/images-log" ;;
             *' wget '*) ;;
             'compose --env-file .env exec '*) cat "$suite/runs" ;;
@@ -685,11 +687,18 @@ grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment
         case "$*" in
             *panel-backups:find*) printf 'backup-uuid\n' ;;
             *panel-backups:restore*) [ "${restore_result:-success}" = success ] ;;
+            'config --services') printf 'web\n%s\n' "${updater:-}" ;;
+            'pull updater') return 1 ;;
             stop*) rm -f "$suite/open" ;;
             up*) touch "$suite/open" ;;
             *127.0.0.1/up) [ -e "$suite/open" ] ;;
         esac
     }
+    rm -f "$suite/rollback"
+    updater=updater expect_failure 'remove COMPOSE_PROFILES=updater from .env' rollback_compose
+    if grep -qE ' (stop|up -d|run .*restore)' "$suite/rollback" || ! grep -qx 'PROXMOTION_VERSION=0.1.9' .env; then
+        fail "A rollback without the updater's image changed something"
+    fi
     rm -f "$suite/rollback"
     restore_result=failure expect_failure 'rerun proxmotion rollback --compose --to 0.1.8' rollback_compose
     grep -qx 'PROXMOTION_VERSION=0.1.8' .env || fail "The rollback did not write its version"

@@ -66,6 +66,9 @@ services:
   scheduler:
     <<: *panel
     command: scheduler
+    volumes:
+      - storage:/var/www/panel/storage
+      - agent:/run/proxmotion-agent
     depends_on: *after-migrate
 
   reverb:
