@@ -20,7 +20,7 @@ export const SETTINGS_CATEGORIES = [
         key: 'security',
         title: 'Security',
         description:
-            'Networks no server may open connections to, and the protections set in .env.',
+            'Where the panel can be opened from, networks no server may open connections to, and the protections set in .env.',
     },
     {
         key: 'servers',

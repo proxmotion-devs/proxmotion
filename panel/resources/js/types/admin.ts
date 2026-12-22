@@ -54,6 +54,8 @@ export type PanelSettings = {
     backup_downloads: number;
     backups_keep_terminated_days: number;
     verify_dns_name: string | null;
+    /** Where the panel may be opened from; empty: everywhere (docs/adr/0080). */
+    panel_networks: string[];
     protected_networks: string[];
     drift_stopped_grace_minutes: number;
     timezone: string;

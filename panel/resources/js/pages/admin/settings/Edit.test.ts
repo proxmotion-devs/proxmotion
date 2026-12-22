@@ -71,6 +71,7 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     backup_downloads: 2,
     backups_keep_terminated_days: 0,
     verify_dns_name: 'example.com',
+    panel_networks: [],
     protected_networks: ['198.51.100.0/24', '203.0.113.7'],
     drift_stopped_grace_minutes: 60,
     timezone: 'Europe/Istanbul',
@@ -140,6 +141,7 @@ const mountPage = (
             unsaved,
             timezones: ['Europe/Istanbul', 'UTC'],
             environment: {
+                your_address: '203.0.113.7',
                 require_admin_two_factor: true,
                 console_proxy: false,
                 mailer: 'log',

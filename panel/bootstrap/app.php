@@ -21,6 +21,7 @@ use App\Http\Middleware\HandleIdempotency;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HostTimeCookies;
 use App\Http\Middleware\RequireApiScope;
+use App\Http\Middleware\RestrictPanelNetworks;
 use App\Http\Middleware\ScopeToBillingSystem;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
@@ -90,7 +91,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->authenticateSessions();
 
-        $middleware->web(append: [
+        // Before the session is read: the staff panel only from the allowed networks (docs/adr/0080).
+        $middleware->web(prepend: [RestrictPanelNetworks::class], append: [
             // Disabled accounts and ended sessions sign out before anything else runs (docs/adr/0067 §3).
             EnsureAccountIsActive::class,
             ThrottlePasswordReset::class,

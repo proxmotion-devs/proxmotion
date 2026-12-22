@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Domain\Access\PanelNetworks;
 use App\Domain\PanelBackups\PanelBackups;
 use App\Domain\PanelBackups\PanelBackupStore;
 use App\Domain\Servers\PasswordGenerator;
@@ -74,6 +75,8 @@ class PanelSettingsRequest extends FormRequest
             'backup_downloads' => ['required', 'integer', 'min:1', 'max:50'],
             'backups_keep_terminated_days' => ['required', 'integer', 'min:0', 'max:365'],
             'verify_dns_name' => ['nullable', 'string', 'max:253', new Hostname],
+            // Where the panel may be opened from (docs/adr/0080).
+            'panel_networks' => ['nullable', 'string', 'max:4000', new NetworkList],
             'protected_networks' => ['nullable', 'string', 'max:4000', new NetworkList],
             'drift_stopped_grace_minutes' => ['required', 'integer', 'min:0', 'max:10080'],
             // What administrators read; the database keeps UTC (docs/adr/0077).
@@ -192,6 +195,17 @@ class PanelSettingsRequest extends FormRequest
                 $validator->errors()->add('audit_retention_days', __('Only Owners may change how long the activity log is kept.'));
             }
 
+            // Who may lock others out, and never oneself (docs/adr/0080).
+            if (array_key_exists('panel_networks', $data) && ! $validator->errors()->has('panel_networks')) {
+                $networks = NetworkList::canonical(is_string($data['panel_networks']) ? $data['panel_networks'] : null);
+
+                if ($networks !== PanelNetworks::list() && ! $this->user()?->isOwner()) {
+                    $validator->errors()->add('panel_networks', __('Only Owners may change where the panel can be opened from.'));
+                } elseif ($networks !== [] && ! PanelNetworks::contains($networks, $this->ip())) {
+                    $validator->errors()->add('panel_networks', __('Your own address (:address) is not in the list, so you would lock yourself out.', ['address' => (string) $this->ip()]));
+                }
+            }
+
             // What is deleted concerns every resource (docs/adr/0073 §5).
             foreach (['error_sample_retention_days', 'error_retention_days'] as $key) {
                 if (array_key_exists($key, $data) && (int) $data[$key] !== (int) PanelSettings::get($key) && $this->user()?->hasUnrestrictedScope() !== true) {
@@ -241,6 +255,7 @@ class PanelSettingsRequest extends FormRequest
             'backup_downloads' => fn () => (int) $data['backup_downloads'],
             'backups_keep_terminated_days' => fn () => (int) $data['backups_keep_terminated_days'],
             'verify_dns_name' => fn () => ($name = $optionalString('verify_dns_name')) === null ? null : strtolower($name),
+            'panel_networks' => fn () => NetworkList::canonical($optionalString('panel_networks')),
             'protected_networks' => fn () => NetworkList::canonical($optionalString('protected_networks')),
             'drift_stopped_grace_minutes' => fn () => (int) $data['drift_stopped_grace_minutes'],
             'timezone' => fn () => (string) $data['timezone'],

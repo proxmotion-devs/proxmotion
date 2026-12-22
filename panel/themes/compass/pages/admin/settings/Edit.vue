@@ -242,6 +242,7 @@ function confirmStart() {
                 />
                 <textarea
                     v-else-if="
+                        key === 'panel_networks' ||
                         key === 'protected_networks' ||
                         key === 'notification_recipients'
                     "
