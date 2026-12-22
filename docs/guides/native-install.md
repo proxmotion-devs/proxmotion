@@ -194,16 +194,25 @@ The upgrade then runs as `sudo proxmotion upgrade --version <version>` would, in
 systemd unit, and the page shows its phase and output. Without the agent, or for an
 unsigned release, the page shows the command as before.
 
-To trust the project's release key, add its line to `release-signers` (owned by root, not
-writable by others):
+The installer puts the project's public release key into `release-signers`, so a host
+installs only releases signed with the project's private key. There is nothing to enter
+during the installation. A file you changed is kept on upgrades:
 
-```text
-proxmotion-release namespaces="proxmotion-release" ssh-ed25519 AAAA...
-```
+- **Stop trusting the key:** empty the file. Updates from the panel are then off, and
+  `sudo proxmotion upgrade` works as before.
+- **Trust another key** (your own fork's, or a new project key): replace the line. The
+  file must be owned by root and not writable by others.
+- **Reset to the shipped key:** delete the file and run the release's
+  `install.sh --with-agent` again.
 
-Maintainers create the key once with `ssh-keygen -t ed25519 -f release-signing -C proxmotion-release`
-and store the private key as the repository secret `RELEASE_SIGNING_KEY`. The release
-workflow then signs `proxmotion-<version>.tar.gz` and its `.sha256`.
+A host whose agent was installed with 1.0.8-beta.2, which shipped without a key, gets the
+key at its next upgrade.
+
+Maintainers of a fork create their key once with
+`ssh-keygen -t ed25519 -N '' -f release-signing -C proxmotion-release`, store the private
+key as the repository secret `RELEASE_SIGNING_KEY` and put the public key into
+`deploy/installer/release-signers`. The release workflow then signs
+`proxmotion-<version>.tar.gz` and its `.sha256`.
 
 ## What goes where
 

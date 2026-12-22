@@ -942,6 +942,17 @@ verify_remote_release() {
     trap - EXIT
 }
 
+# An operator's trust configuration is never overwritten on upgrade, also not one emptied
+# on purpose. Only the untouched placeholder of 1.0.8-beta.2, which shipped without a key,
+# gives way to the project's key.
+release_signers_replaceable() {
+    local signers="$1"
+    if [ ! -e "$signers" ] && [ ! -L "$signers" ]; then return 0; fi
+    [ -f "$signers" ] && [ ! -L "$signers" ] \
+        && grep -q '^# No trusted keys are shipped yet\.' "$signers" \
+        && ! grep -qE '^[[:space:]]*[^#[:space:]]' "$signers"
+}
+
 install_agent() {
     [ "$with_agent" = 1 ] || [ -f /etc/systemd/system/proxmotion-agent.service ] || return 0
     install -d -m 0755 -o root -g root /usr/local/lib/proxmotion-agent
@@ -950,8 +961,7 @@ install_agent() {
     temporary="$(mktemp /usr/local/lib/proxmotion-agent/agent.py.XXXXXX)"
     install -m 0755 -o root -g root "$release/installer/agent.py" "$temporary"
     mv -T "$temporary" /usr/local/lib/proxmotion-agent/agent.py
-    # Never overwrite an operator's trust configuration on upgrade.
-    if [ ! -e /usr/local/lib/proxmotion-agent/release-signers ]; then
+    if release_signers_replaceable /usr/local/lib/proxmotion-agent/release-signers; then
         install -m 0644 -o root -g root "$release/installer/release-signers" /usr/local/lib/proxmotion-agent/release-signers
     fi
     install -m 0644 -o root -g root "$release/installer/systemd/proxmotion-agent.service" /etc/systemd/system/proxmotion-agent.service

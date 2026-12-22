@@ -36,6 +36,20 @@ expect_failure() {
     fi
 }
 
+# The agent's trusted keys: a missing file and the keyless placeholder of 1.0.8-beta.2 are
+# replaced, anything an operator changed is kept.
+signers="$suite/release-signers"
+release_signers_replaceable "$signers" || fail "A missing signers file was not replaceable"
+printf '# No trusted keys are shipped yet. Managed upgrades fail closed.\n# Add: a key\n' > "$signers"
+release_signers_replaceable "$signers" || fail "The keyless placeholder was not replaceable"
+printf 'operator namespaces="proxmotion-release" ssh-ed25519 AAAA\n' >> "$signers"
+if release_signers_replaceable "$signers"; then fail "An operator's key would be overwritten"; fi
+: > "$signers"
+if release_signers_replaceable "$signers"; then fail "A file emptied on purpose would be overwritten"; fi
+if release_signers_replaceable "$(dirname "$installer")/release-signers"; then fail "The shipped key would be overwritten"; fi
+ssh-keygen -l -f <(sed -n 's/^proxmotion-release namespaces="proxmotion-release" //p' "$(dirname "$installer")/release-signers") >/dev/null \
+    || fail "The shipped release key is not a valid public key"
+
 cp "$suite/install.sh" "$suite/proxmotion"
 bash "$suite/proxmotion" > "$suite/help"
 grep -Fq 'proxmotion upgrade [--check]' "$suite/help" || fail "The host command did not show its usage"
