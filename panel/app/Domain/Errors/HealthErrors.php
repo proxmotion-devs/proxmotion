@@ -100,11 +100,6 @@ final readonly class HealthErrors
             return null;
         }
 
-        // Its heartbeat waits in the queue behind the job it is working on.
-        if ($check->key === 'worker' && $check->status !== 'ok' && WorkerActivity::busy()) {
-            return null;
-        }
-
         if ($check->status === 'critical' && in_array(self::SAME[$check->key] ?? null, $failing, true)) {
             return $check->status;
         }

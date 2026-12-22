@@ -3792,6 +3792,8 @@
     "Start or restart MariaDB (native) or the mariadb container (Compose), and check the DB_* settings.": "MariaDB hizmetini (yerel) veya mariadb konteynerini (Compose) başlatın ya da yeniden başlatın ve DB_* ayarlarını kontrol edin.",
     "Not checked yet: the scheduler has just started again.": "Henüz denetlenmedi: zamanlayıcı yeni başladı.",
     "Look again in three minutes.": "Üç dakika sonra yeniden bakın.",
+    "Not checked: the worker is busy with a long job, and its heartbeat waits behind it.": "Denetlenmedi: çalışan uzun bir işle meşgul, yaşam sinyali onun arkasında bekliyor.",
+    "Let the job finish. Start proxmotion-worker (native) or the worker container (Compose) only if it is not running. After 31 minutes, longer than any job may take, this check fails.": "İşin bitmesini bekleyin. proxmotion-worker hizmetini (yerel) veya worker konteynerini (Compose) yalnızca çalışmıyorsa başlatın. Hiçbir iş 31 dakikadan uzun süremez; o süre dolunca bu denetim başarısız olur.",
     "Not checked: the scheduler, which asks the worker for its heartbeat, is not running.": "Denetlenmedi: çalışandan yaşam sinyalini isteyen zamanlayıcı çalışmıyor.",
     "Start the scheduler first. This check follows by itself.": "Önce zamanlayıcıyı başlatın. Bu denetim ardından kendiliğinden yapılır.",
     "Check this component configuration and the installation guide.": "Bu bileşenin ayarlarını ve kurulum kılavuzunu kontrol edin.",
