@@ -2,7 +2,7 @@
 
 **Open-source VPS management panel for Proxmox VE** — in the spirit of Virtualizor and VirtFusion.
 
-> **Status: 1.0.8-beta.4.** Phases 0–7 are largely built and covered by automated tests that fake Proxmox, WHMCS and WISECP. Only part of the project has been checked against a real Proxmox VE server. See [what is verified](docs/wiki/Features.md#17-verification-status) before deploying to production.
+> **Status: 1.0.8-beta.5.** Phases 0–7 are largely built and covered by automated tests that fake Proxmox, WHMCS and WISECP. Only part of the project has been checked against a real Proxmox VE server. See [what is verified](docs/wiki/Features.md#17-verification-status) before deploying to production.
 
 Proxmotion lets hosting providers connect their Proxmox nodes and clusters and sell VPS through billing systems such as WHMCS and WISECP. When a customer orders a VPS, it is provisioned automatically, and the customer manages it in the billing system's client area through a Proxmotion module. There is no separate client panel and there are no customer accounts in Proxmotion.
 

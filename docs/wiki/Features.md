@@ -834,8 +834,18 @@ traditional bridges, and backups replaced, downloaded, copied to OpenSSH and Min
 `qmrestore` (fixed: copies to S3 never connected, and FreeBSD servers lost their guest agent). See
 [backlog §20.2d and 20.2e](../guides/test-backlog.md#202e-customer-backups-108-beta4-adr-0074).
 
+Later on 22 December (1.0.8-beta.5 candidate, PVE 9.3.1): panel backups, test restores, upgrades,
+rollbacks and restores on native Debian 13 and Ubuntu 24.04 systems (in containers) and with Docker
+Compose, also killed half way; unsigned and changed releases refused; each service stopped in turn
+against *System health* and *Errors*; roles, resource scopes and the activity log; customer maintenance;
+a pool-only token with a Proxmox Backup Server storage; bulk creation and termination; a server with
+an EFI disk and TPM state on Ceph, LVM-thin and plain LVM. Fixed: backups of panels with servers could
+not be restored, one cause raised several errors, a full backup storage was reported as *job errors*
+and a disk move of a running server with a TPM stopped half way. See
+[backlog §20.2a to 20.2g](../guides/test-backlog.md#202b-panel-backups-updates-and-recovery-107-and-108-adr-00680070-0072).
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
-Encrypt, the host upgrader, certbot inside bundled apps, and published Docker images.
+Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
 On 18 December (1.0.4-beta.4, Proxmox VE 9.3.1), two successive guests used the same VMID on a standalone node. The new server showed no history until its first sample, then only its own measurements. On a FreeBSD 14.4 guest, the panel read the root volume through the guest agent and recovered all 12 missed measurements from a documented API outage without changing traffic totals. The 29-day outage and the queue limit were tested with simulated data. See the [beta.4 release notes](../releases/1.0.4-beta.4.md).
 
