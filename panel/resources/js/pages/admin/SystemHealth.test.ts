@@ -6,6 +6,10 @@ const poll = vi.hoisted(() => vi.fn());
 vi.mock('@inertiajs/vue3', async (original) => ({
     ...(await original<typeof import('@inertiajs/vue3')>()),
     Head: { render: () => null },
+    Link: {
+        props: ['href'],
+        template: '<a :href="href.url ?? href"><slot /></a>',
+    },
     usePage: () => ({ props: { locale: 'en', timezone: 'UTC' } }),
     usePoll: poll,
 }));
@@ -38,6 +42,54 @@ it.each([SystemHealth, CompassHealth])(
         expect(view.find('a').attributes('href')).toContain(
             '0072-host-agent.md',
         );
-        expect(poll).toHaveBeenCalledWith(30000, { only: ['checks'] });
+        expect(poll).toHaveBeenCalledWith(30000, {
+            only: ['checks', 'problems'],
+        });
+    },
+);
+
+it.each([SystemHealth, CompassHealth])(
+    'shows problems first, with their details and their error',
+    (page) => {
+        const check = (key: string, status: string) => ({
+            key,
+            status,
+            message: `${key} message`,
+            hint: `${key} hint`,
+            parameters: {},
+            observed_at: null,
+            guide: null,
+            details: [{ label: 'Answer time', value: '1.2 ms', date: false }],
+        });
+        const view = mount(page, {
+            props: {
+                checks: [
+                    check('database', 'ok'),
+                    check('storage_disk', 'critical'),
+                ] as never,
+                problems: {
+                    storage_disk: {
+                        uuid: 'error-1',
+                        opened_at: '2026-12-22T10:00:00Z',
+                        recovered_at: null,
+                        lasted: null,
+                    },
+                },
+            },
+            global: {
+                mocks: { $t: (key: string) => key },
+                stubs: { GuideBox: { template: '<div><slot /></div>' } },
+            },
+        });
+        const articles = view.findAll('article');
+        expect(articles.map((a) => a.attributes('data-test'))).toEqual([
+            'storage_disk',
+            'database',
+        ]);
+        expect(articles[0].text()).toContain('storage_disk hint');
+        expect(articles[0].text()).toContain('1.2 ms');
+        expect(articles[0].find('a').attributes('href')).toContain('error-1');
+        expect(articles[1].text()).not.toContain('How to fix');
+        expect(view.find('[data-test="health-unknown"]').exists()).toBe(false);
     },
 );

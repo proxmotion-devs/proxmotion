@@ -5,22 +5,27 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Errors\ErrorCatalog;
+use App\Domain\Errors\ErrorChecks;
 use App\Domain\Errors\ErrorCode;
 use App\Domain\Errors\ErrorResolutions;
 use App\Domain\Errors\HealthErrors;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\Cluster;
+use App\Models\ErrorEpisode;
 use App\Models\ErrorGroup;
 use App\Models\ErrorOccurrence;
 use App\Models\IpPool;
+use App\Models\Location;
 use App\Models\Node;
 use App\Models\Server;
 use App\Models\User;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Support\Database\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -35,11 +40,12 @@ class ErrorController extends Controller
 {
     private const int PER_PAGE = 50;
 
-    private const array STATES = ['open', 'resolved', 'recovered', 'all'];
+    /** Past problems loaded at a time while scrolling. */
+    private const int PAST_PER_PAGE = 20;
 
     private const array SOURCES = [
         'task', 'verification', 'script', 'app', 'app_run', 'bulk_order', 'template_copy', 'sync', 'webhook', 'dns',
-        'queue', 'command', 'web', 'browser', 'health', 'panel', 'panel_backup', 'panel_backup_copy', 'upgrade', 'install',
+        'queue', 'command', 'web', 'browser', 'health', 'panel', 'panel_backup', 'panel_backup_copy', 'backup_export', 'upgrade', 'install',
     ];
 
     public function index(Request $request, HealthErrors $health): Response
@@ -47,7 +53,6 @@ class ErrorController extends Controller
         /** @var User $user */
         $user = $request->user();
         $validated = $request->validate([
-            'state' => ['nullable', Rule::in(self::STATES)],
             'severity' => ['nullable', Rule::in(ErrorGroup::SEVERITIES)],
             'source' => ['nullable', Rule::in(self::SOURCES)],
             'code' => ['nullable', Rule::enum(ErrorCode::class)],
@@ -55,7 +60,7 @@ class ErrorController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
         ]);
         $value = fn (string $key): ?string => isset($validated[$key]) && trim((string) $validated[$key]) !== '' ? trim((string) $validated[$key]) : null;
-        $filters = ['state' => $value('state') ?? 'open', 'severity' => $value('severity'), 'source' => $value('source'), 'code' => $value('code'), 'subject' => $value('subject'), 'q' => $value('q')];
+        $filters = ['severity' => $value('severity'), 'source' => $value('source'), 'code' => $value('code'), 'subject' => $value('subject'), 'q' => $value('q')];
 
         // The scheduler may be what is down: opening the page looks as well, after the response.
         if ($user->hasPermission(Permission::SystemHealthView)) {
@@ -64,16 +69,39 @@ class ErrorController extends Controller
             });
         }
 
-        $visible = fn (): Builder => ErrorGroup::query()->visibleTo($user);
-        $query = $visible();
+        $matching = fn (): Builder => $this->filter(ErrorGroup::query()->visibleTo($user), $filters);
 
-        match ($filters['state']) {
-            'open' => $query->unresolvedFor($user)->whereNull('recovered_at'),
-            'resolved' => $query->resolvedFor($user),
-            'recovered' => $query->whereNotNull('recovered_at'),
-            default => null,
-        };
+        $errors = $matching()->unresolvedFor($user)->whereNull('recovered_at')
+            ->latest('last_seen_at')->orderByDesc('id')->paginate(self::PER_PAGE)->withQueryString()
+            ->through(fn (ErrorGroup $group): array => $this->present($group, false));
 
+        return Inertia::render('admin/errors/Index', [
+            'errors' => $errors,
+            // Over, or resolved by this administrator: loaded further while scrolling.
+            'past' => Inertia::scroll(function () use ($matching, $user): Paginator {
+                $past = $matching()
+                    ->where(fn (Builder $query) => $query->whereNotNull('recovered_at')->orWhere(fn (Builder $query) => $query->resolvedFor($user)))
+                    ->orderByRaw('coalesce(recovered_at, last_seen_at) desc')->orderByDesc('id')
+                    ->simplePaginate(self::PAST_PER_PAGE, pageName: 'past');
+                $resolved = $this->resolved($user, $past->getCollection()->modelKeys());
+
+                return $past->through(fn (ErrorGroup $group): array => $this->present($group, in_array($group->id, $resolved, true)));
+            })->matchOn('data.uuid'),
+            'filters' => $filters,
+            'severities' => ErrorGroup::SEVERITIES,
+            'sources' => self::SOURCES,
+            'codes' => ErrorGroup::query()->visibleTo($user)->distinct()->orderBy('code')->pluck('code'),
+            'canResolve' => $user->hasPermission(Permission::ErrorsResolve),
+        ]);
+    }
+
+    /**
+     * @param  Builder<ErrorGroup>  $query
+     * @param  array<string, string|null>  $filters
+     * @return Builder<ErrorGroup>
+     */
+    private function filter(Builder $query, array $filters): Builder
+    {
         foreach (['severity' => 'severity', 'source' => 'source', 'code' => 'code', 'subject' => 'subject_uuid'] as $filter => $column) {
             $filters[$filter] === null || $query->where($column, $filters[$filter]);
         }
@@ -90,21 +118,10 @@ class ErrorController extends Controller
                 ->orWhereHas('samples', fn (Builder $query) => $query->where('correlation_id', $filters['q'])));
         }
 
-        $errors = $query->latest('last_seen_at')->orderByDesc('id')->paginate(self::PER_PAGE)->withQueryString();
-        $resolved = $this->resolved($user, $errors->pluck('id')->all());
-
-        return Inertia::render('admin/errors/Index', [
-            'errors' => $errors->through(fn (ErrorGroup $group): array => $this->present($group, in_array($group->id, $resolved, true))),
-            'filters' => $filters,
-            'states' => self::STATES,
-            'severities' => ErrorGroup::SEVERITIES,
-            'sources' => self::SOURCES,
-            'codes' => $visible()->distinct()->orderBy('code')->pluck('code'),
-            'canResolve' => $user->hasPermission(Permission::ErrorsResolve),
-        ]);
+        return $query;
     }
 
-    public function show(Request $request, ErrorGroup $errorGroup): Response
+    public function show(Request $request, ErrorGroup $errorGroup, ErrorChecks $checks): Response
     {
         $user = $this->authorizeView($request, $errorGroup);
         $entry = ErrorCatalog::entry($errorGroup->errorCode());
@@ -117,7 +134,20 @@ class ErrorController extends Controller
                 'guide' => $entry['guide'],
                 'help' => $entry['help'],
                 'href' => $this->subjectLink($errorGroup, $user),
+                'place' => $this->place($errorGroup),
+                'opened_at' => $errorGroup->opened_at?->toIso8601String(),
+                'closes' => $errorGroup->recovered_at === null ? ErrorChecks::closes($errorGroup) : null,
+                'can_check' => $checks->available($errorGroup, $user),
             ],
+            'episodes' => $errorGroup->episodes()->latest('id')->get()
+                ->map(fn (ErrorEpisode $episode): array => [
+                    'id' => $episode->id,
+                    'opened_at' => $episode->opened_at?->toIso8601String(),
+                    'ended_at' => $episode->ended_at?->toIso8601String(),
+                    'ended_by' => $episode->ended_by?->value,
+                    'lasted' => ErrorEpisode::length($episode->opened_at, $episode->ended_at, $episode->ended_by, $episode->last_seen_at),
+                    'occurrences' => $episode->occurrences,
+                ]),
             'samples' => $errorGroup->samples()->latest('occurred_at')->latest('id')->limit(20)->get()
                 ->map(fn (ErrorOccurrence $sample): array => [
                     'uuid' => $sample->event_uuid,
@@ -130,6 +160,23 @@ class ErrorController extends Controller
                 ]),
             'canResolve' => $user->hasPermission(Permission::ErrorsResolve),
         ]);
+    }
+
+    /**
+     * Look now whether the error is still there (docs/adr/0073 §2).
+     */
+    public function check(Request $request, ErrorGroup $errorGroup, ErrorChecks $checks): RedirectResponse
+    {
+        $user = $this->authorizeView($request, $errorGroup);
+        abort_unless($checks->available($errorGroup, $user), 403);
+
+        try {
+            $this->toast(...$checks->run($errorGroup, $user));
+        } catch (ProvisioningException $e) {
+            $this->toast('error', $e->getMessage(), $e->replacements());
+        }
+
+        return back();
     }
 
     public function resolve(Request $request, ErrorGroup $errorGroup, ErrorResolutions $resolutions): RedirectResponse
@@ -194,8 +241,24 @@ class ErrorController extends Controller
             'first_seen_at' => $group->first_seen_at?->toIso8601String(),
             'last_seen_at' => $group->last_seen_at?->toIso8601String(),
             'recovered_at' => $group->recovered_at?->toIso8601String(),
+            'recovered_by' => $group->recovered_by?->value,
+            'lasted' => $group->recovered_at === null ? null : ErrorEpisode::length($group->opened_at, $group->recovered_at, $group->recovered_by, $group->last_seen_at),
             'resolved' => $resolved,
         ];
+    }
+
+    /**
+     * Where it happened, as far as those records still exist.
+     */
+    private function place(ErrorGroup $group): ?string
+    {
+        $names = array_filter([
+            $group->location_id === null ? null : Location::query()->whereKey($group->location_id)->value('name'),
+            $group->cluster_id === null ? null : Cluster::query()->whereKey($group->cluster_id)->value('name'),
+            $group->node_id === null ? null : Node::query()->whereKey($group->node_id)->value('name'),
+        ], is_string(...));
+
+        return $names === [] ? null : implode(' · ', array_unique($names));
     }
 
     /**

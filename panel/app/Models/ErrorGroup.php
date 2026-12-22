@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Domain\Access\AccessScope;
 use App\Domain\Errors\ErrorCode;
+use App\Domain\Errors\ErrorEnd;
 use App\Enums\Permission;
 use App\Models\Concerns\HasPublicUuid;
 use App\Models\Concerns\RespectsAccessScope;
@@ -47,6 +48,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $first_seen_at
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $recovered_at
+ * @property ErrorEnd|null $recovered_by how it is known that it is over; null while open and for errors that ended before 1.0.8
  */
 class ErrorGroup extends Model
 {
@@ -74,6 +76,7 @@ class ErrorGroup extends Model
             'first_seen_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'recovered_at' => 'datetime',
+            'recovered_by' => ErrorEnd::class,
         ];
     }
 
@@ -165,5 +168,15 @@ class ErrorGroup extends Model
     public function samples(): HasMany
     {
         return $this->hasMany(ErrorOccurrence::class);
+    }
+
+    /**
+     * The times it was there before the current or latest one.
+     *
+     * @return HasMany<ErrorEpisode, $this>
+     */
+    public function episodes(): HasMany
+    {
+        return $this->hasMany(ErrorEpisode::class);
     }
 }

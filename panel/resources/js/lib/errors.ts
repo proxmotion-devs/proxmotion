@@ -2,6 +2,8 @@ import { trans } from 'laravel-vue-i18n';
 import type { StatusTone } from '@/types/admin';
 
 export type ErrorSeverity = 'critical' | 'error' | 'warning';
+/** How it is known that an error is over; null when that was not recorded. */
+export type ErrorEnd = 'success' | 'check' | 'quiet' | 'gone';
 export type ErrorParameters = Record<string, string | number | null>;
 export type ErrorRow = {
     uuid: string;
@@ -26,6 +28,9 @@ export type ErrorRow = {
     first_seen_at: string | null;
     last_seen_at: string | null;
     recovered_at: string | null;
+    recovered_by?: ErrorEnd | null;
+    /** How long it was there, once it is over. */
+    lasted?: string | null;
     /** By this administrator, since it last happened. */
     resolved: boolean;
 };
@@ -61,6 +66,7 @@ export const errorSourceLabels: Record<string, string> = {
     panel: 'Panel',
     panel_backup: 'Panel backup',
     panel_backup_copy: 'Panel backup copy',
+    backup_export: 'Backup export',
     upgrade: 'Panel update',
     install: 'Panel installation',
 };
@@ -82,12 +88,46 @@ export const errorReplacements = (parameters: ErrorParameters) =>
         ]),
     );
 
+const ends: Record<
+    ErrorEnd | 'unknown',
+    { label: string; tone: StatusTone; text: string }
+> = {
+    success: {
+        label: 'Solved',
+        tone: 'success',
+        text: 'Confirmed: the same operation succeeded afterwards.',
+    },
+    check: {
+        label: 'Solved',
+        tone: 'success',
+        text: 'Confirmed: a check of what was wrong passed.',
+    },
+    quiet: {
+        label: 'Not seen again',
+        tone: 'neutral',
+        text: 'Not confirmed: nothing reports a success of it, but it did not happen again for 36 hours.',
+    },
+    gone: {
+        label: 'Closed',
+        tone: 'neutral',
+        text: 'What it was about was removed, replaced or switched off.',
+    },
+    unknown: {
+        label: 'Recovered',
+        tone: 'success',
+        text: 'It ended before the panel recorded how that was confirmed.',
+    },
+};
+
+/** How an error ended: its badge and whether that was confirmed (English keys). */
+export const errorEnd = (by: ErrorEnd | null | undefined) =>
+    ends[by ?? 'unknown'];
+
 export function errorState(error: ErrorRow): {
     label: string;
     tone: StatusTone;
 } {
-    if (error.recovered_at !== null)
-        return { label: 'Recovered', tone: 'success' };
+    if (error.recovered_at !== null) return errorEnd(error.recovered_by);
 
     return error.resolved
         ? { label: 'Resolved for me', tone: 'neutral' }

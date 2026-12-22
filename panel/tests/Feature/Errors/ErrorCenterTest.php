@@ -6,10 +6,17 @@ namespace Tests\Feature\Errors;
 
 use App\Domain\Dashboard\Attention;
 use App\Domain\Errors\ErrorCode;
+use App\Domain\Errors\ErrorEnd;
 use App\Domain\Errors\ErrorEvent;
 use App\Domain\Errors\ErrorRecorder;
+use App\Domain\Errors\HealthErrors;
+use App\Domain\Health\HealthCheck;
+use App\Domain\Health\HealthSource;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
+use App\Enums\ServerStatus;
+use App\Enums\TaskType;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Requests\Admin\PanelSettingsRequest;
 use App\Models\AuditLog;
 use App\Models\ErrorGroup;
@@ -20,7 +27,9 @@ use App\Notifications\AdminAlert;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
+use Mockery;
 use Tests\Feature\Admin\AdminTestCase;
 
 /**
@@ -47,11 +56,11 @@ class ErrorCenterTest extends AdminTestCase
     /**
      * @return list<string>
      */
-    private function listed(string $query = ''): array
+    private function listed(string $query = '', string $list = 'errors'): array
     {
         $codes = [];
-        $this->get(route('admin.errors.index').$query)->assertOk()->assertInertia(function (Assert $page) use (&$codes): void {
-            $codes = array_column($page->toArray()['props']['errors']['data'], 'code');
+        $this->get(route('admin.errors.index').$query)->assertOk()->assertInertia(function (Assert $page) use (&$codes, $list): void {
+            $codes = array_column($page->toArray()['props'][$list]['data'], 'code');
         });
 
         return $codes;
@@ -91,7 +100,7 @@ class ErrorCenterTest extends AdminTestCase
 
         $this->post(route('admin.errors.resolve', $group), ['generation' => $group->generation])->assertRedirect();
         $this->assertSame([], $this->listed());
-        $this->assertSame(['vm_locked'], $this->listed('?state=resolved'));
+        $this->assertSame(['vm_locked'], $this->listed(list: 'past'));
         $this->actingAs($other)->assertSame(['vm_locked'], $this->listed());
 
         // It happens again.
@@ -108,13 +117,115 @@ class ErrorCenterTest extends AdminTestCase
         $this->assertSame([3, 1], [AuditLog::query()->where('action', 'error.resolved')->count(), AuditLog::query()->where('action', 'error.reopened')->count()]);
     }
 
+    public function test_solved_errors_move_to_the_past_problems_with_how_that_was_confirmed(): void
+    {
+        // Opening the page looks at the health checks too.
+        $source = Mockery::mock(HealthSource::class);
+        $source->shouldReceive('checks')->andReturn([]);
+        $this->app->instance(HealthSource::class, $source);
+        $solved = $this->record(ErrorCode::VmLocked);
+        $quiet = $this->record(ErrorCode::StorageFull);
+        $this->travel(5)->minutes();
+        app(ErrorRecorder::class)->recover('panel', by: ErrorEnd::Check);
+        $quiet->refresh()->forceFill(['recovered_at' => now()->addMinute(), 'recovered_by' => 'quiet'])->save();
+
+        $this->assertSame([], $this->listed());
+        $this->assertSame(['storage_full', 'vm_locked'], $this->listed(list: 'past'));
+        $this->assertSame(['storage_full'], $this->listed('?severity=critical', 'past'));
+        $this->get(route('admin.errors.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('past.data.1.recovered_by', 'check')
+            ->where('past.data.1.lasted', '5 minutes')
+            // Not confirmed: it lasted until it was last seen.
+            ->where('past.data.0.lasted', null));
+
+        // It comes back: the time before is kept.
+        $this->travel(1)->hours();
+        $this->record(ErrorCode::VmLocked);
+        $this->assertSame(['vm_locked'], $this->listed());
+        $this->get(route('admin.errors.show', $solved))->assertInertia(fn (Assert $page) => $page
+            ->has('episodes', 1)
+            ->where('episodes.0.ended_by', 'check')
+            ->where('episodes.0.lasted', '5 minutes')
+            ->where('episodes.0.occurrences', 1)
+            ->where('error.recovered_by', null)
+            ->where('error.can_check', false));
+    }
+
+    public function test_past_problems_load_page_by_page(): void
+    {
+        for ($i = 0; $i < 25; $i++) {
+            $this->record(ErrorCode::VmLocked, Server::factory()->create());
+        }
+
+        ErrorGroup::query()->update(['recovered_at' => now(), 'recovered_by' => 'success']);
+        $first = [];
+        $this->get(route('admin.errors.index'))->assertInertia(function (Assert $page) use (&$first): void {
+            $first = array_column($page->toArray()['props']['past']['data'], 'uuid');
+        });
+        $this->assertCount(20, $first);
+        $next = $this->withHeaders([
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Partial-Component' => 'admin/errors/Index',
+            'X-Inertia-Partial-Data' => 'past',
+        ])->get(route('admin.errors.index', ['past' => 2]))->assertOk();
+        $second = array_column($next->json('props.past.data'), 'uuid');
+        $this->assertCount(5, $second);
+        $this->assertSame([], array_intersect($first, $second));
+        $this->assertNull($next->json('scrollProps.past.nextPage'));
+    }
+
+    public function test_an_administrator_has_an_error_checked_now(): void
+    {
+        $status = 'critical';
+        $source = Mockery::mock(HealthSource::class);
+        $source->shouldReceive('checks')->andReturnUsing(function () use (&$status): array {
+            return [new HealthCheck('storage_disk', $status, 'Free: 1 GB.', ''), new HealthCheck('redis', 'ok', 'Fine.', '')];
+        });
+        $this->app->instance(HealthSource::class, $source);
+        app(HealthErrors::class)->collect();
+        $disk = ErrorGroup::query()->where('source', 'health')->sole();
+        $redis = $this->record(ErrorCode::RedisUnavailable);
+        $other = $this->record(ErrorCode::VmLocked);
+
+        $this->get(route('admin.errors.show', $disk))->assertInertia(fn (Assert $page) => $page->where('error.can_check', true));
+        $this->post(route('admin.errors.check', $disk))->assertRedirect();
+        $this->assertNull($disk->refresh()->recovered_at);
+        $this->assertNull($redis->refresh()->recovered_at);
+
+        // The service answers: asked for, it does not wait for quiet minutes.
+        $this->post(route('admin.errors.check', $redis))->assertRedirect();
+        $this->assertSame(ErrorEnd::Check, $redis->refresh()->recovered_by);
+
+        $status = 'ok';
+        $this->post(route('admin.errors.check', $disk))->assertRedirect();
+        $this->assertSame(ErrorEnd::Check, $disk->refresh()->recovered_by);
+
+        // Nothing can be looked at for the others, nor for what is over.
+        $this->post(route('admin.errors.check', $other))->assertForbidden();
+        $this->post(route('admin.errors.check', $disk))->assertForbidden();
+    }
+
+    public function test_checking_needs_the_permission_of_what_is_checked(): void
+    {
+        Queue::fake();
+        $server = Server::factory()->create(['status' => ServerStatus::Active]);
+        app(ErrorRecorder::class)->capture(fn (): ErrorEvent => ErrorEvent::make(ErrorCode::GuestDnsFailed, 'verification', 'dns', $server, 'No answer'));
+        $error = ErrorGroup::query()->sole();
+        $reader = User::factory()->withTwoFactor()->withPermissions([Permission::ErrorsView, Permission::ServersView])->create();
+
+        $this->actingAs($reader)->post(route('admin.errors.check', $error))->assertForbidden();
+        $this->actingAs($this->admin)->post(route('admin.errors.check', $error))->assertRedirect();
+        $this->assertSame(TaskType::Verify, $server->tasks()->sole()->type);
+    }
+
     public function test_an_error_needs_the_permission_of_its_record(): void
     {
         $server = $this->record(ErrorCode::VmLocked, Server::factory()->create());
         $panel = $this->record(ErrorCode::DatabaseFailed);
         $this->actingAs(User::factory()->withTwoFactor()->withPermissions([Permission::ErrorsView, Permission::ServersView])->create());
 
-        $this->assertSame(['vm_locked'], $this->listed('?state=all'));
+        $this->assertSame(['vm_locked'], $this->listed());
         $this->get(route('admin.errors.show', $server))->assertOk();
         $this->get(route('admin.errors.show', $panel))->assertNotFound();
         $this->post(route('admin.errors.resolve', $server), ['generation' => 1])->assertForbidden();

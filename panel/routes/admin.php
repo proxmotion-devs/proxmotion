@@ -89,6 +89,7 @@ Route::get('system-health', SystemHealthController::class)->name('system-health'
 Route::get('errors', [ErrorController::class, 'index'])->name('errors.index');
 Route::post('errors/browser', BrowserErrorController::class)->middleware('throttle:browser-errors')->name('errors.browser');
 Route::get('errors/{errorGroup}', [ErrorController::class, 'show'])->name('errors.show');
+Route::post('errors/{errorGroup}/check', [ErrorController::class, 'check'])->middleware('throttle:6,1')->name('errors.check');
 Route::post('errors/{errorGroup}/resolve', [ErrorController::class, 'resolve'])->name('errors.resolve');
 Route::delete('errors/{errorGroup}/resolve', [ErrorController::class, 'reopen'])->name('errors.reopen');
 Route::get('updates', [UpdateController::class, 'index'])->name('updates.index');

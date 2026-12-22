@@ -6,7 +6,10 @@ namespace App\Domain\Health;
 
 final readonly class HealthCheck
 {
-    /** @param array<string, string|int|float> $parameters */
+    /**
+     * @param  array<string, string|int|float>  $parameters
+     * @param  list<HealthDetail>  $details
+     */
     public function __construct(
         public string $key,
         public string $status,
@@ -15,5 +18,6 @@ final readonly class HealthCheck
         public array $parameters = [],
         public ?string $observed_at = null,
         public ?string $guide = null,
+        public array $details = [],
     ) {}
 }

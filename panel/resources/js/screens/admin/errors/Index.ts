@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/vue3';
 import { computed, reactive } from 'vue';
 import {
+    errorEnd,
     errorReplacements,
     errorSourceLabels,
     errorState,
@@ -13,9 +14,7 @@ import { index } from '@/routes/admin/errors';
 import type { Paginated } from '@/types/admin';
 
 export type { ErrorRow } from '@/lib/errors';
-export type ErrorState = 'open' | 'resolved' | 'recovered' | 'all';
 export type ErrorFilters = {
-    state: ErrorState;
     severity: ErrorSeverity | null;
     source: string | null;
     code: string | null;
@@ -23,26 +22,20 @@ export type ErrorFilters = {
     q: string | null;
 };
 export type Props = {
+    /** Still there and not resolved by this administrator. */
     errors: Paginated<ErrorRow>;
+    /** Over or resolved by this administrator; more load while scrolling. */
+    past: { data: ErrorRow[] };
     filters: ErrorFilters;
-    states: ErrorState[];
     severities: ErrorSeverity[];
     sources: string[];
     codes: string[];
     canResolve: boolean;
 };
 
-const stateLabels: Record<ErrorState, string> = {
-    open: 'Unresolved',
-    resolved: 'Resolved for me',
-    recovered: 'Recovered',
-    all: 'All errors',
-};
-
 /** The error center's list (docs/adr/0073 §5). */
 export function useErrorCenter(props: Props) {
     const initial = (): Record<keyof ErrorFilters, string> => ({
-        state: props.filters.state,
         severity: props.filters.severity ?? '',
         source: props.filters.source ?? '',
         code: props.filters.code ?? '',
@@ -53,10 +46,7 @@ export function useErrorCenter(props: Props) {
 
     function apply() {
         const query = Object.fromEntries(
-            Object.entries(form).filter(
-                ([key, value]) =>
-                    value !== '' && !(key === 'state' && value === 'open'),
-            ),
+            Object.entries(form).filter(([, value]) => value !== ''),
         );
         router.visit(index({ query }), {
             preserveScroll: true,
@@ -65,7 +55,6 @@ export function useErrorCenter(props: Props) {
     }
     function reset() {
         Object.assign(form, {
-            state: 'open',
             severity: '',
             source: '',
             code: '',
@@ -76,9 +65,7 @@ export function useErrorCenter(props: Props) {
     }
 
     const filtered = computed(() =>
-        Object.entries(props.filters).some(([key, value]) =>
-            key === 'state' ? value !== 'open' : value !== null,
-        ),
+        Object.values(props.filters).some((value) => value !== null),
     );
 
     return {
@@ -86,7 +73,9 @@ export function useErrorCenter(props: Props) {
         apply,
         reset,
         filtered,
-        stateLabels,
+        /** Key of the past problems: another filter starts their list again. */
+        pastKey: computed(() => JSON.stringify(props.filters)),
+        end: errorEnd,
         severityLabels,
         severityTones,
         sourceLabels: errorSourceLabels,

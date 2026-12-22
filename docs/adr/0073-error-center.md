@@ -49,12 +49,13 @@ history during a host outage.
 
 ### 2. Data and grouping
 
-Three tables separate an incident from its occurrences and the reader:
+Four tables separate an incident from its occurrences, its history and the reader:
 
 | Table | Fields |
 | --- | --- |
-| `error_groups` | uuid, stable code, severity, source/component, fingerprint, affected type and uuid with safe label, billing system and location/cluster/node context, first/last seen, repeat count, current generation, last safe summary, recovery time |
+| `error_groups` | uuid, stable code, severity, source/component, fingerprint, affected type and uuid with safe label, billing system and location/cluster/node context, first/last seen, repeat count, current generation, last safe summary, recovery time and how it was confirmed |
 | `error_occurrences` | event uuid, group, time, release, request/operation correlation id, task/job/stage reference, safe structured parameters and bounded diagnostic sample |
+| `error_episodes` | group, when an earlier time it was there began and ended, how that was confirmed, when it was last seen then, its occurrences; the latest 20 per group |
 | `error_resolutions` | administrator, group, resolved generation, resolved time; unique administrator/group |
 
 Fingerprint = code + source/operation + affected record uuid + scope
@@ -94,6 +95,26 @@ What counts as an open error:
   was resolved, not on every repeat.
 - Besides the samples, a group keeps its latest 50 reference numbers, so the
   number on an error page finds the error also when it got no sample.
+
+An error that is over leaves the list and is under *Past problems* at the
+bottom of the page, loaded further while scrolling, with when it ended, how
+long it was there and how that is known (`ErrorEnd`):
+
+| `recovered_by` | Shown as | Meaning |
+| --- | --- | --- |
+| `success` | Solved | the same operation succeeded afterwards |
+| `check` | Solved | a check of what was wrong passed |
+| `quiet` | Not seen again | not confirmed: it did not come back for 36 hours; its length counts until it was last seen |
+| `gone` | Closed | the record was removed or reinstalled, or the service switched off |
+
+Only the first two are called solved. An error resolved by the reader and
+still there is under *Past problems* too, marked as resolved for them. An
+open error says what will close it. Where the panel can tell without
+repeating what failed, *Check now* looks at once: health checks and outages
+through the same checks as *System health*, checks from inside with a
+*Check again* of the server, a failed sync with another sync. It needs the
+permission of what it runs, and only the result closes the error; nobody can
+mark an error as solved for everyone.
 
 ### 3. A catalog of codes, explanations and fix steps
 

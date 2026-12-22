@@ -24,11 +24,14 @@ const {
     pending,
     resolve,
     reopen,
+    check,
     replacements,
     parameters,
     guideUrl,
     helpUrl,
     state,
+    verdict,
+    end,
     parameterLabels,
     severityLabels,
     severityTones,
@@ -77,6 +80,48 @@ const { formatDateTime } = useFormatters();
                 </Button>
             </template>
         </header>
+
+        <section class="rounded-xl border p-4" data-test="error-verdict">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="flex items-center gap-2 font-medium">
+                        {{ $t('Is it solved?') }}
+                        <StatusBadge :tone="state.tone" :label="state.label" />
+                    </h2>
+                    <p v-if="verdict" class="mt-2 text-sm">
+                        {{ $t(verdict) }}
+                    </p>
+                </div>
+                <Button
+                    v-if="error.can_check"
+                    variant="outline"
+                    :disabled="pending !== null"
+                    data-test="check-error"
+                    @click="check"
+                >
+                    <Spinner v-if="pending === 'check'" />
+                    {{ $t('Check now') }}
+                </Button>
+            </div>
+            <dl class="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+                <div v-if="error.opened_at">
+                    <dt class="text-muted-foreground">{{ $t('Began') }}</dt>
+                    <dd>{{ formatDateTime(error.opened_at) }}</dd>
+                </div>
+                <div v-if="error.recovered_at">
+                    <dt class="text-muted-foreground">{{ $t('Ended') }}</dt>
+                    <dd>{{ formatDateTime(error.recovered_at) }}</dd>
+                </div>
+                <div v-else>
+                    <dt class="text-muted-foreground">{{ $t('Last seen') }}</dt>
+                    <dd>{{ formatDateTime(error.last_seen_at) }}</dd>
+                </div>
+                <div v-if="error.lasted">
+                    <dt class="text-muted-foreground">{{ $t('Lasted') }}</dt>
+                    <dd>{{ error.lasted }}</dd>
+                </div>
+            </dl>
+        </section>
 
         <section class="rounded-xl border p-4">
             <h2 class="font-medium">{{ $t('What happened') }}</h2>
@@ -167,11 +212,46 @@ const { formatDateTime } = useFormatters();
                     <dt class="text-muted-foreground">{{ $t('Last seen') }}</dt>
                     <dd>{{ formatDateTime(error.last_seen_at) }}</dd>
                 </div>
-                <div v-if="error.recovered_at">
-                    <dt class="text-muted-foreground">{{ $t('Recovered') }}</dt>
-                    <dd>{{ formatDateTime(error.recovered_at) }}</dd>
+                <div v-if="error.place">
+                    <dt class="text-muted-foreground">{{ $t('Place') }}</dt>
+                    <dd>{{ error.place }}</dd>
                 </div>
             </dl>
+        </section>
+
+        <section
+            v-if="episodes && episodes.length > 0"
+            class="rounded-xl border p-4"
+            data-test="error-episodes"
+        >
+            <h2 class="font-medium">{{ $t('It was there before') }}</h2>
+            <ul class="mt-2 flex flex-col gap-2 text-sm">
+                <li
+                    v-for="episode in episodes"
+                    :key="episode.id"
+                    class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2"
+                >
+                    <StatusBadge
+                        :tone="end(episode.ended_by).tone"
+                        :label="end(episode.ended_by).label"
+                    />
+                    <span
+                        >{{ formatDateTime(episode.opened_at) }} –
+                        {{ formatDateTime(episode.ended_at) }}</span
+                    >
+                    <span class="text-muted-foreground">
+                        ×{{ episode.occurrences }}
+                        <template v-if="episode.lasted">
+                            ·
+                            {{
+                                $t('Lasted :duration', {
+                                    duration: episode.lasted,
+                                })
+                            }}
+                        </template>
+                    </span>
+                </li>
+            </ul>
         </section>
 
         <section v-if="samples.length > 0" class="rounded-xl border p-4">
@@ -191,6 +271,9 @@ const { formatDateTime } = useFormatters();
             >
                 <p class="text-xs text-muted-foreground">
                     {{ formatDateTime(sample.occurred_at) }}
+                    <template v-if="sample.stage">
+                        · {{ sample.stage }}
+                    </template>
                     <template v-if="sample.release">
                         · {{ sample.release }}
                     </template>

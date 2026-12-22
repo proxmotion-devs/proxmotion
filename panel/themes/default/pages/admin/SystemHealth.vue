@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
@@ -15,9 +15,17 @@ defineOptions({
         ],
     },
 });
-defineProps<SystemHealthProps>();
-const { date, replacements, healthLabels, healthTones, healthNames } =
-    useSystemHealth();
+const props = defineProps<SystemHealthProps>();
+const {
+    groups,
+    fixable,
+    problem,
+    date,
+    replacements,
+    healthLabels,
+    healthTones,
+    healthNames,
+} = useSystemHealth(props);
 </script>
 <template>
     <Head title="System health" />
@@ -34,40 +42,104 @@ const { date, replacements, healthLabels, healthTones, healthNames } =
             }}
         </GuideBox>
         <section
-            v-for="check in checks"
-            :key="check.key"
-            class="rounded-xl border p-4"
-            :data-test="check.key"
+            v-for="group in groups"
+            :key="group.key"
+            class="flex flex-col gap-3"
+            :data-test="`health-${group.key}`"
         >
-            <div class="flex items-center justify-between gap-3">
-                <h2 class="font-medium">
-                    {{ $t(healthNames[check.key] ?? 'Database table') }}
-                </h2>
-                <StatusBadge
-                    :tone="healthTones[check.status]"
-                    :label="healthLabels[check.status]"
-                />
+            <h2 class="font-semibold">
+                {{ $t(group.title) }} ({{ group.checks.length }})
+            </h2>
+            <div class="grid items-start gap-3 md:grid-cols-2">
+                <article
+                    v-for="check in group.checks"
+                    :key="check.key"
+                    class="rounded-xl border p-4"
+                    :class="group.key === 'attention' && 'md:col-span-2'"
+                    :data-test="check.key"
+                >
+                    <div class="flex items-center justify-between gap-3">
+                        <h3 class="font-medium">
+                            {{ $t(healthNames[check.key] ?? check.key) }}
+                        </h3>
+                        <StatusBadge
+                            :tone="healthTones[check.status]"
+                            :label="healthLabels[check.status]"
+                        />
+                    </div>
+                    <p class="mt-2 text-sm">
+                        {{ $t(check.message, replacements(check.parameters)) }}
+                    </p>
+                    <p
+                        v-if="fixable(check)"
+                        class="mt-2 text-sm text-muted-foreground"
+                    >
+                        {{ $t('How to fix') }}: {{ $t(check.hint) }}
+                    </p>
+                    <a
+                        v-if="check.guide"
+                        :href="`https://github.com/proxmotion-devs/proxmotion/blob/main/${check.guide}`"
+                        class="text-sm underline"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >{{ $t('Read the guide') }}</a
+                    >
+                    <dl
+                        v-if="check.details && check.details.length > 0"
+                        class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs"
+                    >
+                        <template
+                            v-for="detail in check.details"
+                            :key="detail.label"
+                        >
+                            <dt class="break-all text-muted-foreground">
+                                {{ $t(detail.label) }}
+                            </dt>
+                            <dd class="text-right break-all tabular-nums">
+                                {{
+                                    detail.date
+                                        ? date(detail.value)
+                                        : detail.value
+                                }}
+                            </dd>
+                        </template>
+                    </dl>
+                    <p v-if="problem(check)" class="mt-3 text-xs">
+                        <Link
+                            :href="screenLinks.showError(problem(check)!.uuid)"
+                            class="underline underline-offset-2"
+                        >
+                            <template v-if="problem(check)!.recovered_at">
+                                {{
+                                    $t('Last problem ended :time', {
+                                        time: date(
+                                            problem(check)!.recovered_at!,
+                                        ),
+                                    })
+                                }}
+                            </template>
+                            <template v-else-if="problem(check)!.opened_at">
+                                {{
+                                    $t('Problem since :time', {
+                                        time: date(problem(check)!.opened_at!),
+                                    })
+                                }}
+                            </template>
+                            <template v-else>{{
+                                $t('Error details')
+                            }}</template>
+                        </Link>
+                    </p>
+                    <p class="mt-2 text-xs text-muted-foreground">
+                        {{ $t('Observed at') }}:
+                        {{
+                            check.observed_at
+                                ? date(check.observed_at)
+                                : $t('Unknown')
+                        }}
+                    </p>
+                </article>
             </div>
-            <p class="mt-2 text-sm">
-                {{ $t(check.message, replacements(check.parameters)) }}
-            </p>
-            <p class="mt-2 text-sm text-muted-foreground">
-                {{ $t('How to fix') }}: {{ $t(check.hint) }}
-            </p>
-            <a
-                v-if="check.guide"
-                :href="`https://github.com/proxmotion-devs/proxmotion/blob/main/${check.guide}`"
-                class="text-sm underline"
-                target="_blank"
-                rel="noopener noreferrer"
-                >{{ $t('Read the guide') }}</a
-            >
-            <p class="mt-2 text-xs text-muted-foreground">
-                {{ $t('Observed at') }}:
-                {{
-                    check.observed_at ? date(check.observed_at) : $t('Unknown')
-                }}
-            </p>
         </section>
     </main>
 </template>

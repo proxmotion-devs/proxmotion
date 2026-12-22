@@ -245,6 +245,8 @@ final class RoutePermissions
             'admin.activity.export' => P::AuditExport,
             'admin.errors.index' => P::ErrorsView,
             'admin.errors.show' => P::ErrorsView,
+            // Also needs the permission of what is checked: ErrorChecks::available().
+            'admin.errors.check' => P::ErrorsView,
             'admin.errors.resolve' => P::ErrorsResolve,
             'admin.errors.reopen' => P::ErrorsResolve,
             'admin.errors.browser' => self::ANYONE,
