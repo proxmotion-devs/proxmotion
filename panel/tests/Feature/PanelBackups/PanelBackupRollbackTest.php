@@ -7,6 +7,7 @@ namespace Tests\Feature\PanelBackups;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\PanelBackupFailed;
 use App\Domain\PanelBackups\PanelBackups;
+use App\Models\AuditLog;
 use App\Models\Location;
 use App\Models\PanelBackup;
 use Illuminate\Database\Events\MigrationsStarted;
@@ -77,6 +78,27 @@ class PanelBackupRollbackTest extends TestCase
         $this->assertSame(['Before the upgrade'], DB::table('locations')->pluck('name')->all());
         $this->assertTrue(PanelBackup::query()->whereKey($backup->id)->exists(), 'The backup history survives the restore.');
         $this->assertFalse(app()->isDownForMaintenance());
+    }
+
+    public function test_a_table_no_migration_knows_does_not_stop_a_restore(): void
+    {
+        Location::factory()->create(['name' => 'Before the upgrade']);
+        // Half of a migration that was cut off, or somebody else's table.
+        Schema::create('not_the_panels', fn ($table) => $table->id());
+        DB::table('not_the_panels')->insert(['id' => 1]);
+        $backup = app(PanelBackups::class)->create('manual');
+        $this->assertTrue(app(PanelBackups::class)->testRestore($backup));
+        DB::table('migrations')->insert(['migration' => '2099_01_01_000000_from_a_newer_release', 'batch' => 99]);
+
+        $steps = [];
+        app(PanelBackups::class)->restore((string) $backup->path(), safetyBackup: false, progress: function (string $step) use (&$steps): void {
+            $steps[] = $step;
+        });
+
+        $this->assertContains('Leaving out tables this version does not have: not_the_panels', $steps);
+        $this->assertSame(['Before the upgrade'], DB::table('locations')->pluck('name')->all());
+        $this->assertFalse(app()->isDownForMaintenance());
+        $this->assertSame('not_the_panels', AuditLog::query()->where('action', 'panel.backup_restored')->sole()->properties['tables_left_out'] ?? null);
     }
 
     public function test_kept_rows_of_a_newer_schema_fit_the_rebuilt_tables(): void

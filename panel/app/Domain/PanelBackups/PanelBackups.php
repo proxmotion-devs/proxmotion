@@ -188,7 +188,9 @@ final class PanelBackups
 
                 /** @var array<string, int> $tables */
                 $tables = $manifest['tables'];
-                $counts = (new DatabaseDump(self::TEST_CONNECTION))->import($content.'/database', array_keys($tables));
+                $dump = new DatabaseDump(self::TEST_CONNECTION);
+                $tables = array_diff_key($tables, array_flip($dump->unknown(array_keys($tables))));
+                $counts = $dump->import($content.'/database', array_keys($tables));
 
                 foreach ($tables as $table => $rows) {
                     $found = DB::connection(self::TEST_CONNECTION)->table($table)->count();
@@ -261,6 +263,7 @@ final class PanelBackups
                 }
 
                 $kept ??= $this->keptRows();
+                $unknown = [];
 
                 try {
                     $progress('Replacing the database');
@@ -281,7 +284,14 @@ final class PanelBackups
 
                     /** @var array<string, int> $tables */
                     $tables = $manifest['tables'];
-                    (new DatabaseDump)->import($content.'/database', array_keys($tables));
+                    $dump = new DatabaseDump;
+                    $unknown = $dump->unknown(array_keys($tables));
+
+                    if ($unknown !== []) {
+                        $progress('Leaving out tables this version does not have: '.implode(', ', $unknown));
+                    }
+
+                    $dump->import($content.'/database', array_values(array_diff(array_keys($tables), $unknown)));
                     $this->putBack($kept);
                     File::delete($this->keptRowsPath());
 
@@ -303,6 +313,7 @@ final class PanelBackups
                 AuditLog::record('panel.backup_restored', $restoredBy, null, [
                     'file' => basename($path), 'panel_version' => $description['panel_version'], 'created_at' => $description['created_at'],
                     'rows' => $description['rows'], 'by' => $user?->name, 'safety_backup' => $safety?->uuid,
+                    ...($unknown === [] ? [] : ['tables_left_out' => implode(', ', $unknown)]),
                 ]);
 
                 $restored = PanelBackup::query()->where('file', basename($path))->first();

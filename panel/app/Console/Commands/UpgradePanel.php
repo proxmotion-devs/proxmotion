@@ -32,6 +32,9 @@ class UpgradePanel extends Command
     /** Restarts that exist only when their package is installed. */
     private const array OPTIONAL_RESTARTS = ['reverb:restart'];
 
+    /** What the marker of a failed upgrade holds instead of its start time. */
+    private const string STOPPED = 'stopped';
+
     private const string STAYS_DOWN = 'The panel stays in maintenance mode. Fix the cause and run proxmotion:upgrade again, or open it as it is with php artisan up.';
 
     public function handle(Requirements $requirements): int
@@ -87,6 +90,9 @@ class UpgradePanel extends Command
             }
 
             @file_put_contents($marker, (string) time());
+        } elseif (is_file($marker)) {
+            // Running again: no longer the one that stopped.
+            @file_put_contents($marker, (string) time());
         }
 
         $pending = 0;
@@ -99,9 +105,7 @@ class UpgradePanel extends Command
         $backup = $pending > 0 ? $this->backUp() : null;
 
         if ($backup === false) {
-            $this->components->error(self::STAYS_DOWN);
-
-            return self::FAILURE;
+            return $this->staysDown();
         }
 
         $history = new UpgradeHistory;
@@ -111,9 +115,8 @@ class UpgradePanel extends Command
         if (! $this->migrate() || ! $this->attempt(fn () => $this->cacheForProduction() && $this->restartWorkers())) {
             $history->finish(false, 'The upgrade failed while migrating or caching.');
             app(OperationErrors::class)->panelUpgradeFailed((string) config('proxmotion.version'), 'The upgrade failed while migrating or caching.');
-            $this->components->error(self::STAYS_DOWN);
 
-            return self::FAILURE;
+            return $this->staysDown();
         }
 
         $history->finish(true);
@@ -133,6 +136,28 @@ class UpgradePanel extends Command
         $this->components->info('Proxmotion is upgraded to '.config('proxmotion.version').'.');
 
         return self::SUCCESS;
+    }
+
+    private function staysDown(): int
+    {
+        $marker = self::upgradeMarker($this->laravel->storagePath());
+
+        if (is_file($marker)) {
+            @file_put_contents($marker, self::STOPPED);
+        }
+
+        $this->components->error(self::STAYS_DOWN);
+
+        return self::FAILURE;
+    }
+
+    /**
+     * Whether the panel is closed because an upgrade failed, not while one runs: the
+     * maintenance page says so, since nobody can open *Updates* then.
+     */
+    public static function stopped(): bool
+    {
+        return @file_get_contents(self::upgradeMarker(storage_path())) === self::STOPPED;
     }
 
     /**

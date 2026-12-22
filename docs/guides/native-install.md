@@ -196,6 +196,12 @@ unsigned release, the page shows the command as before and says why. `--with-age
 installs `openssh-client` when `ssh-keygen` is missing: the agent verifies signatures with
 it. A host set up with 1.0.8-beta.4 or older may still need `apt-get install openssh-client`.
 
+When an upgrade started from the panel fails, the panel stays closed and says that the
+update stopped. On the host, run `sudo proxmotion upgrade` to see the error and finish it,
+or `sudo proxmotion rollback` to go back to the previous release and its database
+([recovery guide](panel-recovery.md)). *Updates* shows the output of the failed run again
+once the panel is open.
+
 The installer puts the project's public release key into `release-signers`, so a host
 installs only releases signed with the project's private key. There is nothing to enter
 during the installation. A file you changed is kept on upgrades:

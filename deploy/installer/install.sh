@@ -553,6 +553,8 @@ require_release_files() {
 
 # The release to install: --archive, --version, or the latest one on GitHub.
 fetch_release() {
+    # What a killed run left behind; the installer's lock keeps other runs out.
+    rm -rf -- "${PREFIX:?}/releases/".download.*
     # Keep the unpacked tree on the release filesystem for an atomic move.
     work="$(mktemp -d "$PREFIX/releases/.download.XXXXXX")"
     trap 'rm -rf "$work"' EXIT

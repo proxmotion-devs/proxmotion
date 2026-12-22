@@ -12,18 +12,18 @@ vi.mock('@inertiajs/vue3', () => ({
 const reload = vi.fn();
 const request = vi.fn();
 
-function open(status: Props['status']) {
+function open(status: Props['status'], stopped = false) {
     let screen!: ReturnType<typeof useShow>;
     const page = mount(
         {
-            props: ['status'],
+            props: ['status', 'stopped'],
             setup(props: Props) {
                 screen = useShow(props);
 
                 return () => null;
             },
         },
-        { props: { status } },
+        { props: { status, stopped } },
     );
 
     return { page, screen };
@@ -76,5 +76,11 @@ it('retries a server error in place and never by itself', async () => {
     screen.retry();
     expect(inertiaReload).toHaveBeenCalledOnce();
     expect(reload).not.toHaveBeenCalled();
+    page.unmount();
+});
+
+it('says when an update stopped instead of promising it is over soon', () => {
+    const { page, screen } = open(503, true);
+    expect(screen.text.value.title).toBe('The update stopped');
     page.unmount();
 });
