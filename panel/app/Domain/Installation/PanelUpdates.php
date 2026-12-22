@@ -76,10 +76,18 @@ final class PanelUpdates
             'current' => $current, 'channel' => $this->channel(),
             'configured' => config('proxmotion.update_channel') !== null,
             'automatic' => (bool) config('proxmotion.update_checks'),
-            'compose' => config('proxmotion.compose_version') !== null,
+            'compose' => self::inContainer(),
             'checked' => $state['checked'] ?? null, 'failed' => $state['failed'] ?? null,
             'channels' => $channels, 'history' => $state['history'] ?? [],
         ];
+    }
+
+    /**
+     * Whether the panel runs in Docker, where the native host agent and its commands do not apply.
+     */
+    public static function inContainer(): bool
+    {
+        return config('proxmotion.compose_version') !== null || config('proxmotion.container') === true;
     }
 
     /**

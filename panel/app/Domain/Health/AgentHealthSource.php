@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Health;
 
 use App\Domain\Installation\AgentClient;
+use App\Domain\Installation\PanelUpdates;
 use Throwable;
 
 final class AgentHealthSource implements HealthSource
@@ -13,6 +14,11 @@ final class AgentHealthSource implements HealthSource
 
     public function checks(): array
     {
+        // Native installs only.
+        if (PanelUpdates::inContainer()) {
+            return [];
+        }
+
         try {
             $health = $this->agent->request('health.read');
             $checks = [new HealthCheck('host_agent', 'ok', 'Host agent is available.', 'No action required.')];

@@ -13,6 +13,10 @@ const permissions = vi.hoisted(() => ({
                 'dashboard.view',
                 'servers.view',
                 'drift.view',
+                'errors.view',
+                'audit.view',
+                'system_health.view',
+                'panel_backups.view',
                 'reports.view',
                 'locations.view',
                 'clusters.view',
@@ -53,8 +57,11 @@ describe('useMainNavigation', () => {
         expect(items.map((item) => toUrl(item.href))).toEqual([
             '/admin',
             '/admin/servers',
-            '/admin/drifts',
             '/admin/reports',
+            '/admin/errors',
+            '/admin/drifts',
+            '/admin/system-health',
+            '/admin/activity',
             '/admin/locations',
             '/admin/clusters',
             '/admin/ip-pools',
@@ -66,8 +73,9 @@ describe('useMainNavigation', () => {
             '/admin/apps',
             '/admin/billing-systems',
             '/admin/users',
-            '/admin/themes',
             '/admin/updates',
+            '/admin/panel-backups',
+            '/admin/themes',
             '/admin/settings',
             '/admin/help',
         ]);
@@ -78,6 +86,7 @@ describe('useMainNavigation', () => {
 
         expect(groups.map((group) => group.title)).toEqual([
             'Operate',
+            'Monitoring',
             'Infrastructure',
             'Catalog',
             'Administration',
@@ -86,9 +95,11 @@ describe('useMainNavigation', () => {
         expect(groups[0].items.map((item) => item.title)).toEqual([
             'Dashboard',
             'Servers',
-            'Drift report',
             'Reports',
         ]);
+        expect(
+            groups.flatMap((group) => group.items).filter((item) => !item.icon),
+        ).toEqual([]);
         expect(
             Math.max(...groups.map((group) => group.items.length)),
         ).toBeLessThanOrEqual(5);

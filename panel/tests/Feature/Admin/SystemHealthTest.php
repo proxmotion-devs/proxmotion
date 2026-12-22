@@ -89,6 +89,13 @@ final class SystemHealthTest extends AdminTestCase
         $this->assertSame('critical', $source->heartbeat('worker')[0]->status);
     }
 
+    public function test_the_native_host_agent_is_not_asked_for_in_docker(): void
+    {
+        config(['proxmotion.container' => true]);
+
+        $this->assertNotContains('host_agent', array_column(app(PanelHealthSource::class)->checks(), 'key'));
+    }
+
     public function test_numbers_redis_gives_back_as_strings_are_healthy(): void
     {
         $this->useStringNumberCache();

@@ -113,6 +113,25 @@ class ErrorRecorderTest extends TestCase
         $this->assertSame([2, null], [$group->occurrences, $group->recovered_at]);
     }
 
+    public function test_a_lasting_state_says_how_long_and_how_often_it_was_seen(): void
+    {
+        $this->capture(condition: true);
+        $this->assertNull(ErrorGroup::query()->sole()->lasting());
+
+        $this->travel(5)->minutes();
+        $this->capture(condition: true);
+        $this->travel(5)->minutes();
+        $this->assertSame('Ongoing for 10 minutes, seen in 2 checks', ErrorGroup::query()->sole()->lasting());
+
+        $this->recorder()->recover('panel');
+        $this->travel(1)->hours();
+        $this->assertSame('Lasted 10 minutes, seen in 2 checks', ErrorGroup::query()->sole()->lasting());
+
+        // It begins again: counted from there.
+        $this->capture(condition: true);
+        $this->assertNull(ErrorGroup::query()->sole()->lasting());
+    }
+
     public function test_without_the_database_errors_wait_on_the_disk_and_are_recorded_once(): void
     {
         Schema::rename('error_groups', 'error_groups_gone');

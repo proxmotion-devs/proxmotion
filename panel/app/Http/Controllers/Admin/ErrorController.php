@@ -183,11 +183,13 @@ class ErrorController extends Controller
             'severity' => $group->severity,
             'source' => $group->source,
             'operation' => $group->operation,
-            'summary' => $group->summary,
+            // What the health checks say is one of the panel's own sentences.
+            'summary' => $group->source === 'health' && $group->summary !== null ? __($group->summary) : $group->summary,
             // Empty ones ('—') too: a placeholder must never be left in the text.
             'parameters' => array_replace(array_fill_keys($group->errorCode()->parameters(), '—'), $group->parameters ?? []),
             'subject' => ['type' => $group->subject_type, 'uuid' => $group->subject_uuid, 'label' => $group->subject_label],
             'occurrences' => $group->occurrences,
+            'lasting' => $group->lasting(),
             'generation' => $group->generation,
             'first_seen_at' => $group->first_seen_at?->toIso8601String(),
             'last_seen_at' => $group->last_seen_at?->toIso8601String(),

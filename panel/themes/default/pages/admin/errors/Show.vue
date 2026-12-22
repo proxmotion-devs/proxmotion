@@ -148,7 +148,14 @@ const { formatDateTime } = useFormatters();
                     <dt class="text-muted-foreground">
                         {{ $t('Occurrences') }}
                     </dt>
-                    <dd class="tabular-nums">{{ error.occurrences }}</dd>
+                    <dd class="tabular-nums">
+                        {{ error.occurrences }}
+                        <span
+                            v-if="error.lasting"
+                            class="block text-xs text-muted-foreground"
+                            >{{ error.lasting }}</span
+                        >
+                    </dd>
                 </div>
                 <div>
                     <dt class="text-muted-foreground">

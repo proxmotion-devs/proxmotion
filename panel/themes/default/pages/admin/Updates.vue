@@ -69,6 +69,7 @@ const {
         </div>
         <ManagedUpgrade
             :available="canInstall"
+            :compose="compose"
             :target="target"
             :form="installForm"
             :operation="hostUpgrade"

@@ -86,13 +86,13 @@ const { formatDateTime } = useFormatters();
                 <NativeSelect
                     id="error-severity"
                     v-model="form.severity"
-                    :placeholder="$t('Any')"
-                    :options="
-                        severities.map((value) => ({
+                    :options="[
+                        { value: '', label: $t('Any') },
+                        ...severities.map((value) => ({
                             value,
                             label: $t(severityLabels[value]),
-                        }))
-                    "
+                        })),
+                    ]"
                 />
             </div>
             <div class="flex flex-col gap-1.5">
@@ -100,13 +100,13 @@ const { formatDateTime } = useFormatters();
                 <NativeSelect
                     id="error-source"
                     v-model="form.source"
-                    :placeholder="$t('Any')"
-                    :options="
-                        sources.map((value) => ({
+                    :options="[
+                        { value: '', label: $t('Any') },
+                        ...sources.map((value) => ({
                             value,
                             label: $t(sourceLabels[value] ?? value),
-                        }))
-                    "
+                        })),
+                    ]"
                 />
             </div>
             <div class="flex flex-col gap-1.5">
@@ -114,8 +114,10 @@ const { formatDateTime } = useFormatters();
                 <NativeSelect
                     id="error-code"
                     v-model="form.code"
-                    :placeholder="$t('Any')"
-                    :options="codes.map((value) => ({ value, label: value }))"
+                    :options="[
+                        { value: '', label: $t('Any') },
+                        ...codes.map((value) => ({ value, label: value })),
+                    ]"
                 />
             </div>
             <div class="flex flex-wrap items-end gap-2">
@@ -186,8 +188,7 @@ const { formatDateTime } = useFormatters();
                                 >{{ error.summary }}</span
                             >
                             <span class="mt-0.5 block text-xs">
-                                <code>{{ error.code }}</code>
-                                ·
+                                <code>{{ error.code }}</code>&nbsp;·&nbsp;
                                 {{
                                     $t(
                                         sourceLabels[error.source] ??
@@ -201,6 +202,11 @@ const { formatDateTime } = useFormatters();
                         </td>
                         <td class="px-3 py-2 tabular-nums">
                             {{ error.occurrences }}
+                            <span
+                                v-if="error.lasting"
+                                class="block text-xs text-muted-foreground"
+                                >{{ error.lasting }}</span
+                            >
                         </td>
                         <td class="px-3 py-2 whitespace-nowrap">
                             {{ formatDateTime(error.last_seen_at) }}

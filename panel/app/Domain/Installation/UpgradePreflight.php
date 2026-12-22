@@ -135,7 +135,8 @@ final class UpgradePreflight
             return $this->result('backup', 'Panel backup', 'warning', 'No backup key is set, so the upgrade cannot back up the panel first.');
         }
 
-        $latest = PanelBackup::query()->latest('id')->first();
+        // One that still runs has not failed; it is counted with the running operations.
+        $latest = PanelBackup::query()->where('status', '!=', 'running')->latest('id')->first();
         if ($latest === null || $latest->status !== 'succeeded') {
             return $this->result('backup', 'Panel backup', 'warning', 'The newest panel backup did not succeed. Back up now before the upgrade.');
         }

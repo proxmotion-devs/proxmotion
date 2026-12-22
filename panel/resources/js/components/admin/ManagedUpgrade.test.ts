@@ -29,6 +29,13 @@ it('explains how to opt in when the agent or a signed release is missing', () =>
     expect(page.find('form').exists()).toBe(false);
 });
 
+it('names the Docker commands on a panel that runs in Docker', () => {
+    const text = view({ available: false, compose: true, form: form() }).text();
+
+    expect(text).toContain('docker compose pull');
+    expect(text).not.toContain('--with-agent');
+});
+
 it('offers the install only once the version is typed and a password given', async () => {
     const page = view({ available: true, form: form('1.0.8', 'secret') });
     expect(page.find('button').attributes('disabled')).toBeDefined();

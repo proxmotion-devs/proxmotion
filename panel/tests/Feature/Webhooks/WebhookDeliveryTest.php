@@ -81,6 +81,7 @@ class WebhookDeliveryTest extends TestCase
 
     public function test_a_failed_attempt_is_retried_later_with_a_growing_delay()
     {
+        $this->freezeSecond();
         Http::preventStrayRequests()->fake(['billing.example.com/*' => Http::response('Oops', 500)]);
         $delivery = $this->delivery();
 

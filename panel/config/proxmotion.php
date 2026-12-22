@@ -13,6 +13,8 @@ return [
 
     'update_channel' => env('PROXMOTION_CHANNEL'),
     'compose_version' => env('PROXMOTION_VERSION'),
+    // Also true for the development stack, which sets no version.
+    'container' => (bool) env('PROXMOTION_CONTAINER', is_file('/.dockerenv')),
     'update_checks' => env('PROXMOTION_UPDATE_CHECKS', true),
     'theme' => env('PANEL_THEME', 'default'),
     'force_default' => env('PANEL_THEME_FORCE_DEFAULT', false),
