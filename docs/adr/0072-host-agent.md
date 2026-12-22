@@ -1,6 +1,6 @@
 # 72. A privileged agent on the panel host
 
-- **Status:** Accepted (native installs built in 1.0.8-beta.2; Compose not yet)
+- **Status:** Accepted (native installs built in 1.0.8-beta.2, Compose in 1.0.8-beta.6)
 - **Date:** 2026-12-21
 - **Amends:** [ADR 0069](0069-update-center.md) §1; [ADR 0070](0070-recovery.md) remains the recovery contract.
 - **Brief:** [master roadmap #209](https://github.com/proxmotion-devs/proxmotion/issues/209), design work for 1.0.8.
@@ -205,3 +205,22 @@ enabled by this proposal.
 - **Not verified on a real host:** the socket, the peer check, `systemd-run`, signature
   verification and a full upgrade through the agent have so far run only in unit tests.
 
+## What is built for Compose (1.0.8-beta.6)
+
+- **Updater container.** The image `proxmotion-updater` holds the same `agent.py`, started with
+  `--compose`, `install.sh`, the Docker CLI and the release signers. The service `updater` in
+  `compose.yml` belongs to the profile `updater`, so it runs only when the operator sets
+  `COMPOSE_PROFILES=updater` in `.env`. It mounts the Docker socket and the project directory and
+  has no port. The Docker socket makes it root-equivalent on the host.
+- **Who may ask.** The socket lies on a volume shared with `web`, `worker` and `scheduler` only. The agent
+  accepts only peers with the uid of `www-data` in the panel image. This replaces the mounted
+  credential of §1: the same containers would hold it, so it would keep out nobody.
+- **Signed images.** The release workflow writes the digests of the pushed images to
+  `images.json` and signs it like the archive. A plan is `signed` only when that signature
+  verifies. The upgrade pulls the images and compares each digest with the list before it
+  changes `.env` or a container.
+- **The upgrade** runs in a container of its own, since it recreates the updater, too. When that
+  container is gone before the upgrade ended, the operation is `failed`. It is never started again
+  by itself.
+- **What it does not do.** It does not change `compose.yml`. A release that needs a change there
+  says so in its notes. Health shows the containers of the project without sizes.

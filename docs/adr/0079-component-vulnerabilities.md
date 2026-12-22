@@ -64,8 +64,8 @@ The workflow requires the signing key and signs the inventory, checksum and
 archive. The web image lacks the host trust store and SSH verifier. The panel
 uses the asset for information only. **Review upgrade** selects the target.
 The existing signed plan, access, backup, preflight, confirmation and archive
-verification continue to govern native upgrades (ADRs 0069 and 0072).
-Compose retains the host commands. See [emergency releases](../guides/emergency-releases.md).
+verification continue to govern upgrades, native ones and those of a Compose install with its
+updater (ADRs 0069 and 0072). Other Compose installs keep the host commands. See [emergency releases](../guides/emergency-releases.md).
 
 ### Alerts and upgrades
 

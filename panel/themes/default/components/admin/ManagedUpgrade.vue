@@ -4,7 +4,6 @@ import Input from '@/components/ui/input/Input.vue';
 import FormField from '@/components/admin/FormField.vue';
 defineProps<{
     available: boolean;
-    compose?: boolean;
     /** Why it cannot be installed from here (English key); null shows nothing. */
     hint?: string | null;
     target: string | null;
@@ -26,7 +25,7 @@ defineEmits<{ start: [] }>();
 </script>
 <template>
     <section
-        v-if="available || compose || hint || operation"
+        v-if="available || hint || operation"
         class="space-y-3 rounded-xl border p-5"
         data-test="managed-upgrade"
     >
@@ -72,13 +71,6 @@ defineEmits<{ start: [] }>();
                 >
             </form>
         </template>
-        <p v-else-if="compose">
-            {{
-                $t(
-                    'This panel runs in Docker, where upgrades cannot be started from this page yet. On the Docker host (Linux or Windows), set PROXMOTION_VERSION in .env to the new version, then run docker compose pull and docker compose up -d.',
-                )
-            }}
-        </p>
         <p v-else-if="hint">{{ $t(hint, { version: target ?? '' }) }}</p>
         <div v-if="operation" role="status">
             <p>

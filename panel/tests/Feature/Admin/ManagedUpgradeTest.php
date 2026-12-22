@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Admin;
 
 use App\Domain\Access\AccessScope;
+use App\Domain\Health\AgentHealthSource;
 use App\Domain\Installation\AgentClient;
 use App\Domain\Installation\ManagedUpgrades;
 use App\Enums\Permission;
@@ -94,6 +95,27 @@ final class ManagedUpgradeTest extends AdminTestCase
 
         $this->get('/admin/updates?channel=beta')->assertInertia(fn (Assert $page) => $page
             ->loadDeferredProps(fn (Assert $reload) => $reload->where('agentPlan.status', 'unavailable')));
+    }
+
+    /** The updater container answers on the same socket (ADR 0072). */
+    public function test_a_compose_install_is_upgraded_through_its_updater(): void
+    {
+        config(['proxmotion.compose_version' => '1.0.8-beta.1']);
+
+        $this->post('/admin/updates/install', $this->form())->assertRedirect(route('admin.updates.index'));
+
+        $this->assertNotSame('failed', HostUpgrade::query()->sole()->status);
+    }
+
+    public function test_system_health_shows_the_updater_only_where_it_is_turned_on(): void
+    {
+        config(['proxmotion.compose_version' => '1.0.8-beta.1', 'proxmotion.agent_socket' => sys_get_temp_dir().'/none-'.Str::random(8)]);
+        $this->assertSame([], (new AgentHealthSource(new AgentClient))->checks());
+
+        // Left behind by a container that was killed.
+        config(['proxmotion.agent_socket' => (string) tempnam(sys_get_temp_dir(), 'agent')]);
+        $check = (new AgentHealthSource(new AgentClient))->checks()[0];
+        $this->assertSame(['host_agent', 'unknown', 'The updater container does not answer.'], [$check->key, $check->status, $check->message]);
     }
 
     public function test_an_install_needs_the_typed_version_and_the_password(): void

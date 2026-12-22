@@ -21,7 +21,6 @@ class ManagedUpgrades
     {
         return $user->hasPermission(Permission::UpdatesManage) && $user->hasUnrestrictedScope()
             && $user->disabled_at === null && $confirmedAt >= now()->subMinutes(5)->timestamp && $confirmedAt <= now()->timestamp
-            && config('proxmotion.compose_version') === null
             && $this->preflightPassed($target, $channel);
     }
 

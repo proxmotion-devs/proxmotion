@@ -33,6 +33,7 @@ admin_email=""
 managed_upgrade=0
 with_agent=0
 verify_only=0
+verify_images=0
 check_only=0
 compose_upgrade=0
 list_only=0
@@ -286,6 +287,7 @@ parse_upgrade_options() {
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --verify-release) verify_only=1; shift ;;
+            --verify-images) verify_images=1; shift ;;
             --check) check_only=1; shift ;;
             --list) list_only=1; shift ;;
             --stable|--rc|--beta)
@@ -304,6 +306,7 @@ parse_upgrade_options() {
     [ -z "$version" ] || { [ -z "$override_channel" ] && [ "$list_only" = 0 ]; } \
         || die "Do not combine --version with --list or a channel."
     [ "$list_only" = 0 ] || [ "$check_only" = 0 ] || die "Choose --list or --check."
+    [ "$verify_images" = 0 ] || [ "$compose_upgrade" = 1 ] || die "--verify-images needs --compose."
 }
 
 select_upgrade_target() {
@@ -983,6 +986,40 @@ verify_remote_release() {
     trap - EXIT
 }
 
+# The release's signed list of its images (docs/adr/0072), as "name digest" lines in $work/images.
+fetch_image_digests() {
+    if [ -z "$version" ] || ! version_is_valid "$version"; then die "A release version is required."; fi
+    release_curl --max-time 60 --max-filesize 65536 -o "$work/images.json" \
+        "https://github.com/$REPOSITORY/releases/download/v$version/images.json" \
+        || die "The release has no signed list of its images."
+    verify_release_signature "$work/images.json" images.json
+    python3 -I -B -c '
+import json, re, sys
+data = json.load(sys.stdin)
+assert data["format"] == 1 and data["version"] == sys.argv[1]
+for name, digest in data["images"].items():
+    assert re.fullmatch(r"[a-z0-9-]+", name) and re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
+    print(name, digest)
+' "$version" < "$work/images.json" > "$work/images" 2> /dev/null \
+        || die "The list of images of $version is not valid."
+}
+
+# Every image of the panel that this project would run is the one the release was signed with.
+check_image_digests() {
+    local reference name digest checked=0
+    while IFS= read -r reference; do
+        name="${reference##*/}"
+        name="${name%%:*}"
+        case "$name" in proxmotion|proxmotion-*) ;; *) continue ;; esac
+        digest="$(sed -n "s/^$name //p" "$work/images")"
+        [ -n "$digest" ] || die "The release does not list the image $name."
+        docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$reference" \
+            | grep "@$digest\$" > /dev/null || die "The image $reference is not the one of the release."
+        checked=$((checked + 1))
+    done < <(compose_for_version "$version" config --images | sort -u)
+    [ "$checked" -ge 3 ] || die "The images of this project could not be checked."
+}
+
 # An operator's trust configuration is never overwritten on upgrade, also not one emptied
 # on purpose. Only the untouched placeholder of 1.0.8-beta.2, which shipped without a key,
 # gives way to the project's key.
@@ -1210,6 +1247,17 @@ compose_for_version() {
     PROXMOTION_VERSION="$target" docker compose --env-file .env "$@"
 }
 
+# Every image of a version that `up` would start, before anything changes.
+pull_compose_images() {
+    log "Pulling Proxmotion $1 images"
+    compose_for_version "$1" pull web nginx console-proxy || die "$2"
+    # Only where .env turns the updater on. Releases before 1.0.8-beta.6 have none.
+    if compose_for_version "$1" config --services | grep -x updater > /dev/null; then
+        compose_for_version "$1" pull updater \
+            || die "$2 If $1 has no updater yet, remove COMPOSE_PROFILES=updater from .env, run docker compose --profile updater rm -sf updater, and run this again."
+    fi
+}
+
 write_compose_version() {
     local temporary
     temporary="$(mktemp .env.proxmotion.XXXXXX)"
@@ -1253,9 +1301,13 @@ upgrade_compose() {
     [ -n "$installed" ] || installed="unavailable (configured $current)"
     select_upgrade_target "$current" "$pending" "$installed"
 
-    log "Pulling Proxmotion $version images"
-    compose_for_version "$version" pull web nginx console-proxy \
-        || die "Could not pull every target image. The Compose version was not changed by this run."
+    if [ "$verify_images" = 1 ]; then
+        work="$(mktemp -d)"
+        trap 'rm -rf -- "$work"' EXIT
+        fetch_image_digests
+    fi
+    pull_compose_images "$version" "Could not pull every target image. The Compose version was not changed by this run."
+    [ "$verify_images" = 0 ] || check_image_digests
     [ -f "$pending" ] || record_target "$pending"
     # Releases up to 1.0.8-beta.4 record which version runs only in this daily check; the backup the
     # new version takes is filed under it, for a rollback. Their failure changes nothing here.
@@ -1521,9 +1573,7 @@ rollback_compose() {
         confirm_recovery "Proxmotion goes back from $current to $target and keeps the database as it is. This only works if the upgrade to $current ran no migrations."
     fi
 
-    log "Pulling Proxmotion $target images"
-    compose_for_version "$target" pull web nginx console-proxy \
-        || die "Could not pull every $target image. Nothing was changed."
+    pull_compose_images "$target" "Could not pull every $target image. Nothing was changed."
     # Stopped, the panel is closed: nothing writes while the database is replaced.
     compose_for_version "$current" stop nginx web worker scheduler reverb console-proxy \
         || die "Could not stop the panel's containers."
@@ -1623,8 +1673,14 @@ main() {
             parse_upgrade_options "$@"
         fi
         if [ "$verify_only" = 1 ]; then
-            [ "$EUID" -eq 0 ] && [ "$compose_upgrade" = 0 ] || die "Native root verification only."
-            verify_remote_release
+            [ "$EUID" -eq 0 ] || die "Run the verification as root."
+            if [ "$compose_upgrade" = 1 ]; then
+                work="$(mktemp -d)"
+                trap 'rm -rf -- "$work"' EXIT
+                fetch_image_digests
+            else
+                verify_remote_release
+            fi
             return
         fi
         if [ "$compose_upgrade" = 1 ]; then

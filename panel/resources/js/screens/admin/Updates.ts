@@ -119,7 +119,6 @@ export function useUpdates(props: Props) {
     });
     const canInstall = computed(
         () =>
-            !docker.value &&
             props.agentPlan?.status === 'signed' &&
             props.agentPlan.version === target.value &&
             !!props.preflight?.length &&
@@ -128,8 +127,7 @@ export function useUpdates(props: Props) {
     );
     /** Why the selected version cannot be installed from this page; null when it can or while loading. */
     const installHint = computed<string | null>(() => {
-        if (docker.value || canInstall.value || props.agentPlan === undefined)
-            return null;
+        if (canInstall.value || props.agentPlan === undefined) return null;
         if (['queued', 'running'].includes(props.hostUpgrade?.status ?? ''))
             return null;
         if (!target.value) return 'There is no newer version to install.';
@@ -143,6 +141,10 @@ export function useUpdates(props: Props) {
             return props.preflight === undefined
                 ? null
                 : 'To install from this page, every check below has to be OK first.';
+        if (props.compose)
+            return props.agentPlan.status === 'unsigned'
+                ? 'The updater could not verify the images of this release, so it cannot be installed from this page. For the reason, run docker compose exec updater proxmotion upgrade --compose --verify-release --version :version on the Docker host.'
+                : 'To install updates from this page, set COMPOSE_PROFILES=updater in .env and run docker compose up -d. This starts one more container, which holds the Docker socket and so is as powerful as root on the host. Until then, use the command below.';
         return props.agentPlan.status === 'unsigned'
             ? 'The host agent could not verify the signature of this release, so it cannot be installed from this page. For the reason, run sudo proxmotion upgrade --verify-release --version :version on the host.'
             : 'Panel installation requires the native host agent and a signed release. To opt in, run sudo bash install.sh --with-agent on the host.';

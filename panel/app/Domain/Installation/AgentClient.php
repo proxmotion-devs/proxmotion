@@ -9,13 +9,19 @@ use RuntimeException;
 
 class AgentClient
 {
+    /** The host agent, or the updater container of a Compose install, has opened its socket. */
+    public function present(): bool
+    {
+        return file_exists(config()->string('proxmotion.agent_socket'));
+    }
+
     /** @param array<string, string> $parameters
      * @return array<string, mixed>
      */
     public function request(string $action, array $parameters = [], ?string $requestId = null): array
     {
         $path = config()->string('proxmotion.agent_socket');
-        if (config('proxmotion.compose_version') !== null || ! file_exists($path)) {
+        if (! $this->present()) {
             throw new RuntimeException('Host agent unavailable.');
         }
         $socket = @stream_socket_client('unix://'.$path, $errno, $error, 2);

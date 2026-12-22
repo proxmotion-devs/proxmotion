@@ -596,6 +596,7 @@ docker() {
             [ "$PROXMOTION_VERSION" = 0.1.9 ] && [ "$*" = 'compose --env-file .env pull web nginx console-proxy' ] \
                 || fail "Unexpected images or target"
             [ "${pull_result:-success}" = success ] ;;
+        config) echo web ;;
         up)
             [ "$PROXMOTION_VERSION" = 0.1.9 ] && [ "$*" = 'compose --env-file .env up -d --wait' ] \
                 || fail "Unexpected Compose apply arguments"
@@ -642,6 +643,56 @@ grep -qx 'PROXMOTION_CHANNEL=rc' .env || fail "Compose changed the saved channel
 grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment setting"
 [ ! -e .proxmotion-upgrade.pending ] || fail "Completed Compose update left a pending target"
 
+# The updater container also compares the images it pulled with the signed list, before it changes anything.
+(
+    digest="sha256:$(printf '%064d' 1)"
+    list="$(printf '{"format":1,"version":"0.1.9","images":{"proxmotion":"%s","proxmotion-nginx":"%s","proxmotion-updater":"%s","proxmotion-console-proxy":"%s"}}' "$digest" "$digest" "$digest" "$digest")"
+    # shellcheck disable=SC2329
+    release_curl() {
+        [ "${*: -1}" = https://github.com/proxmotion-devs/proxmotion/releases/download/v0.1.9/images.json ] || return 1
+        while [ "$1" != -o ]; do shift; done
+        printf '%s' "$list" > "$2"
+    }
+    # shellcheck disable=SC2329
+    docker() {
+        case "$*" in
+            'compose --env-file .env config --services') printf 'web\nmariadb\nupdater\n' ;;
+            'compose --env-file .env config --images')
+                printf '%s\n' mariadb:11.8 localhost:5005/x/proxmotion:0.1.9 ghcr.io/x/proxmotion-nginx:0.1.9 \
+                    ghcr.io/x/proxmotion-console-proxy:0.1.9 ghcr.io/x/proxmotion-updater:0.1.9 ;;
+            'image inspect '*) printf '%s\n\n' "${*: -1}@${pulled:-$digest}" ;;
+            'compose --env-file .env pull web nginx console-proxy') ;;
+            'compose --env-file .env pull updater') echo pull >> "$suite/images-log" ;;
+            'compose --env-file .env up -d --wait') echo up >> "$suite/images-log" ;;
+            *' wget '*) ;;
+            'compose --env-file .env exec '*) cat "$suite/runs" ;;
+            *) fail "Unexpected docker arguments: $*" ;;
+        esac
+    }
+    # The runs above still hold the lock of this directory.
+    # shellcheck disable=SC2329
+    lock_compose() { :; }
+    printf 'PROXMOTION_VERSION=0.1.2\n' > .env
+    echo 0.1.2 > "$suite/runs"
+    version=""
+    parse_upgrade_options --compose --verify-images --version 0.1.9
+    pulled="sha256:$(printf '%064d' 2)" expect_failure 'is not the one of the release' upgrade_compose
+    list='{"format":1,"version":"0.1.8","images":{}}' expect_failure 'list of images of 0.1.9 is not valid' upgrade_compose
+    list="${list/proxmotion-nginx/proxmotion-other}" expect_failure 'does not list the image proxmotion-nginx' upgrade_compose
+    assert_file .env PROXMOTION_VERSION=0.1.2
+    assert_file "$suite/images-log" "$(printf 'pull\npull')"
+    ! grep -q up "$suite/images-log" || fail "Unverified images were started"
+    : > "$suite/images-log"
+    echo 0.1.9 > "$suite/runs"
+    printf '0.1.9\n' > .proxmotion-upgrade.pending
+    printf 'PROXMOTION_VERSION=0.1.9\n' > .env
+    upgrade_compose > "$suite/result"
+    assert_file "$suite/images-log" "$(printf 'pull\nup')"
+    verify_images=0 compose_upgrade=0 expect_failure 'needs --compose' parse_upgrade_options --verify-images
+    # Asked for by the agent before it offers the release.
+    if [ "$EUID" -eq 0 ]; then ( version=""; main upgrade --compose --verify-release --version 0.1.9 ) || fail "The signed list was refused"; fi
+)
+
 # The same for a Compose rollback, whose target is the configured version once .env is written.
 # The installer's functions read these variables and call these stubs.
 # shellcheck disable=SC2034,SC2317,SC2329
@@ -658,11 +709,18 @@ grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment
         case "$*" in
             *panel-backups:find*) printf 'backup-uuid\n' ;;
             *panel-backups:restore*) [ "${restore_result:-success}" = success ] ;;
+            'config --services') printf 'web\n%s\n' "${updater:-}" ;;
+            'pull updater') return 1 ;;
             stop*) rm -f "$suite/open" ;;
             up*) touch "$suite/open" ;;
             *127.0.0.1/up) [ -e "$suite/open" ] ;;
         esac
     }
+    rm -f "$suite/rollback"
+    updater=updater expect_failure 'remove COMPOSE_PROFILES=updater from .env' rollback_compose
+    if grep -qE ' (stop|up -d|run .*restore)' "$suite/rollback" || ! grep -qx 'PROXMOTION_VERSION=0.1.9' .env; then
+        fail "A rollback without the updater's image changed something"
+    fi
     rm -f "$suite/rollback"
     restore_result=failure expect_failure 'rerun proxmotion rollback --compose --to 0.1.8' rollback_compose
     grep -qx 'PROXMOTION_VERSION=0.1.8' .env || fail "The rollback did not write its version"

@@ -17,15 +17,15 @@
 4. Confirm the trusted release key is configured as `RELEASE_SIGNING_KEY`.
    After review, tag the approved commit `v<version>` and push that tag.
    [Release](../../.github/workflows/release.yml) checks the version, publishes
-   three GHCR images and creates the GitHub release. A hyphenated version is
-   a prerelease. Verify the archive, its SHA-256 file and `components.json`
-   each have a valid `.sig` under the trusted key and namespace
+   four GHCR images and creates the GitHub release. A hyphenated version is
+   a prerelease. Verify the archive, its SHA-256 file, `components.json` and
+   `images.json` each have a valid `.sig` under the trusted key and namespace
    `proxmotion-release`. Confirm `install.sh` is attached. Stop on any signing
    failure and investigate before announcing availability.
 5. On a disposable prior installation, use **Updates → Check for updates**.
    Eligible administrators should see **Fixed in** and **Review upgrade** when
    OSV confirms the fix. The native agent still needs a trusted signed plan,
-   all checks, backup, typed target and password. Compose administrators use
-   the displayed host commands. Check history and run the component check
+   all checks, backup, typed target and password. The updater of a Compose install
+   does, too. Without it, Compose administrators use the displayed host commands. Check history and run the component check
    again after upgrading. Announce the verified release and merge the fix
    back to the development branch.

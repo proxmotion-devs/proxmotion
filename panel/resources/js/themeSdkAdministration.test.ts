@@ -215,8 +215,9 @@ it('says why a version cannot be installed from the page', () => {
         },
     ];
     expect(model.installHint.value).toContain('every check below');
+    // What is installed decides, not whose commands are shown.
     model.docker.value = true;
-    expect(model.installHint.value).toBeNull();
+    expect(model.installHint.value).toContain('every check below');
     model.docker.value = false;
     model.target.value = '1.0.8-beta.3';
     expect(model.installHint.value).toBeNull();

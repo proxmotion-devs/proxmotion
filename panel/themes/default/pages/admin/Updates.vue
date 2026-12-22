@@ -75,7 +75,6 @@ const {
         <div id="upgrade-review" class="scroll-mt-20"></div>
         <ManagedUpgrade
             :available="canInstall"
-            :compose="compose"
             :hint="installHint"
             :target="target"
             :form="installForm"
