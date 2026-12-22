@@ -20,6 +20,7 @@ use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\IpPool;
+use App\Models\NetworkBridge;
 use App\Models\Server;
 use App\Models\User;
 use App\Provisioning\AddressAddition;
@@ -135,6 +136,27 @@ class NetworkCardsTest extends TestCase
         $this->assertSame('apply_again', $check()['repair']);
     }
 
+    public function test_an_untagged_card_on_a_vlan_aware_bridge_carries_no_other_vlan(): void
+    {
+        $server = $this->create();
+        $config = fn (): string => $this->proxmox->vms[$server->vmid]['config']['net0'];
+        $this->assertStringNotContainsString('trunks', $config());
+
+        // The bridge is VLAN aware: servers made before are named, and Apply again closes the trunk.
+        NetworkBridge::query()->where('name', 'vmbr0')->get()->each(fn (NetworkBridge $bridge) => $bridge->forceFill(['is_vlan_aware' => true])->save());
+        $guest = app(ProxmoxClientFactory::class)->forCluster($server->cluster)->qemu($server->node->name);
+        $check = fn (): array => app(FirewallChecker::class)->problems($guest, $server);
+        $this->assertSame(['network_card_trunk_open'], $check()['problems']);
+        $this->assertSame('apply_again', $check()['repair']);
+        $mac = $server->mac_address;
+
+        app(AddressChanger::class)->reapply($server->refresh(), User::query()->first() ?? User::factory()->create(), null);
+
+        $this->assertStringContainsString('trunks=1', $config());
+        $this->assertStringContainsStringIgnoringCase((string) $mac, $config());
+        $this->assertSame([], $check()['problems']);
+    }
+
     public function test_apply_again_after_a_pool_moved_to_another_vlan_keeps_every_mac(): void
     {
         $server = $this->create();
@@ -196,7 +218,7 @@ class NetworkCardsTest extends TestCase
         $detect();
         $this->assertSame('mac', $drift->refresh()->actual['repair']);
 
-        $task = app(AddressChanger::class)->reapply($server->refresh(), $this->admin, null)->refresh();
+        $task = app(AddressChanger::class)->reapply($server->refresh(), User::query()->first() ?? User::factory()->create(), null)->refresh();
         $this->assertSame(TaskStatus::Failed, $task->status);
         $this->assertStringContainsString('02:00:00:00:00:99', $config['net0']);
     }

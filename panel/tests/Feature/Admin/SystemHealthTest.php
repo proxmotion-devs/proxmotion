@@ -18,9 +18,12 @@ use Illuminate\Support\Facades\Redis;
 use Inertia\Testing\AssertableInertia as Assert;
 use Mockery;
 use RuntimeException;
+use Tests\Concerns\ReadsNumbersAsStrings;
 
 final class SystemHealthTest extends AdminTestCase
 {
+    use ReadsNumbersAsStrings;
+
     public function test_permission_and_unrestricted_scope_are_required_before_collecting(): void
     {
         $source = Mockery::mock(PanelHealthSource::class);
@@ -84,6 +87,21 @@ final class SystemHealthTest extends AdminTestCase
         $this->assertSame('ok', $source->heartbeat('worker')[0]->status);
         config(['queue.default' => 'sync']);
         $this->assertSame('critical', $source->heartbeat('worker')[0]->status);
+    }
+
+    public function test_numbers_redis_gives_back_as_strings_are_healthy(): void
+    {
+        $this->useStringNumberCache();
+        config(['queue.default' => 'redis']);
+        $source = app(PanelHealthSource::class);
+        $this->assertSame('ok', $source->cache()[0]->status);
+        (new HealthHeartbeat)->handle();
+        $this->assertSame('ok', $source->heartbeat('worker')[0]->status);
+        $this->assertNotNull($source->heartbeat('worker')[0]->observed_at);
+
+        // phpredis answers false for an empty list.
+        Redis::shouldReceive('connection->lindex')->andReturn(false);
+        $this->assertSame(['ok', 0], [$source->queueAge()[0]->status, $source->queueAge()[0]->parameters['seconds']]);
     }
 
     public function test_cache_redis_queue_and_failed_job_observations(): void
