@@ -112,12 +112,7 @@ final readonly class HealthErrors
             $check->key === 'redis' => [ErrorCode::RedisUnavailable, []],
             default => [ErrorCode::PanelHealthFailed, ['check' => str_replace('_', ' ', $check->key)]],
         };
-        $replace = [];
 
-        foreach ($check->parameters as $name => $value) {
-            $replace[':'.$name] = (string) $value;
-        }
-
-        return ErrorEvent::make($code, 'health', $check->key, message: strtr($check->message, $replace), parameters: $parameters, condition: true);
+        return ErrorEvent::make($code, 'health', $check->key, message: $check->message, parameters: $parameters, condition: true, phrase: $check->parameters);
     }
 }

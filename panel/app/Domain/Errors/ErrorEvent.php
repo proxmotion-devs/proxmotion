@@ -55,6 +55,8 @@ final readonly class ErrorEvent
      * @param  string  $discriminator  tells apart failures of the same code and record that need different fixes
      * @param  string|null  $key  the same for every observer of one failure
      * @param  bool  $condition  a state that lasts until it recovers: seeing it again is not a new occurrence
+     * @param  array<string, string|int|float|null>  $phrase  the values of a message that is one of the panel's own sentences,
+     *                                                        kept beside it so that each administrator reads it in their language
      */
     public static function make(
         ErrorCode $code,
@@ -69,10 +71,22 @@ final readonly class ErrorEvent
         ?Task $task = null,
         ?int $billingSystem = null,
         bool $condition = false,
+        array $phrase = [],
     ): self {
         $snapshot = self::snapshot($about);
-        $sample = $message === null ? null : ErrorSanitizer::text($message, ErrorSanitizer::SAMPLE_BYTES);
         $kept = [];
+
+        if ($message !== null && $phrase !== []) {
+            $kept['text'] = $message;
+
+            foreach ($phrase as $name => $value) {
+                $kept['text.'.$name] = ErrorSanitizer::text((string) $value, 200);
+            }
+
+            $message = self::phrase($kept);
+        }
+
+        $sample = $message === null ? null : ErrorSanitizer::text($message, ErrorSanitizer::SAMPLE_BYTES);
 
         foreach ($code->parameters() as $name) {
             $value = $parameters[$name] ?? null;
@@ -111,6 +125,41 @@ final readonly class ErrorEvent
             occurredAt: now()->toIso8601String(),
             condition: $condition,
         );
+    }
+
+    /**
+     * The panel's own sentence with its values, in the language of the request when asked for.
+     *
+     * @param  array<string, string>  $parameters
+     */
+    public static function phrase(array $parameters, bool $translate = false): ?string
+    {
+        if (! isset($parameters['text'])) {
+            return null;
+        }
+
+        $values = [];
+
+        foreach ($parameters as $name => $value) {
+            if (str_starts_with($name, 'text.')) {
+                $values[':'.substr($name, 5)] = $value;
+            }
+        }
+
+        $text = $translate ? __($parameters['text']) : $parameters['text'];
+
+        return strtr(is_string($text) ? $text : $parameters['text'], $values);
+    }
+
+    /**
+     * The parameters of the catalog entry, without the sentence and its values.
+     *
+     * @param  array<string, string>  $parameters
+     * @return array<string, string>
+     */
+    public static function named(array $parameters): array
+    {
+        return array_filter($parameters, fn (string $name): bool => $name !== 'text' && ! str_starts_with($name, 'text.'), ARRAY_FILTER_USE_KEY);
     }
 
     /**
