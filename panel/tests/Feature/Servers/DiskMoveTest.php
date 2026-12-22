@@ -114,6 +114,7 @@ class DiskMoveTest extends TestCase
         $task->completeStep('move_disk', 'Some small disks (EFI disk, TPM state or cloud-init drive) stayed where they were because Proxmox refused to move them now; the server works as before.');
 
         $this->assertTrue(DiskMover::targets($this->server->refresh())->contains($this->ssd));
+        $this->proxmox->vms[$vmid]['status'] = 'stopped';
         $this->proxmox->diskMoves = [];
         $retry = $mover->move($this->server, $this->ssd, $this->admin)->refresh();
         $this->assertSame(TaskStatus::Succeeded, $retry->status, (string) $retry->error);
@@ -247,6 +248,8 @@ class DiskMoveTest extends TestCase
         $this->proxmox->vms[$vmid]['config']['tpmstate0'] = "local-lvm:vm-{$vmid}-disk-2,size=4M,version=v2.0";
         $this->proxmox->vms[$vmid]['config']['ide0'] = 'local:iso/installer.iso,media=cdrom';
         $this->proxmox->refuseDiskMoves = [$key];
+        // A TPM state moves only while the VM is off.
+        $this->proxmox->vms[$vmid]['status'] = 'stopped';
 
         $task = app(DiskMover::class)->move($this->server, $this->ssd, $this->admin)->refresh();
 
@@ -676,6 +679,21 @@ class DiskMoveTest extends TestCase
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
         $this->assertSame([], $this->proxmox->diskMoves);
         $this->assertSame($this->ssd->id, $this->server->refresh()->storage_id);
+    }
+
+    public function test_a_running_server_with_a_tpm_is_refused_before_any_disk_moves(): void
+    {
+        $vmid = $this->server->vmid;
+        $this->proxmox->vms[$vmid]['config']['tpmstate0'] = "local-lvm:vm-{$vmid}-disk-2,size=4M,version=v2.0";
+        $mover = app(DiskMover::class);
+
+        $this->assertRefused(fn () => $mover->move($this->server, $this->ssd, $this->admin));
+        $this->assertSame([], $this->proxmox->diskMoves);
+
+        $this->proxmox->vms[$vmid]['status'] = 'stopped';
+        $task = $mover->move($this->server, $this->ssd, $this->admin)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertStringStartsWith('fast-ssd:', (string) $this->proxmox->vms[$vmid]['config']['tpmstate0']);
     }
 
     public function test_moves_are_refused_where_they_cannot_work()
