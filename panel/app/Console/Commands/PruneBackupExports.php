@@ -19,9 +19,11 @@ final class PruneBackupExports extends Command
     public function handle(BackupExports $exports): void
     {
         DB::table('backup_downloads')->where('expires_at', '<=', now())->whereNull('pinned_until')->orWhere('pinned_until', '<=', now())->delete();
-        BackupExport::query()->where(fn ($q) => $q->where('status', 'completed')->where('expires_at', '<=', now()))
+        // One group, or paging by id would apply to the last condition only and never get past copies that cannot be removed.
+        BackupExport::query()->where(fn ($group) => $group
+            ->where(fn ($q) => $q->where('status', 'completed')->where('expires_at', '<=', now()))
             ->orWhere(fn ($q) => $q->where('status', 'failed')->whereNotNull('checkpoint'))
-            ->orWhere(fn ($q) => $q->whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subHours(2)))
+            ->orWhere(fn ($q) => $q->whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subHours(2))))
             ->eachById(function (BackupExport $export) use ($exports): void {
                 Cache::lock('backup-export:'.$export->id, 660)->get(function () use ($export, $exports): void {
                     $export->refresh();

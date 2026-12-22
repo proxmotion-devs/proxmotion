@@ -49,6 +49,12 @@ final class StorageConnection
         return $addresses[0] ?? throw new RuntimeException;
     }
 
+    /** An IPv6 address needs brackets wherever a port follows it. */
+    public static function literal(string $ip): string
+    {
+        return str_contains($ip, ':') ? '['.$ip.']' : $ip;
+    }
+
     public static function verify(string|false $hostKey, string $expected): void
     {
         $bytes = base64_decode(explode(' ', (string) $hostKey)[1] ?? '', true);
@@ -60,7 +66,7 @@ final class StorageConnection
     /** @param array<string,mixed> $config */
     public static function sftp(#[SensitiveParameter] array $config): SFTP
     {
-        $client = new SFTP(self::address($config['host']), (int) $config['port'], 10);
+        $client = new SFTP(self::literal(self::address($config['host'])), (int) $config['port'], 10);
         $client->setTimeout(30);
         self::verify($client->getServerPublicHostKey(), $config['fingerprint']);
         $auth = isset($config['private_key']) ? PublicKeyLoader::loadPrivateKey($config['private_key']) : $config['password'];

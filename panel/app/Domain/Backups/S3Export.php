@@ -33,7 +33,7 @@ final readonly class S3Export implements ExportDriver
             throw new RuntimeException;
         }
         $ip = StorageConnection::address($host);
-        $address = str_contains($ip, ':') ? '['.$ip.']' : $ip;
+        $address = StorageConnection::literal($ip);
         $this->object = ['Bucket' => $config['bucket'], 'Key' => $export->uuid.'.vma'];
         $this->client = new S3Client([
             'version' => 'latest', 'region' => $config['region'], 'endpoint' => $endpoint, 'use_path_style_endpoint' => true,
@@ -46,7 +46,7 @@ final readonly class S3Export implements ExportDriver
                 }
                 $options['curl'] = [CURLOPT_RESOLVE => ["{$host}:{$port}:{$address}"], CURLOPT_PROXY => '', CURLOPT_FOLLOWLOCATION => false];
                 $options['connect_timeout'] = 10;
-                $options['timeout'] = 90;
+                $options['timeout'] ??= 90;
                 $options['allow_redirects'] = false;
 
                 // Raw curl has no redirect middleware. Reject non-success responses
@@ -82,7 +82,11 @@ final readonly class S3Export implements ExportDriver
     {
         $state = $this->export->checkpoint ?? throw new RuntimeException;
         try {
-            $this->client->completeMultipartUpload($this->object + ['UploadId' => $state['upload'], 'MultipartUpload' => ['Parts' => array_values($state['parts'])]]);
+            // A provider may need minutes to put a large archive together before it answers.
+            $this->client->completeMultipartUpload($this->object + [
+                'UploadId' => $state['upload'], 'MultipartUpload' => ['Parts' => array_values($state['parts'])],
+                '@http' => ['timeout' => 300],
+            ]);
         } catch (S3Exception $e) {
             // Completion may have succeeded before the worker lost the response.
             if ($e->getAwsErrorCode() !== 'NoSuchUpload') {
