@@ -83,7 +83,7 @@ final class ServerSearch
     private function bindings(string $term, string $pattern): array
     {
         $uuidPattern = strlen($term) >= 8 && preg_match('/^[0-9a-f-]+$/i', $term) === 1
-            ? $pattern
+            ? strtolower($pattern)
             : null;
 
         return [$pattern, $pattern, $uuidPattern, $pattern, $pattern, $pattern, ctype_digit($term) ? (int) $term : null];

@@ -231,6 +231,14 @@ final class ErrorRecorder
     }
 
     /**
+     * A message went out, so mail is delivered again.
+     */
+    public function mailDelivered(): void
+    {
+        $this->recoverUnseen(['panel'], now(), ErrorEnd::Success, fn (Builder $query) => $query->where('code', ErrorCode::MailDeliveryFailed->value));
+    }
+
+    /**
      * Errors of pages, jobs and scripts that did not happen again for QUIET_HOURS.
      */
     public function recoverQuiet(): void
