@@ -8,6 +8,7 @@ use App\Domain\Errors\OperationErrors;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\GuestScriptEvent;
 use App\Enums\IpVersion;
+use App\Enums\KernelFamily;
 use App\Enums\OsPlatform;
 use App\Models\IpAddress;
 use App\Models\Server;
@@ -40,19 +41,15 @@ final readonly class ServerVerifier
      * Prints hostname=, disk= (bytes of /), one gateway=<address> ok|fail per
      * gateway and dns=ok|fail. Arguments: IPv4 gateway, IPv6 gateway and DNS
      * name, "-" for none. POSIX df (the size is the fifth field from the
-     * end: the device may contain spaces) and ping, so it also runs on
-     * FreeBSD (docs/adr/0048), whose ping waits -W milliseconds, not seconds,
-     * and takes no -W for IPv6. A link-local IPv6 gateway gets the interface
-     * of the default route as its zone, or ping cannot reach it. Arch's cloud
+     * end: the device may contain spaces). A link-local IPv6 gateway gets the
+     * interface of the default route as its zone, or ping cannot reach it. Arch's cloud
      * image has no hostname command, so the kernel's name is read instead.
      * getent runs under timeout(1) (coreutils, BusyBox and FreeBSD's base)
      * when the guest has it: a lost SYN of the resolver's TCP fallback kept
      * getent in connect() past the panel's minute (FreeBSD 14.4, 2026-12-17),
      * and the gateway, hostname and disk answers were lost with it.
      * swap= is the size of swap partitions (not swap files, which lie on the
-     * root file system): FreeBSD's official cloud images keep a 1 GiB swap
-     * partition in front of root, and on a 12 GiB disk root then has less
-     * than the check's 90 % (FreeBSD 14.4, 2026-12-17).
+     * root file system).
      * boot= is the size of separate /boot and EFI file systems: Ubuntu 24.04
      * and AlmaLinux 9 cloud images keep about 1.1 GiB in them, and on a 10 or
      * 12 GiB disk root then has less than 90 % (2026-12-21).
@@ -60,33 +57,18 @@ final readonly class ServerVerifier
     public const LINUX_SCRIPT = <<<'SH'
         echo "hostname=$(hostname 2> /dev/null || cat /proc/sys/kernel/hostname 2> /dev/null)"
         echo "disk=$(df -P -k / 2> /dev/null | awk 'NR == 2 { printf "%.0f", $(NF - 4) * 1024 }')"
-        case "$(uname -s)" in *BSD) bsd=1 ;; *) bsd=0 ;; esac
-        if [ "$bsd" = 1 ]; then
-            echo "swap=$(swapinfo -k 2> /dev/null | awk 'NR > 1 && $1 ~ /^\/dev\// && $1 !~ /^\/dev\/md/ && $1 != "Total" { s += $2 } END { printf "%.0f", s * 1024 }')"
-        else
-            echo "swap=$(awk '$2 == "partition" { s += $3 } END { printf "%.0f", s * 1024 }' /proc/swaps 2> /dev/null)"
-        fi
+        echo "swap=$(awk '$2 == "partition" { s += $3 } END { printf "%.0f", s * 1024 }' /proc/swaps 2> /dev/null)"
         echo "boot=$(df -P -k /boot /boot/efi /efi 2> /dev/null | awk 'NR > 1 && $1 ~ /^\/dev\// && $NF != "/" && !seen[$NF]++ { s += $(NF - 4) } END { printf "%.0f", s * 1024 }')"
         for gateway in "$1" "$2"; do
             [ "$gateway" = - ] && continue
             target=$gateway
             case "$gateway" in
                 [Ff][Ee]80:*)
-                    if [ "$bsd" = 1 ]; then
-                        dev=$(route -n get -inet6 default 2> /dev/null | awk '/interface:/ { print $2; exit }')
-                    else
-                        dev=$(ip -6 route show default 2> /dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
-                    fi
+                    dev=$(ip -6 route show default 2> /dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
                     [ -n "$dev" ] && target="$gateway%$dev"
                     ;;
             esac
-            case "$bsd:$gateway" in
-                1:*:*) wait_arg= ;;
-                1:*) wait_arg="-W 2000" ;;
-                *) wait_arg="-W 2" ;;
-            esac
-            # shellcheck disable=SC2086
-            if ping -c 3 $wait_arg "$target" > /dev/null 2>&1; then echo "gateway=$gateway ok"; else echo "gateway=$gateway fail"; fi
+            if ping -c 3 -W 2 "$target" > /dev/null 2>&1; then echo "gateway=$gateway ok"; else echo "gateway=$gateway fail"; fi
         done
         if [ "$3" != - ]; then
             lookup=
@@ -96,7 +78,41 @@ final readonly class ServerVerifier
         fi
         SH;
 
-    /** The name the Linux script runs as ($0). */
+    /**
+     * LINUX_SCRIPT for FreeBSD guests (docs/adr/0048), whose ping waits -W
+     * milliseconds and takes no -W for IPv6. Their official cloud images keep
+     * a 1 GiB swap partition in front of root, and on a 12 GiB disk root then
+     * has less than the check's 90 % (FreeBSD 14.4, 2026-12-17).
+     *
+     * It is sent as one message to the guest agent, whose input queue holds
+     * 1920 bytes on FreeBSD (GuestAgentResource::FREEBSD_WRITE_BYTES): a longer
+     * one silences the agent until it is restarted. The script both systems
+     * shared had outgrown that, so every FreeBSD server lost its agent right
+     * after its installation (FreeBSD 14.4, 2026-12-22). Keep it short;
+     * ServerVerifierTest checks its size with the longest arguments.
+     */
+    public const FREEBSD_SCRIPT = <<<'SH'
+        echo "hostname=$(hostname)"
+        echo "disk=$(df -P -k / | awk 'NR == 2 { printf "%.0f", $(NF - 4) * 1024 }')"
+        echo "swap=$(swapinfo -k | awk '$1 ~ /^\/dev\// && $1 !~ /^\/dev\/md/ { s += $2 } END { printf "%.0f", s * 1024 }')"
+        echo "boot=$(df -P -k /boot /boot/efi 2> /dev/null | awk '$1 ~ /^\/dev\// && $NF != "/" && !seen[$NF]++ { s += $(NF - 4) } END { printf "%.0f", s * 1024 }')"
+        for g in "$1" "$2"; do
+        t=$g w=
+        case "$g" in
+        -) continue ;;
+        [Ff][Ee]80:*) t="$g%$(route -n get -inet6 default | awk '/interface:/ { print $2 }')" ;;
+        *:*) ;;
+        *) w="-W 2000" ;;
+        esac
+        # shellcheck disable=SC2086
+        if ping -c 3 $w "$t" > /dev/null 2>&1; then r=ok; else r=fail; fi
+        echo "gateway=$g $r"
+        done
+        [ "$3" = - ] && exit 0
+        if timeout 15 getent hosts "$3" > /dev/null 2>&1; then echo dns=ok; else echo dns=fail; fi
+        SH;
+
+    /** The name the Linux and FreeBSD scripts run as ($0). */
     public const SCRIPT_NAME = 'proxmotion-verify';
 
     /** The same on Windows; {gateways} and {dns} are replaced by validated, quoted values. */
@@ -269,6 +285,11 @@ final readonly class ServerVerifier
         return $check('passed');
     }
 
+    private function isFreeBsd(Server $server): bool
+    {
+        return $server->osTemplate?->kernelFamily() === KernelFamily::FreeBsd;
+    }
+
     /**
      * Gateways, DNS, hostname and disk, in one fixed command.
      *
@@ -286,7 +307,7 @@ final readonly class ServerVerifier
                 '{gateways}' => implode(', ', array_map(fn (string $gateway) => "'{$gateway}'", $gateways)),
                 '{dns}' => "'{$dns}'",
             ])]
-            : ['sh', '-c', self::LINUX_SCRIPT, self::SCRIPT_NAME, $gateways[IpVersion::V4->value] ?? '-', $gateways[IpVersion::V6->value] ?? '-', $dns === '' ? '-' : $dns];
+            : ['sh', '-c', $this->isFreeBsd($server) ? self::FREEBSD_SCRIPT : self::LINUX_SCRIPT, self::SCRIPT_NAME, $gateways[IpVersion::V4->value] ?? '-', $gateways[IpVersion::V6->value] ?? '-', $dns === '' ? '-' : $dns];
 
         $skipped = fn (string $detail) => array_map(
             fn (string $key) => ['key' => $key, 'status' => 'skipped', 'params' => [], 'detail' => $detail],

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Servers;
 
 use App\Domain\Servers\ServerVerifier;
+use App\Enums\KernelFamily;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -328,5 +329,24 @@ class ServerVerifierTest extends TestCase
         $count = $server->tasks()->count();
         $this->actingAs($admin)->post(route('admin.servers.verify', $server));
         $this->assertSame($count, $server->tasks()->count());
+    }
+
+    public function test_a_freebsd_server_gets_its_own_script_which_fits_into_one_message_of_its_agent()
+    {
+        $server = app(ServerCreator::class)->create($this->order())->refresh();
+        $server->osTemplate->osVersion->operatingSystem->forceFill(['kernel_family' => KernelFamily::FreeBsd])->save();
+        $longestName = implode('.', array_fill(0, 3, str_repeat('a', 63))).'.'.str_repeat('b', 61);
+        $this->proxmox->verifyCommands = [];
+        config(['proxmotion.provisioning.verify_dns_name' => $longestName]);
+
+        app(ServerVerifier::class)->verify($server->refresh());
+
+        $command = $this->proxmox->verifyCommands[self::VMID][0];
+        $this->assertSame(['sh', '-c', ServerVerifier::FREEBSD_SCRIPT, ServerVerifier::SCRIPT_NAME, '203.0.113.1', '-', $longestName], $command);
+
+        // As qemu-server sends it, with the longest IPv6 gateway: its agent's input queue holds 1920 bytes.
+        $command[5] = str_repeat('2001:', 7).'2001';
+        $message = json_encode(['execute' => 'guest-exec', 'arguments' => ['path' => $command[0], 'arg' => array_slice($command, 1), 'capture-output' => true]]);
+        $this->assertLessThan(1800, strlen((string) $message));
     }
 }
