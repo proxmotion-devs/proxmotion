@@ -315,7 +315,7 @@ class PanelHealthSource implements HealthSource
 
         // Its heartbeat waits in the queue behind the job it is working on: restarting it would end that job.
         if ($component === 'worker' && ! $fresh && WorkerActivity::busy()) {
-            return [new HealthCheck($component, 'unknown', 'Not checked: the worker is busy with a long job, and its heartbeat waits behind it.', 'Leave the worker running. A job that takes longer than 31 minutes is reported here.', observed_at: $observed)];
+            return [new HealthCheck($component, 'unknown', 'Not checked: the worker is busy with a long job, and its heartbeat waits behind it.', 'Let the job finish. Start proxmotion-worker (native) or the worker container (Compose) only if it is not running. After 31 minutes, longer than any job may take, this check fails.', observed_at: $observed)];
         }
 
         return [new HealthCheck($component, $fresh ? 'ok' : 'critical', $fresh ? 'Heartbeat received within three minutes.' : 'Heartbeat missing or older than three minutes.', $component === 'worker' ? 'Start or restart proxmotion-worker (native) or the worker container (Compose).' : 'Start or restart proxmotion-scheduler (native) or the scheduler container (Compose).', observed_at: $observed)];
