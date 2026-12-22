@@ -30,6 +30,11 @@ use Illuminate\Support\Carbon;
  * @property string|null $user_name
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at
+ * @property string|null $email_id
+ * @property string|null $email_status queued, sent, too_large or failed
+ * @property string|null $email_error
+ * @property Carbon|null $email_sent_at
+ * @property Carbon|null $email_notice_at
  * @property Carbon|null $verified_at
  * @property bool|null $verify_ok
  * @property array{key: string, replace: array<string, string|int>}|null $verify_error
@@ -59,6 +64,8 @@ class PanelBackup extends Model
             'user_id' => 'integer',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
+            'email_sent_at' => 'datetime',
+            'email_notice_at' => 'datetime',
             'verified_at' => 'datetime',
             'verify_ok' => 'boolean',
             'verify_error' => 'array',

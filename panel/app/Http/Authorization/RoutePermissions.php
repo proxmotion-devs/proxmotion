@@ -265,6 +265,7 @@ final class RoutePermissions
             'admin.panel-backups.index' => P::PanelBackupsView,
             'admin.panel-backups.store' => P::PanelBackupsManage,
             'admin.panel-backups.verify' => P::PanelBackupsManage,
+            'admin.panel-backups.email' => P::PanelBackupsManage,
             'admin.panel-backups.test' => P::PanelBackupsManage,
             'admin.panel-backups.download' => P::PanelBackupsManage,
             'admin.panel-backups.file' => P::PanelBackupsManage,

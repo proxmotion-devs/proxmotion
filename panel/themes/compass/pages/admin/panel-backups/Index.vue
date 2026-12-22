@@ -12,6 +12,8 @@ const {
     backUpNow,
     check,
     testRestore,
+    sendEmail,
+    emailResult,
     removeBackup,
     kindLabels,
     statusLabels,
@@ -25,6 +27,18 @@ const {
             {{
                 $t(
                     'No backup key is set: add PROXMOTION_BACKUP_KEY to .env (see the panel backups guide).',
+                )
+            }}
+            {{
+                $t(
+                    'Backup email requires a valid PROXMOTION_BACKUP_KEY. Only encrypted archives can be sent.',
+                )
+            }}
+        </p>
+        <p role="alert" v-if="status.email_enabled && !status.email_mailer">
+            {{
+                $t(
+                    'Backup email requires SMTP or sendmail. With the log mailer no mail leaves the panel.',
                 )
             }}
         </p>
@@ -53,8 +67,17 @@ const {
             <p role="alert" v-if="backup.error">
                 {{ $t(backup.error.key, backup.error.replace) }}
             </p>
+            <p v-if="backup.email_status">{{ emailResult(backup) }}</p>
             <template v-if="usable(backup)">
                 <template v-if="can.manage">
+                    <button
+                        v-if="backup.can_email"
+                        :disabled="pending !== null"
+                        @click="sendEmail(backup)"
+                    >
+                        <progress v-if="pending === 'email:' + backup.uuid" />
+                        {{ $t('Send again by email') }}
+                    </button>
                     <button @click="check(backup)">{{ $t('Check') }}</button>
                     <button @click="testRestore(backup)">
                         {{ $t('Test restore') }}

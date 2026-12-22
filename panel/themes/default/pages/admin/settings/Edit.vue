@@ -467,6 +467,11 @@ const {
                         'No backup key is set: add PROXMOTION_BACKUP_KEY to .env (see the panel backups guide).',
                     )
                 }}
+                {{
+                    $t(
+                        'Backup email requires a valid PROXMOTION_BACKUP_KEY. Only encrypted archives can be sent.',
+                    )
+                }}
             </Notice>
             <section :class="sectionClass" data-test="settings-panel-backups">
                 <Heading
@@ -555,6 +560,53 @@ const {
                 >
                     {{ form.errors.panel_backup_targets }}
                 </p>
+            </section>
+            <section
+                v-if="fields.includes('panel_backup_email')"
+                :class="sectionClass"
+            >
+                <Heading
+                    variant="small"
+                    title="Panel backups by email"
+                    description="Send the encrypted database and files after each verified manual or scheduled backup. Leave the address empty to turn this off."
+                />
+                <Notice v-if="!environment.panel_backup_mailer" tone="warning">
+                    {{
+                        $t(
+                            'Backup email requires SMTP or sendmail. With the log mailer no mail leaves the panel.',
+                        )
+                    }}
+                </Notice>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <FormField
+                        label="Backup recipient"
+                        for="panel_backup_email"
+                        :error="form.errors.panel_backup_email"
+                    >
+                        <Input
+                            id="panel_backup_email"
+                            v-model="form.panel_backup_email"
+                            type="email"
+                            maxlength="254"
+                            autocomplete="off"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Maximum archive size (MiB)"
+                        for="panel_backup_email_max_mb"
+                        hint="Base64 adds about a third. Larger archives get one notice without an attachment."
+                        :error="form.errors.panel_backup_email_max_mb"
+                    >
+                        <Input
+                            id="panel_backup_email_max_mb"
+                            v-model.number="form.panel_backup_email_max_mb"
+                            type="number"
+                            min="1"
+                            max="50"
+                            required
+                        />
+                    </FormField>
+                </div>
             </section>
         </template>
 

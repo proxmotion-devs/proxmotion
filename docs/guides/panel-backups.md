@@ -64,6 +64,18 @@ PROXMOTION_BACKUP_SFTP_HOST_FINGERPRINT=
 
 The SFTP host fingerprint is required, so a copy never goes to a server that only claims to be yours. Give the panel credentials that may write to one bucket or directory only. The archives are already encrypted, but the remote copy is what you fall back on when the panel's server is lost.
 
+### 3.1 Email copies
+
+Configure direct SMTP or sendmail and check delivery with *Send a test email* in the notification settings. The log mailer sends nothing. The panel also skips composite mailers because a fallback can write the entire message to a log.
+
+Under *Panel settings → Panel backups*, enter one trusted **Backup recipient**. Leave it empty to turn delivery off. Changing the address or limit requires `settings.manage`, `panel_backups.manage` and recent password confirmation. The activity log keeps both addresses. A change cancels mail still queued for the old address. Check this setting again after a restore, which restores the saved address too.
+
+The queue sends the encrypted `.pmxbackup` after successful verification of manual and scheduled backups, including those created from the CLI. Pre-update and pre-restore copies are excluded. Without a valid `PROXMOTION_BACKUP_KEY` nothing is sent. Keep both keys from §2 separate from the mailbox. Anyone with the attachment and the backup key can read the database.
+
+Choose **Maximum archive size (MiB)** from 1 to 50 (default 15). Allow about a third more for base64 and room for message headers. Larger archives get one notice without an attachment. A provider can still reject a message. On *Panel backups*, check the result and choose **Send again by email** after fixing delivery or raising the limit. This requires `panel_backups.manage`, recent confirmation and the local verified file. A mail failure leaves the backup intact. The next successful delivery closes the error in *Errors*.
+
+To restore, save the attachment, compare its byte count and SHA-256 with the email, then follow §6 using the file path. Deleting the panel copy never deletes a mailbox copy.
+
 ## 4. Commands
 
 All commands run inside `panel/`. Natively, that is `sudo -u proxmotion php /opt/proxmotion/current/artisan …`. With Docker Compose, use `docker compose run --rm migrate php artisan …`.

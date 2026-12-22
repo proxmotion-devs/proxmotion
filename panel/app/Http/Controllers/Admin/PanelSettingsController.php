@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Notifications\AdminNotifier;
+use App\Domain\PanelBackups\BackupEmail;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\PanelBackupStore;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PanelSettingsRequest;
 use App\Models\AuditLog;
@@ -30,9 +32,13 @@ class PanelSettingsController extends Controller
         return to_route('admin.settings.edit', array_key_first(PanelSettings::CATEGORIES));
     }
 
-    public function edit(string $category): Response
+    public function edit(string $category, #[CurrentUser] User $user): Response
     {
         $fields = PanelSettings::CATEGORIES[$category];
+
+        if (! $user->hasPermission(Permission::PanelBackupsManage)) {
+            $fields = array_values(array_diff($fields, PanelSettings::BACKUP_EMAIL));
+        }
 
         return Inertia::render('admin/settings/Edit', [
             'category' => $category,
@@ -48,6 +54,7 @@ class PanelSettingsController extends Controller
                 'mail_from' => config('mail.from.address'),
                 // Panel backups (docs/adr/0068): whether the key and which remote targets are in .env, never their values.
                 'panel_backup_key' => BackupKeys::configured(),
+                'panel_backup_mailer' => BackupEmail::mailerReady(),
                 'panel_backup_targets' => app(PanelBackupStore::class)->configured(),
             ],
         ]);
@@ -70,7 +77,18 @@ class PanelSettingsController extends Controller
 
     public function update(PanelSettingsRequest $request, string $category): RedirectResponse
     {
-        $changes = PanelSettings::save($request->settings());
+        $values = $request->settings();
+
+        foreach (PanelSettings::BACKUP_EMAIL as $key) {
+            if (array_key_exists($key, $values) && $values[$key] !== PanelSettings::get($key)
+                && now()->unix() - (int) $request->session()->get('auth.password_confirmed_at', 0) > (int) config('auth.password_timeout', 10800)) {
+                $request->session()->put('url.intended', route('admin.settings.edit', $category));
+
+                return to_route('password.confirm');
+            }
+        }
+
+        $changes = PanelSettings::save($values);
 
         if ($changes !== []) {
             AuditLog::record('settings.updated', $request->user(), null, ['changes' => $changes], $request->ip());

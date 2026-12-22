@@ -295,6 +295,13 @@ final readonly class OperationErrors
         $this->errors->recover('panel_backup', $operation);
     }
 
+    public function panelBackupEmailFailed(string $delivery, string $reason, ?Throwable $cause = null): void
+    {
+        $this->errors->capture(fn (): ErrorEvent => ErrorEvent::make(
+            ErrorCode::PanelBackupEmailFailed, 'panel_backup', 'email', message: $reason, key: "panel-backup-email:{$delivery}",
+        ), $cause);
+    }
+
     public function panelBackupCopyFailed(PanelBackup $backup, string $target, Throwable $cause): void
     {
         $this->errors->capture(fn (): ErrorEvent => ErrorEvent::make(

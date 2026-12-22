@@ -73,9 +73,46 @@ const images = ['logo', 'logo_dark', 'favicon'] as const;
                 :url="branding[`${image}_url`]"
             />
         </section>
+        <section v-if="fields.includes('panel_backup_email')">
+            <h2>{{ $t('Panel backups by email') }}</h2>
+            <p>
+                {{
+                    $t(
+                        'Send the encrypted database and files after each verified manual or scheduled backup. Leave the address empty to turn this off.',
+                    )
+                }}
+            </p>
+            <p>
+                {{
+                    $t(
+                        'Base64 adds about a third. Larger archives get one notice without an attachment.',
+                    )
+                }}
+            </p>
+            <p role="alert" v-if="!environment.panel_backup_mailer">
+                {{
+                    $t(
+                        'Backup email requires SMTP or sendmail. With the log mailer no mail leaves the panel.',
+                    )
+                }}
+            </p>
+            <p role="alert" v-if="!environment.panel_backup_key">
+                {{
+                    $t(
+                        'Backup email requires a valid PROXMOTION_BACKUP_KEY. Only encrypted archives can be sent.',
+                    )
+                }}
+            </p>
+        </section>
         <form v-if="fields.length" @submit.prevent="submit">
             <label v-for="key in fields" :key="key"
-                >{{ key.replaceAll('_', ' ') }}
+                >{{
+                    key === 'panel_backup_email'
+                        ? $t('Backup recipient')
+                        : key === 'panel_backup_email_max_mb'
+                          ? $t('Maximum archive size (MiB)')
+                          : key.replaceAll('_', ' ')
+                }}
                 <select v-if="options[key]" v-model="form[key]">
                     <option
                         v-for="item in options[key]"
@@ -85,6 +122,21 @@ const images = ['logo', 'logo_dark', 'favicon'] as const;
                         {{ item.label }}
                     </option>
                 </select>
+                <input
+                    v-else-if="key === 'panel_backup_email'"
+                    type="email"
+                    v-model="form.panel_backup_email"
+                    maxlength="254"
+                    autocomplete="off"
+                />
+                <input
+                    v-else-if="key === 'panel_backup_email_max_mb'"
+                    type="number"
+                    v-model.number="form.panel_backup_email_max_mb"
+                    min="1"
+                    max="50"
+                    required
+                />
                 <span v-else-if="key === 'panel_backup_targets'">
                     <label
                         v-for="(label, target) in panelBackupTargetLabels"

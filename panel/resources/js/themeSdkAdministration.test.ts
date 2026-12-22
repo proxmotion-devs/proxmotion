@@ -306,6 +306,10 @@ const backupRow = (
     created_at: '2027-01-10T02:30:00Z',
     finished_at: '2027-01-10T02:31:00Z',
     local: true,
+    email_status: null,
+    email_error: null,
+    email_sent_at: null,
+    can_email: false,
     verified_at: null,
     verify_ok: null,
     verify_error: null,
@@ -332,6 +336,8 @@ it('starts panel backups and checks once at a time, only with a key', () => {
             next_scheduled: null,
             schedule: 'none',
             key: false,
+            email_enabled: false,
+            email_mailer: false,
             targets: [],
             pending: null,
             busy: false,
@@ -345,11 +351,22 @@ it('starts panel backups and checks once at a time, only with a key', () => {
     expect(visit).not.toHaveBeenCalled();
     props.status.key = true;
     model.backUpNow();
+    visit.mock.calls[0][1]?.onStart?.({} as never);
     model.check(props.backups.data[0]);
     expect(visit).toHaveBeenCalledOnce();
     expect(JSON.stringify(visit.mock.calls[0][0])).toContain(
         '/admin/panel-backups',
     );
+    visit.mock.calls[0][1]?.onFinish?.({} as never);
+    model.sendEmail(backupRow());
+    expect(visit).toHaveBeenCalledOnce();
+    model.sendEmail(backupRow({ can_email: true }));
+    expect(visit.mock.calls[1][0]).toMatchObject({
+        url: '/admin/panel-backups/b1/email',
+        method: 'post',
+    });
+    props.backups.data[0].email_status = 'queued';
+    expect(model.busy.value).toBe(true);
     expect(model.usable(backupRow({ status: 'failed', file: null }))).toBe(
         false,
     );

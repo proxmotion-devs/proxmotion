@@ -1,6 +1,15 @@
-import { router, usePoll } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
-import { destroy, store, test, verify } from '@/routes/admin/panel-backups';
+import { usePoll } from '@inertiajs/vue3';
+import { computed, watch } from 'vue';
+import { trans } from 'laravel-vue-i18n';
+import { useDateTime } from '@/composables/useDateTime';
+import { usePendingVisit } from '@/lib/pendingVisit';
+import {
+    destroy,
+    email,
+    store,
+    test,
+    verify,
+} from '@/routes/admin/panel-backups';
 import type { Paginated } from '@/types/admin';
 
 /** An error the server stored as an English key with its placeholders. */
@@ -29,6 +38,10 @@ export type PanelBackupRow = {
     created_at: string | null;
     finished_at: string | null;
     local: boolean;
+    email_status: 'queued' | 'sent' | 'too_large' | 'failed' | null;
+    email_error: string | null;
+    email_sent_at: string | null;
+    can_email: boolean;
     verified_at: string | null;
     verify_ok: boolean | null;
     verify_error: BackupError;
@@ -48,6 +61,8 @@ export type Props = {
         next_scheduled: string | null;
         schedule: 'none' | 'daily' | 'weekly' | 'monthly';
         key: boolean;
+        email_enabled: boolean;
+        email_mailer: boolean;
         targets: string[];
         pending: 'queued' | 'running' | null;
         busy: boolean;
@@ -88,43 +103,53 @@ export const statusLabels = {
 } as const;
 
 export function usePanelBackups(props: Props) {
-    const pending = ref<string | null>(null);
-
-    function visit(key: string, run: (finish: () => void) => void) {
-        if (pending.value !== null) return;
-        pending.value = key;
-        run(() => (pending.value = null));
-    }
-    const options = (finish: () => void) => ({
-        preserveScroll: true,
-        onFinish: finish,
-    });
+    const { pending, visit } = usePendingVisit();
+    const { formatDateTime } = useDateTime();
 
     function backUpNow() {
         if (!props.can.manage || !props.status.key) return;
-        visit('store', (finish) => router.visit(store(), options(finish)));
+        visit('store', store());
     }
     function check(backup: PanelBackupRow) {
-        visit('verify:' + backup.uuid, (finish) =>
-            router.visit(verify(backup.uuid), options(finish)),
-        );
+        visit('verify:' + backup.uuid, verify(backup.uuid));
     }
     function testRestore(backup: PanelBackupRow) {
-        visit('test:' + backup.uuid, (finish) =>
-            router.visit(test(backup.uuid), options(finish)),
-        );
+        visit('test:' + backup.uuid, test(backup.uuid));
     }
     function removeBackup(backup: PanelBackupRow) {
-        visit('destroy:' + backup.uuid, (finish) =>
-            router.visit(destroy(backup.uuid), options(finish)),
-        );
+        visit('destroy:' + backup.uuid, destroy(backup.uuid));
+    }
+    function sendEmail(backup: PanelBackupRow) {
+        if (props.can.manage && backup.can_email) {
+            visit('email:' + backup.uuid, email(backup.uuid));
+        }
+    }
+    function emailResult(backup: PanelBackupRow) {
+        switch (backup.email_status) {
+            case 'queued':
+                return trans('Backup email queued.');
+            case 'failed':
+                return trans(backup.email_error ?? 'Panel backup email failed');
+            case 'too_large':
+                return trans('Too large to attach. Notice sent at :time.', {
+                    time: formatDateTime(backup.email_sent_at),
+                });
+            case 'sent':
+                return trans('Backup emailed at :time.', {
+                    time: formatDateTime(backup.email_sent_at),
+                });
+        }
     }
 
     // Long operations run in the queue: refresh while one runs.
     const busy = computed(
         () =>
             props.status.busy ||
-            props.backups.data.some((backup) => backup.status === 'running'),
+            props.backups.data.some(
+                (backup) =>
+                    backup.status === 'running' ||
+                    backup.email_status === 'queued',
+            ),
     );
     const { start, stop } = usePoll(
         5000,
@@ -143,6 +168,8 @@ export function usePanelBackups(props: Props) {
         backUpNow,
         check,
         testRestore,
+        sendEmail,
+        emailResult,
         removeBackup,
         kindLabels,
         scheduleLabels,

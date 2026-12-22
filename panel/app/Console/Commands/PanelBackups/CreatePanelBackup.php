@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Console\Commands\PanelBackups;
 
+use App\Domain\PanelBackups\BackupEmail;
 use App\Domain\PanelBackups\PanelBackups;
+use App\Jobs\PanelBackups\VerifyPanelBackup;
 use App\Models\PanelBackup;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -36,6 +38,10 @@ class CreatePanelBackup extends Command
 
         $this->components->info("Backup {$backup->uuid} saved as {$backup->file}.");
         $this->reportCopies($backup);
+
+        if ($kind !== 'pre_update' && BackupEmail::recipient() !== null) {
+            VerifyPanelBackup::after($backup);
+        }
 
         return self::SUCCESS;
     }
