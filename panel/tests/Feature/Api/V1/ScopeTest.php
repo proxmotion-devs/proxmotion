@@ -16,6 +16,7 @@ class ScopeTest extends ApiTestCase
     public static function endpoints(): array
     {
         return [
+            'status' => ['GET', '/api/v1/status', ApiScope::ServersRead],
             'list packages' => ['GET', '/api/v1/packages', ApiScope::CatalogRead],
             'list locations' => ['GET', '/api/v1/locations', ApiScope::CatalogRead],
             'list OS templates' => ['GET', '/api/v1/os-templates', ApiScope::CatalogRead],

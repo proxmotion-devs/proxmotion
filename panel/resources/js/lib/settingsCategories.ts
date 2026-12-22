@@ -29,9 +29,9 @@ export const SETTINGS_CATEGORIES = [
     },
     {
         key: 'general',
-        title: 'Console, drift report and help',
+        title: 'General',
         description:
-            'Console session limits, when stopped servers are reported, and the documentation link.',
+            'Customer maintenance, time zone, console limits, drift reports and help.',
     },
     {
         key: 'monitoring',

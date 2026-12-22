@@ -2,6 +2,7 @@
 import { Head } from '@inertiajs/vue3';
 import { Mail, Save } from '@lucide/vue';
 import BrandingImageField from '@/components/admin/BrandingImageField.vue';
+import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
+    useMaintenanceControl,
     usePanelSettings,
     type PanelSettingsProps as Props,
 } from '@proxmotion/theme-sdk';
@@ -49,14 +51,93 @@ const {
     togglePanelBackupTarget,
     sectionClass,
 } = usePanelSettings(props);
+const {
+    state,
+    active,
+    canManage,
+    zone,
+    explanation,
+    open,
+    form: maintenance,
+    start,
+} = useMaintenanceControl();
 </script>
 
 <template>
     <Head :title="current.title" />
 
-    <form class="flex flex-col gap-6 p-4" @submit.prevent="submit">
+    <div class="flex flex-col gap-6 px-4 pt-4">
         <Heading :title="current.title" :description="current.description" />
+        <section
+            v-if="category === 'general' && (canManage || active)"
+            :class="sectionClass"
+        >
+            <Heading
+                variant="small"
+                title="Customer maintenance"
+                description="Pause customer operations across all billing systems."
+            />
+            <p
+                v-if="active"
+                class="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap"
+            >
+                {{ state?.message ?? $t('Customer maintenance is active') }}
+            </p>
+            <Button
+                v-else
+                type="button"
+                variant="outline"
+                class="self-start"
+                @click="open = true"
+            >
+                {{ $t('Start maintenance') }}
+            </Button>
+            <FormDialog
+                v-if="canManage && !active"
+                v-model:open="open"
+                title="Start customer maintenance?"
+                submit-label="Start maintenance"
+                :processing="maintenance.processing"
+                @submit="start"
+            >
+                <p class="text-sm">{{ explanation }}</p>
+                <FormField
+                    label="Message for customers (optional)"
+                    for="maintenance-message"
+                    :error="maintenance.errors.message"
+                >
+                    <textarea
+                        id="maintenance-message"
+                        v-model="maintenance.message"
+                        rows="3"
+                        maxlength="500"
+                        class="w-full rounded-md border border-input p-2 text-sm"
+                    />
+                </FormField>
+                <FormField
+                    label="End time (optional)"
+                    for="maintenance-until"
+                    :error="maintenance.errors.until"
+                >
+                    <Input
+                        id="maintenance-until"
+                        v-model="maintenance.until"
+                        type="datetime-local"
+                    />
+                    <p class="text-sm text-muted-foreground">
+                        {{
+                            $t(
+                                'Panel time zone is :zone. Leave blank to end manually.',
+                                { zone },
+                            )
+                        }}
+                    </p>
+                </FormField>
+            </FormDialog>
+        </section>
+    </div>
 
+    <form class="flex flex-col gap-6 p-4" @submit.prevent="submit">
         <p
             v-if="unsaved.length > 0"
             class="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground"

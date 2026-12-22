@@ -437,11 +437,14 @@ export const screens: readonly ScreenSpec[] = [
     {
         page: 'admin/settings/Edit',
         phase: 8,
-        scope: 'Every category including branding, uploads, secrets and defaults.',
+        scope: 'Settings, branding uploads, customer maintenance, secrets and defaults.',
         state: 'covered',
-        sdk: ['usePanelSettings', 'useBrandingImage'],
+        sdk: ['usePanelSettings', 'useBrandingImage', 'useMaintenanceControl'],
         fixture: 'themes/compass/pages/admin/settings/Edit.vue',
-        tests: ['resources/js/themeSdkAdministration.test.ts'],
+        tests: [
+            'resources/js/themeSdkAdministration.test.ts',
+            'resources/js/screens/admin/settings/CustomerMaintenance.test.ts',
+        ],
     },
     {
         page: 'admin/Themes',
@@ -621,16 +624,18 @@ export const screens: readonly ScreenSpec[] = [
 export const shared: readonly ({ view: string; scope: string } & Progress)[] = [
     {
         view: 'layouts/AppLayout.vue',
-        scope: 'Breadcrumbs, authorized navigation, account actions, skip link and dirty guard',
+        scope: 'Navigation, account actions, maintenance warning, skip link and dirty guard',
         state: 'covered',
         sdk: [
             'useAuth',
             'useNavigation',
             'useLayoutLinks',
             'useUnsavedChangesGuard',
+            'useMaintenanceBanner',
         ],
         fixture: 'themes/compass/layouts/AppLayout.vue',
         tests: [
+            'resources/js/screens/admin/settings/CustomerMaintenance.test.ts',
             'resources/js/themeSdkShared.test.ts',
             'resources/js/themeSdkLayout.test.ts',
         ],

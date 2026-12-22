@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import {
     useLocale,
+    useMaintenanceControl,
     usePanelSettings,
     type PanelSettingsProps,
 } from '@proxmotion/theme-sdk';
@@ -45,10 +46,80 @@ const options = computed<
     panel_backup_schedule: panelBackupScheduleOptions.value,
 }));
 const images = ['logo', 'logo_dark', 'favicon'] as const;
+const {
+    state,
+    active,
+    canManage,
+    zone,
+    explanation,
+    form: maintenance,
+    start,
+} = useMaintenanceControl();
+function confirmStart() {
+    if (
+        window.confirm(
+            t('Start customer maintenance?') + '\n\n' + explanation.value,
+        )
+    )
+        start();
+}
 </script>
 <template>
     <section>
         <h1>{{ $t(current.title) }}</h1>
+        <section
+            v-if="category === 'general' && (canManage || active)"
+            class="compass-tools"
+        >
+            <h2>{{ $t('Customer maintenance') }}</h2>
+            <p>
+                {{
+                    $t('Pause customer operations across all billing systems.')
+                }}
+            </p>
+            <p
+                v-if="active"
+                class="[overflow-wrap:anywhere] whitespace-pre-wrap"
+            >
+                {{ state?.message ?? $t('Customer maintenance is active') }}
+            </p>
+            <form v-else class="grid gap-3" @submit.prevent="confirmStart">
+                <label
+                    >{{ $t('Message for customers (optional)') }}
+                    <textarea
+                        v-model="maintenance.message"
+                        maxlength="500"
+                        rows="3"
+                        class="block w-full border p-2"
+                    />
+                </label>
+                <p v-if="maintenance.errors.message" role="alert">
+                    {{ maintenance.errors.message }}
+                </p>
+                <label
+                    >{{ $t('End time (optional)') }}
+                    <input
+                        v-model="maintenance.until"
+                        type="datetime-local"
+                        class="block max-w-full border p-2"
+                    />
+                </label>
+                <p>
+                    {{
+                        $t(
+                            'Panel time zone is :zone. Leave blank to end manually.',
+                            { zone },
+                        )
+                    }}
+                </p>
+                <p v-if="maintenance.errors.until" role="alert">
+                    {{ maintenance.errors.until }}
+                </p>
+                <button type="submit" :disabled="maintenance.processing">
+                    {{ $t('Start maintenance') }}
+                </button>
+            </form>
+        </section>
         <dl v-if="category === 'environment'">
             <template v-for="(value, key) in environment" :key="key"
                 ><dt>{{ key }}</dt>

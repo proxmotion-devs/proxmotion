@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Domain\Dashboard\Attention;
 use App\Domain\Settings\Branding;
+use App\Domain\Settings\CustomerMaintenance;
 use App\Domain\Settings\Themes;
 use App\Enums\Permission;
 use App\Models\User;
@@ -77,6 +78,8 @@ class HandleInertiaRequests extends Middleware
             // the e-mail address is verified and two-factor authentication is set up.
             'reverb' => fn () => self::passesAdminGates($request) && $request->user()->hasPermission(Permission::ServersView)
                 ? ReverbClient::forPages() : null,
+            'customerMaintenance' => Inertia::always(fn () => self::passesAdminGates($request)
+                ? CustomerMaintenance::status() : null),
             // The bell's alerts on admin pages (docs/adr/0059 §5); partial reloads leave them out unless asked.
             'alerts' => fn () => self::passesAdminGates($request) && $request->routeIs('admin.*')
                 && $request->user()->hasPermission(Permission::DashboardView)
