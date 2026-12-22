@@ -1,4 +1,3 @@
-import { router } from '@inertiajs/vue3';
 import { mount } from '@vue/test-utils';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { toast } from 'vue-sonner';
@@ -9,14 +8,15 @@ type Handler = (event: {
     detail: { url: URL; versionChange: boolean };
 }) => void;
 
-vi.mock('@inertiajs/vue3', () => ({ router: { on: vi.fn() } }));
+const on = vi.hoisted(() => vi.fn());
+vi.mock('@inertiajs/vue3', () => ({ router: { on } }));
 vi.mock('laravel-vue-i18n', () => ({ trans: (key: string) => key }));
 vi.mock('vue-sonner', () => ({ toast: { info: vi.fn() } }));
 
 const reload = vi.fn();
 
 function answer(versionChange = true, address = window.location.href) {
-    const handler = vi.mocked(router.on).mock.calls[0][1] as unknown as Handler;
+    const handler = on.mock.calls[0][1] as Handler;
     handler({ detail: { url: new URL(address), versionChange } });
 }
 

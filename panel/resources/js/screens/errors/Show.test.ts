@@ -1,10 +1,10 @@
-import { router } from '@inertiajs/vue3';
 import { mount } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test';
 import { type Props, useShow } from '@/screens/errors/Show';
 
+const inertiaReload = vi.hoisted(() => vi.fn());
 vi.mock('@inertiajs/vue3', () => ({
-    router: { reload: vi.fn() },
+    router: { reload: inertiaReload },
     setLayoutProps: vi.fn(),
     usePage: () => ({ props: {} }),
 }));
@@ -74,7 +74,7 @@ it('retries a server error in place and never by itself', async () => {
     expect(request).not.toHaveBeenCalled();
 
     screen.retry();
-    expect(router.reload).toHaveBeenCalledOnce();
+    expect(inertiaReload).toHaveBeenCalledOnce();
     expect(reload).not.toHaveBeenCalled();
     page.unmount();
 });

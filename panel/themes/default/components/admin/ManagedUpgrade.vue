@@ -14,6 +14,8 @@ defineProps<{
         processing: boolean;
         errors: Partial<Record<string, string>>;
     };
+    /** The state of `operation` (English key). */
+    status?: string;
     operation?: {
         target: string;
         status: string;
@@ -81,7 +83,7 @@ defineEmits<{ start: [] }>();
         <div v-if="operation" role="status">
             <p>
                 {{ operation.target }} ·
-                {{ operation.observation?.phase ?? operation.status }}
+                {{ $t(status ?? operation.status) }}
             </p>
             <pre class="max-h-64 overflow-auto text-xs">{{
                 operation.observation?.logs?.join('\n')

@@ -28,6 +28,7 @@ defineOptions({
 const props = defineProps<Props>();
 const {
     canInstall,
+    hostUpgradeStatus,
     installHint,
     installForm,
     startUpgrade,
@@ -75,6 +76,7 @@ const {
             :target="target"
             :form="installForm"
             :operation="hostUpgrade"
+            :status="hostUpgradeStatus"
             @start="startUpgrade"
         />
         <div
