@@ -490,7 +490,7 @@ const {
                 </div>
             </section>
             <section :class="sectionClass" data-test="settings-backups">
-                <Heading variant="small" title="Backups" />
+                <Heading variant="small" title="Server backups" />
                 <div class="grid gap-4 sm:grid-cols-2">
                     <FormField
                         label="Time limit of a backup or restore (minutes)"
