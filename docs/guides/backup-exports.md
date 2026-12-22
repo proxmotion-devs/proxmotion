@@ -1,0 +1,43 @@
+# Export and download server backups
+
+[Türkçe](tr/backup-exports.md) · [ADR 0074](../adr/0074-customer-backups.md)
+
+These controls handle a server's recorded QEMU vzdump archives. They are separate from **Panel backups**. A copy cannot be used for a panel restore and consumes no restore slot. Proxmox VE provides archive attributes only. Proxmox Backup Server (PBS) has no single archive to read here and returns `backup_export_unavailable`.
+
+## Give the panel read-only access
+
+On **Clusters**, find the node and storage next to **Use for backups**. **Backup reader** starts disabled. Choose one of the following methods with the manage storages permission. Point it at the same storage root that holds `dump/`. A wrong storage could contain an unrelated guest with the same VMID and timestamp. Use a dedicated, trusted share without symlinks or guest write access. The reader checks the recorded storage, VMID, file name and size. It never connects to a hypervisor by SSH.
+
+* **Native install.** Mount the storage on the panel host. For example, with an NFS share already exported read-only to the panel, create `/srv/archives` and run `mount -t nfs -o ro,nosuid,nodev,noexec storage.example.com:/archives /srv/archives`. Persist the equivalent mount in the host's mount configuration. Give the web and worker accounts read and directory traversal permission. Select **Read-only mount** and enter `/srv/archives`.
+* **Production Compose.** Mount the same share on the Docker host first. Add these entries in a Compose override and recreate the web and worker services with the override. Keep the existing panel storage volume. Enter the container path `/mnt/archives` in the reader.
+
+```yaml
+services:
+  web:
+    volumes:
+      - /srv/archives:/mnt/archives:ro
+  worker:
+    volumes:
+      - /srv/archives:/mnt/archives:ro
+```
+
+* **SFTP.** Use a read-only account on a separate storage service. Enter its host, port, username, password or unencrypted private key, absolute storage directory and OpenSSH SHA256 host key fingerprint. Obtain the fingerprint independently from the storage administrator. The panel checks it before authentication. Do not enter a hypervisor account.
+
+Save and press **Test**. This checks the newest recorded backup in scope. A successful test reads one byte. Repeat on each node whose storage holds backups. A configured reader makes eligible files appear downloadable. A missing mount or unreadable file can still prevent a transfer.
+
+## Configure destinations
+
+Open **Backup targets** with unrestricted scope and the manage backup targets permission. Create an active destination with a dedicated account and a provider-side storage quota. A NAS or MinIO on a private network works. The panel refuses loopback, link-local and cloud metadata addresses and pins the connection to a resolved address.
+
+* For **S3**, supply an HTTPS origin without a path, region, bucket, access key and secret key. Use a path-style endpoint supporting multipart writes, ranged reads, metadata, abort and delete. Allow HTTP only if you accept that anyone on the path may read or modify the archive. Set a bucket lifecycle rule to abort incomplete multipart uploads if a worker dies before recording the upload ID. Versioned buckets may retain old versions after deletion.
+* For **SFTP**, supply the same connection fields as above with a separate account allowed to write, read, list and delete files in an existing dedicated directory. Ensure enough space for the entire archive.
+
+Retention counts days from completion. Empty keeps the object indefinitely. Edits affect future copies. Disable a target to stop new use. Register a new target for a different connection. Keep the previous credentials usable until cleanup finishes. To offer exports to customers, enable the target for customers and select it under **Packages**. Empty package selections offer no targets.
+
+## Transfers and limits
+
+On the server's **Backups** tab choose **Export** or **Download**. Each has its own permission. A queued export pins the backup through verification. The panel processes at most two copy jobs at a time. A job copies for about 20 seconds, then lets other work go first and continues. Transfer errors are retried twice. The panel resumes at part boundaries and checks the destination size and SHA256 against the bytes read from the source. Progress can show all bytes copied while verification runs. Check **Errors** for failures. Every ten minutes `backups:prune-exports` retries cleanup, removes expired objects and fails transfers idle for two hours. Deleting a source removes download access. Remote objects remain until their own expiry.
+
+The billing API lists allowed destinations and progress. Check customer ownership and step-up authorization before requesting a link. Five requests per server per minute are allowed. Open the single-use link on the console host within 60 seconds. Downloads last at most six hours, without ranges or resume. Request a new link after interruption. **Panel settings → Backups** limits simultaneous downloads (default two). Leave PHP workers free for other requests. A full service replies 503. Keep query strings out of upstream proxy and analytics logs. Use the supplied nginx location and HTTPS.
+
+**Verification** covers fake storage and simulated clients. Real shares, SFTP servers, S3 providers, long-running streams through production proxies, WHMCS and WISECP remain unverified.

@@ -393,6 +393,17 @@ const {
                 />
             </FormField>
         </div>
+        <fieldset v-if="props.backupTargets?.length" class="grid gap-2">
+            <legend>{{ $t('Customer export targets') }}</legend>
+            <Label v-for="target in props.backupTargets" :key="target.id"
+                ><input
+                    v-model="form.backup_targets"
+                    type="checkbox"
+                    :value="target.id"
+                />
+                {{ target.name }}</Label
+            >
+        </fieldset>
         <FormField
             label="Scheduled backups"
             for="backup_schedule"

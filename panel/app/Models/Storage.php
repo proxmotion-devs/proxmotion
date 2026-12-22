@@ -18,6 +18,8 @@ use Illuminate\Support\Carbon;
  *
  * @phpstan-type HealthProblem array{severity: string, message: string, replace: array<string, string|int>}
  *
+ * @property string $reader
+ * @property array<string,mixed>|null $reader_config
  * @property int $id
  * @property int $node_id
  * @property string $name
@@ -46,6 +48,8 @@ class Storage extends Model
 {
     use RespectsAccessScope;
 
+    protected $hidden = ['reader_config'];
+
     /**
      * @return array<string, string>
      */
@@ -53,6 +57,7 @@ class Storage extends Model
     {
         return [
             'content' => 'array',
+            'reader_config' => 'encrypted:array',
             'is_shared' => 'boolean',
             'is_available' => 'boolean',
             'use_for_servers' => 'boolean',

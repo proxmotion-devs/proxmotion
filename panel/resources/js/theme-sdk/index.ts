@@ -1,3 +1,8 @@
+export {
+    useBackupDestination,
+    type BackupTargetProps,
+    type BackupDestination,
+} from '@/screens/admin/backup-targets/Index';
 export { useSystemHealth } from '@/screens/admin/SystemHealth';
 export type { Props as SystemHealthProps } from '@/screens/admin/SystemHealth';
 

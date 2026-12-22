@@ -44,6 +44,10 @@ enum Permission: string
     case ServersSnapshotsCreate = 'servers.snapshots.create';
     case ServersSnapshotsDelete = 'servers.snapshots.delete';
     case ServersSnapshotsRollback = 'servers.snapshots.rollback';
+    case ServersBackupsDownload = 'servers.backups.download';
+    case ServersBackupsExport = 'servers.backups.export';
+    case BackupTargetsView = 'backup_targets.view';
+    case BackupTargetsManage = 'backup_targets.manage';
     case ServersBackupsCreate = 'servers.backups.create';
     case ServersBackupsDelete = 'servers.backups.delete';
     case ServersBackupsRestore = 'servers.backups.restore';
@@ -173,6 +177,10 @@ enum Permission: string
             self::ServersSnapshotsCreate => 'Take snapshots',
             self::ServersSnapshotsDelete => 'Delete snapshots',
             self::ServersSnapshotsRollback => 'Roll back to snapshots',
+            self::ServersBackupsDownload => 'Download server backups',
+            self::ServersBackupsExport => 'Export server backups',
+            self::BackupTargetsView => 'View backup targets',
+            self::BackupTargetsManage => 'Manage backup targets',
             self::ServersBackupsCreate => 'Take backups',
             self::ServersBackupsDelete => 'Delete backups',
             self::ServersBackupsRestore => 'Restore backups',
@@ -242,6 +250,7 @@ enum Permission: string
     public function isGlobal(): bool
     {
         return in_array($this, [
+            self::BackupTargetsManage,
             self::DnsProvidersManage,
             self::FirewallRulesetsManage,
             self::PackagesManage,

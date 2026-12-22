@@ -68,6 +68,7 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     backup_window_end: '06:00',
     backups_per_node: 1,
     backups_per_storage: 2,
+    backup_downloads: 2,
     backups_keep_terminated_days: 0,
     verify_dns_name: 'example.com',
     protected_networks: ['198.51.100.0/24', '203.0.113.7'],

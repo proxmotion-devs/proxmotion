@@ -192,6 +192,7 @@ return [
         'backup_window_start' => 'yedekleme penceresi başlangıcı',
         'backups_keep_terminated_days' => 'silinen sunucuların yedeklerini tutma süresi',
         'backups_per_node' => 'node başına yedekleme',
+        'backup_downloads' => 'eş zamanlı indirme sayısı',
         'backups_per_storage' => 'storage başına yedekleme',
         'billing_system' => 'faturalama sistemi',
         'birthday' => 'doğum günü',

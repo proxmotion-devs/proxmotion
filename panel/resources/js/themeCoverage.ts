@@ -498,6 +498,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/pages/admin/errors/Errors.test.ts'],
     },
     {
+        page: 'admin/backup-targets/Index',
+        phase: 8,
+        scope: 'Server backup destinations, access and retention.',
+        state: 'covered',
+        sdk: ['useBackupDestination'],
+        fixture: 'themes/compass/pages/admin/backup-targets/Index.vue',
+        tests: ['resources/js/screens/admin/backup-targets/Index.test.ts'],
+    },
+    {
         page: 'admin/panel-backups/Index',
         phase: 8,
         scope: 'Backup history, status, checks, restore tests, downloads and deletion.',

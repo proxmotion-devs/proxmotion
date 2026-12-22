@@ -1,3 +1,4 @@
+import { index as backupTargets } from '@/routes/admin/backup-targets';
 import { index as updates } from '@/routes/admin/updates';
 import {
     index as panelBackups,
@@ -51,6 +52,7 @@ export const screenLinks = {
     themes: () => themes(),
     systemHealth: () => systemHealth(),
     updates: () => updates(),
+    backupTargets: () => backupTargets(),
     panelBackups: () => panelBackups(),
     panelBackupDownload: (uuid: string) => panelBackupDownload(uuid),
     panelBackupPreview: (uuid: string) => panelBackupPreview(uuid),

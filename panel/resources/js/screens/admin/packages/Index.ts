@@ -14,6 +14,7 @@ export type Choice = { id: number; name: string; location: string };
 export type TemplateChoice = { id: number; name: string; active: boolean };
 export type Props = {
     packages: Package[];
+    backupTargets?: { id: string; name: string }[];
     placementGroups: Choice[];
     /** Inactive templates are listed too: a package may name one to try it (docs/adr/0040). */
     osTemplates: TemplateChoice[];
@@ -87,6 +88,7 @@ export function useIndex(props: Readonly<Props>) {
         snapshot_slots: 1,
         backup_slots: 1,
         backup_schedule: 'none' as BackupSchedule,
+        backup_targets: [] as string[],
         network_models: ['bridged'] as NetworkModel[],
         is_active: true,
         sort_order: 0,
@@ -121,6 +123,7 @@ export function useIndex(props: Readonly<Props>) {
                       snapshot_slots: pkg.snapshot_slots,
                       backup_slots: pkg.backup_slots,
                       backup_schedule: pkg.backup_schedule,
+                      backup_targets: [...(pkg.backup_targets ?? [])],
                       network_models: [...pkg.network_models],
                       is_active: pkg.is_active,
                       sort_order: pkg.sort_order,
@@ -146,6 +149,7 @@ export function useIndex(props: Readonly<Props>) {
                       snapshot_slots: 1,
                       backup_slots: 1,
                       backup_schedule: 'none',
+                      backup_targets: [],
                       network_models: ['bridged'],
                       is_active: true,
                       sort_order: 0,
@@ -227,6 +231,7 @@ export function useIndex(props: Readonly<Props>) {
             'snapshot_slots',
             'backup_slots',
             'backup_schedule',
+            'backup_targets',
             'network_models',
             'is_active',
             'sort_order',

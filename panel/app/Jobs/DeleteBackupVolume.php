@@ -48,7 +48,7 @@ class DeleteBackupVolume implements ShouldBeUnique, ShouldQueue
     {
         $backup = Backup::query()->with(['cluster', 'node'])->find($this->backupId);
 
-        if ($backup === null) {
+        if ($backup === null || $backup->isPinned()) {
             return;
         }
 
