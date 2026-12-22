@@ -209,6 +209,22 @@ class ErrorCenterTest extends AdminTestCase
         $this->post(route('admin.errors.check', $other))->assertForbidden();
     }
 
+    public function test_what_a_health_check_says_is_read_in_the_administrators_language(): void
+    {
+        $text = 'This server\'s clock is :seconds seconds ahead of internet time (:source). The panel corrects its own time.';
+        $source = Mockery::mock(HealthSource::class);
+        $source->shouldReceive('checks')->andReturn([new HealthCheck('clock', 'warning', $text, '', ['seconds' => 41.5, 'source' => 'time.example.com'])]);
+        $this->app->instance(HealthSource::class, $source);
+        app(HealthErrors::class)->collect();
+        $clock = ErrorGroup::query()->sole();
+        $this->assertSame('This server\'s clock is 41.5 seconds ahead of internet time (time.example.com). The panel corrects its own time.', $clock->summary);
+
+        $this->admin->forceFill(['locale' => 'tr'])->save();
+        $this->get(route('admin.errors.show', $clock))->assertInertia(fn (Assert $page) => $page
+            ->where('error.summary', 'Bu sunucunun saati internet saatinden 41.5 saniye ileri (time.example.com). Panel kendi saatini düzeltiyor.')
+            ->where('error.parameters', ['check' => 'clock']));
+    }
+
     public function test_checking_needs_the_permission_of_what_is_checked(): void
     {
         Queue::fake();

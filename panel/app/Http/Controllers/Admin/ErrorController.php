@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Domain\Errors\ErrorCatalog;
 use App\Domain\Errors\ErrorChecks;
 use App\Domain\Errors\ErrorCode;
+use App\Domain\Errors\ErrorEvent;
 use App\Domain\Errors\ErrorResolutions;
 use App\Domain\Errors\HealthErrors;
 use App\Enums\Permission;
@@ -153,7 +154,7 @@ class ErrorController extends Controller
                     'uuid' => $sample->event_uuid,
                     'occurred_at' => $sample->occurred_at->toIso8601String(),
                     'sample' => $sample->sample,
-                    'parameters' => $sample->parameters ?? [],
+                    'parameters' => ErrorEvent::named($sample->parameters ?? []),
                     'stage' => $sample->stage,
                     'release' => $sample->release,
                     'reference' => $sample->correlation_id,
@@ -240,9 +241,11 @@ class ErrorController extends Controller
             'source' => $group->source,
             'operation' => $group->operation,
             // What the health checks say is one of the panel's own sentences.
-            'summary' => $group->source === 'health' && $group->summary !== null ? __($group->summary) : $group->summary,
+            'summary' => $group->source === 'health' && $group->summary !== null
+                ? ErrorEvent::phrase($group->parameters ?? [], translate: true) ?? __($group->summary)
+                : $group->summary,
             // Empty ones ('—') too: a placeholder must never be left in the text.
-            'parameters' => array_replace(array_fill_keys($group->errorCode()->parameters(), '—'), $group->parameters ?? []),
+            'parameters' => array_replace(array_fill_keys($group->errorCode()->parameters(), '—'), ErrorEvent::named($group->parameters ?? [])),
             'subject' => ['type' => $group->subject_type, 'uuid' => $group->subject_uuid, 'label' => $group->subject_label],
             'occurrences' => $group->occurrences,
             'lasting' => $group->lasting(),
