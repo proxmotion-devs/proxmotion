@@ -1213,3 +1213,5 @@ actions, task updates, the console and both appearance modes before switching.
   Keep the custom sources and repeat the build for the target release.
 
 `useSystemHealth()` supplies 30-second polling, localized observation times, safe translation replacements, status labels and tones for `SystemHealthProps`. The page requires unrestricted `system_health.view`; health sources expose structured observations rather than environment values or raw exception text.
+
+`useErrorCenter()` and `useErrorDetails()` supply the error center (ADR 0073) for `ErrorCenterProps` and `ErrorDetailsProps`: filters, translated states, severities and sources, the explanation with its values filled in, and resolving or reopening an error for oneself. Render `summary` and `sample` as text, never as HTML: they come from Proxmox, guests and browsers. The error page (`ErrorPageProps`) gets an optional `reference` that finds the recorded error.

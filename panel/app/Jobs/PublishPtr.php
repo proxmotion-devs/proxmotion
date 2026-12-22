@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Networking\ReverseDns\PtrName;
 use App\Domain\Networking\ReverseDns\ReverseDnsDrivers;
 use App\Domain\Networking\ReverseDns\ReverseDnsFailed;
@@ -86,6 +87,7 @@ class PublishPtr implements ShouldQueue
             ->whereKey($address->id)
             ->where(fn ($query) => $ptr === null ? $query->whereNull('ptr') : $query->where('ptr', $ptr))
             ->update(['ptr_synced_at' => now()]);
+        app(OperationErrors::class)->dnsPublished($pool, $address->address);
     }
 
     public function failed(?Throwable $exception): void
@@ -94,5 +96,11 @@ class PublishPtr implements ShouldQueue
             'address_id' => $this->addressId,
             'error' => $exception?->getMessage(),
         ]);
+
+        $address = IpAddress::query()->with('pool')->find($this->addressId);
+
+        if ($address !== null) {
+            app(OperationErrors::class)->dnsFailed($address->pool, $address->address, $exception);
+        }
     }
 }

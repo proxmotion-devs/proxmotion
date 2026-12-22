@@ -1,6 +1,6 @@
 # 73. One error center with explanations and fixes
 
-- **Status:** Proposed
+- **Status:** Accepted, built for 1.0.8-beta.3 (host units and required settings of the host agent are read only where the agent of ADR 0072 is installed)
 - **Date:** 2026-12-21
 - **Brief:** [master roadmap #209](https://github.com/proxmotion-devs/proxmotion/issues/209), design work for 1.0.8.
 
@@ -107,6 +107,12 @@ anchors must be delivered with the catalog):
 | `panel_upgrade_failed` | The chosen release could not be installed. | Read the failed phase, resume the pending upgrade or follow the matching-version recovery steps. [Recovery](../guides/panel-recovery.md). |
 | `unknown_error` | This operation failed without a cataloged cause. | Keep the correlation id, check the affected operation and consult Help; send a sanitized report if it recurs. |
 
+The implementation adds these codes, each with its explanation and steps
+in `App\Domain\Errors\ErrorCatalog`: `proxmox_access_denied`, `proxmox_tls_failed`, `proxmox_task_failed`, `proxmox_request_failed`, `storage_full`, `network_bridge_missing`, `vm_locked`, `foreign_vm`, `task_deadline_exceeded`, `server_order_failed`, `template_copy_failed`, `guest_command_disabled`, `guest_command_failed`, `guest_script_failed`, `guest_gateway_unreachable`, `guest_address_missing`, `guest_dns_failed`, `guest_check_failed`, `app_install_failed`, `app_run_failed`, `heartbeat_missed`, `database_failed`, `redis_unavailable`, `panel_health_failed`, `errors_dropped`.
+`guest_gateway_unreachable` names the bridge and VLAN tag of the pool the
+gateway belongs to and whether the bridge is VLAN aware, for VMs and
+containers alike.
+
 Existing exception classes and machine-readable API error codes map
 explicitly first: `ProxmoxUnreachable` to `proxmox_unreachable`,
 `GuestAgentException::notReachable()` to `guest_agent_unavailable`, and
@@ -168,6 +174,8 @@ reuse the incident id rather than double counting it. Email uses
 [ADR 0044](0044-admin-email-notifications.md), with permission and scope
 checks at send time. Extra mailboxes receive only configured safe global
 summaries, never resource diagnostics without an authorization model.
+Sources with a notification of their own (tasks, app scripts, cluster
+syncs, webhooks, panel backups) are not mailed a second time.
 Mail contains explanation and a panel link, not raw logs. Notification or
 ingestion failures cannot recursively send another failure notification;
 record a throttled local diagnostic and show the mail failure in the center.

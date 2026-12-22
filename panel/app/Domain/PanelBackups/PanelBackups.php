@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\PanelBackups;
 
 use App\Console\Commands\UpgradePanel;
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Settings\PanelSettings;
 use App\Models\AuditLog;
@@ -104,6 +105,7 @@ final class PanelBackups
             return $backup;
         }
 
+        app(OperationErrors::class)->panelBackupSucceeded('create');
         $this->copy($backup);
         $this->prune();
 
@@ -122,7 +124,9 @@ final class PanelBackups
             try {
                 $this->store->upload($target, (string) $backup->file);
                 $copies[$target] = ['status' => 'succeeded', 'at' => now()->toIso8601String()];
+                app(OperationErrors::class)->panelBackupCopied($target);
             } catch (Throwable $error) {
+                app(OperationErrors::class)->panelBackupCopyFailed($backup, $target, $error);
                 report($error);
                 $copies[$target] = ['status' => 'failed', 'at' => now()->toIso8601String(), 'error' => $this->error($error)];
             }
@@ -139,10 +143,12 @@ final class PanelBackups
         try {
             $this->archive->open($this->localPath($backup), fn (array $manifest): bool => true);
             $backup->forceFill(['verified_at' => now(), 'verify_ok' => true, 'verify_error' => null])->save();
+            app(OperationErrors::class)->panelBackupSucceeded('verify');
 
             return true;
         } catch (Throwable $error) {
             $backup->forceFill(['verified_at' => now(), 'verify_ok' => false, 'verify_error' => $this->error($error)])->save();
+            app(OperationErrors::class)->panelBackupFailed($backup, 'verify', $error);
 
             return false;
         }
@@ -572,6 +578,8 @@ final class PanelBackups
 
     private function fail(PanelBackup $backup, Throwable $error): void
     {
+        app(OperationErrors::class)->panelBackupFailed($backup, 'create', $error);
+
         if (! $error instanceof PanelBackupFailed) {
             report($error);
         }

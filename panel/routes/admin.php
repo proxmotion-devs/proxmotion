@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\AppPackageController;
 use App\Http\Controllers\Admin\AppRecipeController;
 use App\Http\Controllers\Admin\BillingSystemController;
 use App\Http\Controllers\Admin\BrandingImageController;
+use App\Http\Controllers\Admin\BrowserErrorController;
 use App\Http\Controllers\Admin\BulkTerminateController;
 use App\Http\Controllers\Admin\ClusterController;
 use App\Http\Controllers\Admin\ContainerTemplateController;
@@ -23,6 +24,7 @@ use App\Http\Controllers\Admin\DashboardAttentionController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DnsProviderController;
 use App\Http\Controllers\Admin\DriftController;
+use App\Http\Controllers\Admin\ErrorController;
 use App\Http\Controllers\Admin\FirewallRulesetController;
 use App\Http\Controllers\Admin\GlobalSearchController;
 use App\Http\Controllers\Admin\GuestScriptController;
@@ -80,6 +82,12 @@ Route::middleware('can:manage-themes')->group(function () {
     Route::post('themes', [ThemeController::class, 'store'])->middleware('throttle:30,1')->name('themes.store');
 });
 Route::get('system-health', SystemHealthController::class)->name('system-health');
+// The error center (docs/adr/0073).
+Route::get('errors', [ErrorController::class, 'index'])->name('errors.index');
+Route::post('errors/browser', BrowserErrorController::class)->middleware('throttle:browser-errors')->name('errors.browser');
+Route::get('errors/{errorGroup}', [ErrorController::class, 'show'])->name('errors.show');
+Route::post('errors/{errorGroup}/resolve', [ErrorController::class, 'resolve'])->name('errors.resolve');
+Route::delete('errors/{errorGroup}/resolve', [ErrorController::class, 'reopen'])->name('errors.reopen');
 Route::get('updates', [UpdateController::class, 'index'])->name('updates.index');
 Route::post('updates/install', [UpdateController::class, 'install'])->middleware('throttle:4,1')->name('updates.install');
 // Backups of the panel itself (docs/adr/0068 §6).

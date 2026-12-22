@@ -20,6 +20,7 @@ enum NotificationEvent: string
     case WebhookFailed = 'webhook_failed';
     case PanelUpdate = 'panel_update';
     case AdminCreated = 'admin_created';
+    case ErrorRecorded = 'error_recorded';
 
     /**
      * What an administrator gets before choosing events of their own.
@@ -28,7 +29,7 @@ enum NotificationEvent: string
      */
     public static function defaults(): array
     {
-        return [self::TaskFailed, self::BackupFailed, self::PanelBackupFailed, self::ClusterUnreachable, self::StorageUnhealthy, self::WebhookFailed, self::AdminCreated];
+        return [self::TaskFailed, self::BackupFailed, self::PanelBackupFailed, self::ClusterUnreachable, self::StorageUnhealthy, self::WebhookFailed, self::AdminCreated, self::ErrorRecorded];
     }
 
     /**
@@ -48,6 +49,7 @@ enum NotificationEvent: string
             self::WebhookFailed => 'A billing system did not receive a webhook',
             self::PanelUpdate => 'A panel update is available',
             self::AdminCreated => 'An administrator account was created',
+            self::ErrorRecorded => 'A serious error was recorded in the error center',
         };
     }
 }

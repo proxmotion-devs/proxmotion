@@ -23,6 +23,13 @@ const { text, recovery, retry, canRetry } = useErrorPage(props);
         >
             {{ $t('Error :status', { status: String(status) }) }}
         </p>
+        <p
+            v-if="reference"
+            class="text-xs text-muted-foreground"
+            data-test="error-reference"
+        >
+            {{ $t('Reference: :reference', { reference }) }}
+        </p>
         <div class="flex flex-wrap justify-center gap-2">
             <Button
                 v-if="canRetry"

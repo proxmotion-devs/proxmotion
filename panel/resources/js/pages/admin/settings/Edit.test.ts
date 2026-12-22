@@ -73,6 +73,8 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     protected_networks: ['198.51.100.0/24', '203.0.113.7'],
     drift_stopped_grace_minutes: 60,
     audit_retention_days: 365,
+    error_sample_retention_days: 30,
+    error_retention_days: 90,
     storage_warning_percent: 85,
     storage_critical_percent: 95,
     dashboard_refresh_seconds: 30,

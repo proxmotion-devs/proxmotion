@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Infrastructure;
 
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NodeStatus;
 use App\Enums\TemplateCopyStatus;
@@ -470,6 +471,11 @@ final readonly class TemplateCopier
             'upid' => null,
             'finished_at' => now(),
         ])->save();
+
+        // An administrator who gave a copy up knows about it.
+        if ($copy->abandon_requested_at === null) {
+            app(OperationErrors::class)->templateCopyFailed($copy, $error);
+        }
     }
 
     /**

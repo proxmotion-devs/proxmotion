@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Apps;
 
+use App\Domain\Errors\OperationErrors;
 use App\Enums\AppRunKind;
 use App\Enums\AppRunStatus;
 use App\Jobs\StopAppScript;
@@ -79,6 +80,7 @@ final readonly class RunPoller
         if ($status['state'] === 'failed') {
             if ($this->settle($run, fn () => $this->runs->failed($run, $status['message'] ?? 'The script failed.', $status['step']))) {
                 $this->logs->finish($run->log);
+                app(OperationErrors::class)->appRunFailed($run, $status['message'] ?? 'The script failed.', $status['step']);
             }
 
             return;
@@ -98,6 +100,7 @@ final readonly class RunPoller
 
             if ($settled) {
                 $this->logs->finish($run->log, $outputs);
+                app(OperationErrors::class)->appRunSucceeded($run);
 
                 if ($run->kind === AppRunKind::Uninstall) {
                     $this->removeDirectory($agent, $server->vmid, $run->installation);
@@ -138,6 +141,7 @@ final readonly class RunPoller
 
         if ($settled) {
             $this->logs->finish($run->log);
+            app(OperationErrors::class)->appRunFailed($run, (string) $run->error, $run->step);
         }
     }
 

@@ -30,6 +30,7 @@ import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as activity } from '@/routes/admin/activity';
+import { index as errors, show as showError } from '@/routes/admin/errors';
 import { adopt } from '@/routes/admin/servers';
 import { index as servers } from '@/routes/admin/servers';
 import { index as reportsIndex } from '@/routes/admin/reports';
@@ -64,6 +65,8 @@ export const screenLinks = {
     ipPools: () => ipPools(),
     drifts: () => drifts(),
     activity: () => activity(),
+    errors: () => errors(),
+    showError: (uuid: string) => showError(uuid),
     adopt: () => adopt(),
     servers: () => servers(),
     reportsIndex: () => reportsIndex(),

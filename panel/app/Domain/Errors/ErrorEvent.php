@@ -1,0 +1,167 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Errors;
+
+use App\Domain\Audit\AuditSnapshot;
+use App\Enums\Permission;
+use App\Models\BillingSystem;
+use App\Models\Cluster;
+use App\Models\IpPool;
+use App\Models\Node;
+use App\Models\Server;
+use App\Models\Task;
+use App\Models\WebhookEndpoint;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+/**
+ * One failure as an adapter hands it to ErrorRecorder (docs/adr/0073 §1).
+ * Everything in it is already sanitized: make() is the only way in, so it
+ * can go to the database, the spool or a mail as it is.
+ */
+final readonly class ErrorEvent
+{
+    /**
+     * @param  array<string, string>  $parameters
+     * @param  array{subject_type: string|null, subject_uuid: string|null, subject_label: string|null, billing_system_id: int|null, location_id: int|null, cluster_id: int|null, node_id: int|null}  $subject
+     */
+    private function __construct(
+        public string $uuid,
+        public ErrorCode $code,
+        public string $source,
+        public ?string $operation,
+        public ?string $summary,
+        public ?string $sample,
+        public array $parameters,
+        public string $discriminator,
+        public string $permission,
+        public array $subject,
+        public ?string $correlation,
+        public ?string $key,
+        public ?string $task,
+        public ?string $stage,
+        public string $release,
+        public string $occurredAt,
+        public bool $condition,
+    ) {}
+
+    /**
+     * @param  array<string, string|int|float|null>  $parameters  only the names the catalog entry lists are kept
+     * @param  Model|null  $about  the record it is about; null for the panel itself
+     * @param  string  $discriminator  tells apart failures of the same code and record that need different fixes
+     * @param  string|null  $key  the same for every observer of one failure
+     * @param  bool  $condition  a state that lasts until it recovers: seeing it again is not a new occurrence
+     */
+    public static function make(
+        ErrorCode $code,
+        string $source,
+        ?string $operation = null,
+        ?Model $about = null,
+        ?string $message = null,
+        array $parameters = [],
+        string $discriminator = '',
+        ?string $correlation = null,
+        ?string $key = null,
+        ?Task $task = null,
+        ?int $billingSystem = null,
+        bool $condition = false,
+    ): self {
+        $snapshot = AuditSnapshot::subject($about);
+        $sample = $message === null ? null : ErrorSanitizer::text($message, ErrorSanitizer::SAMPLE_BYTES);
+        $kept = [];
+
+        foreach ($code->parameters() as $name) {
+            $value = $parameters[$name] ?? null;
+            $kept[$name] = $value === null || $value === '' ? '—' : ErrorSanitizer::text((string) $value, 200);
+        }
+
+        return new self(
+            uuid: (string) Str::uuid(),
+            code: $code,
+            source: $source,
+            operation: $operation === null ? null : Str::limit($operation, 117),
+            summary: $sample === null ? null : Str::limit(strtok($sample, "\n") ?: $sample, 990),
+            sample: $sample,
+            parameters: $kept,
+            // An unknown failure is told apart by what it says, without the values that change every time.
+            discriminator: $discriminator.($code->groupsByMessage() && $sample !== null ? '|'.ErrorSanitizer::normalize($sample) : ''),
+            permission: (self::permissionFor($about) ?? $code->permission())->value,
+            subject: [
+                'subject_type' => $about === null ? null : class_basename($about),
+                'subject_uuid' => $snapshot['subject_uuid'] ?? ($about?->getKey() === null ? null : (string) $about->getKey()),
+                'subject_label' => $about instanceof WebhookEndpoint ? $about->billingSystem->name : $snapshot['subject_label'],
+                'billing_system_id' => $billingSystem ?? match (true) {
+                    $about instanceof BillingSystem => $about->id,
+                    $about instanceof WebhookEndpoint => $about->billing_system_id,
+                    default => $snapshot['server_billing_system_id'],
+                },
+                'location_id' => $snapshot['location_id'],
+                'cluster_id' => $snapshot['cluster_id'],
+                'node_id' => $snapshot['node_id'],
+            ],
+            correlation: $correlation ?? ($task === null ? null : $task->uuid) ?? ErrorContext::correlation(),
+            key: $key === null ? null : hash('sha256', $key),
+            task: $task?->uuid,
+            stage: $task?->stage,
+            release: Str::limit((string) config('proxmotion.version'), 40, ''),
+            occurredAt: now()->toIso8601String(),
+            condition: $condition,
+        );
+    }
+
+    /**
+     * Algorithm 1 (docs/adr/0073 §2): change the prefix with the inputs, or
+     * old groups would be continued by different errors.
+     */
+    public function fingerprint(): string
+    {
+        return hash('sha256', implode("\x1f", [
+            'v1', $this->code->value, $this->source, $this->operation ?? '',
+            $this->subject['subject_type'] ?? '', $this->subject['subject_uuid'] ?? '',
+            (string) $this->subject['billing_system_id'], $this->discriminator,
+        ]));
+    }
+
+    public function occurredAt(): Carbon
+    {
+        return Carbon::parse($this->occurredAt);
+    }
+
+    public function toJson(): string
+    {
+        return json_encode([...get_object_vars($this), 'code' => $this->code->value], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    /**
+     * A line of the spool; null when it is damaged.
+     */
+    public static function fromJson(string $line): ?self
+    {
+        $data = json_decode($line, true);
+
+        if (! is_array($data) || ! is_string($data['code'] ?? null)) {
+            return null;
+        }
+
+        try {
+            return new self(...[...$data, 'code' => ErrorCode::from($data['code'])]);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private static function permissionFor(?Model $about): ?Permission
+    {
+        return match (true) {
+            $about instanceof Server, $about instanceof Task => Permission::ServersView,
+            $about instanceof Cluster => Permission::ClustersView,
+            $about instanceof Node => Permission::NodesView,
+            $about instanceof IpPool => Permission::IpPoolsView,
+            $about instanceof BillingSystem, $about instanceof WebhookEndpoint => Permission::BillingView,
+            default => null,
+        };
+    }
+}

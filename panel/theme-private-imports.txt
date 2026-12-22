@@ -1,4 +1,4 @@
-Pages: 49/49 covered, 0 partial, 0 private
+Pages: 51/51 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -22,7 +22,7 @@ SDK imports: ReportTable, ReportsProps, ServerStatus, StatusTone, mergeClasses, 
 
 Phase 2 | pages/errors/Show.vue | covered
 Status, translated recovery actions and safe guest navigation.
-Inputs: status
+Inputs: status, reference?
 Controller routes: @/routes/admin:dashboard
 SDK imports: ErrorPageProps, useErrorPage
 
@@ -232,6 +232,18 @@ Activity log entries the reader may see, filters, paging and CSV export.
 Inputs: entries, filters, sources, results, canExport
 Controller routes: @/routes/admin/activity:exportMethod,index
 SDK imports: ActivityLogProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useActivityLog, useFormatters, usePagination
+
+Phase 8 | pages/admin/errors/Index.vue | covered
+Errors the reader may see, filters, paging and state.
+Inputs: errors, filters, states, severities, sources, codes, canResolve
+Controller routes: @/routes/admin/errors:index
+SDK imports: ErrorCenterProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useErrorCenter, useFormatters, usePagination
+
+Phase 8 | pages/admin/errors/Show.vue | covered
+Explanation, steps to fix, samples and resolving for oneself.
+Inputs: error, samples, canResolve
+Controller routes: @/routes/admin/errors:reopen,resolve | @/routes/admin:help
+SDK imports: ErrorDetailsProps, StatusTone, mergeClasses, screenLinks, useErrorDetails, useFormatters
 
 Phase 8 | pages/admin/panel-backups/Index.vue | covered
 Backup history, status, checks, restore tests, downloads and deletion.

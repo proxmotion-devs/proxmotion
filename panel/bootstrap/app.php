@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Errors\ErrorContext;
+use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Settings\Branding;
 use App\Http\Controllers\Admin\ThemeAssetController;
 use App\Http\Controllers\BrandingFileController;
@@ -116,6 +118,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // Every reported exception goes to the error center too (docs/adr/0073), and the
+        // application log names it with the reference number shown there.
+        $exceptions->context(fn (): array => ['error_reference' => ErrorContext::correlation()]);
+        $exceptions->report(function (Throwable $e): void {
+            app(ErrorRecorder::class)->report($e);
+        });
         // The panel's own error page for browser requests (403, 404, 500, 503).
         $exceptions->respond(ErrorPages::respond(...));
     })->create();

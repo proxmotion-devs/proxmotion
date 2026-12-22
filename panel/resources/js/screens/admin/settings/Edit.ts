@@ -70,6 +70,8 @@ export function useEdit(props: Readonly<Props>) {
         protected_networks: props.settings.protected_networks.join('\n'),
         drift_stopped_grace_minutes: props.settings.drift_stopped_grace_minutes,
         audit_retention_days: props.settings.audit_retention_days,
+        error_sample_retention_days: props.settings.error_sample_retention_days,
+        error_retention_days: props.settings.error_retention_days,
         storage_warning_percent: props.settings.storage_warning_percent,
         storage_critical_percent: props.settings.storage_critical_percent,
         dashboard_refresh_seconds: props.settings.dashboard_refresh_seconds,

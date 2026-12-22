@@ -6,6 +6,7 @@ namespace App\Provisioning;
 
 use App\Domain\Apps\AppInstallations;
 use App\Domain\Apps\AppRuns;
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Webhooks\Webhooks;
 use App\Enums\AppInstallationStatus;
@@ -41,7 +42,10 @@ final class TaskFailer
         private readonly AppRuns $runs,
     ) {}
 
-    public function fail(Task $task, string $message): void
+    /**
+     * @param  Throwable|null  $cause  the exception behind it, for the error center (docs/adr/0073)
+     */
+    public function fail(Task $task, string $message, ?Throwable $cause = null): void
     {
         // The pipeline may have failed while saving these models: drop what it
         // left unsaved, or the same error would stop the task from ending.
@@ -81,6 +85,7 @@ final class TaskFailer
 
         $this->failQueuedApp($task, $message);
         $this->stopBackup($task);
+        app(OperationErrors::class)->taskFailed($task, $message, $cause);
         $this->notify($task);
 
         if ($task->type === TaskType::CreateBackup && ($task->input['kind'] ?? null) === BackupKind::Scheduled->value) {

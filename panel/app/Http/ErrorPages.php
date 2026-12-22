@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Domain\Errors\ErrorContext;
 use App\Domain\Settings\Branding;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Support\Locales;
@@ -77,7 +78,7 @@ final class ErrorPages
             return $response;
         }
 
-        return Inertia::render('errors/Show', [...self::shared($request), 'status' => $status])
+        return Inertia::render('errors/Show', [...self::shared($request), 'status' => $status, 'reference' => $status === 500 ? ErrorContext::correlation() : null])
             ->toResponse($request)
             ->setStatusCode($status);
     }

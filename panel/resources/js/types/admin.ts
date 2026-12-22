@@ -56,6 +56,8 @@ export type PanelSettings = {
     protected_networks: string[];
     drift_stopped_grace_minutes: number;
     audit_retention_days: number;
+    error_sample_retention_days: number;
+    error_retention_days: number;
     storage_warning_percent: number;
     storage_critical_percent: number;
     dashboard_refresh_seconds: number;

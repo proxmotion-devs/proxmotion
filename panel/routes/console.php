@@ -90,6 +90,9 @@ Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRoll
 Schedule::command('backups:schedule')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 Schedule::command('backups:prune')->daily()->withoutOverlapping(60)->onOneServer();
 
+// The error center (docs/adr/0073).
+Schedule::command('errors:collect')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer();
+Schedule::command('errors:prune')->dailyAt('03:50')->withoutOverlapping(60)->onOneServer();
 // The activity log beyond its retention (docs/adr/0067 §5.6).
 Schedule::command('audit:prune')->dailyAt('03:40')->withoutOverlapping(60)->onOneServer();
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Notifications;
 
 use App\Domain\Access\AccessScope;
+use App\Domain\Errors\ErrorCatalog;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
@@ -13,6 +14,7 @@ use App\Enums\UsageKind;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Cluster;
+use App\Models\ErrorGroup;
 use App\Models\PanelBackup;
 use App\Models\Task;
 use App\Models\UsageViolation;
@@ -269,6 +271,30 @@ final class AdminNotifier
         }, "endpoint:{$delivery->webhook_endpoint_id}");
     }
 
+    /**
+     * A serious error of the error center that no other event reports
+     * (docs/adr/0073 §5). It names neither the record nor the message: the
+     * extra recipients have no permissions to check.
+     */
+    public function errorRecorded(ErrorGroup $group): void
+    {
+        $this->send(NotificationEvent::ErrorRecorded, $group, Permission::ErrorsView, function () use ($group) {
+            $entry = ErrorCatalog::entry($group->errorCode());
+
+            // Texts whose placeholders would name a record are left to the page.
+            return new AdminAlert(
+                NotificationEvent::ErrorRecorded,
+                'An error was recorded: :code',
+                ['code' => $group->code],
+                [
+                    ...(str_contains($entry['title'], ':') ? [] : [[$entry['title'], []]]),
+                    ['Open the error center to see what is affected and how to fix it.', []],
+                ],
+                route('admin.errors.show', $group),
+            );
+        }, "error:{$group->uuid}", Permission::from($group->permission));
+    }
+
     public function panelUpdate(string $version): void
     {
         $this->send(NotificationEvent::PanelUpdate, null, Permission::UpdatesManage, fn () => new AdminAlert(
@@ -330,8 +356,9 @@ final class AdminNotifier
      * @param  Model|null  $about  the record it is about: only administrators who have it in scope get it (docs/adr/0067 §2.8)
      * @param  Permission  $needs  the permission to see what it is about
      * @param  string|null  $throttle  events with the same key are sent once per throttle window
+     * @param  Permission|null  $also  a second permission they need
      */
-    private function send(NotificationEvent $event, ?Model $about, Permission $needs, Closure $alert, ?string $throttle = null): void
+    private function send(NotificationEvent $event, ?Model $about, Permission $needs, Closure $alert, ?string $throttle = null, ?Permission $also = null): void
     {
         try {
             if (! PanelSettings::get('notifications_enabled')) {
@@ -357,6 +384,7 @@ final class AdminNotifier
                 ->get()
                 ->filter(fn (User $user) => $user->wantsNotification($event)
                     && $user->hasPermission($needs)
+                    && ($also === null || $user->hasPermission($also))
                     && ($about === null || AccessScope::for($user)->allows($about)));
 
             Notification::send($admins, $notification);

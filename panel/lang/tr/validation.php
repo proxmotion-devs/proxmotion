@@ -252,6 +252,8 @@ return [
         'draft' => 'taslak',
         'drift_stopped_grace_minutes' => 'durdurulmuş sunucu drift bekleme süresi',
         'audit_retention_days' => 'etkinlik kaydı saklama süresi',
+        'error_retention_days' => 'hata saklama süresi',
+        'error_sample_retention_days' => 'hata ayrıntısı saklama süresi',
         'driver' => 'sürücü',
         'duration' => 'süre',
         'email' => 'e-posta adresi',

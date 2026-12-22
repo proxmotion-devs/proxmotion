@@ -490,6 +490,16 @@ export {
 } from '@/screens/admin/Updates';
 
 export {
+    useErrorCenter,
+    type Props as ErrorCenterProps,
+    type ErrorRow,
+} from '@/screens/admin/errors/Index';
+export {
+    useErrorDetails,
+    type Props as ErrorDetailsProps,
+} from '@/screens/admin/errors/Show';
+
+export {
     useActivityLog,
     type Props as ActivityLogProps,
     type ActivityEntry,

@@ -75,6 +75,8 @@ class PanelSettingsRequest extends FormRequest
             'protected_networks' => ['nullable', 'string', 'max:4000', new NetworkList],
             'drift_stopped_grace_minutes' => ['required', 'integer', 'min:0', 'max:10080'],
             'audit_retention_days' => ['required', 'integer', 'min:30', 'max:3650'],
+            'error_sample_retention_days' => ['required', 'integer', 'min:1', 'max:365'],
+            'error_retention_days' => ['required', 'integer', 'min:7', 'max:730', 'gte:error_sample_retention_days'],
             // Storage health (docs/adr/0047).
             'storage_warning_percent' => ['required', 'integer', 'min:50', 'max:99'],
             'storage_critical_percent' => ['required', 'integer', 'min:51', 'max:100', 'gt:storage_warning_percent'],
@@ -182,6 +184,13 @@ class PanelSettingsRequest extends FormRequest
             if (array_key_exists('audit_retention_days', $data) && (int) $data['audit_retention_days'] !== (int) PanelSettings::get('audit_retention_days') && ! $this->user()?->isOwner()) {
                 $validator->errors()->add('audit_retention_days', __('Only Owners may change how long the activity log is kept.'));
             }
+
+            // What is deleted concerns every resource (docs/adr/0073 §5).
+            foreach (['error_sample_retention_days', 'error_retention_days'] as $key) {
+                if (array_key_exists($key, $data) && (int) $data[$key] !== (int) PanelSettings::get($key) && $this->user()?->scope_all !== true) {
+                    $validator->errors()->add($key, __('Only administrators who see every resource may change how long errors are kept.'));
+                }
+            }
         });
 
         $validator->after(function (Validator $validator): void {
@@ -227,6 +236,8 @@ class PanelSettingsRequest extends FormRequest
             'protected_networks' => fn () => NetworkList::canonical($optionalString('protected_networks')),
             'drift_stopped_grace_minutes' => fn () => (int) $data['drift_stopped_grace_minutes'],
             'audit_retention_days' => fn () => (int) $data['audit_retention_days'],
+            'error_sample_retention_days' => fn () => (int) $data['error_sample_retention_days'],
+            'error_retention_days' => fn () => (int) $data['error_retention_days'],
             'storage_warning_percent' => fn () => (int) $data['storage_warning_percent'],
             'storage_critical_percent' => fn () => (int) $data['storage_critical_percent'],
             'console_max_minutes' => fn () => (int) $data['console_max_minutes'],
