@@ -92,7 +92,9 @@ What counts as an open error:
 - One service that is down is one error: while Redis or the database does not
   answer, the checks that need it are not judged. The scheduler asks the worker
   for its heartbeat, so the worker is judged only once the scheduler has run
-  for three minutes.
+  for three minutes. The same service seen by the panel and by the host agent,
+  and a cluster that the sync, the dashboard and the usage collection cannot
+  reach, are one error too.
 - The worker's heartbeat is not missing while the worker is busy with a job,
   at most as long as a job may run.
 - An ignored alert returns when an error comes back after it had recovered or

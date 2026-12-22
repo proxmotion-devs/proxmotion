@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Dashboard;
 
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\DriftType;
 use App\Enums\NodeStatus;
@@ -72,6 +73,7 @@ final class LiveMetrics
             try {
                 $this->collect($cluster);
             } catch (ProxmoxException $e) {
+                app(OperationErrors::class)->collectionFailed($cluster, $e);
                 $errors[$cluster->id] = $e->getMessage();
                 $this->remember($cluster, ['error' => $e->getMessage()] + self::cluster($cluster->id));
             }
