@@ -36,6 +36,7 @@ use App\Provisioning\ResourceChanger;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\ServerSpec;
 use App\Provisioning\TaskRunner;
+use App\Provisioning\VmState;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsInfrastructure;
@@ -427,9 +428,15 @@ class NetworkCardsTest extends TestCase
         $this->assertStringContainsString('tag=429', (string) ($config['net3'] ?? ''));
 
         // The card the panel added goes again with its last address.
+        $before = $config;
         $extra = $server->ipAddresses()->where('ip_pool_id', $pool->id)->sole();
-        $task = app(AddressChanger::class)->request($server, new AddressChange(remove: [$extra->id]), $this->admin, null)->refresh();
+        $task = app(AddressChanger::class)->request($server, new AddressChange(remove: [$extra->address]), $this->admin, null)->refresh();
         $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame(['net0', 'net1', 'net2'], array_values(preg_grep('/^net[0-9]+$/', array_keys($this->proxmox->vms[150]['config'])) ?: []));
+
+        // A rollback to a snapshot of before brings the removed card back: it goes again, the others stay.
+        $this->proxmox->vms[150]['config'] = $before;
+        app(VmState::class)->configure($server->refresh(), app(ProxmoxClientFactory::class)->forCluster($this->cluster)->qemu($server->node->name));
         $this->assertSame(['net0', 'net1', 'net2'], array_values(preg_grep('/^net[0-9]+$/', array_keys($this->proxmox->vms[150]['config'])) ?: []));
     }
 
