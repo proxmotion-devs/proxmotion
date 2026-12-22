@@ -239,19 +239,20 @@ class ErrorRecorderTest extends TestCase
         $this->assertNotNull(ErrorGroup::query()->sole()->recovered_at);
     }
 
-    public function test_errors_nothing_reports_a_success_of_end_when_they_stay_away_for_a_day(): void
+    public function test_errors_nothing_reports_a_success_of_end_when_they_stay_away(): void
     {
         foreach (['web' => ErrorCode::WebRequestFailed, 'queue' => ErrorCode::QueueJobFailed, 'browser' => ErrorCode::BrowserRuntimeFailed, 'command' => ErrorCode::ScheduledCommandFailed] as $source => $code) {
             $this->recorder()->capture(fn (): ErrorEvent => ErrorEvent::make($code, $source, 'operation'));
         }
         $open = fn (): array => ErrorGroup::query()->whereNull('recovered_at')->whereIn('source', ['web', 'queue', 'browser', 'command'])->orderBy('source')->pluck('source')->all();
 
-        $this->travel(23)->hours();
+        // What fails once a day, some minutes later each time, stays open.
+        $this->travel(25)->hours();
         app(HealthErrors::class)->collect();
         $this->assertSame(['browser', 'command', 'queue', 'web'], $open());
 
         // A weekly command is closed by its next success only.
-        $this->travel(2)->hours();
+        $this->travel(12)->hours();
         app(HealthErrors::class)->collect();
         $this->assertSame(['command'], $open());
     }

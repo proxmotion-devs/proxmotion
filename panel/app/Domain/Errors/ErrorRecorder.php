@@ -36,7 +36,8 @@ final class ErrorRecorder
     /** Errors noticed where nothing reports a later success: they end when they stop coming back. */
     private const array WITHOUT_SUCCESS = ['panel', 'web', 'queue', 'browser'];
 
-    private const int QUIET_HOURS = 24;
+    /** Clearly longer than a day, or what fails once a day would end and come back every day. */
+    private const int QUIET_HOURS = 36;
 
     /** An outage has ended only once its service has worked for a while. */
     private const int OUTAGE_QUIET_MINUTES = 10;
@@ -224,7 +225,7 @@ final class ErrorRecorder
     }
 
     /**
-     * Errors of pages, jobs and scripts that did not happen again for a day.
+     * Errors of pages, jobs and scripts that did not happen again for QUIET_HOURS.
      */
     public function recoverQuiet(): void
     {

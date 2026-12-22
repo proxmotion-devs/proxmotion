@@ -85,8 +85,9 @@ What counts as an open error:
   health check reaches the service again and it was not met for ten minutes.
   A wrong query is not an outage.
 - Errors of pages, jobs, scripts in the browser and the panel itself have no
-  success that would close them: they end when they did not come back for 24
-  hours. Coming back later opens them again.
+  success that would close them: they end when they did not come back for 36
+  hours: longer than a day, so what fails once a day stays one open error.
+  Coming back later opens them again.
 - The worker's heartbeat is not missing while the worker is busy with a job,
   at most as long as a job may run.
 - An ignored alert returns when an error comes back after it had recovered or
