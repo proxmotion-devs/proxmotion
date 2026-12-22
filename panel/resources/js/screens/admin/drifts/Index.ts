@@ -51,7 +51,14 @@ export function useDriftActions(props: {
         radv_on: 'router advertisements are allowed',
         interface_firewall_off: 'a network card has no firewall flag',
         dhcp_server_allowed: 'the DHCP server rules are missing',
+        // Found before 1.0.8-beta.3, which tells the differences apart.
         network_cards_differ: 'a network card differs from the panel',
+        network_card_missing: 'a network card is missing',
+        network_card_bridge_mismatch: 'a network card is on another bridge',
+        network_card_vlan_mismatch: 'a network card has another VLAN tag',
+        network_card_mac_mismatch: 'a network card has another MAC address',
+        network_cards_invalid:
+            'the addresses do not fit the network cards of the server',
         addresses_differ: 'the IP set differs from the panel',
         isolation_rules_missing:
             'the isolation rules are missing or out of order',
@@ -74,6 +81,47 @@ export function useDriftActions(props: {
         return text === ''
             ? ''
             : `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+    };
+
+    // One line per card setting that differs, with both values.
+    const cardTexts: Record<string, string> = {
+        network_card_bridge_mismatch:
+            ':card is on bridge :actual instead of :expected.',
+        network_card_vlan_mismatch:
+            ':card has VLAN tag :actual instead of :expected.',
+        network_card_mac_mismatch:
+            ':card has MAC address :actual instead of :expected.',
+    };
+
+    /** What differs on each network card, and how the panel writes it back. */
+    const cardDifferences = (actual: Drift['actual']): string[] => {
+        const problems = list(actual?.problems);
+        const differences = Array.isArray(actual?.differences)
+            ? (actual.differences as unknown as {
+                  card: string;
+                  problem: string;
+                  expected: string | null;
+                  actual: string | null;
+              }[])
+            : [];
+        const lines = differences
+            .filter((item) => cardTexts[item.problem])
+            .map((item) =>
+                trans(cardTexts[item.problem], {
+                    card: item.card,
+                    expected: item.expected ?? trans('none'),
+                    actual: item.actual ?? trans('none'),
+                }),
+            );
+
+        return problems.some((problem) => problem.startsWith('network_card_'))
+            ? [
+                  ...lines,
+                  trans(
+                      'To write bridge, VLAN tag and MAC address back, open the server and choose Edit IP addresses, then Apply again.',
+                  ),
+              ]
+            : lines;
     };
 
     const resources = (values: Drift['expected']) =>
@@ -128,6 +176,7 @@ export function useDriftActions(props: {
         resolve,
         typeLabels,
         problemSentence,
+        cardDifferences,
         resources,
         list,
         formatDateTime,

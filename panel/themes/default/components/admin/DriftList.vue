@@ -22,6 +22,7 @@ const {
     resolve,
     typeLabels,
     problemSentence,
+    cardDifferences,
     resources,
     list,
     formatDateTime,
@@ -107,6 +108,13 @@ const {
                             v-else-if="drift.type === 'firewall_mismatch'"
                         >
                             {{ problemSentence(drift.actual?.problems) }}
+                            <span
+                                v-for="line in cardDifferences(drift.actual)"
+                                :key="line"
+                                class="block"
+                                data-test="card-difference"
+                                >{{ line }}</span
+                            >
                             <template v-if="list(drift.actual?.extra).length">
                                 {{
                                     $t('Not assigned to it: :addresses.', {

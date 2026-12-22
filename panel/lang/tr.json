@@ -3809,5 +3809,14 @@
     "Host agent is available.": "Ana makine aracısı kullanılabilir.",
     "Host service :unit: :state; restarts: :restarts.": "Ana makine hizmeti :unit: :state; yeniden başlatma: :restarts.",
     "Inspect the service journal on the host.": "Ana makinede hizmetin günlüğünü inceleyin.",
-    "Install the native agent with sudo bash install.sh --with-agent.": "Yerel aracıyı sudo bash install.sh --with-agent ile kurun."
+    "Install the native agent with sudo bash install.sh --with-agent.": "Yerel aracıyı sudo bash install.sh --with-agent ile kurun.",
+    "a network card is missing": "bir ağ kartı eksik",
+    "a network card is on another bridge": "bir ağ kartı başka bir köprüde",
+    "a network card has another VLAN tag": "bir ağ kartının VLAN etiketi farklı",
+    "a network card has another MAC address": "bir ağ kartının MAC adresi farklı",
+    "the addresses do not fit the network cards of the server": "adresler sunucunun ağ kartlarına uymuyor",
+    ":card is on bridge :actual instead of :expected.": ":card kartının köprüsü :actual, olması gereken :expected.",
+    ":card has VLAN tag :actual instead of :expected.": ":card kartının VLAN etiketi :actual, olması gereken :expected.",
+    ":card has MAC address :actual instead of :expected.": ":card kartının MAC adresi :actual, olması gereken :expected.",
+    "To write bridge, VLAN tag and MAC address back, open the server and choose Edit IP addresses, then Apply again.": "Köprü, VLAN etiketi ve MAC adresini geri yazmak için sunucuyu açıp IP adreslerini düzenle, ardından Yeniden uygula seçeneğini kullanın."
 }

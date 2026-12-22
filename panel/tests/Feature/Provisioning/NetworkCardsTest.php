@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature\Provisioning;
 
 use App\Domain\Backups\ServerSnapshots;
+use App\Domain\Infrastructure\DriftDetector;
 use App\Domain\Infrastructure\FirewallChecker;
 use App\Domain\Migration\AdoptServer;
 use App\Domain\Networking\GenerateIpAddresses;
 use App\Domain\Servers\ServerReinstaller;
+use App\Enums\DriftType;
 use App\Enums\GuestType;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
@@ -101,6 +103,60 @@ class NetworkCardsTest extends TestCase
         $drift = app(FirewallChecker::class)->problems($guest, $server);
         $this->assertContains($extra->address, $drift['missing']);
         $this->assertContains($extra->address, $drift['extra']);
+    }
+
+    public function test_a_single_card_is_compared_and_each_difference_has_its_own_code(): void
+    {
+        $server = $this->create();
+        $guest = app(ProxmoxClientFactory::class)->forCluster($server->cluster)->qemu($server->node->name);
+        $check = fn (): array => app(FirewallChecker::class)->problems($guest, $server);
+        $net0 = $this->proxmox->vms[$server->vmid]['config']['net0'];
+        $with = function (string $value) use ($server): void {
+            $this->proxmox->vms[$server->vmid]['config']['net0'] = $value;
+        };
+        $this->assertSame([], $check()['problems']);
+
+        $with(str_replace('bridge=vmbr0', 'bridge=vmbr1', $net0));
+        $this->assertSame(['network_card_bridge_mismatch'], $check()['problems']);
+        $this->assertSame([['card' => 'net0', 'problem' => 'network_card_bridge_mismatch', 'expected' => 'vmbr0', 'actual' => 'vmbr1']], $check()['differences']);
+
+        $with($net0.',tag=430');
+        $this->assertSame(['network_card_vlan_mismatch'], $check()['problems']);
+        $this->assertSame([null, '430'], [$check()['differences'][0]['expected'], $check()['differences'][0]['actual']]);
+
+        $with(str_ireplace((string) $server->mac_address, '02:00:00:00:00:99', $net0));
+        $this->assertSame(['network_card_mac_mismatch'], $check()['problems']);
+
+        unset($this->proxmox->vms[$server->vmid]['config']['net0']);
+        $this->assertSame(['network_card_missing'], $check()['problems']);
+    }
+
+    public function test_net0_of_a_server_without_addresses_is_still_checked(): void
+    {
+        $server = $this->create();
+        $server->ipAddresses()->update(['server_id' => null]);
+        $guest = app(ProxmoxClientFactory::class)->forCluster($server->cluster)->qemu($server->node->name);
+        $this->proxmox->vms[$server->vmid]['config']['net0'] = str_replace(',firewall=1', '', $this->proxmox->vms[$server->vmid]['config']['net0']);
+
+        $problems = app(FirewallChecker::class)->problems($guest, $server);
+
+        $this->assertContains('interface_firewall_off', $problems['problems']);
+        $this->assertContains('203.0.113.2', $problems['extra']);
+    }
+
+    public function test_one_server_whose_addresses_fit_no_card_does_not_end_the_check_of_the_others(): void
+    {
+        $broken = $this->create();
+        $broken->ipAddresses()->update(['mac_address' => '02:00:00:00:00:77']);
+        $good = $this->create();
+        $this->proxmox->vms[$good->vmid]['firewall']['enable'] = 0;
+
+        $guests = app(ProxmoxClientFactory::class)->forCluster($this->cluster)->cluster()->guests();
+        app(DriftDetector::class)->detect($this->cluster, $guests, app(FirewallChecker::class)->check($this->cluster, $guests));
+
+        $problems = fn (Server $server): array => $server->drifts()->where('type', DriftType::FirewallMismatch)->sole()->actual['problems'];
+        $this->assertSame(['network_cards_invalid'], $problems($broken));
+        $this->assertSame(['firewall_off'], $problems($good));
     }
 
     public function test_removing_a_cards_last_address_removes_the_card_and_preserves_other_indices(): void

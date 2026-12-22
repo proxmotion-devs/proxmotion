@@ -64,4 +64,30 @@ describe('DriftList', () => {
             true,
         );
     });
+
+    it('names what differs on each network card and how to write it back', () => {
+        const lines = mountList({
+            drifts: [
+                drift({
+                    type: 'firewall_mismatch',
+                    actual: {
+                        problems: ['network_card_vlan_mismatch'],
+                        differences: [
+                            {
+                                card: 'net1',
+                                problem: 'network_card_vlan_mismatch',
+                                expected: '429',
+                                actual: null,
+                            },
+                        ],
+                    } as unknown as Drift['actual'],
+                }),
+            ],
+        }).findAll('[data-test="card-difference"]');
+
+        expect(lines).toHaveLength(2);
+        expect(lines[0].text()).toContain('net1');
+        expect(lines[0].text()).toContain('429');
+        expect(lines[1].text()).toContain('Apply again');
+    });
 });
