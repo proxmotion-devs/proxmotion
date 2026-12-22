@@ -2135,7 +2135,12 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   with `trunks=1` on its card, both gateways reached. Addresses of an existing container cannot
   be changed or applied again in the pilot. Open: a container created with two cards. Finding: every
   running container was reported with a smaller disk, as Proxmox lists its file system; fixed.
-- [ ] **NC4** — The same for Windows Server 2022 and FreeBSD.
+- [ ] **NC4** — The same for Windows Server 2022 and FreeBSD. Partial (2026-12-22, PVE 9.3.1): on
+  FreeBSD 14.4 a server reinstalled with two cards answered on both; the second card unplugged and
+  plugged in again while it ran, its address gone and back, and both kept across a restart. Finding:
+  the checks from inside had outgrown what FreeBSD's guest agent takes in one message, so every
+  FreeBSD server lost its agent right after its installation; they have their own short script now,
+  and the agent answered after *Check again*. Open: Windows.
 - [x] ~~**NC5** — Anti-spoofing holds per card: a source address of the other card is dropped~~
   (2026-12-22, PVE 9.3.1, Debian 13).
 - [x] ~~**NC6** — Changing a card's bridge, tag or MAC in Proxmox, or deleting it, is named in the
@@ -2143,13 +2148,14 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 - [x] ~~**NC7** — Snapshots, backups and moves of a server with two cards~~ (2026-12-22, PVE 9.3.1,
   Debian 13: a snapshot, a restore and a live move on LVM-thin kept both MAC addresses, IP sets,
   the tag and `trunks=1`).
-- [ ] **NC8** — A guest on an untagged card of a VLAN-aware bridge cannot reach another VLAN by
+- [x] ~~**NC8** — A guest on an untagged card of a VLAN-aware bridge cannot reach another VLAN by
   tagging its own frames: new servers get `trunks=1`, an older one is reported
-  as *a network card can reach other VLANs* until *Apply again*. The same on a traditional bridge, for a VM and a container.
-  Partial (2026-12-22, PVE 9.3.1, Debian 13, VLAN-aware bridge): for a VM and a container the tagged
+  as *a network card can reach other VLANs* until *Apply again*. The same on a traditional bridge, for a VM and a container.~~
+  (2026-12-22, PVE 9.3.1, Debian 13.) On the VLAN-aware bridge, for a VM and a container the tagged
   frame reached the other VLAN without `trunks=1` and not with it; reported, and closed by *Apply
-  again* for the VM. A container's card changed by hand takes effect at its next restart only. Open:
-  a traditional bridge.
+  again* for the VM. A container's card changed by hand takes effect at its next restart only. On
+  a traditional bridge the tagged frames of both get through while the node has
+  `bridge-nf-filter-vlan-tagged=0` and not with `1`, as [IP pools and network cards](ip-pools.md) says.
 
 ### 20.2e Customer backups (1.0.8-beta.4, ADR 0074)
 
