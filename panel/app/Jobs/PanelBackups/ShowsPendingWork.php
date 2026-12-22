@@ -24,7 +24,14 @@ trait ShowsPendingWork
         $this->ticket = (string) Str::uuid();
         $this->show('queued');
 
-        dispatch($this);
+        try {
+            dispatch($this);
+        } catch (Throwable $error) {
+            // Nothing was queued: the page must not wait for it.
+            $this->clear();
+
+            throw $error;
+        }
     }
 
     /** @return list<Closure> */

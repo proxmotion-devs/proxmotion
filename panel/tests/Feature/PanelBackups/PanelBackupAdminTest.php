@@ -163,6 +163,20 @@ class PanelBackupAdminTest extends TestCase
         $page(null);
     }
 
+    public function test_the_page_does_not_wait_for_a_job_that_could_not_be_queued(): void
+    {
+        Queue::shouldReceive('connection')->andThrow(new \RuntimeException('The queue is down.'));
+
+        try {
+            (new RunPanelBackup($this->admin->id))->start();
+            $this->fail('The error was swallowed.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('The queue is down.', $error->getMessage());
+        }
+
+        $this->assertNull(PendingWork::state());
+    }
+
     public function test_the_jobs_record_their_results_on_the_backup(): void
     {
         $backup = $this->backup();
