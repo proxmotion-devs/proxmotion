@@ -139,6 +139,19 @@ class UpgradePanelTest extends TestCase
         }
     }
 
+    public function test_a_maintenance_mode_set_after_a_failed_upgrade_was_opened_stays()
+    {
+        $this->replaceCommand('queue:restart', fn () => 1);
+        $this->artisan('proxmotion:upgrade')->assertFailed();
+        $this->artisan('up')->assertSuccessful();
+        $this->artisan('down')->assertSuccessful();
+
+        $this->replaceCommand('queue:restart', fn () => 0);
+        $this->artisan('proxmotion:upgrade')->assertSuccessful();
+
+        $this->assertTrue(app()->isDownForMaintenance());
+    }
+
     public function test_a_failed_restart_signal_leaves_the_panel_in_maintenance_mode()
     {
         $this->replaceCommand('queue:restart', fn () => 1);

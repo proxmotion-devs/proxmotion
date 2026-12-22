@@ -1044,8 +1044,9 @@ finish_native_upgrade() {
 
     artisan "$release" up || die "Could not leave maintenance mode. Check the panel logs, then rerun $rerun_command."
     if ! native_panel_up; then
-        # The upgrade marker still identifies this as our own maintenance window.
         artisan "$release" down --retry=60 || die "The HTTP health check failed and maintenance mode could not be restored."
+        # Opening the panel removed the marker; it says that this maintenance mode is ours.
+        date +%s | as_app tee "$framework/proxmotion-upgrade.down" > /dev/null
         # Newer than the maintenance mode, the record of a rollback still belongs to it.
         [ -z "$rollback_record" ] || touch "$rollback_record"
         die "The HTTP health check failed. Check nginx and panel logs, then rerun $rerun_command."
@@ -1125,13 +1126,15 @@ upgrade() {
 
     switch_to_release
 
-    local options=(--no-interaction) retry="run the installer again"
+    # Named, because a rollback without --to takes the newest older release kept, which may be another.
+    local options=(--no-interaction) retry="run the installer again" earlier="<the earlier version>"
+    [ "$previous" = "$release" ] || earlier="$(basename "$previous")"
     if [ "$managed_upgrade" = 1 ]; then
         options+=(--keep-down)
         retry="rerun sudo proxmotion upgrade --version $version"
     fi
     if ! artisan "$release" proxmotion:upgrade "${options[@]}"; then
-        die "The panel stays in maintenance mode. Fix the migration error and $retry, or go back to the previous release and its database with sudo proxmotion rollback."
+        die "The panel stays in maintenance mode. Fix the migration error and $retry, or go back to the previous release and its database with sudo proxmotion rollback --to $earlier."
     fi
     # Again, now that the release's caches are written.
     systemctl reload "php$PHP_VERSION-fpm"

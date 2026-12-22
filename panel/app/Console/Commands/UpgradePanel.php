@@ -202,7 +202,7 @@ class UpgradePanel extends Command
         $path = $backup?->path();
         $marker = self::upgradeMarker($this->laravel->storagePath());
 
-        // Closing the panel writes the marker anew, so an older one means it was never open since.
+        // Opening the panel removes the marker, so one older than the backup means it was never open since.
         // Both times are the file system's.
         return $path !== null && is_file($path) && is_file($marker) && filemtime($marker) <= filemtime($path) ? $backup : null;
     }

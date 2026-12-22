@@ -71,10 +71,11 @@ class FindPanelBackup extends Command
     private function lastUpgradeFrom(string $version): ?CarbonInterface
     {
         $succeeded = PanelUpgrade::query()->where('status', 'succeeded')->latest('id');
+        $newest = (clone $succeeded)->first();
 
         // Still unfinished: every attempt since the last upgrade that succeeded.
-        if (PanelUpgrade::query()->latest('id')->value('status') !== 'succeeded') {
-            $before = $succeeded->first();
+        if (PanelUpgrade::query()->where('from_version', $version)->where('id', '>', $newest->id ?? 0)->exists()) {
+            $before = $newest;
         } else {
             $last = (clone $succeeded)->where('from_version', $version)->first();
             $before = $last === null ? null : $succeeded->where('id', '<', $last->id)->first();
