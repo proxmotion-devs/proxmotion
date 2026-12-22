@@ -64,6 +64,7 @@ export function useDriftActions(props: {
         network_card_bridge_mismatch: 'a network card is on another bridge',
         network_card_vlan_mismatch: 'a network card has another VLAN tag',
         network_card_mac_mismatch: 'a network card has another MAC address',
+        network_card_trunk_open: 'a network card can reach other VLANs',
         network_cards_invalid:
             'the addresses do not fit the network cards of the server',
         addresses_differ: 'the IP set differs from the panel',
@@ -98,6 +99,8 @@ export function useDriftActions(props: {
             ':card has VLAN tag :actual instead of :expected.',
         network_card_mac_mismatch:
             ':card has MAC address :actual instead of :expected.',
+        network_card_trunk_open:
+            ':card carries every VLAN of its bridge: the server can add VLAN tags of its own and reach other networks.',
         network_card_missing:
             ':card is missing; its recorded MAC address is :expected.',
     };

@@ -40,7 +40,8 @@ final readonly class LxcBootGuard
             throw new ProvisioningException('Check the Proxmox datacenter and LXC guest firewall before starting the container.');
         }
 
-        $difference = $found['differences'][0] ?? null;
+        // Containers made before trunks were closed keep starting; the drift report names them.
+        $difference = array_values(array_filter($found['differences'], fn (array $difference) => $difference['problem'] !== 'network_card_trunk_open'))[0] ?? null;
 
         if ($difference !== null) {
             throw new ProvisioningException(':card of the container differs from the panel: it has :actual instead of :expected. Correct the card in Proxmox, then start the container again.', [

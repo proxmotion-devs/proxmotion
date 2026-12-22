@@ -22,3 +22,17 @@ QEMU kartları normalde sunucu çalışırken eklenir veya kaldırılır. Proxmo
 Aynı konum içindeki taşımalar kartları korur ve hedefte bütün köprülerin bulunmasını gerektirir. Başka bir konuma taşımalar hedef adresleri ayırır ve ağları yeniden gruplar, artık gerekmeyen kartları kaldırır. Benimseme (adoption) VM'i değiştirmeden mevcut kartları kaydeder: seçilen havuzlar bu kartlarla eşleşmeli ve birincil ağ net0 üzerinde olmalıdır.
 
 Bu özellik sahte Proxmox ile otomatik testlerle kapsanmıştır. Çok kartlı çalışırken ekleme ve konuk içi yapılandırma henüz açıkça izin verilmiş gerçek bir sistemde doğrulanmamıştır. Bkz. [ADR 0076](../../adr/0076-network-cards-per-vlan.md).
+
+## Sunucuları kendi VLAN'ında tutmak
+
+VLAN etiketi olmayan bir sunucu, kendi etiketini ekleyerek başka VLAN'lara ulaşamamalıdır.
+
+- **VLAN destekli (VLAN aware) köprüler:** Panel yazdığı her kartta bunu kapatır. 1.0.8-beta.4'ten önce oluşturulan sunucular için **Sapma raporu**nu açın: *başka VLAN'lara ulaşabiliyor* denen kart, **IP adreslerini düzenle → Yeniden uygula** ile yeniden başlatmadan düzelir.
+- **Diğer Linux köprüleri:** Proxmox güvenlik duvarı burada etiketli paketlere varsayılan olarak bakmaz. Her node'da bakmasını sağlayın:
+
+  ```bash
+  echo 'net.bridge.bridge-nf-filter-vlan-tagged = 1' > /etc/sysctl.d/90-vlan-firewall.conf
+  sysctl --system
+  ```
+
+  Proxmox VE 9.3.1'de (iptables güvenlik duvarı) yapılan denemede bu ayar başka VLAN'ın adresini durdurdu. nftables güvenlik duvarıyla denenmedi. Köprüyü VLAN destekli yapmak daha sağlam yoldur. Switch portunda da yalnızca kullandığınız VLAN'lara izin verin.
