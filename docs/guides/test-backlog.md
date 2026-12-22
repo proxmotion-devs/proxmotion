@@ -2097,6 +2097,22 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 - [ ] **HA4** — A failing upgrade started from the panel says in which phase it stopped, and the
   way back described there works.
 
+Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
+
+- [ ] **DU1** — A Compose install without `COMPOSE_PROFILES=updater` starts no updater, and
+  *Updates* says how to turn it on. Turning it on leaves the other containers as they are, and
+  *System health* lists every container of the project.
+- [ ] **DU2** — *Install* on *Updates* brings a Compose install to the next signed release: `.env`,
+  every container, the updater included, and the history name the new version, and the page follows
+  the upgrade to its end.
+- [ ] **DU3** — A release without a signed list, with a changed list, or with an image of another
+  digest is refused. `.env` and the running containers stay as they were.
+- [ ] **DU4** — An upgrade whose container is killed ends as failed, a new one can be started and
+  finishes it.
+- [ ] **DU5** — A process that is not the panel's cannot use the socket, and neither `web` nor
+  `worker` has the Docker socket.
+- [ ] **DU6** — DU1 and DU2 with Docker Desktop on Windows, the project in a Windows folder.
+
 ### 20.2c Pool-only token (1.0.7, ADR 0071)
 
 - [x] **PO1** (2026-12-22, PVE 9.3.1; also suspend, reinstall, disk moves between LVM-thin and

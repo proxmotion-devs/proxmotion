@@ -137,6 +137,22 @@ COPY deploy/console-proxy/package.json deploy/console-proxy/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY deploy/console-proxy/src ./src
 
+# The updater of the Compose stack (docs/adr/0072): the host agent with the Docker CLI. Opt-in,
+# since it holds the Docker socket. www-data has the same uid as in the panel image.
+FROM debian:bookworm-slim AS updater
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends bash ca-certificates curl openssh-client python3 util-linux \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:29-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+COPY --chmod=0755 deploy/installer/install.sh /usr/local/bin/proxmotion
+COPY --chmod=0644 deploy/installer/agent.py deploy/installer/release-signers /usr/local/lib/proxmotion-agent/
+
+WORKDIR /project
+ENTRYPOINT ["python3", "-I", "-B", "/usr/local/lib/proxmotion-agent/agent.py", "--compose"]
+
 # The release archive the native installer installs (docs/adr/0055): the panel as in the
 # panel image, the console proxy and the installer's templates. Exported, not run:
 #   docker build -f deploy/docker/production/Dockerfile --target release --output dist .

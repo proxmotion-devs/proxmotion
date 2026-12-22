@@ -40,6 +40,9 @@ services:
   web:
     <<: *panel
     command: web
+    volumes:
+      - storage:/var/www/panel/storage
+      - agent:/run/proxmotion-agent
     depends_on: &after-migrate
       mariadb:
         condition: service_healthy
@@ -51,6 +54,9 @@ services:
   worker:
     <<: *panel
     command: worker
+    volumes:
+      - storage:/var/www/panel/storage
+      - agent:/run/proxmotion-agent
     # A stopped worker finishes its job first. Longer than the longest job timeout (RunServerTask,
     # 30 minutes): killed inside a job, the task would fail. Most jobs end within seconds.
     stop_grace_period: 31m
@@ -162,10 +168,37 @@ services:
       timeout: 3s
       retries: 20
 
+  # Lets administrators install a release from the Updates page (docs/adr/0072). Off unless
+  # COMPOSE_PROFILES=updater is set in .env: this container holds the Docker socket, which is as
+  # good as root on the host. It has no port and takes only the panel's requests, through a socket.
+  updater:
+    image: ${PROXMOTION_REGISTRY:-ghcr.io/proxmotion-devs}/proxmotion-updater:${PROXMOTION_VERSION:?Set PROXMOTION_VERSION in .env}
+    profiles: [updater]
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    # Replacing .env keeps its owner and mode.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: 1.0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - type: bind
+        source: ${PROXMOTION_PROJECT_DIR:-.}
+        target: /project
+      - agent:/run/proxmotion-agent
+      - updater:/var/lib/proxmotion-agent
+
 volumes:
   storage:
   mariadb:
   redis:
+  agent:
+  updater:
 
 configs:
   # Run by the MariaDB image once, when it creates the database: the panel's user may read

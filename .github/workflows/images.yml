@@ -43,6 +43,10 @@ jobs:
             context: .
             file: deploy/docker/production/Dockerfile
             target: nginx
+          - image: proxmotion-updater
+            context: .
+            file: deploy/docker/production/Dockerfile
+            target: updater
           - image: release-archive
             context: .
             file: deploy/docker/production/Dockerfile

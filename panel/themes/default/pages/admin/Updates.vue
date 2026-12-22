@@ -71,7 +71,6 @@ const {
         </div>
         <ManagedUpgrade
             :available="canInstall"
-            :compose="compose"
             :hint="installHint"
             :target="target"
             :form="installForm"

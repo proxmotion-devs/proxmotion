@@ -100,6 +100,18 @@ can still be resumed.
 
 The updater pulls the panel, nginx and console proxy images before writing `PROXMOTION_VERSION` to the project `.env`. For a failed apply, check the logs and rerun the command in the same directory to complete the same target.
 
+### Updates from the panel
+
+The *Updates* page can install a release itself. This needs one more container, the updater, which is off by default. It holds the Docker socket, so whoever controls it controls the host. The panel can only ask it for a release version, and it installs only images whose digests the release was signed with.
+
+1. Use the `compose.yml` of 1.0.8-beta.6 or newer.
+2. Set `COMPOSE_PROFILES=updater` in `.env`.
+3. Run `docker compose up -d`.
+
+*System health* then lists the containers, and *Updates* offers *Install* once every check there is OK. The panel asks for the version and your password, is closed during the upgrade and shows its output afterwards. When `docker compose logs updater` shows a refused pull, the images need a login: the updater has none of its own, so use the command on the host instead.
+
+The updater leaves `compose.yml` as it is. Read the release notes first, and apply changes to that file yourself. To turn it off, remove the setting and run `docker compose --profile updater rm -sf updater`.
+
 For a manual update, set the new `PROXMOTION_VERSION` in `.env`, then:
 
 ```bash

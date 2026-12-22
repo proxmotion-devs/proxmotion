@@ -1,5 +1,8 @@
 #!/usr/bin/python3
-"""Native host boundary, protocol 1. No application-controlled executable paths."""
+"""Host boundary, protocol 1. No application-controlled executable paths.
+
+Runs as a root service on a native install, and with --compose as the updater
+container of a Docker Compose install (docs/adr/0072)."""
 import collections
 import json
 import os
@@ -7,6 +10,7 @@ import pathlib
 import pwd
 import re
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -56,9 +60,9 @@ def validate(request):
             identifier(params[key])
 
 
-def peer_allowed(connection):
+def peer_allowed(connection, account='proxmotion'):
     _, uid, _ = struct.unpack('3i', connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-    return uid == pwd.getpwnam('proxmotion').pw_uid
+    return uid == pwd.getpwnam(account).pw_uid
 
 
 def run(arguments, timeout=15):
@@ -67,6 +71,9 @@ def run(arguments, timeout=15):
 
 
 class Agent:
+    # The account of the panel's processes, the only callers.
+    account = 'proxmotion'
+
     def __init__(self, state=STATE):
         self.state = state
         self.requests = collections.deque()
@@ -89,10 +96,32 @@ class Agent:
         # The root-owned installer downloads from its fixed release source and
         # verifies the SSH signature before extraction or installer handover.
         try:
-            run([COMMAND, 'upgrade', '--verify-release', '--version', version], 90)
+            run(self.verify_command(version), 90)
             return True
         except (OSError, subprocess.SubprocessError):
             return False
+
+    def verify_command(self, version):
+        return [COMMAND, 'upgrade', '--verify-release', '--version', version]
+
+    def upgrade_command(self, version):
+        return [COMMAND, 'upgrade', '--version', version]
+
+    def preflight(self, version):
+        run(['/usr/sbin/runuser', '-u', 'proxmotion', '--', '/usr/bin/php8.4',
+             '/opt/proxmotion/current/panel/artisan', 'agent:preflight', version], 60)
+
+    def spawn(self, operation):
+        # A unit of its own, outside this service's sandbox and cgroup: the
+        # upgrade restarts this service, and a restart must not end it or
+        # remove the private /tmp it works in.
+        run(['/usr/bin/systemd-run', '--unit', 'proxmotion-upgrade-' + operation, '--collect',
+             '--quiet', '--property=Type=exec', '--setenv=PATH=/usr/sbin:/usr/bin:/sbin:/bin',
+             '/usr/bin/python3', '-I', '-B', '/usr/local/lib/proxmotion-agent/agent.py',
+             '--run', operation], 30)
+
+    def reconcile(self, operation):
+        return self.read('operation-' + operation)
 
     def checked(self, version, now):
         # The Updates page asks on every visit; a release's signature does not change.
@@ -134,21 +163,15 @@ class Agent:
             operation = self.state / ('operation-' + params['plan'] + '.json')
             if not operation.exists():
                 for file in self.state.glob('operation-*.json'):
-                    if json.loads(file.read_text())['phase'] in ('queued', 'running'):
+                    if self.reconcile(file.stem[len('operation-'):])['phase'] in ('queued', 'running'):
                         raise ValueError('Another operation needs reconciliation')
                 if not self.signed(params['version']):
                     raise ValueError('Release is not signed')
                 self.save('operation-' + params['plan'], {'operation': params['plan'],
                           'target': params['version'], 'phase': 'queued', 'started_at': int(now),
                           'finished_at': None, 'exit_status': None, 'logs': []})
-                # A unit of its own, outside this service's sandbox and cgroup: the
-                # upgrade restarts this service, and a restart must not end it or
-                # remove the private /tmp it works in.
                 try:
-                    run(['/usr/bin/systemd-run', '--unit', 'proxmotion-upgrade-' + params['plan'], '--collect',
-                         '--quiet', '--property=Type=exec', '--setenv=PATH=/usr/sbin:/usr/bin:/sbin:/bin',
-                         '/usr/bin/python3', '-I', '-B', '/usr/local/lib/proxmotion-agent/agent.py',
-                         '--run', params['plan']], 30)
+                    self.spawn(params['plan'])
                 except (OSError, subprocess.SubprocessError):
                     # Nothing started: a queued operation would block every later upgrade.
                     failed = self.read('operation-' + params['plan'])
@@ -157,7 +180,7 @@ class Agent:
                     raise
             response = {'operation': params['plan']}
         else:
-            response = self.read('operation-' + params['operation'])
+            response = self.reconcile(params['operation'])
         # Bound disk use; old request identities are retained until expiry.
         for pattern, age in (('request-*.json', 600), ('plan-*.json', 86400)):
             for file in self.state.glob(pattern):
@@ -167,8 +190,11 @@ class Agent:
         return response
 
     def collect_health(self):
-        if self.health and self.health['observed_at'] > time.time() - 30:
-            return self.health
+        if not self.health or self.health['observed_at'] <= time.time() - 30:
+            self.health = self.observe()
+        return self.health
+
+    def observe(self):
         services = {}
         for unit in UNITS:
             try:
@@ -184,11 +210,16 @@ class Agent:
                 sizes[path] = int(run(['/usr/bin/du', '-sx', '--block-size=1', path], 5).split()[0])
             except (OSError, ValueError, subprocess.SubprocessError):
                 sizes[path] = None
-        disk = shutil.disk_usage('/opt/proxmotion')
-        self.health = {'observed_at': int(time.time()), 'services': services, 'sizes': sizes,
-                       'cpu_load': list(os.getloadavg()), 'memory': pathlib.Path('/proc/meminfo').read_text().splitlines()[:3],
-                       'disk': {'total': disk.total, 'free': disk.free}}
-        return self.health
+        return self.observation(services, sizes, '/opt/proxmotion')
+
+    def observation(self, services, sizes, path):
+        disk = shutil.disk_usage(path)
+        return {'observed_at': int(time.time()), 'services': services, 'sizes': sizes,
+                'cpu_load': list(os.getloadavg()), 'memory': pathlib.Path('/proc/meminfo').read_text().splitlines()[:3],
+                'disk': {'total': disk.total, 'free': disk.free}}
+
+    def surroundings(self):
+        return {'env': {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin'}}
 
     def execute(self, operation):
         entry = self.read('operation-' + operation)
@@ -197,11 +228,10 @@ class Agent:
         entry['phase'] = 'running'
         self.save('operation-' + operation, entry)
         try:
-            run(['/usr/sbin/runuser', '-u', 'proxmotion', '--', '/usr/bin/php8.4',
-                 '/opt/proxmotion/current/panel/artisan', 'agent:preflight', entry['target']], 60)
-            process = subprocess.Popen([COMMAND, 'upgrade', '--version', entry['target']],
+            self.preflight(entry['target'])
+            process = subprocess.Popen(self.upgrade_command(entry['target']),
                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin'})
+                                       **self.surroundings())
             # Bounded reads also handle a malicious/accidental line without newline.
             while True:
                 line = process.stdout.readline(4096)
@@ -221,22 +251,97 @@ class Agent:
         self.save('operation-' + operation, entry)
 
 
-def serve():
+class ComposeAgent(Agent):
+    """The updater container: the Docker socket and the project directory, nothing else of the host."""
+    account = 'www-data'
+    project_directory = '/project'
+    docker = '/usr/local/bin/docker'
+    # The names System health and the error center know from native installs.
+    units = {'worker': 'proxmotion-worker', 'scheduler': 'proxmotion-scheduler', 'reverb': 'proxmotion-reverb',
+             'console-proxy': 'proxmotion-console-proxy', 'redis': 'redis-server'}
+
+    def verify_command(self, version):
+        return [COMMAND, 'upgrade', '--compose', '--verify-release', '--version', version]
+
+    def upgrade_command(self, version):
+        return [COMMAND, 'upgrade', '--compose', '--verify-images', '--version', version]
+
+    def itself(self):
+        # A container's host name is its id. Compose must be told the project and where its
+        # directory is on the host, or it would recreate this service with a directory of its own.
+        labels, mounts, image = run([self.docker, 'inspect', '--format',
+                                     '{{json .Config.Labels}}\n{{json .Mounts}}\n{{.Image}}', socket.gethostname()]).splitlines()
+        source = [mount['Source'] for mount in json.loads(mounts) if mount['Destination'] == self.project_directory]
+        return {'COMPOSE_PROJECT_NAME': json.loads(labels)['com.docker.compose.project'],
+                'PROXMOTION_PROJECT_DIR': source[0]}, image
+
+    def surroundings(self):
+        names = ('PATH', 'HOME', 'COMPOSE_PROJECT_NAME', 'PROXMOTION_PROJECT_DIR')
+        return {'cwd': self.project_directory, 'env': {name: os.environ[name] for name in names if name in os.environ}}
+
+    def preflight(self, version):
+        subprocess.run([self.docker, 'compose', '--env-file', '.env', 'exec', '-T', 'worker', 'php', 'artisan',
+                        'agent:preflight', version], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=120, check=True, **self.surroundings())
+
+    def spawn(self, operation):
+        # A container of its own: the upgrade recreates this one, too.
+        environment, image = self.itself()
+        run([self.docker, 'run', '--detach', '--rm', '--name', 'proxmotion-upgrade-' + operation,
+             '--volumes-from', socket.gethostname(), '--security-opt', 'no-new-privileges:true', '--cap-drop', 'ALL',
+             '--cap-add', 'CHOWN', '--cap-add', 'DAC_OVERRIDE', '--cap-add', 'FOWNER',
+             *(argument for name, value in environment.items() for argument in ('--env', name + '=' + value)),
+             image, '--run', operation], 60)
+
+    def reconcile(self, operation):
+        entry = self.read('operation-' + operation)
+        if entry['phase'] in ('queued', 'running') and not run(
+                [self.docker, 'ps', '--quiet', '--filter', 'name=^/?proxmotion-upgrade-' + operation + '$']).strip():
+            # It may have ended between the two looks.
+            entry = self.read('operation-' + operation)
+            if entry['phase'] in ('queued', 'running'):
+                entry.update(phase='failed', exit_status=1, finished_at=int(time.time()),
+                             logs=entry['logs'] + ['The container that ran the upgrade is gone. Run the upgrade again.'])
+                self.save('operation-' + operation, entry)
+        return entry
+
+    def observe(self):
+        environment, _ = self.itself()
+        ids = run([self.docker, 'ps', '--all', '--quiet', '--filter',
+                   'label=com.docker.compose.project=' + environment['COMPOSE_PROJECT_NAME']]).split()
+        rows = run([self.docker, 'inspect', '--format', '{{index .Config.Labels "com.docker.compose.service"}} '
+                    '{{index .Config.Labels "com.docker.compose.oneoff"}} {{.State.Status}} {{.RestartCount}} '
+                    '{{.State.ExitCode}} {{if .State.Health}}{{.State.Health.Status}}{{end}}', *ids]).splitlines()
+        services = {}
+        for row in rows:
+            service, oneoff, status, restarts, exit_code, *health = row.split()
+            if oneoff == 'True' or (service == 'migrate' and (status != 'exited' or exit_code == '0')):
+                continue
+            state = 'active' if status == 'running' and health != ['unhealthy'] else (health or [status])[0]
+            unit = self.units.get(service, service)
+            if unit not in services or state != 'active':
+                services[unit] = {'ActiveState': state, 'NRestarts': restarts, 'logs': []}
+        return self.observation(services, {}, self.project_directory)
+
+
+def serve(agent):
     os.umask(0o077)
-    agent = Agent()
     if os.path.exists(SOCKET):
         os.unlink(SOCKET)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
         server.bind(SOCKET)
-        os.chown(SOCKET, 0, pwd.getpwnam('proxmotion').pw_gid)
+        os.chown(SOCKET, 0, pwd.getpwnam(agent.account).pw_gid)
         os.chmod(SOCKET, 0o660)
         server.listen(8)
+        # A stopped updater leaves no socket behind: the panel shows the command again.
+        # As a container's first process it would otherwise ignore the signal, too.
+        signal.signal(signal.SIGTERM, lambda *_: (os.unlink(SOCKET), os._exit(0)))
         while True:
             connection, _ = server.accept()
             with connection:
                 connection.settimeout(3)
                 try:
-                    if not peer_allowed(connection):
+                    if not peer_allowed(connection, agent.account):
                         raise ValueError('Peer refused')
                     raw = bytearray()
                     while b'\n' not in raw and len(raw) <= 8192:
@@ -256,7 +361,11 @@ def serve():
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == '--run':
-        Agent().execute(identifier(sys.argv[2]))
+    arguments = sys.argv[1:]
+    kind = Agent
+    if arguments[:1] == ['--compose']:
+        kind, arguments = ComposeAgent, arguments[1:]
+    if len(arguments) == 2 and arguments[0] == '--run':
+        kind().execute(identifier(arguments[1]))
     else:
-        serve()
+        serve(kind())
