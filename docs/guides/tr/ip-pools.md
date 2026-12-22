@@ -27,7 +27,12 @@ Bu özellik sahte Proxmox ile otomatik testlerle kapsanmıştır. Çok kartlı �
 
 VLAN etiketi olmayan bir sunucu, kendi etiketini ekleyerek başka VLAN'lara ulaşamamalıdır.
 
-- **VLAN destekli (VLAN aware) köprüler:** Panel yazdığı her kartta bunu kapatır. 1.0.8-beta.4'ten önce oluşturulan sunucular için **Sapma raporu**nu açın: *başka VLAN'lara ulaşabiliyor* denen kart, **IP adreslerini düzenle → Yeniden uygula** ile yeniden başlatmadan düzelir.
+- **VLAN destekli (VLAN aware) köprüler:** Panel yazdığı her kartta bunu kapatır. 1.0.8-beta.4'ten önce oluşturulan sunucular için **Sapma raporu**nu açın: *başka VLAN'lara ulaşabiliyor* denen kart, **IP adreslerini düzenle → Yeniden uygula** ile yeniden başlatmadan düzelir. Konteynerlerde *Yeniden uygula* yoktur: raporda adı geçen her karta (burada `net0`) seçeneği node üzerinde ekleyin, ardından konteyneri yeniden başlatın. Yalnızca yeniden başlatmak bir şeyi değiştirmez.
+
+  ```bash
+  pct set <vmid> -net0 "$(pct config <vmid> | sed -n 's/^net0: //p'),trunks=1"
+  ```
+
 - **Diğer Linux köprüleri:** Proxmox güvenlik duvarı burada etiketli paketlere varsayılan olarak bakmaz. Her node'da bakmasını sağlayın:
 
   ```bash
