@@ -3811,6 +3811,8 @@
     "LXC requires one IPv4 address per network card.": "LXC her ağ kartı için bir IPv4 adresi gerektirir.",
     "The panel will be unavailable during the upgrade. Type the version and confirm your password.": "Yükseltme sırasında panel kullanılamaz. Sürümü yazın ve parolanızı onaylayın.",
     "Install :version": ":version sürümünü kur",
+    "The panel was updated. Reload the page to go on.": "Panel güncellendi. Devam etmek için sayfayı yeniden yükleyin.",
+    "Reload": "Yeniden yükle",
     "There is no newer version to install.": "Kurulacak daha yeni bir sürüm yok.",
     "To install from this page, every check below has to be OK first.": "Bu sayfadan kurmak için önce aşağıdaki bütün denetimlerin Tamam olması gerekir.",
     "The host agent could not verify the signature of this release, so it cannot be installed from this page. For the reason, run sudo proxmotion upgrade --verify-release --version :version on the host.": "Ana makine aracısı bu sürümün imzasını doğrulayamadı, bu yüzden bu sayfadan kurulamaz. Nedenini görmek için ana makinede sudo proxmotion upgrade --verify-release --version :version çalıştırın.",

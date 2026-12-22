@@ -8,6 +8,7 @@ import {
 const props = defineProps<UpdatesProps>();
 const {
     canInstall,
+    hostUpgradeStatus,
     installHint,
     installForm,
     startUpgrade,
@@ -91,7 +92,7 @@ const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
         <div v-if="hostUpgrade" role="status">
             <p>
                 {{ hostUpgrade.target }} ·
-                {{ hostUpgrade.observation?.phase ?? hostUpgrade.status }}
+                {{ $t(hostUpgradeStatus) }}
             </p>
             <pre>{{ hostUpgrade.observation?.logs?.join('\n') }}</pre>
         </div>

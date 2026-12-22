@@ -61,6 +61,7 @@ it('shows the phase and output of a running upgrade', () => {
     const page = view({
         available: false,
         form: form(),
+        status: 'Running',
         operation: {
             target: '1.0.8-beta.2',
             status: 'running',
@@ -68,6 +69,6 @@ it('shows the phase and output of a running upgrade', () => {
         },
     });
 
-    expect(page.find('[role="status"]').text()).toContain('running');
+    expect(page.find('[role="status"]').text()).toContain('Running');
     expect(page.find('pre').text()).toBe('Migrating\nDone');
 });

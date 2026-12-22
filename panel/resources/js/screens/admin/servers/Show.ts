@@ -1,3 +1,4 @@
+import { useShownOnce } from '@/lib/versionReload';
 import { hasCardProblem, hasFirewallProblem } from '@/lib/driftProblems';
 import { formatBytes, formatMib, formatTraffic } from '@/lib/format';
 import { backingName } from '@/lib/storageDisks';
@@ -187,6 +188,7 @@ export function useServerDetails(props: Readonly<Props>) {
     // until another server is shown.
     const page = usePage();
     const revealedAppOutputs = ref<RevealedAppOutputs | null>(null);
+    useShownOnce(() => revealedAppOutputs.value !== null);
     watch(
         () => page.flash?.revealedAppOutputs,
         (value) => {

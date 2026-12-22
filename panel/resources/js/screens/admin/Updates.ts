@@ -77,6 +77,10 @@ export const upgradeLabels = {
     succeeded: 'Succeeded',
     failed: 'Failed',
 } as const;
+const hostUpgradeLabels: Record<string, string> = {
+    queued: 'Queued',
+    ...upgradeLabels,
+};
 
 export function useUpdates(props: Props) {
     const releaseNotes = (release: Release) =>
@@ -122,6 +126,13 @@ export function useUpdates(props: Props) {
         return props.agentPlan.status === 'unsigned'
             ? 'The host agent could not verify the signature of this release, so it cannot be installed from this page. For the reason, run sudo proxmotion upgrade --verify-release --version :version on the host.'
             : 'Panel installation requires the native host agent and a signed release. To opt in, run sudo bash install.sh --with-agent on the host.';
+    });
+    /** What the host agent last said about an upgrade started from this page, as an English key. */
+    const hostUpgradeStatus = computed(() => {
+        const upgrade = props.hostUpgrade;
+        if (!upgrade) return '';
+        const phase = upgrade.observation?.phase ?? upgrade.status;
+        return hostUpgradeLabels[phase] ?? phase;
     });
     const poll = setInterval(() => {
         if (['queued', 'running'].includes(props.hostUpgrade?.status ?? ''))
@@ -177,6 +188,7 @@ export function useUpdates(props: Props) {
         releaseNotes,
         canInstall,
         installHint,
+        hostUpgradeStatus,
         installForm,
         startUpgrade,
         labels,
