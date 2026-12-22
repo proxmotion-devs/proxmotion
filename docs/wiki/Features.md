@@ -91,6 +91,7 @@ The admin panel is for staff. Access is decided by **roles and permissions** ([A
 - Every page and action needs a permission: viewing servers, each power action, reinstalls, terminations, backups, settings, billing systems and so on. A page or action that has none mapped is refused.
 - A role holds a set of permissions. The built-in roles are *Owner* (everything, and it cannot be locked out), *System administrator*, *Technical support*, *Network administrator*, *Read only* and *Auditor*. Each administrator can also get extra permissions or have some taken away.
 - Panel-wide permissions, such as settings, billing systems, users and themes, count only for administrators who see the whole infrastructure.
+- **Customer maintenance** ([ADR 0078](../adr/0078-maintenance-mode.md)) pauses customer operations across all billing systems. In *Panel settings → General*, staff with `maintenance.manage` can confirm a start with an optional plain-text customer message and end time in the panel time zone. Every admin page shows a warning while active. Authorized staff can end it from the warning, or it expires automatically. Manual changes appear in the activity log. Staff actions, queued work, scheduled backups and usage collection continue.
 - Nobody changes their own access. Administrators grant only what they hold themselves, only an Owner makes someone an Owner, and the last Owner cannot lose the role.
 - On upgrade, every existing administrator becomes an Owner. The first administrator of a new install is an Owner too. Administrators created later start with no access until someone grants it.
 - The search panel and the live statistics channel follow the same permissions. The menu shows only the pages an administrator may open.
@@ -666,6 +667,7 @@ Every change is audited with a version diff. A custom recipe can never override 
 
 - Every write endpoint accepts an **`Idempotency-Key`** header; replaying the same key never creates a second server.
 - Operations that change Proxmox answer **`202`** with the task. State conflicts and running tasks are **`409`**, unreachable Proxmox **`503`**, ineligible apps **`422`**.
+- During customer maintenance the API refuses new customer actions, including console and backup download links, with **503**, `error: maintenance`, a customer notice and end time when set, and `Retry-After` in seconds. Reads, including password retrieval, server creation and termination, suspension and unsuspension, package changes, app entitlements and app cancellations remain available. Panel upgrades and restores using Laravel maintenance can return the same 503 on every endpoint with null details.
 - Servers are found by UUID or by `external_id` (unique per billing system).
 - v1 never gets breaking changes; additions only.
 
@@ -673,6 +675,7 @@ Every change is audited with a version diff. A custom recipe can never override 
 
 | Area | Endpoints |
 |---|---|
+| **Maintenance** | `GET /status` and `GET /servers/{id}` include `data.maintenance` with `active`, `message` and `until` (`servers:read`). Billing modules should display messages as plain text. |
 | **Catalog** | `GET /packages`, `/locations`, `/os-templates` (`?package=` or `?server=` for the templates a package or server may use, ADR 0040), `GET /apps?os_template=&package=&server=&mode=` |
 | **Servers** | `POST /servers`, `GET /servers?external_id=&external_client_id=&status=`, `GET /servers/{id}`, `DELETE /servers/{id}` |
 | **Lifecycle** | `POST /servers/{id}/suspend`, `/unsuspend`, `/power`, `/reinstall`, `/package` |

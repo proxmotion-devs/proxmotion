@@ -9,12 +9,14 @@ use App\Http\Controllers\DownloadBackupController;
 use App\Http\ErrorPages;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\AuthenticateConsoleProxy;
+use App\Http\Middleware\CheckCustomerMaintenance;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureResourceScope;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Http\Middleware\ForceAppUrl;
 use App\Http\Middleware\HandleAppearance;
+use App\Http\Middleware\HandleFrameworkMaintenance;
 use App\Http\Middleware\HandleIdempotency;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HostTimeCookies;
@@ -29,6 +31,7 @@ use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Middleware\TrustProxies as BaseTrustProxies;
 use Illuminate\Http\Request;
@@ -71,6 +74,7 @@ return Application::configure(basePath: dirname(__DIR__))
     // Private channels are for administrators only, behind the same checks as admin pages (docs/adr/0036).
     ->withBroadcasting(__DIR__.'/../routes/channels.php', ['middleware' => ['web', 'auth', 'verified', '2fa']])
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->replace(PreventRequestsDuringMaintenance::class, HandleFrameworkMaintenance::class);
         // Forwarded headers only from TRUSTED_PROXIES (docs/adr/0054).
         $middleware->replace(BaseTrustProxies::class, TrustProxies::class);
         // After TrustProxies, so forwarded scheme, host and port count only from trusted proxies.
@@ -116,6 +120,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin.permission' => EnsurePermission::class,
             'admin.scope' => EnsureResourceScope::class,
             'api.scope' => RequireApiScope::class,
+            'api.customer' => CheckCustomerMaintenance::class,
             'api.idempotent' => HandleIdempotency::class,
             // One counter per route for `throttle:N,M`, not one per user for all of them.
             'throttle' => ThrottleRequestsPerRoute::class,
