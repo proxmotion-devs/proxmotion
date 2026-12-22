@@ -19,7 +19,7 @@ The guest agent configures extra cards by MAC on Linux, Windows and FreeBSD and 
 
 Hotplug normally adds or removes QEMU cards while running. If Proxmox reports pending network changes, restart the server through the panel to finish applying its addresses. Removing a card's last address removes the card. Existing indices and MACs survive reinstall, rebuild and recovery; promoting another network swaps its card with net0. LXC uses the same indices as `ethN`; the administrator pilot accepts one bridged IPv4 address per card, up to four, and retains its other resource restrictions.
 
-Moves within a location retain cards and require every bridge at the destination. Moves to another location allocate target addresses and regroup their networks, removing obsolete cards. Adoption records existing cards without changing the VM: selected pools must match those cards, with the primary network on net0. Cards of an adopted VM the panel never recorded, also every card of a server adopted without addresses, are left as they are.
+Moves within a location retain cards and require every bridge at the destination. Moves to another location allocate target addresses and regroup their networks, removing obsolete cards. Adoption records existing cards without changing the VM: selected pools must match those cards, with the primary network on net0. Cards of an adopted VM the panel never recorded, also every card of a server adopted without addresses, are left as they are. A card the panel removed is removed again when a rollback or restore brings it back.
 
 This feature has automated fake-Proxmox coverage. Multi-card hotplug and guest configuration still require an explicitly authorized real-system verification. See [ADR 0076](../adr/0076-network-cards-per-vlan.md).
 

@@ -22,6 +22,9 @@ final class NetworkCards
         return $pool->bridge.'|'.($pool->vlan_tag ?? '');
     }
 
+    /** Removed cards remembered per server. */
+    private const int MAX_REMOVED = 100;
+
     /**
      * @param  list<int>  $except  addresses being released, still reserved until the firewall is updated
      * @return array<int, array{bridge: string, vlan_tag: int|null, mac: string|null, addresses: list<IpAddress>}>
@@ -133,6 +136,8 @@ final class NetworkCards
             $known[] = self::key($address->pool);
         }
 
+        $removed = $server->removed_card_macs ?? [];
+        $network = new NetworkConfig;
         $foreign = [];
         foreach ($config as $name => $value) {
             if (preg_match('/^net([0-9]+)$/', $name, $match) !== 1 || ! is_string($value) || isset($cards[(int) $match[1]])) {
@@ -140,12 +145,33 @@ final class NetworkCards
             }
             preg_match('/(?:^|,)bridge=([^,]+)/', $value, $bridge);
             preg_match('/(?:^|,)tag=([0-9]+)/', $value, $tag);
+            // A snapshot or backup brought back a card the panel had removed since.
+            if (in_array(strtolower((string) $network->macAddress(['net0' => $value])), $removed, true)) {
+                continue;
+            }
             if (! in_array(($bridge[1] ?? '').'|'.($tag[1] ?? ''), $known, true)) {
                 $foreign[] = (int) $match[1];
             }
         }
 
         return $foreign;
+    }
+
+    /**
+     * Remember the cards about to be removed, see foreign().
+     *
+     * @param  array<string, mixed>  $config
+     * @param  list<string>  $keys
+     */
+    public function remember(Server $server, array $config, array $keys): void
+    {
+        $network = new NetworkConfig;
+        $macs = array_map(fn (string $key): string => strtolower((string) $network->macAddress(['net0' => $config[$key] ?? null])), $keys);
+        $all = array_values(array_unique(array_filter([...$server->removed_card_macs ?? [], ...$macs])));
+
+        if ($all !== ($server->removed_card_macs ?? [])) {
+            $server->forceFill(['removed_card_macs' => array_slice($all, -self::MAX_REMOVED)])->save();
+        }
     }
 
     /**

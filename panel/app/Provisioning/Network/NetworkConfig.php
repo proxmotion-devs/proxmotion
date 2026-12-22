@@ -138,6 +138,7 @@ final class NetworkConfig
         if ($params === [] && $delete === []) {
             return;
         }
+        (new NetworkCards)->remember($server, $current, $delete);
         $guest->updateConfig($server->vmid, $params, $delete);
         (new NetworkCards)->recordMacs($server, $guest->config($server->vmid) ?? [], $except);
         $pending = array_filter(array_keys($guest->pendingChanges($server->vmid)), fn (string $key) => preg_match('/^net[0-9]+$/', $key) === 1);

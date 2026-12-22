@@ -84,6 +84,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $firewall_checked_at when FirewallChecker last compared its VM firewall (docs/adr/0033)
  * @property string $firewall_policy what happens to incoming traffic no firewall rule matches: accept or drop (docs/adr/0035)
  * @property array{time: int, uptime: int|null, net_in: int|null, net_out: int|null, disk_read: int|null, disk_write: int|null}|null $usage_counters Proxmox's counters at the previous collection (UsageCollector)
+ * @property list<string>|null $removed_card_macs MAC addresses of the cards the panel removed: a rollback or restore that brings one back removes it again (docs/adr/0076)
  * @property list<string|array<string, mixed>>|null $stale_volumes old disk copies a disk move left on a storage (plain volume ids from before 0.1.9-rc.3), deleted at the next restart through the panel (App\Provisioning\StaleVolumes)
  * @property bool $usage_exempt usage violations are recorded but never acted on (docs/adr/0039)
  * @property bool $reinstall_limit_custom reinstall_limit and reinstall_period_days apply instead of the package's (docs/adr/0045)
@@ -121,6 +122,7 @@ class Server extends Model
     {
         return [
             'network_cards' => 'array',
+            'removed_card_macs' => 'array',
             'guest_type' => GuestType::class,
             'vmid' => 'integer',
             'status' => ServerStatus::class,

@@ -41,6 +41,8 @@ final readonly class VmState
         $params += $this->network->interfaces($server, $current);
         $obsolete = NetworkConfig::obsolete($current, $params, (new NetworkCards)->foreign($server, $current));
 
+        (new NetworkCards)->remember($server, $current, $obsolete);
+
         // CPU and disk limits (docs/adr/0034); Proxmox applies them to a running VM at once.
         $limits = ResourceLimits::of($server)->proxmoxConfig($current);
         $qemu->updateConfig($server->vmid, [...$params, ...$limits['params']], [...$limits['delete'], ...$obsolete]);
