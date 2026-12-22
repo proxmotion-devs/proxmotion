@@ -7,6 +7,7 @@ namespace App\Domain\Backups;
 use App\Models\BackupExport;
 use Aws\S3\Exception\S3Exception;
 use Aws\S3\S3Client;
+use Closure;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
@@ -38,32 +39,44 @@ final readonly class S3Export implements ExportDriver
         $this->client = new S3Client([
             'version' => 'latest', 'region' => $config['region'], 'endpoint' => $endpoint, 'use_path_style_endpoint' => true,
             'credentials' => ['key' => $config['key'], 'secret' => $config['secret']], 'retries' => 0,
-            // Check even requests rebuilt inside the SDK (region redirects). Never use ambient proxy settings.
-            'http_handler' => static function (RequestInterface $request, array $options) use ($scheme, $host, $port, $address): PromiseInterface {
-                $uri = $request->getUri();
-                if ($uri->getHost() !== $host || $uri->getScheme() !== $scheme || ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80)) !== $port) {
+            'http_handler' => self::transport($scheme, $host, $port, $address),
+        ]);
+    }
+
+    /**
+     * Sends the SDK's requests to the checked address only. Checks even requests rebuilt
+     * inside the SDK (region redirects) and never uses ambient proxy settings.
+     *
+     * @return Closure(RequestInterface, array<string, mixed>): PromiseInterface
+     */
+    public static function transport(string $scheme, string $host, int $port, string $address): Closure
+    {
+        return static function (RequestInterface $request, array $options) use ($scheme, $host, $port, $address): PromiseInterface {
+            $uri = $request->getUri();
+            if ($uri->getHost() !== $host || $uri->getScheme() !== $scheme || ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80)) !== $port) {
+                throw new RuntimeException;
+            }
+            // Guzzle refuses CURLOPT_PROXY and CURLOPT_FOLLOWLOCATION here: it sets both itself.
+            $options['curl'] = [CURLOPT_RESOLVE => ["{$host}:{$port}:{$address}"]];
+            $options['proxy'] = '';
+            $options['connect_timeout'] = 10;
+            $options['timeout'] ??= 90;
+            $options['allow_redirects'] = false;
+
+            // Raw curl has no redirect middleware. Reject non-success responses
+            // explicitly rather than letting the SDK parse them as success.
+            return (new CurlHandler)($request, $options)->then(static function (ResponseInterface $response) use ($request): PromiseInterface {
+                $status = $response->getStatusCode();
+                if ($status < 200 || $status >= 300) {
+                    return new RejectedPromise(['exception' => new RuntimeException, 'response' => $response]);
+                }
+                if ($request->hasHeader('Range') && $status !== 206) {
                     throw new RuntimeException;
                 }
-                $options['curl'] = [CURLOPT_RESOLVE => ["{$host}:{$port}:{$address}"], CURLOPT_PROXY => '', CURLOPT_FOLLOWLOCATION => false];
-                $options['connect_timeout'] = 10;
-                $options['timeout'] ??= 90;
-                $options['allow_redirects'] = false;
 
-                // Raw curl has no redirect middleware. Reject non-success responses
-                // explicitly rather than letting the SDK parse them as success.
-                return (new CurlHandler)($request, $options)->then(static function (ResponseInterface $response) use ($request): PromiseInterface {
-                    $status = $response->getStatusCode();
-                    if ($status < 200 || $status >= 300) {
-                        return new RejectedPromise(['exception' => new RuntimeException, 'response' => $response]);
-                    }
-                    if ($request->hasHeader('Range') && $status !== 206) {
-                        throw new RuntimeException;
-                    }
-
-                    return Create::promiseFor($response);
-                });
-            },
-        ]);
+                return Create::promiseFor($response);
+            });
+        };
     }
 
     public function write(int $part, int $offset, $stream): void
