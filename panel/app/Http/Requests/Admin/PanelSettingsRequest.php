@@ -9,6 +9,7 @@ use App\Domain\PanelBackups\PanelBackupStore;
 use App\Domain\Servers\PasswordGenerator;
 use App\Domain\Servers\ServerSshKeys;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\Permission;
 use App\Enums\SuspendMode;
 use App\Rules\Hostname;
 use App\Rules\NetworkList;
@@ -147,6 +148,8 @@ class PanelSettingsRequest extends FormRequest
             'panel_backup_time' => ['required', 'string', 'date_format:H:i'],
             'panel_backup_keep' => ['required', 'integer', 'min:1', 'max:365'],
             'panel_backup_targets' => ['present', 'array'],
+            'panel_backup_email' => ['sometimes', 'nullable', 'string', 'email:filter', 'max:254'],
+            'panel_backup_email_max_mb' => ['sometimes', 'required', 'integer', 'between:1,50'],
         ], array_flip($this->fields())) + (in_array('panel_backup_targets', $this->fields(), true)
             ? ['panel_backup_targets.*' => ['string', Rule::in(PanelBackupStore::TARGETS)]]
             : []);
@@ -281,11 +284,23 @@ class PanelSettingsRequest extends FormRequest
             'brand_color' => fn () => ($color = $optionalString('brand_color')) === null ? null : strtolower($color),
             'support_email' => fn () => ($email = $optionalString('support_email')) === null ? null : strtolower($email),
             'support_url' => fn () => $optionalString('support_url'),
+            'panel_backup_email' => fn () => $optionalString('panel_backup_email'),
+            'panel_backup_email_max_mb' => fn () => (int) $data['panel_backup_email_max_mb'],
             'panel_backup_schedule' => fn () => (string) $data['panel_backup_schedule'],
             'panel_backup_time' => fn () => (string) $data['panel_backup_time'],
             'panel_backup_keep' => fn () => (int) $data['panel_backup_keep'],
             'panel_backup_targets' => fn () => array_values(array_unique(array_map(strval(...), (array) ($data['panel_backup_targets'] ?? [])))),
         ];
+
+        foreach (PanelSettings::BACKUP_EMAIL as $key) {
+            if (! array_key_exists($key, $data)) {
+                unset($values[$key]);
+            } elseif (! $this->user()?->hasPermission(Permission::PanelBackupsManage)) {
+                abort_unless(PanelSettings::get($key) === $values[$key](), 403);
+                // Never overwrite a concurrent change, even with the old value.
+                unset($values[$key]);
+            }
+        }
 
         // Only the page's category: the other settings keep their values.
         return array_map(fn (callable $value): mixed => $value(), array_intersect_key($values, array_flip($this->fields())));

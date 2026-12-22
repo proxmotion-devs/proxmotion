@@ -6,9 +6,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Installation\ComponentChecks;
 use App\Domain\Notifications\AdminNotifier;
+use App\Domain\PanelBackups\BackupEmail;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\PanelBackupStore;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PanelSettingsRequest;
 use App\Models\AuditLog;
@@ -26,19 +28,37 @@ use Inertia\Response;
  */
 class PanelSettingsController extends Controller
 {
+    /** Session key of values waiting for a password confirmation. */
+    private const string DRAFT = 'settings.draft';
+
     public function index(): RedirectResponse
     {
         return to_route('admin.settings.edit', array_key_first(PanelSettings::CATEGORIES));
     }
 
-    public function edit(string $category): Response
+    public function edit(Request $request, string $category, #[CurrentUser] User $user): Response
     {
         $fields = PanelSettings::CATEGORIES[$category];
+        $settings = PanelSettings::all();
+
+        if (! $user->hasPermission(Permission::PanelBackupsManage)) {
+            $fields = array_values(array_diff($fields, PanelSettings::BACKUP_EMAIL));
+            $settings = array_diff_key($settings, array_flip(PanelSettings::BACKUP_EMAIL));
+        }
+
+        // What was typed before the password was asked for: shown again, not saved yet.
+        /** @var array{category: string, values: array<string, mixed>}|null $draft */
+        $draft = $request->session()->pull(self::DRAFT);
+
+        if ($draft !== null && $draft['category'] === $category) {
+            $settings = [...$settings, ...array_intersect_key($draft['values'], array_flip($fields))];
+            $this->toast('warning', 'Password confirmed. Save the settings again to apply your changes.');
+        }
 
         return Inertia::render('admin/settings/Edit', [
             'category' => $category,
             'fields' => $fields,
-            'settings' => PanelSettings::all(),
+            'settings' => $settings,
             'unsaved' => array_values(array_intersect($fields, PanelSettings::unsaved())),
             'timezones' => timezone_identifiers_list(),
             'environment' => [
@@ -49,6 +69,7 @@ class PanelSettingsController extends Controller
                 'mail_from' => config('mail.from.address'),
                 // Panel backups (docs/adr/0068): whether the key and which remote targets are in .env, never their values.
                 'panel_backup_key' => BackupKeys::configured(),
+                'panel_backup_mailer' => BackupEmail::mailerReady(),
                 'panel_backup_targets' => app(PanelBackupStore::class)->configured(),
             ],
         ]);
@@ -71,7 +92,19 @@ class PanelSettingsController extends Controller
 
     public function update(PanelSettingsRequest $request, string $category): RedirectResponse
     {
-        $changes = PanelSettings::save($request->settings());
+        $values = $request->settings();
+
+        foreach (PanelSettings::BACKUP_EMAIL as $key) {
+            if (array_key_exists($key, $values) && $values[$key] !== PanelSettings::get($key)
+                && now()->unix() - (int) $request->session()->get('auth.password_confirmed_at', 0) > (int) config('auth.password_timeout', 10800)) {
+                $request->session()->put('url.intended', route('admin.settings.edit', $category));
+                $request->session()->put(self::DRAFT, ['category' => $category, 'values' => $values]);
+
+                return to_route('password.confirm');
+            }
+        }
+
+        $changes = PanelSettings::save($values);
 
         if ($category === 'monitoring' && ! PanelSettings::get('component_checks')) {
             app(ComponentChecks::class)->check(); // Only ends its error now.

@@ -66,6 +66,7 @@ export const errorSourceLabels: Record<string, string> = {
     panel: 'Panel',
     panel_backup: 'Panel backup',
     panel_backup_copy: 'Panel backup copy',
+    panel_backup_email: 'Panel backup email',
     backup_export: 'Backup export',
     upgrade: 'Panel update',
     install: 'Panel installation',
