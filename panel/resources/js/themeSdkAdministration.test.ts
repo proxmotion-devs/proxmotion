@@ -215,6 +215,12 @@ it('says why a version cannot be installed from the page', () => {
         },
     ];
     expect(model.installHint.value).toContain('every check below');
+    model.docker.value = true;
+    expect(model.installHint.value).toBeNull();
+    model.docker.value = false;
+    model.target.value = '1.0.8-beta.3';
+    expect(model.installHint.value).toBeNull();
+    model.target.value = '1.0.8-beta.2';
 
     props.preflight = [{ ...props.preflight[0], status: 'ok' }];
     expect(model.canInstall.value).toBe(true);

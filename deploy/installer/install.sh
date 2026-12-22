@@ -956,10 +956,11 @@ release_signers_replaceable() {
 
 install_agent() {
     [ "$with_agent" = 1 ] || [ -f /etc/systemd/system/proxmotion-agent.service ] || return 0
-    # Minimal images and containers lack it; the agent verifies signatures with it.
-    if ! command -v ssh-keygen >/dev/null; then
-        apt-get update -q
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends openssh-client
+    # Minimal images and containers lack it; the agent verifies signatures with it. A failure must
+    # not end an upgrade here: the panel is still closed, and only updates from the panel need it.
+    if ! command -v ssh-keygen >/dev/null \
+        && ! { apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends openssh-client; }; then
+        log "openssh-client could not be installed. Updates from the panel need it: run apt-get install openssh-client."
     fi
     install -d -m 0755 -o root -g root /usr/local/lib/proxmotion-agent
     install -d -m 0700 -o root -g root /var/lib/proxmotion-agent

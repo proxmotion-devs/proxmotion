@@ -104,11 +104,17 @@ export function useUpdates(props: Props) {
     );
     /** Why the selected version cannot be installed from this page; null when it can or while loading. */
     const installHint = computed<string | null>(() => {
-        if (props.compose || canInstall.value || props.agentPlan === undefined)
+        if (docker.value || canInstall.value || props.agentPlan === undefined)
             return null;
         if (['queued', 'running'].includes(props.hostUpgrade?.status ?? ''))
             return null;
         if (!target.value) return 'There is no newer version to install.';
+        // Still the answer for the version chosen before, until the reload brings the new one.
+        if (
+            props.agentPlan.version !== undefined &&
+            props.agentPlan.version !== target.value
+        )
+            return null;
         if (props.agentPlan.status === 'signed')
             return props.preflight === undefined
                 ? null
