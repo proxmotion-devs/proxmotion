@@ -14,6 +14,8 @@ use App\Domain\Settings\PanelSettings;
 use App\Models\ErrorGroup;
 use App\Models\User;
 use App\Notifications\AdminAlert;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Process;
@@ -236,6 +238,21 @@ final class ComponentChecksTest extends AdminTestCase
         $this->assertFalse($checks->check());
         Http::assertSentCount(4);
         $this->assertSame(self::DETAIL['id'], $checks->page()['findings'][0]['id']);
+    }
+
+    /** Faked requests never reach Guzzle's cURL handler, which refuses options it does not know. */
+    public function test_the_http_client_takes_the_options_of_a_request(): void
+    {
+        Http::swap(new Factory);
+        $feed = new class extends ComponentFeed
+        {
+            protected function resolve(string $host): string
+            {
+                return '127.0.0.1';
+            }
+        };
+        $this->expectException(ConnectionException::class);
+        $feed->osv('querybatch', ['queries' => []]);
     }
 
     public function test_total_deadline_and_page_limit(): void
