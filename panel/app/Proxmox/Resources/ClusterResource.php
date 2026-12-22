@@ -183,7 +183,7 @@ final readonly class ClusterResource
      * gets 403 for a VMID nobody uses as well as for a guest outside the pool,
      * and only the free VMIDs tell the two apart (PVE 9.3.1, 2026-12-22).
      *
-     * @throws ProxmoxException
+     * @throws ProxmoxException when the guest exists but the token may not see it
      */
     public function isMissingGuest(int $vmid, ProxmoxRequestFailed $e): bool
     {
@@ -191,9 +191,17 @@ final readonly class ClusterResource
             return str_contains($e->getMessage(), 'does not exist');
         }
 
-        return $e->status === 403
-            && str_contains($e->getMessage(), "/vms/{$vmid}, VM.Audit")
-            && $this->isVmidFree($vmid);
+        if ($e->status !== 403 || ! str_contains($e->getMessage(), "/vms/{$vmid}, VM.Audit")) {
+            return false;
+        }
+
+        if ($this->isVmidFree($vmid)) {
+            return true;
+        }
+
+        $pool = $this->resourcePool ?? '-';
+
+        throw new ProxmoxRequestFailed("VM {$vmid} is not in the resource pool {$pool}, so the panel left it alone. Put it back into the pool on Proxmox if it is this server's.", 403);
     }
 
     /**

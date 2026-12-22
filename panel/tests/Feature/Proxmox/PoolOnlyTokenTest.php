@@ -29,6 +29,7 @@ class PoolOnlyTokenTest extends TestCase
             port: 8006,
             tokenId: 'proxmotion@pve!panel',
             tokenSecret: 'secret-token-value',
+            resourcePool: 'customers',
         ));
     }
 
@@ -62,6 +63,7 @@ class PoolOnlyTokenTest extends TestCase
         $this->fakeProxmox(403, 'Permission check failed (/vms/150, VM.Audit)', 400);
 
         $this->expectException(ProxmoxRequestFailed::class);
+        $this->expectExceptionMessage('VM 150 is not in the resource pool customers');
         $this->client()->{$type}('pve1')->config(150);
     }
 
