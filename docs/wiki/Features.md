@@ -890,6 +890,16 @@ See `panel/.env.example` for the full list (database, Redis, mail, …).
 
 ### 18.3 Deployment
 
+**Known vulnerabilities** (1.0.8-beta.6, [ADR 0079](../adr/0079-component-vulnerabilities.md)).
+Administrators with `updates.manage` can check production PHP and console proxy
+packages on **Updates** and review the newest offered fix on their channel.
+**Review upgrade** selects the target for the usual checks and signed native
+upgrade or host instructions. A daily check sends package names, ecosystems
+and versions to OSV. Turn it off under **Panel settings → Monitoring**.
+The bell flags critical and high findings. Subscribe under **Settings →
+Notifications** for one email per vulnerability. A failed check keeps the last
+complete result for that version. Repeated failures appear in the error center.
+
 - **Docker Compose for production** (`deploy/docker/production/`, ADR 0054): images on GHCR for the panel (roles web, worker, scheduler, reverb, migrate, install), nginx and the console proxy, with MariaDB and Redis; `docker compose run --rm migrate install` once, then `up -d`; upgrades by a new `PROXMOTION_VERSION`, `pull` and `up -d`. TLS ends at a proxy in front (`TRUSTED_PROXIES`). Guide: `docs/guides/docker-install.md`. Run on Docker Desktop with locally built images only.
 - **Docker Compose for development** (`deploy/docker/compose.yml`): the source mounted into php-fpm, nginx, a queue worker, scheduler, Reverb, Vite, MariaDB, Redis, with every port published on 127.0.0.1 only. Not yet run end to end.
 - **Local development**: SQLite works out of the box (WAL mode and immediate transactions so web, worker and scheduler can write at once). See the [README](../../README.md#development).

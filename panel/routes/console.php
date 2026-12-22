@@ -2,6 +2,7 @@
 
 use App\Console\Commands\MeasureClock;
 use App\Domain\Health\Heartbeats;
+use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
@@ -56,6 +57,19 @@ Artisan::command('updates:check', function (PanelUpdates $updates): int {
 })->purpose('Check the panel release channel without installing an upgrade');
 
 Schedule::command('updates:check')->dailyAt('04:15')->when(fn (): bool => (bool) config('proxmotion.update_checks'))->withoutOverlapping(10)->onOneServer();
+
+Artisan::command('components:check {--scheduled}', function (ComponentChecks $checks): int {
+    if (! $checks->check()) {
+        $this->error('Component check failed or already running.');
+
+        // ComponentChecks owns repeated failures. Avoid a generic error on the first miss.
+        return $this->option('scheduled') ? 0 : 1;
+    }
+
+    return 0;
+})->purpose('Check production packages for known vulnerabilities');
+
+Schedule::command('components:check --scheduled')->dailyAt('04:20')->withoutOverlapping(10)->onOneServer();
 
 // Internet time (docs/adr/0077): each host has a clock of its own, so not onOneServer; also while the panel is down.
 Schedule::command('clock:measure')->everyMinute()->when(fn (): bool => MeasureClock::due())->withoutOverlapping(2)->evenInMaintenanceMode();

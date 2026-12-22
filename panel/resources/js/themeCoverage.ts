@@ -467,7 +467,7 @@ export const screens: readonly ScreenSpec[] = [
     {
         page: 'admin/Updates',
         phase: 8,
-        scope: 'Version, release channels, availability and deployment-specific instructions.',
+        scope: 'Known vulnerabilities, fixed releases, release channels and upgrade instructions.',
         state: 'covered',
         sdk: ['useUpdates'],
         fixture: 'themes/compass/pages/admin/Updates.vue',

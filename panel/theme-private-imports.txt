@@ -221,8 +221,8 @@ Page test: resources/js/pages/admin/SystemHealth.test.ts
 SDK imports: StatusTone, SystemHealthProps, mergeClasses, screenLinks, useSystemHealth
 
 Phase 8 | pages/admin/Updates.vue | covered
-Version, release channels, availability and deployment-specific instructions.
-Inputs: current, channel, configured, automatic, compose, checked, failed, channels, history, target?, preflight?, upgrades?, can?, agentPlan?, hostUpgrade?
+Known vulnerabilities, fixed releases, release channels and upgrade instructions.
+Inputs: vulnerabilities?, current, channel, configured, automatic, compose, checked, failed, channels, history, target?, preflight?, upgrades?, can?, agentPlan?, hostUpgrade?
 Controller routes: @/routes/admin/updates:check,install
 Page test: resources/js/pages/admin/Updates.test.ts
 SDK imports: StatusTone, UpdatesProps, mergeClasses, screenLinks, useUpdates

@@ -174,6 +174,8 @@ preview() (
     select_upgrade_target "$installed" "$suite/no-pending"
     fail "Check did not exit"
 )
+preview 1.0.5 --version 1.0.9 > "$suite/result"
+grep -Fq 'Target:    1.0.9' "$suite/result" || fail "Explicit upgrade across several releases"
 preview 0.1.9-rc.5 > "$suite/result"
 grep -Fq 'Target:    0.1.9-rc.6' "$suite/result" || fail "Inferred RC"
 preview 0.1.9-rc.5 --beta > "$suite/result"

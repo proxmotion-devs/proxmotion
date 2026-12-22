@@ -295,6 +295,28 @@ final class AdminNotifier
         }, "error:{$group->uuid}", Permission::from($group->permission));
     }
 
+    /**
+     * One mail about everything a check found for the first time.
+     *
+     * @param  non-empty-list<array{id: string, packages: list<array{name: string, version: string}>}>  $findings
+     */
+    public function componentVulnerabilities(array $findings): void
+    {
+        $this->send(NotificationEvent::ComponentVulnerability, null, Permission::UpdatesManage, fn () => new AdminAlert(
+            NotificationEvent::ComponentVulnerability,
+            'Known vulnerabilities in panel components: :count',
+            ['count' => count($findings)],
+            [
+                ...array_map(fn (array $finding): array => [':package: :id', [
+                    'package' => implode(', ', array_map(fn (array $package): string => $package['name'].' '.$package['version'], $finding['packages'])),
+                    'id' => $finding['id'],
+                ]], array_slice($findings, 0, 20)),
+                ['Review the affected packages and available fixes on Updates.'],
+            ],
+            route('admin.updates.index'),
+        ));
+    }
+
     public function panelUpdate(string $version): void
     {
         $this->send(NotificationEvent::PanelUpdate, null, Permission::UpdatesManage, fn () => new AdminAlert(

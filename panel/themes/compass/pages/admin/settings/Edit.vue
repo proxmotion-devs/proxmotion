@@ -146,7 +146,13 @@ function confirmStart() {
         </section>
         <form v-if="fields.length" @submit.prevent="submit">
             <label v-for="key in fields" :key="key"
-                >{{ key.replaceAll('_', ' ') }}
+                >{{
+                    key === 'component_checks'
+                        ? $t(
+                              'Check for known vulnerabilities daily and on demand. Send package names, ecosystems and versions to OSV.',
+                          )
+                        : key.replaceAll('_', ' ')
+                }}
                 <select v-if="options[key]" v-model="form[key]">
                     <option
                         v-for="item in options[key]"

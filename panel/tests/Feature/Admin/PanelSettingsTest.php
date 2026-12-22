@@ -40,6 +40,7 @@ class PanelSettingsTest extends AdminTestCase
             'error_retention_days' => 90,
             'storage_warning_percent' => 80,
             'storage_critical_percent' => 90,
+            'component_checks' => false,
             'dashboard_refresh_seconds' => 45,
             'alert_iowait_percent' => 25,
             'alert_memory_percent' => 80,

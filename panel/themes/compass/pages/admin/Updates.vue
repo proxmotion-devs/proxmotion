@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StatusBadge from '../../components/admin/StatusBadge.vue';
 import { Deferred, Head, Link } from '@inertiajs/vue3';
 import {
     screenLinks,
@@ -7,6 +8,9 @@ import {
 } from '@proxmotion/theme-sdk';
 const props = defineProps<UpdatesProps>();
 const {
+    findings,
+    vulnerabilityStatus,
+    reviewFix,
     canInstall,
     hostUpgradeStatus,
     installHint,
@@ -33,6 +37,7 @@ const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
     <Head :title="$t('Updates')" />
     <section>
         <h1>{{ $t('Updates') }}</h1>
+        <div id="upgrade-review" class="scroll-mt-20"></div>
         <section v-if="canInstall">
             <p>
                 {{
@@ -103,6 +108,63 @@ const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
         <p role="alert" v-if="failed">
             {{ $t('Check failed. Previous results may be out of date.') }}
         </p>
+        <section
+            v-if="vulnerabilities"
+            class="min-w-0 space-y-3 rounded-xl border p-4 text-sm wrap-anywhere"
+            data-test="vulnerabilities"
+        >
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 class="text-base font-semibold">
+                    {{ $t('Known vulnerabilities') }}
+                </h2>
+                <p v-if="vulnerabilities.checked" class="text-muted-foreground">
+                    {{ $t('Last successful check') }} ·
+                    {{ date(vulnerabilities.checked) }}
+                </p>
+            </div>
+            <p v-if="vulnerabilityStatus" role="status">
+                {{ $t(vulnerabilityStatus) }}
+            </p>
+            <article
+                v-for="row in findings"
+                :key="row.id"
+                class="grid min-w-0 gap-2 border-t pt-3 md:grid-cols-[1fr_auto]"
+            >
+                <div class="min-w-0 space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <StatusBadge :tone="row.tone" :label="row.label" />
+                        <a
+                            :href="row.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="underline"
+                            >{{ row.id }}</a
+                        >
+                    </div>
+                    <p
+                        v-for="pkg in row.packages"
+                        :key="pkg.ecosystem + pkg.name + pkg.version"
+                        class="font-mono"
+                    >
+                        {{ pkg.name }} {{ pkg.version }} · {{ pkg.ecosystem }}
+                    </p>
+                    <p>{{ row.summary }}</p>
+                </div>
+                <button
+                    v-if="row.fixed"
+                    type="button"
+                    class="self-center justify-self-start rounded-md border px-3 py-2 text-left font-medium hover:bg-muted"
+                    data-test="review-fix"
+                    @click="reviewFix(row.fixed)"
+                >
+                    {{ $t('Fixed in :version', { version: row.fixed }) }} ·
+                    {{ $t('Review upgrade') }}
+                </button>
+                <p v-else class="text-muted-foreground">
+                    {{ $t('No fixed release known yet.') }}
+                </p>
+            </article>
+        </section>
         <select v-model="selected" :aria-label="$t('Updates')">
             <option v-for="(label, key) in labels" :key="key" :value="key">
                 {{ $t(label) }}

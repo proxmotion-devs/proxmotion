@@ -215,6 +215,10 @@ final class ErrorCatalog
                 'Read the command\'s output: it lists the requirement that is missing.',
                 'Fix it and run the installer again; it goes on where it stopped.',
             ], 'docs/guides/native-install.md'],
+            'component_check_failed' => ['The component check keeps failing', 'The panel could not finish two or more consecutive vulnerability checks.', [
+                'Check that the release includes its package inventory and that the panel can reach OSV and GitHub over HTTPS.',
+                'Open Updates and check again.',
+            ], 'docs/adr/0079-component-vulnerabilities.md'],
             'panel_upgrade_failed' => ['The upgrade of the panel failed', 'The upgrade to version :version did not finish.', [
                 'Read the failed step on Updates or in the output of the command.',
                 'Fix the cause and run the upgrade again.',
