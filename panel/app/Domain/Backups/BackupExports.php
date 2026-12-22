@@ -33,6 +33,11 @@ final readonly class BackupExports
         $driver = $this->drivers->for($export);
         $source = $copy = null;
         do {
+            if (isset($export->checkpoint['complete'])) {
+                $this->complete($export, $driver);
+
+                continue;
+            }
             $archive = isset($export->checkpoint['verify']) ? $copy ??= $driver->open() : $source ??= BackupReader::open($backup);
             $this->step($export, $driver, $archive);
         } while ($export->status !== 'completed' && microtime(true) < $until);
@@ -77,9 +82,13 @@ final readonly class BackupExports
                 $state['verify'] = $end;
             }
         } elseif (! $verify) {
-            $driver->complete();
-            $export->sha256 = hash_final($hash);
-            $state = ['verify' => 0];
+            // Saved first: when the answer to complete() is lost, the last part must not
+            // be sent again to an upload that has already ended.
+            unset($state['hash']);
+            $export->forceFill(['status' => 'running', 'sha256' => hash_final($hash), 'checkpoint' => [...$state, 'complete' => true]])->save();
+            $this->complete($export, $driver);
+
+            return;
         } else {
             if (! hash_equals((string) $export->sha256, hash_final($hash))) {
                 throw new RuntimeException;
@@ -91,6 +100,13 @@ final readonly class BackupExports
             return;
         }
         $export->forceFill(['status' => 'running', 'checkpoint' => $state])->save();
+    }
+
+    /** Ends the upload, then the copy is read back and verified. */
+    private function complete(BackupExport $export, ExportDriver $driver): void
+    {
+        $driver->complete();
+        $export->forceFill(['checkpoint' => ['verify' => 0]])->save();
     }
 
     public function fail(BackupExport $export): void

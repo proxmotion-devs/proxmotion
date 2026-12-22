@@ -172,6 +172,8 @@ final class BackupTransferTest extends ApiTestCase
         foreach (['10.20.0.5', '192.168.1.10', 'fd12:3456::5', '192.0.2.10'] as $ip) {
             $this->assertSame($ip, StorageConnection::address($ip));
         }
+        $this->assertSame('[2001:db8::5]', StorageConnection::literal('2001:db8::5'));
+        $this->assertSame('192.0.2.10', StorageConnection::literal('192.0.2.10'));
     }
 
     public function test_resumes_verifies_downloads_and_prunes(): void
@@ -319,6 +321,41 @@ final class BackupTransferTest extends ApiTestCase
         $this->assertFalse($this->backup->isPinned());
     }
 
+    public function test_a_lost_answer_to_the_completion_does_not_fail_the_copy(): void
+    {
+        $driver = $this->fakeDriver();
+        $driver->loseAnswer = true;
+        $this->api('POST', $this->url.'/exports', ['target' => $this->target->uuid])->assertAccepted();
+        $export = BackupExport::query()->sole();
+        config(['proxmotion.backups.copy_seconds' => 20]);
+
+        (new CopyBackup($export->id))->handle(app(BackupExports::class));
+        $this->assertSame(['running', 5], [$export->refresh()->status, $export->bytes_done]);
+        $this->assertSame(1, $driver->writes);
+
+        (new CopyBackup($export->id, 1))->handle(app(BackupExports::class));
+        $this->assertSame(['completed', hash('sha256', 'hello')], [$export->refresh()->status, $export->sha256]);
+        $this->assertSame([1, 2], [$driver->writes, $driver->completions]);
+    }
+
+    public function test_pruning_ends_when_many_copies_cannot_be_removed(): void
+    {
+        $driver = $this->fakeDriver();
+        $driver->stuck = true;
+        $rows = array_map(fn () => [
+            'uuid' => (string) Str::uuid(), 'backup_id' => $this->backup->id, 'backup_target_id' => $this->target->id, 'server_id' => $this->server->id,
+            'status' => 'completed', 'size_bytes' => 5, 'expires_at' => now()->subDay(), 'created_at' => now(), 'updated_at' => now(),
+        ], range(1, 1001));
+        foreach (array_chunk($rows, 100) as $chunk) {
+            DB::table('backup_exports')->insert($chunk);
+        }
+
+        $this->artisan('backups:prune-exports')->assertSuccessful();
+
+        $this->assertSame(1001, $driver->removals);
+        $this->assertSame(1001, BackupExport::query()->where('status', 'completed')->count());
+    }
+
     private function fakeDriver(): FakeExportDriver
     {
         $driver = new FakeExportDriver;
@@ -336,8 +373,20 @@ final class FakeExportDriver implements ExportDriver
 
     public bool $broken = false;
 
+    /** The first completion works, but its answer never arrives. */
+    public bool $loseAnswer = false;
+
+    public bool $stuck = false;
+
+    public int $writes = 0;
+
+    public int $completions = 0;
+
+    public int $removals = 0;
+
     public function write(int $part, int $offset, $stream): void
     {
+        $this->writes++;
         $this->data = substr($this->data, 0, $offset).stream_get_contents($stream);
         if ($this->broken) {
             throw new RuntimeException('fixture-credential');
@@ -349,10 +398,22 @@ final class FakeExportDriver implements ExportDriver
         return new Archive(strlen($this->data), fn (int $offset, int $length) => substr($this->data, $offset, $length));
     }
 
-    public function complete(): void {}
+    public function complete(): void
+    {
+        if (++$this->completions === 1 && $this->loseAnswer) {
+            throw new RuntimeException;
+        }
+    }
 
     public function remove(): void
     {
+        // More than there are copies: paging went round in circles.
+        if (++$this->removals > 2000) {
+            throw new \Error('Pruning does not end.');
+        }
+        if ($this->stuck) {
+            throw new RuntimeException;
+        }
         $this->data = '';
     }
 }
