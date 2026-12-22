@@ -204,9 +204,19 @@ final class ComponentChecksTest extends AdminTestCase
         app(ComponentFeed::class)->release('1.0.8');
     }
 
-    public function test_private_dns_answer_stops_before_http(): void
+    /** @return iterable<string, array{string}> */
+    public static function refusedAnswers(): iterable
     {
-        Process::fake(['*' => Process::result(output: "127.0.0.1 STREAM\n")]);
+        yield 'private' => ["127.0.0.1 STREAM\n"];
+        yield 'carrier' => ["100.64.1.1 STREAM\n"];
+        yield 'metadata' => ["168.63.129.16 STREAM\n"];
+        yield 'empty' => [''];
+    }
+
+    #[DataProvider('refusedAnswers')]
+    public function test_a_dns_answer_without_a_public_address_stops_before_http(string $answer): void
+    {
+        Process::fake(['*' => Process::result(output: $answer)]);
         Http::fake();
         try {
             (new ComponentFeed)->osv('querybatch');
