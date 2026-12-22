@@ -261,6 +261,25 @@ mv "$PREFIX/releases/0.1.9/panel/vendor/autoload.php" "$suite/autoload.php"
 version=0.1.9 expect_failure "release at $PREFIX/releases/0.1.9 is incomplete" fetch_release
 mv "$suite/autoload.php" "$PREFIX/releases/0.1.9/panel/vendor/autoload.php"
 
+# An upgrade adds the SQLite extension that test restores of panel backups need, once, and
+# goes on when the package cannot be had.
+(
+    modules=pdo_mysql apt=0
+    # shellcheck disable=SC2329 # called by install_sqlite_extension
+    /usr/bin/php8.4() { printf 'PDO\n%s\n' "$modules"; }
+    # shellcheck disable=SC2329
+    apt-get() { echo "$1" >> "$suite/apt"; return "$apt"; }
+    : > "$suite/apt"
+    install_sqlite_extension
+    assert_file "$suite/apt" "$(printf 'update\ninstall')"
+    modules=pdo_sqlite; : > "$suite/apt"
+    install_sqlite_extension
+    [ ! -s "$suite/apt" ] || fail "The present SQLite extension was installed again"
+    modules=pdo_mysql apt=100
+    install_sqlite_extension > "$suite/result"
+    grep -q 'could not be installed' "$suite/result" || fail "A failed package was not reported"
+)
+
 # Exercise a real exec into a different release installer. Only the host effects
 # are stubbed; main, target selection, pending state and (on Linux) fd 9 are real.
 (
@@ -278,6 +297,7 @@ backup_before_upgrade() {
     [ "${HANDOVER_FAILURE:-}" != backup ] || die 'test backup failed'
 }
 enter_upgrade_maintenance() { :; }
+install_sqlite_extension() { echo sqlite >> "$HANDOVER_LOG"; }
 link_shared() { :; }
 write_environment() { :; }
 grant_database_privileges() { :; }
@@ -316,17 +336,17 @@ STUBS
     ln -s "$PREFIX/releases/0.1.2" "$PREFIX/current"
     # An automatic selection is pinned across exec, with no second fetch or backup.
     bash "$suite/old.sh" upgrade > "$suite/result"
-    assert_file "$HANDOVER_LOG" "$(printf 'fetch\nbackup\ntarget-services')"
+    assert_file "$HANDOVER_LOG" "$(printf 'fetch\nsqlite\nbackup\ntarget-services')"
     : > "$HANDOVER_LOG"
     HANDOVER_FAILURE=backup expect_failure 'test backup failed' bash "$suite/old.sh" upgrade --version 0.1.9
     [ ! -f "$PREFIX/upgrade.pending" ] || fail "Backup failure recorded a pending upgrade"
     : > "$HANDOVER_LOG"
     HANDOVER_FAILURE=migration expect_failure 'test migration failed' bash "$suite/old.sh" upgrade --version 0.1.9
     assert_file "$PREFIX/upgrade.pending" 0.1.9
-    assert_file "$HANDOVER_LOG" "$(printf 'fetch\nbackup\ntarget-services')"
+    assert_file "$HANDOVER_LOG" "$(printf 'fetch\nsqlite\nbackup\ntarget-services')"
     : > "$HANDOVER_LOG"
     bash "$suite/old.sh" upgrade --version 0.1.9 > "$suite/result"
-    assert_file "$HANDOVER_LOG" target-services
+    assert_file "$HANDOVER_LOG" "$(printf 'sqlite\ntarget-services')"
     # Identical installers continue in place; an unexpected second handover fails.
     release="$suite"
     mkdir -p "$release/installer"
