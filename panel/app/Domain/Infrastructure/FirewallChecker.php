@@ -11,6 +11,7 @@ use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Models\Cluster;
 use App\Models\IpAddress;
+use App\Models\NetworkBridge;
 use App\Models\Server;
 use App\Models\ServerDrift;
 use App\Provisioning\Exceptions\ForeignVm;
@@ -208,7 +209,7 @@ final readonly class FirewallChecker
                 $cardProblems[$name][] = 'interface_firewall_off';
             }
 
-            foreach (self::differences($value, $card) as $problem => [$wanted, $found]) {
+            foreach (self::differences($value, $card, $server->node_id) as $problem => [$wanted, $found]) {
                 $problems[] = $problem;
                 $cardProblems[$name][] = $problem;
                 $differences[] = ['card' => $name, 'problem' => $problem, 'expected' => $wanted, 'actual' => $found];
@@ -322,7 +323,7 @@ final readonly class FirewallChecker
      * @param  array{bridge: string|null, vlan_tag: int|null, mac: string|null, addresses: list<IpAddress>}  $card
      * @return array<string, array{string|null, string|null}> expected and found per problem
      */
-    private static function differences(string $value, array $card): array
+    private static function differences(string $value, array $card, ?int $nodeId): array
     {
         $options = [];
 
@@ -346,6 +347,8 @@ final readonly class FirewallChecker
                     $card['vlan_tag'] === null ? null : (string) $card['vlan_tag'],
                     $vlan === null ? null : (string) $vlan,
                 ];
+            } elseif ($vlan === null && ($options['trunks'] ?? null) !== '1' && NetworkBridge::needsClosedTrunk($nodeId, $bridge)) {
+                $differences['network_card_trunk_open'] = ['1', $options['trunks'] ?? null];
             }
         }
 
