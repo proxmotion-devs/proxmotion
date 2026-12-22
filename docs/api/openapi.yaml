@@ -905,8 +905,9 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [backups, slots, unavailable_reason, schedule, next_scheduled_at]
+                    required: [backups, export_targets, slots, unavailable_reason, schedule, next_scheduled_at]
                     properties:
+                      export_targets: { type: array, items: { $ref: '#/components/schemas/BackupTarget' } }
                       backups: { type: array, items: { $ref: '#/components/schemas/Backup' } }
                       slots: { type: integer, description: 'How many it may have (`resources.backup_slots`); 0: none.' }
                       unavailable_reason: { type: [string, 'null'], description: 'Why it cannot take backups at all (none in its plan, or no backup storage its node reaches), in the language of the request; null when it can.' }
@@ -943,6 +944,103 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
+  /servers/{server}/backups/{backup}/exports:
+    parameters:
+      - $ref: '#/components/parameters/Server'
+      - { name: backup, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Servers]
+      summary: List exports to destinations allowed by this package
+      description: 'Scope: `servers:read`. Poll until completed or failed.'
+      operationId: listBackupExports
+      responses:
+        '200':
+          description: Visible exports, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/BackupExport' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Servers]
+      summary: Queue a verified copy of one backup
+      description: |
+        Scope: `servers:write`. Use a target from `export_targets` and an Idempotency-Key.
+        A foreign or disallowed target answers 404. The copy is independent of restore slots.
+      operationId: exportBackup
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target: { type: string, format: uuid }
+      responses:
+        '202':
+          description: Export queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BackupExport' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'backup_export_not_ready for a busy pair, or an idempotency conflict.' }
+        '422': { description: 'Invalid request or backup_export_unavailable (unsupported archive, inactive or busy server).' }
+
+  /servers/{server}/backups/{backup}/download:
+    parameters:
+      - $ref: '#/components/parameters/Server'
+      - { name: backup, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Servers]
+      summary: Issue a single-use link to an archive or completed export
+      description: |
+        Scope: `servers:secrets`. Check customer ownership and step-up verification first.
+        Open by GET within 60 seconds. Never log or cache the URL. No range requests.
+        A busy download service returns 503. A broken stream needs a fresh grant.
+      operationId: downloadBackup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                export: { type: string, format: uuid, description: Omit for the original archive. }
+      responses:
+        '201':
+          description: Download grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [url, expires_at]
+                    properties:
+                      url: { type: string, format: uri }
+                      expires_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'backup_export_not_ready while queued or running.' }
+        '422': { description: 'Invalid request or backup_export_unavailable for an unsupported source, expired, failed or deleted copy, inactive or busy server.' }
+        '429': { description: Five attempts per server per minute. }
+
   /servers/{server}/backups/{backup}/restore:
     parameters:
       - $ref: '#/components/parameters/Server'
@@ -961,6 +1059,7 @@ paths:
         since the backup are removed. Answers `202` with the `restore_backup` task; webhook
         `server.restored` when it succeeded. `409` with `error: backup_not_restorable` when the
         server can no longer reach the backup (see `restorable`).
+        A transfer in progress answers `409 backup_pinned`.
       operationId: restoreServerBackup
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -981,6 +1080,7 @@ paths:
       description: |
         Scope: `servers:write`. Active and suspended servers. Answers `202` with the
         `delete_backup` task; the backup leaves the list once it succeeded.
+        A transfer in progress answers `409 backup_pinned`.
       operationId: deleteServerBackup
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1636,9 +1736,28 @@ components:
         id: { type: string, format: uuid }
         label: { type: [string, 'null'] }
         created_at: { type: [string, 'null'], format: date-time }
+    BackupTarget:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    BackupExport:
+      type: object
+      required: [id, target, status, bytes_done, size_bytes, error, created_at, completed_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        target: { $ref: '#/components/schemas/BackupTarget' }
+        status: { type: string, enum: [queued, running, completed, failed, deleted] }
+        bytes_done: { type: integer, minimum: 0 }
+        size_bytes: { type: integer }
+        error: { type: [string, 'null'], description: 'backup_export_failed on failure.' }
+        created_at: { type: string, format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        expires_at: { type: [string, 'null'], format: date-time }
     Backup:
       type: object
-      required: [id, kind, label, size_bytes, os_template, created_at, restorable, unrestorable_reason]
+      required: [id, kind, label, size_bytes, os_template, created_at, restorable, unrestorable_reason, downloadable, download_unavailable_reason]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [manual, scheduled], description: 'Taken on request, or by the server''s backup schedule (pruned beyond the slots, oldest first).' }
@@ -1647,6 +1766,8 @@ components:
         os_template: { type: [string, 'null'], description: "The name of the server's OS template when it was taken; a restore brings that system back." }
         created_at: { type: [string, 'null'], format: date-time }
         restorable: { type: boolean, description: "Whether the server's node can reach the backup's storage." }
+        downloadable: { type: boolean, description: An archive reader is configured and the recorded volume is supported. }
+        download_unavailable_reason: { type: [string, 'null'], description: 'backup_export_unavailable when unsupported, including PBS.' }
         unrestorable_reason: { type: [string, 'null'], description: 'Why it cannot be restored, in the language of the request; null when it can.' }
     ServerUsage:
       type: object

@@ -93,17 +93,20 @@ final readonly class ServerBackups
      * The server's backups, oldest first. The storage only for
      * administrators: billing systems have no use for it nor the volume.
      *
-     * @return list<array{id: string, kind: string, label: string|null, size_bytes: int|null, os_template: string|null, created_at: string|null, restorable: bool, unrestorable_reason: string|null, storage?: string}>
+     * @return list<array{id: string, kind: string, label: string|null, size_bytes: int|null, os_template: string|null, created_at: string|null, restorable: bool, unrestorable_reason: string|null, downloadable:bool, download_unavailable_reason:string|null, storage?: string, exports?:array<int,array<string,mixed>>}>
      */
     public static function describe(Server $server, bool $withStorage = false): array
     {
         $storages = $server->node->storages()->get()->keyBy('name');
 
-        return array_values($server->backups()->with('osTemplate')->orderBy('id')->get()->map(function (Backup $backup) use ($server, $withStorage, $storages) {
+        return array_values($server->backups()->with(['osTemplate', 'node.storages', ...($withStorage ? ['exports.target'] : [])])->orderBy('id')->get()->map(function (Backup $backup) use ($server, $withStorage, $storages) {
+            $available = $server->status === ServerStatus::Active && BackupReader::available($backup);
             $reason = self::notRestorable($backup, $server, $storages);
 
             return [
-                ...($withStorage ? ['storage' => $backup->storage] : []),
+                ...($withStorage ? ['storage' => $backup->storage, 'exports' => $backup->exports->map->describe()->all()] : []),
+                'downloadable' => $available,
+                'download_unavailable_reason' => $available ? null : 'backup_export_unavailable',
                 'id' => $backup->uuid,
                 'kind' => $backup->kind->value,
                 'label' => $backup->label,
@@ -224,7 +227,10 @@ final readonly class ServerBackups
             throw new ProvisioningException('An app script is running on this server: wait until it has finished, or cancel it.');
         }
 
-        $task = $this->tasks->start($server, TaskType::RestoreBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active], guard: self::noAppScript(...));
+        $task = $this->tasks->start($server, TaskType::RestoreBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active], guard: function (Server $current) use ($backup): void {
+            self::noAppScript($current);
+            self::ensureFree($backup);
+        });
 
         AuditLog::record('server.backup_restore_requested', $actor, $server, ['hostname' => $server->hostname, 'backup' => $backup->uuid, 'volume' => $backup->volume, 'label' => $backup->label], $ipAddress);
 
@@ -244,19 +250,22 @@ final readonly class ServerBackups
             throw ProvisioningException::notWhile($server);
         }
 
-        $task = $this->tasks->start($server, TaskType::DeleteBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended, ServerStatus::Terminated]);
+        $task = $this->tasks->start($server, TaskType::DeleteBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended, ServerStatus::Terminated], guard: fn () => self::ensureFree($backup));
 
         AuditLog::record('server.backup_deleted', $actor, $server, ['hostname' => $server->hostname, 'backup' => $backup->uuid, 'volume' => $backup->volume, 'label' => $backup->label], $ipAddress);
 
         return $task;
     }
 
-    /**
-     * Checked under the server's lock too: an app script queued meanwhile would
-     * have its disk taken away under it.
-     *
-     * @throws ProvisioningException
-     */
+    /** Checked under the server lock shared with transfer creation. */
+    private static function ensureFree(Backup $backup): void
+    {
+        if ($backup->isPinned()) {
+            throw new BackupPinned('This backup is being exported or downloaded.');
+        }
+    }
+
+    /** A restore would take the disk away from a running app script. */
     private static function noAppScript(Server $server): void
     {
         if (AppInstallations::scriptRunning($server)) {

@@ -2,6 +2,7 @@ import type { AlertItem } from '@/types/dashboard';
 import { usePage } from '@inertiajs/vue3';
 import { usePermissions } from '@/composables/usePanelContext';
 import { index as updates } from '@/routes/admin/updates';
+import { index as backupTargets } from '@/routes/admin/backup-targets';
 import { index as panelBackups } from '@/routes/admin/panel-backups';
 import { index as themes } from '@/routes/admin/themes';
 import { computed } from 'vue';
@@ -194,6 +195,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         )
                             ? 'New'
                             : undefined,
+                    },
+                    {
+                        title: 'Backup targets',
+                        href: backupTargets(),
+                        permission: 'backup_targets.view',
                     },
                     {
                         title: 'Panel backups',

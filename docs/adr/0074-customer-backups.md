@@ -1,6 +1,6 @@
 # 74. Customer backups, monthly schedules, exports and downloads
 
-- **Status:** Proposed
+- **Status:** Panel implementation of §§3–5 for mounts, SFTP and S3. Module delivery and real transport checks pending. Sections 1–2 are tracked separately.
 - **Date:** 2026-12-21
 - **Amends:** [ADR 0051](0051-snapshots-and-backups.md) §1, §6, §7 and Answered questions 3.
 - **Brief:** [master roadmap #209](https://github.com/proxmotion-devs/proxmotion/issues/209), design work for 1.0.8.
@@ -67,6 +67,8 @@ value in package administration, server overrides and API list responses.
 
 ### 3. Export targets and source transport
 
+**Release scope.** The panel uses a read-only mount or host-key-checked storage SFTP account and exports to S3 or SFTP. FTP, FTPS and Drive remain proposals. Providers enforce destination quotas. Copies use their own UUIDs, survive source deletion until expiry and then lose their remote object. Download access ends with the source. See the [operator guide](../guides/backup-exports.md) for limits and verification status.
+
 Administrators register export destinations: S3-compatible storage,
 FTP/SFTP and Google Drive. Customers choose only a destination the provider
 allows for their service; they cannot submit arbitrary hosts, paths or
@@ -131,8 +133,8 @@ issuance, redemption and outcome by ids, not by the bearer URL.
 - Keep existing create/list/restore/delete routes, scopes, task polling and
   webhooks. Update `backup_slots_full` documentation for the eviction
   exception, and describe a possible delete stage in `create_backup`.
-- Propose `POST /servers/{id}/backups/{backup}/exports` with an allowed
-  target uuid (`servers:write`, idempotent, `202` plus export/task ids),
+- The panel implements `POST /servers/{id}/backups/{backup}/exports` with an allowed
+  target uuid (`servers:write`, idempotent, `202` plus the export resource),
   `GET …/exports` (`servers:read`, safe progress and availability), and
   `POST …/download` with an optional export uuid (`servers:secrets`,
   `201` plus the short-lived link). Pending copies answer `409
@@ -142,7 +144,7 @@ issuance, redemption and outcome by ids, not by the bearer URL.
   and labels, never configuration.
 - Extend `docs/api/openapi.yaml` when implementing: monthly enum, slot
   semantics, safe export resources, grants, expiry, refusals and task
-  responses. This documentation proposal changes no running API contract.
+  responses. The export and download endpoints are additive.
 - WHMCS adds on-demand availability/eviction wording, monthly display,
   export progress and download actions. WISECP gets the corresponding
   Backups tool actions and messages in its own repository (ADR 0056).

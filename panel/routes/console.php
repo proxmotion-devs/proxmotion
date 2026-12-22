@@ -88,6 +88,7 @@ Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRoll
 // Scheduled backups in the backup window, and backups of servers terminated longer ago than
 // Keep backups of terminated servers (docs/adr/0051 §6).
 Schedule::command('backups:schedule')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
+Schedule::command('backups:prune-exports')->everyTenMinutes()->withoutOverlapping(30)->onOneServer();
 Schedule::command('backups:prune')->daily()->withoutOverlapping(60)->onOneServer();
 
 // The error center (docs/adr/0073).

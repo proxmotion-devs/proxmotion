@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Backups;
+
+use App\Models\Backup;
+use App\Models\Storage;
+use RuntimeException;
+
+final class BackupReader
+{
+    public static function file(Backup $backup): ?string
+    {
+        $pattern = '~\A'.preg_quote($backup->storage, '~').':backup/(vzdump-qemu-'.$backup->vmid.'-\d{4}_\d{2}_\d{2}-\d{2}_\d{2}_\d{2}\.vma(?:\.(?:gz|lzo|zst))?)\z~';
+
+        return preg_match($pattern, $backup->volume, $matches) === 1 ? $matches[1] : null;
+    }
+
+    public static function storage(Backup $backup): ?Storage
+    {
+        return $backup->node?->cluster_id === $backup->cluster_id
+            ? $backup->node->storages->firstWhere('name', $backup->storage) : null;
+    }
+
+    public static function available(Backup $backup): bool
+    {
+        $storage = self::storage($backup);
+
+        return $storage !== null && $storage->type !== 'pbs' && in_array($storage->reader, ['mount', 'sftp'], true)
+            && self::file($backup) !== null && $backup->size_bytes > 0;
+    }
+
+    public static function open(Backup $backup): Archive
+    {
+        if (! self::available($backup)) {
+            throw new RuntimeException;
+        }
+        $storage = self::storage($backup) ?? throw new RuntimeException;
+        $config = $storage->reader_config ?? throw new RuntimeException;
+        $base = $config['base'];
+        $path = $base.'/dump/'.self::file($backup);
+        $size = (int) $backup->size_bytes;
+
+        if ($storage->reader === 'sftp') {
+            $client = StorageConnection::sftp($config);
+            StorageConnection::checkPath($client, $path);
+            if ($client->filesize($path) !== $size) {
+                throw new RuntimeException;
+            }
+
+            return new Archive($size, fn (int $offset, int $length) => $client->get($path, false, $offset, $length));
+        }
+
+        clearstatcache(true);
+        if (! str_starts_with($base, '/') || realpath($base) !== $base || realpath($path) !== $path || ! is_file($path) || is_link($path)) {
+            throw new RuntimeException;
+        }
+        $before = lstat($path);
+        $stream = @fopen($path, 'rb');
+        $stat = $stream ? fstat($stream) : false;
+        if (! $stat || ! $before || $before['ino'] !== $stat['ino'] || $before['dev'] !== $stat['dev'] || $stat['size'] !== $size) {
+            throw new RuntimeException;
+        }
+
+        return new Archive($size, static function (int $offset, int $length) use ($stream) {
+            return fseek($stream, $offset) === 0 ? fread($stream, max(1, $length)) : false;
+        });
+    }
+}

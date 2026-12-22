@@ -13,6 +13,9 @@ use App\Http\Controllers\Admin\AppEntitlementController;
 use App\Http\Controllers\Admin\AppLogController;
 use App\Http\Controllers\Admin\AppPackageController;
 use App\Http\Controllers\Admin\AppRecipeController;
+use App\Http\Controllers\Admin\BackupReaderController;
+use App\Http\Controllers\Admin\BackupTargetController;
+use App\Http\Controllers\Admin\BackupTransferController;
 use App\Http\Controllers\Admin\BillingSystemController;
 use App\Http\Controllers\Admin\BrandingImageController;
 use App\Http\Controllers\Admin\BrowserErrorController;
@@ -152,6 +155,13 @@ Route::patch('nodes/{node}', [NodeController::class, 'update'])->name('nodes.upd
 Route::post('nodes/{node}/evacuate', [NodeController::class, 'evacuate'])->name('nodes.evacuate');
 Route::get('nodes/{node}/container-templates', [NodeController::class, 'containerTemplates'])->middleware('throttle:30,1')->name('nodes.container-templates');
 Route::delete('nodes/{node}', [NodeController::class, 'destroy'])->name('nodes.destroy');
+Route::get('backup-targets', [BackupTargetController::class, 'index'])->name('backup-targets.index');
+Route::post('backup-targets', [BackupTargetController::class, 'store'])->name('backup-targets.store');
+Route::patch('backup-targets/{target}', [BackupTargetController::class, 'update'])->name('backup-targets.update');
+Route::patch('storages/{storage}/reader', [BackupReaderController::class, 'update'])->name('storages.reader');
+Route::post('storages/{storage}/test-reader', [BackupReaderController::class, 'test'])->middleware('throttle:5,1')->name('storages.test-reader');
+Route::post('servers/{server}/backups/{backup}/exports', [BackupTransferController::class, 'store'])->middleware('can:manageQemu,server')->name('servers.backups.export-copy');
+Route::post('servers/{server}/backups/{backup}/download', [BackupTransferController::class, 'store'])->middleware('can:manageQemu,server')->name('servers.backups.download');
 Route::patch('storages/{storage}', [StorageController::class, 'update'])->name('storages.update');
 Route::delete('node-disks/{disk}', [NodeDiskController::class, 'destroy'])->name('node-disks.destroy');
 

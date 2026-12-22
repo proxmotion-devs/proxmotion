@@ -62,6 +62,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useAppSystems',
         'useAppearance',
         'useAuth',
+        'useBackupDestination',
         'useBillingSystems',
         'useBranding',
         'useBrandingImage',

@@ -1,6 +1,8 @@
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
+import { usePendingVisit } from '@/lib/pendingVisit';
+import { download, exportCopy } from '@/routes/admin/servers/backups';
 import { useDateTime } from '@/composables/useDateTime';
 import {
     BACKUP_SCHEDULE_LABELS,
@@ -42,6 +44,49 @@ export function useServerBackups(props: Readonly<ServerBackupsProps>) {
     const { formatDateTime } = useDateTime();
 
     const items = computed(() => props.backups.items);
+    const destinations = ref<Record<string, string>>({});
+    const { pending, visit } = usePendingVisit();
+    const copying = computed(() =>
+        items.value.some((b) =>
+            b.exports?.some((e) => ['queued', 'running'].includes(e.status)),
+        ),
+    );
+    let timer: ReturnType<typeof setInterval> | undefined;
+    watch(
+        copying,
+        (active) => {
+            clearInterval(timer);
+            if (active)
+                timer = setInterval(
+                    () => router.reload({ only: ['backups'] }),
+                    5000,
+                );
+        },
+        { immediate: true },
+    );
+    onBeforeUnmount(() => clearInterval(timer));
+    const transfer = (backup: string, copy: boolean, id?: string) => {
+        if (blocked() || props.terminated) return;
+        const params = { server, backup };
+        if (copy) {
+            const target = destinations.value[backup];
+            if (target)
+                visit('copy' + backup, exportCopy(params), {
+                    data: { target },
+                });
+        } else {
+            visit(id ?? backup, download(params), {
+                data: id ? { export: id } : {},
+            });
+        }
+    };
+    const statusLabels = {
+        queued: 'Queued',
+        running: 'Running',
+        completed: 'Completed',
+        failed: 'Failed',
+        deleted: 'Deleted',
+    };
     const full = computed(() => items.value.length >= props.backups.slots);
 
     const takeForm = useForm({ label: '' });
@@ -161,6 +206,10 @@ export function useServerBackups(props: Readonly<ServerBackupsProps>) {
     return {
         items,
         full,
+        pending,
+        destinations,
+        transfer,
+        statusLabels,
         takeForm,
         taking,
         openTake,

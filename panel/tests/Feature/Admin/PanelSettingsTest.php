@@ -29,6 +29,7 @@ class PanelSettingsTest extends AdminTestCase
             'backup_window_end' => '04:00',
             'backups_per_node' => 2,
             'backups_per_storage' => 3,
+            'backup_downloads' => 3,
             'backups_keep_terminated_days' => 14,
             'verify_dns_name' => 'Example.org',
             'protected_networks' => "198.51.100.0/24\n203.0.113.7, 198.51.100.0/24",

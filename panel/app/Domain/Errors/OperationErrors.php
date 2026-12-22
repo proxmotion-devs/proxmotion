@@ -7,6 +7,7 @@ namespace App\Domain\Errors;
 use App\Enums\TaskType;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
+use App\Models\BackupExport;
 use App\Models\Cluster;
 use App\Models\HostUpgrade;
 use App\Models\IpPool;
@@ -271,6 +272,15 @@ final readonly class OperationErrors
     public function dnsPublished(IpPool $pool, string $address): void
     {
         $this->errors->recover('dns', $address, $pool);
+    }
+
+    public function backupExport(BackupExport $export, bool $ok): void
+    {
+        if ($ok) {
+            $this->errors->recover('backup_export', $export->target->uuid, $export->server);
+        } else {
+            $this->errors->capture(fn (): ErrorEvent => ErrorEvent::make(ErrorCode::BackupExportFailed, 'backup_export', $export->target->uuid, $export->server, key: 'export:'.$export->uuid));
+        }
     }
 
     public function panelBackupFailed(PanelBackup $backup, string $operation, Throwable $cause): void

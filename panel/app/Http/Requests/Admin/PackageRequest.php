@@ -43,6 +43,8 @@ class PackageRequest extends FormRequest
             'backup_slots' => ['required', 'integer', 'between:0,100'],
             // How often the panel backs its servers up (docs/adr/0051 §6); left out: unchanged.
             'backup_schedule' => ['nullable', Rule::enum(BackupSchedule::class)],
+            'backup_targets' => ['array'],
+            'backup_targets.*' => ['uuid', 'distinct', Rule::exists('backup_targets', 'uuid')->where('customers', true)],
             'network_models' => ['required', 'array', 'min:1'],
             'network_models.*' => ['distinct', Rule::enum(NetworkModel::class)],
             'is_active' => ['required', 'boolean'],

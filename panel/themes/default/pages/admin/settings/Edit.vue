@@ -425,6 +425,19 @@ const {
                         />
                     </FormField>
                     <FormField
+                        label="Simultaneous backup downloads"
+                        for="backup_downloads"
+                        :error="form.errors.backup_downloads"
+                    >
+                        <Input
+                            id="backup_downloads"
+                            v-model.number="form.backup_downloads"
+                            type="number"
+                            min="1"
+                            max="50"
+                        />
+                    </FormField>
+                    <FormField
                         label="Keep backups of terminated servers (days)"
                         for="backups_keep_terminated_days"
                         :error="form.errors.backups_keep_terminated_days"

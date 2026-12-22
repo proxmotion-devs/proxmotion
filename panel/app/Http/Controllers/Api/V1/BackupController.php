@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Backups\BackupNotRestorable;
+use App\Domain\Backups\BackupPinned;
 use App\Domain\Backups\BackupSchedules;
 use App\Domain\Backups\BackupSlotsFull;
 use App\Domain\Backups\BackupsUnavailable;
 use App\Domain\Backups\ServerBackups;
 use App\Enums\ServerStatus;
 use App\Models\Backup;
+use App\Models\BackupTarget;
 use App\Models\Server;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ProvisioningException;
@@ -32,6 +34,7 @@ class BackupController extends ApiController
     {
         return response()->json(['data' => [
             'backups' => ServerBackups::describe($server),
+            'export_targets' => BackupTarget::available($server)->get()->map->label(),
             'slots' => $server->backup_slots,
             // Why none can be taken at all, or null.
             'unavailable_reason' => ServerBackups::unavailable($server)?->translatedMessage(),
@@ -77,6 +80,8 @@ class BackupController extends ApiController
             return $this->accepted($start());
         } catch (BackupsUnavailable $e) {
             return response()->json(['message' => $e->translatedMessage(), 'error' => $e->error], 422);
+        } catch (BackupPinned $e) {
+            return response()->json(['message' => $e->translatedMessage(), 'error' => 'backup_pinned'], 409);
         } catch (BackupSlotsFull $e) {
             return response()->json(['message' => $e->translatedMessage(), 'error' => 'backup_slots_full'], 409);
         } catch (BackupNotRestorable $e) {

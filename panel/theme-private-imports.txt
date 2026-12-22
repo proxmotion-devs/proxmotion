@@ -1,4 +1,4 @@
-Pages: 51/51 covered, 0 partial, 0 private
+Pages: 52/52 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -59,7 +59,7 @@ Phase 3 | pages/admin/clusters/Show.vue | covered
 Membership, health, sync feedback and node actions.
 Inputs: cluster, ha, haSyncError, diskTemperature, storageThresholds, locations, nodes, templates, templateCopies, permissionCheck, incomingPermissionCheck, range, refreshSeconds, live, history, thresholds
 Controller routes: @/routes/admin/clusters:index,overcommit,permissions,show | @/routes/admin/nodes:update | @/routes/admin/proxmox-templates/copies:store | @/routes/admin/storages:update
-SDK imports: ClusterDetailsProps, ClusterEditorProps, ClusterHaSnapshot, DashboardRange, DashboardThresholds, HealthProblem, HistoryPoint, IncomingMovesProps, LiveNode, NodeDisk, NodeStatus, NodeStorage, OvercommitCapacity, PermissionCheck, StatusTone, forgetMissingDisk, infrastructureRemoval, mergeClasses, overview, screenLinks, useClusterDetails, useClusterEditor, useFormatters, useIncomingMoves, useLocale
+SDK imports: BackupDestination, ClusterDetailsProps, ClusterEditorProps, ClusterHaSnapshot, DashboardRange, DashboardThresholds, HealthProblem, HistoryPoint, IncomingMovesProps, LiveNode, NodeDisk, NodeStatus, NodeStorage, OvercommitCapacity, PermissionCheck, StatusTone, forgetMissingDisk, infrastructureRemoval, mergeClasses, overview, screenLinks, useBackupDestination, useClusterDetails, useClusterEditor, useFormatters, useIncomingMoves, useLocale
 
 Phase 3 | pages/admin/nodes/Show.vue | covered
 Capacity, storage and disk health, maintenance and removal guards.
@@ -105,7 +105,7 @@ SDK imports: FirewallRuleValues, FirewallRulesetsProps, StatusTone, mergeClasses
 
 Phase 5 | pages/admin/packages/Index.vue | covered
 Resources, quotas, placement and template restrictions.
-Inputs: packages, placementGroups, osTemplates, firewallRulesets
+Inputs: packages, backupTargets?, placementGroups, osTemplates, firewallRulesets
 Controller routes: @/routes/admin/packages:destroy | @/routes/admin/packages:store,update
 SDK imports: NETWORK_MODELS, OptionalNumber, PackageCatalogProps, StatusTone, backupScheduleOptions, mergeClasses, screenLinks, toOptionalNumber, useFormatters, usePackageCatalog
 
@@ -244,6 +244,12 @@ Explanation, steps to fix, samples and resolving for oneself.
 Inputs: error, samples, canResolve
 Controller routes: @/routes/admin/errors:reopen,resolve | @/routes/admin:help
 SDK imports: ErrorDetailsProps, StatusTone, mergeClasses, screenLinks, useErrorDetails, useFormatters
+
+Phase 8 | pages/admin/backup-targets/Index.vue | covered
+Server backup destinations, access and retention.
+Inputs: shared context or local props
+Controller routes: @/routes/admin/backup-targets:store,update | @/routes/admin/storages:reader,testReader
+SDK imports: BackupDestination, BackupTargetProps, screenLinks, useBackupDestination
 
 Phase 8 | pages/admin/panel-backups/Index.vue | covered
 Backup history, status, checks, restore tests, downloads and deletion.

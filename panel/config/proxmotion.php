@@ -157,6 +157,7 @@ return [
         'window_end' => (string) env('PROXMOTION_BACKUP_WINDOW_END', '06:00'),
         'per_node' => (int) env('PROXMOTION_BACKUPS_PER_NODE', 1),
         'per_storage' => (int) env('PROXMOTION_BACKUPS_PER_STORAGE', 2),
+        'downloads' => (int) env('PROXMOTION_BACKUP_DOWNLOADS', 2),
         'keep_terminated_days' => (int) env('PROXMOTION_BACKUPS_KEEP_TERMINATED_DAYS', 0),
     ],
 
