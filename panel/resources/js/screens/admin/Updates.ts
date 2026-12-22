@@ -102,6 +102,21 @@ export function useUpdates(props: Props) {
             props.preflight.every((item) => item.status === 'ok') &&
             !['queued', 'running'].includes(props.hostUpgrade?.status ?? ''),
     );
+    /** Why the selected version cannot be installed from this page; null when it can or while loading. */
+    const installHint = computed<string | null>(() => {
+        if (props.compose || canInstall.value || props.agentPlan === undefined)
+            return null;
+        if (['queued', 'running'].includes(props.hostUpgrade?.status ?? ''))
+            return null;
+        if (!target.value) return 'There is no newer version to install.';
+        if (props.agentPlan.status === 'signed')
+            return props.preflight === undefined
+                ? null
+                : 'To install from this page, every check below has to be OK first.';
+        return props.agentPlan.status === 'unsigned'
+            ? 'The host agent could not verify the signature of this release, so it cannot be installed from this page. For the reason, run sudo proxmotion upgrade --verify-release --version :version on the host.'
+            : 'Panel installation requires the native host agent and a signed release. To opt in, run sudo bash install.sh --with-agent on the host.';
+    });
     const poll = setInterval(() => {
         if (['queued', 'running'].includes(props.hostUpgrade?.status ?? ''))
             router.reload({ only: ['hostUpgrade'] });
@@ -155,6 +170,7 @@ export function useUpdates(props: Props) {
     return {
         releaseNotes,
         canInstall,
+        installHint,
         installForm,
         startUpgrade,
         labels,

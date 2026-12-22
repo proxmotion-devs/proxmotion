@@ -8,6 +8,7 @@ import {
 const props = defineProps<UpdatesProps>();
 const {
     canInstall,
+    installHint,
     installForm,
     startUpgrade,
     releaseNotes,
@@ -84,6 +85,9 @@ const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
                 </button>
             </form>
         </section>
+        <p v-else-if="installHint">
+            {{ $t(installHint, { version: target ?? '' }) }}
+        </p>
         <div v-if="hostUpgrade" role="status">
             <p>
                 {{ hostUpgrade.target }} ·

@@ -22,11 +22,21 @@ function view(props: Record<string, unknown>) {
     });
 }
 
-it('explains how to opt in when the agent or a signed release is missing', () => {
-    const page = view({ available: false, form: form() });
+it('says why the version cannot be installed from the page', () => {
+    const page = view({
+        available: false,
+        hint: 'The signature of :version failed.',
+        form: form(),
+    });
 
-    expect(page.text()).toContain('--with-agent');
+    expect(page.text()).toContain('The signature of :version failed.');
     expect(page.find('form').exists()).toBe(false);
+});
+
+it('shows nothing while the agent is still being asked', () => {
+    const page = view({ available: false, hint: null, form: form() });
+
+    expect(page.find('section').exists()).toBe(false);
 });
 
 it('names the Docker commands on a panel that runs in Docker', () => {

@@ -24,7 +24,9 @@ class AgentClient
         }
         try {
             stream_set_timeout($socket, 310);
-            $payload = json_encode(['protocol' => 1, 'request' => $requestId ?? (string) Str::uuid(), 'expires' => now()->getTimestamp() + 300, 'action' => $action, 'parameters' => (object) $parameters], JSON_THROW_ON_ERROR)."\n";
+            // The host's own clock, never the corrected now() (docs/adr/0077): the agent judges the
+            // expiry by it, and refused every request of a host running behind internet time.
+            $payload = json_encode(['protocol' => 1, 'request' => $requestId ?? (string) Str::uuid(), 'expires' => time() + 300, 'action' => $action, 'parameters' => (object) $parameters], JSON_THROW_ON_ERROR)."\n";
             if (fwrite($socket, $payload) !== strlen($payload)) {
                 throw new RuntimeException('Host agent unavailable.');
             }
