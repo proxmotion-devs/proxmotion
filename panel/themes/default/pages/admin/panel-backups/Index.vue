@@ -92,6 +92,13 @@ function confirmDelete() {
                 )
             }}
         </Notice>
+        <Notice v-if="status.pending" data-test="panel-backup-pending">
+            {{
+                status.pending === 'queued'
+                    ? $t('The operation waits for a queue worker.')
+                    : $t('A panel backup operation is running.')
+            }}
+        </Notice>
         <Notice
             v-if="status.restore?.status === 'running'"
             data-test="panel-backup-restoring"

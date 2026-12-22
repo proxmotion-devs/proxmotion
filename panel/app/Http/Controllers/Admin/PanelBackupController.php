@@ -12,6 +12,7 @@ use App\Domain\Settings\Branding;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
+use App\Jobs\PanelBackups\PendingWork;
 use App\Jobs\PanelBackups\RestorePanelBackup;
 use App\Jobs\PanelBackups\RunPanelBackup;
 use App\Jobs\PanelBackups\TestPanelBackupRestore;
@@ -41,6 +42,7 @@ final class PanelBackupController extends Controller
     {
         $rows = PanelBackup::query()->latest('id')->paginate(20)->withQueryString();
         $succeeded = PanelBackup::query()->succeeded();
+        $pending = PendingWork::state();
 
         return Inertia::render('admin/panel-backups/Index', [
             'backups' => $rows->through(fn (PanelBackup $backup) => $this->row($backup)),
@@ -53,7 +55,8 @@ final class PanelBackupController extends Controller
                 'schedule' => PanelSettings::get('panel_backup_schedule'),
                 'key' => BackupKeys::configured(),
                 'targets' => $store->chosen(),
-                'busy' => PanelBackup::query()->where('status', 'running')->exists() || (Cache::get(RestorePanelBackup::STATE)['status'] ?? null) === 'running',
+                'pending' => $pending,
+                'busy' => $pending !== null || PanelBackup::query()->where('status', 'running')->exists() || (Cache::get(RestorePanelBackup::STATE)['status'] ?? null) === 'running',
                 'restore' => Cache::get(RestorePanelBackup::STATE),
             ],
             'can' => [
@@ -70,7 +73,7 @@ final class PanelBackupController extends Controller
             return $this->refuse('No backup key is set: add PROXMOTION_BACKUP_KEY to .env (see the panel backups guide).');
         }
 
-        RunPanelBackup::dispatch($user->id);
+        (new RunPanelBackup($user->id))->start();
         AuditLog::record('panel.backup_requested', $user, null, [], $request->ip());
         $this->toast('success', 'The backup was started. It is listed here once it has finished.');
 
@@ -83,7 +86,7 @@ final class PanelBackupController extends Controller
             return $this->refuse('This backup has no archive.');
         }
 
-        VerifyPanelBackup::dispatch($panelBackup->id);
+        (new VerifyPanelBackup($panelBackup->id))->start();
         AuditLog::record('panel.backup_verify_requested', $user, $panelBackup, [], $request->ip());
         $this->toast('success', 'The check was started.');
 
@@ -96,7 +99,7 @@ final class PanelBackupController extends Controller
             return $this->refuse('This backup has no archive.');
         }
 
-        TestPanelBackupRestore::dispatch($panelBackup->id);
+        (new TestPanelBackupRestore($panelBackup->id))->start();
         AuditLog::record('panel.backup_test_requested', $user, $panelBackup, [], $request->ip());
         $this->toast('success', 'The restore test was started. It never changes the panel.');
 

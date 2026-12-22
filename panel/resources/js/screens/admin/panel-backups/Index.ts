@@ -49,6 +49,7 @@ export type Props = {
         schedule: 'none' | 'daily' | 'weekly' | 'monthly';
         key: boolean;
         targets: string[];
+        pending: 'queued' | 'running' | null;
         busy: boolean;
         restore: {
             status: 'running' | 'succeeded' | 'failed';

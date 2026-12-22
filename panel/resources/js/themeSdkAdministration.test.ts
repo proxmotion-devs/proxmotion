@@ -333,6 +333,7 @@ it('starts panel backups and checks once at a time, only with a key', () => {
             schedule: 'none',
             key: false,
             targets: [],
+            pending: null,
             busy: false,
             restore: null,
         },
