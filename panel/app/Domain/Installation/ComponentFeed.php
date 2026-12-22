@@ -94,7 +94,8 @@ class ComponentFeed
         $timeout = min(5, $this->remaining());
         $http = Http::withoutRedirecting()->withOptions([
             'proxy' => '', 'decode_content' => false, 'timeout' => $timeout, 'connect_timeout' => min(2, $timeout),
-            'curl' => [CURLOPT_RESOLVE => ["{$host}:443:".$this->addresses[$host]], CURLOPT_MAXFILESIZE => self::LIMIT],
+            // Guzzle refuses CURLOPT_MAXFILESIZE here: progress limits the size.
+            'curl' => [CURLOPT_RESOLVE => ["{$host}:443:".$this->addresses[$host]]],
             'progress' => function (float $total, float $downloaded): void {
                 if (max($total, $downloaded) > self::LIMIT) {
                     throw new RuntimeException;
