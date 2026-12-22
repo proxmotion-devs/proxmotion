@@ -65,6 +65,9 @@ class FakeProxmoxCluster
     /** @var list<array<string, mixed>> the parameters of every restore */
     public array $restores = [];
 
+    /** @var list<string>|null The log lines of every task; null: Proxmox no longer has it. */
+    public ?array $taskLog = null;
+
     /** @var list<string> UPIDs stopped through DELETE /nodes/{node}/tasks/{upid} */
     public array $stoppedTasks = [];
 
@@ -486,6 +489,9 @@ class FakeProxmoxCluster
                 $this->activeTasks[(int) ($query['vmid'] ?? 0)] ?? [],
             )),
             (bool) preg_match('#^/nodes/([^/]+)/tasks/(.+)/status$#', $path, $m) => $this->taskStatus(urldecode($m[2])),
+            (bool) preg_match('#^/nodes/([^/]+)/tasks/(.+)/log$#', $path) => $this->taskLog === null
+                ? Http::response(['data' => null, 'message' => 'no such task'], 500)
+                : $this->ok(array_map(fn (string $line, int $n): array => ['n' => $n + 1, 't' => $line], $this->taskLog, array_keys($this->taskLog))),
             (bool) preg_match('#^/nodes/([^/]+)/tasks/([^/]+)$#', $path, $m) && $method === 'DELETE' => $this->stopTask(urldecode($m[2])),
             // Backups (docs/adr/0051 §4).
             (bool) preg_match('#^/nodes/([^/]+)/certificates/info$#', $path, $m) => $this->ok($this->certificates[urldecode($m[1])] ?? []),
