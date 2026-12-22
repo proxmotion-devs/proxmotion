@@ -6,6 +6,7 @@ namespace App\Domain\Infrastructure;
 
 use App\Domain\Notifications\AdminNotifier;
 use App\Enums\DriftType;
+use App\Enums\GuestType;
 use App\Enums\ServerStatus;
 use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
@@ -27,7 +28,31 @@ final readonly class DriftDetector
 {
     private const MIB = 1024 * 1024;
 
+    /**
+     * How much of a container's volume its file system may keep for itself, in per cent
+     * (ext4's inode tables and journal: 3.5 % of 4 GiB on PVE 9.3.1, less of larger ones).
+     */
+    private const FILE_SYSTEM_OVERHEAD_PERCENT = 10;
+
     public function __construct(private AdminNotifier $notifier) {}
+
+    /**
+     * The disk size to compare with the server's. Proxmox lists the volume of a VM, but of a
+     * running container the size of its file system, which is always a little smaller.
+     */
+    private function diskMib(Server $server, VmResource $vm): int
+    {
+        if ($vm->diskBytes === null) {
+            return $server->disk_mib;
+        }
+
+        $listed = intdiv($vm->diskBytes, self::MIB);
+        $smallest = intdiv($server->disk_mib * (100 - self::FILE_SYSTEM_OVERHEAD_PERCENT), 100);
+
+        return $server->guest_type === GuestType::Lxc && $listed < $server->disk_mib && $listed >= $smallest
+            ? $server->disk_mib
+            : $listed;
+    }
 
     /**
      * @param  list<VmResource>  $guests  the guests of the resource pool and the templates, from /cluster/resources (docs/adr/0071)
@@ -96,7 +121,7 @@ final readonly class DriftDetector
             $actual = [
                 'cpu_cores' => $server->reboot_required ? $server->cpu_cores : ($vm->cpus ?? $server->cpu_cores),
                 'memory_mib' => $server->reboot_required || $vm->memoryBytes === null ? $server->memory_mib : intdiv($vm->memoryBytes, self::MIB),
-                'disk_mib' => $vm->diskBytes !== null ? intdiv($vm->diskBytes, self::MIB) : $server->disk_mib,
+                'disk_mib' => $this->diskMib($server, $vm),
             ];
 
             if ($expected !== $actual) {
