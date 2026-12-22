@@ -235,13 +235,19 @@ final class PanelBackups
                     throw new PanelBackupFailed('This backup was taken with another APP_KEY: encrypted values in it could not be read. Restore it with the APP_KEY it was taken with.');
                 }
 
-                AuditLog::record('panel.backup_restore_started', $user, null, [
-                    'file' => basename($path), 'panel_version' => $description['panel_version'], 'created_at' => $description['created_at'],
-                ]);
+                // A restore that stopped after it dropped the tables: nothing is left to
+                // record in or to back up, and the kept rows are in its file.
+                $kept = $this->interruptedKeptRows();
+
+                if ($kept === null) {
+                    AuditLog::record('panel.backup_restore_started', $user, null, [
+                        'file' => basename($path), 'panel_version' => $description['panel_version'], 'created_at' => $description['created_at'],
+                    ]);
+                }
 
                 $safety = null;
 
-                if ($safetyBackup && BackupKeys::configured()) {
+                if ($kept === null && $safetyBackup && BackupKeys::configured()) {
                     $progress('Taking a backup of the current state first');
                     $safety = $this->createLocked('pre_restore', $user, true);
                 }
@@ -254,7 +260,7 @@ final class PanelBackups
                     @file_put_contents(UpgradePanel::upgradeMarker(storage_path()), (string) time());
                 }
 
-                $kept = $this->keptRows();
+                $kept ??= $this->keptRows();
 
                 try {
                     $progress('Replacing the database');
@@ -262,6 +268,9 @@ final class PanelBackups
                     // Same schema: only the rows change. Another one (a rollback to an
                     // older release): rebuilt by this code's migrations first.
                     if ($this->sortedRan() !== $this->sorted($manifest['migrations'])) {
+                        // They live only in memory otherwise, until putBack().
+                        PanelBackupStore::prepare();
+                        File::replace($this->keptRowsPath(), json_encode($kept, JSON_THROW_ON_ERROR), 0600);
                         // Not db:wipe, which AppServiceProvider prohibits in production.
                         DB::getSchemaBuilder()->dropAllTables();
 
@@ -274,6 +283,7 @@ final class PanelBackups
                     $tables = $manifest['tables'];
                     (new DatabaseDump)->import($content.'/database', array_keys($tables));
                     $this->putBack($kept);
+                    File::delete($this->keptRowsPath());
 
                     $progress('Replacing branding and theme files');
                     $this->restoreFiles($content.'/files');
@@ -539,13 +549,49 @@ final class PanelBackups
      */
     private function putBack(array $kept): void
     {
-        foreach ($kept as $table => $rows) {
-            DB::table($table)->delete();
+        DB::transaction(function () use ($kept): void {
+            foreach ($kept as $table => $rows) {
+                // Rows of a newer release may have columns this schema does not.
+                $columns = array_flip(DB::getSchemaBuilder()->getColumnListing($table));
+                DB::table($table)->delete();
 
-            foreach (array_chunk($rows, 200) as $chunk) {
-                DB::table($table)->insert($chunk);
+                foreach (array_chunk($rows, 200) as $chunk) {
+                    DB::table($table)->insert(array_map(fn (array $row): array => array_intersect_key($row, $columns), $chunk));
+                }
+            }
+        });
+    }
+
+    /**
+     * The kept rows of a restore that stopped between dropping the tables and
+     * putting them back, or null. A file left after that is only removed.
+     *
+     * @return array<string, list<array<string, mixed>>>|null
+     */
+    private function interruptedKeptRows(): ?array
+    {
+        if (! is_file($this->keptRowsPath())) {
+            return null;
+        }
+
+        foreach (DatabaseDump::KEPT as $table) {
+            if (DB::getSchemaBuilder()->hasTable($table) && DB::table($table)->exists()) {
+                File::delete($this->keptRowsPath());
+
+                return null;
             }
         }
+
+        /** @var array<string, list<array<string, mixed>>> $rows */
+        $rows = json_decode(File::get($this->keptRowsPath()), true, flags: JSON_THROW_ON_ERROR);
+
+        // A table this release does not know stays out.
+        return array_intersect_key($rows, array_flip(DatabaseDump::KEPT));
+    }
+
+    private function keptRowsPath(): string
+    {
+        return PanelBackupStore::directory().'/kept-rows.json';
     }
 
     private function restoreFiles(string $files): void
