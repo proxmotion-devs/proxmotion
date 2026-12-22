@@ -844,6 +844,13 @@ not be restored, one cause raised several errors, a full backup storage was repo
 and a disk move of a running server with a TPM stopped half way. See
 [backlog §20.2a to 20.2g](../guides/test-backlog.md#202b-panel-backups-updates-and-recovery-107-and-108-adr-00680070-0072).
 
+On 23 December (1.0.8-beta.6 candidate, Docker Compose on Docker Desktop and on a Docker Engine of its
+own): upgrades with the button on *Updates*, one killed half way and repeated; a rollback refused
+before anything changed; panel backups by email, one restored from its attachment, with a mail server
+stopped and an archive over the limit; known vulnerabilities from OSV on *Updates*, in the bell and by
+email. Fixed: every real check of the components failed. See
+[backlog §20.2b and 20.2h](../guides/test-backlog.md#202h-component-vulnerabilities-108-beta6-adr-0079).
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.

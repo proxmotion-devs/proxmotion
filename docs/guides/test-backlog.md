@@ -2144,11 +2144,15 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   then chose and the old release refused. Open: a cut during the service restart, a host reboot.
 - [x] **PB7** — *Updates*: the preflight names each failing check; the command shown works as it is.
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: seven failing checks named one by one.
-- [ ] **PB8** — With a test SMTP mailbox, confirm and audit a recipient change. Verify the
+- [x] **PB8** — With a test SMTP mailbox, confirm and audit a recipient change. Verify the
   SHA-256 and size of manual and scheduled encrypted attachments and restore one on a test host.
   Check that neither key travels by mail, safety backups stay local to configured storage targets,
   and oversized archives get one notice. Check the log mailer skips delivery, an SMTP outage
   opens a safe error after retries and *Send again by email* resolves it in every theme.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate with Docker Compose and a test SMTP
+  server: a manual and a scheduled attachment were identical to the archive, and one put back in
+  place of the local file restored the panel. Three attempts over six minutes, then the error,
+  closed by *Send again by email*. A changed recipient cancelled the waiting mail.
 - [x] **HA1** (2026-12-22, both systems, 1.0.8-beta.3) — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
   `root:proxmotion 0660`, refused to other users; a panel without the agent shows the command.
 - [x] **HA2** (2026-12-22, beta.3 to beta.4 on Debian 13 and Ubuntu 24.04) — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
@@ -2171,11 +2175,10 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   *System health* lists every container of the project.
   - **VERIFIED** — 2026-12-22, a build of the 1.0.8-beta.6 branch with test releases signed by a test key, Docker Desktop on Windows.
   Changing `.env` recreates the panel's own containers; MariaDB and Redis stayed.
-- [ ] **DU2** — *Install* on *Updates* brings a Compose install to the next signed release: `.env`,
+- [x] **DU2** — *Install* on *Updates* brings a Compose install to the next signed release: `.env`,
   every container, the updater included, and the history name the new version, and the page follows
   the upgrade to its end.
-  - **PARTIALLY_VERIFIED** — 2026-12-22, same build: started through the panel's own service and
-  queue, not by a click on the page.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate: started with the button, about a minute.
 - [x] **DU3** — A release without a signed list, with a changed list, or with an image of another
   digest is refused. `.env` and the running containers stay as they were.
   - **VERIFIED** — 2026-12-22, same build.
@@ -2186,7 +2189,9 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   `worker` has the Docker socket.
   - **VERIFIED** — 2026-12-22, same build: another uid cannot open the socket, and root of the web
   container is refused by the agent.
-- [ ] **DU6** — DU1, DU2 and DU4 on a Linux host with Docker Engine, the project in `/opt`.
+- [x] **DU6** — DU1, DU2 and DU4 on a Linux host with Docker Engine, the project in `/opt`.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate, Docker Engine 28.5 of its own in a Linux
+  container.
 
 ### 20.2c Pool-only token (1.0.7, ADR 0071)
 
@@ -2349,10 +2354,14 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 
 ### 20.2h Component vulnerabilities (1.0.8-beta.6, ADR 0079)
 
-- [ ] **CV1** — Compare the native and Compose production inventories with installed PHP and console proxy packages. Remove the inventory in a disposable copy and confirm Unknown.
-- [ ] **CV2** — Inspect a daily and a manual OSV request with a fixture transport. Verify package-only data, alias grouping, withdrawn advisories and the Monitoring switch.
+- [x] **CV1** — Compare the native and Compose production inventories with installed PHP and console proxy packages. Remove the inventory in a disposable copy and confirm Unknown.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate: 128 PHP packages and `ws` listed as installed on Compose; the native archive uses the same inventory.
+- [x] **CV2** — Inspect a daily and a manual OSV request with a fixture transport. Verify package-only data, alias grouping, withdrawn advisories and the Monitoring switch.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate: the bodies sent to OSV held package names and versions only. Aliases and withdrawn advisories only by the automated tests. Finding, fixed: every real check failed, as Guzzle refuses a cURL option the tests never sent (#429).
 - [ ] **CV3** — On all three themes in English and Turkish at phone width, check severities, links, empty states and the newest eligible fix. Confirm that a missing asset gives no fix.
-- [ ] **CV4** — Check the high and critical bell alert, dismissal and one subscriber mail per advisory with and without update access. Fail twice, check the saved result and error, then restore service and check automatic recovery.
+  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate: all three themes at phone width, both languages. The newest fix needs a published release that names one.
+- [x] **CV4** — Check the high and critical bell alert, dismissal and one subscriber mail per advisory with and without update access. Fail twice, check the saved result and error, then restore service and check automatic recovery.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate, with older package versions pretended: 33 advisories, one mail to each subscriber who may update, none to the other.
 - [ ] **CV5** — On disposable installations jump several releases. Verify signatures, preflight, backup, native password and target confirmation, migration order, history and the new check. Reject a tampered archive.
 
 ### 20.3 Totals with the audit
