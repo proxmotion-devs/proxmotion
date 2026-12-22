@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/vue3';
+import { router, useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import { useDateTime } from '@/composables/useDateTime';
@@ -7,7 +7,7 @@ import {
     backupScheduleOptions,
 } from '@/lib/backupSchedules';
 import type { BackupSchedule } from '@/lib/backupSchedules';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatDateTime as formatInZone } from '@/lib/format';
 import { confirmsHostname } from '@/lib/hostname';
 import { backupSchedule as scheduleRoute } from '@/routes/admin/servers';
 import {
@@ -16,7 +16,6 @@ import {
     store as storeRoute,
 } from '@/routes/admin/servers/backups';
 import type { ServerBackup, ServerBackups } from '@/types/admin';
-import { router } from '@inertiajs/vue3';
 
 export type ServerBackupsProps = {
     server: string;
@@ -42,13 +41,37 @@ export function useServerBackups(props: Readonly<ServerBackupsProps>) {
     const { formatDateTime } = useDateTime();
 
     const items = computed(() => props.backups.items);
-    const full = computed(() => items.value.length >= props.backups.slots);
-
-    const takeForm = useForm({ label: '' });
+    const full = computed(
+        () =>
+            items.value.length >= props.backups.slots &&
+            !props.backups.replaces,
+    );
+    const replacement = ref<ServerBackups['replaces']>(null);
+    const warning = computed(() => {
+        const backup = replacement.value;
+        return backup
+            ? trans(
+                  'The oldest scheduled backup, :label (:time), will be deleted first. It will be lost even if the new backup fails.',
+                  {
+                      label: backup.label ?? backup.id,
+                      time: formatDateTime(backup.created_at),
+                  },
+              )
+            : null;
+    });
+    const stale = computed(
+        () => replacement.value?.id !== props.backups.replaces?.id,
+    );
+    const takeForm = useForm({
+        label: '',
+        confirm_replacement: null as string | null,
+    });
     const taking = ref(false);
 
     const openTake = () => {
+        replacement.value = props.backups.replaces;
         takeForm.reset();
+        takeForm.confirm_replacement = replacement.value?.id ?? null;
         takeForm.clearErrors();
         taking.value = true;
     };
@@ -58,6 +81,7 @@ export function useServerBackups(props: Readonly<ServerBackupsProps>) {
             blocked() ||
             props.terminated ||
             full.value ||
+            stale.value ||
             props.backups.unavailable !== null ||
             takeForm.processing
         )
@@ -69,7 +93,16 @@ export function useServerBackups(props: Readonly<ServerBackupsProps>) {
     };
 
     // Scheduled backups (docs/adr/0051 §6): the server's own schedule, or '' for its package's.
+    const page = usePage();
     const schedule = computed(() => props.backups.schedule);
+    const nextScheduled = computed(() => {
+        const { next_at, timezone } = schedule.value;
+        return next_at
+            ? trans('Next scheduled backup: :time', {
+                  time: formatInZone(next_at, page.props.locale, timezone),
+              })
+            : null;
+    });
     const scheduleForm = useForm({ schedule: '' as BackupSchedule | '' });
     const scheduling = ref(false);
 
@@ -161,6 +194,9 @@ export function useServerBackups(props: Readonly<ServerBackupsProps>) {
     return {
         items,
         full,
+        warning,
+        stale,
+        nextScheduled,
         takeForm,
         taking,
         openTake,

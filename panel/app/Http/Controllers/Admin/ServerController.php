@@ -439,6 +439,7 @@ class ServerController extends Controller
                 return [
                     'items' => ServerBackups::describe($server, withStorage: true),
                     'slots' => $server->backup_slots,
+                    'replaces' => $storage === null ? null : ServerBackups::replaces($server),
                     'unavailable' => ServerBackups::unavailable($server, $storage)?->translatedMessage(),
                     'storage' => $storage?->name,
                     // Scheduled backups (docs/adr/0051 §6).
@@ -446,6 +447,7 @@ class ServerController extends Controller
                         'own' => $server->backup_schedule,
                         'package' => $server->package?->backup_schedule,
                         'effective' => BackupSchedules::of($server),
+                        'timezone' => config('app.timezone'),
                         'next_at' => BackupSchedules::nextAt($server, now())?->toIso8601String(),
                         'blocked' => BackupSchedules::blocked($server)?->translatedMessage(),
                     ],

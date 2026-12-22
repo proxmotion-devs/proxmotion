@@ -23,6 +23,9 @@ const props = defineProps<ServerBackupsProps>();
 const {
     items,
     full,
+    warning,
+    stale,
+    nextScheduled,
     takeForm,
     taking,
     openTake,
@@ -108,7 +111,8 @@ const {
             <span class="grid">
                 <span class="flex items-center gap-2 font-medium">
                     <CalendarClock class="h-4 w-4" />
-                    {{ $t(BACKUP_SCHEDULE_LABELS[schedule.effective]) }}
+                    {{ $t(BACKUP_SCHEDULE_LABELS[schedule.effective]) }} ·
+                    {{ schedule.timezone }}
                     <span
                         class="font-normal text-muted-foreground"
                         data-test="backup-schedule-source"
@@ -132,11 +136,7 @@ const {
                     class="text-xs text-muted-foreground"
                     data-test="backup-schedule-next"
                 >
-                    {{
-                        $t('Next scheduled backup: :time', {
-                            time: formatDateTime(schedule.next_at),
-                        })
-                    }}
+                    {{ nextScheduled }}
                 </span>
             </span>
             <Button
@@ -233,10 +233,22 @@ const {
             v-model:open="taking"
             title="Take backup"
             description="The server keeps running. A backup of a large server can take a long time; meanwhile the server takes no other operation."
-            submit-label="Take backup"
+            :submit-label="warning ? 'Delete and take backup' : 'Take backup'"
+            :destructive="!!warning"
+            :submit-disabled="stale || full || !!busy || !!disabled"
             :processing="takeForm.processing"
             @submit="take"
         >
+            <p v-if="stale" class="text-sm text-destructive">
+                {{
+                    $t(
+                        'The backup list has changed. Review the oldest scheduled backup and confirm again.',
+                    )
+                }}
+            </p>
+            <p v-else-if="warning" class="text-sm break-words text-destructive">
+                {{ warning }}
+            </p>
             <p v-if="backups.storage" class="text-sm text-muted-foreground">
                 {{ $t('Storage: :name', { name: backups.storage }) }}
             </p>

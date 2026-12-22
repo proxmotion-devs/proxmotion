@@ -132,11 +132,34 @@ const s = useServerSnapshots({
                     {{ t('Create') }}
                 </button>
                 <form v-if="b.taking.value" @submit.prevent="b.take">
+                    <p v-if="b.stale.value">
+                        {{
+                            t(
+                                'The backup list has changed. Review the oldest scheduled backup and confirm again.',
+                            )
+                        }}
+                    </p>
+                    <p v-else-if="b.warning.value" class="break-words">
+                        {{ b.warning.value }}
+                    </p>
                     <input
                         v-model="b.takeForm.label"
                         :aria-label="t('Label')"
-                    /><button>{{ t('Save') }}</button
-                    >{{ b.takeForm.errors.label }}
+                    />
+                    <button
+                        :disabled="
+                            b.stale.value ||
+                            b.full.value ||
+                            b.takeForm.processing
+                        "
+                    >
+                        {{
+                            b.warning.value
+                                ? t('Delete and take backup')
+                                : t('Save')
+                        }}
+                    </button>
+                    {{ b.takeForm.errors.label }}
                 </form>
             </template>
             <article v-for="item in b.items.value" :key="item.id">
@@ -179,6 +202,11 @@ const s = useServerSnapshots({
                     {{ t('Restore') }}</button
                 >{{ b.restoreForm.errors.confirm_hostname }}
             </form>
+            <p v-if="page.server.status !== 'terminated'">
+                {{ t(b.BACKUP_SCHEDULE_LABELS[b.schedule.value.effective]) }} ·
+                {{ b.schedule.value.timezone }}
+                {{ b.schedule.value.blocked ?? b.nextScheduled.value }}
+            </p>
             <button
                 v-if="page.server.status !== 'terminated'"
                 @click="b.openSchedule"

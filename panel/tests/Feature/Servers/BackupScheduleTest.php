@@ -164,6 +164,62 @@ class BackupScheduleTest extends TestCase
         $this->assertSame(1, $this->runOn($ownDay->addDays(7)->toDateString()));
     }
 
+    public function test_monthly_backups_follow_the_package_and_skip_missed_windows(): void
+    {
+        $this->package->forceFill(['backup_schedule' => BackupSchedule::Monthly])->save();
+        $this->server->refresh();
+        $day = 1 + $this->server->id % 28;
+        $january = CarbonImmutable::create(2027, 1, $day, 1, 0, 0, 'UTC');
+        $due = $january->addSeconds(($this->server->id * 600) % 9000);
+
+        $this->assertTrue(BackupSchedules::nextAt($this->server, $due->subDay())?->equalTo($due));
+        $this->assertSame(0, $this->schedules()->queueDue($due->subMinute()));
+        $this->assertSame(1, $this->schedules()->queueDue($due));
+        $this->assertSame(0, $this->schedules()->queueDue($due->addMinutes(10)));
+        $this->assertTrue(BackupSchedules::nextAt($this->server->refresh(), $due)?->equalTo($due->addMonth()));
+        $this->assertSame(0, $this->schedules()->queueDue($due->addMonth()->addDay()));
+        $this->assertSame(1, $this->schedules()->queueDue($due->addMonths(2)));
+        $this->assertSame(2, $this->backupTasks());
+    }
+
+    private function monthlyServer(int $id): Server
+    {
+        Queue::fake([RunServerTask::class]);
+        $this->server->forceFill(['backup_schedule' => BackupSchedule::None])->save();
+
+        return Server::factory()->for($this->node)->for($this->package)->create([
+            'id' => $id,
+            'status' => ServerStatus::Active,
+            'backup_slots' => 1,
+            'backup_schedule' => BackupSchedule::Monthly,
+        ]);
+    }
+
+    public function test_the_february_window_ending_in_march_belongs_to_february(): void
+    {
+        config(['proxmotion.backups.window_start' => '22:00', 'proxmotion.backups.window_end' => '04:00']);
+        $server = $this->monthlyServer(27);
+        $this->assertSame(0, $this->runOn('2027-02-28', '03:40'));
+        $this->assertSame(1, $this->runOn('2027-03-01', '03:40'));
+        $this->assertSame('2027-02', $server->refresh()->backup_scheduled_month);
+        $this->assertSame('2027-03-28 23:30', BackupSchedules::nextAt($server, now())?->format('Y-m-d H:i'));
+        Task::query()->where('type', TaskType::CreateBackup)->update(['status' => TaskStatus::Succeeded]);
+        $this->assertSame(0, $this->runOn('2027-03-01', '03:50'));
+        $this->assertSame(1, $this->runOn('2027-03-28', '23:30'));
+    }
+
+    public function test_monthly_schedule_uses_panel_time_and_a_repeated_hour_only_once(): void
+    {
+        config(['app.timezone' => 'America/New_York', 'proxmotion.backups.window_end' => '03:00']);
+        $server = $this->monthlyServer(28);
+        $this->assertSame(0, $this->runOn('2026-11-01', '03:00')); // Still October locally.
+        $this->assertSame(1, $this->runOn('2026-11-01', '05:20'));
+        Task::query()->where('type', TaskType::CreateBackup)->update(['status' => TaskStatus::Failed]);
+        $this->assertSame(0, $this->runOn('2026-11-01', '06:20'));
+        $this->assertSame('2026-12-01', BackupSchedules::nextAt($server->refresh(), now())?->toDateString());
+        $this->assertSame(1, $this->backupTasks());
+    }
+
     public function test_the_servers_own_schedule_wins_over_its_packages()
     {
         $this->server->forceFill(['backup_schedule' => BackupSchedule::None])->save();
@@ -448,6 +504,14 @@ class BackupScheduleTest extends TestCase
         $entry = AuditLog::query()->where('action', 'server.backup_schedule_changed')->sole();
         $this->assertSame(['hostname' => 'web1.example.com', 'from' => null, 'to' => 'weekly'], $entry->properties);
 
+        $this->actingAs($this->admin)->put(route('admin.servers.backup-schedule', $this->server), ['schedule' => 'monthly'])
+            ->assertSessionHasNoErrors();
+        $this->get(route('admin.servers.show', $this->server))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('backups.schedule.effective', 'monthly')
+                ->where('backups.schedule.timezone', 'UTC')
+                ->where('backups.schedule.next_at', BackupSchedules::nextAt($this->server->refresh(), now())?->toIso8601String()));
+
         // Empty: its package's again.
         $this->actingAs($this->admin)->put(route('admin.servers.backup-schedule', $this->server), ['schedule' => null]);
         $this->assertNull($this->server->refresh()->backup_schedule);
@@ -479,9 +543,13 @@ class BackupScheduleTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertSame(BackupSchedule::Weekly, $this->package->refresh()->backup_schedule);
 
+        $this->actingAs($this->admin)->put(route('admin.packages.update', $this->package), [...$fields, 'backup_schedule' => 'monthly'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(BackupSchedule::Monthly, $this->package->refresh()->backup_schedule);
+
         // Left out: unchanged; empty: none.
         $this->actingAs($this->admin)->put(route('admin.packages.update', $this->package), $fields)->assertSessionHasNoErrors();
-        $this->assertSame(BackupSchedule::Weekly, $this->package->refresh()->backup_schedule);
+        $this->assertSame(BackupSchedule::Monthly, $this->package->refresh()->backup_schedule);
         $this->actingAs($this->admin)->put(route('admin.packages.update', $this->package), [...$fields, 'backup_schedule' => null])->assertSessionHasNoErrors();
         $this->assertSame(BackupSchedule::None, $this->package->refresh()->backup_schedule);
     }

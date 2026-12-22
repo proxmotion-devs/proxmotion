@@ -12,6 +12,7 @@ vi.mock('@inertiajs/vue3', async () => {
     const { reactive } = await import('vue');
 
     return {
+        usePage: () => ({ props: { locale: 'en' } }),
         useForm: (initial: Record<string, unknown>) => {
             let data = { ...initial };
             let transformer = (values: Record<string, unknown>) => values;
@@ -108,6 +109,7 @@ const schedule = (
     own: null,
     package: 'none',
     effective: 'none',
+    timezone: 'UTC',
     next_at: null,
     blocked: null,
     ...overrides,
@@ -125,6 +127,7 @@ const mountSection = (
             backups: {
                 items,
                 slots: 2,
+                replaces: null,
                 unavailable: null,
                 storage: 'backup-nfs',
                 schedule: schedule(),
@@ -187,6 +190,64 @@ describe('BackupsSection', () => {
         expect(
             unavailable.find('[data-test="backups-unavailable"]').text(),
         ).toBe('No storage is marked for backups.');
+    });
+
+    it('names the scheduled backup that will be lost and confirms its id', async () => {
+        const first = backup(1, { kind: 'scheduled' });
+        const wrapper = mountSection(
+            [first, backup(2, { kind: 'scheduled' })],
+            {
+                replaces: first,
+            },
+        );
+        const button = wrapper.get('[data-test="take-backup"]');
+        expect(button.attributes('disabled')).toBeUndefined();
+        await button.trigger('click');
+        const form = wrapper.get('form[data-dialog="Take backup"]');
+        expect(form.attributes('data-destructive')).toBe('true');
+        expect(form.text()).toContain('Backup 1');
+        expect(form.text()).toContain('even if the new backup fails');
+        await form.trigger('submit');
+        expect(submitted.value?.confirm_replacement).toBe(first.id);
+    });
+
+    it('does not confirm a different scheduled backup after a refresh', async () => {
+        const first = backup(1, { kind: 'scheduled' });
+        const wrapper = mountSection([first], { slots: 1, replaces: first });
+        await wrapper.get('[data-test="take-backup"]').trigger('click');
+        const next = backup(2, { kind: 'scheduled' });
+        await wrapper.setProps({
+            backups: {
+                ...wrapper.props('backups'),
+                items: [next],
+                replaces: next,
+            },
+        });
+        await wrapper.get('form[data-dialog="Take backup"]').trigger('submit');
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    it('offers monthly backups and shows the next time in the panel zone', async () => {
+        const wrapper = mountSection([], {
+            schedule: schedule({
+                package: 'monthly',
+                effective: 'monthly',
+                timezone: 'Europe/Istanbul',
+                next_at: '2026-11-03T22:10:00+00:00',
+            }),
+        });
+        const row = wrapper.get('[data-test="backup-schedule"]');
+        expect(row.text()).toContain('Every month');
+        expect(row.text()).toContain('Europe/Istanbul');
+        expect(row.text()).toContain('Nov 4, 2026');
+        await wrapper
+            .get('[data-test="change-backup-schedule"]')
+            .trigger('click');
+        await wrapper.get('#backup_schedule').setValue('monthly');
+        await wrapper
+            .get('form[data-dialog="Backup schedule"]')
+            .trigger('submit');
+        expect(submitted.value).toEqual({ schedule: 'monthly' });
     });
 
     it('does not restore a backup the server cannot reach', () => {
@@ -260,9 +321,10 @@ describe('BackupsSection', () => {
         const row = wrapper.find('[data-test="backup-schedule"]');
         expect(row.text()).toContain('Every day');
         expect(row.text()).toContain("package's schedule");
-        expect(wrapper.find('[data-test="backup-schedule-next"]').text()).toBe(
-            'Next scheduled backup: :time',
-        );
+        expect(row.text()).toContain('UTC');
+        expect(
+            wrapper.find('[data-test="backup-schedule-next"]').text(),
+        ).toContain('Next scheduled backup: Nov 3, 2026');
         expect(wrapper.find('[data-test="backup"]').text()).toContain(
             'Scheduled backup',
         );

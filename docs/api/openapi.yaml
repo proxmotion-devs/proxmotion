@@ -905,12 +905,20 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [backups, slots, unavailable_reason, schedule, next_scheduled_at]
+                    required: [backups, slots, replaces, unavailable_reason, schedule, next_scheduled_at]
                     properties:
                       backups: { type: array, items: { $ref: '#/components/schemas/Backup' } }
                       slots: { type: integer, description: 'How many it may have (`resources.backup_slots`); 0: none.' }
                       unavailable_reason: { type: [string, 'null'], description: 'Why it cannot take backups at all (none in its plan, or no backup storage its node reaches), in the language of the request; null when it can.' }
-                      schedule: { type: string, enum: [none, daily, weekly], description: 'How often the panel backs the server up by itself.' }
+                      replaces:
+                        type: [object, 'null']
+                        description: The oldest scheduled backup a manual request would delete. Null when a slot is free or no backup can be evicted. Ask for confirmation before submitting.
+                        required: [id, label, created_at]
+                        properties:
+                          id: { type: string, format: uuid }
+                          label: { type: [string, 'null'] }
+                          created_at: { type: [string, 'null'], format: date-time }
+                      schedule: { type: string, enum: [none, daily, weekly, monthly], description: 'Effective schedule. Monthly windows start on a fixed day from 1 to 28 in panel time. Missed windows are skipped.' }
                       next_scheduled_at: { type: [string, 'null'], format: date-time, description: 'When the next scheduled backup is due (approximately; a time in the past means within minutes); null without a schedule or while none can be taken.' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -921,8 +929,11 @@ paths:
       description: |
         Scope: `servers:write`. Active servers only; the server keeps running. Answers `202` with
         the `create_backup` task, which may take hours on large servers; meanwhile the server takes
-        no other operation (`409`). The backup is listed once the task succeeded. `409` with
-        `error: backup_slots_full` when the server has as many as it may; `422` with
+        no other operation (`409`). The backup is listed after success. When exactly full with
+        scheduled backups only, `delete_oldest_backup` deletes the oldest one before vzdump.
+        Warn the customer using `replaces` from the list. Deletion failure stops the task.
+        If creation subsequently fails, the old backup is already gone. `409` with
+        `error: backup_slots_full` when full with any manual backup or over quota. `422` with
         `error: backups_not_supported` when its plan has none, `error: no_backup_storage` when no
         backup storage is available to it.
       operationId: createServerBackup
@@ -1715,7 +1726,7 @@ components:
         traffic_bytes: { type: [integer, 'null'] }
         snapshot_slots: { type: integer, description: 'How many snapshots its servers may have (docs/adr/0051); 0: none.' }
         backup_slots: { type: integer, description: 'How many backups its servers may have; 0: none.' }
-        backup_schedule: { type: string, enum: [none, daily, weekly], description: 'How often the panel backs its servers up by itself (docs/adr/0051 §6); administrators may give a server its own.' }
+        backup_schedule: { type: string, enum: [none, daily, weekly, monthly], description: 'How often the panel backs its servers up by itself (docs/adr/0051 §6); administrators may give a server its own.' }
         reinstall_limit:
           type: [object, 'null']
           description: 'How often its servers may be reinstalled through the API: `count` times (0: never) within the last `period_days` days; null is unlimited (docs/adr/0045).'
