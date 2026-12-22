@@ -27,7 +27,12 @@ This feature has automated fake-Proxmox coverage. Multi-card hotplug and guest c
 
 A server without a VLAN tag must not reach other VLANs by adding tags of its own.
 
-- **VLAN-aware bridges:** the panel closes this on every card it writes. For servers created before 1.0.8-beta.4, open **Drift report**: a card that *can reach other VLANs* is corrected with **Edit IP addresses → Apply again**, without a restart.
+- **VLAN-aware bridges:** the panel closes this on every card it writes. For servers created before 1.0.8-beta.4, open **Drift report**: a card that *can reach other VLANs* is corrected with **Edit IP addresses → Apply again**, without a restart. Containers have no *Apply again*: add the option on the node to each card the report names (here `net0`), then restart the container. A restart alone changes nothing.
+
+  ```bash
+  pct set <vmid> -net0 "$(pct config <vmid> | sed -n 's/^net0: //p'),trunks=1"
+  ```
+
 - **Other Linux bridges:** the Proxmox firewall ignores tagged frames there by default. On every node, let it check them:
 
   ```bash
