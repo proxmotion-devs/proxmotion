@@ -55,7 +55,7 @@ final class LiveMetrics
     {
         $last = Cache::get('dashboard.collected_at');
 
-        return ! is_int($last) || now()->getTimestamp() - $last >= (int) PanelSettings::get('dashboard_refresh_seconds') - 2;
+        return ! is_numeric($last) || now()->getTimestamp() - (int) $last >= (int) PanelSettings::get('dashboard_refresh_seconds') - 2;
     }
 
     /**
