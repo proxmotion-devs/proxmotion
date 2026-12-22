@@ -108,7 +108,7 @@ long it was there and how that is known (`ErrorEnd`):
 
 | `recovered_by` | Shown as | Meaning |
 | --- | --- | --- |
-| `success` | Solved | the same operation succeeded afterwards |
+| `success` | Solved | the same operation succeeded afterwards; for mail, any message that went out, unless the mail server had refused the failed one |
 | `check` | Solved | a check of what was wrong passed |
 | `quiet` | Not seen again | not confirmed: it did not come back for 36 hours; its length counts until it was last seen |
 | `gone` | Closed | the record was removed or reinstalled, or the service switched off |

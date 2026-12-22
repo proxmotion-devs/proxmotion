@@ -51,7 +51,7 @@ final class ServerSearchTest extends AdminTestCase
 
         $this->getJson(self::URL.'?search='.$server->uuid)
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.uuid', $server->uuid);
-        $this->getJson(self::URL.'?search='.substr($server->uuid, 0, 12))
+        $this->getJson(self::URL.'?search='.strtoupper(substr($server->uuid, 0, 12)))
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.uuid', $server->uuid);
         $this->get('/admin/servers?search='.$server->uuid)
             ->assertOk()->assertInertia(fn ($page) => $page->has('servers.data', 1)->where('servers.data.0.uuid', $server->uuid));

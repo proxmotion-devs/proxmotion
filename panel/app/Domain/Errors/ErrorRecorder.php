@@ -231,6 +231,18 @@ final class ErrorRecorder
     }
 
     /**
+     * A message went out, so the mail server works again. One it refused says
+     * something about its recipient or content: a message to somebody else
+     * does not settle that.
+     */
+    public function mailDelivered(): void
+    {
+        $this->recoverUnseen(['panel'], now(), ErrorEnd::Success, fn (Builder $query) => $query
+            ->where('code', ErrorCode::MailDeliveryFailed->value)
+            ->where('summary', 'not like', 'Expected response code%'));
+    }
+
+    /**
      * Errors of pages, jobs and scripts that did not happen again for QUIET_HOURS.
      */
     public function recoverQuiet(): void
