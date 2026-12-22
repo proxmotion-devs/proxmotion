@@ -7,6 +7,7 @@ namespace Tests\Feature\Admin;
 use App\Domain\Errors\HealthErrors;
 use App\Domain\Health\HealthCheck;
 use App\Domain\Health\HealthSource;
+use App\Domain\Health\Heartbeats;
 use App\Domain\Health\PanelHealthSource;
 use App\Domain\Installation\Requirement;
 use App\Domain\Installation\Requirements;
@@ -15,12 +16,17 @@ use App\Jobs\HealthHeartbeat;
 use App\Models\ErrorGroup;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbFallback;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Mockery;
+use PDOException;
+use RedisException;
 use RuntimeException;
 use Tests\Concerns\ReadsNumbersAsStrings;
 
@@ -106,7 +112,9 @@ final class SystemHealthTest extends AdminTestCase
     {
         config(['queue.default' => 'redis']);
         $source = app(PanelHealthSource::class);
-        foreach (['worker', 'scheduler'] as $component) {
+        foreach (['scheduler', 'worker'] as $component) {
+            // The scheduler runs while the worker is looked at.
+            Cache::put('health:scheduler', now()->timestamp);
             Cache::forget('health:'.$component);
             $this->assertSame('critical', $source->heartbeat($component)[0]->status);
             $this->assertNull($source->heartbeat($component)[0]->observed_at);
@@ -119,6 +127,63 @@ final class SystemHealthTest extends AdminTestCase
         $this->assertSame('ok', $source->heartbeat('worker')[0]->status);
         config(['queue.default' => 'sync']);
         $this->assertSame('critical', $source->heartbeat('worker')[0]->status);
+    }
+
+    public function test_a_stopped_scheduler_does_not_accuse_the_worker(): void
+    {
+        config(['queue.default' => 'redis']);
+        $source = app(PanelHealthSource::class);
+        Heartbeats::beat('scheduler');
+        Heartbeats::beat('worker');
+
+        $this->travel(4)->minutes();
+        $this->assertSame('critical', $source->heartbeat('scheduler')[0]->status);
+        $this->assertSame('unknown', $source->heartbeat('worker')[0]->status);
+
+        // Back again: the worker has three minutes to answer its first heartbeat.
+        Heartbeats::beat('scheduler');
+        $this->assertSame('ok', $source->heartbeat('scheduler')[0]->status);
+        $this->assertSame('unknown', $source->heartbeat('worker')[0]->status);
+
+        foreach (range(1, 4) as $ignored) {
+            $this->travel(1)->minutes();
+            Heartbeats::beat('scheduler');
+        }
+
+        $this->assertSame('critical', $source->heartbeat('worker')[0]->status);
+        Heartbeats::beat('worker');
+        $this->assertSame('ok', $source->heartbeat('worker')[0]->status);
+    }
+
+    public function test_one_service_that_is_down_is_one_problem(): void
+    {
+        foreach ([['redis', RedisException::class, ['cache', 'queue', 'queueAge']], ['database', PDOException::class, ['databaseSize', 'cache', 'failedJobs']]] as [$service, $exception, $others]) {
+            $fake = Mockery::mock(PanelHealthSource::class)->makePartial();
+
+            foreach ([$service, ...$others] as $method) {
+                $fake->shouldReceive($method)->andThrow(new $exception('Connection refused at secret-host'));
+            }
+
+            $checks = collect($fake->checks())->keyBy('key');
+            $this->assertSame('critical', $checks[$service]->status);
+
+            foreach ($others as $method) {
+                $this->assertSame('unknown', $checks[Str::snake($method)]->status, $method);
+                $this->assertStringStartsWith('Not checked:', $checks[Str::snake($method)]->message);
+            }
+
+            $this->assertStringNotContainsString('secret-host', json_encode($checks, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public function test_the_worker_heartbeat_is_queued_at_once(): void
+    {
+        Queue::fake();
+        $event = collect(app(Schedule::class)->events())->sole(fn (Event $event): bool => $event->description === 'health:worker');
+        $event->run($this->app);
+
+        // While the event still exists, as in a schedule:run that lasts a minute.
+        Queue::assertPushed(HealthHeartbeat::class, 1);
     }
 
     public function test_the_native_host_agent_is_not_asked_for_in_docker(): void

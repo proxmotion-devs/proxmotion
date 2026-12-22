@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\MeasureClock;
+use App\Domain\Health\Heartbeats;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
@@ -59,9 +60,12 @@ Schedule::command('updates:check')->dailyAt('04:15')->when(fn (): bool => (bool)
 // Internet time (docs/adr/0077): each host has a clock of its own, so not onOneServer; also while the panel is down.
 Schedule::command('clock:measure')->everyMinute()->when(fn (): bool => MeasureClock::due())->withoutOverlapping(2)->evenInMaintenanceMode();
 
-Schedule::call(fn () => Cache::put('health:scheduler', (int) now()->timestamp, 600))
+Schedule::call(fn () => Heartbeats::beat('scheduler'))
     ->name('health:scheduler')->everyMinute();
-Schedule::call(fn () => HealthHeartbeat::dispatch())
+// Not an arrow function: the event would keep the pending dispatch, and queue it only when schedule:run ends a minute later.
+Schedule::call(function (): void {
+    HealthHeartbeat::dispatch();
+})
     ->name('health:worker')->everyMinute();
 
 // Keep nodes, storages, bridges and templates in sync with Proxmox.

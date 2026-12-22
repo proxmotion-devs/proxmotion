@@ -89,6 +89,10 @@ What counts as an open error:
   success that would close them: they end when they did not come back for 36
   hours: longer than a day, so what fails once a day stays one open error.
   Coming back later opens them again.
+- One service that is down is one error: while Redis or the database does not
+  answer, the checks that need it are not judged. The scheduler asks the worker
+  for its heartbeat, so the worker is judged only once the scheduler has run
+  for three minutes.
 - The worker's heartbeat is not missing while the worker is busy with a job,
   at most as long as a job may run.
 - An ignored alert returns when an error comes back after it had recovered or
