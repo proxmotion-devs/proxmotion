@@ -2115,15 +2115,22 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 - [ ] **EC7** — In all three themes, both languages and on a phone.
 - [ ] **NC1** — VM with addresses on `vmbr0` untagged and on a tagged VLAN: created, reinstalled
   and restarted with two cards, each address on its own card inside Linux, both gateways
-  reachable as expected, the default route on the primary's card.
+  reachable as expected, the default route on the primary's card. Partial (2026-12-22, PVE 9.3.1,
+  Debian 13): both gateways reached, kept across a restart. Open: the reinstall.
 - [ ] **NC2** — Adding and removing an address of another VLAN on a running VM plugs and unplugs
   the card without a restart; MAC addresses stay the same on *Apply again* and after a pool edit.
+  Partial (2026-12-22, PVE 9.3.1, Debian 13): a VLAN 429 card plugged without a restart. Open: the
+  removal, *Apply again*, a pool edit.
 - [ ] **NC3** — The same for an LXC container.
 - [ ] **NC4** — The same for Windows Server 2022 and FreeBSD.
-- [ ] **NC5** — Anti-spoofing holds per card: a source address of the other card is dropped.
+- [x] ~~**NC5** — Anti-spoofing holds per card: a source address of the other card is dropped~~
+  (2026-12-22, PVE 9.3.1, Debian 13).
 - [ ] **NC6** — Changing a card's bridge, tag or MAC in Proxmox, or deleting it, is named in the
   drift report with both values and closes once repaired.
 - [ ] **NC7** — Snapshots, backups and moves of a server with two cards.
+- [ ] **NC8** — A guest on an untagged card of a VLAN-aware bridge cannot reach another VLAN by
+  tagging its own frames: new servers get `trunks=1`, an older one is reported
+  as *a network card can reach other VLANs* until *Apply again*. The same on a traditional bridge, for a VM and a container.
 
 ### 20.2e Customer backups (1.0.8-beta.4, ADR 0074)
 
