@@ -8,6 +8,7 @@ use App\Domain\Migration\AdoptServer;
 use App\Domain\Networking\ProtectedAddresses;
 use App\Enums\NetworkModel;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\BillingSystem;
 use App\Models\Cluster;
 use App\Models\IpAddress;
@@ -120,6 +121,7 @@ class AdoptionController extends Controller
             throw ValidationException::withMessages(['vmid' => __('Could not connect to Proxmox: :error', ['error' => $e->getMessage()])]);
         }
 
+        AuditLog::record('server.adopted', $admin, $server, ['hostname' => $server->hostname, 'vmid' => $server->vmid, 'external_id' => $server->external_id], $request->ip());
         $this->toast('success', 'VM :vmid is now managed by the panel.', ['vmid' => (string) $server->vmid]);
 
         return to_route('admin.servers.show', $server);

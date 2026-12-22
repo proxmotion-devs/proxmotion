@@ -67,6 +67,25 @@ class ClusterManagementTest extends AdminTestCase
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/api2/json/version'));
     }
 
+    public function test_cluster_changes_are_audited_without_the_secret(): void
+    {
+        Queue::fake();
+        $this->fakeProxmox();
+        $location = Location::factory()->create();
+
+        $this->post(route('admin.clusters.store'), $this->payload($location));
+        $cluster = Cluster::query()->sole();
+        $this->put(route('admin.clusters.update', $cluster), $this->payload($location, ['name' => 'fra2-cluster', 'token_secret' => 'another-secret']))->assertSessionHasNoErrors();
+        $this->delete(route('admin.clusters.destroy', $cluster));
+
+        $this->assertModelMissing($cluster);
+        $entries = AuditLog::query()->orderBy('id')->get();
+        $this->assertSame(['cluster.created', 'cluster.updated', 'cluster.deleted'], $entries->pluck('action')->all());
+        $this->assertSame([$this->admin->id], $entries->pluck('user_id')->unique()->all());
+        $this->assertEqualsCanonicalizing(['name', 'token_secret'], $entries[1]->properties['changed'] ?? null);
+        $this->assertStringNotContainsString('-secret', $entries->toJson());
+    }
+
     public function test_a_cluster_is_not_saved_when_proxmox_rejects_the_token()
     {
         Queue::fake();
