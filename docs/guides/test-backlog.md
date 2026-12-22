@@ -1447,7 +1447,7 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 | IP pools: generate, reserve, per-address MAC, search | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `IpPoolManagementTest`, `GenerateIpAddressesTest` | SV9 |
 | Removing a node Proxmox no longer lists (ADR 0057) | AUTOMATED_ONLY | — | `NodeRemovalTest` | SV10 |
 | Deleting a node disk Proxmox no longer reports | AUTOMATED_ONLY | — | `StorageHealthTest` | SV11 |
-| Console session limits (one per server, idle, cap) | PARTIALLY_VERIFIED | 2026-12-20, 1.0.6-beta.5 | `deploy/console-proxy` `proxy.test.js` | SV12 |
+| Console session limits (one per server, idle, cap) | VERIFIED | 2026-12-22, 1.0.8-beta.5 candidate | `deploy/console-proxy` `proxy.test.js` | SV12 |
 | Create wizard: custom placement, maintenance node, inactive template | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ServerManagementTest` | SV13 |
 | Stuck task *Mark as failed* | VERIFIED | K8 | `StuckTaskTest` | — |
 | Adoption and *Add to pool* | VERIFIED | K14, K21, T14 | `ServerManagementTest` | — |
@@ -1708,9 +1708,10 @@ same time must fail with a readable message and change nothing.
     eligible test addresses. Automated: `BulkProvisioningTest`.
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: five servers in one batch,
   spread over both clusters as the preview said (*four addresses fit*); the row without an
-  address failed with that reason and passed on *Retry* once one was free; a second batch ran at
-  the same time. No VMID or address was given twice. Ten rows were not tried, for want of
-  addresses.
+  address failed with that reason and passed on *Retry* once one was free. Of a second batch
+  started meanwhile, the server for the busy cluster waited until the first batch's was ready: no two
+  creations of a cluster overlapped. No VMID or address was given twice. Ten rows were not tried, for
+  want of addresses.
 - [x] **SV2** — *Bulk terminate* five servers, one of them busy → hostnames confirmed, the busy
   one refused, the others terminated and audited one by one.
   - **AUTOMATED_ONLY** — `ServerManagementTest`.
@@ -1778,12 +1779,12 @@ same time must fail with a readable message and change nothing.
 - [ ] **SV11** — Detach a physical disk from a node → the disk is kept as not present until an
   administrator deletes it. *Needs:* a node disk that can be detached.
   - **AUTOMATED_ONLY** — `StorageHealthTest`.
-- [ ] **SV12** — Open a second console for a server while one is open, leave one idle for 15
+- [x] **SV12** — Open a second console for a server while one is open, leave one idle for 15
   minutes, keep one open past 60 minutes → the limits close them as designed.
-  - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5: two real noVNC browser tabs
+  - **VERIFIED** — 2026-12-20 and 2026-12-22, PVE 9.3.1. On v1.0.6-beta.5, two real noVNC browser tabs
     opened for one disposable guest; the first disconnected and the second remained connected.
     After the default idle interval, both unattended tabs displayed “Disconnected after inactivity.”
-    The active 60-minute maximum duration assertion remains open. Automated:
+    On the 1.0.8-beta.5 candidate, a console in use closed with “Session expired” after an hour. Automated:
     `deploy/console-proxy` tests.
 - [x] **SV13** — The create wizard with custom resources on a single node in maintenance and a
   storage not marked *Use for servers*, and with an inactive template → created where chosen,
@@ -2211,7 +2212,8 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
 - [x] **EC9** — *Check now* on a stopped Redis, a failed guest check and an unreachable cluster:
   still failing while broken, solved once repaired.
-  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1. While Redis is stopped the panel answers 503, as its
+  sessions are there; once it was back, *Check now* closed both of its errors at once.
 - [ ] **SH2** — *System health* lists a stopped service first with since when it fails, and the
   figures of each check are right on a native and a Compose install.
   - **PARTIALLY_VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: a stopped service is listed
