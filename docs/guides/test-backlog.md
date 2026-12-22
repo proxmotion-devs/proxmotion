@@ -2116,6 +2116,13 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   and mail; *Resolved for me* hides one until it happens again. No password, token or cookie is
   in any message.
 - [ ] **EC7** — In all three themes, both languages and on a phone.
+- [ ] **EC8** — A solved error leaves the list and is under *Past problems* with the right time,
+  length and reason; more load while scrolling, also with a filter. Coming back lists it again
+  with the earlier time on its page.
+- [ ] **EC9** — *Check now* on a stopped Redis, a failed guest check and an unreachable cluster:
+  still failing while broken, solved once repaired.
+- [ ] **SH2** — *System health* lists a stopped service first with since when it fails, and the
+  figures of each check are right on a native and a Compose install.
 - [ ] **NC1** — VM with addresses on `vmbr0` untagged and on a tagged VLAN: created, reinstalled
   and restarted with two cards, each address on its own card inside Linux, both gateways
   reachable as expected, the default route on the primary's card. Partial (2026-12-22, PVE 9.3.1,

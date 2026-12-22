@@ -216,7 +216,7 @@ SDK imports: ThemesProps, screenLinks, useThemes
 
 Phase 8 | pages/admin/SystemHealth.vue | covered
 Panel runtime observations, heartbeat freshness and safe fix hints.
-Inputs: checks
+Inputs: checks, problems?
 Page test: resources/js/pages/admin/SystemHealth.test.ts
 SDK imports: StatusTone, SystemHealthProps, mergeClasses, screenLinks, useSystemHealth
 
@@ -235,14 +235,14 @@ SDK imports: ActivityLogProps, StatusTone, ThemePaginator, mergeClasses, screenL
 
 Phase 8 | pages/admin/errors/Index.vue | covered
 Errors the reader may see, filters, paging and state.
-Inputs: errors, filters, states, severities, sources, codes, canResolve
+Inputs: errors, past, filters, severities, sources, codes, canResolve
 Controller routes: @/routes/admin/errors:index
 SDK imports: ErrorCenterProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useErrorCenter, useFormatters, usePagination
 
 Phase 8 | pages/admin/errors/Show.vue | covered
 Explanation, steps to fix, samples and resolving for oneself.
-Inputs: error, samples, canResolve
-Controller routes: @/routes/admin/errors:reopen,resolve | @/routes/admin:help
+Inputs: error, episodes?, samples, canResolve
+Controller routes: @/routes/admin/errors:check,reopen,resolve | @/routes/admin:help
 SDK imports: ErrorDetailsProps, StatusTone, mergeClasses, screenLinks, useErrorDetails, useFormatters
 
 Phase 8 | pages/admin/backup-targets/Index.vue | covered

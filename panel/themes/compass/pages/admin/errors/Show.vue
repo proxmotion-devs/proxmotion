@@ -20,11 +20,14 @@ const {
     pending,
     resolve,
     reopen,
+    check,
     replacements,
     parameters,
     guideUrl,
     helpUrl,
     state,
+    verdict,
+    end,
     parameterLabels,
     severityLabels,
     severityTones,
@@ -65,6 +68,29 @@ const { formatDateTime } = useFormatters();
                 {{ $t('Reopen') }}
             </button>
         </template>
+        <h2>{{ $t('Is it solved?') }}</h2>
+        <p v-if="verdict" data-test="error-verdict">{{ $t(verdict) }}</p>
+        <button
+            v-if="error.can_check"
+            type="button"
+            :disabled="pending !== null"
+            data-test="check-error"
+            @click="check"
+        >
+            {{ $t('Check now') }}
+        </button>
+        <p v-if="error.opened_at">
+            {{ $t('Began') }}: {{ formatDateTime(error.opened_at) }}
+        </p>
+        <p v-if="error.recovered_at">
+            {{ $t('Ended') }}: {{ formatDateTime(error.recovered_at) }}
+            <template v-if="error.lasted"
+                >·
+                {{
+                    $t('Lasted :duration', { duration: error.lasted })
+                }}</template
+            >
+        </p>
         <h2>{{ $t('What happened') }}</h2>
         <p>{{ $t(error.explanation, replacements) }}</p>
         <pre v-if="error.summary" class="break-words whitespace-pre-wrap">{{
@@ -95,6 +121,7 @@ const { formatDateTime } = useFormatters();
             }}</Link>
             <template v-else>{{ error.subject.label }}</template>
         </p>
+        <p v-if="error.place">{{ $t('Place') }}: {{ error.place }}</p>
         <p v-for="[key, value] in parameters" :key="key">
             {{ $t(parameterLabels[key] ?? key) }}: {{ value }}
         </p>
@@ -106,6 +133,23 @@ const { formatDateTime } = useFormatters();
             {{ $t('First seen') }}: {{ formatDateTime(error.first_seen_at) }} ·
             {{ $t('Last seen') }}: {{ formatDateTime(error.last_seen_at) }}
         </p>
+        <template v-if="episodes && episodes.length > 0">
+            <h2>{{ $t('It was there before') }}</h2>
+            <p
+                v-for="episode in episodes"
+                :key="episode.id"
+                data-test="error-episodes"
+            >
+                <StatusBadge
+                    :tone="end(episode.ended_by).tone"
+                    :label="end(episode.ended_by).label"
+                />
+                {{ formatDateTime(episode.opened_at) }} –
+                {{ formatDateTime(episode.ended_at) }} · ×{{
+                    episode.occurrences
+                }}
+            </p>
+        </template>
         <template v-if="samples.length > 0">
             <h2>{{ $t('Latest occurrences') }}</h2>
             <article

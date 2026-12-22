@@ -1,16 +1,19 @@
-import { computed } from 'vue';
+import { usePoll } from '@inertiajs/vue3';
+import { computed, watch } from 'vue';
 import {
+    errorEnd,
     errorReplacements,
     errorSourceLabels,
     errorState,
     severityLabels,
     severityTones,
+    type ErrorEnd,
     type ErrorParameters,
     type ErrorRow,
 } from '@/lib/errors';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import { help } from '@/routes/admin';
-import { reopen, resolve } from '@/routes/admin/errors';
+import { check, reopen, resolve } from '@/routes/admin/errors';
 
 export type ErrorSample = {
     uuid: string;
@@ -20,6 +23,15 @@ export type ErrorSample = {
     stage: string | null;
     release: string | null;
     reference: string | null;
+};
+/** An earlier time the error was there. */
+export type ErrorEpisode = {
+    id: number;
+    opened_at: string | null;
+    ended_at: string | null;
+    ended_by: ErrorEnd | null;
+    lasted: string | null;
+    occurrences: number;
 };
 export type Props = {
     error: ErrorRow & {
@@ -31,7 +43,16 @@ export type Props = {
         help: string | null;
         /** The record's page, while it exists. */
         href: string | null;
+        /** Location, cluster and node. */
+        place?: string | null;
+        /** Since when it is there this time. */
+        opened_at?: string | null;
+        /** What closes it while it is open (English key). */
+        closes?: string | null;
+        /** Whether the panel can look now if it is still there. */
+        can_check?: boolean;
     };
+    episodes?: ErrorEpisode[];
     samples: ErrorSample[];
     canResolve: boolean;
 };
@@ -69,6 +90,17 @@ const parameterLabels: Record<string, string> = {
 /** One error of the error center: what it means and how to fix it. */
 export function useErrorDetails(props: Props) {
     const { pending, visit } = usePendingVisit();
+    // Checks of servers and clusters run in the queue: their result shows here.
+    const { start, stop } = usePoll(
+        10000,
+        { only: ['error', 'episodes', 'samples'] },
+        { autoStart: false },
+    );
+    watch(
+        () => props.error.recovered_at === null,
+        (open) => (open ? start() : stop()),
+        { immediate: true },
+    );
 
     return {
         pending,
@@ -77,6 +109,8 @@ export function useErrorDetails(props: Props) {
             visit('resolve', resolve(props.error.uuid), {
                 data: { generation: props.error.generation },
             }),
+        /** Looks now whether it is still there. */
+        check: () => visit('check', check(props.error.uuid)),
         reopen: () => visit('reopen', reopen(props.error.uuid)),
         replacements: computed(() => errorReplacements(props.error.parameters)),
         parameters: computed(() =>
@@ -95,6 +129,13 @@ export function useErrorDetails(props: Props) {
                 : `${help().url}#${props.error.help}`,
         ),
         state: computed(() => errorState(props.error)),
+        /** Whether it is solved and how that is known (English key). */
+        verdict: computed(() =>
+            props.error.recovered_at === null
+                ? (props.error.closes ?? null)
+                : errorEnd(props.error.recovered_by).text,
+        ),
+        end: errorEnd,
         parameterLabels,
         severityLabels,
         severityTones,

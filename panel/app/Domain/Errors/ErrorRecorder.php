@@ -6,6 +6,7 @@ namespace App\Domain\Errors;
 
 use App\Domain\Notifications\AdminNotifier;
 use App\Models\ApiToken;
+use App\Models\ErrorEpisode;
 use App\Models\ErrorGroup;
 use App\Models\ErrorOccurrence;
 use Carbon\CarbonInterface;
@@ -33,8 +34,11 @@ final class ErrorRecorder
 
     private const int SAMPLES_PER_DAY = 20;
 
+    /** Earlier episodes kept of one error. */
+    private const int EPISODES = 20;
+
     /** Errors noticed where nothing reports a later success: they end when they stop coming back. */
-    private const array WITHOUT_SUCCESS = ['panel', 'web', 'queue', 'browser'];
+    public const array WITHOUT_SUCCESS = ['panel', 'web', 'queue', 'browser'];
 
     /** Clearly longer than a day, or what fails once a day would end and come back every day. */
     private const int QUIET_HOURS = 36;
@@ -43,7 +47,7 @@ final class ErrorRecorder
     private const int OUTAGE_QUIET_MINUTES = 10;
 
     /** What a query fails with when the database cannot be reached, not when the query is wrong. */
-    private const array DATABASE_OUTAGES = ['SQLSTATE 1040', 'SQLSTATE 1045', 'SQLSTATE 2002', 'SQLSTATE 2006', 'SQLSTATE 08004', 'SQLSTATE 08006', 'SQLSTATE 08S01'];
+    public const array DATABASE_OUTAGES = ['SQLSTATE 1040', 'SQLSTATE 1045', 'SQLSTATE 2002', 'SQLSTATE 2006', 'SQLSTATE 08004', 'SQLSTATE 08006', 'SQLSTATE 08S01'];
 
     /** @var WeakMap<Throwable, true> exceptions an adapter has recorded already */
     private WeakMap $claimed;
@@ -176,7 +180,7 @@ final class ErrorRecorder
     /**
      * What failed works again: its open errors are marked as recovered.
      */
-    public function recover(string $source, ?string $operation = null, ?Model $about = null): void
+    public function recover(string $source, ?string $operation = null, ?Model $about = null, ErrorEnd $by = ErrorEnd::Success): void
     {
         try {
             $uuid = $about?->getAttribute('uuid') ?? $about?->getKey();
@@ -186,7 +190,7 @@ final class ErrorRecorder
                 ->where('operation', $operation)
                 ->where('subject_uuid', $uuid === null ? null : (string) $uuid)
                 ->whereNull('recovered_at')
-                ->update(['recovered_at' => now()]);
+                ->update(['recovered_at' => now(), 'recovered_by' => $by->value]);
         } catch (Throwable $e) {
             $this->diagnose($e);
         }
@@ -198,7 +202,7 @@ final class ErrorRecorder
      *
      * @param  Closure(Builder<ErrorGroup>): mixed  $narrow
      */
-    public function recoverAbout(Model $about, Closure $narrow): void
+    public function recoverAbout(Model $about, Closure $narrow, ErrorEnd $by): void
     {
         try {
             $query = ErrorGroup::query()
@@ -206,7 +210,7 @@ final class ErrorRecorder
                 ->where('subject_uuid', (string) ($about->getAttribute('uuid') ?? $about->getKey()))
                 ->whereNull('recovered_at');
             $narrow($query);
-            $query->update(['recovered_at' => now()]);
+            $query->update(['recovered_at' => now(), 'recovered_by' => $by->value]);
         } catch (Throwable $e) {
             $this->diagnose($e);
         }
@@ -216,10 +220,12 @@ final class ErrorRecorder
      * A page or job that met the outage says nothing when it is over; the
      * health check of the service does. A query that is wrong keeps failing
      * with the database up, so only lost connections end here.
+     *
+     * @param  bool  $asked  an administrator had it checked: no quiet minutes to wait for
      */
-    public function recoverOutage(ErrorCode $code): void
+    public function recoverOutage(ErrorCode $code, bool $asked = false): void
     {
-        $this->recoverUnseen(['panel'], now()->subMinutes(self::OUTAGE_QUIET_MINUTES), fn (Builder $query) => $query
+        $this->recoverUnseen(['panel'], $asked ? now() : now()->subMinutes(self::OUTAGE_QUIET_MINUTES), ErrorEnd::Check, fn (Builder $query) => $query
             ->where('code', $code->value)
             ->when($code === ErrorCode::DatabaseFailed, fn (Builder $query) => $query->whereIn('summary', self::DATABASE_OUTAGES)));
     }
@@ -229,19 +235,19 @@ final class ErrorRecorder
      */
     public function recoverQuiet(): void
     {
-        $this->recoverUnseen(self::WITHOUT_SUCCESS, now()->subHours(self::QUIET_HOURS), fn (Builder $query) => $query);
+        $this->recoverUnseen(self::WITHOUT_SUCCESS, now()->subHours(self::QUIET_HOURS), ErrorEnd::Quiet, fn (Builder $query) => $query);
     }
 
     /**
      * @param  list<string>  $sources
      * @param  Closure(Builder<ErrorGroup>): mixed  $narrow
      */
-    private function recoverUnseen(array $sources, CarbonInterface $since, Closure $narrow): void
+    private function recoverUnseen(array $sources, CarbonInterface $since, ErrorEnd $by, Closure $narrow): void
     {
         try {
             $query = ErrorGroup::query()->whereIn('source', $sources)->whereNull('recovered_at')->where('last_seen_at', '<=', $since);
             $narrow($query);
-            $query->update(['recovered_at' => now()]);
+            $query->update(['recovered_at' => now(), 'recovered_by' => $by->value]);
         } catch (Throwable $e) {
             $this->diagnose($e);
         }
@@ -323,6 +329,10 @@ final class ErrorRecorder
         $generation = $group->generation + 1;
         $opens = $group->occurrences === 0 || $group->recovered_at !== null;
 
+        if ($group->recovered_at !== null) {
+            $this->keepEpisode($group);
+        }
+
         $group->forceFill([
             'occurrences' => $group->occurrences + 1,
             'generation' => $generation,
@@ -332,6 +342,7 @@ final class ErrorRecorder
             'observations' => 1,
             'recent_references' => self::withReference($group->recent_references, $event->correlation),
             'recovered_at' => null,
+            'recovered_by' => null,
         ])->save();
 
         $samples = $group->samples();
@@ -353,6 +364,24 @@ final class ErrorRecorder
         }
 
         return $group;
+    }
+
+    /**
+     * It is back: what is known about the time it was there before.
+     */
+    private function keepEpisode(ErrorGroup $group): void
+    {
+        (new ErrorEpisode)->forceFill([
+            'error_group_id' => $group->id,
+            'opened_at' => $group->opened_at,
+            'ended_at' => $group->recovered_at,
+            'ended_by' => $group->recovered_by,
+            'last_seen_at' => $group->getOriginal('last_seen_at'),
+            'occurrences' => $group->generation - $group->opened_generation + 1,
+        ])->save();
+
+        $kept = $group->episodes()->latest('id')->limit(self::EPISODES)->pluck('id');
+        $group->episodes()->whereNotIn('id', $kept)->delete();
     }
 
     /**

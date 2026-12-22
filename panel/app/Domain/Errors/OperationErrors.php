@@ -69,7 +69,7 @@ final readonly class OperationErrors
         $this->errors->recover('task', $task->type->value, $task->server);
 
         if ($task->type === TaskType::Terminate) {
-            $this->errors->recoverAbout($task->server, fn (Builder $query) => $query);
+            $this->errors->recoverAbout($task->server, fn (Builder $query) => $query, ErrorEnd::Gone);
         }
 
         if ($task->type === TaskType::Reinstall) {
@@ -78,7 +78,7 @@ final readonly class OperationErrors
                 ->where('last_seen_at', '<', $task->started_at ?? $task->created_at)
                 ->where(fn (Builder $query) => $query
                     ->whereIn('source', ['script', 'app', 'app_run', 'verification'])
-                    ->orWhere(fn (Builder $query) => $query->where('source', 'task')->whereIn('operation', self::INSIDE_THE_SYSTEM))));
+                    ->orWhere(fn (Builder $query) => $query->where('source', 'task')->whereIn('operation', self::INSIDE_THE_SYSTEM))), ErrorEnd::Gone);
         }
     }
 
@@ -115,7 +115,7 @@ final readonly class OperationErrors
             if (in_array('gateway', $open, true)) {
                 $query->where('operation', 'not like', 'gateway %');
             }
-        });
+        }, ErrorEnd::Check);
     }
 
     /**

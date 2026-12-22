@@ -6,6 +6,7 @@ namespace App\Domain\Errors;
 
 use App\Domain\Health\HealthCheck;
 use App\Domain\Health\SystemHealth;
+use App\Models\ErrorGroup;
 
 /**
  * Turns what System health observes into errors that last until the check
@@ -25,27 +26,77 @@ final readonly class HealthErrors
     public function collect(): void
     {
         foreach ($this->health->checks() as $check) {
-            if (in_array($check->key, self::SKIPPED, true)) {
-                continue;
-            }
-
-            // Its heartbeat waits in the queue behind the job it is working on.
-            if ($check->key === 'worker' && $check->status !== 'ok' && WorkerActivity::busy()) {
-                continue;
-            }
-
-            if (in_array($check->status, ['critical', 'warning'], true)) {
-                $this->errors->capture(fn (): ErrorEvent => self::event($check));
-            } elseif ($check->status === 'ok') {
-                $this->errors->recover('health', $check->key);
-
-                if (($outage = self::OUTAGES[$check->key] ?? null) !== null) {
-                    $this->errors->recoverOutage($outage);
-                }
-            }
+            $this->settle($check);
         }
 
         $this->errors->recoverQuiet();
+    }
+
+    /**
+     * Look now, because an administrator asked: a service that answers has
+     * ended its outage without the quiet minutes a scheduled look waits for.
+     *
+     * @return string|null what the check of this error said; null when it said nothing about it
+     */
+    public function check(ErrorGroup $group): ?string
+    {
+        $key = self::checks($group);
+        $status = null;
+
+        foreach ($this->health->checks() as $check) {
+            $said = $this->settle($check, asked: $check->key === $key);
+            $status = $check->key === $key ? $said : $status;
+        }
+
+        return $status;
+    }
+
+    /**
+     * The check on System health that tells whether this error is over.
+     */
+    public static function checks(ErrorGroup $group): ?string
+    {
+        if ($group->source === 'health') {
+            return $group->operation;
+        }
+
+        if ($group->source !== 'panel' || ($group->code === ErrorCode::DatabaseFailed->value && ! in_array($group->summary, ErrorRecorder::DATABASE_OUTAGES, true))) {
+            return null;
+        }
+
+        $key = array_search(ErrorCode::tryFrom($group->code), self::OUTAGES, true);
+
+        return $key === false ? null : $key;
+    }
+
+    /**
+     * @return string|null the status it was recorded with; null when it was left alone
+     */
+    private function settle(HealthCheck $check, bool $asked = false): ?string
+    {
+        if (in_array($check->key, self::SKIPPED, true)) {
+            return null;
+        }
+
+        // Its heartbeat waits in the queue behind the job it is working on.
+        if ($check->key === 'worker' && $check->status !== 'ok' && WorkerActivity::busy()) {
+            return null;
+        }
+
+        if (in_array($check->status, ['critical', 'warning'], true)) {
+            $this->errors->capture(fn (): ErrorEvent => self::event($check));
+        } elseif ($check->status === 'disabled') {
+            // Switched off on purpose: there is nothing left to fail.
+            $this->errors->recover('health', $check->key, by: ErrorEnd::Gone);
+        } elseif ($check->status === 'ok') {
+            $this->errors->recover('health', $check->key, by: ErrorEnd::Check);
+
+            if (($outage = self::OUTAGES[$check->key] ?? null) !== null) {
+                $this->errors->recoverOutage($outage, $asked);
+            }
+        }
+
+        return $check->status;
     }
 
     private static function event(HealthCheck $check): ErrorEvent

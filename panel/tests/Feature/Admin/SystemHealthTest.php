@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Admin;
 
+use App\Domain\Errors\HealthErrors;
+use App\Domain\Health\HealthCheck;
+use App\Domain\Health\HealthSource;
 use App\Domain\Health\PanelHealthSource;
 use App\Domain\Installation\Requirement;
 use App\Domain\Installation\Requirements;
 use App\Enums\Permission;
 use App\Jobs\HealthHeartbeat;
+use App\Models\ErrorGroup;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbFallback;
 use Illuminate\Support\Facades\Cache;
@@ -23,6 +27,32 @@ use Tests\Concerns\ReadsNumbersAsStrings;
 final class SystemHealthTest extends AdminTestCase
 {
     use ReadsNumbersAsStrings;
+
+    public function test_problems_come_first_and_link_their_error(): void
+    {
+        $source = Mockery::mock(PanelHealthSource::class);
+        $source->shouldReceive('checks')->andReturn([
+            new HealthCheck('database', 'ok', 'Fine.', ''),
+            new HealthCheck('reverb', 'disabled', 'Off.', ''),
+            new HealthCheck('console', 'unknown', 'Unknown.', ''),
+            new HealthCheck('backup_disk', 'warning', 'Low.', ''),
+            new HealthCheck('storage_disk', 'critical', 'Full.', ''),
+            new HealthCheck('cache', 'ok', 'Fine.', ''),
+        ]);
+        $this->app->instance(HealthSource::class, $source);
+        app(HealthErrors::class)->collect();
+        $error = ErrorGroup::query()->where('operation', 'storage_disk')->sole();
+
+        $this->get('/admin/system-health')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('checks', fn ($checks): bool => collect($checks)->pluck('key')->all() === ['storage_disk', 'backup_disk', 'console', 'database', 'cache', 'reverb'])
+            ->where('problems.storage_disk.uuid', $error->uuid)
+            ->where('problems.storage_disk.recovered_at', null)
+            ->missing('problems.database'));
+
+        // Without the Errors page there is nothing to link.
+        $user = User::factory()->withTwoFactor()->withPermissions([Permission::SystemHealthView])->create();
+        $this->actingAs($user)->get('/admin/system-health')->assertInertia(fn (Assert $page) => $page->where('problems', []));
+    }
 
     public function test_permission_and_unrestricted_scope_are_required_before_collecting(): void
     {
@@ -39,7 +69,7 @@ final class SystemHealthTest extends AdminTestCase
     {
         config(['proxmotion.console.proxy_secret' => 'secret-console-value', 'broadcasting.connections.reverb.secret' => 'secret-reverb-value']);
         $response = $this->get('/admin/system-health')->assertOk();
-        $response->assertInertia(fn (Assert $page) => $page->component('admin/SystemHealth')->has('checks')->where('checks.0.key', 'database'));
+        $response->assertInertia(fn (Assert $page) => $page->component('admin/SystemHealth')->has('checks', fn (Assert $checks) => $checks->each(fn (Assert $check) => $check->hasAll(['key', 'status', 'details'])->etc())));
         $response->assertDontSee('secret-console-value')->assertDontSee('secret-reverb-value')->assertDontSee(storage_path());
     }
 
@@ -66,8 +96,10 @@ final class SystemHealthTest extends AdminTestCase
         }
         DB::shouldReceive('select')->once()->with(Mockery::type('string'), ['panel_test'])->andReturn($rows);
         $checks = app(PanelHealthSource::class)->databaseSize();
-        $this->assertCount(11, $checks);
-        $this->assertSame(['data' => 240, 'indexes' => 120], $checks[0]->parameters);
+        $this->assertCount(1, $checks);
+        $this->assertSame(['total' => '360.0 B', 'data' => '240.0 B', 'indexes' => '120.0 B'], $checks[0]->parameters);
+        $this->assertCount(10, $checks[0]->details);
+        $this->assertSame(['table_0', '30.0 B'], [$checks[0]->details[0]->label, $checks[0]->details[0]->value]);
     }
 
     public function test_worker_and_scheduler_heartbeats_detect_stale_and_missing_work(): void
@@ -128,7 +160,11 @@ final class SystemHealthTest extends AdminTestCase
         $this->assertSame('unknown', $source->queueAge()[0]->status);
         $this->assertSame('ok', $source->failedJobs()[0]->status);
         DB::table('failed_jobs')->insert(['uuid' => 'test', 'connection' => 'redis', 'queue' => 'default', 'payload' => '{}', 'exception' => 'sensitive', 'failed_at' => now()]);
-        $this->assertSame('warning', $source->failedJobs()[0]->status);
+        DB::table('failed_jobs')->insert(['uuid' => 'test-2', 'connection' => 'redis', 'queue' => 'default', 'payload' => json_encode(['displayName' => 'App\\Jobs\\SyncCluster']), 'exception' => 'sensitive', 'failed_at' => now()]);
+        $failed = $source->failedJobs()[0];
+        $this->assertSame('warning', $failed->status);
+        $this->assertSame(['Last failure', 'SyncCluster', '—'], array_column($failed->details, 'label'));
+        $this->assertStringNotContainsString('sensitive', json_encode($failed, JSON_THROW_ON_ERROR));
         config(['queue.failed.driver' => null]);
         $this->assertSame('unknown', $source->failedJobs()[0]->status);
     }

@@ -10,17 +10,22 @@ use App\Support\Broadcasting\ReverbFallback;
 use App\Support\Time\InternetClock;
 use App\Support\Time\InternetTime;
 use Closure;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Number;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Throwable;
 
 class PanelHealthSource implements HealthSource
 {
+    /** Failed jobs looked at to say which ones fail. */
+    private const int FAILURES = 200;
+
     /** @return list<HealthCheck> */
     public function checks(): array
     {
@@ -58,24 +63,56 @@ class PanelHealthSource implements HealthSource
     {
         try {
             return $collect();
-        } catch (Throwable) {
-            // Exceptions may contain connection credentials, SQL or full paths.
-            return [$this->result($key, in_array($key, ['database', 'cache', 'redis', 'queue'], true) ? 'critical' : 'unknown', 'Health observation unavailable.', 'Check this component configuration and the installation guide.')];
+        } catch (Throwable $e) {
+            // Exceptions may contain connection credentials, SQL or full paths: only their kind is shown.
+            return [$this->result($key, in_array($key, ['database', 'cache', 'redis', 'queue'], true) ? 'critical' : 'unknown', 'Health observation unavailable.', 'Check this component configuration and the installation guide.', details: [new HealthDetail('Reason', class_basename($e))])];
         }
     }
 
-    /** @param array<string, string|int|float> $parameters */
-    private function result(string $key, string $status, string $message, string $hint = 'No action required.', array $parameters = [], ?string $observed = null, ?string $guide = null): HealthCheck
+    /**
+     * @param  array<string, string|int|float>  $parameters
+     * @param  list<HealthDetail>  $details
+     */
+    private function result(string $key, string $status, string $message, string $hint = 'No action required.', array $parameters = [], ?string $observed = null, ?string $guide = null, array $details = []): HealthCheck
     {
-        return new HealthCheck($key, $status, $message, $hint, $parameters, $observed ?? now()->toIso8601String(), $guide);
+        return new HealthCheck($key, $status, $message, $hint, $parameters, $observed ?? now()->toIso8601String(), $guide, $details);
+    }
+
+    /**
+     * Facts that are nice to know: a check never fails because of them.
+     *
+     * @param  Closure(): list<HealthDetail>  $collect
+     * @return list<HealthDetail>
+     */
+    private function details(Closure $collect): array
+    {
+        try {
+            return $collect();
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    private static function milliseconds(float $since): string
+    {
+        return number_format((hrtime(true) - $since) / 1e6, 1).' ms';
     }
 
     /** @return list<HealthCheck> */
     public function database(): array
     {
         $version = DB::connection()->getPdo()->getAttribute(\PDO::ATTR_SERVER_VERSION);
+        $details = $this->details(function (): array {
+            $start = hrtime(true);
+            DB::connection()->select('select 1');
 
-        return [$this->result('database', 'ok', 'Database reachable; server version :version.', parameters: ['version' => (string) $version])];
+            return [
+                new HealthDetail('Answer time', self::milliseconds($start)),
+                new HealthDetail('Driver', DB::connection()->getDriverName()),
+            ];
+        });
+
+        return [$this->result('database', 'ok', 'Database reachable; server version :version.', parameters: ['version' => (string) $version], details: $details)];
     }
 
     /** @return list<HealthCheck> */
@@ -91,7 +128,7 @@ class PanelHealthSource implements HealthSource
                 throw new \RuntimeException;
             }
 
-            return [$this->result('database_size', 'ok', 'Database file size: :bytes bytes.', parameters: ['bytes' => $size])];
+            return [$this->result('database_size', 'ok', 'Database file size: :size.', parameters: ['size' => Number::fileSize($size, 1)])];
         }
         if (! in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
             return [$this->result('database_size', 'unknown', 'Database sizing is unavailable for this driver.')];
@@ -104,11 +141,11 @@ class PanelHealthSource implements HealthSource
             $data += (int) $row->data_bytes;
             $indexes += (int) $row->index_bytes;
             if ($i < 10) {
-                $tables[] = $this->result('table_'.$i, 'ok', 'Table :table: :data bytes of data, :indexes bytes of indexes.', parameters: ['table' => (string) $row->name, 'data' => (int) $row->data_bytes, 'indexes' => (int) $row->index_bytes]);
+                $tables[] = new HealthDetail((string) $row->name, Number::fileSize((int) $row->data_bytes + (int) $row->index_bytes, 1));
             }
         }
 
-        return [$this->result('database_size', 'ok', 'Database totals: :data bytes of data, :indexes bytes of indexes.', parameters: ['data' => $data, 'indexes' => $indexes]), ...$tables];
+        return [$this->result('database_size', 'ok', 'Database size: :total (:data of data, :indexes of indexes). The largest tables are listed.', parameters: ['total' => Number::fileSize($data + $indexes, 1), 'data' => Number::fileSize($data, 1), 'indexes' => Number::fileSize($indexes, 1)], details: $tables)];
     }
 
     /** @return list<HealthCheck> */
@@ -145,13 +182,17 @@ class PanelHealthSource implements HealthSource
         if ($connections === []) {
             return [$this->result('redis', 'disabled', 'Redis is not used by cache, queue or sessions.')];
         }
+        $start = hrtime(true);
         foreach (array_unique($connections) as $connection) {
             if (Redis::connection($connection)->ping() === false) {
                 throw new \RuntimeException;
             }
         }
 
-        return [$this->result('redis', 'ok', 'Configured Redis connections are reachable.')];
+        return [$this->result('redis', 'ok', 'Configured Redis connections are reachable.', details: [
+            new HealthDetail('Answer time', self::milliseconds($start)),
+            new HealthDetail('Connections', implode(', ', array_unique($connections))),
+        ])];
     }
 
     /** @return list<HealthCheck> */
@@ -162,8 +203,13 @@ class PanelHealthSource implements HealthSource
             return [$this->result('queue', 'critical', 'An asynchronous queue is not configured.', 'Configure Redis queues and start a queue worker.')];
         }
         $size = Queue::connection()->size();
+        $details = $this->details(fn (): array => [
+            new HealthDetail('Waiting', (string) Queue::connection()->pendingSize()),
+            new HealthDetail('Planned for later', (string) Queue::connection()->delayedSize()),
+            new HealthDetail('Running', (string) Queue::connection()->reservedSize()),
+        ]);
 
-        return [$this->result('queue', 'ok', 'Queue reachable; backlog: :count jobs.', parameters: ['count' => $size])];
+        return [$this->result('queue', 'ok', 'Queue reachable; backlog: :count jobs.', parameters: ['count' => $size], details: $details)];
     }
 
     /** @return list<HealthCheck> */
@@ -194,9 +240,35 @@ class PanelHealthSource implements HealthSource
         if (! in_array(config('queue.failed.driver'), ['database', 'database-uuids'], true)) {
             return [$this->result('failed_jobs', 'unknown', 'Failed job count is unavailable.')];
         }
-        $count = DB::connection(config('queue.failed.database'))->table(config()->string('queue.failed.table'))->count();
+        $jobs = fn (): Builder => DB::connection(config('queue.failed.database'))->table(config()->string('queue.failed.table'));
+        $count = $jobs()->count();
+        $details = $count === 0 ? [] : $this->details(fn (): array => $this->failures($jobs()->latest('id')->limit(self::FAILURES)->get(['payload', 'failed_at'])->all()));
 
-        return [$this->result('failed_jobs', $count > 0 ? 'warning' : 'ok', 'Failed jobs: :count.', 'Inspect failed jobs and their causes before retrying.', ['count' => $count])];
+        return [$this->result('failed_jobs', $count > 0 ? 'warning' : 'ok', 'Failed jobs: :count.', 'Inspect failed jobs and their causes before retrying.', ['count' => $count], details: $details)];
+    }
+
+    /**
+     * Which of the latest jobs failed how often, by the name of their class only.
+     *
+     * @param  array<array-key, object>  $jobs
+     * @return list<HealthDetail>
+     */
+    private function failures(array $jobs): array
+    {
+        $names = array_count_values(array_map(function (object $job): string {
+            $payload = json_decode((string) ($job->payload ?? ''), true);
+            $name = is_array($payload) ? ($payload['displayName'] ?? null) : null;
+
+            return is_string($name) && preg_match('/^[\w\\\\]+$/', $name) === 1 ? class_basename($name) : '—';
+        }, $jobs));
+        arsort($names);
+        $details = [new HealthDetail('Last failure', Carbon::parse((string) ($jobs[0]->failed_at ?? ''))->toIso8601String(), date: true)];
+
+        foreach (array_slice($names, 0, 5, true) as $name => $times) {
+            $details[] = new HealthDetail((string) $name, '×'.$times);
+        }
+
+        return $details;
     }
 
     /** @return list<HealthCheck> */
@@ -285,7 +357,7 @@ class PanelHealthSource implements HealthSource
         }
         $percent = $free / $total * 100;
 
-        return [$this->result($key, $percent < 5 ? 'critical' : ($percent < 15 ? 'warning' : 'ok'), 'Disk free: :free of :total bytes (:percent%).', 'Free disk space or expand this volume. These volumes may share the same filesystem.', ['free' => $free, 'total' => $total, 'percent' => round($percent, 1)])];
+        return [$this->result($key, $percent < 5 ? 'critical' : ($percent < 15 ? 'warning' : 'ok'), 'Free: :free of :total (:percent%).', 'Free disk space or expand this volume. These volumes may share the same filesystem.', ['free' => Number::fileSize($free, 1), 'total' => Number::fileSize($total, 1), 'percent' => round($percent, 1)])];
     }
 
     /** @return array{float|false, float|false} */
@@ -301,7 +373,12 @@ class PanelHealthSource implements HealthSource
         $missing = array_values(array_map(fn ($requirement): string => $requirement->label, array_filter($requirements, fn ($requirement): bool => $requirement->required && ! $requirement->passed)));
         $ok = ! Requirements::missing($requirements);
 
-        return [$this->result('php', $ok ? 'ok' : 'critical', 'PHP :version; memory limit :limit; missing extensions: :missing.', 'Use a supported PHP version and install the required extensions. Worker PHP settings may differ.', ['version' => PHP_VERSION, 'limit' => (string) ini_get('memory_limit'), 'missing' => $missing === [] ? '-' : implode(', ', $missing)])];
+        return [$this->result('php', $ok ? 'ok' : 'critical', 'PHP :version; memory limit :limit; missing extensions: :missing.', 'Use a supported PHP version and install the required extensions. Worker PHP settings may differ.', ['version' => PHP_VERSION, 'limit' => (string) ini_get('memory_limit'), 'missing' => $missing === [] ? '-' : implode(', ', $missing)], details: [
+            new HealthDetail('Largest upload', (string) ini_get('upload_max_filesize')),
+            new HealthDetail('Largest request', (string) ini_get('post_max_size')),
+            new HealthDetail('Longest request', (string) ini_get('max_execution_time').' s'),
+            new HealthDetail('OPcache', extension_loaded('Zend OPcache') && filter_var(ini_get('opcache.enable'), FILTER_VALIDATE_BOOL) ? __('On') : __('Off')),
+        ])];
     }
 
     /** @return list<HealthCheck> */
@@ -324,6 +401,6 @@ class PanelHealthSource implements HealthSource
             return ['bytes' => $bytes, 'at' => now()->toIso8601String()];
         });
 
-        return [$this->result($key, 'ok', 'Directory size: :bytes bytes.', 'Review retention before removing old logs or stored data.', ['bytes' => $observation['bytes']], $observation['at'])];
+        return [$this->result($key, 'ok', 'Directory size: :size.', 'Review retention before removing old logs or stored data.', ['size' => Number::fileSize($observation['bytes'], 1)], $observation['at'])];
     }
 }

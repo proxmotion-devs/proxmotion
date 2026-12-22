@@ -6,12 +6,21 @@ import CompassShow from '../../../../../themes/compass/pages/admin/errors/Show.v
 import DefaultIndex from '../../../../../themes/default/pages/admin/errors/Index.vue';
 import DefaultShow from '../../../../../themes/default/pages/admin/errors/Show.vue';
 
-const { visit } = vi.hoisted(() => ({ visit: vi.fn() }));
+const { visit, start, stop } = vi.hoisted(() => ({
+    visit: vi.fn(),
+    start: vi.fn(),
+    stop: vi.fn(),
+}));
 vi.mock('@inertiajs/vue3', async (original) => ({
     ...(await original<typeof import('@inertiajs/vue3')>()),
     Head: { render: () => null },
     Link: { props: ['href'], template: '<a><slot /></a>' },
+    InfiniteScroll: {
+        props: ['data'],
+        template: '<div :data-scroll="data"><slot /></div>',
+    },
     router: { visit },
+    usePoll: () => ({ start, stop }),
     usePage: () => ({ props: { locale: 'en' } }),
 }));
 
@@ -43,7 +52,11 @@ const global = {
     stubs: { GuideBox: { template: '<div><slot /></div>' } },
 };
 
-beforeEach(() => visit.mockReset());
+beforeEach(() => {
+    visit.mockReset();
+    start.mockReset();
+    stop.mockReset();
+});
 
 describe.each([
     ['default', DefaultIndex, DefaultShow],
@@ -62,15 +75,31 @@ describe.each([
                     total: 1,
                     per_page: 50,
                 } as never,
+                past: {
+                    data: [
+                        {
+                            ...row,
+                            uuid: 'past-1',
+                            recovered_at: '2026-12-22T13:00:00Z',
+                            recovered_by: 'success',
+                            lasted: '1 hour',
+                        },
+                        {
+                            ...row,
+                            uuid: 'past-2',
+                            recovered_at: '2026-12-22T14:00:00Z',
+                            recovered_by: 'quiet',
+                            lasted: null,
+                        },
+                    ],
+                },
                 filters: {
-                    state: 'open',
                     severity: null,
                     source: null,
                     code: null,
                     subject: null,
                     q: null,
                 },
-                states: ['open', 'resolved', 'recovered', 'all'],
                 severities: ['critical', 'error', 'warning'],
                 sources: ['verification'],
                 codes: ['guest_gateway_unreachable'],
@@ -82,10 +111,22 @@ describe.each([
         expect(view.text()).toContain('web1.example.com');
         expect(view.find('img').exists()).toBe(false);
 
+        const past = view.findAll('[data-test="past-error-row"]');
+        expect(view.find('[data-scroll="past"]').exists()).toBe(true);
+        expect(past).toHaveLength(2);
+        expect(past[0].text()).toContain('Confirmed: the same operation');
+        expect(past[0].text()).toContain('Lasted 1 hour');
+        expect(past[1].text()).toContain('Not confirmed');
+
         await view.find('input').setValue('gateway');
         await view.find('form').trigger('submit');
         expect(visit.mock.calls[0][0].url).toContain('q=gateway');
-        expect(visit.mock.calls[0][0].url).not.toContain('state=');
+
+        // The list of past problems starts again, also with the same filters.
+        const scroll = view.find('[data-scroll="past"]').element;
+        visit.mock.calls[0][1].onSuccess();
+        await view.vm.$nextTick();
+        expect(view.find('[data-scroll="past"]').element).not.toBe(scroll);
     });
 
     it('explains an error and resolves the occurrence that was seen', async () => {
@@ -98,7 +139,19 @@ describe.each([
                     guide: 'docs/guides/ip-pools.md',
                     help: null,
                     href: '/admin/servers/x',
+                    closes: 'It closes by itself.',
+                    can_check: true,
                 },
+                episodes: [
+                    {
+                        id: 1,
+                        opened_at: '2026-12-20T12:00:00Z',
+                        ended_at: '2026-12-20T13:00:00Z',
+                        ended_by: 'check',
+                        lasted: '1 hour',
+                        occurrences: 2,
+                    },
+                ],
                 samples: [
                     {
                         uuid: 's',
@@ -118,6 +171,18 @@ describe.each([
         expect(view.findAll('[data-test="error-steps"] li')).toHaveLength(2);
         expect(view.text()).toContain('<script>1</script>');
         expect(view.html()).toContain('docs/guides/ip-pools.md');
+
+        expect(view.find('[data-test="error-verdict"]').text()).toContain(
+            'It closes by itself.',
+        );
+        expect(view.find('[data-test="error-episodes"]').text()).toContain(
+            '×2',
+        );
+        expect(view.find('[data-test="check-error"]').exists()).toBe(true);
+
+        // A queued check shows its result: the page refreshes until then.
+        expect(start).toHaveBeenCalledOnce();
+        expect(stop).not.toHaveBeenCalled();
 
         await view.find('[data-test="resolve-error"]').trigger('click');
         expect(JSON.stringify(visit.mock.calls[0])).toContain('"generation":3');

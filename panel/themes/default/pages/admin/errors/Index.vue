@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, InfiniteScroll, Link } from '@inertiajs/vue3';
 import { Filter, X } from '@lucide/vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
@@ -9,6 +9,7 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import {
     screenLinks,
     useErrorCenter,
@@ -28,7 +29,8 @@ const {
     apply,
     reset,
     filtered,
-    stateLabels,
+    pastKey,
+    end,
     severityLabels,
     severityTones,
     sourceLabels,
@@ -49,7 +51,7 @@ const { formatDateTime } = useFormatters();
         <GuideBox id="errors" title="How the error list works">
             {{
                 $t(
-                    'The same error is listed once and counted. Open it to see the cause and the steps to fix it. Resolving hides it for you only; if it happens again, it comes back. Errors that ended by themselves, and page or job errors that did not come back for 36 hours, are marked as recovered.',
+                    'The same error is listed once and counted. Open it to see the cause and the steps to fix it. It moves to the past problems by itself once the same operation succeeds or a check passes; page and job errors, which nothing reports a success of, after 36 hours without a repeat. Resolving hides it for you only. If it happens again, it is back in the list.',
                 )
             }}
         </GuideBox>
@@ -66,19 +68,6 @@ const { formatDateTime } = useFormatters();
                     v-model="form.q"
                     :placeholder="$t('Code, record, message or reference')"
                     maxlength="100"
-                />
-            </div>
-            <div class="flex flex-col gap-1.5">
-                <Label for="error-state">{{ $t('State') }}</Label>
-                <NativeSelect
-                    id="error-state"
-                    v-model="form.state"
-                    :options="
-                        states.map((value) => ({
-                            value,
-                            label: $t(stateLabels[value]),
-                        }))
-                    "
                 />
             </div>
             <div class="flex flex-col gap-1.5">
@@ -154,7 +143,6 @@ const { formatDateTime } = useFormatters();
                         <th class="px-3 py-2 font-medium">
                             {{ $t('Last seen') }}
                         </th>
-                        <th class="px-3 py-2 font-medium">{{ $t('State') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -211,12 +199,6 @@ const { formatDateTime } = useFormatters();
                         <td class="px-3 py-2 whitespace-nowrap">
                             {{ formatDateTime(error.last_seen_at) }}
                         </td>
-                        <td class="px-3 py-2">
-                            <StatusBadge
-                                :tone="state(error).tone"
-                                :label="state(error).label"
-                            />
-                        </td>
                     </tr>
                 </tbody>
             </table>
@@ -233,5 +215,92 @@ const { formatDateTime } = useFormatters();
         </p>
 
         <Pagination :paginator="errors" />
+
+        <section class="flex flex-col gap-3" data-test="past-errors">
+            <div>
+                <h2 class="font-medium">{{ $t('Past problems') }}</h2>
+                <p class="text-sm text-muted-foreground">
+                    {{
+                        $t(
+                            'What is over, with when and how that was confirmed, and what you resolved for yourself.',
+                        )
+                    }}
+                </p>
+            </div>
+            <p
+                v-if="past.data.length === 0"
+                class="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground"
+            >
+                {{
+                    filtered
+                        ? $t('No past problems match these filters.')
+                        : $t('No past problems.')
+                }}
+            </p>
+            <InfiniteScroll
+                v-else
+                :key="pastKey"
+                data="past"
+                only-next
+                preserve-url
+                :buffer="200"
+                class="flex flex-col gap-2"
+            >
+                <article
+                    v-for="error in past.data"
+                    :key="error.uuid"
+                    class="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3 text-sm"
+                    data-test="past-error-row"
+                >
+                    <div class="min-w-0 flex-1">
+                        <Link
+                            :href="screenLinks.showError(error.uuid)"
+                            class="font-medium underline-offset-2 hover:underline"
+                        >
+                            {{
+                                $t(error.title, replacements(error.parameters))
+                            }}
+                        </Link>
+                        <p class="text-xs break-words text-muted-foreground">
+                            {{ $t(severityLabels[error.severity]) }} ·
+                            {{ $t(sourceLabels[error.source] ?? error.source) }}
+                            <template v-if="error.subject.label">
+                                · {{ error.subject.label }}
+                            </template>
+                            · ×{{ error.occurrences }}
+                        </p>
+                        <p
+                            v-if="error.recovered_at"
+                            class="mt-1 text-xs text-muted-foreground"
+                        >
+                            {{ $t(end(error.recovered_by).text) }}
+                        </p>
+                    </div>
+                    <div class="flex flex-col items-end gap-1 text-xs">
+                        <StatusBadge
+                            :tone="state(error).tone"
+                            :label="state(error).label"
+                        />
+                        <span class="whitespace-nowrap">{{
+                            formatDateTime(
+                                error.recovered_at ?? error.last_seen_at,
+                            )
+                        }}</span>
+                        <span v-if="error.lasted" class="text-muted-foreground">
+                            {{
+                                $t('Lasted :duration', {
+                                    duration: error.lasted,
+                                })
+                            }}
+                        </span>
+                    </div>
+                </article>
+                <template #loading>
+                    <p class="flex justify-center p-3">
+                        <Spinner />
+                    </p>
+                </template>
+            </InfiniteScroll>
+        </section>
     </div>
 </template>
