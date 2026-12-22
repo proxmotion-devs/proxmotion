@@ -110,6 +110,7 @@ final class DatabaseDump
                 }
 
                 $rows = 0;
+                $generated = $this->generated($table);
                 $query = $db->table($table);
 
                 foreach ($this->order($table) as $column) {
@@ -118,7 +119,7 @@ final class DatabaseDump
 
                 try {
                     foreach ($query->lazy(self::CHUNK) as $row) {
-                        fwrite($handle, $this->encode((array) $row)."\n");
+                        fwrite($handle, $this->encode(array_diff_key((array) $row, $generated))."\n");
                         $rows++;
                     }
                 } finally {
@@ -175,7 +176,6 @@ final class DatabaseDump
             }
 
             foreach ($tables as $table) {
-
                 $handle = fopen($directory.'/'.$table.'.jsonl', 'rb');
 
                 if ($handle === false) {
@@ -184,10 +184,12 @@ final class DatabaseDump
 
                 $rows = 0;
                 $batch = [];
+                // Archives written before 1.0.8-beta.5 hold these columns too.
+                $generated = $this->generated($table);
 
                 try {
                     while (($line = fgets($handle)) !== false) {
-                        $batch[] = $this->decode($line);
+                        $batch[] = array_diff_key($this->decode($line), $generated);
                         $rows++;
 
                         if (count($batch) === self::CHUNK) {
@@ -210,6 +212,19 @@ final class DatabaseDump
         }
 
         return $counts;
+    }
+
+    /**
+     * The columns the database works out itself, as keys: it refuses rows that
+     * bring a value for them.
+     *
+     * @return array<string, true>
+     */
+    private function generated(string $table): array
+    {
+        $columns = array_filter($this->db()->getSchemaBuilder()->getColumns($table), static fn (array $column): bool => $column['generation'] !== null);
+
+        return array_fill_keys(array_column($columns, 'name'), true);
     }
 
     /**
