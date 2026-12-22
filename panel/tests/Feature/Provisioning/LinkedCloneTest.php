@@ -4,6 +4,7 @@ namespace Tests\Feature\Provisioning;
 
 use App\Enums\CloneMode;
 use App\Enums\ServerStatus;
+use App\Models\AuditLog;
 use App\Models\ProxmoxTemplate;
 use App\Models\Server;
 use App\Models\Storage;
@@ -187,9 +188,12 @@ class LinkedCloneTest extends TestCase
         $this->actingAs($admin)->put(route('admin.os-templates.update', $this->osTemplate), [...$form, 'clone_mode' => 'copy'])
             ->assertSessionHasErrors('clone_mode');
 
-        // Saving without a change writes no audit entry.
+        // Saving without a change says nothing about the clone mode.
         $this->actingAs($admin)->put(route('admin.os-templates.update', $this->osTemplate), [...$form, 'clone_mode' => 'linked']);
-        $this->assertDatabaseCount('audit_logs', 1);
+        $this->assertSame(['os_template.updated' => 2, 'os_template.clone_mode_changed' => 1], AuditLog::query()->pluck('action')->countBy()->sortDesc()->all());
+
+        $this->actingAs($admin)->delete(route('admin.os-templates.destroy', $this->osTemplate));
+        $this->assertDatabaseHas('audit_logs', ['action' => 'os_template.deleted', 'user_id' => $admin->id, 'subject_label' => $this->osTemplate->name]);
     }
 
     /**

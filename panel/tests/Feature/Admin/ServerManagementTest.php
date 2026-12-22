@@ -431,6 +431,7 @@ class ServerManagementTest extends AdminTestCase
         ])->assertSessionHasNoErrors();
 
         $this->assertNull(Server::query()->sole()->package_id);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'server.adopted', 'subject_vmid' => 260]);
     }
 
     public function test_adopted_vms_can_be_given_to_a_billing_system()
