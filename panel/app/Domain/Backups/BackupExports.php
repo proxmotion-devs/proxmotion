@@ -10,7 +10,6 @@ use App\Models\ApiToken;
 use App\Models\AuditLog;
 use App\Models\BackupExport;
 use App\Models\User;
-use HashContext;
 use RuntimeException;
 use Throwable;
 
@@ -50,10 +49,7 @@ final readonly class BackupExports
             ? max(8, (int) ceil($export->size_bytes / 10000 / self::CHUNK)) * self::CHUNK
             : 8 * self::CHUNK;
         $end = min($offset + $partSize, $export->size_bytes);
-        $hash = isset($state['hash']) ? unserialize(base64_decode($state['hash']), ['allowed_classes' => [HashContext::class]]) : hash_init('sha256');
-        if (! $hash instanceof HashContext) {
-            throw new RuntimeException;
-        }
+        $hash = ResumableHash::load($state['hash'] ?? null);
         // The SDK needs a rewindable request body to sign an S3 part.
         $stream = $verify ? null : fopen('php://temp/maxmemory:8388609', 'w+b');
         try {
@@ -76,7 +72,7 @@ final readonly class BackupExports
             }
         }
         if ($end < $export->size_bytes) {
-            $state['hash'] = base64_encode(serialize($hash));
+            $state['hash'] = ResumableHash::save($hash);
             if ($verify) {
                 $state['verify'] = $end;
             }
