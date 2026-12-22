@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Tests\Concerns\FakesProxmox;
+use Tests\Concerns\ReadsNumbersAsStrings;
 use Tests\TestCase;
 
 /**
@@ -21,7 +22,7 @@ use Tests\TestCase;
  */
 class LiveMetricsTest extends TestCase
 {
-    use FakesProxmox, RefreshDatabase;
+    use FakesProxmox, ReadsNumbersAsStrings, RefreshDatabase;
 
     private Cluster $cluster;
 
@@ -250,6 +251,7 @@ class LiveMetricsTest extends TestCase
 
     public function test_runs_inside_the_interval_are_skipped()
     {
+        $this->useStringNumberCache();
         $this->fake();
         Cache::forever('dashboard.collected_at', time());
 

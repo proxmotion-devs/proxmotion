@@ -205,6 +205,10 @@ class ServerMoveTest extends TestCase
         $this->assertRefused(new MoveTarget(node: $pve2), 'The chosen node does not have the bridge :bridge.');
         $pve2->bridges()->update(['is_active' => true]);
 
+        $this->server->node->bridges()->update(['is_vlan_aware' => true]);
+        $this->assertRefused(new MoveTarget(node: $pve2), 'The bridge :bridge is VLAN aware on the current node but not on the chosen one. Make both the same in Proxmox first.');
+        $this->server->node->bridges()->update(['is_vlan_aware' => false]);
+
         $pve2->forceFill(['max_servers' => 0])->save();
         $this->assertRefused(new MoveTarget(node: $pve2), 'The chosen node does not have enough free CPU, memory or server slots for this server.');
         $pve2->forceFill(['max_servers' => null])->save();
