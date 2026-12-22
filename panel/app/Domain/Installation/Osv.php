@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Installation;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -93,16 +94,18 @@ final class Osv
                         throw new RuntimeException;
                     }
                     $hits = property_exists($result, 'vulns') ? $result->vulns : [];
-                    if (! is_array($hits) || count($hits) > 64 || ($total += count($hits)) > 256) {
+                    if (! is_array($hits) || count($hits) > 256 || ($total += count($hits)) > 1024) {
                         throw new RuntimeException;
                     }
                     foreach ($hits as $hit) {
                         $id = self::id($hit->id ?? null);
                         if (! array_key_exists($id, $this->details)) {
-                            if (count($this->details) >= 64) {
+                            if (count($this->details) >= 256) {
                                 throw new RuntimeException;
                             }
-                            $this->details[$id] = $this->detail($id);
+                            // Kept, so a check of many advisories goes on where the previous one ran out of time.
+                            $modified = is_string($hit->modified ?? null) ? $hit->modified : '';
+                            $this->details[$id] = Cache::remember('components:advisory:'.hash('xxh128', $id.' '.$modified), now()->addDays($modified === '' ? 1 : 30), fn (): array => [$this->detail($id)])[0];
                         }
                         if (($detail = $this->details[$id]) === null) {
                             continue;

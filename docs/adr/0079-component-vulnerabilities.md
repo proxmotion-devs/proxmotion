@@ -10,7 +10,9 @@ is a Proxmotion release. No dependency manager runs on the installed host.
 ### Inventory and privacy
 
 `Components` reads Composer's installed packages, excludes dev names and removes
-the leading v from numeric versions. The native archive includes the adjacent
+the leading v from numeric versions. The npm packages built into the pages come
+from the panel's own lock, without dev, optional and peer ones. A few build
+tools that those packages name themselves are included. The native archive includes the adjacent
 console proxy lock. The panel container cannot read the proxy image, so the
 production build mounts the same lock and writes `panel/components.json` for
 both targets. Both proxy builds use `npm ci --omit=dev`. The inventory holds
@@ -22,7 +24,8 @@ It cannot detect drift in an independently replaced proxy container.
 **Check for updates** refreshes both. Opening a page reads local results.
 **Panel settings → Monitoring** controls both manual and scheduled component
 checks (default on, `PROXMOTION_COMPONENT_CHECKS`, ADR 0038). Release discovery
-has its own switch. Turning off checks preserves prior findings and dates.
+has its own switch. Turning off checks preserves prior findings and dates
+and ends an open `component_check_failed`.
 
 [OSV querybatch](https://google.github.io/osv.dev/post-v1-querybatch/) gets
 only Packagist or npm, package name and version, plus OSV's continuation token
@@ -40,7 +43,9 @@ One 20-second budget covers resolution and HTTP. Resolve a public IPv4 address
 with Linux getent and pin it with cURL. Limit connection time to two seconds,
 each request to five seconds and each body to 512 KiB. Disable redirects.
 Accept up to 500 packages per inventory, 100 per batch, four pages per batch,
-256 hits per inventory, 64 distinct advisories per check and 32 aliases per advisory. An incomplete
+1024 hits per inventory, 256 distinct advisories per check and 32 aliases per advisory.
+Cache a validated advisory by its ID and modification date for 30 days, so a panel with
+many of them finishes in the next check. An incomplete
 answer, timeout or exceeded limit fails the check. Keep the last complete
 snapshot for this panel version on the private disk. Two consecutive failures
 open `component_check_failed` (ADR 0073). Success recovers it. Never store

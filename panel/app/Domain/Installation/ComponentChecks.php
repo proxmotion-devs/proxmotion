@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Installation;
 
 use App\Domain\Errors\ErrorCode;
+use App\Domain\Errors\ErrorEnd;
 use App\Domain\Errors\ErrorEvent;
 use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Notifications\AdminNotifier;
@@ -41,6 +42,8 @@ final class ComponentChecks
     public function check(): bool
     {
         if (! PanelSettings::get('component_checks')) {
+            $this->errors->recover('upgrade', 'components', by: ErrorEnd::Gone);
+
             return true;
         }
 

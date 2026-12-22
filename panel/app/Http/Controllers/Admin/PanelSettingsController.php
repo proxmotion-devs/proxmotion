@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Installation\ComponentChecks;
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\PanelBackupStore;
@@ -71,6 +72,10 @@ class PanelSettingsController extends Controller
     public function update(PanelSettingsRequest $request, string $category): RedirectResponse
     {
         $changes = PanelSettings::save($request->settings());
+
+        if ($category === 'monitoring' && ! PanelSettings::get('component_checks')) {
+            app(ComponentChecks::class)->check(); // Only ends its error now.
+        }
 
         if ($changes !== []) {
             AuditLog::record('settings.updated', $request->user(), null, ['changes' => $changes], $request->ip());

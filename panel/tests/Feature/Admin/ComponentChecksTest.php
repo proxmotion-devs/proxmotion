@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Admin;
 
 use App\Domain\Dashboard\Attention;
+use App\Domain\Errors\ErrorEnd;
 use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\ComponentFeed;
 use App\Domain\Installation\Components;
@@ -54,6 +55,8 @@ final class ComponentChecksTest extends AdminTestCase
         $names = array_column($packages, 'name');
         $this->assertContains('laravel/framework', $names);
         $this->assertContains('ws', $names);
+        $this->assertContains('vue', $names);
+        $this->assertNotContains('typescript', $names);
         $this->assertNotContains('phpunit/phpunit', $names);
         $this->assertNotContains('proxmotion-console-proxy', $names);
     }
@@ -134,6 +137,31 @@ final class ComponentChecksTest extends AdminTestCase
         $this->assertSame([], $checks->page()['findings']);
     }
 
+    public function test_a_check_that_ran_out_of_time_goes_on_with_what_it_read(): void
+    {
+        $hit = fn (string $id): array => ['id' => $id, 'modified' => '2026-12-22T10:00:00Z'];
+        $batch = ['results' => [['vulns' => [$hit('CVE-2026-1'), $hit('CVE-2026-2')]], (object) []]];
+        Http::fakeSequence()->push($batch)->push(['id' => 'CVE-2026-1'])->pushFailedConnection()
+            ->push($batch)->push(['id' => 'CVE-2026-2']);
+        $checks = app(ComponentChecks::class);
+        $this->assertFalse($checks->check());
+        $this->assertTrue($checks->check());
+        Http::assertSentCount(5);
+        $this->assertCount(2, $checks->page()['findings']);
+    }
+
+    public function test_turning_the_checks_off_ends_their_error(): void
+    {
+        Http::fake(['*' => Http::response('', 503)]);
+        $checks = app(ComponentChecks::class);
+        $checks->check();
+        $checks->check();
+        $this->assertNull(ErrorGroup::where('code', 'component_check_failed')->sole()->recovered_at);
+        PanelSettings::save(['component_checks' => false]);
+        $checks->check();
+        $this->assertSame(ErrorEnd::Gone->value, ErrorGroup::where('code', 'component_check_failed')->sole()->getRawOriginal('recovered_by'));
+    }
+
     public function test_disabled_and_missing_inventory_never_report_a_clean_check(): void
     {
         Http::fake();
@@ -153,7 +181,7 @@ final class ComponentChecksTest extends AdminTestCase
         yield 'bad json' => ['{'];
         yield 'too large' => [str_repeat(' ', 524289).'{"results":[{},{}]}'];
         yield 'bad id' => [['results' => [['vulns' => [['id' => '../bad']]], (object) []]]];
-        yield 'count' => [['results' => [['vulns' => array_fill(0, 65, ['id' => 'CVE-2026-1234'])], (object) []]]];
+        yield 'count' => [['results' => [['vulns' => array_fill(0, 257, ['id' => 'CVE-2026-1234'])], (object) []]]];
         yield 'error' => [['results' => [['error' => 'invalid'], (object) []]]];
         yield 'token' => [['results' => [['next_page_token' => []], (object) []]]];
     }
