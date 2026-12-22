@@ -2056,6 +2056,98 @@ PR adds its own.
   cannot create a location, place a server on an out-of-scope node or group, or move a server
   there.
 
+### 20.2b Panel backups, updates and recovery (1.0.7 and 1.0.8, ADR 0068–0070, 0072)
+
+These and the checks of 20.2c–20.2e are not in the 20.3 totals.
+
+- [ ] **PB1** — On *Panel backups*: back up now, check, test restore and download, each with
+  progress and an audit entry. A user without the permission gets 403, an expired or copied
+  download link is refused. Automated: `tests/Feature/PanelBackups`.
+- [ ] **PB2** — Daily, weekly and monthly panel backups run once in their window on a panel that
+  keeps running for days; old ones are pruned; a failed one is mailed and shown in the bell.
+- [ ] **PB3** — Copies to an S3 target and to an SFTP server; a full or unreachable target fails
+  only the copy.
+- [ ] **PB4** — Restore a backup on **another, freshly installed host** with
+  `PROXMOTION_BACKUP_KEY` and `APP_KEY` of the first: administrators sign in, stored secrets
+  decrypt, Proxmox connections work. With a wrong backup key it is refused; with another
+  `APP_KEY` the panel says so before anything is replaced.
+- [ ] **PB5** — `proxmotion rollback` to the previous release and `proxmotion restore <archive>`
+  on a native host and with `--compose`; both also with the panel down.
+- [ ] **PB6** — An upgrade interrupted during download, migration and service restart (process
+  killed, host rebooted) is finished by running it again, or rolled back. No data is lost.
+- [ ] **PB7** — *Updates*: the preflight names each failing check; the command shown works as it is.
+- [ ] **HA1** — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
+  `root:proxmotion 0660`, refused to other users; a panel without the agent shows the command.
+- [ ] **HA2** — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
+  and password asked, progress survives a reload and the panel's restart, version, history and
+  audit entry right afterwards.
+- [ ] **HA3** — A release with a missing or wrong signature, or a changed archive, is refused
+  before maintenance mode. A host installed with beta.2 gets the key at its first upgrade.
+- [ ] **HA4** — A failing upgrade started from the panel says in which phase it stopped, and the
+  way back described there works.
+
+### 20.2c Pool-only token (1.0.7, ADR 0071)
+
+- [ ] **PO1** — With the token and ACLs of the guide, sync, create, power, resize, firewall,
+  snapshot, move and terminate work. The permission check reports nothing missing or excess.
+- [ ] **PO2** — VMs and tasks outside the pool appear nowhere: adoption, drift, dashboard, tasks.
+  A server's VM taken out of the pool is refused for every operation and shown as missing.
+- [ ] **PO3** — Backup, restore and delete on Proxmox Backup Server and on a directory storage
+  with that token; other guests' backups are not listed.
+- [ ] **PO4** — A template outside the pool with `PVETemplateUser` can be cloned.
+
+### 20.2d System health, errors and network cards (1.0.8, ADR 0072 §4, 0073, 0076)
+
+- [ ] **SH1** — *System health* on a native and a Compose install shows every component; stopping
+  Redis, the worker, the scheduler, Reverb and the console proxy one at a time turns the right
+  check red with a fix that works, and green again afterwards.
+- [ ] **EC1** — Real failures appear on *Errors* once, with the right code, record and steps: an
+  unreachable cluster, a refused token, a full storage, a missing bridge, a failing guest script,
+  a failing app, PowerDNS down, SMTP down, a webhook receiver answering 500. Each is marked as
+  recovered once it works.
+- [ ] **EC2** — A server whose pool has a wrong VLAN tag reports the unreachable gateway with the
+  bridge and tag; correcting the pool and *Check again* closes it. For a VM and a container.
+- [ ] **EC3** — The number of the 500 page finds its error, also for the second of two requests
+  within a minute. A script error in the browser is reported once.
+- [ ] **EC4** — With MariaDB stopped for a minute, errors of that time are recorded afterwards,
+  once, those about a server with that server.
+- [ ] **EC5** — A job of more than ten minutes raises no worker heartbeat error; a stopped worker does.
+- [ ] **EC6** — Administrators see only errors in their scope and permissions, in the list, bell
+  and mail; *Resolved for me* hides one until it happens again. No password, token or cookie is
+  in any message.
+- [ ] **EC7** — In all three themes, both languages and on a phone.
+- [ ] **NC1** — VM with addresses on `vmbr0` untagged and on a tagged VLAN: created, reinstalled
+  and restarted with two cards, each address on its own card inside Linux, both gateways
+  reachable as expected, the default route on the primary's card. Partial (2026-12-22, PVE 9.3.1,
+  Debian 13): both gateways reached, kept across a restart. Open: the reinstall.
+- [ ] **NC2** — Adding and removing an address of another VLAN on a running VM plugs and unplugs
+  the card without a restart; MAC addresses stay the same on *Apply again* and after a pool edit.
+  Partial (2026-12-22, PVE 9.3.1, Debian 13): a VLAN 429 card plugged without a restart. Open: the
+  removal, *Apply again*, a pool edit.
+- [ ] **NC3** — The same for an LXC container.
+- [ ] **NC4** — The same for Windows Server 2022 and FreeBSD.
+- [x] ~~**NC5** — Anti-spoofing holds per card: a source address of the other card is dropped~~
+  (2026-12-22, PVE 9.3.1, Debian 13).
+- [ ] **NC6** — Changing a card's bridge, tag or MAC in Proxmox, or deleting it, is named in the
+  drift report with both values and closes once repaired.
+- [ ] **NC7** — Snapshots, backups and moves of a server with two cards.
+- [ ] **NC8** — A guest on an untagged card of a VLAN-aware bridge cannot reach another VLAN by
+  tagging its own frames: new servers get `trunks=1`, an older one is reported
+  as *a network card can reach other VLANs* until *Apply again*. The same on a traditional bridge, for a VM and a container.
+
+### 20.2e Customer backups (1.0.8-beta.4, ADR 0074)
+
+- [ ] **CB1** — With full slots holding only scheduled backups, a manual one deletes the oldest
+  scheduled first, on the server page and through the API; with a manual one among them it is refused.
+- [ ] **CB2** — A monthly schedule is due on its day once, over a month change.
+- [ ] **CB3** — Download of a real archive through a mounted storage and through SFTP: size and
+  checksum equal the file on the storage, the archive can be restored with `qmrestore`, the link
+  works once and for a minute, a broken-off download frees the backup for deletion.
+- [ ] **CB4** — Export of an archive larger than one job run can copy to S3 and SFTP, the worker
+  restarted in between; the copy's checksum is right and it is deleted after its retention.
+- [ ] **CB5** — The nginx access log holds no download link (native, Compose).
+- [ ] **CB6** — The WHMCS client area and the WISECP tool: take, replace, download, export.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.
