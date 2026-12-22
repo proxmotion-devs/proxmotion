@@ -7,12 +7,14 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\NodeStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PlacementGroupRequest;
+use App\Models\AuditLog;
 use App\Models\Location;
 use App\Models\Node;
 use App\Models\PlacementGroup;
 use App\Models\Storage;
 use App\Provisioning\Placement\NodePlacer;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -85,6 +87,7 @@ class PlacementGroupController extends Controller
                 $group = PlacementGroup::create($request->groupData());
                 $group->nodes()->sync($request->nodeIds());
                 $group->storages()->sync($request->storageIds());
+                AuditLog::record('placement_group.created', $request->user(), $group, ['name' => $group->name, 'nodes' => $group->nodes()->pluck('name')->all()], $request->ip());
             });
         });
 
@@ -106,6 +109,7 @@ class PlacementGroupController extends Controller
                 $placementGroup->update($request->groupData());
                 $placementGroup->nodes()->sync($request->nodeIds());
                 $placementGroup->storages()->sync($request->storageIds());
+                AuditLog::record('placement_group.updated', $request->user(), $placementGroup, ['name' => $placementGroup->name, 'nodes' => $placementGroup->nodes()->pluck('name')->all()], $request->ip());
             });
         });
 
@@ -147,7 +151,7 @@ class PlacementGroupController extends Controller
         }
     }
 
-    public function destroy(PlacementGroup $placementGroup): RedirectResponse
+    public function destroy(Request $request, PlacementGroup $placementGroup): RedirectResponse
     {
         // Packages would silently fall back to any node (docs/adr/0020 §5).
         $packages = $placementGroup->packages()->count();
@@ -158,6 +162,7 @@ class PlacementGroupController extends Controller
             return back();
         }
 
+        AuditLog::record('placement_group.deleted', $request->user(), $placementGroup, ['name' => $placementGroup->name, 'nodes' => $placementGroup->nodes()->pluck('name')->all()], $request->ip());
         $placementGroup->delete();
 
         $this->toast('success', 'Placement group deleted.');

@@ -19,6 +19,7 @@ use App\Jobs\StopProxmoxTask;
 use App\Models\AppInstallation;
 use App\Models\AuditLog;
 use App\Models\Backup;
+use App\Models\ErrorGroup;
 use App\Models\OsTemplate;
 use App\Models\Server;
 use App\Models\Snapshot;
@@ -219,7 +220,26 @@ class BackupTest extends TestCase
         $task = $this->take();
 
         $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringEndsWith('failed: job errors', (string) $task->error);
         $this->assertSame(0, Backup::query()->count());
+    }
+
+    public function test_a_failed_backup_says_what_its_log_says()
+    {
+        $this->proxmox->failBackup = 'job errors';
+        $this->proxmox->taskLog = [
+            'INFO: starting new backup job',
+            'zstd: error 70 : Write error : cannot write block : No space left on device ',
+            'ERROR: vma_queue_write: write error - Broken pipe',
+            'ERROR: Backup of VM 100 failed - vma_queue_write: write error - Broken pipe',
+            'INFO: Backup job finished with errors',
+            'TASK ERROR: job errors',
+        ];
+
+        $task = $this->take();
+
+        $this->assertStringEndsWith('failed: Backup of VM 100 failed - vma_queue_write: write error - Broken pipe; No space left on device', (string) $task->error);
+        $this->assertSame('storage_full', ErrorGroup::query()->sole()->code);
     }
 
     public function test_a_restore_brings_back_the_backup_and_writes_the_panels_state_again()

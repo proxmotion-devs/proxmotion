@@ -189,6 +189,10 @@ final class PanelBackups
         $database = PanelBackupStore::directory().'/.restore-test-'.Str::random(12).'.sqlite';
 
         try {
+            if (! extension_loaded('pdo_sqlite')) {
+                throw new PanelBackupFailed('Test restores need the PHP extension pdo_sqlite. On a native install, run apt-get install php8.4-sqlite3 and restart proxmotion-worker.');
+            }
+
             $this->archive->open($this->localPath($backup), function (array $manifest, string $content) use ($database): void {
                 $this->assertCompatible($this->describe($manifest));
                 touch($database);

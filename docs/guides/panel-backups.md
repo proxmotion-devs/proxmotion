@@ -89,7 +89,7 @@ php artisan panel-backups:fetch s3 <file> # copy an archive from a remote target
 php artisan panel-backups:restore <uuid|file|path>
 ```
 
-`panel-backups:test` leaves the live database alone. Run it now and then, so you know that a backup really restores.
+`panel-backups:test` leaves the live database alone. Run it now and then, so you know that a backup really restores. It uses a temporary SQLite database. A native install set up before 1.0.8-beta.5 gets the PHP extension for it (`php8.4-sqlite3`) with its next upgrade.
 
 ## 5. The Panel backups page
 

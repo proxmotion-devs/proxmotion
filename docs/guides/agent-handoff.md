@@ -62,9 +62,9 @@ The details, with dates, are struck through in AGENTS.md §10 and listed in Feat
 ## 2. Next, in order
 
 Retain the completed AD, AP, BG, SV, RP, MP and PS evidence in §20. Finish the partial
-RP3, RP8 and PS4, then IPv6 V1 on the lab's ULA pool for Ubuntu, a RHEL-family template and
-FreeBSD (Debian 13 passed on 2026-12-17), then eligible Proxmox edge cases. SV1 needs ten placeable addresses; SV6 retains the
-keyboard and scale assertions, and SV12 retains its idle and maximum-duration assertions.
+RP8, then IPv6 V1 on the lab's ULA pool for Ubuntu, a RHEL-family template and
+FreeBSD (Debian 13 passed on 2026-12-17), then eligible Proxmox edge cases. SV6 retains the
+keyboard and scale assertions.
 AD9 retains its audit-log page assertion. Skip WHMCS, WISECP, Windows-only portions
 and the externally blocked items until their prerequisites or maintainer decisions
 are available.

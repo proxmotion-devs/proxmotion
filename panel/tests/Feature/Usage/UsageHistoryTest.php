@@ -6,6 +6,7 @@ use App\Domain\Usage\UsageHistory;
 use App\Domain\Usage\UsageInterruptions;
 use App\Domain\Usage\UsageRollups;
 use App\Jobs\RecoverUsage;
+use App\Models\ErrorGroup;
 use App\Models\Server;
 use App\Models\TrafficPeriod;
 use App\Models\UsageRollup;
@@ -271,6 +272,7 @@ class UsageHistoryTest extends TestCase
         $slot = now()->getTimestamp();
         $this->proxmox->timeouts['GET #/cluster/resources#'] = 10;
         $this->artisan('usage:collect')->assertFailed();
+        $this->assertSame(['sync', 'proxmox_unreachable'], array_values(ErrorGroup::query()->sole()->only(['source', 'code'])));
         $this->assertDatabaseHas('usage_interruptions', ['server_id' => $this->server->id, 'reason' => 'unreachable', 'recovered' => false]);
         $this->proxmox->timeouts = [];
         $this->proxmox->vms[100]['config']['description'] = 'Server '.$this->server->uuid;

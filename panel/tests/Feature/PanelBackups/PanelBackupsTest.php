@@ -9,6 +9,7 @@ use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\UpgradeHistory;
 use App\Domain\PanelBackups\BackupCipher;
 use App\Domain\PanelBackups\BackupKeys;
+use App\Domain\PanelBackups\DatabaseDump;
 use App\Domain\PanelBackups\PanelBackupFailed;
 use App\Domain\PanelBackups\PanelBackups;
 use App\Domain\PanelBackups\PanelBackupStore;
@@ -17,9 +18,11 @@ use App\Models\AuditLog;
 use App\Models\Location;
 use App\Models\PanelBackup;
 use App\Models\PanelUpgrade;
+use App\Models\Server;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -187,6 +190,32 @@ class PanelBackupsTest extends TestCase
         $this->assertTrue($backup->fresh()?->restore_test_ok);
         $this->assertSame($before, DB::table('locations')->count());
         $this->assertSame([], glob($this->directory.'/.restore-test-*') ?: []);
+    }
+
+    public function test_columns_the_database_works_out_itself_do_not_stop_a_restore(): void
+    {
+        Server::factory()->create(['external_id' => 'service-1', 'vmid' => 4101]);
+        $backup = $this->backups()->create();
+
+        $this->assertTrue($this->backups()->testRestore($backup), json_encode($backup->fresh()?->restore_test_error) ?: '');
+    }
+
+    public function test_archives_that_still_hold_the_generated_columns_can_be_restored(): void
+    {
+        $server = Server::factory()->create(['external_id' => 'service-1', 'vmid' => 4101]);
+        $row = (array) DB::table('servers')->where('id', $server->id)->first();
+        $this->assertArrayHasKey('live_external_id', $row);
+        File::ensureDirectoryExists($this->directory);
+        file_put_contents($this->directory.'/servers.jsonl', json_encode($row)."\n");
+
+        // Not the test's own database: its open transaction keeps foreign keys on.
+        touch($this->directory.'/import.sqlite');
+        config(['database.connections.import_test' => ['driver' => 'sqlite', 'database' => $this->directory.'/import.sqlite', 'prefix' => '']]);
+        Artisan::call('migrate', ['--database' => 'import_test', '--force' => true]);
+
+        $this->assertSame(['servers' => 1], (new DatabaseDump('import_test'))->import($this->directory, ['servers']));
+        $this->assertSame('service-1', DB::connection('import_test')->table('servers')->value('live_external_id'));
+        DB::purge('import_test');
     }
 
     public function test_a_restore_brings_back_rows_and_files_and_keeps_the_backup_history(): void

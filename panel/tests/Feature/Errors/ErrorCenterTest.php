@@ -210,6 +210,35 @@ class ErrorCenterTest extends AdminTestCase
         $this->post(route('admin.errors.check', $other))->assertForbidden();
     }
 
+    public function test_a_service_the_host_agent_sees_as_well_is_one_error(): void
+    {
+        $status = 'critical';
+        $source = Mockery::mock(HealthSource::class);
+        $source->shouldReceive('checks')->andReturnUsing(function () use (&$status): array {
+            return array_map(fn (string $key): HealthCheck => new HealthCheck($key, $status, 'Down.', ''),
+                ['worker', 'scheduler', 'redis', 'database', 'host_proxmotion-worker', 'host_proxmotion-scheduler', 'host_redis-server', 'host_mariadb', 'host_nginx']);
+        });
+        $this->app->instance(HealthSource::class, $source);
+        $open = fn (): array => ErrorGroup::query()->whereNull('recovered_at')->orderBy('operation')->pluck('operation')->all();
+
+        app(HealthErrors::class)->collect();
+        $this->assertSame(['database', 'host_nginx', 'host_proxmotion-scheduler', 'host_proxmotion-worker', 'redis'], $open());
+
+        $status = 'ok';
+        app(HealthErrors::class)->collect();
+        $this->assertSame([], $open());
+    }
+
+    public function test_a_heartbeat_missing_while_its_service_runs_is_an_error(): void
+    {
+        $source = Mockery::mock(HealthSource::class);
+        $source->shouldReceive('checks')->andReturn([new HealthCheck('scheduler', 'critical', 'Missing.', ''), new HealthCheck('host_proxmotion-scheduler', 'ok', 'Active.', '')]);
+        $this->app->instance(HealthSource::class, $source);
+
+        app(HealthErrors::class)->collect();
+        $this->assertSame('scheduler', ErrorGroup::query()->sole()->operation);
+    }
+
     public function test_what_a_health_check_says_is_read_in_the_administrators_language(): void
     {
         $text = 'This server\'s clock is :seconds seconds ahead of internet time (:source). The panel corrects its own time.';

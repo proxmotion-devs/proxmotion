@@ -7,8 +7,10 @@ namespace Tests\Feature\Dashboard;
 use App\Domain\Dashboard\LiveMetrics;
 use App\Domain\Infrastructure\ClusterSynchronizer;
 use App\Models\Cluster;
+use App\Models\ErrorGroup;
 use App\Models\Node;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -247,6 +249,17 @@ class LiveMetricsTest extends TestCase
         $live = LiveMetrics::cluster($this->cluster->id);
         $this->assertNotNull($live['error']);
         $this->assertSame($cpu, $live['nodes'][$this->pve1()->id]['cpu']);
+    }
+
+    public function test_a_cluster_out_of_reach_is_the_error_of_its_sync()
+    {
+        Http::fake(fn () => throw new ConnectionException('Connection refused'));
+        Sleep::fake();
+
+        $this->artisan('nodes:stats', ['--force' => true])->assertFailed();
+
+        $error = ErrorGroup::query()->sole();
+        $this->assertSame(['sync', 'cluster', 'proxmox_unreachable', 1], [$error->source, $error->operation, $error->code, $error->occurrences]);
     }
 
     public function test_runs_inside_the_interval_are_skipped()

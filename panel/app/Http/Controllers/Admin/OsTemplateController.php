@@ -208,6 +208,7 @@ class OsTemplateController extends Controller
         $template = DB::transaction(function () use ($request) {
             $template = OsTemplate::create($request->templateData());
             $template->proxmoxTemplates()->sync($request->array('proxmox_template_ids'));
+            AuditLog::record('os_template.created', $request->user(), $template, ['name' => $template->name], $request->ip());
 
             return $template;
         });
@@ -227,6 +228,7 @@ class OsTemplateController extends Controller
         DB::transaction(function () use ($request, $osTemplate) {
             $osTemplate->update($request->templateData());
             $osTemplate->proxmoxTemplates()->sync($request->array('proxmox_template_ids'));
+            AuditLog::record('os_template.updated', $request->user(), $osTemplate, ['name' => $osTemplate->name], $request->ip());
         });
 
         // How new servers are cloned (docs/adr/0027).
@@ -243,7 +245,7 @@ class OsTemplateController extends Controller
         return to_route('admin.os-templates.index');
     }
 
-    public function destroy(OsTemplate $osTemplate): RedirectResponse
+    public function destroy(Request $request, OsTemplate $osTemplate): RedirectResponse
     {
         // Packages would silently allow every template (docs/adr/0040).
         $packages = $osTemplate->packages()->count();
@@ -254,6 +256,7 @@ class OsTemplateController extends Controller
             return back();
         }
 
+        AuditLog::record('os_template.deleted', $request->user(), $osTemplate, ['name' => $osTemplate->name], $request->ip());
         $osTemplate->delete();
 
         $this->toast('success', 'OS template deleted.');

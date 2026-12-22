@@ -165,9 +165,10 @@ const { formatDateTime } = useFormatters();
                             </span>
                         </td>
                         <td class="px-3 py-2">
-                            <code class="text-xs break-all">{{
-                                entry.action
-                            }}</code>
+                            <code
+                                class="block min-w-36 text-xs wrap-anywhere"
+                                >{{ entry.action }}</code
+                            >
                             <details
                                 v-if="entry.properties"
                                 class="mt-1 text-xs text-muted-foreground"
@@ -224,7 +225,7 @@ const { formatDateTime } = useFormatters();
                                 <button
                                     v-if="entry.subject.uuid"
                                     type="button"
-                                    class="block text-left break-all underline-offset-2 hover:underline"
+                                    class="block min-w-36 text-left wrap-anywhere underline-offset-2 hover:underline"
                                     @click="only(entry.subject.uuid)"
                                 >
                                     {{
@@ -240,7 +241,7 @@ const { formatDateTime } = useFormatters();
                                         entry.subject.vmid !== null ||
                                         entry.subject.addresses.length > 0
                                     "
-                                    class="block text-xs break-all text-muted-foreground"
+                                    class="block text-xs wrap-anywhere text-muted-foreground"
                                 >
                                     {{
                                         [

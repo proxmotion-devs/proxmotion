@@ -11,6 +11,7 @@ use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
@@ -50,6 +51,7 @@ final class ErrorSubscriber
                 $this->errors->claim($event->exception);
             }
         });
+        $events->listen(MessageSent::class, fn () => $this->errors->mailDelivered());
         $events->listen(CommandStarting::class, fn (CommandStarting $event) => ErrorContext::startCommand(in_array($event->command, self::RUNNERS, true) ? null : self::withModels($event->command, (string) $event->input)));
         $events->listen(CommandFinished::class, fn () => ErrorContext::startCommand(null));
         $events->listen(ScheduledTaskStarting::class, function (ScheduledTaskStarting $event): void {

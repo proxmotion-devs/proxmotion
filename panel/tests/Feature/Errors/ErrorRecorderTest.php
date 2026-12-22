@@ -6,6 +6,7 @@ namespace Tests\Feature\Errors;
 
 use App\Domain\Errors\ErrorCode;
 use App\Domain\Errors\ErrorContext;
+use App\Domain\Errors\ErrorEnd;
 use App\Domain\Errors\ErrorEvent;
 use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Errors\ErrorSpool;
@@ -13,6 +14,8 @@ use App\Domain\Errors\ExceptionCodes;
 use App\Domain\Errors\HealthErrors;
 use App\Domain\Errors\OperationErrors;
 use App\Domain\Errors\WorkerActivity;
+use App\Domain\Health\HealthCheck;
+use App\Domain\Health\PanelHealthSource;
 use App\Domain\Networking\ReverseDns\ReverseDnsFailed;
 use App\Domain\PanelBackups\PanelBackupFailed;
 use App\Domain\Servers\ServerVerifier;
@@ -39,7 +42,10 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Message;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -191,11 +197,17 @@ class ErrorRecorderTest extends TestCase
         config(['queue.default' => 'redis']);
         WorkerActivity::started('redis');
         $this->travel(10)->minutes();
+        Cache::put('health:scheduler', now()->timestamp, 600);
         app(HealthErrors::class)->collect();
         $this->assertNull($worker());
+        // The page says so too, instead of asking for a restart that would end the job.
+        $check = collect(app(PanelHealthSource::class)->checks())->firstOrFail(fn (HealthCheck $check): bool => $check->key === 'worker');
+        $this->assertSame('unknown', $check->status);
+        $this->assertStringContainsString('busy with a long job', $check->message);
 
         WorkerActivity::ended('redis');
         $this->travel(4)->minutes();
+        Cache::put('health:scheduler', now()->timestamp, 600);
         app(HealthErrors::class)->collect();
         $this->assertSame('heartbeat_missed', $worker()?->code);
     }
@@ -414,6 +426,21 @@ class ErrorRecorderTest extends TestCase
         $this->assertNull(ErrorGroup::query()->sole()->recovered_at);
         $errors->appRunSucceeded($run('add_client'));
         $this->assertNotNull(ErrorGroup::query()->sole()->recovered_at);
+    }
+
+    public function test_a_delivered_message_ends_the_mail_error_and_no_other(): void
+    {
+        report(new TransportException('No route to the mail server'));
+        report(new TransportException('Expected response code "250/251/252" but got code "550", with message "550 No such user".'));
+        report(new RedisException('Connection refused'));
+        $this->assertSame(3, ErrorGroup::query()->whereNull('recovered_at')->count());
+
+        $this->travel(1)->minutes();
+        Mail::raw('It works', fn (Message $message) => $message->to('admin@example.com'));
+
+        $this->assertEqualsCanonicalizing(['mail_delivery_failed', 'redis_unavailable'], ErrorGroup::query()->whereNull('recovered_at')->pluck('code')->all());
+        $over = ErrorGroup::query()->whereNotNull('recovered_at')->sole();
+        $this->assertSame(['No route to the mail server', ErrorEnd::Success], [$over->summary, $over->recovered_by]);
     }
 
     public function test_old_samples_and_errors_are_deleted_and_counted_in_the_activity_log(): void

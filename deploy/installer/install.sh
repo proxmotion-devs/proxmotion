@@ -523,13 +523,24 @@ install_packages() {
         nginx mariadb-server redis-server nodejs
         "php$PHP_VERSION-fpm" "php$PHP_VERSION-cli" "php$PHP_VERSION-mysql" "php$PHP_VERSION-redis"
         "php$PHP_VERSION-intl" "php$PHP_VERSION-zip" "php$PHP_VERSION-bcmath" "php$PHP_VERSION-mbstring"
-        "php$PHP_VERSION-xml" "php$PHP_VERSION-curl"
+        "php$PHP_VERSION-xml" "php$PHP_VERSION-curl" "php$PHP_VERSION-sqlite3"
     )
     [ "$letsencrypt" = 1 ] && packages+=(certbot)
 
     apt-get update -q
     apt-get install -y -q --no-install-recommends "${packages[@]}"
     systemctl enable --now mariadb redis-server nginx "php$PHP_VERSION-fpm"
+}
+
+# Test restores of panel backups use a temporary SQLite database (docs/adr/0068 §6). Installs
+# before 1.0.8-beta.5 lack the extension, and upgrades install no packages otherwise.
+install_sqlite_extension() {
+    case "$("/usr/bin/php$PHP_VERSION" -m)" in *pdo_sqlite*) return 0 ;; esac
+    # It brings the other PHP packages to its own version, and an upgrade from the panel has no
+    # terminal to ask about a configuration file the operator changed: theirs stays.
+    { apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "php$PHP_VERSION-sqlite3"; } \
+        || log "php$PHP_VERSION-sqlite3 could not be installed. Test restores of panel backups need it: run apt-get install php$PHP_VERSION-sqlite3."
 }
 
 create_user() {
@@ -1654,6 +1665,7 @@ main() {
             fetch_release
         fi
         handover_release_installer "${invocation[@]}"
+        install_sqlite_extension
         if [ ! -f "$pending" ]; then
             backup_before_upgrade "$current"
             record_target "$pending"

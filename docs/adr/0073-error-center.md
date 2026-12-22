@@ -89,6 +89,12 @@ What counts as an open error:
   success that would close them: they end when they did not come back for 36
   hours: longer than a day, so what fails once a day stays one open error.
   Coming back later opens them again.
+- One service that is down is one error: while Redis or the database does not
+  answer, the checks that need it are not judged. The scheduler asks the worker
+  for its heartbeat, so the worker is judged only once the scheduler has run
+  for three minutes. The same service seen by the panel and by the host agent,
+  and a cluster that the sync, the dashboard and the usage collection cannot
+  reach, are one error too.
 - The worker's heartbeat is not missing while the worker is busy with a job,
   at most as long as a job may run.
 - An ignored alert returns when an error comes back after it had recovered or
@@ -102,7 +108,7 @@ long it was there and how that is known (`ErrorEnd`):
 
 | `recovered_by` | Shown as | Meaning |
 | --- | --- | --- |
-| `success` | Solved | the same operation succeeded afterwards |
+| `success` | Solved | the same operation succeeded afterwards; for mail, any message that went out, unless the mail server had refused the failed one |
 | `check` | Solved | a check of what was wrong passed |
 | `quiet` | Not seen again | not confirmed: it did not come back for 36 hours; its length counts until it was last seen |
 | `gone` | Closed | the record was removed or reinstalled, or the service switched off |

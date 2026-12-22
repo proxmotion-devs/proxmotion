@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\AuditLog;
 use App\Models\Location;
 use App\Models\Node;
 use App\Models\Package;
@@ -66,6 +67,10 @@ class PlacementGroupManagementTest extends AdminTestCase
 
         $this->delete(route('admin.placement-groups.destroy', $group));
         $this->assertModelMissing($group);
+        $this->assertSame(
+            [['placement_group.created', [$this->node->name]], ['placement_group.updated', [$this->pve2->name]], ['placement_group.deleted', [$this->pve2->name]]],
+            AuditLog::query()->orderBy('id')->get()->map(fn (AuditLog $entry) => [$entry->action, $entry->properties['nodes'] ?? null])->all(),
+        );
     }
 
     public function test_nodes_and_storages_must_fit_the_location()

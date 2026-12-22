@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Health;
 
+use App\Domain\Errors\WorkerActivity;
 use App\Domain\Installation\Requirements;
 use App\Domain\PanelBackups\PanelBackupStore;
 use App\Support\Broadcasting\ReverbFallback;
@@ -17,8 +18,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Number;
+use PDOException;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use RedisException;
 use Throwable;
 
 class PanelHealthSource implements HealthSource
@@ -26,15 +29,19 @@ class PanelHealthSource implements HealthSource
     /** Failed jobs looked at to say which ones fail. */
     private const int FAILURES = 200;
 
+    /** @var array<string, true> The services other checks need that did not answer. */
+    private array $silent = [];
+
     /** @return list<HealthCheck> */
     public function checks(): array
     {
         $checks = [];
+        $this->silent = [];
         foreach ([
             'database' => fn () => $this->database(),
             'database_size' => fn () => $this->databaseSize(),
-            'cache' => fn () => $this->cache(),
             'redis' => fn () => $this->redis(),
+            'cache' => fn () => $this->cache(),
             'queue' => fn () => $this->queue(),
             'queue_age' => fn () => $this->queueAge(),
             'failed_jobs' => fn () => $this->failedJobs(),
@@ -64,8 +71,27 @@ class PanelHealthSource implements HealthSource
         try {
             return $collect();
         } catch (Throwable $e) {
+            // One service that is down is one problem, not one for each check that needs it.
+            if ($key !== 'redis' && isset($this->silent['redis']) && $e instanceof RedisException) {
+                return [$this->result($key, 'unknown', 'Not checked: Redis does not answer.', 'Start Redis first. This check follows by itself.')];
+            }
+
+            if ($key !== 'database' && isset($this->silent['database']) && $e instanceof PDOException) {
+                return [$this->result($key, 'unknown', 'Not checked: the database does not answer.', 'Start the database first. This check follows by itself.')];
+            }
+
             // Exceptions may contain connection credentials, SQL or full paths: only their kind is shown.
-            return [$this->result($key, in_array($key, ['database', 'cache', 'redis', 'queue'], true) ? 'critical' : 'unknown', 'Health observation unavailable.', 'Check this component configuration and the installation guide.', details: [new HealthDetail('Reason', class_basename($e))])];
+            $reason = [new HealthDetail('Reason', class_basename($e))];
+
+            if (in_array($key, ['database', 'redis'], true)) {
+                $this->silent[$key] = true;
+
+                return [$key === 'redis'
+                    ? $this->result('redis', 'critical', 'Redis does not answer.', 'Start or restart redis-server (native) or the redis container (Compose), and check the REDIS_* settings.', details: $reason)
+                    : $this->result('database', 'critical', 'The database does not answer.', 'Start or restart MariaDB (native) or the mariadb container (Compose), and check the DB_* settings.', details: $reason)];
+            }
+
+            return [$this->result($key, in_array($key, ['cache', 'queue'], true) ? 'critical' : 'unknown', 'Health observation unavailable.', 'Check this component configuration and the installation guide.', details: $reason)];
         }
     }
 
@@ -277,13 +303,22 @@ class PanelHealthSource implements HealthSource
         if ($component === 'worker' && in_array(config('queue.connections.'.config()->string('queue.default').'.driver'), ['sync', 'null'], true)) {
             return [new HealthCheck($component, 'critical', 'Worker heartbeat requires an asynchronous queue.', 'Configure Redis queues and start a queue worker.')];
         }
-        $stamp = Cache::get('health:'.$component);
-        // Redis gives numbers back as strings.
-        $stamp = is_numeric($stamp) ? (int) $stamp : null;
-        // A clock set right since then may put the last heartbeat a little into the future.
-        $fresh = $stamp !== null && abs((int) now()->timestamp - $stamp) <= 180;
+        $stamp = Heartbeats::last($component);
+        $fresh = Heartbeats::fresh($component);
+        $observed = $stamp !== null ? Carbon::createFromTimestamp($stamp)->toIso8601String() : null;
 
-        return [new HealthCheck($component, $fresh ? 'ok' : 'critical', $fresh ? 'Heartbeat received within three minutes.' : 'Heartbeat missing or older than three minutes.', $component === 'worker' ? 'Start or restart proxmotion-worker (native) or the worker container (Compose).' : 'Start or restart proxmotion-scheduler (native) or the scheduler container (Compose).', observed_at: $stamp !== null ? Carbon::createFromTimestamp($stamp)->toIso8601String() : null)];
+        if ($component === 'worker' && ! $fresh && ! Heartbeats::workerIsJudged()) {
+            return [Heartbeats::fresh('scheduler')
+                ? new HealthCheck($component, 'unknown', 'Not checked yet: the scheduler has just started again.', 'Look again in three minutes.', observed_at: $observed)
+                : new HealthCheck($component, 'unknown', 'Not checked: the scheduler, which asks the worker for its heartbeat, is not running.', 'Start the scheduler first. This check follows by itself.', observed_at: $observed)];
+        }
+
+        // Its heartbeat waits in the queue behind the job it is working on: restarting it would end that job.
+        if ($component === 'worker' && ! $fresh && WorkerActivity::busy()) {
+            return [new HealthCheck($component, 'unknown', 'Not checked: the worker is busy with a long job, and its heartbeat waits behind it.', 'Let the job finish. Start proxmotion-worker (native) or the worker container (Compose) only if it is not running. After 31 minutes, longer than any job may take, this check fails.', observed_at: $observed)];
+        }
+
+        return [new HealthCheck($component, $fresh ? 'ok' : 'critical', $fresh ? 'Heartbeat received within three minutes.' : 'Heartbeat missing or older than three minutes.', $component === 'worker' ? 'Start or restart proxmotion-worker (native) or the worker container (Compose).' : 'Start or restart proxmotion-scheduler (native) or the scheduler container (Compose).', observed_at: $observed)];
     }
 
     /**

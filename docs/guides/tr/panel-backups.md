@@ -89,7 +89,7 @@ php artisan panel-backups:fetch s3 <dosya> # bir arşivi uzak hedeften yedek diz
 php artisan panel-backups:restore <uuid|dosya|yol>
 ```
 
-`panel-backups:test` canlı veritabanına dokunmaz. Bir yedeğin gerçekten geri yüklendiğinden emin olmak için ara sıra çalıştırın.
+`panel-backups:test` canlı veritabanına dokunmaz. Bir yedeğin gerçekten geri yüklendiğinden emin olmak için ara sıra çalıştırın. Bunun için geçici bir SQLite veritabanı kullanır. 1.0.8-beta.5 öncesinde yapılmış yerel kurulumlar gereken PHP eklentisini (`php8.4-sqlite3`) sonraki yükseltmeyle alır.
 
 ## 5. Panel yedekleri sayfası
 

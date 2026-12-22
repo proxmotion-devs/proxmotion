@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Domain\Health\Heartbeats;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Cache;
 
 final class HealthHeartbeat implements ShouldQueue
 {
@@ -16,6 +16,6 @@ final class HealthHeartbeat implements ShouldQueue
 
     public function handle(): void
     {
-        Cache::put('health:worker', (int) now()->timestamp, 600);
+        Heartbeats::beat('worker');
     }
 }

@@ -21,6 +21,7 @@ class BillingSystemManagementTest extends AdminTestCase
 
         $this->put(route('admin.billing-systems.update', $system), ['name' => 'WHMCS (billing.example.com)'])->assertSessionHasNoErrors();
         $this->assertSame('WHMCS (billing.example.com)', $system->refresh()->name);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'billing_system.updated', 'subject_label' => 'WHMCS (billing.example.com)']);
 
         Server::factory()->create(['billing_system_id' => $system->id, 'external_id' => '1']);
         ApiToken::issue($system, 'Cron', [ApiScope::ServersRead]);
