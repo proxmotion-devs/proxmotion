@@ -95,7 +95,19 @@ export function useSystemHealth(props?: Props) {
         /** Whether there is something to do about a check. */
         fixable: (check: HealthCheck) =>
             !['ok', 'disabled'].includes(check.status),
-        problem: (check: HealthCheck) => props?.problems?.[check.key] ?? null,
+        /**
+         * Its error, unless it says the opposite of the check: errors are
+         * recorded every five minutes, the checks are looked at live.
+         */
+        problem: (check: HealthCheck) => {
+            const problem = props?.problems?.[check.key] ?? null;
+            const contradicts =
+                problem?.recovered_at === null
+                    ? ['ok', 'disabled'].includes(check.status)
+                    : ['critical', 'warning'].includes(check.status);
+
+            return contradicts ? null : problem;
+        },
         date: formatDateTime,
         replacements: (parameters: HealthCheck['parameters']) =>
             Object.fromEntries(

@@ -4197,6 +4197,8 @@
     "Began": "Başladı",
     "Place": "Yer",
     "It was there before": "Daha önce de oldu",
+    "This error is already solved.": "Bu hata zaten çözülmüş.",
+    "This error cannot be checked right now.": "Bu hata şu anda denetlenemiyor.",
     "The check passed: this error is solved.": "Denetim geçti: bu hata çözüldü.",
     "The check still fails: this error is not solved.": "Denetim hâlâ başarısız: bu hata çözülmedi.",
     "The check could not tell whether this error is solved.": "Denetim bu hatanın çözülüp çözülmediğini anlayamadı.",

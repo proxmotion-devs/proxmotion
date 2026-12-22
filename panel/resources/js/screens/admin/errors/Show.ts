@@ -1,4 +1,5 @@
-import { computed } from 'vue';
+import { usePoll } from '@inertiajs/vue3';
+import { computed, watch } from 'vue';
 import {
     errorEnd,
     errorReplacements,
@@ -89,6 +90,17 @@ const parameterLabels: Record<string, string> = {
 /** One error of the error center: what it means and how to fix it. */
 export function useErrorDetails(props: Props) {
     const { pending, visit } = usePendingVisit();
+    // Checks of servers and clusters run in the queue: their result shows here.
+    const { start, stop } = usePoll(
+        10000,
+        { only: ['error', 'episodes', 'samples'] },
+        { autoStart: false },
+    );
+    watch(
+        () => props.error.recovered_at === null,
+        (open) => (open ? start() : stop()),
+        { immediate: true },
+    );
 
     return {
         pending,

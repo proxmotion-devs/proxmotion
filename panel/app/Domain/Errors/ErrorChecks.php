@@ -30,14 +30,26 @@ final readonly class ErrorChecks
      */
     public function available(ErrorGroup $group, User $admin): bool
     {
-        if ($group->recovered_at !== null) {
+        if ($group->recovered_at !== null || ! $this->permitted($group, $admin)) {
             return false;
         }
 
         return match ($group->source) {
+            'verification' => $this->server($group)?->status === ServerStatus::Active,
+            'sync' => $this->cluster($group) !== null,
+            default => true,
+        };
+    }
+
+    /**
+     * Whether errors like this one can be checked, and by this administrator.
+     */
+    public function permitted(ErrorGroup $group, User $admin): bool
+    {
+        return match ($group->source) {
             'health', 'panel' => HealthErrors::checks($group) !== null && $admin->hasPermission(Permission::SystemHealthView),
-            'verification' => $admin->hasPermission(Permission::ServersVerify) && $this->server($group)?->status === ServerStatus::Active,
-            'sync' => $admin->hasPermission(Permission::ClustersSync) && $this->cluster($group) !== null,
+            'verification' => $admin->hasPermission(Permission::ServersVerify),
+            'sync' => $admin->hasPermission(Permission::ClustersSync),
             default => false,
         };
     }

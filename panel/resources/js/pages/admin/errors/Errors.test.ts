@@ -6,7 +6,11 @@ import CompassShow from '../../../../../themes/compass/pages/admin/errors/Show.v
 import DefaultIndex from '../../../../../themes/default/pages/admin/errors/Index.vue';
 import DefaultShow from '../../../../../themes/default/pages/admin/errors/Show.vue';
 
-const { visit } = vi.hoisted(() => ({ visit: vi.fn() }));
+const { visit, start, stop } = vi.hoisted(() => ({
+    visit: vi.fn(),
+    start: vi.fn(),
+    stop: vi.fn(),
+}));
 vi.mock('@inertiajs/vue3', async (original) => ({
     ...(await original<typeof import('@inertiajs/vue3')>()),
     Head: { render: () => null },
@@ -16,6 +20,7 @@ vi.mock('@inertiajs/vue3', async (original) => ({
         template: '<div :data-scroll="data"><slot /></div>',
     },
     router: { visit },
+    usePoll: () => ({ start, stop }),
     usePage: () => ({ props: { locale: 'en' } }),
 }));
 
@@ -47,7 +52,11 @@ const global = {
     stubs: { GuideBox: { template: '<div><slot /></div>' } },
 };
 
-beforeEach(() => visit.mockReset());
+beforeEach(() => {
+    visit.mockReset();
+    start.mockReset();
+    stop.mockReset();
+});
 
 describe.each([
     ['default', DefaultIndex, DefaultShow],
@@ -112,6 +121,12 @@ describe.each([
         await view.find('input').setValue('gateway');
         await view.find('form').trigger('submit');
         expect(visit.mock.calls[0][0].url).toContain('q=gateway');
+
+        // The list of past problems starts again, also with the same filters.
+        const scroll = view.find('[data-scroll="past"]').element;
+        visit.mock.calls[0][1].onSuccess();
+        await view.vm.$nextTick();
+        expect(view.find('[data-scroll="past"]').element).not.toBe(scroll);
     });
 
     it('explains an error and resolves the occurrence that was seen', async () => {
@@ -164,6 +179,10 @@ describe.each([
             '×2',
         );
         expect(view.find('[data-test="check-error"]').exists()).toBe(true);
+
+        // A queued check shows its result: the page refreshes until then.
+        expect(start).toHaveBeenCalledOnce();
+        expect(stop).not.toHaveBeenCalled();
 
         await view.find('[data-test="resolve-error"]').trigger('click');
         expect(JSON.stringify(visit.mock.calls[0])).toContain('"generation":3');

@@ -201,9 +201,12 @@ class ErrorCenterTest extends AdminTestCase
         $this->post(route('admin.errors.check', $disk))->assertRedirect();
         $this->assertSame(ErrorEnd::Check, $disk->refresh()->recovered_by);
 
-        // Nothing can be looked at for the others, nor for what is over.
+        // The page was still open when it ended: it says so.
+        $this->post(route('admin.errors.check', $disk))->assertRedirect()
+            ->assertSessionHas('inertia.flash_data.toast.message', __('This error is already solved.'));
+
+        // Nothing can be looked at for the others.
         $this->post(route('admin.errors.check', $other))->assertForbidden();
-        $this->post(route('admin.errors.check', $disk))->assertForbidden();
     }
 
     public function test_checking_needs_the_permission_of_what_is_checked(): void
@@ -217,6 +220,10 @@ class ErrorCenterTest extends AdminTestCase
         $this->actingAs($reader)->post(route('admin.errors.check', $error))->assertForbidden();
         $this->actingAs($this->admin)->post(route('admin.errors.check', $error))->assertRedirect();
         $this->assertSame(TaskType::Verify, $server->tasks()->sole()->type);
+
+        $server->forceFill(['status' => ServerStatus::Suspended])->save();
+        $this->post(route('admin.errors.check', $error))->assertRedirect()
+            ->assertSessionHas('inertia.flash_data.toast.message', __('This error cannot be checked right now.'));
     }
 
     public function test_an_error_needs_the_permission_of_its_record(): void

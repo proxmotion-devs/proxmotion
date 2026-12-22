@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/vue3';
-import { computed, reactive } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import {
     errorEnd,
     errorReplacements,
@@ -43,6 +43,7 @@ export function useErrorCenter(props: Props) {
         q: props.filters.q ?? '',
     });
     const form = reactive(initial());
+    const applied = ref(0);
 
     function apply() {
         const query = Object.fromEntries(
@@ -51,6 +52,9 @@ export function useErrorCenter(props: Props) {
         router.visit(index({ query }), {
             preserveScroll: true,
             preserveState: true,
+            onSuccess: () => {
+                applied.value++;
+            },
         });
     }
     function reset() {
@@ -73,8 +77,13 @@ export function useErrorCenter(props: Props) {
         apply,
         reset,
         filtered,
-        /** Key of the past problems: another filter starts their list again. */
-        pastKey: computed(() => JSON.stringify(props.filters)),
+        /**
+         * Key of the past problems: filtering, also with the same filters,
+         * starts their list again at its first page.
+         */
+        pastKey: computed(
+            () => `${applied.value}:${JSON.stringify(props.filters)}`,
+        ),
         end: errorEnd,
         severityLabels,
         severityTones,

@@ -168,7 +168,16 @@ class ErrorController extends Controller
     public function check(Request $request, ErrorGroup $errorGroup, ErrorChecks $checks): RedirectResponse
     {
         $user = $this->authorizeView($request, $errorGroup);
-        abort_unless($checks->available($errorGroup, $user), 403);
+        abort_unless($checks->permitted($errorGroup, $user), 403);
+
+        // The page was open while it ended, or while its server or cluster changed.
+        if (! $checks->available($errorGroup, $user)) {
+            $errorGroup->recovered_at === null
+                ? $this->toast('error', 'This error cannot be checked right now.')
+                : $this->toast('success', 'This error is already solved.');
+
+            return back();
+        }
 
         try {
             $this->toast(...$checks->run($errorGroup, $user));

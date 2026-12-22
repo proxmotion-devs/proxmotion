@@ -68,6 +68,13 @@ it.each([SystemHealth, CompassHealth])(
                     check('storage_disk', 'critical'),
                 ] as never,
                 problems: {
+                    // Not collected since the database answers again.
+                    database: {
+                        uuid: 'error-2',
+                        opened_at: '2026-12-22T09:00:00Z',
+                        recovered_at: null,
+                        lasted: null,
+                    },
                     storage_disk: {
                         uuid: 'error-1',
                         opened_at: '2026-12-22T10:00:00Z',
@@ -90,6 +97,7 @@ it.each([SystemHealth, CompassHealth])(
         expect(articles[0].text()).toContain('1.2 ms');
         expect(articles[0].find('a').attributes('href')).toContain('error-1');
         expect(articles[1].text()).not.toContain('How to fix');
+        expect(articles[1].find('a').exists()).toBe(false);
         expect(view.find('[data-test="health-unknown"]').exists()).toBe(false);
     },
 );
