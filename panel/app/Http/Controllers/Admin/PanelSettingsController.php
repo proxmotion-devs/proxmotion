@@ -27,23 +27,37 @@ use Inertia\Response;
  */
 class PanelSettingsController extends Controller
 {
+    /** Session key of values waiting for a password confirmation. */
+    private const string DRAFT = 'settings.draft';
+
     public function index(): RedirectResponse
     {
         return to_route('admin.settings.edit', array_key_first(PanelSettings::CATEGORIES));
     }
 
-    public function edit(string $category, #[CurrentUser] User $user): Response
+    public function edit(Request $request, string $category, #[CurrentUser] User $user): Response
     {
         $fields = PanelSettings::CATEGORIES[$category];
+        $settings = PanelSettings::all();
 
         if (! $user->hasPermission(Permission::PanelBackupsManage)) {
             $fields = array_values(array_diff($fields, PanelSettings::BACKUP_EMAIL));
+            $settings = array_diff_key($settings, array_flip(PanelSettings::BACKUP_EMAIL));
+        }
+
+        // What was typed before the password was asked for: shown again, not saved yet.
+        /** @var array{category: string, values: array<string, mixed>}|null $draft */
+        $draft = $request->session()->pull(self::DRAFT);
+
+        if ($draft !== null && $draft['category'] === $category) {
+            $settings = [...$settings, ...array_intersect_key($draft['values'], array_flip($fields))];
+            $this->toast('warning', 'Password confirmed. Save the settings again to apply your changes.');
         }
 
         return Inertia::render('admin/settings/Edit', [
             'category' => $category,
             'fields' => $fields,
-            'settings' => PanelSettings::all(),
+            'settings' => $settings,
             'unsaved' => array_values(array_intersect($fields, PanelSettings::unsaved())),
             'timezones' => timezone_identifiers_list(),
             'environment' => [
@@ -83,6 +97,7 @@ class PanelSettingsController extends Controller
             if (array_key_exists($key, $values) && $values[$key] !== PanelSettings::get($key)
                 && now()->unix() - (int) $request->session()->get('auth.password_confirmed_at', 0) > (int) config('auth.password_timeout', 10800)) {
                 $request->session()->put('url.intended', route('admin.settings.edit', $category));
+                $request->session()->put(self::DRAFT, ['category' => $category, 'values' => $values]);
 
                 return to_route('password.confirm');
             }

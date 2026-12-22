@@ -240,6 +240,8 @@ final class PanelBackupController extends Controller
      */
     private function row(PanelBackup $backup): array
     {
+        $lost = $backup->email_status === 'queued' && ! BackupEmail::waiting($backup);
+
         return [
             'uuid' => $backup->uuid,
             'kind' => $backup->kind,
@@ -256,8 +258,8 @@ final class PanelBackupController extends Controller
             'created_at' => $backup->created_at?->toIso8601String(),
             'finished_at' => $backup->finished_at?->toIso8601String(),
             'local' => $backup->hasFile(),
-            'email_status' => $backup->email_status,
-            'email_error' => $backup->email_error,
+            'email_status' => $lost ? 'failed' : $backup->email_status,
+            'email_error' => $lost ? 'The email was lost in the queue. Send it again.' : $backup->email_error,
             'email_sent_at' => $backup->email_sent_at?->toIso8601String(),
             'can_email' => BackupEmail::canSend($backup),
             'verified_at' => $backup->verified_at?->toIso8601String(),

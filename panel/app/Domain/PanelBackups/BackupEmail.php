@@ -23,6 +23,9 @@ final class BackupEmail
 
     public const string KEY = 'Backup email requires a valid PROXMOTION_BACKUP_KEY. Only encrypted archives can be sent.';
 
+    /** Longer than the job's 30 minutes of retries and the queue's retry_after (1860 s). */
+    private const int LOST_AFTER_HOURS = 2;
+
     public function __construct(private readonly OperationErrors $errors) {}
 
     public static function recipient(): ?string
@@ -54,9 +57,15 @@ final class BackupEmail
             && $backup->size_bytes > 0 && $backup->sha256 !== null;
     }
 
+    /** A delivery the queue lost never ends by itself; the job gives up long before this. */
+    public static function waiting(PanelBackup $backup): bool
+    {
+        return $backup->email_status === 'queued' && $backup->updated_at?->gt(now()->subHours(self::LOST_AFTER_HOURS)) === true;
+    }
+
     public static function canSend(PanelBackup $backup): bool
     {
-        return self::verified($backup) && $backup->hasFile() && $backup->email_status !== 'queued'
+        return self::verified($backup) && $backup->hasFile() && ! self::waiting($backup)
             && ($backup->email_notice_at === null || $backup->size_bytes <= self::limit() * 1048576)
             && self::recipient() !== null && BackupKeys::configured() && self::mailerReady();
     }
@@ -158,7 +167,7 @@ final class BackupEmail
         }
 
         if ($pending->update(['email_status' => $large ? 'too_large' : 'sent', 'email_sent_at' => now()])) {
-            $this->errors->panelBackupSucceeded('email');
+            $this->errors->panelBackupEmailed();
         }
     }
 

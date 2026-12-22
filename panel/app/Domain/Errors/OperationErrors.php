@@ -295,11 +295,17 @@ final readonly class OperationErrors
         $this->errors->recover('panel_backup', $operation);
     }
 
+    /** A source of its own: the alerts of panel_backup only know backups that failed. */
     public function panelBackupEmailFailed(string $delivery, string $reason, ?Throwable $cause = null): void
     {
         $this->errors->capture(fn (): ErrorEvent => ErrorEvent::make(
-            ErrorCode::PanelBackupEmailFailed, 'panel_backup', 'email', message: $reason, key: "panel-backup-email:{$delivery}",
+            ErrorCode::PanelBackupEmailFailed, 'panel_backup_email', 'email', message: $reason, key: "panel-backup-email:{$delivery}",
         ), $cause);
+    }
+
+    public function panelBackupEmailed(): void
+    {
+        $this->errors->recover('panel_backup_email', 'email');
     }
 
     public function panelBackupCopyFailed(PanelBackup $backup, string $target, Throwable $cause): void

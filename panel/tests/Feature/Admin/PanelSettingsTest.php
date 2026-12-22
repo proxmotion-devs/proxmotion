@@ -107,12 +107,21 @@ class PanelSettingsTest extends AdminTestCase
         $this->saveCategory('panel_backups', ['panel_backup_email_max_mb' => 50])->assertForbidden();
         $this->saveCategory('panel_backups')->assertSessionHasNoErrors();
         $this->assertSame(10, PanelSettings::get('panel_backup_keep'));
+        $this->get(route('admin.settings.edit', 'general'))->assertInertia(fn (Assert $page) => $page
+            ->missing('settings.panel_backup_email')->missing('settings.panel_backup_email_max_mb'));
 
         $this->actingAs(User::factory()->withPermissions([Permission::PanelBackupsManage])->withTwoFactor()->create());
         $this->saveCategory('panel_backups', $to)->assertForbidden();
         $this->actingAs(User::factory()->withTwoFactor()->create());
         $this->saveCategory('panel_backups', $to)->assertRedirect(route('password.confirm'));
         $this->assertNull(PanelSettings::get('panel_backup_email'));
+        // What was typed is there again after the password, once, and only on its page.
+        $this->get(route('admin.settings.edit', 'panel_backups'))->assertInertia(fn (Assert $page) => $page
+            ->where('settings.panel_backup_email', 'vault@example.com')
+            ->where('settings.panel_backup_keep', 10)
+            ->hasFlash('toast.message', 'Password confirmed. Save the settings again to apply your changes.'));
+        $this->get(route('admin.settings.edit', 'panel_backups'))->assertInertia(fn (Assert $page) => $page
+            ->where('settings.panel_backup_email', null));
         $this->withSession(['auth.password_confirmed_at' => now()->timestamp]);
         $this->saveCategory('panel_backups', $to)->assertSessionHasNoErrors();
         $this->saveCategory('panel_backups', ['panel_backup_email' => 'other@example.com', 'panel_backup_email_max_mb' => 50])->assertSessionHasNoErrors();

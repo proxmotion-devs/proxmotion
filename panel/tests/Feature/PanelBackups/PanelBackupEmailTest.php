@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\PanelBackups;
 
+use App\Domain\Dashboard\Attention;
 use App\Domain\Errors\ErrorCode;
 use App\Domain\PanelBackups\BackupEmail;
 use App\Domain\PanelBackups\BackupKeys;
@@ -167,6 +168,24 @@ class PanelBackupEmailTest extends TestCase
         $this->assertGreaterThan(69_900_000, $this->transport->bytes);
     }
 
+    public function test_a_delivery_the_queue_lost_can_be_sent_again(): void
+    {
+        Queue::fake([EmailPanelBackup::class]);
+        $backup = $this->backups->create();
+        $this->assertTrue($this->backups->verify($backup));
+        $this->travel(90)->minutes();
+        $this->assertFalse(app(BackupEmail::class)->queue($backup->refresh(), again: true));
+        $this->travel(31)->minutes();
+
+        $this->actingAs(User::factory()->withTwoFactor()->create())->get(route('admin.panel-backups.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('backups.data.0.email_status', 'failed')
+            ->where('backups.data.0.email_error', 'The email was lost in the queue. Send it again.')
+            ->where('backups.data.0.can_email', true));
+        $this->assertTrue(app(BackupEmail::class)->queue($backup->refresh(), again: true));
+        $this->assertFalse(app(BackupEmail::class)->queue($backup->refresh(), again: true));
+        Queue::assertPushed(EmailPanelBackup::class, 2);
+    }
+
     public function test_log_and_its_failover_never_receive_the_message(): void
     {
         foreach (['log', 'failover', 'array'] as $mailer) {
@@ -229,6 +248,9 @@ class PanelBackupEmailTest extends TestCase
         $group = ErrorGroup::query()->sole();
         $this->assertSame(ErrorCode::PanelBackupEmailFailed->value, $group->code);
         $this->assertNull($group->recovered_at);
+        // The backup succeeded, so only this error can alert administrators.
+        $this->assertSame('panel_backup_email', $group->source);
+        $this->assertSame(1, collect(app(Attention::class)->items(User::factory()->create()))->firstWhere('key', 'errors')['count'] ?? null);
         $this->assertStringNotContainsString('smtp-secret', $group->toJson());
         $this->assertStringNotContainsString('vault@example.com', $group->toJson());
 
