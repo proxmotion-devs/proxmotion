@@ -8,6 +8,7 @@ use App\Domain\Notifications\AdminNotifier;
 use App\Models\ApiToken;
 use App\Models\ErrorGroup;
 use App\Models\ErrorOccurrence;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -31,6 +32,18 @@ final class ErrorRecorder
     private const int NEW_GROUPS_PER_HOUR = 200;
 
     private const int SAMPLES_PER_DAY = 20;
+
+    /** Errors noticed where nothing reports a later success: they end when they stop coming back. */
+    private const array WITHOUT_SUCCESS = ['panel', 'web', 'queue', 'browser'];
+
+    /** Clearly longer than a day, or what fails once a day would end and come back every day. */
+    private const int QUIET_HOURS = 36;
+
+    /** An outage has ended only once its service has worked for a while. */
+    private const int OUTAGE_QUIET_MINUTES = 10;
+
+    /** What a query fails with when the database cannot be reached, not when the query is wrong. */
+    private const array DATABASE_OUTAGES = ['SQLSTATE 1040', 'SQLSTATE 1045', 'SQLSTATE 2002', 'SQLSTATE 2006', 'SQLSTATE 08004', 'SQLSTATE 08006', 'SQLSTATE 08S01'];
 
     /** @var WeakMap<Throwable, true> exceptions an adapter has recorded already */
     private WeakMap $claimed;
@@ -192,6 +205,41 @@ final class ErrorRecorder
                 ->where('subject_type', class_basename($about))
                 ->where('subject_uuid', (string) ($about->getAttribute('uuid') ?? $about->getKey()))
                 ->whereNull('recovered_at');
+            $narrow($query);
+            $query->update(['recovered_at' => now()]);
+        } catch (Throwable $e) {
+            $this->diagnose($e);
+        }
+    }
+
+    /**
+     * A page or job that met the outage says nothing when it is over; the
+     * health check of the service does. A query that is wrong keeps failing
+     * with the database up, so only lost connections end here.
+     */
+    public function recoverOutage(ErrorCode $code): void
+    {
+        $this->recoverUnseen(['panel'], now()->subMinutes(self::OUTAGE_QUIET_MINUTES), fn (Builder $query) => $query
+            ->where('code', $code->value)
+            ->when($code === ErrorCode::DatabaseFailed, fn (Builder $query) => $query->whereIn('summary', self::DATABASE_OUTAGES)));
+    }
+
+    /**
+     * Errors of pages, jobs and scripts that did not happen again for QUIET_HOURS.
+     */
+    public function recoverQuiet(): void
+    {
+        $this->recoverUnseen(self::WITHOUT_SUCCESS, now()->subHours(self::QUIET_HOURS), fn (Builder $query) => $query);
+    }
+
+    /**
+     * @param  list<string>  $sources
+     * @param  Closure(Builder<ErrorGroup>): mixed  $narrow
+     */
+    private function recoverUnseen(array $sources, CarbonInterface $since, Closure $narrow): void
+    {
+        try {
+            $query = ErrorGroup::query()->whereIn('source', $sources)->whereNull('recovered_at')->where('last_seen_at', '<=', $since);
             $narrow($query);
             $query->update(['recovered_at' => now()]);
         } catch (Throwable $e) {

@@ -49,7 +49,7 @@ const { formatDateTime } = useFormatters();
         <GuideBox id="errors" title="How the error list works">
             {{
                 $t(
-                    'The same error is listed once and counted. Open it to see the cause and the steps to fix it. Resolving hides it for you only; if it happens again, it comes back. Errors that ended by themselves are marked as recovered.',
+                    'The same error is listed once and counted. Open it to see the cause and the steps to fix it. Resolving hides it for you only; if it happens again, it comes back. Errors that ended by themselves, and page or job errors that did not come back for 36 hours, are marked as recovered.',
                 )
             }}
         </GuideBox>

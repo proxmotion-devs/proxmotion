@@ -4058,7 +4058,7 @@
     "Latest occurrences": "Son tekrarlar",
     "Reference: :reference": "Referans: :reference",
     "Error details": "Hata ayrıntıları",
-    "The same error is listed once and counted. Open it to see the cause and the steps to fix it. Resolving hides it for you only; if it happens again, it comes back. Errors that ended by themselves are marked as recovered.": "Aynı hata bir kez listelenir ve sayılır. Nedenini ve çözüm adımlarını görmek için açın. Çözüldü yapmak hatayı yalnızca sizden gizler; yeniden olursa geri gelir. Kendiliğinden biten hatalar düzeldi olarak işaretlenir.",
+    "The same error is listed once and counted. Open it to see the cause and the steps to fix it. Resolving hides it for you only; if it happens again, it comes back. Errors that ended by themselves, and page or job errors that did not come back for 36 hours, are marked as recovered.": "Aynı hata bir kez listelenir ve sayılır. Nedenini ve çözüm adımlarını görmek için açın. Çözüldü yapmak hatayı yalnızca sizden gizler; yeniden olursa geri gelir. Kendiliğinden biten hatalar ve 36 saat yinelenmeyen sayfa ya da iş hataları düzeldi olarak işaretlenir.",
     "Code, record, message or reference": "Kod, kayıt, mesaj ya da referans",
     "No errors match these filters.": "Bu filtrelere uyan hata yok.",
     "Everything that failed in the panel and on your servers, with what it means and how to fix it.": "Panelde ve sunucularınızda başarısız olan her şey, ne anlama geldiği ve nasıl düzeltileceğiyle birlikte.",

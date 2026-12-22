@@ -43,6 +43,8 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use PDOException;
+use RedisException;
 use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Concerns\BuildsInfrastructure;
@@ -196,6 +198,65 @@ class ErrorRecorderTest extends TestCase
         $this->assertSame('heartbeat_missed', $worker()?->code);
     }
 
+    public function test_an_outage_ends_once_the_service_answers_again(): void
+    {
+        $failed = fn (int|string $state): PDOException => new class($state) extends PDOException
+        {
+            public function __construct(int|string $state)
+            {
+                parent::__construct('failed');
+                $this->code = $state;
+            }
+        };
+        $this->recorder()->report($failed(2002));
+        $this->recorder()->report($failed('42S02'));
+        $group = fn (string $summary): ErrorGroup => ErrorGroup::query()->where('summary', $summary)->sole();
+
+        // It may still come and go.
+        app(HealthErrors::class)->collect();
+        $this->assertNull($group('SQLSTATE 2002')->recovered_at);
+
+        $this->travel(11)->minutes();
+        app(HealthErrors::class)->collect();
+        $this->assertNotNull($group('SQLSTATE 2002')->recovered_at);
+        // A missing table is not an outage: the database answers and it still fails.
+        $this->assertNull($group('SQLSTATE 42S02')->recovered_at);
+
+        $this->recorder()->report($failed(2002));
+        $this->assertNull($group('SQLSTATE 2002')->recovered_at);
+    }
+
+    public function test_a_redis_outage_is_closed_by_the_code_of_its_check(): void
+    {
+        $this->recorder()->report(new RedisException('getaddrinfo for redis failed'));
+        $this->recorder()->recoverOutage(ErrorCode::RedisUnavailable);
+        $this->assertNull(ErrorGroup::query()->sole()->recovered_at);
+
+        $this->travel(11)->minutes();
+        $this->recorder()->recoverOutage(ErrorCode::DatabaseFailed);
+        $this->assertNull(ErrorGroup::query()->sole()->recovered_at);
+        $this->recorder()->recoverOutage(ErrorCode::RedisUnavailable);
+        $this->assertNotNull(ErrorGroup::query()->sole()->recovered_at);
+    }
+
+    public function test_errors_nothing_reports_a_success_of_end_when_they_stay_away(): void
+    {
+        foreach (['web' => ErrorCode::WebRequestFailed, 'queue' => ErrorCode::QueueJobFailed, 'browser' => ErrorCode::BrowserRuntimeFailed, 'command' => ErrorCode::ScheduledCommandFailed] as $source => $code) {
+            $this->recorder()->capture(fn (): ErrorEvent => ErrorEvent::make($code, $source, 'operation'));
+        }
+        $open = fn (): array => ErrorGroup::query()->whereNull('recovered_at')->whereIn('source', ['web', 'queue', 'browser', 'command'])->orderBy('source')->pluck('source')->all();
+
+        // What fails once a day, some minutes later each time, stays open.
+        $this->travel(25)->hours();
+        app(HealthErrors::class)->collect();
+        $this->assertSame(['browser', 'command', 'queue', 'web'], $open());
+
+        // A weekly command is closed by its next success only.
+        $this->travel(12)->hours();
+        app(HealthErrors::class)->collect();
+        $this->assertSame(['command'], $open());
+    }
+
     public function test_each_prune_is_an_operation_of_its_own(): void
     {
         $prune = function (string $model, int $exit): void {
@@ -235,7 +296,7 @@ class ErrorRecorderTest extends TestCase
     {
         $codes = array_map(fn (\Throwable $e): ?string => ExceptionCodes::for($e)?->value, [
             new ProxmoxTlsVerificationFailed('x'), new ProxmoxUnreachable('x'), new ProxmoxAuthenticationFailed('x'),
-            new TransportException('x'), new \RedisException('x'), new \PDOException('x'), new RuntimeException('x'),
+            new TransportException('x'), new RedisException('x'), new PDOException('x'), new RuntimeException('x'),
         ]);
 
         $this->assertSame(['proxmox_tls_failed', 'proxmox_unreachable', 'proxmox_access_denied', 'mail_delivery_failed', 'redis_unavailable', 'database_failed', null], $codes);
@@ -243,7 +304,7 @@ class ErrorRecorderTest extends TestCase
         $this->assertSame(ErrorCode::StorageFull, ExceptionCodes::forMessage('write failed: No space left on device'));
         $this->assertSame(ErrorCode::VmLocked, ExceptionCodes::forMessage('VM is locked (backup)'));
         $this->assertTrue(is_a(ReverseDnsFailed::class, \Throwable::class, true) && is_a(PanelBackupFailed::class, \Throwable::class, true));
-        $this->assertStringNotContainsString('secret', ExceptionCodes::message(new \PDOException('insert secret')));
+        $this->assertStringNotContainsString('secret', ExceptionCodes::message(new PDOException('insert secret')));
     }
 
     public function test_a_failed_request_is_recorded_with_the_reference_its_error_page_shows(): void
