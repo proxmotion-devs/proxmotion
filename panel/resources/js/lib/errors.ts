@@ -20,6 +20,8 @@ export type ErrorRow = {
         label: string | null;
     };
     occurrences: number;
+    /** How long a state lasted that counts as one occurrence. */
+    lasting?: string | null;
     generation: number;
     first_seen_at: string | null;
     last_seen_at: string | null;

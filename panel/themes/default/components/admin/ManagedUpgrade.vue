@@ -4,6 +4,7 @@ import Input from '@/components/ui/input/Input.vue';
 import FormField from '@/components/admin/FormField.vue';
 defineProps<{
     available: boolean;
+    compose?: boolean;
     target: string | null;
     form: {
         confirm_version: string;
@@ -66,6 +67,13 @@ defineEmits<{ start: [] }>();
                 >
             </form>
         </template>
+        <p v-else-if="compose">
+            {{
+                $t(
+                    'This panel runs in Docker, where upgrades cannot be started from this page yet. On the Docker host (Linux or Windows), set PROXMOTION_VERSION in .env to the new version, then run docker compose pull and docker compose up -d.',
+                )
+            }}
+        </p>
         <p v-else>
             {{
                 $t(
