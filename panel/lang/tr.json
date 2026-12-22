@@ -2891,7 +2891,7 @@
     "Every month": "Her ay",
     "Delete the oldest scheduled backup": "En eski zamanlanmış yedeği sil",
     "Delete and take backup": "Sil ve yedek al",
-    "The oldest scheduled backup, :label (:time), will be deleted first. It will be lost even if the new backup fails.": "Önce en eski zamanlanmış yedek olan :label (:time) silinecek. Yeni yedek alınamasa bile bu yedek kaybolacak.",
+    "The oldest scheduled backup (:time) will be deleted first. It will be lost even if the new backup fails.": "Önce en eski zamanlanmış yedek (:time) silinecek. Yeni yedek alınamasa bile bu yedek kaybolacak.",
     "The backup list has changed. Review the oldest scheduled backup and confirm again.": "Yedek listesi değişti. En eski zamanlanmış yedeği inceleyip yeniden onaylayın.",
     "Only a scheduled backup can be replaced.": "Yalnızca zamanlanmış bir yedek değiştirilebilir.",
     "No backup is due in this window.": "Bu zaman aralığında alınacak yedek yok.",

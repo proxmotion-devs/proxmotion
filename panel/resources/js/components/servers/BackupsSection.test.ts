@@ -205,7 +205,8 @@ describe('BackupsSection', () => {
         await button.trigger('click');
         const form = wrapper.get('form[data-dialog="Take backup"]');
         expect(form.attributes('data-destructive')).toBe('true');
-        expect(form.text()).toContain('Backup 1');
+        expect(form.text()).toContain('The oldest scheduled backup');
+        expect(form.text()).not.toContain(first.id);
         expect(form.text()).toContain('even if the new backup fails');
         await form.trigger('submit');
         expect(submitted.value?.confirm_replacement).toBe(first.id);

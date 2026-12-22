@@ -2159,25 +2159,25 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 
 ### 20.2e Customer backups (1.0.8-beta.4, ADR 0074)
 
-- [ ] **CB1** — With full slots holding only scheduled backups, a manual one deletes the oldest
-  scheduled first, on the server page and through the API; with a manual one among them it is refused.
-  Partial (2026-12-22, PVE 9.3.1, Debian 13): refused with a manual one among them and without the
-  confirmation; confirmed, the oldest scheduled archive was deleted first. Open: the server page
-  and the API.
+- [x] ~~**CB1** — With full slots holding only scheduled backups, a manual one deletes the oldest
+  scheduled first, on the server page and through the API; with a manual one among them it is refused~~
+  (2026-12-22, PVE 9.3.1, Debian 13; also refused without the confirmation).
 - [x] ~~**CB2** — A monthly schedule is due on its day once, over a month change~~ (2026-12-22,
   simulated clock on MariaDB, January to April, in the panel's time zone).
-- [ ] **CB3** — Download of a real archive through a mounted storage and through SFTP: size and
+- [x] ~~**CB3** — Download of a real archive through a mounted storage and through SFTP: size and
   checksum equal the file on the storage, the archive can be restored with `qmrestore`, the link
-  works once and for a minute, a broken-off download frees the backup for deletion.
-  Partial (2026-12-22, PVE 9.3.1, 372 MB archive): through SFTP, from the storage and from both
-  kinds of copies, all with the storage's checksum; a second use refused; a broken-off download
-  freed the copy. Open: a mounted storage, `qmrestore` of the downloaded file.
+  works once and for a minute, a broken-off download frees the backup for deletion~~
+  (2026-12-22, PVE 9.3.1, 370 MB archives: through SFTP, a mounted directory and both kinds of copies;
+  a link refused after 64 seconds without use; the downloaded file restored with `qmrestore`, booted
+  and its guest agent answered. The mounted directory held a copy of the archive, not a network mount.)
 - [x] ~~**CB4** — Export of an archive larger than one job run can copy to S3 and SFTP, the worker
   restarted in between; the copy's checksum is right and it is deleted after its retention~~
   (2026-12-22, PVE 9.3.1, OpenSSH and MinIO: slow 370 MB copies to SFTP in several jobs, one with the
   worker restarted in the middle, and one to S3.) Finding: no copy to S3 ever connected, as Guzzle refuses
   `CURLOPT_PROXY` in its `curl` option; fixed.
-- [ ] **CB5** — The nginx access log holds no download link (native, Compose).
+- [x] ~~**CB5** — The nginx access log holds no download link (native, Compose)~~ (2026-12-22, nginx 1.29
+  with both production configurations in front of the development panel: a whole and a refused
+  download each, nothing logged).
 - [ ] **CB6** — The WHMCS client area and the WISECP tool: take, replace, download, export.
 
 ### 20.2f Internet time and time zone (1.0.8-beta.4, ADR 0077)
