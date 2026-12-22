@@ -57,7 +57,7 @@ All four are confirmed as the claims future work must carry:
 
 - Feature overview and verification status: `docs/wiki/Features.md`; architecture decisions: `docs/adr/` (0001–0056); API contract: `docs/api/openapi.yaml`; guides under `docs/guides/` (with Turkish translations in `docs/guides/tr/`).
 - Proxmotion logo and favicons: `panel/public/favicon.svg`, `favicon.ico`, `apple-touch-icon.png`.
-- Version 1.0.8-beta.3. Only part of the panel has been checked against a real Proxmox VE server. The WHMCS and WISECP modules still require verification in a real billing system before production use.
+- Version 1.0.8-beta.4. Only part of the panel has been checked against a real Proxmox VE server. The WHMCS and WISECP modules still require verification in a real billing system before production use.
 - No customers, testimonials, case studies, benchmarks, press or adoption figures exist. Future work, especially the website, must not invent them.
 
 ## Product Principles

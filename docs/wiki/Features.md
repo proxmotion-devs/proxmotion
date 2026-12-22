@@ -825,6 +825,12 @@ S4 passed in the development stack with 108 active servers, a warm dashboard ans
 and 150 task rows. Docker Desktop bind-mount OPcache revalidation adds idle-request latency.
 See [backlog §17](../guides/test-backlog.md#17-scale-and-long-runs) for the scope.
 
+On 22 December (1.0.8-beta.4, PVE 9.3.1): servers with two network cards on different VLANs (Debian 13 and
+FreeBSD 14.4, cards added and removed while running), guests kept off other VLANs on VLAN-aware and
+traditional bridges, and backups replaced, downloaded, copied to OpenSSH and MinIO and restored with
+`qmrestore` (fixed: copies to S3 never connected, and FreeBSD servers lost their guest agent). See
+[backlog §20.2d and 20.2e](../guides/test-backlog.md#202e-customer-backups-108-beta4-adr-0074).
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, the host upgrader, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
