@@ -39,7 +39,9 @@ final readonly class VmState
         $current = $qemu->config($server->vmid) ?? throw new RuntimeException("VM {$server->vmid} does not exist.");
         $params = ['cores' => $server->cpu_cores, 'sockets' => 1, 'memory' => $server->memory_mib];
         $params += $this->network->interfaces($server, $current);
-        $obsolete = array_values(array_filter(array_keys($current), fn (string $key) => preg_match('/^net[0-9]+$/', $key) === 1 && ! isset($params[$key])));
+        $obsolete = NetworkConfig::obsolete($current, $params, (new NetworkCards)->foreign($server, $current));
+
+        (new NetworkCards)->remember($server, $current, $obsolete);
 
         // CPU and disk limits (docs/adr/0034); Proxmox applies them to a running VM at once.
         $limits = ResourceLimits::of($server)->proxmoxConfig($current);

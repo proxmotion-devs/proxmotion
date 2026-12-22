@@ -31,9 +31,12 @@ use App\Provisioning\Moves\MoveTarget;
 use App\Provisioning\Moves\ServerMover;
 use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
+use App\Provisioning\ResourceChange;
+use App\Provisioning\ResourceChanger;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\ServerSpec;
 use App\Provisioning\TaskRunner;
+use App\Provisioning\VmState;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsInfrastructure;
@@ -378,6 +381,63 @@ class NetworkCardsTest extends TestCase
         $this->assertSame($before, $this->proxmox->writes);
         $this->assertSame('02:00:00:00:00:02', $server->network_cards[1]['mac']);
         $this->assertSame(429, $server->network_cards[1]['vlan_tag']);
+    }
+
+    /** @param  list<int>  $addressIds */
+    private function adoptWithCards(array $addressIds, string ...$cards): Server
+    {
+        $this->proxmox->vms[150] = [...$this->proxmox->vms[9000], 'template' => false, 'pool' => $this->cluster->resource_pool];
+        $this->proxmox->vms[150]['config'] = [...$this->proxmox->vms[150]['config'], ...$cards];
+
+        return app(AdoptServer::class)->adopt($this->cluster, 150, null, NetworkModel::Bridged, $addressIds)->refresh();
+    }
+
+    private function changeCores(Server $server, int $ipv4): void
+    {
+        $spec = new ServerSpec(cpuCores: 3, memoryMib: $server->memory_mib, diskMib: $server->disk_mib, ipv4Count: $ipv4, ipv6Count: 0);
+        $task = app(ResourceChanger::class)->request($server, new ResourceChange($spec, null), $this->admin, null)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame('3', (string) $this->proxmox->vms[$server->vmid]['config']['cores']);
+    }
+
+    public function test_an_adopted_server_without_addresses_keeps_its_card_when_its_resources_change(): void
+    {
+        $server = $this->adoptWithCards([], net0: 'virtio=02:00:00:00:00:01,bridge=vmbr0');
+
+        $this->changeCores($server, ipv4: 0);
+
+        $this->assertStringContainsString('02:00:00:00:00:01', (string) ($this->proxmox->vms[150]['config']['net0'] ?? ''));
+        $this->assertSame('02:00:00:00:00:01', $server->refresh()->mac_address);
+    }
+
+    public function test_an_adopted_server_keeps_a_card_the_panel_never_recorded(): void
+    {
+        $primary = $this->ipv4Pool->addresses()->where('address', '203.0.113.2')->sole();
+        $server = $this->adoptWithCards([$primary->id], net0: 'virtio=02:00:00:00:00:01,bridge=vmbr0');
+        // Adopted before 1.0.8, which recorded only net0's MAC address, or added by hand since.
+        $server->forceFill(['network_cards' => null])->save();
+        $this->proxmox->vms[150]['config']['net1'] = 'virtio=02:00:00:00:00:02,bridge=vmbr0,tag=30';
+        $this->proxmox->vms[150]['config']['net2'] = 'virtio=02:00:00:00:00:03,bridge=vmbr0,tag=31';
+
+        $this->changeCores($server, ipv4: 1);
+        $this->add($server, $pool = $this->pool());
+
+        $config = $this->proxmox->vms[150]['config'];
+        $this->assertSame('virtio=02:00:00:00:00:02,bridge=vmbr0,tag=30', $config['net1'] ?? null);
+        $this->assertSame('virtio=02:00:00:00:00:03,bridge=vmbr0,tag=31', $config['net2'] ?? null);
+        $this->assertStringContainsString('tag=429', (string) ($config['net3'] ?? ''));
+
+        // The card the panel added goes again with its last address.
+        $before = $config;
+        $extra = $server->ipAddresses()->where('ip_pool_id', $pool->id)->sole();
+        $task = app(AddressChanger::class)->request($server, new AddressChange(remove: [$extra->address]), $this->admin, null)->refresh();
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $this->assertSame(['net0', 'net1', 'net2'], array_values(preg_grep('/^net[0-9]+$/', array_keys($this->proxmox->vms[150]['config'])) ?: []));
+
+        // A rollback to a snapshot of before brings the removed card back: it goes again, the others stay.
+        $this->proxmox->vms[150]['config'] = $before;
+        app(VmState::class)->configure($server->refresh(), app(ProxmoxClientFactory::class)->forCluster($this->cluster)->qemu($server->node->name));
+        $this->assertSame(['net0', 'net1', 'net2'], array_values(preg_grep('/^net[0-9]+$/', array_keys($this->proxmox->vms[150]['config'])) ?: []));
     }
 
     public function test_a_move_within_the_location_keeps_extra_cards_and_macs(): void
