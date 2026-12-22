@@ -117,6 +117,8 @@ class ErrorRecorderTest extends TestCase
 
     public function test_a_lasting_state_says_how_long_and_how_often_it_was_seen(): void
     {
+        // Not across the end of a second.
+        $this->freezeSecond();
         $this->capture(condition: true);
         $this->assertNull(ErrorGroup::query()->sole()->lasting());
 

@@ -382,25 +382,28 @@ class PanelHealthSource implements HealthSource
     }
 
     /** @return list<HealthCheck> */
-    public function directorySize(string $key, string $directory): array
+    public function directorySize(string $key, string $directory, int $files = 10000): array
     {
-        // Bound traversal and cache it so polling cannot exhaust a large host.
-        $observation = Cache::remember('health:size:'.$key, 300, function () use ($directory): array {
+        // Bound traversal and cache it, also a count that was cut short, so polling cannot exhaust a large host.
+        $observation = Cache::remember('health:directory:'.$key, 300, function () use ($directory, $files): array {
             $bytes = 0;
             $count = 0;
+            $whole = true;
             $start = microtime(true);
             foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS)) as $file) {
-                if (++$count > 10000 || microtime(true) - $start > 1) {
-                    throw new \RuntimeException;
+                if (++$count > $files || microtime(true) - $start > 1) {
+                    $whole = false;
+                    break;
                 }
                 if (! $file->isLink() && $file->isFile()) {
                     $bytes += $file->getSize();
                 }
             }
 
-            return ['bytes' => $bytes, 'at' => now()->toIso8601String()];
+            return ['bytes' => $bytes, 'whole' => $whole, 'at' => now()->toIso8601String()];
         });
+        $message = $observation['whole'] ? 'Directory size: :size.' : 'Directory size: more than :size; counting all of it would take too long.';
 
-        return [$this->result($key, 'ok', 'Directory size: :size.', 'Review retention before removing old logs or stored data.', ['size' => Number::fileSize($observation['bytes'], 1)], $observation['at'])];
+        return [$this->result($key, 'ok', $message, 'Review retention before removing old logs or stored data.', ['size' => Number::fileSize($observation['bytes'], 1)], $observation['at'])];
     }
 }
