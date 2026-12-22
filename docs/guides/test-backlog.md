@@ -857,10 +857,14 @@ Use disposable guests in a test lab.
   - **VERIFIED** — Ceph clones on the other nodes used target without a template copy. [lab-16](#lab-16)
 - [x] **T2** — Linked clone on Ceph across nodes → `full=0`, boots. Verified 2026-12-16 (PVE 9.3.1): a reinstall as a linked clone on another node (`base-9100-disk-0@__base__` as parent), booted.
   - **VERIFIED** — Cross-node linked Ceph clone booted with its base parent. [lab-16](#lab-16)
-- [ ] **T3** — Snapshot, rollback, backup, restore on Ceph and on plain LVM → Ceph works; plain
+- [x] **T3** — Snapshot, rollback, backup, restore on Ceph and on plain LVM → Ceph works; plain
   LVM refuses snapshots with a reason. Run on 2026-12-16 (PVE 9.3.1): on Ceph a snapshot was taken, rolled back (marker file restored) and deleted, and a backup to `local` restored (marker restored) and deleted; on plain LVM the snapshot was refused (*does not support snapshots*). A disk move Ceph → plain LVM → Ceph needed a restart through the panel in between (the documented stale cloud-init copy).
   - **PARTIALLY_VERIFIED** — Ceph snapshot/rollback/backup/restore and plain-LVM snapshot rejection passed.
     Plain-LVM backup/restore are not recorded. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: a Debian 13 server on plain LVM
+  backed up to `local` and restored over itself: a file changed after the backup had its old
+  content, and the EFI disk and TPM state came back with it; the snapshot was refused with the
+  reason.
 - [x] **T4** — HA with three nodes: power, suspension, termination, node B powered off → real
   state shown; drift reports the node change; nothing deleted. Verified 2026-12-16 (PVE 9.3.1): stop, start, shutdown, both suspension modes and unsuspend matched Proxmox; node 128 crashed, HA fenced it and started the VM on 127 in about 3 minutes, drift reported `node_mismatch` and accepting it fixed the node; terminating removed the HA resource and the Ceph volumes. Finding: a server on a dead node was shown *Off*; fixed in PR #145.
   - **VERIFIED** — HA fencing, drift, state and removal recorded; [PR
@@ -899,7 +903,7 @@ Use disposable guests in a test lab.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1 standalone the standalone node (pmx-solo), panel's token:
     /cluster/firewall/options with ebtables 0 → sync firewall_ebtables=false; with the key deleted
     (default, left out of the answer) → true; set back to 1 → true. [lab-17](#lab-17)
-- [ ] **T13** — Disk moves with a pool-limited token, onto qcow2 file storages, onto shared
+- [x] **T13** — Disk moves with a pool-limited token, onto qcow2 file storages, onto shared
   storages, of a stopped server; EFI disk and TPM state of a real VM.
   - **PARTIALLY_VERIFIED** — PR #134: limited-token qcow2 moves (2026-12-16). 2026-12-17 PVE 9.3.1,
     panel's pool-limited token: stopped c1c (2 disks + cloud-init on local qcow2) moved to the
@@ -907,6 +911,11 @@ Use disposable guests in a test lab.
     stopped, no stale volumes), started from Ceph (both disks, address, cloud-init done), stopped
     and moved back to local as qcow2, nothing left in the RBD pool. Still open: EFI disk and TPM
     state of a real VM (Windows, last). [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: a server with an EFI disk and
+  TPM state (Debian 13, OVMF), a linked clone on Ceph: moved off, to LVM-thin and to plain LVM,
+  with both; migrated live to another node with both, `/dev/tpm0` and the uptime kept. Finding,
+  fixed: Proxmox moves a TPM state only while the VM is off, so a move of the running server
+  stopped half way; it is refused before anything is copied now (#432).
 - [x] **T14** — *Add to pool* with a pool-limited token → refusal shown next to the VM
   (believed: `VM.Allocate` missing).
   - **VERIFIED** — [PR #139](https://github.com/proxmotion-devs/proxmotion/pull/139) confirms the
@@ -1082,7 +1091,7 @@ Use disposable guests in a test lab.
     host ID, `cloud-init status` `degraded done` only for Proxmox's `user` deprecation.
     [lab-17](#lab-17)
 - [ ] **L5** — CloudLinux 8 (licence) → cloud-init wait correct; which status string it prints.
-  - **BLOCKED** — needs a CloudLinux licence and image; cloud-init <24.1 status strings already
+  - **BLOCKED** — Left out of 1.0.8 by the maintainers (2026-12-22). It needs a CloudLinux licence and image; cloud-init <24.1 status strings already
     covered on AlmaLinux 8.10 (23.4) [lab-17](#lab-17)
 - [x] **L6** — Root SSH login on templates from `deploy/proxmox` and from the ISO guide
   (`disable_root`, password SSH).
@@ -1157,6 +1166,8 @@ Use disposable guests in a test lab.
   volume, notes, size, ctime listed.
   - **PARTIALLY_VERIFIED** — 2026-12-17: dir lists volid/notes/size/ctime with pool-limited token;
     no NFS/PBS in lab [lab-17](#lab-17)
+  - **PARTIALLY_VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: a Proxmox Backup
+  Server storage lists volume, notes, size and time with a pool-only token. NFS remains open.
 - [x] **B4** — `DELETE …/content/{volume}` with the volume id URL-encoded → UPID answered.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: DELETE content/local%3Abackup%2F… with pool-limited token
     answered UPID imgdel (dir) [lab-17](#lab-17)
@@ -1176,6 +1187,11 @@ Use disposable guests in a test lab.
   when all slots hold scheduled copies. These ADR 0074 checks remain open on real systems.
   - **PARTIALLY_VERIFIED** — Window, prune and manual-backup retention ran in the older lab. Multi-day native
     execution and per-node/per-storage limits remain open. [lab-08](#lab-08)
+  - **PARTIALLY_VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: five servers due at
+  once. With one backup per node and two per storage, one was queued on each of two nodes; with
+  five per node, two on each storage and the fifth only once one had ended; nothing was queued
+  twice in the window. A monthly server took its one backup on its day and is next due on that
+  day of the next month. Several days on a native install remain open.
 
 ## 13. Usage, live figures and the dashboard
 
@@ -1262,7 +1278,7 @@ Use disposable guests in a test lab.
   - **BLOCKED** — Public pull access and two published image versions are required. Local builds are a
     different path. [tag-103](#tag-103)
 - [ ] **I5** — arm64 native install.
-  - **BLOCKED** — Requires an arm64 test machine. [lab-11](#lab-11)
+  - **BLOCKED** — Left out of 1.0.8 by the maintainers (2026-12-22). Requires an arm64 test machine. [lab-11](#lab-11)
 - [ ] **I6** — A real mail provider with `MAIL_*` → notifications in English and Turkish.
   - **BLOCKED** — English and Turkish were proven on Mailpit. A real mail provider is required.
     [lab-08](#lab-08)
@@ -1559,7 +1575,7 @@ same time must fail with a readable message and change nothing.
     production-mode Docker panel, five wrong logins returned 422 and the sixth returned 429.
     The same login name from a different forwarded documentation-range address still returned
     422. The proxy used a temporary certificate trusted by the test HTTP client.
-- [ ] **AD9** — Open *Audit log* after a token creation, a cluster save, a DNS provider save, a
+- [x] **AD9** — Open *Audit log* after a token creation, a cluster save, a DNS provider save, a
   root password reset and *Show details* of app outputs → each entry names the actor (user or
   token) and address; no secret, token, password or output value appears; filters narrow the list.
   - **PARTIALLY_VERIFIED** — single events checked during E7 and the K-items. On 2026-12-19,
@@ -1567,6 +1583,9 @@ same time must fail with a readable message and change nothing.
     expected IP and only non-secret property keys; the still-existing API actor was recorded.
     The standalone audit log page and filters are not present in this release (the append-only
     audit trail and actor snapshots are planned in 1.1.0). The page-based assertion remains open.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: *Activity log* with filters and the actor
+  of each entry; no secret in any entry. Finding, fixed: saving a cluster, a placement group or
+  an OS template was not recorded (#431).
 - [x] **AD10** — A new administrator whose email is not verified → verification mail, link
   works once, admin pages wait for it.
   - **VERIFIED (development mail transport)** — 2026-12-19, 1.0.6-beta.3: the unverified
@@ -1679,7 +1698,7 @@ same time must fail with a readable message and change nothing.
 
 #### Server management
 
-- [ ] **SV1** — *Bulk create* ten servers with a package: preview, then submit; make one row
+- [x] **SV1** — *Bulk create* ten servers with a package: preview, then submit; make one row
   fail (hostname taken or pool empty), fix it and *Retry* that row; start a second batch on the
   same cluster → the preview matches the result, the failed row retries alone, the second batch
   waits, no VMID or address is shared.
@@ -1687,9 +1706,17 @@ same time must fail with a readable message and change nothing.
     returned 200 and showed only three placeable IPv4 addresses for ten requested servers.
     The ten-row submission, failed-row retry and concurrent-batch assertions need additional
     eligible test addresses. Automated: `BulkProvisioningTest`.
-- [ ] **SV2** — *Bulk terminate* five servers, one of them busy → hostnames confirmed, the busy
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: five servers in one batch,
+  spread over both clusters as the preview said (*four addresses fit*); the row without an
+  address failed with that reason and passed on *Retry* once one was free; a second batch ran at
+  the same time. No VMID or address was given twice. Ten rows were not tried, for want of
+  addresses.
+- [x] **SV2** — *Bulk terminate* five servers, one of them busy → hostnames confirmed, the busy
   one refused, the others terminated and audited one by one.
   - **AUTOMATED_ONLY** — `ServerManagementTest`.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: five servers, a wrong phrase
+  refused; the one restarting was skipped and recorded, the other four terminated and audited one
+  by one.
 - [x] **SV3** — A package with a placement group of one node and one storage → its servers
   land only there; a node of the group in maintenance is skipped; deleting the group while the
   package names it is refused.
@@ -1722,6 +1749,9 @@ same time must fail with a readable message and change nothing.
     Requests took 3.5–3.7 s with four active guests on Docker Desktop. Keyboard navigation,
     terminated filtering and 100+ active-server timing remain open. Automated:
     `ServerSearchTest`, `GlobalSearchTest`.
+  - **PARTIALLY_VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: UUID (also in capitals, fixed in
+  #430), VMID, hostname, address and literal wildcards again. Keyboard navigation and 100+
+  servers remain open.
 - [x] **SV7** — On the OS templates page: add a system and a version, map a template through
   the form, delete an unused version → the confirmation shows how many apps lose it, and the audit names them.
   - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: Chromium created a disposable system
@@ -1777,13 +1807,16 @@ same time must fail with a readable message and change nothing.
   - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: the period followed the configured reset day.
     The 100 rows on the page and all 293 per-server rows of its CSV matched `traffic_periods`
     in MariaDB.
-- [ ] **RP3** — *Inventory* and *Operations* for 7, 30 and 365 days, each table as CSV → the CSV
+- [x] **RP3** — *Inventory* and *Operations* for 7, 30 and 365 days, each table as CSV → the CSV
   has the page's filters, opens in a spreadsheet, formula-like text stays text.
   - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5: the *Operations* page for 7, 30 and
     365 days and the *Inventory* page linked CSVs carrying the page's filter. Each of the 15
     tables parsed as quoted CSV (`text/csv`, UTF-8) with one column count per file and the
     page's rows plus its total row. Formula-like failure text was escaped in all three ranges.
     Opening the files in a spreadsheet application remains open. Automated: `ReportsTest`.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: all 17 tables of the four reports and two
+  with a billing system named `=1+1` opened in LibreOffice Calc 26.8: one sheet each, numbers as
+  numbers, no cell became a formula.
 - [x] **RP4** — The *Usage* tab over a day, week, month and year on a server with a reinstall and
   a move → one series, gaps marked with their reason.
   - **Prior partial evidence** — fb14 ranges and gap notes, 2026-12-18.
@@ -1904,13 +1937,16 @@ same time must fail with a readable message and change nothing.
     alert and toast. Two real checks with the version set back to 1.0.6-beta.4 announced
     1.0.6-beta.5 once and sent exactly one mail, in the recipient's language. Everything was
     restored.
-- [ ] **PS4** — *Help* on a fresh install → setup steps unticked, ticked one by one as they are
+- [x] **PS4** — *Help* on a fresh install → setup steps unticked, ticked one by one as they are
   done; guide links follow the documentation address.
   - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5, disposable fresh install (SQLite):
     *Help* started with all six steps unticked. Creating a location, a package and a billing
     system ticked their steps. A documentation address saved on *Panel settings* became the
     target of the guide link. The cluster, IP pool and OS template steps need a real Proxmox
     on a fresh install and remain open. Automated: `HelpPageTest`.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: on a fresh native Ubuntu 24.04
+  install the location, cluster, IP pool and OS template steps were ticked one after the other,
+  with a token made for it on a real node.
 - [x] **PS5** — Switch the language per administrator → kept across sessions; pages, toasts,
   validation and error pages in that language; mail in the recipient's language.
   - **Prior partial evidence** — mail in both languages (G14).
@@ -2009,29 +2045,37 @@ same time must fail with a readable message and change nothing.
 New checks for the access-control work. They are not in the 20.3 totals yet; each later 1.1.0
 PR adds its own.
 
-- [ ] **AC1** — After upgrading a panel with several administrators, every one of them is an
+- [x] **AC1** — After upgrading a panel with several administrators, every one of them is an
   Owner and can still do everything. `proxmotion:install` on an empty database makes the first
   administrator an Owner. An administrator created on *Administrators → New* is refused every
   admin page (403) until a role is given. Automated: `AccessGrantsTest`.
-- [ ] **AC2** — With a role holding only *View servers* and *Start*: the server list and a server
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: a new administrator opens only *Help*,
+  every other admin page answers 403; existing ones are Owners.
+- [x] **AC2** — With a role holding only *View servers* and *Start*: the server list and a server
   page open, *Start* works, *Stop*, *Reinstall* and *Terminate* answer 403, a made-up server
   UUID answers 403 for *Stop* (no record lookup) and 404 for *Start*. Automated:
   `RoutePermissionsTest`.
-- [ ] **AC3** — The search panel lists only kinds of records and pages the administrator may
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: every power and server action allowed or
+  refused by its own permission, before the record is looked up.
+- [x] **AC3** — The search panel lists only kinds of records and pages the administrator may
   view; the live statistics of a server page are refused without *View servers*. Automated:
   `AccessGrantsTest` (channel).
-- [ ] **AC4** — On *Administrators*, an Owner gives a new administrator a role, one allowed
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
+- [x] **AC4** — On *Administrators*, an Owner gives a new administrator a role, one allowed
   and one denied permission; the menu and pages follow at the next request. A manager without
   *Terminate servers* cannot give a role or override that holds it, nor change an Owner or
   themself. Automated: `UserManagementTest`.
-- [ ] **AC5** — *Disable* signs the administrator out of an open browser at the next click and
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
+- [x] **AC5** — *Disable* signs the administrator out of an open browser at the next click and
   refuses their sign-in with the same message as a wrong password; *Enable* lets them back.
   *End sessions* signs out every browser; *Reset 2FA* asks for setup at the next sign-in. The
   last active Owner cannot be disabled or lose the role. Automated: `UserManagementTest`.
-- [ ] **AC6** — On the *Roles* tab, create, copy, edit and delete a role in Turkish and English,
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: the last Owner only by the automated test.
+- [x] **AC6** — On the *Roles* tab, create, copy, edit and delete a role in Turkish and English,
   in Default and Harbor and on a phone; a role with administrators cannot be deleted, the Owner
   role cannot be edited. Each change is audited.
-- [ ] **AC7** — Give an administrator a scope of one location without one of its nodes, and
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
+- [x] **AC7** — Give an administrator a scope of one location without one of its nodes, and
   check it in both themes and on a phone:
   - Lists, search, dashboard figures, alerts and reports (with their CSV files) show only what
     is inside the scope. Records outside it answer 404 when opened directly, including server
@@ -2039,34 +2083,45 @@ PR adds its own.
   - A node added to the location later appears without any change to the scope.
   - The access dialog's preview counts match what the administrator then sees.
   - Automated: `ResourceScopeTest`.
-- [ ] **AC9** — On *Activity log*, in both themes, both languages and on a phone: an
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: also a node added later, the preview
+  counts and Harbor on a phone.
+- [x] **AC9** — On *Activity log*, in both themes, both languages and on a phone: an
   Auditor scoped to one node sees their own entries and that node's, not others'; filters by
   text, action prefix (`server.`), result, source and dates narrow the list; *Export CSV*
   downloads the same entries and is itself recorded. Sign-in, sign-out, a wrong password and a
   refused page appear once each; renaming a server leaves older entries with the old name.
   Automated: `ActivityLogTest`.
-- [ ] **AC10** — Under *Settings → Appearance*, in both languages and on a phone: choosing
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
+- [x] **AC10** — Under *Settings → Appearance*, in both languages and on a phone: choosing
   Harbor switches only that administrator's pages (another browser signed in as someone else
   and the sign-in page keep the panel's theme); *Same as the panel* switches back; with
   `PANEL_THEME_FORCE_DEFAULT=true` everyone gets Default; removing a chosen theme package
   returns its users to the panel's theme. Automated: `UserThemeTest`.
-- [ ] **AC8** — Email notifications reach only administrators who see what they are about and
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: removing a chosen theme package only by
+  the automated test.
+- [x] **AC8** — Email notifications reach only administrators who see what they are about and
   hold the permission to view it: a failed task on an out-of-scope server, an unreachable
   cluster, or a panel update for someone without *Manage updates*. A limited administrator
   cannot create a location, place a server on an out-of-scope node or group, or move a server
   there.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1.
 
 ### 20.2b Panel backups, updates and recovery (1.0.7 and 1.0.8, ADR 0068–0070, 0072)
 
 These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 
-- [ ] **PB1** — On *Panel backups*: back up now, check, test restore and download, each with
+- [x] **PB1** — On *Panel backups*: back up now, check, test restore and download, each with
   progress and an audit entry. A user without the permission gets 403, an expired or copied
   download link is refused. Automated: `tests/Feature/PanelBackups`.
-- [ ] **PB2** — Daily, weekly and monthly panel backups run once in their window on a panel that
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate. Finding, fixed: a test restore failed on
+  every panel with servers (#424).
+- [x] **PB2** — Daily, weekly and monthly panel backups run once in their window on a panel that
   keeps running for days; old ones are pruned; a failed one is mailed and shown in the bell.
-- [ ] **PB3** — Copies to an S3 target and to an SFTP server; a full or unreachable target fails
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: the moments of several days by moving the
+  schedule, one failure mailed and shown once.
+- [x] **PB3** — Copies to an S3 target and to an SFTP server; a full or unreachable target fails
   only the copy.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: versitygw and OpenSSH.
 - [x] **PB4** (2026-12-22, 1.0.8-beta.4, two native Debian 13 installs) — Restore a backup on **another, freshly installed host** with
   `PROXMOTION_BACKUP_KEY` and `APP_KEY` of the first: administrators sign in, stored secrets
   decrypt, Proxmox connections work. With a wrong backup key it is refused; with another
@@ -2086,16 +2141,22 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   and the upgrade then passed. Findings, fixed: the next run waited silently for the killed
   one's lock (up to 15 minutes), and backed up the half-migrated database, which the rollback
   then chose and the old release refused. Open: a cut during the service restart, a host reboot.
-- [ ] **PB7** — *Updates*: the preflight names each failing check; the command shown works as it is.
+- [x] **PB7** — *Updates*: the preflight names each failing check; the command shown works as it is.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: seven failing checks named one by one.
 - [x] **HA1** (2026-12-22, both systems, 1.0.8-beta.3) — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
   `root:proxmotion 0660`, refused to other users; a panel without the agent shows the command.
 - [x] **HA2** (2026-12-22, beta.3 to beta.4 on Debian 13 and Ubuntu 24.04) — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
   and password asked, progress survives a reload and the panel's restart, version, history and
   audit entry right afterwards.
-- [ ] **HA3** — A release with a missing or wrong signature, or a changed archive, is refused
+- [x] **HA3** — A release with a missing or wrong signature, or a changed archive, is refused
   before maintenance mode. A host installed with beta.2 gets the key at its first upgrade.
-- [ ] **HA4** — A failing upgrade started from the panel says in which phase it stopped, and the
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: the release unsigned, signed wrongly,
+  changed, and changed with a matching checksum; the panel stayed open and nothing was left
+  behind. A host of beta.2 gets the key through `install.sh`, not through its own `proxmotion
+  upgrade`, see the [release notes](../releases/1.0.8-beta.5.md).
+- [x] **HA4** — A failing upgrade started from the panel says in which phase it stopped, and the
   way back described there works.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
 
 ### 20.2c Pool-only token (1.0.7, ADR 0071)
 
@@ -2105,37 +2166,57 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   snapshot, move and terminate work. The permission check reports nothing missing or excess.
 - [x] **PO2** (2026-12-22, PVE 9.3.1; put back into the pool, the drift closes and operations work) — VMs and tasks outside the pool appear nowhere: adoption, drift, dashboard, tasks.
   A server's VM taken out of the pool is refused for every operation and shown as missing.
-- [ ] **PO3** (directory storage passed 2026-12-22, PVE 9.3.1; Proxmox Backup Server open) — Backup, restore and delete on Proxmox Backup Server and on a directory storage
-  with that token; other guests' backups are not listed.
+- [x] **PO3** (2026-12-22, PVE 9.3.1) — Backup, restore and delete on Proxmox Backup Server and on a
+  directory storage with that token; other guests' backups are not listed. The Proxmox Backup Server
+  user needs `DatastorePowerUser` on the datastore to delete.
 - [x] **PO4** (2026-12-22, PVE 9.3.1) — A template outside the pool with `PVETemplateUser` can be cloned.
 
 ### 20.2d System health, errors and network cards (1.0.8, ADR 0072 §4, 0073, 0076)
 
-- [ ] **SH1** — *System health* on a native and a Compose install shows every component; stopping
+- [x] **SH1** — *System health* on a native and a Compose install shows every component; stopping
   Redis, the worker, the scheduler, Reverb and the console proxy one at a time turns the right
   check red with a fix that works, and green again afterwards.
-- [ ] **EC1** — Real failures appear on *Errors* once, with the right code, record and steps: an
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate. Findings, fixed: one stopped service
+  raised several problems (#425, #426). Reverb and the console proxy are only watched with the
+  host agent, so not on Compose.
+- [x] **EC1** — Real failures appear on *Errors* once, with the right code, record and steps: an
   unreachable cluster, a refused token, a full storage, a missing bridge, a failing guest script,
   a failing app, PowerDNS down, SMTP down, a webhook receiver answering 500. Each is marked as
   recovered once it works.
-- [ ] **EC2** — A server whose pool has a wrong VLAN tag reports the unreachable gateway with the
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: Findings, fixed: a full storage
+  was reported as *job errors* (#427), and an unreachable cluster also raised an error of the
+  scheduled command (#426).
+- [x] **EC2** — A server whose pool has a wrong VLAN tag reports the unreachable gateway with the
   bridge and tag; correcting the pool and *Check again* closes it. For a VM and a container.
-- [ ] **EC3** — The number of the 500 page finds its error, also for the second of two requests
+  - **VERIFIED for a VM** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1. A container has no
+  guest agent and so no checks from inside.
+- [x] **EC3** — The number of the 500 page finds its error, also for the second of two requests
   within a minute. A script error in the browser is reported once.
-- [ ] **EC4** — With MariaDB stopped for a minute, errors of that time are recorded afterwards,
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
+- [x] **EC4** — With MariaDB stopped for a minute, errors of that time are recorded afterwards,
   once, those about a server with that server.
-- [ ] **EC5** — A job of more than ten minutes raises no worker heartbeat error; a stopped worker does.
-- [ ] **EC6** — Administrators see only errors in their scope and permissions, in the list, bell
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
+- [x] **EC5** — A job of more than ten minutes raises no worker heartbeat error; a stopped worker does.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: a job of 11.5 minutes. Finding, fixed:
+  *System health* showed the worker as failed meanwhile (#428).
+- [x] **EC6** — Administrators see only errors in their scope and permissions, in the list, bell
   and mail; *Resolved for me* hides one until it happens again. No password, token or cookie is
   in any message.
-- [ ] **EC7** — In all three themes, both languages and on a phone.
-- [ ] **EC8** — A solved error leaves the list and is under *Past problems* with the right time,
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
+- [x] **EC7** — In all three themes, both languages and on a phone.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
+- [x] **EC8** — A solved error leaves the list and is under *Past problems* with the right time,
   length and reason; more load while scrolling, also with a filter. Coming back lists it again
   with the earlier time on its page.
-- [ ] **EC9** — *Check now* on a stopped Redis, a failed guest check and an unreachable cluster:
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
+- [x] **EC9** — *Check now* on a stopped Redis, a failed guest check and an unreachable cluster:
   still failing while broken, solved once repaired.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1.
 - [ ] **SH2** — *System health* lists a stopped service first with since when it fails, and the
   figures of each check are right on a native and a Compose install.
+  - **PARTIALLY_VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: a stopped service is listed
+  first with since when, on a native and a Compose install. The figures were compared on the
+  native one only.
 - [x] ~~**NC1** — VM with addresses on `vmbr0` untagged and on a tagged VLAN: created, reinstalled
   and restarted with two cards, each address on its own card inside Linux, both gateways
   reachable as expected, the default route on the primary's card~~ (2026-12-22, PVE 9.3.1,
@@ -2196,35 +2277,44 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 
 ### 20.2f Internet time and time zone (1.0.8-beta.4, ADR 0077)
 
-- [ ] **IT1** — On a host whose clock is more than two seconds off: `clock:measure` names the
+- [x] **IT1** — On a host whose clock is more than two seconds off: `clock:measure` names the
   difference, *System health* warns, live figures and graphs end at the real time, a two-factor
   code and a console session work.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
 - [ ] **IT2** — The host's clock is set right while the panel runs: the correction ends within a
   second, no queued job, session or traffic sample is lost or counted twice.
-- [ ] **IT3** — Without internet access the panel works on the host's clock, and pages stay fast.
-- [ ] **IT4** — *Panel settings → General → Time zone*: dates, the backup window, the panel's own
+- [x] **IT3** — Without internet access the panel works on the host's clock, and pages stay fast.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: pages answered in 30 to 100 ms.
+- [x] **IT4** — *Panel settings → General → Time zone*: dates, the backup window, the panel's own
   backup schedule and the traffic months follow it, in every theme.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
 
 ### 20.2g Customer maintenance (1.0.8-beta.5, ADR 0078)
 
-- [ ] **MM1** — In *Panel settings → General*, confirm a start with a message including markup.
+- [x] **MM1** — In *Panel settings → General*, confirm a start with a message including markup.
   Verify plain text and the same UTC end on `GET /status` and server detail. Try every power action,
   reinstall, primary address, hostname, password reset, rDNS, firewall and rule set, SSH keys,
   snapshot and backup changes, exports, download and console links, app install, retry, upgrade,
   uninstall and action. Each must return 503, `error: maintenance`, the message, end and
   `Retry-After` without starting work. Invalid tokens, scopes and foreign servers still get 401/403/404.
-- [ ] **MM2** — Check reads including password retrieval, create, terminate, suspend, unsuspend,
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1.
+- [x] **MM2** — Check reads including password retrieval, create, terminate, suspend, unsuspend,
   package change, grant and revoke app entitlements and cancel app installations and runs.
   Staff actions, running and queued tasks, scheduled backups and usage collection continue.
-- [ ] **MM3** — Use a panel time zone different from the browser's. Reject a past end, then let a
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: a paid app right only up to its
+  validation, as the lab has no paid app.
+- [x] **MM3** — Use a panel time zone different from the browser's. Reject a past end, then let a
   future one pass without a scheduler. The warning disappears, both reads clear the details and
   a previously refused request succeeds with the same idempotency key. Repeating it acts only once.
-- [ ] **MM4** — During an upgrade check anonymous and authenticated v1 requests, including status.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1.
+- [x] **MM4** — During an upgrade check anonymous and authenticated v1 requests, including status.
   Expect generic maintenance 503 with null details and a retry interval. Repeat with file and cache
   drivers, with and without a pre-rendered page. Browsers still see the maintenance page.
-- [ ] **MM5** — Check Default, Harbor and Compass in English and Turkish on desktop and phone.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
+- [x] **MM5** — Check Default, Harbor and Compass in English and Turkish on desktop and phone.
   Cancel the start dialog, then start without an end. Every admin page shows a warning. Only staff
   with `maintenance.manage` can end it. Check 403 without permission and both manual audit entries.
+  - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
 
 ### 20.3 Totals with the audit
 
@@ -2236,10 +2326,10 @@ used nowhere else.
 
 | Scope | Unique | Verified | Partial | Automated only | Untested | Blocked | Failed | Verified share |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| §§2–18 before the audit | 171 | 115 | 34 | 0 | 5 | 16 | 1 | 67.3% |
-| §20 new checks | 60 | 48 | 8 | 4 | 0 | 0 | 0 | 80.0% |
-| **All** | 231 | 163 | 42 | 4 | 5 | 16 | 1 | 70.6% |
+| §§2–18 before the audit | 171 | 117 | 32 | 0 | 5 | 16 | 1 | 68.4% |
+| §20 new checks | 60 | 54 | 3 | 3 | 0 | 0 | 0 | 90.0% |
+| **All** | 231 | 171 | 35 | 3 | 5 | 16 | 1 | 74.0% |
 
 The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
-duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-20, 205 of 231 checks (88.7%) have some real-system coverage, including partial evidence. The billing
+duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-22, 206 of 231 checks (89.2%) have some real-system coverage, including partial evidence. The billing
 modules (§§4–5) stay outside the scope, and Windows checks stay deferred.

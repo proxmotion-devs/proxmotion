@@ -124,8 +124,7 @@ pveum acl modify /pool/proxmotion-test --users proxmotion@pve --roles PVEVMAdmin
 pveum acl modify /storage --users proxmotion@pve --roles PVEDatastoreUser
 ```
 
-**Verified in the lab** on 2026-12-22 (PVE 9.3.1), except the Proxmox Backup Server item
-(ADR 0071 §3):
+**Verified in the lab** on 2026-12-22 (PVE 9.3.1, ADR 0071 §3):
 
 - with `ProxmotionAudit` on `/`, `/cluster/resources?type=vm` lists the pool's guests and the
   templates with `PVETemplateUser`, nothing else; nodes and storages are still listed;
@@ -136,7 +135,9 @@ pveum acl modify /storage --users proxmotion@pve --roles PVEDatastoreUser
 - a server is created from a template outside the pool (clone, sync of its disks);
 - a backup of a pool server on a Proxmox Backup Server storage is taken, listed, restored and
   deleted, while that storage's backups of other guests are not listed
-  (`check_volume_access`: `VM.Backup` on the owner VM);
+  (`check_volume_access`: `VM.Backup` on the owner VM). The user the storage signs in with on
+  Proxmox Backup Server needs `DatastorePowerUser` on the datastore; with `DatastoreBackup`
+  backups are taken but cannot be deleted;
 - a server whose VM is taken out of the pool in Proxmox is refused (*is not in the resource
   pool*) and reported missing by drift; put back, it works again.
 
