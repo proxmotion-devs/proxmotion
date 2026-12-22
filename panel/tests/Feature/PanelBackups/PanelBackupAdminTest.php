@@ -12,6 +12,7 @@ use App\Domain\Settings\Branding;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Jobs\PanelBackups\PendingWork;
 use App\Jobs\PanelBackups\RestorePanelBackup;
 use App\Jobs\PanelBackups\RunPanelBackup;
 use App\Jobs\PanelBackups\TestPanelBackupRestore;
@@ -65,6 +66,7 @@ class PanelBackupAdminTest extends TestCase
         File::deleteDirectory($this->directory);
         File::delete(UpgradePanel::upgradeMarker(storage_path()));
         Cache::forget(RestorePanelBackup::STATE);
+        Cache::forget(PendingWork::KEY);
 
         parent::tearDown();
     }
@@ -133,6 +135,32 @@ class PanelBackupAdminTest extends TestCase
         config(['proxmotion.panel_backups.key' => null]);
         $this->post('/admin/panel-backups')->assertRedirect()->assertSessionHas('inertia.flash_data.toast.type', 'error');
         Queue::assertPushed(RunPanelBackup::class, 1);
+    }
+
+    public function test_the_page_shows_an_operation_from_the_click_until_it_ends(): void
+    {
+        Queue::fake();
+        $page = fn (?string $pending) => $this->actingAs($this->admin)->get(route('admin.panel-backups.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('status.pending', $pending)->where('status.busy', $pending !== null));
+        $page(null);
+
+        $this->actingAs($this->admin)->post(route('admin.panel-backups.store'));
+        $page('queued');
+
+        $job = Queue::pushed(RunPanelBackup::class)->sole();
+        $job->middleware()[0]($job, fn () => $page('running'));
+        $page(null);
+
+        // Only the latest operation is shown: the end of an older one leaves it alone.
+        $this->actingAs($this->admin)->post(route('admin.panel-backups.store'));
+        $this->actingAs($this->admin)->post(route('admin.panel-backups.store'));
+        [, $second, $third] = Queue::pushed(RunPanelBackup::class)->all();
+        $second->middleware()[0]($second, fn () => $page('queued'));
+        $page('queued');
+
+        // A job the worker had to stop ends without its middleware.
+        $third->failed(null);
+        $page(null);
     }
 
     public function test_the_jobs_record_their_results_on_the_backup(): void

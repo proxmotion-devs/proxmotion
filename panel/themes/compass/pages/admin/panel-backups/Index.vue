@@ -28,6 +28,13 @@ const {
                 )
             }}
         </p>
+        <p v-if="status.pending" data-test="panel-backup-pending">
+            {{
+                status.pending === 'queued'
+                    ? $t('The operation waits for a queue worker.')
+                    : $t('A panel backup operation is running.')
+            }}
+        </p>
         <p v-if="status.restore?.status === 'running'">
             {{ $t(status.restore.step ?? '') }}
         </p>

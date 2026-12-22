@@ -16,7 +16,7 @@ use Illuminate\Foundation\Queue\Queueable;
  */
 class RunPanelBackup implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, ShowsPendingWork;
 
     public int $tries = 1;
 
