@@ -30,12 +30,15 @@ class BackupController extends ApiController
 
     public function index(Server $server): JsonResponse
     {
+        $unavailable = ServerBackups::unavailable($server);
+
         return response()->json(['data' => [
             'backups' => ServerBackups::describe($server),
             'slots' => $server->backup_slots,
+            'replaces' => $unavailable === null ? ServerBackups::replaces($server) : null,
             // Why none can be taken at all, or null.
-            'unavailable_reason' => ServerBackups::unavailable($server)?->translatedMessage(),
-            // Scheduled backups (docs/adr/0051 §6): none, daily or weekly, and when the next is due.
+            'unavailable_reason' => $unavailable?->translatedMessage(),
+            // Scheduled backups (docs/adr/0051 §6): none, daily, weekly or monthly, and when the next is due.
             'schedule' => BackupSchedules::of($server)->value,
             'next_scheduled_at' => BackupSchedules::blocked($server) === null ? BackupSchedules::nextAt($server, now())?->toIso8601String() : null,
         ]]);

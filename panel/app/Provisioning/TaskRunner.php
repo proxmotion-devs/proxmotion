@@ -26,13 +26,13 @@ use SensitiveParameter;
 final class TaskRunner
 {
     /**
-     * @param  array<string, mixed>|null  $input  plain inputs the pipeline reads (Task::$input)
+     * @param  array<string, mixed>|(Closure(Server): array<string, mixed>)|null  $input  plain inputs, optionally reserved under the server lock
      * @param  list<ServerStatus>|null  $allowedFrom
      * @param  (Closure(Server): void)|null  $guard  throws to refuse the task
      *
      * @throws TaskAlreadyRunning when another task is still running for the server
      */
-    public function start(Server $server, TaskType $type, User|ApiToken|null $actor = null, #[SensitiveParameter] ?string $secret = null, ?array $input = null, ?array $allowedFrom = null, bool $dispatch = true, ?Closure $guard = null): Task
+    public function start(Server $server, TaskType $type, User|ApiToken|null $actor = null, #[SensitiveParameter] ?string $secret = null, array|Closure|null $input = null, ?array $allowedFrom = null, bool $dispatch = true, ?Closure $guard = null): Task
     {
         return DB::transaction(function () use ($server, $type, $actor, $secret, $input, $allowedFrom, $dispatch, $guard): Task {
             // Serialize task creation even when the server has no task rows yet.
@@ -48,7 +48,14 @@ final class TaskRunner
                 $guard($current);
             }
 
-            $task = $this->queue($current, $type, $actor, $secret, $input, $dispatch);
+            $running = $current->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->lockForUpdate()->first(['id']);
+
+            if ($running !== null) {
+                throw new TaskAlreadyRunning;
+            }
+
+            $values = $input instanceof Closure ? $input($current) : $input;
+            $task = $this->queue($current, $type, $actor, $secret, $values, $dispatch);
 
             if ($current->wasChanged('status')) {
                 $server->setAttribute('status', $current->status)->syncOriginalAttribute('status');
@@ -84,12 +91,6 @@ final class TaskRunner
         // until StopMoveMigration knows where it is.
         if (ServerMove::query()->where('server_id', $server->id)->whereNotNull('settling_at')->exists()) {
             throw new ProvisioningException('The panel is still finding out whether Proxmox moved this server for a failed move. Try again in a few minutes.');
-        }
-
-        $running = $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->lockForUpdate()->first(['id']);
-
-        if ($running !== null) {
-            throw new TaskAlreadyRunning;
         }
 
         // A failed LXC reinstall keeps its password for a retry, which copies only the

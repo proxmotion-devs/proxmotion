@@ -17,7 +17,7 @@ use App\Provisioning\Stages\HasOwnDeadline;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
 use App\Proxmox\Data\BackupVolume;
-use App\Proxmox\Data\Upid;
+use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClientFactory;
 use RuntimeException;
 use Throwable;
@@ -43,7 +43,7 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
 
     public function stages(): array
     {
-        return ['backup', 'record', 'prune'];
+        return ['delete_oldest_backup', 'backup', 'record', 'prune'];
     }
 
     public function deadlineMinutes(): int
@@ -54,6 +54,7 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
     public function runStage(Task $task, string $stage): ?int
     {
         return match ($stage) {
+            'delete_oldest_backup' => $this->deleteOldestBackup($task),
             'backup' => $this->backup($task, $task->server),
             'record' => $this->record($task, $task->server),
             'prune' => $this->prune($task, $task->server),
@@ -68,6 +69,55 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
     public static function notes(Server $server, string $uuid): string
     {
         return "Proxmotion backup {$uuid} of {$server->hostname} (server {$server->uuid})";
+    }
+
+    /** Only the scheduled recovery point reserved by this request may be removed. */
+    private function deleteOldestBackup(Task $task): ?int
+    {
+        $uuid = $task->input['replaces'] ?? null;
+        if (! is_string($uuid) || $task->hasCompleted('delete_oldest_backup')) {
+            return null;
+        }
+
+        if (! collect($task->steps)->contains('key', 'delete_oldest_backup')) {
+            $task->startStep('delete_oldest_backup');
+        }
+
+        $backup = $task->server->backups()->where('uuid', $uuid)->first();
+        if ($backup !== null) {
+            if ($backup->kind !== BackupKind::Scheduled || ($task->input['kind'] ?? null) !== BackupKind::Manual->value) {
+                throw new ProvisioningException('Only a scheduled backup can be replaced.');
+            }
+
+            try {
+                $delay = $this->stages->proxmoxTask(
+                    $task,
+                    $this->clients->forCluster($backup->cluster),
+                    fn () => $this->deletes->startRemoval($backup),
+                    timeoutSeconds: DeleteBackupPipeline::TIMEOUT_SECONDS,
+                    pollSeconds: 5,
+                );
+            } catch (ProxmoxUnreachable $e) {
+                if (! $e->maybeSent || $task->stageValue('upid') !== null) {
+                    throw $e;
+                }
+
+                // Lost DELETE response. startRemoval lists this exact volume before
+                // sending anything, and checks visibility before accepting absence.
+                return StageRunner::UNREACHABLE_RETRY_SECONDS;
+            }
+
+            if ($delay !== null) {
+                return $delay;
+            }
+
+            $backup->delete();
+        }
+
+        // Replaying after the row was removed completes the same step.
+        $task->completeStep('delete_oldest_backup', $uuid);
+
+        return null;
     }
 
     private function backup(Task $task, Server $server): ?int

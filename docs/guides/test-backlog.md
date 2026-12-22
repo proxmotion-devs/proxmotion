@@ -1170,7 +1170,10 @@ Use disposable guests in a test lab.
   - **DUPLICATE** — The snapshot portion of §6 T3 passed on Ceph and plain LVM. It is counted under §6 T3.
     [lab-16](#lab-16)
 - [ ] **B7** — Scheduled backups over several days on the native install (window, per-node and
-  per-storage limits, pruning).
+  per-storage limits, pruning). Check daily, weekly and monthly schedules. For monthly backups,
+  verify day 1 + (server ID mod 28) in panel time, once in the window's start month, with no
+  catch-up. Verify that a manual request names and deletes only the oldest scheduled backup
+  when all slots hold scheduled copies. These ADR 0074 checks remain open on real systems.
   - **PARTIALLY_VERIFIED** — Window, prune and manual-backup retention ran in the older lab. Multi-day native
     execution and per-node/per-storage limits remain open. [lab-08](#lab-08)
 

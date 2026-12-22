@@ -65,6 +65,7 @@ use Illuminate\Support\Carbon;
  * @property int $snapshot_slots how many snapshots it may have (docs/adr/0051); 0: none
  * @property int $backup_slots how many backups it may have; 0: none
  * @property BackupSchedule|null $backup_schedule its own backup schedule (docs/adr/0051 §6); null: its package's
+ * @property string|null $backup_scheduled_month local month of the last monthly window (YYYY-MM)
  * @property Carbon|null $backup_scheduled_at when the schedule last queued a backup of it
  * @property bool $disk_resize_pending a rollback or restore grew the disk: the disk_resized script runs with the next guest refresh
  * @property bool $guest_refresh_pending rolled back while stopped: addresses, hostname and SSH keys go into the guest at its next start (docs/adr/0051 §5)

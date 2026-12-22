@@ -163,6 +163,7 @@ const stepLabels: Record<string, string> = {
     rollback: 'Roll back to the snapshot (Proxmox)',
     delete_snapshot: 'Delete the snapshot (Proxmox)',
     // Backups (docs/adr/0051 §4).
+    delete_oldest_backup: 'Delete the oldest scheduled backup',
     backup: 'Back up the VM (Proxmox)',
     record_backup: 'Record the backup',
     move_disk: 'Move the disk',

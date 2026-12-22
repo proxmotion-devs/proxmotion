@@ -351,7 +351,7 @@ const {
                 <Heading
                     variant="small"
                     title="Scheduled backups"
-                    description="Packages and servers with a daily or weekly backup schedule are backed up in this window, spread over its first half. A server that is busy is tried again until the window ends."
+                    description="Packages and servers with a daily, weekly or monthly backup schedule are backed up in this window, spread over its first half. A server that is busy is tried again until the window ends."
                 />
                 <div class="grid gap-4 sm:grid-cols-2">
                     <FormField
