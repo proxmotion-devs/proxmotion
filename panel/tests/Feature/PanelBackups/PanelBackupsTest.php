@@ -436,11 +436,26 @@ class PanelBackupsTest extends TestCase
         $this->artisan('panel-backups:find', ['--schema-version' => '1.0.0'])->assertFailed();
     }
 
-    private function upgraded(string $from, string $to, ?string $backup = null): void
+    public function test_the_backup_of_an_attempt_that_a_second_run_finished_is_found(): void
+    {
+        config(['proxmotion.version' => '1.1.0']);
+        $this->upgraded('0.9.0', '1.0.0');
+        $this->travel(1)->minutes();
+        $backup = $this->backups()->create('pre_update');
+        $this->upgraded('1.0.0', '1.1.0', $backup->uuid, 'failed');
+
+        // The first run had migrated everything.
+        $this->travel(1)->minutes();
+        $this->upgraded('1.0.0', '1.1.0');
+
+        $this->artisan('panel-backups:find', ['--schema-version' => '1.0.0'])->expectsOutput((string) $backup->file)->assertSuccessful();
+    }
+
+    private function upgraded(string $from, string $to, ?string $backup = null, string $status = 'succeeded'): void
     {
         (new PanelUpgrade)->forceFill([
-            'from_version' => $from, 'to_version' => $to, 'status' => 'succeeded', 'migrations' => $backup === null ? 0 : 1,
-            'backup_uuid' => $backup, 'started_at' => now(),
+            'from_version' => $from, 'to_version' => $to, 'status' => $status, 'migrations' => $backup === null ? 0 : 1,
+            'backup_uuid' => $backup, 'started_at' => now(), 'finished_at' => now(),
         ])->save();
     }
 }
