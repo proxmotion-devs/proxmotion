@@ -231,11 +231,15 @@ final class ErrorRecorder
     }
 
     /**
-     * A message went out, so mail is delivered again.
+     * A message went out, so the mail server works again. One it refused says
+     * something about its recipient or content: a message to somebody else
+     * does not settle that.
      */
     public function mailDelivered(): void
     {
-        $this->recoverUnseen(['panel'], now(), ErrorEnd::Success, fn (Builder $query) => $query->where('code', ErrorCode::MailDeliveryFailed->value));
+        $this->recoverUnseen(['panel'], now(), ErrorEnd::Success, fn (Builder $query) => $query
+            ->where('code', ErrorCode::MailDeliveryFailed->value)
+            ->where('summary', 'not like', 'Expected response code%'));
     }
 
     /**

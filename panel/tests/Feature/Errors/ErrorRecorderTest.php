@@ -431,14 +431,16 @@ class ErrorRecorderTest extends TestCase
     public function test_a_delivered_message_ends_the_mail_error_and_no_other(): void
     {
         report(new TransportException('No route to the mail server'));
+        report(new TransportException('Expected response code "250/251/252" but got code "550", with message "550 No such user".'));
         report(new RedisException('Connection refused'));
-        $this->assertSame(2, ErrorGroup::query()->whereNull('recovered_at')->count());
+        $this->assertSame(3, ErrorGroup::query()->whereNull('recovered_at')->count());
 
         $this->travel(1)->minutes();
         Mail::raw('It works', fn (Message $message) => $message->to('admin@example.com'));
 
-        $this->assertSame('redis_unavailable', ErrorGroup::query()->whereNull('recovered_at')->sole()->code);
-        $this->assertSame(ErrorEnd::Success, ErrorGroup::query()->where('code', 'mail_delivery_failed')->sole()->recovered_by);
+        $this->assertEqualsCanonicalizing(['mail_delivery_failed', 'redis_unavailable'], ErrorGroup::query()->whereNull('recovered_at')->pluck('code')->all());
+        $over = ErrorGroup::query()->whereNotNull('recovered_at')->sole();
+        $this->assertSame(['No route to the mail server', ErrorEnd::Success], [$over->summary, $over->recovered_by]);
     }
 
     public function test_old_samples_and_errors_are_deleted_and_counted_in_the_activity_log(): void
