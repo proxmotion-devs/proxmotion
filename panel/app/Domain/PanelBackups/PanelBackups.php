@@ -268,9 +268,13 @@ final class PanelBackups
                 try {
                     $progress('Replacing the database');
 
-                    // Same schema: only the rows change. Another one (a rollback to an
-                    // older release): rebuilt by this code's migrations first.
-                    if ($this->sortedRan() !== $this->sorted($manifest['migrations'])) {
+                    /** @var array<string, int> $tables */
+                    $tables = $manifest['tables'];
+                    $dump = new DatabaseDump;
+
+                    // Same schema: only the rows change. Another one (a rollback to an older
+                    // release), or one that lost a table: rebuilt by this code's migrations first.
+                    if ($this->sortedRan() !== $this->sorted($manifest['migrations']) || $dump->unknown(array_keys($tables)) !== []) {
                         // They live only in memory otherwise, until putBack().
                         PanelBackupStore::prepare();
                         File::replace($this->keptRowsPath(), json_encode($kept, JSON_THROW_ON_ERROR), 0600);
@@ -282,9 +286,6 @@ final class PanelBackups
                         }
                     }
 
-                    /** @var array<string, int> $tables */
-                    $tables = $manifest['tables'];
-                    $dump = new DatabaseDump;
                     $unknown = $dump->unknown(array_keys($tables));
 
                     if ($unknown !== []) {

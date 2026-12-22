@@ -20,6 +20,7 @@ fi
 
 # Whose keys count: the agent's file when there is one, else those of the installed release.
 # Runs in a subshell with a key of its own; ownership is checked on real hosts only.
+# shellcheck disable=SC2030,SC2329
 (
     fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
     find() { :; }

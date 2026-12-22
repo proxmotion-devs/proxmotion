@@ -101,6 +101,20 @@ class PanelBackupRollbackTest extends TestCase
         $this->assertSame('not_the_panels', AuditLog::query()->where('action', 'panel.backup_restored')->sole()->properties['tables_left_out'] ?? null);
     }
 
+    public function test_a_lost_table_of_the_panel_is_rebuilt_and_restored(): void
+    {
+        Location::factory()->create(['name' => 'Before the loss']);
+        $backup = app(PanelBackups::class)->create('manual');
+        Schema::disableForeignKeyConstraints();
+        Schema::drop('locations');
+        Schema::enableForeignKeyConstraints();
+
+        app(PanelBackups::class)->restore((string) $backup->path(), safetyBackup: false);
+
+        $this->assertSame(['Before the loss'], DB::table('locations')->pluck('name')->all());
+        $this->assertNull(AuditLog::query()->where('action', 'panel.backup_restored')->sole()->properties['tables_left_out'] ?? null);
+    }
+
     public function test_kept_rows_of_a_newer_schema_fit_the_rebuilt_tables(): void
     {
         $backup = app(PanelBackups::class)->create('pre_update');
