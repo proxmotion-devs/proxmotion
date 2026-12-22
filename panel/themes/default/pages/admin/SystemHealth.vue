@@ -37,7 +37,7 @@ const {
         <GuideBox id="system-health" title="Understanding system health">
             {{
                 $t(
-                    'These checks describe what PHP can observe. Configuration presence does not prove service readiness. Host services require the optional host agent. Directory sizes may be cached for five minutes; large or unreadable directories show unknown.',
+                    'These checks describe what PHP can observe. Configuration presence does not prove service readiness. Host services require the optional host agent. Directory sizes may be cached for five minutes; counting stops early in large ones, and unreadable ones show unknown.',
                 )
             }}
         </GuideBox>

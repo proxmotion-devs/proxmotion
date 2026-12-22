@@ -2131,10 +2131,11 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   the card without a restart; MAC addresses stay the same on *Apply again* and after a pool edit~~
   (2026-12-22, PVE 9.3.1, Debian 13; the pool's VLAN changed to 430 and back: reported, then
   written to the same card by *Apply again*).
-- [ ] **NC3** — The same for an LXC container. Partial (2026-12-22, PVE 9.3.1, Debian 13): created
-  with `trunks=1` on its card, both gateways reached. Addresses of an existing container cannot
-  be changed or applied again in the pilot. Open: a container created with two cards. Finding: every
-  running container was reported with a smaller disk, as Proxmox lists its file system; fixed.
+- [x] ~~**NC3** — The same for an LXC container~~ (2026-12-22, PVE 9.3.1, Debian 13): created with two
+  cards, `trunks=1` on the untagged one, both gateways reached after creation, a restart and a
+  reinstall, which kept both MAC addresses; a source address of the other card is dropped. Addresses
+  of an existing container cannot be changed or applied again in the pilot. Finding: every running
+  container was reported with a smaller disk, as Proxmox lists its file system; fixed.
 - [ ] **NC4** — The same for Windows Server 2022 and FreeBSD. Partial (2026-12-22, PVE 9.3.1): on
   FreeBSD 14.4 a server reinstalled with two cards answered on both; the second card unplugged and
   plugged in again while it ran, its address gone and back, and both kept across a restart. Finding:

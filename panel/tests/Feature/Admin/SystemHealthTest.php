@@ -215,6 +215,10 @@ final class SystemHealthTest extends AdminTestCase
         $real = app(PanelHealthSource::class);
         $this->assertSame('ok', $real->php()[0]->status);
         $this->assertSame('ok', $real->directorySize('logs_size', storage_path('logs'))[0]->status);
+        $large = $real->directorySize('large', app_path(), files: 5)[0];
+        $this->assertSame(['ok', 'Directory size: more than :size; counting all of it would take too long.'], [$large->status, $large->message]);
+        // Kept as well: a directory that is too large is not counted again at every poll.
+        $this->assertSame($large->message, $real->directorySize('large', app_path())[0]->message);
         $fake = Mockery::mock(PanelHealthSource::class)->makePartial();
         $fake->shouldReceive('diskSpace')->andReturn([false, false]);
         $fake->shouldReceive('directorySize')->andThrow(new RuntimeException('secret-path'));
