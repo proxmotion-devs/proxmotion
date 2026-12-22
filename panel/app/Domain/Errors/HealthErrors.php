@@ -17,6 +17,9 @@ final readonly class HealthErrors
     /** Failed jobs are recorded one by one, when they fail. */
     private const array SKIPPED = ['failed_jobs'];
 
+    /** What pages and jobs record when the service of a check is away. */
+    private const array OUTAGES = ['database' => ErrorCode::DatabaseFailed, 'redis' => ErrorCode::RedisUnavailable];
+
     public function __construct(private SystemHealth $health, private ErrorRecorder $errors) {}
 
     public function collect(): void
@@ -35,8 +38,14 @@ final readonly class HealthErrors
                 $this->errors->capture(fn (): ErrorEvent => self::event($check));
             } elseif ($check->status === 'ok') {
                 $this->errors->recover('health', $check->key);
+
+                if (($outage = self::OUTAGES[$check->key] ?? null) !== null) {
+                    $this->errors->recoverOutage($outage);
+                }
             }
         }
+
+        $this->errors->recoverQuiet();
     }
 
     private static function event(HealthCheck $check): ErrorEvent
