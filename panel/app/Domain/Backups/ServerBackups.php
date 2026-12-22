@@ -7,6 +7,7 @@ namespace App\Domain\Backups;
 use App\Domain\Apps\AppInstallations;
 use App\Enums\BackupKind;
 use App\Enums\ServerStatus;
+use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\ApiToken;
 use App\Models\AuditLog;
@@ -17,6 +18,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\TaskRunner;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
@@ -120,89 +122,129 @@ final readonly class ServerBackups
     }
 
     /**
-     * Queue a new backup to the storage chosen now (storageFor()).
+     * The recovery point to name before asking for confirmation (ADR 0074 §1).
+     * A running operation, including a restore or deletion, reserves the server.
      *
-     * @throws ProvisioningException
+     * @return array{id: string, label: string|null, created_at: string|null}|null
      */
-    public function take(Server $server, ?string $label, User|ApiToken $actor, ?string $ipAddress): Task
+    public static function replaces(Server $server): ?array
     {
-        self::ensureActive($server);
-
-        $storage = self::storageFor($server);
-        $unavailable = self::unavailable($server, $storage);
-
-        if ($unavailable !== null) {
-            throw $unavailable;
+        if ($server->status !== ServerStatus::Active || $server->backup_slots === 0
+            || $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
+            return null;
         }
 
-        $slotsLeft = function (Server $server): void {
-            if ($server->backups()->count() >= $server->backup_slots) {
-                throw new BackupSlotsFull('This server already has :count backups, as many as it may have. Delete one first.', ['count' => (string) $server->backup_slots]);
-            }
-        };
-        $slotsLeft($server);
+        try {
+            $backup = self::replacement($server);
+        } catch (BackupPinned|BackupSlotsFull) {
+            return null;
+        }
 
-        // Not null: unavailable() said so.
-        $storage ??= throw BackupsUnavailable::noStorage();
-        $label = $label === null || trim($label) === '' ? null : trim($label);
-        $task = $this->queue($server, $storage, BackupKind::Manual, $label, $actor, $slotsLeft);
+        return $backup === null ? null : [
+            'id' => $backup->uuid,
+            'label' => $backup->label,
+            'created_at' => $backup->created_at?->toIso8601String(),
+        ];
+    }
 
-        AuditLog::record('server.backup_requested', $actor, $server, ['hostname' => $server->hostname, 'storage' => $storage->name, 'label' => $label], $ipAddress);
+    /** A free slot needs no deletion. A lowered quota never triggers bulk eviction. */
+    private static function replacement(Server $server): ?Backup
+    {
+        $backups = $server->backups()->orderBy('created_at')->orderBy('id')
+            ->limit($server->backup_slots + 1)->get(['id', 'uuid', 'label', 'kind', 'created_at']);
 
-        return $task;
+        if ($backups->count() < $server->backup_slots) {
+            return null;
+        }
+
+        if ($backups->count() === $server->backup_slots && $backups->every(fn (Backup $backup) => $backup->kind === BackupKind::Scheduled)) {
+            // One that is copied or downloaded right now stays.
+            return $backups->first(fn (Backup $backup) => ! $backup->isPinned())
+                ?? throw new BackupPinned('Every backup is being exported or downloaded. Try again once that has finished.');
+        }
+
+        throw new BackupSlotsFull('All backup slots are in use. Delete a backup first.');
     }
 
     /**
-     * Queue a backup of the server's schedule (BackupSchedules) to $storage.
-     * Scheduled backups may go over the slots by one: the task then deletes
-     * the oldest scheduled ones (docs/adr/0051 §6). Never while manual
-     * backups fill every slot, since those are never deleted automatically.
+     * Reserve the slot and the exact scheduled backup in the same transaction
+     * as the task. The admin must have confirmed that particular recovery point.
      *
      * @throws ProvisioningException
      */
-    public function takeScheduled(Server $server, Storage $storage): Task
+    public function take(Server $server, ?string $label, User|ApiToken $actor, ?string $ipAddress, ?string $confirmedReplacement = null): Task
     {
-        self::ensureActive($server);
+        $label = $label === null || trim($label) === '' ? null : trim($label);
 
+        return $this->tasks->start($server, TaskType::CreateBackup, $actor, allowedFrom: [ServerStatus::Active], input: function (Server $current) use ($label, $actor, $ipAddress, $confirmedReplacement): array {
+            $storage = self::destination($current);
+            $backup = self::replacement($current);
+            BackupSchedules::ensureCapacity($current, $storage);
+
+            if ($actor instanceof User && $backup?->uuid !== $confirmedReplacement) {
+                throw new ProvisioningException('The backup list has changed. Review the oldest scheduled backup and confirm again.');
+            }
+
+            $eviction = $backup === null ? [] : ['replaces' => $backup->uuid, 'replaces_label' => $backup->label];
+            AuditLog::record('server.backup_requested', $actor, $current, [
+                'hostname' => $current->hostname, 'storage' => $storage->name, 'label' => $label, ...$eviction,
+            ], $ipAddress);
+
+            return [...self::input($storage, BackupKind::Manual, $label), ...$eviction];
+        });
+    }
+
+    /**
+     * Scheduled backups may go over the slots by one before pruning. Claim
+     * the window under the same lock, even if the task later fails.
+     *
+     * @throws ProvisioningException
+     */
+    public function takeScheduled(Server $server, Storage $storage, CarbonInterface $start, CarbonInterface $now): Task
+    {
+        if ((int) $server->getAttribute('manual_backups_count') >= $server->backup_slots) {
+            throw BackupsUnavailable::manualSlotsFull();
+        }
+
+        return $this->tasks->start($server, TaskType::CreateBackup, allowedFrom: [ServerStatus::Active], input: function (Server $current) use ($storage, $start, $now): array {
+            $destination = self::destination($current);
+            if (! $storage->is($destination)) {
+                throw BackupsUnavailable::noStorage();
+            }
+
+            if ($current->backups()->where('kind', BackupKind::Manual)->count() >= $current->backup_slots) {
+                throw BackupsUnavailable::manualSlotsFull();
+            }
+
+            BackupSchedules::ensureCapacity($current, $destination);
+            BackupSchedules::claimWindow($current, $start, $now);
+
+            return self::input($destination, BackupKind::Scheduled, null);
+        });
+    }
+
+    private static function destination(Server $server): Storage
+    {
         if ($server->backup_slots === 0) {
             throw BackupsUnavailable::notInPlan();
         }
 
-        $manualCount = $server->getAttribute('manual_backups_count');
-        $manual = is_numeric($manualCount)
-            ? (int) $manualCount
-            : $server->backups()->where('kind', BackupKind::Manual)->count();
+        // Serialize admissions across nodes sharing a storage before reading running tasks.
+        $server->cluster()->lockForUpdate()->firstOrFail();
 
-        if ($manual >= $server->backup_slots) {
-            throw BackupsUnavailable::manualSlotsFull();
-        }
-
-        // Counted again under the server's lock: a manual backup taken meanwhile counts.
-        $manualSlotsLeft = function (Server $current): void {
-            if ($current->backups()->where('kind', BackupKind::Manual)->count() >= $current->backup_slots) {
-                throw BackupsUnavailable::manualSlotsFull();
-            }
-        };
-
-        return $this->queue($server, $storage, BackupKind::Scheduled, null, null, $manualSlotsLeft);
+        return self::storageFor($server) ?? throw BackupsUnavailable::noStorage();
     }
 
-    /**
-     * @param  (\Closure(Server): void)|null  $guard
-     *
-     * @throws ProvisioningException
-     */
-    private function queue(Server $server, Storage $storage, BackupKind $kind, ?string $label, User|ApiToken|null $actor, ?\Closure $guard = null): Task
+    /** @return array<string, mixed> */
+    private static function input(Storage $storage, BackupKind $kind, ?string $label): array
     {
-        // Under the server's lock: a server suspended or terminated since it was read gets no backup.
-        return $this->tasks->start($server, TaskType::CreateBackup, $actor, allowedFrom: [ServerStatus::Active], guard: $guard, input: [
-            // The backup's uuid, also in its notes on the storage, so the volume can be told apart.
+        return [
             'backup' => (string) Str::uuid(),
             'storage' => $storage->name,
             'storage_type' => $storage->type,
             'kind' => $kind->value,
             'label' => $label,
-        ]);
+        ];
     }
 
     /**

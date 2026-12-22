@@ -1216,6 +1216,7 @@ export type ServerBackup = {
 
 /** A server's backups on its page. */
 export type ServerBackups = {
+    replaces: Pick<ServerBackup, 'id' | 'label' | 'created_at'> | null;
     items: ServerBackup[];
     targets?: { id: string; name: string }[];
     can_download?: boolean;
@@ -1233,6 +1234,7 @@ export type ServerBackups = {
         package: BackupSchedule | null;
         /** The one that applies. */
         effective: BackupSchedule;
+        timezone: string;
         /** When the next one is due (in the past: at the next run), or null. */
         next_at: string | null;
         /** Why no scheduled backup is taken (translated), or null. */

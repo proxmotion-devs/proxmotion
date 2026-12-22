@@ -443,6 +443,7 @@ class ServerController extends Controller
                     'can_download' => request()->user()?->hasPermission(Permission::ServersBackupsDownload),
                     'targets' => request()->user()?->hasPermission(Permission::ServersBackupsExport) ? BackupTarget::available()->get()->map->label() : [],
                     'slots' => $server->backup_slots,
+                    'replaces' => $storage === null ? null : ServerBackups::replaces($server),
                     'unavailable' => ServerBackups::unavailable($server, $storage)?->translatedMessage(),
                     'storage' => $storage?->name,
                     // Scheduled backups (docs/adr/0051 §6).
@@ -450,6 +451,7 @@ class ServerController extends Controller
                         'own' => $server->backup_schedule,
                         'package' => $server->package?->backup_schedule,
                         'effective' => BackupSchedules::of($server),
+                        'timezone' => config('app.timezone'),
                         'next_at' => BackupSchedules::nextAt($server, now())?->toIso8601String(),
                         'blocked' => BackupSchedules::blocked($server)?->translatedMessage(),
                     ],

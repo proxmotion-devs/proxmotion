@@ -67,7 +67,11 @@ final class TaskPlan
             TaskType::RollbackSnapshot => ['rollback', 'configure', 'resize', 'firewall', 'start', ...$this->refresh()],
             TaskType::DeleteSnapshot => ['delete_snapshot'],
             // Backups (docs/adr/0051 §4, §5).
-            TaskType::CreateBackup => ['backup', 'record_backup', ...(($task->input['kind'] ?? null) === BackupKind::Scheduled->value ? ['prune_backups'] : [])],
+            TaskType::CreateBackup => [
+                ...(isset($task->input['replaces']) ? ['delete_oldest_backup'] : []),
+                'backup', 'record_backup',
+                ...(($task->input['kind'] ?? null) === BackupKind::Scheduled->value ? ['prune_backups'] : []),
+            ],
             TaskType::RestoreBackup => ['stop', 'restore', 'configure', 'resize', 'firewall', 'start', 'wait_agent', ...$this->refresh(), 'verify'],
             TaskType::DeleteBackup => ['delete_backup'],
             TaskType::MoveDisk => ['move_disk', 'record_disk'],

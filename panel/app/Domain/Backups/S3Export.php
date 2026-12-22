@@ -8,6 +8,7 @@ use App\Models\BackupExport;
 use Aws\S3\Exception\S3Exception;
 use Aws\S3\S3Client;
 use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Promise\RejectedPromise;
 use Psr\Http\Message\RequestInterface;
@@ -50,7 +51,7 @@ final readonly class S3Export implements ExportDriver
 
                 // Raw curl has no redirect middleware. Reject non-success responses
                 // explicitly rather than letting the SDK parse them as success.
-                return (new CurlHandler)($request, $options)->then(static function (ResponseInterface $response) use ($request) {
+                return (new CurlHandler)($request, $options)->then(static function (ResponseInterface $response) use ($request): PromiseInterface {
                     $status = $response->getStatusCode();
                     if ($status < 200 || $status >= 300) {
                         return new RejectedPromise(['exception' => new RuntimeException, 'response' => $response]);
@@ -59,7 +60,7 @@ final readonly class S3Export implements ExportDriver
                         throw new RuntimeException;
                     }
 
-                    return $response;
+                    return Create::promiseFor($response);
                 });
             },
         ]);

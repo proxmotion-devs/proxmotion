@@ -12,6 +12,7 @@ use App\Domain\Backups\ExportDriver;
 use App\Domain\Backups\ExportDrivers;
 use App\Domain\Backups\StorageConnection;
 use App\Enums\ApiScope;
+use App\Enums\BackupKind;
 use App\Enums\Permission;
 use App\Enums\ServerStatus;
 use App\Jobs\CopyBackup;
@@ -241,6 +242,27 @@ final class BackupTransferTest extends ApiTestCase
         $this->patch('/admin/storages/'.$this->archiveStorage->id.'/reader', ['type' => 'sftp'])->assertSessionHasErrors('fingerprint');
         $this->post('/admin/backup-targets', ['type' => 's3', 'endpoint' => 'http://example.com'])->assertSessionHasErrors('endpoint');
         $this->assertArrayNotHasKey('reader_config', $this->archiveStorage->toArray());
+    }
+
+    public function test_a_backup_being_copied_is_not_replaced(): void
+    {
+        $driver = $this->fakeDriver();
+        $this->backup->forceFill(['kind' => BackupKind::Scheduled])->save();
+        $list = dirname($this->url);
+        $this->api('GET', $list)->assertJsonPath('data.replaces.id', $this->backup->uuid);
+
+        $this->api('POST', $this->url.'/exports', ['target' => $this->target->uuid])->assertAccepted();
+        $this->api('GET', $list)->assertJsonPath('data.replaces', null);
+        $this->api('POST', $list)->assertConflict()->assertJsonPath('error', 'backup_pinned');
+        $this->assertModelExists($this->backup);
+
+        config(['proxmotion.backups.copy_seconds' => 20]);
+        (new CopyBackup(BackupExport::query()->sole()->id))->handle(app(BackupExports::class));
+        $this->assertSame('hello', $driver->data);
+        $this->api('POST', $list)->assertAccepted();
+        $this->assertModelMissing($this->backup);
+        // The copy outlives its source.
+        $this->assertSame(['completed', null], [BackupExport::query()->sole()->status, BackupExport::query()->sole()->backup_id]);
     }
 
     public function test_per_server_limit_and_suspended_server(): void

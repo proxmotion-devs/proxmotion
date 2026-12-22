@@ -30,9 +30,12 @@ class ServerBackupController extends Controller
 
     public function store(Request $request, Server $server, #[CurrentUser] User $admin): RedirectResponse
     {
-        $label = $request->validate(['label' => ['nullable', 'string', 'max:'.ServerBackups::LABEL_LENGTH, 'regex:/^[^\p{C}]*$/u']])['label'] ?? null;
+        $data = $request->validate([
+            'label' => ['nullable', 'string', 'max:'.ServerBackups::LABEL_LENGTH, 'regex:/^[^\p{C}]*$/u'],
+            'confirm_replacement' => ['nullable', 'uuid'],
+        ]);
 
-        return $this->attempt(fn () => $this->backups->take($server, $label, $admin, $request->ip()), 'Taking the backup…');
+        return $this->attempt(fn () => $this->backups->take($server, $data['label'] ?? null, $admin, $request->ip(), $data['confirm_replacement'] ?? null), 'Taking the backup…');
     }
 
     public function restore(Request $request, Server $server, Backup $backup, #[CurrentUser] User $admin): RedirectResponse

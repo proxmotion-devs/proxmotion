@@ -1,6 +1,6 @@
 # 74. Customer backups, monthly schedules, exports and downloads
 
-- **Status:** Panel implementation of §§3–5 for mounts, SFTP and S3. Module delivery and real transport checks pending. Sections 1–2 are tracked separately.
+- **Status:** §§1–5 built in the panel (2026-12-22, fake Proxmox and storage only). Billing module changes and real transport checks pending.
 - **Date:** 2026-12-21
 - **Amends:** [ADR 0051](0051-snapshots-and-backups.md) §1, §6, §7 and Answered questions 3.
 - **Brief:** [master roadmap #209](https://github.com/proxmotion-devs/proxmotion/issues/209), design work for 1.0.8.
@@ -14,8 +14,8 @@ schedules, but no monthly schedule, export or customer download.
 
 This is a new record rather than a replacement section in ADR 0051 because
 it changes the explicit no-download decision and adds a transport boundary
-outside Proxmox. The accepted behavior and verification history stay in
-that record; this proposal describes the changes still to build.
+outside Proxmox. The earlier behavior and verification history stay in
+that record. Sections 1 and 2 supersede its full-slot and schedule rules.
 
 ## Decision
 
@@ -49,6 +49,13 @@ will be removed. If the new backup then fails, that old point is already
 gone; do not promise the success-before-prune guarantee of scheduled
 rotation. The task and audit trail record the eviction and the requester.
 Idempotency replay returns the same task without deleting another backup.
+
+The backup list includes `replaces`, either null or the scheduled backup's
+`id`, `label` and `created_at`. Administrators confirm its UUID. The billing
+API needs no additional field. The task keeps this UUID and runs
+`delete_oldest_backup` before starting vzdump. A pinned backup is passed
+over for the next oldest; when all are pinned the request is refused with
+`backup_pinned`.
 
 ### 2. Monthly schedules
 
@@ -144,7 +151,7 @@ issuance, redemption and outcome by ids, not by the bearer URL.
   and labels, never configuration.
 - Extend `docs/api/openapi.yaml` when implementing: monthly enum, slot
   semantics, safe export resources, grants, expiry, refusals and task
-  responses. The export and download endpoints are additive.
+  responses. All of these are in the panel's OpenAPI document; the additions are optional for older clients.
 - WHMCS adds on-demand availability/eviction wording, monthly display,
   export progress and download actions. WISECP gets the corresponding
   Backups tool actions and messages in its own repository (ADR 0056).

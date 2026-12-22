@@ -13,6 +13,7 @@ enum BackupSchedule: string
     case None = 'none';
     case Daily = 'daily';
     case Weekly = 'weekly';
+    case Monthly = 'monthly';
 
     /**
      * Admin label (English key).
@@ -23,6 +24,7 @@ enum BackupSchedule: string
             self::None => 'No scheduled backups',
             self::Daily => 'Every day',
             self::Weekly => 'Every week',
+            self::Monthly => 'Every month',
         };
     }
 }

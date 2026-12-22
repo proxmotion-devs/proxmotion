@@ -39,6 +39,7 @@ const backups = () =>
         hostname: 'vm.example',
         backups: {
             slots: 1,
+            replaces: null,
             unavailable: null,
             storage: 'store',
             items: [
@@ -58,6 +59,7 @@ const backups = () =>
                 own: null,
                 package: 'none',
                 effective: 'none',
+                timezone: 'UTC',
                 next_at: null,
                 blocked: null,
             },

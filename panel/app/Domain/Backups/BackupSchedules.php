@@ -21,8 +21,8 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Scheduled backups (docs/adr/0051 §6). A server follows its package's
  * schedule unless it has its own; due servers are backed up once per
- * backup window (Panel settings), daily or on their weekday, spread over the
- * window's first half by id so the second half is left for those that had
+ * backup window (Panel settings) on their assigned days. Start times are
+ * spread over the first half by id so the second half is left for those that had
  * to wait. At most backups_per_node run on a node and backups_per_storage on
  * a backup storage at a time, manual ones included. A server that is busy
  * or over those limits is tried again at the next run until the window
@@ -69,7 +69,7 @@ final readonly class BackupSchedules
      */
     public static function windowAt(CarbonInterface $at): ?array
     {
-        $at = CarbonImmutable::instance($at);
+        $at = CarbonImmutable::instance($at)->setTimezone((string) config('app.timezone'));
 
         // A window that ends on the next day may have started yesterday.
         foreach ([0, -1] as $days) {
@@ -96,13 +96,14 @@ final readonly class BackupSchedules
             return null;
         }
 
-        $now = CarbonImmutable::instance($now);
+        $now = CarbonImmutable::instance($now)->setTimezone((string) config('app.timezone'));
 
-        // Yesterday's window may still be open; a weekly one comes within eight days.
-        for ($days = -1; $days <= 7; $days++) {
+        // Yesterday's window may still be open. The same date next month is at most 31 days away.
+        $limit = $schedule === BackupSchedule::Monthly ? 31 : 7;
+        for ($days = -1; $days <= $limit; $days++) {
             [$start, $end] = self::windowOn($now->addDays($days));
 
-            if ($end->lessThanOrEqualTo($now) || ! self::onItsDay($server, $schedule, $start) || self::queuedIn($server, $start)) {
+            if ($end->lessThanOrEqualTo($now) || ! self::onItsDay($server, $schedule, $start) || self::queuedIn($server, $schedule, $start)) {
                 continue;
             }
 
@@ -129,7 +130,7 @@ final readonly class BackupSchedules
         [$start, $end] = $window;
         $perNode = (int) PanelSettings::get('backups_per_node');
         $perStorage = (int) PanelSettings::get('backups_per_storage');
-        [$nodes, $storages] = $this->running();
+        [$nodes, $storages] = self::running();
         $queued = 0;
 
         $servers = Server::query()
@@ -138,10 +139,10 @@ final readonly class BackupSchedules
             ->where('status', ServerStatus::Active)
             ->where('backup_slots', '>', 0)
             ->where(fn (Builder $query) => $query
-                ->whereIn('backup_schedule', [BackupSchedule::Daily, BackupSchedule::Weekly])
+                ->where('backup_schedule', '!=', BackupSchedule::None)
                 ->orWhere(fn (Builder $query) => $query
                     ->whereNull('backup_schedule')
-                    ->whereHas('package', fn (Builder $query) => $query->whereIn('backup_schedule', [BackupSchedule::Daily, BackupSchedule::Weekly]))))
+                    ->whereHas('package', fn (Builder $query) => $query->where('backup_schedule', '!=', BackupSchedule::None))))
             ->where(fn (Builder $query) => $query->whereNull('backup_scheduled_at')->orWhere('backup_scheduled_at', '<', $start))
             ->orderBy('id')
             ->get();
@@ -160,13 +161,12 @@ final readonly class BackupSchedules
             }
 
             try {
-                $this->backups->takeScheduled($server, $storage);
+                $this->backups->takeScheduled($server, $storage, $start, $now);
             } catch (ProvisioningException) {
                 // Busy, or its manual backups fill its slots: tried again at the next run.
                 continue;
             }
 
-            $server->forceFill(['backup_scheduled_at' => $now])->save();
             $nodes[$server->node_id] = ($nodes[$server->node_id] ?? 0) + 1;
             $storages[self::storageKey($server, $storage)] = ($storages[self::storageKey($server, $storage)] ?? 0) + 1;
             $queued++;
@@ -182,7 +182,6 @@ final readonly class BackupSchedules
      */
     private static function windowOn(CarbonImmutable $day): array
     {
-        $day = $day->setTimezone((string) config('app.timezone'));
         $start = self::at($day, (string) PanelSettings::get('backup_window_start'));
         $end = self::at($day, (string) PanelSettings::get('backup_window_end'));
 
@@ -207,17 +206,45 @@ final readonly class BackupSchedules
         return ($server->id * self::STEP_SECONDS) % $half;
     }
 
-    /**
-     * Weekly servers have a weekday of their own, from their id.
-     */
-    private static function onItsDay(Server $server, BackupSchedule $schedule, CarbonImmutable $start): bool
+    private static function onItsDay(Server $server, BackupSchedule $schedule, CarbonInterface $start): bool
     {
-        return $schedule !== BackupSchedule::Weekly || $start->dayOfWeekIso === $server->id % 7 + 1;
+        return match ($schedule) {
+            BackupSchedule::None => false,
+            BackupSchedule::Daily => true,
+            BackupSchedule::Weekly => $start->dayOfWeekIso === $server->id % 7 + 1,
+            BackupSchedule::Monthly => $start->day === $server->id % 28 + 1,
+        };
     }
 
-    private static function queuedIn(Server $server, CarbonImmutable $start): bool
+    private static function queuedIn(Server $server, BackupSchedule $schedule, CarbonInterface $start): bool
     {
-        return $server->backup_scheduled_at !== null && $server->backup_scheduled_at->greaterThanOrEqualTo($start);
+        return ($schedule === BackupSchedule::Monthly && $server->backup_scheduled_month === $start->format('Y-m'))
+            || ($server->backup_scheduled_at !== null && $server->backup_scheduled_at->greaterThanOrEqualTo($start));
+    }
+
+    /** Called under the server lock. Even a repeated hour belongs to the same calendar month. */
+    public static function claimWindow(Server $server, CarbonInterface $start, CarbonInterface $now): void
+    {
+        $schedule = self::of($server);
+        if (! self::onItsDay($server, $schedule, $start) || self::queuedIn($server, $schedule, $start)) {
+            throw new ProvisioningException('No backup is due in this window.');
+        }
+
+        if ($schedule === BackupSchedule::Monthly) {
+            $server->backup_scheduled_month = $start->format('Y-m');
+        }
+
+        $server->forceFill(['backup_scheduled_at' => $now])->save();
+    }
+
+    /** Recheck both limits under the cluster lock, including on-demand requests. */
+    public static function ensureCapacity(Server $server, Storage $storage): void
+    {
+        [$nodes, $storages] = self::running($server->cluster_id);
+        if (($nodes[$server->node_id] ?? 0) >= (int) PanelSettings::get('backups_per_node')
+            || ($storages[self::storageKey($server, $storage)] ?? 0) >= (int) PanelSettings::get('backups_per_storage')) {
+            throw new ProvisioningException('The backup limit for this node or storage has been reached. Try again later.');
+        }
     }
 
     /**
@@ -225,12 +252,13 @@ final readonly class BackupSchedules
      *
      * @return array{0: array<int, int>, 1: array<string, int>}
      */
-    private function running(): array
+    private static function running(?int $clusterId = null): array
     {
         $nodes = [];
         $storages = [];
         $tasks = Task::query()
             ->with('server.node.storages')
+            ->when($clusterId !== null, fn (Builder $query) => $query->whereHas('server', fn (Builder $query) => $query->where('cluster_id', $clusterId)))
             ->where('type', TaskType::CreateBackup)
             ->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
             ->get();
