@@ -28,7 +28,7 @@ class RunPanelBackup implements ShouldQueue
     public function handle(PanelBackups $backups): void
     {
         try {
-            $backups->create('manual', User::query()->find($this->userId));
+            VerifyPanelBackup::after($backups->create('manual', User::query()->find($this->userId)));
         } catch (PanelBackupFailed) {
             // Another backup or restore holds the lock: nothing was started.
         }
