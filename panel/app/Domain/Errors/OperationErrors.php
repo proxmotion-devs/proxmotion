@@ -22,6 +22,9 @@ use App\Models\Task;
 use App\Models\TemplateCopy;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
+use App\Proxmox\Exceptions\ProxmoxAuthenticationFailed;
+use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Throwable;
@@ -172,6 +175,18 @@ final readonly class OperationErrors
     private static function runOperation(AppRun $run): string
     {
         return implode(':', array_filter([$run->installation->recipe->slug, $run->kind->value, $run->action]));
+    }
+
+    /**
+     * A collection between two syncs met what the sync reports as well: one
+     * error, which the next good sync closes. Anything else stays the
+     * collection's own failure.
+     */
+    public function collectionFailed(Cluster $cluster, ProxmoxException $cause): void
+    {
+        if ($cause instanceof ProxmoxUnreachable || $cause instanceof ProxmoxAuthenticationFailed) {
+            $this->clusterUnreachable($cluster, $cause);
+        }
     }
 
     public function clusterUnreachable(Cluster $cluster, Throwable $cause): void

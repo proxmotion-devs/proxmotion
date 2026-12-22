@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Usage\UsageCollector;
 use App\Domain\Usage\UsageInterruptions;
 use App\Domain\Usage\UsageLimits;
@@ -30,6 +31,7 @@ class CollectUsage extends Command
             } catch (ProxmoxException $e) {
                 // Skipped this time: the next collection counts the traffic in between.
                 $failed = true;
+                app(OperationErrors::class)->collectionFailed($cluster, $e);
                 $this->components->error("{$cluster->name}: {$e->getMessage()}");
 
                 continue;

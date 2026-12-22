@@ -21,12 +21,22 @@ final readonly class HealthErrors
     /** What pages and jobs record when the service of a check is away. */
     private const array OUTAGES = ['database' => ErrorCode::DatabaseFailed, 'redis' => ErrorCode::RedisUnavailable];
 
+    /** Checks of one service seen from two sides: the first records nothing while the second fails. */
+    private const array SAME = [
+        'worker' => 'host_proxmotion-worker',
+        'scheduler' => 'host_proxmotion-scheduler',
+        'host_redis-server' => 'redis',
+        'host_mariadb' => 'database',
+    ];
+
     public function __construct(private SystemHealth $health, private ErrorRecorder $errors) {}
 
     public function collect(): void
     {
-        foreach ($this->health->checks() as $check) {
-            $this->settle($check);
+        $checks = $this->health->checks();
+
+        foreach ($checks as $check) {
+            $this->settle($check, self::failing($checks));
         }
 
         $this->errors->recoverQuiet();
@@ -43,8 +53,10 @@ final readonly class HealthErrors
         $key = self::checks($group);
         $status = null;
 
-        foreach ($this->health->checks() as $check) {
-            $said = $this->settle($check, asked: $check->key === $key);
+        $checks = $this->health->checks();
+
+        foreach ($checks as $check) {
+            $said = $this->settle($check, self::failing($checks), asked: $check->key === $key);
             $status = $check->key === $key ? $said : $status;
         }
 
@@ -70,9 +82,19 @@ final readonly class HealthErrors
     }
 
     /**
+     * @param  list<HealthCheck>  $checks
+     * @return list<string>
+     */
+    private static function failing(array $checks): array
+    {
+        return array_column(array_filter($checks, fn (HealthCheck $check): bool => $check->status === 'critical'), 'key');
+    }
+
+    /**
+     * @param  list<string>  $failing  the keys of the checks that fail now
      * @return string|null the status it was recorded with; null when it was left alone
      */
-    private function settle(HealthCheck $check, bool $asked = false): ?string
+    private function settle(HealthCheck $check, array $failing, bool $asked = false): ?string
     {
         if (in_array($check->key, self::SKIPPED, true)) {
             return null;
@@ -81,6 +103,10 @@ final readonly class HealthErrors
         // Its heartbeat waits in the queue behind the job it is working on.
         if ($check->key === 'worker' && $check->status !== 'ok' && WorkerActivity::busy()) {
             return null;
+        }
+
+        if ($check->status === 'critical' && in_array(self::SAME[$check->key] ?? null, $failing, true)) {
+            return $check->status;
         }
 
         if (in_array($check->status, ['critical', 'warning'], true)) {
