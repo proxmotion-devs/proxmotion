@@ -75,8 +75,9 @@ class ServerResource extends JsonResource
             'suspension_cause' => $this->suspension_cause?->value,
             // New CPU or memory wait for a restart of the server (start/reboot through the API).
             'reboot_required' => $this->reboot_required,
-            // "running", "stopped" or null when Proxmox could not be asked; only on GET /servers/{id}.
+            // Whether customer changes are paused (docs/adr/0078); only on GET /servers/{id}.
             'maintenance' => $this->when($request->routeIs('api.v1.servers.show'), CustomerMaintenance::status(...)),
+            // "running", "stopped" or null when Proxmox could not be asked; only on GET /servers/{id}.
             'power_state' => $this->when($this->withPowerState, fn () => $this->powerState),
             // Reinstalls through the API within the rolling window, all null when unlimited; only on GET /servers/{id} (docs/adr/0045).
             'reinstalls' => $this->when($this->reinstalls !== null, fn () => $this->reinstalls),
