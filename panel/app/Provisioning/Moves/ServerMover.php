@@ -21,6 +21,7 @@ use App\Models\Cluster;
 use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Models\Location;
+use App\Models\NetworkBridge;
 use App\Models\PlacementGroup;
 use App\Models\ProxmoxTemplate;
 use App\Models\Server;
@@ -182,6 +183,12 @@ final readonly class ServerMover
                 foreach ((new NetworkCards)->cards($server) as $card) {
                     if (! $placement->node->bridges()->where('name', $card['bridge'])->where('is_active', true)->exists()) {
                         throw new ProvisioningException('The chosen node does not have the bridge :bridge.', ['bridge' => $card['bridge']]);
+                    }
+
+                    // Such a card names its VLANs, which only a VLAN-aware bridge takes: Proxmox would fail in the middle of the move.
+                    if ($card['vlan_tag'] === null && NetworkBridge::needsClosedTrunk($server->node_id, $card['bridge'])
+                        && ! NetworkBridge::needsClosedTrunk($placement->node->id, $card['bridge'])) {
+                        throw new ProvisioningException('The bridge :bridge is VLAN aware on the current node but not on the chosen one. Make both the same in Proxmox first.', ['bridge' => $card['bridge']]);
                     }
                 }
             }

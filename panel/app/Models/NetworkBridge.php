@@ -49,6 +49,18 @@ class NetworkBridge extends Model
     }
 
     /**
+     * Whether an untagged card on this bridge of the node would carry every
+     * VLAN: a VLAN-aware bridge gives it all tags unless `trunks` names the
+     * allowed ones, and the VM firewall does not look into tagged frames.
+     * Other bridges refuse `trunks`, and the guest does not start.
+     */
+    public static function needsClosedTrunk(?int $nodeId, ?string $bridge): bool
+    {
+        return $nodeId !== null && $bridge !== null
+            && self::query()->where('node_id', $nodeId)->where('name', $bridge)->where('is_vlan_aware', true)->exists();
+    }
+
+    /**
      * Its part of an administrator's resource scope (docs/adr/0067 §2.3).
      *
      * @param  Builder<static>  $query

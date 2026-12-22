@@ -30,3 +30,11 @@ Use FakeProxmoxCluster for allocation refusal, exact legacy parameters, net1 con
 ## API references
 
 Proxmox's generated [QEMU configuration reference](https://github.com/proxmox/pve-docs/blob/master/generated/qm.conf.5-opts.adoc) documents netN and the default network hotplug setting. Its [qm reference](https://github.com/proxmox/pve-docs/blob/master/generated/qm.1-synopsis.adoc) documents `target-bridge=1` as identity mapping, used to retain all bridges during remote moves within a location. The [LXC configuration reference](https://github.com/proxmox/pve-docs/blob/master/generated/pct.conf.5-opts.adoc) defines netN, name, hwaddr and per-interface address fields. These references establish parameter syntax, not real-system verification of this implementation.
+
+## Addendum: untagged cards on VLAN-aware bridges (2026-12-22)
+
+Verified on Proxmox VE 9.3.1: an untagged card on a VLAN-aware bridge is a trunk for VLANs 2 to 4094, and the VM firewall does not look into tagged frames. A guest that added a VLAN interface of its own reached another VLAN with an address that was not its own.
+
+Such cards now get `trunks=1`, which leaves only the untagged network. Proxmox refuses `trunks` on a bridge that is not VLAN aware, so it is written only where the sync found one. Existing servers are named in the drift report (`network_card_trunk_open`); *Apply again* closes the trunk without a restart. Containers created before keep starting. A move to a node whose bridge of the same name is not VLAN aware is refused before it starts.
+
+A bridge that is not VLAN aware passes tagged frames on as they are. The panel cannot change that through the Proxmox API; the [IP pools guide](../guides/ip-pools.md) gives the host setting that makes the VM firewall check them. Open vSwitch bridges were not tested.
