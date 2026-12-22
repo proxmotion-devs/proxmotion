@@ -23,6 +23,11 @@ declare module '@inertiajs/core' {
             locale: string;
             /** The time zone of Panel settings > General. */
             timezone?: string;
+            customerMaintenance?: {
+                active: boolean;
+                message: string | null;
+                until: string | null;
+            } | null;
             availableLocales: string[];
             auth: Auth;
             manageThemes: boolean;

@@ -2199,6 +2199,27 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 - [ ] **IT4** — *Panel settings → General → Time zone*: dates, the backup window, the panel's own
   backup schedule and the traffic months follow it, in every theme.
 
+### 20.2g Customer maintenance (1.0.8-beta.5, ADR 0078)
+
+- [ ] **MM1** — In *Panel settings → General*, confirm a start with a message including markup.
+  Verify plain text and the same UTC end on `GET /status` and server detail. Try every power action,
+  reinstall, primary address, hostname, password reset, rDNS, firewall and rule set, SSH keys,
+  snapshot and backup changes, exports, download and console links, app install, retry, upgrade,
+  uninstall and action. Each must return 503, `error: maintenance`, the message, end and
+  `Retry-After` without starting work. Invalid tokens, scopes and foreign servers still get 401/403/404.
+- [ ] **MM2** — Check reads including password retrieval, create, terminate, suspend, unsuspend,
+  package change, grant and revoke app entitlements and cancel app installations and runs.
+  Staff actions, running and queued tasks, scheduled backups and usage collection continue.
+- [ ] **MM3** — Use a panel time zone different from the browser's. Reject a past end, then let a
+  future one pass without a scheduler. The warning disappears, both reads clear the details and
+  a previously refused request succeeds with the same idempotency key. Repeating it acts only once.
+- [ ] **MM4** — During an upgrade check anonymous and authenticated v1 requests, including status.
+  Expect generic maintenance 503 with null details and a retry interval. Repeat with file and cache
+  drivers, with and without a pre-rendered page. Browsers still see the maintenance page.
+- [ ] **MM5** — Check Default, Harbor and Compass in English and Turkish on desktop and phone.
+  Cancel the start dialog, then start without an end. Every admin page shows a warning. Only staff
+  with `maintenance.manage` can end it. Check 403 without permission and both manual audit entries.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

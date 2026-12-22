@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MaintenanceBanner from '@/components/admin/MaintenanceBanner.vue';
 import {
     useNavigation,
     useAuth,
@@ -107,6 +108,7 @@ const { dashboard, isActive } = useLayoutLinks();
         <div v-if="breadcrumbs?.length" class="mb-4">
             <Breadcrumbs :breadcrumbs="breadcrumbs" />
         </div>
+        <MaintenanceBanner />
         <slot />
     </main>
     <Toaster /><UnsavedChangesGuard />

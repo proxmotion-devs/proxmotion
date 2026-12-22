@@ -17,6 +17,12 @@ info:
       webhooks when tasks finish (see `webhooks`, docs/adr/0013).
     - **Idempotency:** write requests may send `Idempotency-Key`. Repeating a request with the
       same key returns the first answer (`Idempotent-Replayed: true`) instead of acting again.
+    - **Maintenance:** Customer maintenance pauses customer writes. Reads, including password
+      retrieval, billing lifecycle operations, app entitlements and app cancellations continue.
+      Framework maintenance can return the same 503 on **any** endpoint, including status,
+      before authentication, with null details. Check for `error: maintenance` and respect
+      `Retry-After`. The refusal does not consume an idempotency key. Display the optional
+      customer message as plain text. See ADR 0078.
     - **Rate limit:** 120 requests per minute and token; 20 failed authentications per minute
       and address.
     - **Units:** memory and disk in MiB, traffic in bytes, port speed in Mbps.
@@ -35,6 +41,30 @@ tags:
   - name: Apps
 
 paths:
+  /status:
+    get:
+      tags: [Servers]
+      summary: Check customer maintenance
+      description: 'Scope: `servers:read`. Available during customer maintenance.'
+      operationId: getStatus
+      responses:
+        '200':
+          description: Current panel-wide status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [maintenance]
+                    properties:
+                      maintenance: { $ref: '#/components/schemas/MaintenanceStatus' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
   /packages:
     get:
       tags: [Catalog]
@@ -231,6 +261,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Maintenance' }
     delete:
       tags: [Servers]
       summary: Terminate a server
@@ -334,6 +365,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/reinstall:
     parameters:
@@ -388,6 +420,7 @@ paths:
                   error: { type: string, enum: [reinstall_limit_reached], description: Only when the reinstall limit is reached }
                   available_at: { type: [string, 'null'], format: date-time, description: 'When the next reinstall is possible; null for a limit of 0 (no reinstalls through the API)' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/package:
     parameters:
@@ -482,6 +515,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/primary-address:
     parameters:
@@ -526,6 +560,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/password:
     parameters:
@@ -555,6 +590,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
     get:
       tags: [Servers]
       summary: Fetch the current root password once
@@ -629,6 +665,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/firewall:
     parameters:
@@ -681,6 +718,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/firewall/ruleset:
     parameters:
@@ -712,6 +750,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/ssh-keys:
     parameters:
@@ -774,6 +813,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/snapshots:
     parameters:
@@ -830,6 +870,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/snapshots/{snapshot}/rollback:
     parameters:
@@ -855,6 +896,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/snapshots/{snapshot}:
     parameters:
@@ -875,6 +917,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/backups:
     parameters:
@@ -955,6 +998,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/backups/{backup}/exports:
     parameters:
@@ -1011,6 +1055,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'backup_export_not_ready for a busy pair, or an idempotency conflict.' }
         '422': { description: 'Invalid request or backup_export_unavailable (unsupported archive, inactive or busy server).' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/backups/{backup}/download:
     parameters:
@@ -1052,6 +1097,7 @@ paths:
         '409': { description: 'backup_export_not_ready while queued or running.' }
         '422': { description: 'Invalid request or backup_export_unavailable for an unsupported source, expired, failed or deleted copy, inactive or busy server.' }
         '429': { description: Five attempts per server per minute. }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/backups/{backup}/restore:
     parameters:
@@ -1081,6 +1127,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/backups/{backup}:
     parameters:
@@ -1102,6 +1149,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/usage:
     parameters:
@@ -1168,6 +1216,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/apps:
     parameters:
@@ -1237,6 +1286,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/apps/{installation}:
     parameters:
@@ -1290,6 +1340,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/apps/{installation}/upgrade:
     parameters:
@@ -1332,6 +1383,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/apps/{installation}/actions/{action}:
     parameters:
@@ -1374,6 +1426,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/apps/{installation}/runs:
     parameters:
@@ -1454,6 +1507,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/Maintenance' }
 
   /servers/{server}/apps/{installation}/cancel:
     parameters:
@@ -1709,13 +1763,52 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
-    Unavailable:
-      description: Proxmox could not be reached. Try again later.
+    Maintenance:
+      description: Customer operations are paused or the panel is down for maintenance.
+      headers:
+        Retry-After:
+          required: true
+          description: Seconds to wait before trying again.
+          schema: { type: integer, minimum: 1, maximum: 3600, default: 60 }
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/Error' }
+          schema: { $ref: '#/components/schemas/MaintenanceError' }
+    Unavailable:
+      description: Proxmox could not be reached or the panel is down for maintenance. Check the error code before retrying.
+      headers:
+        Retry-After:
+          description: Seconds to wait during maintenance.
+          schema: { type: integer, minimum: 1, maximum: 3600, default: 60 }
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/Error'
+              - $ref: '#/components/schemas/MaintenanceError'
 
   schemas:
+    MaintenanceDetails:
+      type: object
+      required: [message, until]
+      properties:
+        message: { type: [string, 'null'], maxLength: 500, description: Optional customer notice. Render as plain text. }
+        until: { type: [string, 'null'], format: date-time, description: UTC end time if scheduled. }
+    MaintenanceStatus:
+      description: During normal operation active is false and both details are null.
+      allOf:
+        - $ref: '#/components/schemas/MaintenanceDetails'
+        - type: object
+          required: [active]
+          properties:
+            active: { type: boolean }
+    MaintenanceError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          required: [error, maintenance]
+          properties:
+            error: { type: string, const: maintenance }
+            maintenance: { $ref: '#/components/schemas/MaintenanceDetails' }
     Error:
       type: object
       required: [message]
@@ -1981,6 +2074,9 @@ components:
             quota (unsuspended by Proxmotion once a new period starts or the quota is raised), `usage` over
             a usage limit (stays suspended). Null for suspensions by the billing system or an administrator.
         reboot_required: { type: boolean, description: 'Changes wait for a restart through Proxmotion (power start or reboot): new CPU or memory, a new Windows computer name' }
+        maintenance:
+          description: Only on `GET /servers/{id}`. The same customer maintenance state as `GET /status`.
+          $ref: '#/components/schemas/MaintenanceStatus'
         power_state:
           type: [string, 'null']
           description: Only on `GET /servers/{id}`. `running`, `stopped`, …; null when the server is not active or Proxmox could not be asked.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import {
+    useMaintenanceBanner,
     useLayoutLinks,
     useNavigation,
     useAuth,
@@ -13,6 +14,7 @@ import ServerQuickFind from '../components/admin/ServerQuickFind.vue';
 import AlertBell from '../components/admin/alerts/AlertBell.vue';
 defineProps<AppLayoutProps>();
 const { user } = useAuth();
+const { active, canManage, duration, end, pending } = useMaintenanceBanner();
 const branding = useBranding();
 const groups = useNavigation();
 const { dashboard, isActive } = useLayoutLinks();
@@ -58,6 +60,24 @@ const { dashboard, isActive } = useLayoutLinks();
                 <Link :href="crumb.href">{{ $t(crumb.title) }}</Link>
             </li>
         </ol>
+        <aside
+            v-if="active"
+            role="status"
+            class="bar rounded-lg border border-status-warning-border bg-status-warning"
+        >
+            <strong>⚠ {{ $t('Customer maintenance is active') }}</strong>
+            <span>{{ duration }}</span>
+            <button
+                v-if="canManage"
+                type="button"
+                :disabled="!!pending"
+                @click="end"
+            >
+                {{
+                    pending ? $t('Ending maintenance…') : $t('End maintenance')
+                }}
+            </button>
+        </aside>
         <slot />
     </main>
     <UnsavedChangesGuard />

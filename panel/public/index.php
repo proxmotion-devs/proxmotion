@@ -5,8 +5,9 @@ use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
 
-// Determine if the application is in maintenance mode...
-if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php')) {
+// API v1 needs JSON from the configured maintenance driver even with down --render.
+if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php')
+    && ! preg_match('#^/api/v1(?:/|$)#', rawurldecode(explode('?', $_SERVER['REQUEST_URI'] ?? '')[0]))) {
     require $maintenance;
 }
 

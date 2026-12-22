@@ -150,6 +150,12 @@ final class PanelSettings
 
     private const string CACHE_KEY = 'panel-settings';
 
+    /** @return array<string, mixed> */
+    public static function maintenance(): array
+    {
+        return self::saved()[CustomerMaintenance::KEY] ?? [];
+    }
+
     public static function theme(): string
     {
         $value = self::saved()['theme'] ?? config('proxmotion.theme');

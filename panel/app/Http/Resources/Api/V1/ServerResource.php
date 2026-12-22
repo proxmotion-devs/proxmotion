@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Api\V1;
 
+use App\Domain\Settings\CustomerMaintenance;
 use App\Domain\Usage\TrafficPeriods;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
@@ -75,6 +76,7 @@ class ServerResource extends JsonResource
             // New CPU or memory wait for a restart of the server (start/reboot through the API).
             'reboot_required' => $this->reboot_required,
             // "running", "stopped" or null when Proxmox could not be asked; only on GET /servers/{id}.
+            'maintenance' => $this->when($request->routeIs('api.v1.servers.show'), CustomerMaintenance::status(...)),
             'power_state' => $this->when($this->withPowerState, fn () => $this->powerState),
             // Reinstalls through the API within the rolling window, all null when unlimited; only on GET /servers/{id} (docs/adr/0045).
             'reinstalls' => $this->when($this->reinstalls !== null, fn () => $this->reinstalls),
