@@ -59,7 +59,14 @@ class PanelBackupRollbackTest extends TestCase
         DB::table('migrations')->insert(['migration' => '2099_01_01_000000_create_from_a_newer_release', 'batch' => 99]);
         Location::factory()->create(['name' => 'After the upgrade']);
 
-        app(PanelBackups::class)->restore((string) $backup->path(), safetyBackup: false);
+        // As in production, where Laravel refuses db:wipe.
+        DB::prohibitDestructiveCommands();
+
+        try {
+            app(PanelBackups::class)->restore((string) $backup->path(), safetyBackup: false);
+        } finally {
+            DB::prohibitDestructiveCommands(false);
+        }
 
         $this->assertFalse(Schema::hasTable('from_a_newer_release'));
         $this->assertFalse(DB::table('migrations')->where('migration', '2099_01_01_000000_create_from_a_newer_release')->exists());

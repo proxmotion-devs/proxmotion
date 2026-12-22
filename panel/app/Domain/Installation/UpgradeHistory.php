@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Installation;
 
 use App\Models\PanelUpgrade;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -33,7 +34,7 @@ final class UpgradeHistory
     {
         try {
             $to = (string) config('proxmotion.version');
-            $this->from = $this->previousVersion();
+            $this->from = $pendingMigrations > 0 ? self::previousVersion() : self::lastVersion();
             $this->migrations = $pendingMigrations;
             $this->backup = $backupUuid;
             $this->relevant = $pendingMigrations > 0 || ($this->from !== null && $this->from !== $to);
@@ -65,30 +66,72 @@ final class UpgradeHistory
     }
 
     /**
-     * The version this installation last upgraded to, else the last other
-     * version the update check saw it run.
+     * The version whose schema the database has while migrations are pending:
+     * the installed one before this code. A record that already names this
+     * version is older than a rollback or was made by the new code before it
+     * migrated, so the version before it counts.
      */
     public static function previousVersion(): ?string
     {
-        if (Schema::hasTable('panel_upgrades')) {
-            $last = PanelUpgrade::query()->where('status', 'succeeded')->latest('id')->value('to_version');
+        $current = (string) config('proxmotion.version');
+        $last = self::lastVersion();
 
-            if (is_string($last)) {
-                return $last;
-            }
+        if ($last !== null && $last !== $current) {
+            return $last;
         }
 
-        $raw = Storage::disk('local')->get('panel-updates.json');
-        $state = is_string($raw) ? json_decode($raw, true) : null;
-        $current = (string) config('proxmotion.version');
+        $from = self::lastUpgrade()?->from_version;
 
-        foreach (is_array($state) && is_array($state['history'] ?? null) ? $state['history'] : [] as $seen) {
-            if (is_array($seen) && is_string($seen['version'] ?? null) && $seen['version'] !== $current) {
+        if ($last !== null && is_string($from) && $from !== $current) {
+            return $from;
+        }
+
+        foreach (self::seen() as $seen) {
+            if ($seen['version'] !== $current) {
                 return $seen['version'];
             }
         }
 
         return null;
+    }
+
+    /**
+     * The version last known to run here: from the last upgrade, or from the
+     * versions installations, upgrades and update checks recorded.
+     */
+    private static function lastVersion(): ?string
+    {
+        $upgrade = self::lastUpgrade();
+        $seen = self::seen()[0] ?? null;
+
+        if ($upgrade === null || ($seen !== null && Carbon::parse($seen['seen'])->gt($upgrade->started_at))) {
+            return $seen['version'] ?? null;
+        }
+
+        return $upgrade->to_version;
+    }
+
+    private static function lastUpgrade(): ?PanelUpgrade
+    {
+        return Schema::hasTable('panel_upgrades')
+            ? PanelUpgrade::query()->where('status', 'succeeded')->latest('id')->first()
+            : null;
+    }
+
+    /**
+     * @return list<array{version: string, seen: string}> the newest first
+     */
+    private static function seen(): array
+    {
+        $raw = Storage::disk('local')->get('panel-updates.json');
+        $state = is_string($raw) ? json_decode($raw, true) : null;
+        $history = is_array($state) && is_array($state['history'] ?? null) ? $state['history'] : [];
+
+        /** @var list<array{version: string, seen: string}> */
+        return array_values(array_filter(
+            $history,
+            fn (mixed $seen): bool => is_array($seen) && is_string($seen['version'] ?? null) && is_string($seen['seen'] ?? null),
+        ));
     }
 
     private function row(string $status): PanelUpgrade

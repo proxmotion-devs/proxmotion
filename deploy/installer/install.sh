@@ -1216,6 +1216,9 @@ upgrade_compose() {
     compose_for_version "$version" pull web nginx console-proxy \
         || die "Could not pull every target image. The Compose version was not changed by this run."
     [ -f "$pending" ] || record_target "$pending"
+    # Releases up to 1.0.8-beta.4 record which version runs only in this daily check; the backup the
+    # new version takes is filed under it, for a rollback. Their failure changes nothing here.
+    compose_for_version "$current" exec -T web php artisan updates:check > /dev/null 2>&1 || true
     write_compose_version
     compose_for_version "$version" up -d --wait \
         || die "Compose could not apply the upgrade. Check docker compose logs migrate, then rerun the upgrade."
@@ -1292,6 +1295,24 @@ older_releases() {
 # Whether a release's code has a panel backup restore (1.1.0 and later).
 release_restores_backups() {
     [ -f "$1/panel/app/Console/Commands/PanelBackups/RestorePanelBackup.php" ]
+}
+
+# Restores a panel backup with the code of the release it is given, for php -r <code> <panel
+# directory> <backup>. Releases up to 1.0.8-beta.4 rebuild the schema with db:wipe, which Laravel
+# refuses in production without an error: they put the old rows into the newer schema, and the next
+# upgrade found no migrations to run and took no backup. The prohibition is lifted for this run.
+# shellcheck disable=SC2016 # PHP variables
+RESTORE_BACKUP_PHP='
+require $argv[1]."/vendor/autoload.php";
+$app = require $argv[1]."/bootstrap/app.php";
+$kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+$kernel->bootstrap();
+Illuminate\Support\Facades\DB::prohibitDestructiveCommands(false);
+exit($kernel->call("panel-backups:restore", ["backup" => $argv[2], "--force" => true],
+    new Symfony\Component\Console\Output\ConsoleOutput));'
+
+restore_release_backup() {
+    as_app "/usr/bin/php$PHP_VERSION" -r "$RESTORE_BACKUP_PHP" "$1/panel" "$2"
 }
 
 # The mariadb-dump the native upgrade to the next version took of this one.
@@ -1393,7 +1414,7 @@ rollback_native() {
 
     if [ -n "$backup" ]; then
         log "Restoring the panel backup $backup"
-        artisan "$release" panel-backups:restore "$backup" --force \
+        restore_release_backup "$release" "$backup" \
             || die "The restore failed: the panel stays in maintenance mode on $target. $retry"
     elif [ -n "$dump" ]; then
         log "Restoring the database dump $dump"
@@ -1471,7 +1492,7 @@ rollback_compose() {
     local retry="then rerun proxmotion rollback --compose --to $target."
     if [ -n "$backup" ]; then
         log "Restoring the panel backup $backup"
-        compose_for_version "$target" run --rm -T migrate php artisan panel-backups:restore "$backup" --force \
+        compose_for_version "$target" run --rm -T migrate php -r "$RESTORE_BACKUP_PHP" /var/www/panel "$backup" \
             || die "The restore failed. The panel is stopped and .env names $target. Fix the cause, $retry"
     fi
     compose_for_version "$target" up -d --wait \

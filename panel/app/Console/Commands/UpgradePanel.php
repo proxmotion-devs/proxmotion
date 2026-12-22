@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Console\Commands\Concerns\PreparesPanel;
 use App\Domain\Errors\OperationErrors;
+use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\Requirements;
 use App\Domain\Installation\UpgradeHistory;
 use App\Domain\PanelBackups\BackupKeys;
@@ -63,6 +64,7 @@ class UpgradePanel extends Command
             $leftDown = $this->laravel->isDownForMaintenance() && is_file(self::upgradeMarker($this->laravel->storagePath()));
 
             if (! $pending && ! $leftDown) {
+                $this->laravel->make(PanelUpdates::class)->recordInstalledVersion();
                 $this->components->info('No migrations are pending: the panel stays open.');
 
                 return self::SUCCESS;
@@ -112,6 +114,7 @@ class UpgradePanel extends Command
         }
 
         $history->finish(true);
+        $this->laravel->make(PanelUpdates::class)->recordInstalledVersion();
         app(OperationErrors::class)->panelUpgraded();
 
         if (! $wasDown && ! $this->option('keep-down')) {

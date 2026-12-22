@@ -262,7 +262,8 @@ final class PanelBackups
                     // Same schema: only the rows change. Another one (a rollback to an
                     // older release): rebuilt by this code's migrations first.
                     if ($this->sortedRan() !== $this->sorted($manifest['migrations'])) {
-                        Artisan::call('db:wipe', ['--force' => true]);
+                        // Not db:wipe, which AppServiceProvider prohibits in production.
+                        DB::getSchemaBuilder()->dropAllTables();
 
                         if (Artisan::call('migrate', ['--force' => true]) !== 0) {
                             throw new PanelBackupFailed('The migrations failed after the database was emptied.');

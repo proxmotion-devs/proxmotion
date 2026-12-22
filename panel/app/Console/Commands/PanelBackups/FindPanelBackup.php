@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands\PanelBackups;
 
 use App\Models\PanelBackup;
+use App\Models\PanelUpgrade;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -21,9 +22,17 @@ class FindPanelBackup extends Command
     public function handle(): int
     {
         $version = $this->text('schema-version');
+        $kind = $this->text('kind');
+        // The last upgrade away from that version: an older backup would lose what
+        // was changed between the two (the upgrade took none, e.g. without migrations).
+        $upgrade = $kind === 'pre_update' && $version !== ''
+            ? PanelUpgrade::query()->where('status', 'succeeded')->where('from_version', $version)->latest('id')->first()
+            : null;
 
-        $backup = PanelBackup::query()->succeeded()->where('kind', $this->text('kind'))->latest('id')->get()
-            ->first(fn (PanelBackup $backup): bool => $backup->hasFile() && ($version === '' || $this->schemaVersion($backup) === $version));
+        $backup = PanelBackup::query()->succeeded()->where('kind', $kind)->latest('id')->get()
+            ->first(fn (PanelBackup $backup): bool => $backup->hasFile()
+                && ($version === '' || $this->schemaVersion($backup) === $version)
+                && ($upgrade === null || $backup->uuid === $upgrade->backup_uuid || $backup->created_at?->gt($upgrade->started_at) === true));
 
         if ($backup === null) {
             return self::FAILURE;

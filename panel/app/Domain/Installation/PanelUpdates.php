@@ -114,14 +114,40 @@ final class PanelUpdates
         return $versions;
     }
 
+    /**
+     * Remember the version that runs now, so that the next upgrade knows which
+     * version it comes from (docs/adr/0070 §1), also after an installation or
+     * an upgrade without migrations. Never fails its caller.
+     */
+    public function recordInstalledVersion(): void
+    {
+        try {
+            Cache::lock('panel:updates:check', 120)->block(5, fn () => $this->save($this->withInstalledVersion($this->state())));
+        } catch (Throwable $error) {
+            report($error);
+        }
+    }
+
+    /**
+     * @param  array<string,mixed>  $state
+     * @return array<string,mixed>
+     */
+    private function withInstalledVersion(array $state): array
+    {
+        $version = (string) config('proxmotion.version');
+
+        if (($state['history'][0]['version'] ?? null) !== $version) {
+            $state['history'] = array_slice([['version' => $version, 'seen' => now()->toIso8601String()], ...($state['history'] ?? [])], 0, 30);
+        }
+
+        return $state;
+    }
+
     public function check(): bool
     {
         return Cache::lock('panel:updates:check', 120)->get(function (): bool {
             $state = $this->state();
-            $version = (string) config('proxmotion.version');
-            if (($state['history'][0]['version'] ?? null) !== $version) {
-                $state['history'] = array_slice([['version' => $version, 'seen' => now()->toIso8601String()], ...($state['history'] ?? [])], 0, 30);
-            }
+            $state = $this->withInstalledVersion($state);
             try {
                 $state['catalog'] = $this->catalog->fetch();
             } catch (Throwable $error) {
