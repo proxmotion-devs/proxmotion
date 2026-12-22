@@ -96,11 +96,8 @@ export function useServerBackups(props: Readonly<ServerBackupsProps>) {
         const backup = replacement.value;
         return backup
             ? trans(
-                  'The oldest scheduled backup, :label (:time), will be deleted first. It will be lost even if the new backup fails.',
-                  {
-                      label: backup.label ?? backup.id,
-                      time: formatDateTime(backup.created_at),
-                  },
+                  'The oldest scheduled backup (:time) will be deleted first. It will be lost even if the new backup fails.',
+                  { time: formatDateTime(backup.created_at) },
               )
             : null;
     });
