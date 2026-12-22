@@ -317,6 +317,12 @@ class PanelSettingsRequest extends FormRequest
             }
         }
 
+        // Left out, the list stays as it is; an empty one opens the panel to everyone (docs/adr/0080).
+        // Validation refused any change by others than Owners, so nothing of theirs is saved.
+        if (! array_key_exists('panel_networks', $data) || ! $this->user()?->isOwner()) {
+            unset($values['panel_networks']);
+        }
+
         // Only the page's category: the other settings keep their values.
         return array_map(fn (callable $value): mixed => $value(), array_intersect_key($values, array_flip($this->fields())));
     }

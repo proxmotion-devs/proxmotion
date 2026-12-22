@@ -127,6 +127,22 @@ class PanelNetworksTest extends TestCase
         $this->assertSame(['192.0.2.0/24'], PanelSettings::get('protected_networks'));
     }
 
+    public function test_a_request_without_the_list_keeps_it(): void
+    {
+        PanelSettings::save(['panel_networks' => ['203.0.113.0/24']]);
+        $manager = User::factory()->withPermissions([Permission::SettingsView, Permission::SettingsManage])->withTwoFactor()->create();
+        $url = route('admin.settings.update', 'security');
+
+        foreach ([$manager, $this->admin()] as $user) {
+            $this->actingAs($user)->fromAddress(self::INSIDE)->withSession(['auth.password_confirmed_at' => now()->unix()]);
+            $this->put($url, ['protected_networks' => '192.0.2.0/24'])->assertSessionHasNoErrors();
+            $this->assertSame(['203.0.113.0/24'], PanelNetworks::list());
+        }
+
+        $this->actingAs($manager)->put($url, ['panel_networks' => '', 'protected_networks' => ''])->assertSessionHasErrors('panel_networks');
+        $this->assertSame(['203.0.113.0/24'], PanelNetworks::list());
+    }
+
     public function test_the_command_is_the_way_back_in(): void
     {
         PanelSettings::save(['panel_networks' => ['192.0.2.0/24']]);
