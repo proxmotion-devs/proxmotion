@@ -9,6 +9,7 @@ use App\Models\BackupExport;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 final class CopyBackup implements ShouldQueue
@@ -39,7 +40,9 @@ final class CopyBackup implements ShouldQueue
                 $failures = 0;
                 try {
                     $exports->run($export, (float) config('proxmotion.backups.copy_seconds', self::SECONDS));
-                } catch (Throwable) {
+                } catch (Throwable $e) {
+                    // Only where it failed: a message could repeat the provider's answer.
+                    Log::warning('A backup copy stopped.', ['export' => $export->uuid, 'exception' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);
                     $export->refresh();
                     if ($export->status === 'completed') {
                         return;

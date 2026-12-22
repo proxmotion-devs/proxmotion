@@ -40,4 +40,4 @@ On the server's **Backups** tab choose **Export** or **Download**. Each has its 
 
 The billing API lists allowed destinations and progress. Check customer ownership and step-up authorization before requesting a link. Five requests per server per minute are allowed. Open the single-use link on the console host within 60 seconds. Downloads last at most six hours, without ranges or resume. Request a new link after interruption. **Panel settings → Backups** limits simultaneous downloads (default two). Leave PHP workers free for other requests. A full service replies 503. Keep query strings out of upstream proxy and analytics logs. Use the supplied nginx location and HTTPS.
 
-**Verification** covers fake storage and simulated clients. Real shares, SFTP servers, S3 providers, long-running streams through production proxies, WHMCS and WISECP remain unverified.
+**Verification** (2026-12-22, PVE 9.3.1): a 370 MB archive read through SFTP, copied to an OpenSSH server and to MinIO and downloaded, each with the checksum of the storage. Mounted shares, hosted S3 providers, long-running streams through production proxies, WHMCS and WISECP remain unverified.
