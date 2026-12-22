@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Access\AccessScope;
+use App\Domain\Health\FailedJobs;
 use App\Domain\Health\SystemHealth;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
@@ -24,7 +26,22 @@ final class SystemHealthController extends Controller
         return Inertia::render('admin/SystemHealth', [
             'checks' => $health->checks(),
             'problems' => $user->hasPermission(Permission::ErrorsView) ? $this->problems($user) : (object) [],
+            // By cause: like errors without a placement, only for users without a resource scope.
+            'failedJobs' => $user->hasPermission(Permission::ErrorsView) && AccessScope::for($user)->unrestricted ? $this->failedJobs() : [],
+            'canRemoveFailedJobs' => $user->hasPermission(Permission::ErrorsResolve),
         ]);
+    }
+
+    /**
+     * @return list<array<string, string|int>>
+     */
+    private function failedJobs(): array
+    {
+        try {
+            return FailedJobs::groups();
+        } catch (QueryException) {
+            return [];
+        }
     }
 
     /**

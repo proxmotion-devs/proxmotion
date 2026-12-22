@@ -3,6 +3,8 @@ import { Head, Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import {
     screenLinks,
     useSystemHealth,
@@ -20,6 +22,10 @@ const {
     groups,
     fixable,
     problem,
+    failures,
+    removeFailures,
+    removing,
+    pending,
     date,
     replacements,
     healthLabels,
@@ -85,7 +91,11 @@ const {
                         >{{ $t('Read the guide') }}</a
                     >
                     <dl
-                        v-if="check.details && check.details.length > 0"
+                        v-if="
+                            check.details &&
+                            check.details.length > 0 &&
+                            failures(check).length === 0
+                        "
                         class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs"
                     >
                         <template
@@ -104,6 +114,50 @@ const {
                             </dd>
                         </template>
                     </dl>
+                    <ul
+                        v-if="failures(check).length > 0"
+                        class="mt-3 divide-y border-t"
+                        data-test="failed-jobs"
+                    >
+                        <li
+                            v-for="group in failures(check)"
+                            :key="group.key"
+                            class="flex flex-wrap items-start justify-between gap-3 py-3"
+                        >
+                            <div class="min-w-0 flex-1 text-sm">
+                                <p class="font-medium">
+                                    {{ group.job }}
+                                    <span class="text-muted-foreground"
+                                        >×{{ group.count }}</span
+                                    >
+                                </p>
+                                <p class="break-words">
+                                    {{ group.cause || group.exception }}
+                                </p>
+                                <p class="text-xs text-muted-foreground">
+                                    {{ group.exception }} ·
+                                    {{
+                                        group.count > 1
+                                            ? $t(':from to :to', {
+                                                  from: date(group.first_at),
+                                                  to: date(group.last_at),
+                                              })
+                                            : date(group.last_at)
+                                    }}
+                                </p>
+                            </div>
+                            <Button
+                                v-if="canRemoveFailedJobs"
+                                variant="outline"
+                                size="sm"
+                                :disabled="pending !== null"
+                                @click="removeFailures(group)"
+                            >
+                                <Spinner v-if="removing(group.key)" />
+                                {{ $t('Remove') }}
+                            </Button>
+                        </li>
+                    </ul>
                     <p v-if="problem(check)" class="mt-3 text-xs">
                         <Link
                             :href="screenLinks.showError(problem(check)!.uuid)"

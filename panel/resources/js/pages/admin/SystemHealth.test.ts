@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vite-plus/test';
 import SystemHealth from '../../../../themes/default/pages/admin/SystemHealth.vue';
 import CompassHealth from '../../../../themes/compass/pages/admin/SystemHealth.vue';
 const poll = vi.hoisted(() => vi.fn());
+const visit = vi.hoisted(() => vi.fn());
 vi.mock('@inertiajs/vue3', async (original) => ({
     ...(await original<typeof import('@inertiajs/vue3')>()),
     Head: { render: () => null },
@@ -12,6 +13,7 @@ vi.mock('@inertiajs/vue3', async (original) => ({
     },
     usePage: () => ({ props: { locale: 'en', timezone: 'UTC' } }),
     usePoll: poll,
+    router: { visit },
 }));
 it.each([SystemHealth, CompassHealth])(
     'renders dated checks, fixes and unknown agent in each theme',
@@ -43,7 +45,7 @@ it.each([SystemHealth, CompassHealth])(
             '0072-host-agent.md',
         );
         expect(poll).toHaveBeenCalledWith(30000, {
-            only: ['checks', 'problems'],
+            only: ['checks', 'problems', 'failedJobs'],
         });
     },
 );
@@ -99,5 +101,59 @@ it.each([SystemHealth, CompassHealth])(
         expect(articles[1].text()).not.toContain('How to fix');
         expect(articles[1].find('a').exists()).toBe(false);
         expect(view.find('[data-test="health-unknown"]').exists()).toBe(false);
+    },
+);
+
+it.each([SystemHealth, CompassHealth])(
+    'names the cause of failed jobs and removes them',
+    async (page) => {
+        visit.mockClear();
+        const view = mount(page, {
+            props: {
+                checks: [
+                    {
+                        key: 'failed_jobs',
+                        status: 'warning',
+                        message: 'Failed jobs: :count.',
+                        hint: 'hint',
+                        parameters: { count: 2 },
+                        observed_at: null,
+                        guide: null,
+                        details: [
+                            {
+                                label: 'DeliverWebhook',
+                                value: '×2',
+                                date: false,
+                            },
+                        ],
+                    },
+                ],
+                failedJobs: [
+                    {
+                        key: 'a'.repeat(64),
+                        job: 'DeliverWebhook',
+                        exception: 'RuntimeException',
+                        cause: 'The receiver did not answer.',
+                        count: 2,
+                        first_at: '2026-12-22T09:00:00Z',
+                        last_at: '2026-12-22T10:00:00Z',
+                        until: 7,
+                    },
+                ],
+                canRemoveFailedJobs: true,
+            },
+            global: {
+                mocks: { $t: (key: string) => key },
+                stubs: { GuideBox: true },
+            },
+        });
+        const list = view.get('[data-test="failed-jobs"]');
+        expect(list.text()).toContain('The receiver did not answer.');
+        expect(view.find('dl').exists()).toBe(false);
+        await list.get('button').trigger('click');
+        const [action] = visit.mock.calls[0] as [{ url: string }];
+        expect(action.url).toContain(`${'a'.repeat(64)}?until=7`);
+        await view.setProps({ canRemoveFailedJobs: false });
+        expect(list.find('button').exists()).toBe(false);
     },
 );

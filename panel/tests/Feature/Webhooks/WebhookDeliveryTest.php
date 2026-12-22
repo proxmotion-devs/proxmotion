@@ -331,4 +331,12 @@ class WebhookDeliveryTest extends TestCase
         $this->assertSame(WebhookDeliveryStatus::Succeeded, $delivery->refresh()->status);
         $this->assertSame(1, $delivery->attempts);
     }
+
+    public function test_a_delivery_deleted_before_its_job_runs_is_no_failure(): void
+    {
+        // Deleting an endpoint deletes its deliveries, while their jobs still wait.
+        $properties = (new \ReflectionClass(DeliverWebhook::class))->getDefaultProperties();
+
+        $this->assertTrue($properties['deleteWhenMissingModels']);
+    }
 }
