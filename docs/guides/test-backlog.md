@@ -2140,8 +2140,9 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   (2026-12-22, PVE 9.3.1, Debian 13).
 - [x] ~~**NC6** — Changing a card's bridge, tag or MAC in Proxmox, or deleting it, is named in the
   drift report with both values and closes once repaired~~ (2026-12-22, PVE 9.3.1).
-- [ ] **NC7** — Snapshots, backups and moves of a server with two cards. Partial (2026-12-22,
-  PVE 9.3.1, Debian 13): a snapshot taken, rolled back and deleted. Open: a restore, a move.
+- [x] ~~**NC7** — Snapshots, backups and moves of a server with two cards~~ (2026-12-22, PVE 9.3.1,
+  Debian 13: a snapshot, a restore and a live move on LVM-thin kept both MAC addresses, IP sets,
+  the tag and `trunks=1`).
 - [ ] **NC8** — A guest on an untagged card of a VLAN-aware bridge cannot reach another VLAN by
   tagging its own frames: new servers get `trunks=1`, an older one is reported
   as *a network card can reach other VLANs* until *Apply again*. The same on a traditional bridge, for a VM and a container.
@@ -2154,12 +2155,22 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 
 - [ ] **CB1** — With full slots holding only scheduled backups, a manual one deletes the oldest
   scheduled first, on the server page and through the API; with a manual one among them it is refused.
-- [ ] **CB2** — A monthly schedule is due on its day once, over a month change.
+  Partial (2026-12-22, PVE 9.3.1, Debian 13): refused with a manual one among them and without the
+  confirmation; confirmed, the oldest scheduled archive was deleted first. Open: the server page
+  and the API.
+- [x] ~~**CB2** — A monthly schedule is due on its day once, over a month change~~ (2026-12-22,
+  simulated clock on MariaDB, January to April, in the panel's time zone).
 - [ ] **CB3** — Download of a real archive through a mounted storage and through SFTP: size and
   checksum equal the file on the storage, the archive can be restored with `qmrestore`, the link
   works once and for a minute, a broken-off download frees the backup for deletion.
-- [ ] **CB4** — Export of an archive larger than one job run can copy to S3 and SFTP, the worker
-  restarted in between; the copy's checksum is right and it is deleted after its retention.
+  Partial (2026-12-22, PVE 9.3.1, 372 MB archive): through SFTP, from the storage and from both
+  kinds of copies, all with the storage's checksum; a second use refused; a broken-off download
+  freed the copy. Open: a mounted storage, `qmrestore` of the downloaded file.
+- [x] ~~**CB4** — Export of an archive larger than one job run can copy to S3 and SFTP, the worker
+  restarted in between; the copy's checksum is right and it is deleted after its retention~~
+  (2026-12-22, PVE 9.3.1, OpenSSH and MinIO: slow 370 MB copies to SFTP in several jobs, one with the
+  worker restarted in the middle, and one to S3.) Finding: no copy to S3 ever connected, as Guzzle refuses
+  `CURLOPT_PROXY` in its `curl` option; fixed.
 - [ ] **CB5** — The nginx access log holds no download link (native, Compose).
 - [ ] **CB6** — The WHMCS client area and the WISECP tool: take, replace, download, export.
 
