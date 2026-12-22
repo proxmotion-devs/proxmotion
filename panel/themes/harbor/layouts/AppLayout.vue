@@ -82,7 +82,10 @@ const { dashboard, isActive } = useLayoutLinks();
                                 (item) =>
                                     isActive(item.href) ||
                                     (item.title !== 'Dashboard' &&
-                                        isActive(item.href, true)),
+                                        isActive(item.href, true)) ||
+                                    item.items?.some((child) =>
+                                        isActive(child.href, true),
+                                    ),
                             ),
                         }"
                     >

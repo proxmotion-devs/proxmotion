@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Settings;
 use App\Domain\Settings\PanelSettings;
 use App\Domain\Settings\Themes;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -36,12 +37,13 @@ class AppearanceController extends Controller
             'theme' => $user->theme !== null && in_array($user->theme, array_column($choices, 'key'), true) ? $user->theme : null,
             'panelTheme' => collect($choices)->firstWhere('key', $panel)['name'] ?? 'Default',
             'themeLocked' => (bool) config('proxmotion.force_default'),
-            'manage' => Gate::forUser($user)->allows('manage-themes') ? $this->manage($request, $themes) : null,
+            'manage' => Gate::forUser($user)->allows('manage-themes') && EnsureTwoFactorIsEnabled::satisfiedBy($user) ? $this->manage($request, $themes) : null,
         ]);
     }
 
     /**
      * The panel-wide theme and the installed packages, for those who manage them.
+     * Like the admin pages, only with two-factor authentication.
      *
      * @return array<string, mixed>
      */
