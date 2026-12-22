@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Installation\AgentClient;
 use App\Domain\Installation\ManagedUpgrades;
 use App\Models\AuditLog;
@@ -49,6 +50,9 @@ class SubmitHostUpgrade implements ShouldQueue
             $upgrade->forceFill(['status' => $terminal ? $phase : 'running', 'observation' => $observation])->save();
             if ($terminal) {
                 AuditLog::record('panel.upgrade_'.$phase, $user, null, ['target' => $upgrade->target, 'operation' => $upgrade->plan, 'finished_at' => $observation['finished_at'] ?? null]);
+                $phase === 'succeeded'
+                    ? app(OperationErrors::class)->panelUpgraded()
+                    : app(OperationErrors::class)->panelUpgradeFailed($upgrade->target, null, $upgrade);
             } else {
                 self::dispatch($upgrade->id)->delay(now()->addSeconds(15));
             }
@@ -58,6 +62,7 @@ class SubmitHostUpgrade implements ShouldQueue
             } else {
                 $upgrade->forceFill(['status' => 'failed'])->save();
                 AuditLog::record('panel.upgrade_failed', $user, null, ['target' => $upgrade->target, 'operation' => $upgrade->plan]);
+                app(OperationErrors::class)->panelUpgradeFailed($upgrade->target, 'The upgrade could not be started.', $upgrade);
             }
         }
     }

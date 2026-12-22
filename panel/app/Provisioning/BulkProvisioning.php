@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Provisioning;
 
+use App\Domain\Errors\ExceptionCodes;
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Servers\PasswordGenerator;
 use App\Enums\NetworkModel;
 use App\Enums\TaskStatus;
@@ -119,7 +121,9 @@ final readonly class BulkProvisioning
                 || ($resources === null && ($package === null
                     || ! $package->network_models->contains($network) || ! $package->allowsOsTemplate($template)
                     || self::specHash($package) !== ($configuration['spec_hash'] ?? null)))) {
-                $this->updatePending($item, ['error' => self::CONFIGURATION_CHANGED]);
+                if ($this->updatePending($item, ['error' => self::CONFIGURATION_CHANGED]) > 0) {
+                    app(OperationErrors::class)->serverOrderFailed($item, self::CONFIGURATION_CHANGED);
+                }
 
                 return;
             }
@@ -155,16 +159,21 @@ final readonly class BulkProvisioning
                     throw new BulkPlacementBusy;
                 }
             }, busyClusters: array_values($busyClusters));
+            app(OperationErrors::class)->serverOrdered($item);
         } catch (BulkPlacementBusy) {
             $this->updatePending($item, ['waiting_for_cluster' => true]);
 
             return;
         } catch (ProvisioningException $e) {
-            $this->updatePending($item, [
+            $updated = $this->updatePending($item, [
                 'waiting_for_cluster' => false,
                 'error' => $e->getMessage(),
                 'error_parameters' => json_encode($e->replacements(), JSON_THROW_ON_ERROR),
             ]);
+
+            if ($updated > 0) {
+                app(OperationErrors::class)->serverOrderFailed($item, __($e->getMessage(), $e->replacements(), 'en'), $e);
+            }
         } catch (Throwable $e) {
             $attempts = $item->attempts + 1;
             Log::error('Bulk server reservation attempt failed.', [
@@ -173,12 +182,16 @@ final readonly class BulkProvisioning
                 'attempt' => $attempts,
                 'exception' => $e,
             ]);
-            $this->updatePending($item, [
+            $updated = $this->updatePending($item, [
                 'waiting_for_cluster' => false,
                 'attempts' => $attempts,
                 'retry_at' => now()->addSeconds(15 * $attempts),
                 'error' => $attempts >= 3 ? 'Could not reserve resources after three attempts.' : null,
             ]);
+
+            if ($updated > 0 && $attempts >= 3) {
+                app(OperationErrors::class)->serverOrderFailed($item, ExceptionCodes::origin($e).': '.ExceptionCodes::message($e), $e);
+            }
         }
     }
 

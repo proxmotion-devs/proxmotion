@@ -7,6 +7,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeConnectionToast } from '@/lib/connectionToast';
+import { handleVueError, initializeErrorReporter } from '@/lib/errorReporter';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { installI18n } from '@/lib/i18n';
 import { initializePageLocale } from '@/lib/pageLocale';
@@ -38,6 +39,7 @@ void createInertiaApp({
     },
     withApp: (app, { page }) => {
         installI18n(app, page.props.locale);
+        app.config.errorHandler = handleVueError;
 
         // The server cannot know the viewport, so media queries (the sidebar's
         // mobile mode) are evaluated against a desktop width during SSR and
@@ -69,6 +71,9 @@ initializeFlashToast();
 
 // ...and say so when the panel cannot be reached at all.
 initializeConnectionToast();
+
+// What fails in the browser is explained on the Errors page (docs/adr/0073).
+initializeErrorReporter();
 
 // Signing in or out may change the language without a full page load.
 initializePageLocale();

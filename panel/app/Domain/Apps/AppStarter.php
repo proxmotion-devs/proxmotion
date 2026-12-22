@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Apps;
 
+use App\Domain\Errors\ErrorRecorder;
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Servers\GuestScriptFailed;
 use App\Enums\AppInstallationStatus;
 use App\Enums\AppInstallMode;
@@ -80,9 +82,13 @@ final readonly class AppStarter
         try {
             $this->start($task, $installation);
         } catch (Throwable $e) {
+            app(ErrorRecorder::class)->claim($e);
+
             if (! $e instanceof ProxmoxException) {
                 report($e);
             }
+
+            app(OperationErrors::class)->appInstallFailed($installation, $e instanceof ProxmoxException ? $e->getMessage() : 'The installer could not be started.', null, $e);
 
             // The installation holds the error; the step only says the server is fine without the app.
             $task->completeStep($task->hasCompleted('app_upload') ? 'app_start' : 'app_upload', 'The app was not installed; it can be retried.');

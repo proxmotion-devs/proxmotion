@@ -34,6 +34,8 @@ class PanelSettingsTest extends AdminTestCase
             'protected_networks' => "198.51.100.0/24\n203.0.113.7, 198.51.100.0/24",
             'drift_stopped_grace_minutes' => 30,
             'audit_retention_days' => 365,
+            'error_sample_retention_days' => 30,
+            'error_retention_days' => 90,
             'storage_warning_percent' => 80,
             'storage_critical_percent' => 90,
             'dashboard_refresh_seconds' => 45,

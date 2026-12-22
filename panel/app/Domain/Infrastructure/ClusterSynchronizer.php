@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Infrastructure;
 
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Networking\ProtectedAddresses;
 use App\Domain\Notifications\AdminNotifier;
 use App\Enums\ClusterType;
@@ -113,6 +114,7 @@ final readonly class ClusterSynchronizer
             // Mailed only when it was reachable at the last sync (docs/adr/0044).
             $wasReachable = $cluster->last_synced_at !== null && $cluster->last_sync_error === null;
             $cluster->forceFill(['last_sync_error' => $e->getMessage()])->save();
+            app(OperationErrors::class)->clusterUnreachable($cluster, $e);
 
             if ($wasReachable) {
                 $this->notifier->clusterUnreachable($cluster, $e->getMessage());
@@ -141,6 +143,7 @@ final readonly class ClusterSynchronizer
 
             return $nodeModels;
         });
+        app(OperationErrors::class)->clusterSynced($cluster);
 
         if ($status->isCluster()) {
             try {

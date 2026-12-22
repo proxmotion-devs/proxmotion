@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Webhooks\WebhookSignature;
 use App\Enums\WebhookDeliveryStatus;
@@ -77,6 +78,7 @@ class DeliverWebhook implements ShouldQueue
                 'delivered_at' => now(),
             ])->save();
             $endpoint->forceFill(['failure_count' => 0])->save();
+            app(OperationErrors::class)->webhookDelivered($endpoint);
 
             return;
         }
@@ -116,6 +118,7 @@ class DeliverWebhook implements ShouldQueue
             'error' => Str::limit($error, 990),
             'next_attempt_at' => $retryAt,
         ])->save();
+        app(OperationErrors::class)->webhookFailed($delivery, $endpoint, $error);
 
         if ($retryAt !== null) {
             self::dispatch($delivery)->delay($retryAt);

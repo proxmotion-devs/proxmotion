@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Actions\CreateAdministrator;
 use App\Console\Commands\Concerns\PreparesPanel;
 use App\Console\Commands\PanelBackups\GeneratePanelBackupKey;
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Installation\Requirements;
 use App\Models\User;
 use Illuminate\Console\Attributes\Description;
@@ -40,6 +41,17 @@ class InstallPanel extends Command
     }
 
     private function install(Requirements $requirements, CreateAdministrator $creator): int
+    {
+        $result = $this->runInstall($requirements, $creator);
+
+        $result === self::SUCCESS
+            ? app(OperationErrors::class)->panelInstalled()
+            : app(OperationErrors::class)->panelInstallFailed();
+
+        return $result;
+    }
+
+    private function runInstall(Requirements $requirements, CreateAdministrator $creator): int
     {
         if (blank(config('app.key')) && $this->environmentFileHasEmptyKey()) {
             $this->call('key:generate', ['--force' => true]);

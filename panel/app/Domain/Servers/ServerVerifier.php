@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Servers;
 
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\GuestScriptEvent;
 use App\Enums\IpVersion;
@@ -152,6 +153,7 @@ final readonly class ServerVerifier
         ];
 
         $server->forceFill(['verification' => ['checked_at' => Carbon::now()->toIso8601String(), 'checks' => $checks]])->save();
+        app(OperationErrors::class)->verified($server, $checks);
 
         return $checks;
     }

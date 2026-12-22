@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Domain\Errors\ErrorRecorder;
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Servers\GuestScripts;
 use App\Domain\Servers\ServerVerifier;
 use App\Enums\GuestType;
@@ -154,7 +156,9 @@ class RunServerTask implements ShouldQueue
             $fresh = $task->fresh();
 
             if ($fresh !== null && $fresh->status === TaskStatus::Running && $fresh->dispatch === $this->dispatch) {
-                $failer->fail($task, $this->messageFor($e));
+                // Recorded with its server and step, not again by report().
+                app(ErrorRecorder::class)->claim($e);
+                $failer->fail($task, $this->messageFor($e), $e);
             }
 
             return;
@@ -176,6 +180,7 @@ class RunServerTask implements ShouldQueue
 
         $task->refresh();
         $failer->notify($task);
+        app(OperationErrors::class)->taskSucceeded($task);
     }
 
     /**
@@ -301,7 +306,7 @@ class RunServerTask implements ShouldQueue
             return;
         }
 
-        app(TaskFailer::class)->fail($task, 'The queue job of this task failed ('.($e === null ? 'unknown error' : class_basename($e)).'). See the failed jobs (php artisan queue:failed).');
+        app(TaskFailer::class)->fail($task, 'The queue job of this task failed ('.($e === null ? 'unknown error' : class_basename($e)).'). See the failed jobs (php artisan queue:failed).', $e);
     }
 
     /**

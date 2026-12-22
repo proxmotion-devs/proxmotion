@@ -43,6 +43,7 @@ final class BuiltInRoles
                     Permission::DashboardView, Permission::ServersView,
                     Permission::ServersPowerStart, Permission::ServersPowerReboot,
                     Permission::TasksCancel,
+                    Permission::ErrorsView, Permission::ErrorsResolve,
                 ],
             ],
             'Network administrator' => [
@@ -54,6 +55,7 @@ final class BuiltInRoles
                     Permission::IpPoolsView, Permission::IpPoolsManage,
                     Permission::DnsProvidersView, Permission::DnsProvidersManage,
                     Permission::FirewallRulesetsView,
+                    Permission::ErrorsView, Permission::ErrorsResolve,
                 ],
             ],
             'Read only' => [

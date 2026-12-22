@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Servers;
 
 use App\Domain\Apps\AppGuest;
+use App\Domain\Errors\OperationErrors;
 use App\Enums\GuestScriptEvent;
 use App\Enums\KernelFamily;
 use App\Enums\OsPlatform;
@@ -471,6 +472,7 @@ final readonly class GuestScripts
 
         if (! $slot->isCritical()) {
             $task->completeStep($slot->step);
+            app(OperationErrors::class)->guestScriptSucceeded($task, $slot->custom === null ? $slot->file : $slot->custom->name);
         }
 
         return true;
@@ -1095,6 +1097,7 @@ final readonly class GuestScripts
         }
 
         $task->completeStep($slot->step, $note);
+        app(OperationErrors::class)->guestScriptFailed($task, $slot->custom === null ? $slot->file : $slot->custom->name, $error);
 
         return false;
     }

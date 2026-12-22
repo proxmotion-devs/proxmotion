@@ -2,7 +2,11 @@ import { dashboard } from '@/routes/admin';
 import { router, setLayoutProps, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
-export type Props = { status: 403 | 404 | 500 | 503 };
+export type Props = {
+    status: 403 | 404 | 500 | 503;
+    /** The number a server error is found under on the Errors page. */
+    reference?: string | null;
+};
 
 export function useShow(props: Readonly<Props>) {
     // English keys, translated by the layout and below.

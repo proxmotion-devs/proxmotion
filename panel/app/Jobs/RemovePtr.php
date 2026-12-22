@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Networking\ReverseDns\PtrName;
 use App\Domain\Networking\ReverseDns\ReverseDnsDrivers;
 use App\Models\IpAddress;
@@ -73,6 +74,7 @@ class RemovePtr implements ShouldQueue
         }
 
         $driver->remove($pool->reverse_zone, PtrName::for($this->address));
+        app(OperationErrors::class)->dnsPublished($pool, $this->address);
     }
 
     public function failed(?Throwable $exception): void
@@ -82,5 +84,6 @@ class RemovePtr implements ShouldQueue
             'address' => $this->address,
             'error' => $exception?->getMessage(),
         ]);
+        app(OperationErrors::class)->dnsFailed(IpPool::query()->find($this->poolId), $this->address, $exception);
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Domain\Errors\ErrorRecorder;
+use App\Domain\Errors\ErrorSubscriber;
 use App\Domain\Health\HealthSource;
 use App\Domain\Health\PanelHealthSource;
 use App\Enums\Permission;
@@ -23,6 +25,7 @@ use Illuminate\Session\Middleware\StartSession as BaseStartSession;
 use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -38,6 +41,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(HealthSource::class, PanelHealthSource::class);
+        // Remembers per process which exceptions are recorded already (docs/adr/0073).
+        $this->app->singleton(ErrorRecorder::class);
+        $this->app->singleton(ErrorSubscriber::class);
         // `php artisan serve` hands its PHP server only the variables listed here. Without TEMP and TMP,
         // PHP on Windows uses C:\Windows as its temporary directory, where Symfony Process cannot
         // write a command's output, so the App Store's refresh could not run git (docs/adr/0041).
@@ -59,6 +65,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        Event::subscribe(ErrorSubscriber::class);
 
         Route::bind('server', static function (string $value, ?MatchedRoute $route = null): Server|string {
             // Broadcasting also calls explicit binders, with only the value. Keep its implicit binding.
@@ -98,6 +105,12 @@ class AppServiceProvider extends ServiceProvider
         // Both header endpoints share one budget across theme versions (ADR 0063).
         RateLimiter::for('admin-search', fn (Request $request): Limit => Limit::perMinute(120)
             ->by('admin-search:'.$request->user()?->getAuthIdentifier()));
+
+        // Errors browsers report (docs/adr/0073 §4): a page in a loop must not fill the error center.
+        RateLimiter::for('browser-errors', fn (Request $request): array => [
+            Limit::perMinute(10)->by('browser-errors:user:'.$request->user()?->getAuthIdentifier()),
+            Limit::perMinute(100)->by('browser-errors:ip:'.$request->ip()),
+        ]);
 
         // Billing API (docs/adr/0008): per token, set by AuthenticateApiToken.
         RateLimiter::for('api', function (Request $request): Limit {

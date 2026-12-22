@@ -14,6 +14,7 @@ export const ALERT_LABELS: Record<string, string> = {
     'panel-backup': 'A panel backup failed',
     'panel-update': 'A panel update is available',
     usage: 'Servers over their limits',
+    errors: 'Unresolved errors',
 };
 
 /** Statuses and health values a subject's detail may hold. */

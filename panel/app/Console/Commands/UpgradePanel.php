@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Console\Commands\Concerns\PreparesPanel;
+use App\Domain\Errors\OperationErrors;
 use App\Domain\Installation\Requirements;
 use App\Domain\Installation\UpgradeHistory;
 use App\Domain\PanelBackups\BackupKeys;
@@ -104,12 +105,14 @@ class UpgradePanel extends Command
         // A half-migrated database or stale caches are worse than a closed panel.
         if (! $this->migrate() || ! $this->attempt(fn () => $this->cacheForProduction() && $this->restartWorkers())) {
             $history->finish(false, 'The upgrade failed while migrating or caching.');
+            app(OperationErrors::class)->panelUpgradeFailed((string) config('proxmotion.version'), 'The upgrade failed while migrating or caching.');
             $this->components->error(self::STAYS_DOWN);
 
             return self::FAILURE;
         }
 
         $history->finish(true);
+        app(OperationErrors::class)->panelUpgraded();
 
         if (! $wasDown && ! $this->option('keep-down')) {
             if ($this->call('up') !== self::SUCCESS) {

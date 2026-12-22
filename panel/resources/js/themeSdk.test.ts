@@ -79,6 +79,8 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useDataTable',
         'useDnsProviders',
         'useDriftActions',
+        'useErrorCenter',
+        'useErrorDetails',
         'useErrorPage',
         'useFirewallRuleEditor',
         'useFirewallRulesets',

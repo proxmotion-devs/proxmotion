@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Domain\Dashboard;
 
 use App\Domain\Access\AccessScope;
+use App\Domain\Errors\ErrorCatalog;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NodeStatus;
+use App\Enums\Permission;
 use App\Enums\ServerStatus;
 use App\Enums\StorageHealth;
 use App\Enums\TaskStatus;
 use App\Models\Cluster;
 use App\Models\DashboardDismissal;
+use App\Models\ErrorGroup;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\PanelBackup;
@@ -23,6 +26,7 @@ use App\Models\Task;
 use App\Models\UsageViolation;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -35,7 +39,7 @@ use Illuminate\Support\Str;
 final class Attention
 {
     /** The items, most urgent first. */
-    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update'];
+    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update', 'errors'];
 
     /** How many things of an item are named. */
     private const int SUBJECTS = 5;
@@ -43,9 +47,9 @@ final class Attention
     /**
      * @return array<string, string|null> the signature per item, null when it counts nothing
      */
-    public function signatures(): array
+    public function signatures(User $user): array
     {
-        return array_map(fn (?array $item) => $item['signature'] ?? null, $this->scan());
+        return array_map(fn (?array $item) => $item['signature'] ?? null, [...$this->scan(), 'errors' => self::errors($user)]);
     }
 
     /**
@@ -59,6 +63,8 @@ final class Attention
             ? $this->scan()
             // Scanned once per resource scope (docs/adr/0067 §2.4).
             : Cache::remember('dashboard.attention.scan.'.self::scopeKey(), 15, fn (): array => $this->scan());
+        // Which errors are resolved differs per administrator, so they are never in the shared scan.
+        $scan['errors'] = self::errors($user);
         $dismissed = $this->dismissed($user, array_map(fn (?array $item) => $item['signature'] ?? null, $scan));
         $items = [];
 
@@ -142,6 +148,38 @@ final class Attention
         ];
     }
 
+    /**
+     * The errors of the error center this administrator has not resolved
+     * (docs/adr/0073 §5), without what other items count already: failed
+     * tasks, clusters that failed to sync and panel backups.
+     *
+     * @return array{signature: string, level: 'critical'|'warning', count: int, value: int|null, href: string|null, subjects: list<array{name: string, detail: string|null, href: string|null}>}|null
+     */
+    private static function errors(User $user): ?array
+    {
+        if (! $user->hasPermission(Permission::ErrorsView)) {
+            return null;
+        }
+
+        $groups = ErrorGroup::query()->visibleTo($user)->unresolvedFor($user)
+            ->whereNull('recovered_at')
+            ->whereNotIn('source', ['task', 'sync', 'panel_backup'])
+            ->latest('last_seen_at')->limit(100)
+            ->select(['id', 'uuid', 'code', 'severity', 'parameters', 'subject_label', 'opened_generation'])
+            ->selectSub(DB::table('error_resolutions')->select('generation')
+                ->whereColumn('error_group_id', 'error_groups.id')->where('user_id', $user->id), 'resolved_generation')
+            ->get();
+        // Repeats change nothing; an error that comes back after it recovered or was resolved does.
+        $signed = $groups->map(fn (ErrorGroup $group): string => implode(':', [$group->id, $group->opened_generation, (int) $group->getAttribute('resolved_generation')]));
+
+        return self::item($signed, $groups->contains('severity', 'critical') ? 'critical' : 'warning', route('admin.errors.index'),
+            $groups->take(self::SUBJECTS)->map(fn (ErrorGroup $group): array => [
+                'name' => (string) __(ErrorCatalog::entry($group->errorCode())['title'], $group->parameters ?? []),
+                'detail' => $group->subject_label,
+                'href' => route('admin.errors.show', $group),
+            ]));
+    }
+
     private static function scopeKey(): string
     {
         $scope = AccessScope::current();
@@ -182,7 +220,7 @@ final class Attention
      */
     public function dismissed(User $user, ?array $signatures = null): array
     {
-        $signatures ??= $this->signatures();
+        $signatures ??= $this->signatures($user);
 
         return array_values(DashboardDismissal::query()->where('user_id', $user->id)->get()
             ->filter(fn (DashboardDismissal $dismissal) => ($signatures[$dismissal->item] ?? null) === $dismissal->signature)
@@ -195,7 +233,7 @@ final class Attention
      */
     public function dismiss(User $user, string $item): bool
     {
-        $signature = $this->signatures()[$item] ?? null;
+        $signature = $this->signatures($user)[$item] ?? null;
 
         if ($signature === null) {
             return false;

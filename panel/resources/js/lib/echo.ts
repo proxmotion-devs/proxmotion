@@ -9,7 +9,7 @@ import Pusher from 'pusher-js';
 let instance: Echo<'reverb'> | null | undefined;
 
 /** The XSRF-TOKEN cookie Laravel sets on every page, read when it is needed. */
-function xsrfToken(): string {
+export function xsrfToken(): string {
     const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
 
     return match ? decodeURIComponent(match[1]) : '';

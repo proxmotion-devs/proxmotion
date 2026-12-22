@@ -915,6 +915,21 @@ See `panel/.env.example` for the full list (database, Redis, mail, …).
 
 The staff-only **System health** page requires `system_health.view` and unrestricted resource scope. It reports database sizing, cache and queue connectivity, worker and scheduler heartbeats, runtime requirements and disk usage, with dated observations and fix hints. It refreshes every 30 seconds. Configuration checks do not establish host service readiness; the host agent of ADR 0072 is not installed by this feature. PHP cannot inspect proxy settings in a separate process environment.
 
+### Error center (1.0.8)
+
+*Admin → Errors* ([ADR 0073](../adr/0073-error-center.md)) shows every failure the panel notices in one place, down to the smallest: failed tasks and scripts, checks from inside a server, app installs, cluster syncs, template copies, webhooks, reverse DNS, mail, queue jobs and scheduled commands, web requests, errors in an administrator's browser, panel backups, installs and upgrades, stopped host services and missing required settings.
+
+- **Explained**: each error has a stable code, what it means, the affected record and the steps to fix it, in English and Turkish. An unreachable gateway names the bridge and VLAN tag of its IP pool.
+- **Counted once**: repeats raise a counter and keep a few samples; a state that lasts (an unreachable cluster) counts once until it recovers, and recovery is shown by itself.
+- **Resolved for me** hides an error for that administrator until it happens again. Resolving and reopening are in the activity log.
+- **Who sees what**: `errors.view` and `errors.resolve`, plus the permission for the affected record and the administrator's resource scope. Errors of the panel itself need unrestricted scope.
+- **Private**: request bodies, headers, passwords, tokens, app inputs and outputs are never recorded; messages are cleaned before they are stored.
+- **Bell and mail**: unresolved errors show in the bell; serious ones no other notification reports are mailed (*An error was recorded*).
+- **Reference numbers** on the panel's error page (500) can be searched on the Errors page.
+- Samples are kept 30 days and errors 90 days since they were last seen (*Panel settings → General*). While the database is down, errors wait in a bounded file and are recorded afterwards.
+
+Covered by automated tests; not yet checked against a real Proxmox, host agent or mail server.
+
 ### Network cards for additional VLANs (1.0.8)
 
 Addresses on different bridge/VLAN pairs get separate network cards (at most four). net0 follows the primary network; card indices and MACs survive reinstall, rebuild, backup restore and snapshot rollback. Each card has its own anti-spoofing IP set and the package's port rate. The address editor and creation wizard offer pools across networks. Extra interfaces are configured by MAC through the guest agent without changing cloud-init identity. [IP pool guide](../guides/ip-pools.md), [ADR 0076](../adr/0076-network-cards-per-vlan.md). Automated fixtures cover the implementation; real multi-card hotplug and guest networking have not been verified.

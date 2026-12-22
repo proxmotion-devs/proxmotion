@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Apps;
 
+use App\Domain\Errors\OperationErrors;
 use App\Enums\AppInstallationStatus;
 use App\Jobs\StopAppScript;
 use App\Models\AppInstallation;
@@ -82,6 +83,7 @@ final readonly class InstallationPoller
 
             if ($this->settle($installation, fn () => $this->installations->failed($installation, $status['message'] ?? 'The installer failed.', $status['step']))) {
                 $this->logs->finish($log);
+                app(OperationErrors::class)->appInstallFailed($installation, $status['message'] ?? 'The installer failed.', $status['step']);
             }
 
             return;
@@ -101,6 +103,7 @@ final readonly class InstallationPoller
 
             if ($this->settle($installation, fn () => $this->installations->installed($installation, $outputs, $status['step']))) {
                 $this->logs->finish($log, $outputs);
+                app(OperationErrors::class)->appInstalled($installation);
             }
 
             return;
@@ -128,6 +131,7 @@ final readonly class InstallationPoller
 
         if ($settled) {
             $this->logs->finish($log);
+            app(OperationErrors::class)->appInstallFailed($installation, (string) $installation->error, $installation->step);
         }
     }
 

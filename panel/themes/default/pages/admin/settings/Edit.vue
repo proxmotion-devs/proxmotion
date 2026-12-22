@@ -784,6 +784,34 @@ const {
                         />
                     </FormField>
                     <FormField
+                        label="Keep details of errors for (days)"
+                        for="error_sample_retention_days"
+                        :error="form.errors.error_sample_retention_days"
+                        hint="What each occurrence said. Only administrators who see every resource may change this."
+                    >
+                        <Input
+                            id="error_sample_retention_days"
+                            v-model.number="form.error_sample_retention_days"
+                            type="number"
+                            min="1"
+                            max="365"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Keep errors for (days)"
+                        for="error_retention_days"
+                        :error="form.errors.error_retention_days"
+                        hint="Counted from when an error last happened. Only administrators who see every resource may change this."
+                    >
+                        <Input
+                            id="error_retention_days"
+                            v-model.number="form.error_retention_days"
+                            type="number"
+                            min="7"
+                            max="730"
+                        />
+                    </FormField>
+                    <FormField
                         label="Storage warning at (%)"
                         for="storage_warning_percent"
                         :error="form.errors.storage_warning_percent"

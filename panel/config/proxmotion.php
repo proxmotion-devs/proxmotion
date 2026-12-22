@@ -234,6 +234,22 @@ return [
         'retention_days' => (int) env('PROXMOTION_AUDIT_RETENTION_DAYS', 365),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Error center (docs/adr/0073 §5)
+    |--------------------------------------------------------------------------
+    |
+    | How many days the samples of errors are kept, and the errors
+    | themselves since they were last seen. errors:prune deletes older
+    | ones every day.
+    |
+    */
+
+    'errors' => [
+        'sample_retention_days' => (int) env('PROXMOTION_ERROR_SAMPLE_RETENTION_DAYS', 30),
+        'retention_days' => (int) env('PROXMOTION_ERROR_RETENTION_DAYS', 90),
+    ],
+
     'drift' => [
         'stopped_grace_minutes' => (int) env('PROXMOTION_DRIFT_STOPPED_GRACE_MINUTES', 60),
     ],

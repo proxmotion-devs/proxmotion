@@ -1,0 +1,94 @@
+<script setup lang="ts">
+import { Head, Link } from '@inertiajs/vue3';
+import Pagination from '../../../components/admin/Pagination.vue';
+import StatusBadge from '../../../components/admin/StatusBadge.vue';
+import {
+    screenLinks,
+    useErrorCenter,
+    useFormatters,
+    type ErrorCenterProps,
+} from '@proxmotion/theme-sdk';
+defineOptions({
+    layout: {
+        breadcrumbs: [{ title: 'Errors', href: screenLinks.errors() }],
+    },
+});
+const props = defineProps<ErrorCenterProps>();
+const {
+    form,
+    apply,
+    reset,
+    stateLabels,
+    severityLabels,
+    severityTones,
+    sourceLabels,
+    replacements,
+    state,
+} = useErrorCenter(props);
+const { formatDateTime } = useFormatters();
+</script>
+<template>
+    <Head title="Errors" />
+    <section>
+        <h1>{{ $t('Errors') }}</h1>
+        <form @submit.prevent="apply">
+            <input v-model="form.q" :aria-label="$t('Search')" />
+            <select v-model="form.state" :aria-label="$t('State')">
+                <option v-for="value in states" :key="value" :value="value">
+                    {{ $t(stateLabels[value]) }}
+                </option>
+            </select>
+            <select v-model="form.severity" :aria-label="$t('Severity')">
+                <option value="">{{ $t('Any') }}</option>
+                <option v-for="value in severities" :key="value" :value="value">
+                    {{ $t(severityLabels[value]) }}
+                </option>
+            </select>
+            <select v-model="form.source" :aria-label="$t('Source')">
+                <option value="">{{ $t('Any') }}</option>
+                <option v-for="value in sources" :key="value" :value="value">
+                    {{ $t(sourceLabels[value] ?? value) }}
+                </option>
+            </select>
+            <select v-model="form.code" :aria-label="$t('Error code')">
+                <option value="">{{ $t('Any') }}</option>
+                <option v-for="value in codes" :key="value" :value="value">
+                    {{ value }}
+                </option>
+            </select>
+            <button type="submit">{{ $t('Filter') }}</button>
+            <button type="button" @click="reset">{{ $t('Clear') }}</button>
+        </form>
+        <article
+            v-for="error in errors.data"
+            :key="error.uuid"
+            class="border-b py-3"
+            data-test="error-row"
+        >
+            <StatusBadge
+                :tone="severityTones[error.severity]"
+                :label="severityLabels[error.severity]"
+            />
+            <StatusBadge
+                :tone="state(error).tone"
+                :label="state(error).label"
+            />
+            <h2>
+                <Link
+                    :href="screenLinks.showError(error.uuid)"
+                    class="underline"
+                    >{{ $t(error.title, replacements(error.parameters)) }}</Link
+                >
+            </h2>
+            <p v-if="error.summary" class="break-words">{{ error.summary }}</p>
+            <p class="text-xs text-muted-foreground">
+                {{ error.code }} · {{ error.subject.label ?? '—' }} ·
+                {{ formatDateTime(error.last_seen_at) }} · ×{{
+                    error.occurrences
+                }}
+            </p>
+        </article>
+        <p v-if="errors.total === 0">{{ $t('No open errors.') }}</p>
+        <Pagination :paginator="errors" />
+    </section>
+</template>
