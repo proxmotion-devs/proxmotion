@@ -8,6 +8,7 @@ use App\Actions\CreateAdministrator;
 use App\Console\Commands\Concerns\PreparesPanel;
 use App\Console\Commands\PanelBackups\GeneratePanelBackupKey;
 use App\Domain\Errors\OperationErrors;
+use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\Requirements;
 use App\Models\User;
 use Illuminate\Console\Attributes\Description;
@@ -77,6 +78,7 @@ class InstallPanel extends Command
             return self::FAILURE;
         }
 
+        $this->laravel->make(PanelUpdates::class)->recordInstalledVersion();
         $this->components->info('Proxmotion '.config('proxmotion.version').' is installed. Sign in at '.route('login').' and set up two-factor authentication.');
 
         return self::SUCCESS;

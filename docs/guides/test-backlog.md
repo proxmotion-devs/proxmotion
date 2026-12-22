@@ -2067,18 +2067,23 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   keeps running for days; old ones are pruned; a failed one is mailed and shown in the bell.
 - [ ] **PB3** — Copies to an S3 target and to an SFTP server; a full or unreachable target fails
   only the copy.
-- [ ] **PB4** — Restore a backup on **another, freshly installed host** with
+- [x] **PB4** (2026-12-22, 1.0.8-beta.4, two native Debian 13 installs) — Restore a backup on **another, freshly installed host** with
   `PROXMOTION_BACKUP_KEY` and `APP_KEY` of the first: administrators sign in, stored secrets
   decrypt, Proxmox connections work. With a wrong backup key it is refused; with another
   `APP_KEY` the panel says so before anything is replaced.
-- [ ] **PB5** — `proxmotion rollback` to the previous release and `proxmotion restore <archive>`
-  on a native host and with `--compose`; both also with the panel down.
+- [x] **PB5** (2026-12-22, 1.0.8-beta.3 ↔ beta.4 and a build of the fix below) — `proxmotion
+  rollback` to the previous release and `proxmotion restore <archive>` on a native host and with
+  `--compose`; both also with the panel down. Also upgraded and rolled back twice in a row (what
+  was added in between stayed) and a rollback killed during the restore, finished by the same
+  command. Findings, fixed: the restore left the newer schema in place in production, a fresh
+  install's first pre-update backup was not found, and a second rollback took the first
+  upgrade's backup (ADR 0070 §4).
 - [ ] **PB6** — An upgrade interrupted during download, migration and service restart (process
   killed, host rebooted) is finished by running it again, or rolled back. No data is lost.
 - [ ] **PB7** — *Updates*: the preflight names each failing check; the command shown works as it is.
-- [ ] **HA1** — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
+- [x] **HA1** (2026-12-22, both systems, 1.0.8-beta.3) — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
   `root:proxmotion 0660`, refused to other users; a panel without the agent shows the command.
-- [ ] **HA2** — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
+- [x] **HA2** (2026-12-22, beta.3 to beta.4 on Debian 13 and Ubuntu 24.04) — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
   and password asked, progress survives a reload and the panel's restart, version, history and
   audit entry right afterwards.
 - [ ] **HA3** — A release with a missing or wrong signature, or a changed archive, is refused
@@ -2088,13 +2093,15 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 
 ### 20.2c Pool-only token (1.0.7, ADR 0071)
 
-- [ ] **PO1** — With the token and ACLs of the guide, sync, create, power, resize, firewall,
+- [x] **PO1** (2026-12-22, PVE 9.3.1; also suspend, reinstall, disk moves between LVM-thin and
+  Ceph, password reset, console ticket, keys read, and a container created, restarted and
+  deleted) — With the token and ACLs of the guide, sync, create, power, resize, firewall,
   snapshot, move and terminate work. The permission check reports nothing missing or excess.
-- [ ] **PO2** — VMs and tasks outside the pool appear nowhere: adoption, drift, dashboard, tasks.
+- [x] **PO2** (2026-12-22, PVE 9.3.1; put back into the pool, the drift closes and operations work) — VMs and tasks outside the pool appear nowhere: adoption, drift, dashboard, tasks.
   A server's VM taken out of the pool is refused for every operation and shown as missing.
-- [ ] **PO3** — Backup, restore and delete on Proxmox Backup Server and on a directory storage
+- [ ] **PO3** (directory storage passed 2026-12-22, PVE 9.3.1; Proxmox Backup Server open) — Backup, restore and delete on Proxmox Backup Server and on a directory storage
   with that token; other guests' backups are not listed.
-- [ ] **PO4** — A template outside the pool with `PVETemplateUser` can be cloned.
+- [x] **PO4** (2026-12-22, PVE 9.3.1) — A template outside the pool with `PVETemplateUser` can be cloned.
 
 ### 20.2d System health, errors and network cards (1.0.8, ADR 0072 §4, 0073, 0076)
 

@@ -4,7 +4,7 @@
 
 This guide covers what to do when an upgrade fails or misbehaves, when a container or volume is lost, and when the panel has to move to a new host. Every step works while the panel's web interface is down. The decisions behind it are in [ADR 0070](../adr/0070-recovery.md). Backups themselves are described in [Panel backups](panel-backups.md).
 
-> **Not yet verified on a real host.** `proxmotion rollback` and `proxmotion restore` are tested with shellcheck, the panel's feature tests and the script's own checks only. They are checked on a disposable native install and a disposable Compose project before 1.1.0 RC 1.
+> **Verified on disposable installs** (2026-12-22, 1.0.8 betas): rollback and restore, also with the panel down and after an interrupted run, on a native Debian 13 install and a Compose project; a move to a freshly installed native host with the keys of the old one. Not on a production host yet.
 
 Recovery always needs the installation's two keys: `APP_KEY` and `PROXMOTION_BACKUP_KEY`. Keep a copy of both outside the server (see [Panel backups §2](panel-backups.md#2-the-two-keys)).
 
@@ -29,7 +29,7 @@ On a Compose host without the installed `proxmotion` command, run the installer 
 
 The command:
 
-1. takes the upgrade lock and finds the backup of the target's database. The first choice is the newest `pre_update` panel backup that `proxmotion:upgrade` took before migrating (its manifest records the schema it holds, `schema_version`). On a native host without one it falls back to the `mariadb-dump` the native upgrade took, `/opt/proxmotion/backups/before-<target>-to-*.sql`. Without either it stops and changes nothing;
+1. takes the upgrade lock and finds the backup of the target's database. The first choice is the newest `pre_update` panel backup that `proxmotion:upgrade` took before migrating (its manifest records the schema it holds, `schema_version`). On a native host without one it falls back to the `mariadb-dump` the native upgrade took, `/opt/proxmotion/backups/before-<target>-to-*.sql`. Without either it stops and changes nothing. A panel backup older than the last upgrade from the target is not used: it would lose what was changed between the two;
 2. puts the panel into maintenance mode (native) or stops its containers (Compose);
 3. switches the code: `current` points at the kept release and its nginx, PHP-FPM and systemd templates are written (native), or `PROXMOTION_VERSION` in `.env` names the target and its images are pulled (Compose);
 4. restores the database with the target's own code (`panel-backups:restore`), or loads the dump into a recreated `proxmotion` database with its grants;

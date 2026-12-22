@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Storage;
 use LogicException;
 use Tests\Concerns\ReplacesArtisanCommands;
 use Tests\TestCase;
@@ -33,6 +34,7 @@ class UpgradePanelTest extends TestCase
         // The cache driver keeps the maintenance state in the test's array
         // store instead of storage/framework/down.
         config(['app.maintenance.driver' => 'cache', 'app.maintenance.store' => 'array']);
+        Storage::fake('local');
     }
 
     protected function tearDown(): void

@@ -124,7 +124,8 @@ pveum acl modify /pool/proxmotion-test --users proxmotion@pve --roles PVEVMAdmin
 pveum acl modify /storage --users proxmotion@pve --roles PVEDatastoreUser
 ```
 
-**Not verified in the lab yet** (ADR 0071 §3, read on paper against Proxmox's ACL model):
+**Verified in the lab** on 2026-12-22 (PVE 9.3.1), except the Proxmox Backup Server item
+(ADR 0071 §3):
 
 - with `ProxmotionAudit` on `/`, `/cluster/resources?type=vm` lists the pool's guests and the
   templates with `PVETemplateUser`, nothing else; nodes and storages are still listed;

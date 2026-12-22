@@ -470,10 +470,13 @@ assert_file "$suite/up_attempts" 4
         printf '%s\n' "$2 ${3:-}" >> "$suite/rollback"
         case "$2" in
             panel-backups:find) printf 'backup-uuid\n' ;;
-            panel-backups:restore) [ "${restore_result:-success}" = success ] ;;
             up) rm -f "$framework/down" ;;
             down) touch "$framework/down" ;;
         esac
+    }
+    restore_release_backup() {
+        printf 'panel-backups:restore %s %s\n' "${1##*/}" "$2" >> "$suite/rollback"
+        [ "${restore_result:-success}" = success ]
     }
     restore_result=failure expect_failure 'rerun sudo proxmotion rollback --to 0.1.8' rollback_native
     assert_file "$PREFIX/rollback.pending" '0.1.9 0.1.8 backup-uuid'
@@ -485,7 +488,7 @@ assert_file "$suite/up_attempts" 4
     rollback_to=0.1.8
     rollback_native > "$suite/result"
     grep -Fq 'Finishing the rollback from 0.1.9 to 0.1.8' "$suite/result" || fail "The rollback was not resumed"
-    grep -qx 'panel-backups:restore backup-uuid' "$suite/rollback" || fail "The resumed rollback restored another backup"
+    grep -qx 'panel-backups:restore 0.1.8 backup-uuid' "$suite/rollback" || fail "The resumed rollback restored another backup"
     if grep -q 'panel-backups:find' "$suite/rollback"; then fail "The resumed rollback looked for another backup"; fi
     [ ! -e "$PREFIX/rollback.pending" ] || fail "A finished rollback stayed pending"
 
@@ -617,7 +620,7 @@ grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment
     rm -f "$suite/rollback"
     printf '0.1.9\n' > .proxmotion-upgrade.pending
     rollback_compose > "$suite/result"
-    grep -Fq '0.1.8 run --rm -T migrate php artisan panel-backups:restore backup-uuid --force' "$suite/rollback" \
+    grep -q '0.1.8 run --rm -T migrate php -r .*panel-backups:restore.* /var/www/panel backup-uuid' <<< "$(tr '\n' ' ' < "$suite/rollback")" \
         || fail "The resumed Compose rollback did not restore the backup"
     if grep -q 'panel-backups:find' "$suite/rollback"; then fail "The resumed Compose rollback looked for another backup"; fi
     if [ -e .proxmotion-rollback.pending ] || [ -e .proxmotion-upgrade.pending ]; then

@@ -87,10 +87,22 @@ covers each case with commands:
 
 The PHP side (restore compatibility, maintenance mode, a failure after the
 wipe) runs in the panel's feature tests with fake disks. The `proxmotion`
-script changes pass shellcheck. The host commands are verified in the lab
-on a disposable native install and a disposable Compose project before
-1.1.0 RC 1. Until then the guide marks them as not yet verified on a real
-host.
+script changes pass shellcheck. The host commands passed in the lab on a
+disposable native install and a disposable Compose project (2026-12-22,
+1.0.8 betas). That round found three faults, fixed for 1.0.8-beta.5:
+
+- A restore emptied the database with `db:wipe`, which Laravel prohibits in
+  production without an error. The old rows went into the newer schema, and
+  the next upgrade had no migrations to run and took no backup. Tables are
+  dropped through the schema builder now. `proxmotion rollback` lifts the
+  prohibition when it runs the restore of an older release.
+- A fresh installation recorded its version nowhere, so its first pre-update
+  backup was filed under the new version and not found. Installations and
+  every upgrade record the running version now. `proxmotion upgrade
+  --compose` has older releases record theirs with `updates:check`.
+- A second rollback could restore the backup of the first upgrade.
+  `panel-backups:find` skips backups older than the last upgrade from the
+  asked version.
 
 ## Consequences
 
