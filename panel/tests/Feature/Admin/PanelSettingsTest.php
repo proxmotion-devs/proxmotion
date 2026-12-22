@@ -3,7 +3,9 @@
 namespace Tests\Feature\Admin;
 
 use App\Domain\Settings\PanelSettings;
+use App\Enums\Permission;
 use App\Models\AuditLog;
+use App\Models\User;
 use App\Provisioning\Moves\ServerMover;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -57,6 +59,8 @@ class PanelSettingsTest extends AdminTestCase
             'panel_backup_time' => '03:15',
             'panel_backup_keep' => 10,
             'panel_backup_targets' => ['s3'],
+            'panel_backup_email' => null,
+            'panel_backup_email_max_mb' => 15,
             'traffic_reset_day' => 15,
             'traffic_counted' => 'out',
             'traffic_action' => 'suspend',
@@ -90,6 +94,52 @@ class PanelSettingsTest extends AdminTestCase
         $values = array_intersect_key($this->valid($overrides), array_flip(PanelSettings::CATEGORIES[$category]));
 
         return $this->put(route('admin.settings.update', $category), $values);
+    }
+
+    public function test_backup_email_requires_both_permissions_and_fresh_confirmation_and_audits_both_addresses(): void
+    {
+        $this->assertNull(PanelSettings::get('panel_backup_email'));
+        $this->assertSame(15, PanelSettings::get('panel_backup_email_max_mb'));
+        $to = ['panel_backup_email' => 'vault@example.com'];
+        $editor = User::factory()->withPermissions([Permission::SettingsView, Permission::SettingsManage])->withTwoFactor()->create();
+        $this->actingAs($editor);
+        $this->saveCategory('panel_backups', $to)->assertForbidden();
+        $this->saveCategory('panel_backups', ['panel_backup_email_max_mb' => 50])->assertForbidden();
+        $this->saveCategory('panel_backups')->assertSessionHasNoErrors();
+        $this->assertSame(10, PanelSettings::get('panel_backup_keep'));
+        $this->get(route('admin.settings.edit', 'general'))->assertInertia(fn (Assert $page) => $page
+            ->missing('settings.panel_backup_email')->missing('settings.panel_backup_email_max_mb'));
+
+        $this->actingAs(User::factory()->withPermissions([Permission::PanelBackupsManage])->withTwoFactor()->create());
+        $this->saveCategory('panel_backups', $to)->assertForbidden();
+        $this->actingAs(User::factory()->withTwoFactor()->create());
+        $this->saveCategory('panel_backups', $to)->assertRedirect(route('password.confirm'));
+        $this->assertNull(PanelSettings::get('panel_backup_email'));
+        // What was typed is there again after the password, once, and only on its page.
+        $this->get(route('admin.settings.edit', 'panel_backups'))->assertInertia(fn (Assert $page) => $page
+            ->where('settings.panel_backup_email', 'vault@example.com')
+            ->where('settings.panel_backup_keep', 10)
+            ->hasFlash('toast.message', 'Password confirmed. Save the settings again to apply your changes.'));
+        $this->get(route('admin.settings.edit', 'panel_backups'))->assertInertia(fn (Assert $page) => $page
+            ->where('settings.panel_backup_email', null));
+        $this->withSession(['auth.password_confirmed_at' => now()->timestamp]);
+        $this->saveCategory('panel_backups', $to)->assertSessionHasNoErrors();
+        $this->saveCategory('panel_backups', ['panel_backup_email' => 'other@example.com', 'panel_backup_email_max_mb' => 50])->assertSessionHasNoErrors();
+        $entry = AuditLog::query()->where('action', 'settings.updated')->latest('id')->firstOrFail();
+        $this->assertSame(['from' => 'vault@example.com', 'to' => 'other@example.com'], $entry->properties['changes']['panel_backup_email']);
+        $this->assertSame(50, PanelSettings::get('panel_backup_email_max_mb'));
+        $this->saveCategory('panel_backups', ['panel_backup_email' => '', 'panel_backup_email_max_mb' => 1])->assertSessionHasNoErrors();
+        $this->assertNull(PanelSettings::get('panel_backup_email'));
+    }
+
+    public function test_backup_email_accepts_one_address_and_a_limit_of_one_to_fifty(): void
+    {
+        foreach ([0, 51, 1.5] as $limit) {
+            $this->saveCategory('panel_backups', ['panel_backup_email_max_mb' => $limit])->assertSessionHasErrors('panel_backup_email_max_mb');
+        }
+        foreach (['invalid', 'one@example.com,two@example.com', "a@example.com\r\nBcc: b@example.com"] as $address) {
+            $this->saveCategory('panel_backups', ['panel_backup_email' => $address])->assertSessionHasErrors('panel_backup_email');
+        }
     }
 
     public function test_every_setting_is_on_exactly_one_page()

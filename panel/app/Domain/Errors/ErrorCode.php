@@ -61,6 +61,7 @@ enum ErrorCode: string
     case PanelUpgradeFailed = 'panel_upgrade_failed';
     case PanelBackupFailed = 'panel_backup_failed';
     case BackupExportFailed = 'backup_export_failed';
+    case PanelBackupEmailFailed = 'panel_backup_email_failed';
     case PanelBackupTargetFailed = 'panel_backup_target_failed';
     case ErrorsDropped = 'errors_dropped';
     case Unknown = 'unknown_error';
@@ -95,7 +96,7 @@ enum ErrorCode: string
             self::WebhookDeliveryFailed => Permission::BillingView,
             self::DnsPublishFailed => Permission::IpPoolsView,
             self::BackupExportFailed => Permission::ServersView,
-            self::PanelBackupFailed, self::PanelBackupTargetFailed => Permission::PanelBackupsView,
+            self::PanelBackupFailed, self::PanelBackupEmailFailed, self::PanelBackupTargetFailed => Permission::PanelBackupsView,
             self::PanelInstallFailed, self::PanelUpgradeFailed => Permission::UpdatesManage,
             default => Permission::SystemHealthView,
         };

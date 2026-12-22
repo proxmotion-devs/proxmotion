@@ -885,6 +885,7 @@ The **scheduler** and a **queue worker** must run; `composer dev` starts both lo
 | Protected networks | `PROXMOTION_PROTECTED_NETWORKS` | Networks servers of every location cannot reach |
 | Report stopped servers after | `PROXMOTION_DRIFT_STOPPED_GRACE_MINUTES` | How long a VM may be unexpectedly stopped before it is reported as drift (default 60) |
 | Console session limits | `CONSOLE_MAX_MINUTES`, `CONSOLE_IDLE_MINUTES` | Default 60 and 15 minutes |
+| [Panel backups by email](../guides/panel-backups.md#31-email-copies) | `PROXMOTION_BACKUP_EMAIL`, `PROXMOTION_BACKUP_EMAIL_MAX_MB` | One optional recipient for verified encrypted manual and scheduled panel backups. Above 15 MiB by default, send one notice without an attachment. *Panel backups* shows delivery results and lets managers resend. |
 | Documentation address | `PROXMOTION_DOCS_URL` | Base URL of the published guides; *Help* links to them when set |
 | Generated root passwords | `PROXMOTION_PASSWORD_LENGTH`, `PROXMOTION_PASSWORD_CHARACTERS`, `PROXMOTION_PASSWORD_PREFIX`, `PROXMOTION_PASSWORD_SUFFIX` | Format of the root passwords the panel makes up for new servers, reinstalls and resets: a random part of 20 mixed characters by default, with an optional prefix and suffix; at least three kinds of characters, as Windows requires |
 

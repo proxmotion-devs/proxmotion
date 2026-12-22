@@ -228,6 +228,10 @@ final class ErrorCatalog
                 'Test the storage reader and check the target credentials and free space.',
                 'Request another export to the same target.',
             ], 'docs/guides/backup-exports.md'],
+            'panel_backup_email_failed' => ['Panel backup email failed', 'The verified backup is still available on the panel.', [
+                'Check the mail settings, recipient and message size limit.',
+                'On Panel backups, choose Send again by email.',
+            ], 'docs/guides/panel-backups.md'],
             'panel_backup_target_failed' => ['A panel backup was not copied to :target', 'The backup exists on the panel\'s host, but its copy to the remote target failed.', [
                 'Check the address, the credentials and the free space of the target.',
                 'Create a new backup on Panel backups: it is copied again.',

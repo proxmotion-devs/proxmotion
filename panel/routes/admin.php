@@ -99,6 +99,8 @@ Route::post('updates/install', [UpdateController::class, 'install'])->middleware
 Route::get('panel-backups', [PanelBackupController::class, 'index'])->name('panel-backups.index');
 Route::post('panel-backups', [PanelBackupController::class, 'store'])->middleware('throttle:6,1')->name('panel-backups.store');
 Route::post('panel-backups/{panelBackup}/verify', [PanelBackupController::class, 'verify'])->middleware('throttle:6,1')->name('panel-backups.verify');
+Route::post('panel-backups/{panelBackup}/email', [PanelBackupController::class, 'email'])
+    ->middleware(['throttle:6,1', 'password.confirm'])->name('panel-backups.email');
 Route::post('panel-backups/{panelBackup}/test', [PanelBackupController::class, 'test'])->middleware('throttle:6,1')->name('panel-backups.test');
 Route::get('panel-backups/{panelBackup}/download', [PanelBackupController::class, 'download'])
     ->middleware(['throttle:10,1', 'password.confirm'])->name('panel-backups.download');

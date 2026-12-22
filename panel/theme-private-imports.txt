@@ -254,7 +254,7 @@ SDK imports: BackupDestination, BackupTargetProps, screenLinks, useBackupDestina
 Phase 8 | pages/admin/panel-backups/Index.vue | covered
 Backup history, status, checks, restore tests, downloads and deletion.
 Inputs: backups, status, can
-Controller routes: @/routes/admin/panel-backups:destroy,store,test,verify
+Controller routes: @/routes/admin/panel-backups:destroy,email,store,test,verify
 SDK imports: PanelBackupRow, PanelBackupsProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useFormatters, usePagination, usePanelBackups
 
 Phase 8 | pages/admin/panel-backups/Restore.vue | covered

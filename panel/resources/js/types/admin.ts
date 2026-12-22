@@ -105,6 +105,8 @@ export type PanelSettings = {
     panel_backup_schedule: 'none' | 'daily' | 'weekly' | 'monthly';
     panel_backup_time: string;
     panel_backup_keep: number;
+    panel_backup_email: string | null;
+    panel_backup_email_max_mb: number;
     panel_backup_targets: ('s3' | 'sftp')[];
 };
 

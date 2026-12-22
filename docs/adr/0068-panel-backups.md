@@ -169,7 +169,7 @@ asks:
 A failed scheduled or pre-update backup emails administrators who chose
 the new event `panel_backup_failed` (ADR 0044). The dashboard's attention
 list shows it until the next success. Archives are never attached to failure
-notification mail. Proposed opt-in archive delivery is described in §9.
+notification mail. Opt-in archive delivery is described in §9.
 
 ### 6. Administration
 
@@ -246,69 +246,41 @@ maintenance mode and before migrating, whenever migrations are pending.
 The archive holds the old schema's ran migrations, so it restores with the
 previous release's code ([ADR 0070](0070-recovery.md)).
 
-### 9. Email delivery (Proposed, 1.0.8)
+### 9. Email delivery (accepted 2026-12-22, 1.0.8-beta.6)
 
-This extension is proposed under [master roadmap #209](https://github.com/proxmotion-devs/proxmotion/issues/209).
-It adds an opt-in delivery target, separate from the failure alerts of
-[ADR 0044](0044-admin-email-notifications.md). Existing targets, schedules,
-encryption, verification, restore compatibility and retention remain as
-decided above. Customer VM backups and their downloads are separate
-([ADR 0074](0074-customer-backups.md)).
+This decision supersedes the proposed administrator list, download grants
+and pre-update option. For installations without S3 or SFTP, *Panel settings
+→ Panel backups* accepts one trusted mailbox (`panel_backup_email`, empty
+by default). Delivery is independent of [failure alerts](0044-admin-email-notifications.md).
+Changing the address or size limit requires both `settings.manage` and
+`panel_backups.manage` and recent password confirmation. The activity log
+records the previous and new values. A confirmed manager can also request
+another delivery to the configured address from *Panel backups*.
 
-*Panel settings → Panel backups* offers email delivery for successful
-manual and scheduled backups, with pre-update backups a separate opt-in.
-Only unrestricted administrators with `panel_backups.manage` and fresh
-password confirmation may change delivery or send an archive manually
-([ADR 0067](0067-roles-resource-scopes-and-audit-trail.md)). Settings changes
-require the corresponding settings permission too. Default is off.
+After a successful check of a manual or scheduled backup, queue
+`EmailPanelBackup` separately. Safety copies (`pre_update`, `pre_restore`)
+are always excluded. Each delivery has an ID. The worker rechecks the
+recipient against its queued digest, the backup key setting, verification,
+file header, length and SHA-256. A changed recipient cancels pending mail.
+Only the encrypted archive goes to the mailer, streamed from the checked
+file handle. Direct SMTP and sendmail support streaming. Refuse logging,
+in-memory and composite transports, including the default failover to log.
+Include the filename, size, digest and restore instructions. Both keys stay
+outside the message. Link to the guide only with a configured HTTPS docs URL.
 
-Recipients are selected active administrators with verified addresses,
-unrestricted scope and `panel_backups.manage`, rechecked at send time.
-These are not the general extra notification addresses of ADR 0044. A
-team mailbox must be represented by an authorized staff account; arbitrary
-customer or typed recipient addresses are not accepted. A backup contains
-the whole panel, so a scoped administrator cannot receive it. Each
-recipient gets an individual message in their language.
+`panel_backup_email_max_mb` limits the archive before encoding to 1–50 MiB
+(default 15). Base64 adds about a third. For an oversized archive, claim
+one notice per backup before contacting the mailer. An uncertain reply
+can lose that notice, but never causes a second notice or a download grant.
+A manager can send the attachment once it fits.
 
-Send only the already encrypted `.pmxbackup` archive after a successful
-integrity check. Never attach a decrypted zip, include `APP_KEY` or
-`PROXMOTION_BACKUP_KEY`, or send keys in another message through this flow.
-The recipient keeps the keys separately as §2 requires. Email headers,
-subject and filename contain no manifest contents or customer details.
-
-Use a default maximum **encoded attachment size of 10 MiB**, configurable
-downwards in Panel settings and capped by the deployment's mail limit.
-Account for base64 and MIME overhead before queueing. For larger archives,
-send a signed download link valid for 24 hours instead. This is a separate
-email grant, not the five-minute session link of §6: bind it to backup and
-recipient, require a signed-in session for that same authorized account,
-and check current permissions, expiry and archive availability on opening.
-Store only a hashed single-use nonce and consume it atomically when the
-download begins. Mail scanners cannot redeem it with an unauthenticated
-GET; an authenticated, CSRF-protected confirmation starts the download.
-No storage credential or reusable public-object URL reaches the recipient.
-
-Queue one delivery per backup/recipient with an idempotent delivery id,
-bounded retries and status recorded separately from backup success. SMTP
-can accept a message before a connection fails, so duplicate mail is still
-possible; retries never create another archive. An explicit provider
-size rejection retries with a link, not another large attachment. Pin the
-local archive until delivery and any grant expire (at most 24 hours), then
-apply normal retention. Deletion/revocation invalidates outstanding grants;
-attachment copies already delivered cannot be recalled. Failed email does
-not fail or remove the local backup or another target's copy.
-
-Audit settings changes, request, attachment/link delivery result, grant
-issuance, redemption, expiry/revocation and failures, using backup,
-recipient and delivery ids, size and mode. Never audit bearer links, nonce,
-keys or archive contents. The signed URL is excluded from access and mail
-diagnostic logs. Delivery errors feed [ADR 0073](0073-error-center.md)
-without recursive email alerts. A link requires a working panel; operators
-still need local or remote copies for [ADR 0070](0070-recovery.md) recovery.
-
-Implementation needs mail-size boundary tests, fake mail delivery, revoked
-recipient/expired/replayed/wrong-session grants, retention pinning and
-redaction tests. This amendment does not claim real SMTP delivery verified.
+An attachment can retry twice within 30 minutes. SMTP acceptance followed
+by a lost acknowledgement can still duplicate an attachment. Record the
+latest delivery state, sent time or safe error on `panel_backups`. Discard
+transport exceptions before they reach worker logs, failed jobs or the
+error center. Final failures open `panel_backup_email_failed` and the next
+successful delivery resolves it. Delivery leaves verification, retention
+and other copies alone. Deleting a backup cannot recall mail.
 
 ## Consequences
 

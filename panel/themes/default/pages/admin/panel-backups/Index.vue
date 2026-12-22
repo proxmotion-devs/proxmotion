@@ -4,6 +4,7 @@ import { ref } from 'vue';
 import {
     DatabaseBackup,
     Download,
+    Mail,
     Trash2,
     FlaskConical,
     RotateCcw,
@@ -42,6 +43,8 @@ const {
     backUpNow,
     check,
     testRestore,
+    sendEmail,
+    emailResult,
     removeBackup,
     kindLabels,
     scheduleLabels,
@@ -89,6 +92,21 @@ function confirmDelete() {
             {{
                 $t(
                     'No backup key is set: add PROXMOTION_BACKUP_KEY to .env (see the panel backups guide).',
+                )
+            }}
+            {{
+                $t(
+                    'Backup email requires a valid PROXMOTION_BACKUP_KEY. Only encrypted archives can be sent.',
+                )
+            }}
+        </Notice>
+        <Notice
+            v-if="status.email_enabled && !status.email_mailer"
+            tone="warning"
+        >
+            {{
+                $t(
+                    'Backup email requires SMTP or sendmail. With the log mailer no mail leaves the panel.',
                 )
             }}
         </Notice>
@@ -293,6 +311,17 @@ function confirmDelete() {
                                 {{ $t(backup.error.key, backup.error.replace) }}
                             </p>
                             <p
+                                v-if="backup.email_status"
+                                class="mt-1 max-w-xs text-xs"
+                                :class="
+                                    backup.email_error
+                                        ? 'text-destructive'
+                                        : 'text-muted-foreground'
+                                "
+                            >
+                                {{ emailResult(backup) }}
+                            </p>
+                            <p
                                 v-for="copy in backup.copies"
                                 :key="copy.target"
                                 class="mt-1 text-xs"
@@ -435,6 +464,22 @@ function confirmDelete() {
                                         />
                                         <FlaskConical v-else />
                                         {{ $t('Test restore') }}
+                                    </Button>
+                                    <Button
+                                        v-if="backup.can_email"
+                                        variant="outline"
+                                        size="sm"
+                                        :disabled="pending !== null"
+                                        @click="sendEmail(backup)"
+                                    >
+                                        <Spinner
+                                            v-if="
+                                                pending ===
+                                                'email:' + backup.uuid
+                                            "
+                                        />
+                                        <Mail v-else />
+                                        {{ $t('Send again by email') }}
                                     </Button>
                                     <Button
                                         v-if="backup.local"

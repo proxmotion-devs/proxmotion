@@ -441,6 +441,8 @@ return [
         'schedule' => (string) env('PROXMOTION_BACKUP_SCHEDULE', 'none'),
         'time' => (string) env('PROXMOTION_BACKUP_TIME', '02:30'),
         'keep' => (int) env('PROXMOTION_BACKUP_KEEP', 7),
+        'email' => env('PROXMOTION_BACKUP_EMAIL') ?: null,
+        'email_max_mb' => (int) env('PROXMOTION_BACKUP_EMAIL_MAX_MB', 15),
         'targets' => array_values(array_filter(array_map('trim', explode(',', (string) env('PROXMOTION_BACKUP_TARGETS', ''))))),
         's3' => [
             'endpoint' => env('PROXMOTION_BACKUP_S3_ENDPOINT'),

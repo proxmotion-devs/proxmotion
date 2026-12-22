@@ -2144,6 +2144,11 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   then chose and the old release refused. Open: a cut during the service restart, a host reboot.
 - [x] **PB7** — *Updates*: the preflight names each failing check; the command shown works as it is.
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: seven failing checks named one by one.
+- [ ] **PB8** — With a test SMTP mailbox, confirm and audit a recipient change. Verify the
+  SHA-256 and size of manual and scheduled encrypted attachments and restore one on a test host.
+  Check that neither key travels by mail, safety backups stay local to configured storage targets,
+  and oversized archives get one notice. Check the log mailer skips delivery, an SMTP outage
+  opens a safe error after retries and *Send again by email* resolves it in every theme.
 - [x] **HA1** (2026-12-22, both systems, 1.0.8-beta.3) — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
   `root:proxmotion 0660`, refused to other users; a panel without the agent shows the command.
 - [x] **HA2** (2026-12-22, beta.3 to beta.4 on Debian 13 and Ubuntu 24.04) — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
