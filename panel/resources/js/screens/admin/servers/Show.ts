@@ -1,3 +1,4 @@
+import { hasCardProblem, hasFirewallProblem } from '@/lib/driftProblems';
 import { formatBytes, formatMib, formatTraffic } from '@/lib/format';
 import { backingName } from '@/lib/storageDisks';
 import { healthLabel, healthTone } from '@/lib/storageHealth';
@@ -595,9 +596,9 @@ export function useServerDetails(props: Readonly<Props>) {
         return null;
     });
     // A firewall drift says it was changed in Proxmox; an adopted VM not compared yet may never have had it (docs/adr/0033).
-    const firewallDrift = computed(() =>
-        props.drifts.some((drift) => drift.type === 'firewall_mismatch'),
-    );
+    const firewallDrift = computed(() => props.drifts.some(hasFirewallProblem));
+    // Its network cards are not as the panel recorded them (docs/adr/0076).
+    const cardDrift = computed(() => props.drifts.some(hasCardProblem));
     const offerAntiSpoofing = computed(
         () =>
             ['active', 'suspended'].includes(props.server.status) &&
@@ -606,7 +607,10 @@ export function useServerDetails(props: Readonly<Props>) {
                     props.server.firewall_checked_at === null)),
     );
     const antiSpoofingOn = computed(
-        () => props.server.firewall_checked_at !== null && !firewallDrift.value,
+        () =>
+            props.server.firewall_checked_at !== null &&
+            !firewallDrift.value &&
+            !cardDrift.value,
     );
 
     return {
@@ -645,6 +649,7 @@ export function useServerDetails(props: Readonly<Props>) {
         agentDown,
         everydayBlocked,
         firewallDrift,
+        cardDrift,
         offerAntiSpoofing,
         antiSpoofingOn,
     };

@@ -90,4 +90,45 @@ describe('DriftList', () => {
         expect(lines[0].text()).toContain('429');
         expect(lines[1].text()).toContain('Apply again');
     });
+
+    const cardDrift = (repair: string, problems: string[]) =>
+        mountList({
+            drifts: [
+                drift({
+                    type: 'firewall_mismatch',
+                    actual: { problems, repair },
+                    server: {
+                        uuid: 's1',
+                        hostname: 'web.example.com',
+                        status: 'active',
+                    },
+                }),
+            ],
+        }).text();
+
+    it('does not offer anti-spoofing for a card that only differs', () => {
+        const text = cardDrift('apply_again', ['network_card_vlan_mismatch']);
+
+        expect(text).toContain('Network card differs from the panel');
+        expect(text).not.toContain('Anti-spoofing is not working');
+        expect(text).not.toContain('Enable anti-spoofing');
+        expect(
+            cardDrift('apply_again', [
+                'network_card_vlan_mismatch',
+                'ipfilter_off',
+            ]),
+        ).toContain('Enable anti-spoofing');
+    });
+
+    it('names a way out that works for containers and unproven VMs', () => {
+        const container = cardDrift('container', [
+            'network_card_vlan_mismatch',
+        ]);
+
+        expect(container).toContain('correct it in Proxmox');
+        expect(container).not.toContain('Apply again');
+        expect(cardDrift('mac', ['network_card_mac_mismatch'])).toContain(
+            'set it in Proxmox first',
+        );
+    });
 });

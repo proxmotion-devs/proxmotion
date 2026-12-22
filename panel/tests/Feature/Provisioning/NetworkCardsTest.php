@@ -15,6 +15,7 @@ use App\Enums\GuestType;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
 use App\Enums\ServerMoveStatus;
+use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -27,6 +28,7 @@ use App\Provisioning\AddressChanger;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Moves\MoveTarget;
 use App\Provisioning\Moves\ServerMover;
+use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\ServerSpec;
@@ -129,6 +131,74 @@ class NetworkCardsTest extends TestCase
 
         unset($this->proxmox->vms[$server->vmid]['config']['net0']);
         $this->assertSame(['network_card_missing'], $check()['problems']);
+        $this->assertSame([['card' => 'net0', 'problem' => 'network_card_missing', 'expected' => $server->mac_address, 'actual' => null]], $check()['differences']);
+        $this->assertSame('apply_again', $check()['repair']);
+    }
+
+    public function test_apply_again_after_a_pool_moved_to_another_vlan_keeps_every_mac(): void
+    {
+        $server = $this->create();
+        $extra = $this->pool();
+        $this->add($server, $extra);
+        $before = array_column((array) $server->network_cards, 'mac');
+        $server->ipAddresses()->where('is_primary', true)->firstOrFail()->pool->update(['vlan_tag' => 500]);
+        $extra->update(['vlan_tag' => 501]);
+        $guest = app(ProxmoxClientFactory::class)->forCluster($server->cluster)->qemu($server->node->name);
+
+        $found = app(FirewallChecker::class)->problems($guest, $server->refresh());
+        $this->assertSame(['network_card_vlan_mismatch'], $found['problems']);
+        $this->assertSame('apply_again', $found['repair']);
+
+        $task = app(AddressChanger::class)->reapply($server, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Succeeded, $task->status, (string) $task->error);
+        $config = $this->proxmox->vms[$server->vmid]['config'];
+        $this->assertStringContainsString('tag=500', $config['net0']);
+        $this->assertStringContainsString('tag=501', $config['net1']);
+        $this->assertStringContainsStringIgnoringCase((string) $before[0], $config['net0']);
+        $this->assertStringContainsStringIgnoringCase((string) $before[1], $config['net1']);
+        $this->assertSame($before, array_column((array) $server->refresh()->network_cards, 'mac'));
+        $this->assertSame([], app(FirewallChecker::class)->problems($guest, $server)['problems']);
+    }
+
+    public function test_a_card_never_keeps_the_vmac_of_an_address_the_server_no_longer_has(): void
+    {
+        $server = $this->create();
+        $other = $this->pool()->addresses()->firstOrFail();
+        $other->forceFill(['mac_address' => $server->mac_address])->save();
+        $server->ipAddresses()->firstOrFail()->pool->update(['vlan_tag' => 500]);
+
+        $this->assertNull((new NetworkCards)->cards($server->refresh())[0]['mac']);
+    }
+
+    public function test_a_card_that_differs_is_no_spoofing_gap_and_an_unproven_vm_needs_its_mac_first(): void
+    {
+        $server = $this->create();
+        $config = &$this->proxmox->vms[$server->vmid]['config'];
+        $net0 = $config['net0'];
+        $config['net0'] .= ',tag=430';
+        $detect = function (): void {
+            $guests = app(ProxmoxClientFactory::class)->forCluster($this->cluster)->cluster()->guests();
+            app(DriftDetector::class)->detect($this->cluster, $guests, app(FirewallChecker::class)->check($this->cluster, $guests));
+        };
+        $detect();
+
+        $drift = $server->drifts()->where('type', DriftType::FirewallMismatch)->sole();
+        $this->assertSame('apply_again', $drift->actual['repair']);
+        $this->actingAs(User::factory()->withTwoFactor()->create())->get(route('admin.servers.index'))->assertInertia(fn ($page) => $page
+            ->where('servers.data.0.unprotected', false)
+            ->where('servers.data.0.card_drift', true));
+
+        // An adopted VM: its notes do not name the server, only its MAC address does.
+        $server->forceFill(['origin' => ServerOrigin::Adopted])->save();
+        $config['description'] = 'Set up by hand';
+        $config['net0'] = str_ireplace((string) $server->mac_address, '02:00:00:00:00:99', $net0);
+        $detect();
+        $this->assertSame('mac', $drift->refresh()->actual['repair']);
+
+        $task = app(AddressChanger::class)->reapply($server->refresh(), $this->admin, null)->refresh();
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertStringContainsString('02:00:00:00:00:99', $config['net0']);
     }
 
     public function test_net0_of_a_server_without_addresses_is_still_checked(): void

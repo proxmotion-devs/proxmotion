@@ -40,6 +40,7 @@ const server = (overrides: Partial<ServerListItem> = {}): ServerListItem => ({
     package: 'VPS S',
     addresses: ['203.0.113.5', '2001:db8::5'],
     unprotected: false,
+    card_drift: false,
     ...overrides,
 });
 

@@ -70,7 +70,8 @@ final class NetworkCards
         foreach ($groups as $key => $group) {
             $first = $group->firstOrFail();
             $old = isset($byNetwork[$key]) ? $stored[$byNetwork[$key]] : null;
-            $mac = $old['mac'] ?? ($indices[$key] === 0 && $stored === [] ? $server->mac_address : null) ?? $first->mac_address;
+            $mac = $old['mac'] ?? ($indices[$key] === 0 && $stored === [] ? $server->mac_address : null) ?? $first->mac_address
+                ?? ($old === null ? $this->replacedMac($stored[$indices[$key]] ?? null, $groups->keys()->all(), $addresses->modelKeys()) : null);
             foreach ($group as $ip) {
                 if ($ip->mac_address !== null && ($mac === null || strcasecmp($ip->mac_address, $mac) !== 0)) {
                     throw new ProvisioningException(':address needs its own MAC address; reinstall the server with it instead.', ['address' => $ip->address]);
@@ -81,6 +82,34 @@ final class NetworkCards
         ksort($cards);
 
         return $cards;
+    }
+
+    /**
+     * The MAC address a card keeps when its network changed under it: the
+     * bridge or VLAN tag of the pool was edited, or its last address was
+     * replaced by one of another network. A new MAC would leave the guest's
+     * own network configuration without its interface. Not when the stored
+     * card moved to another index, and never the vMAC of an address the
+     * server no longer has.
+     *
+     * @param  array{bridge: string, vlan_tag: int|null, mac: string|null}|null  $card
+     * @param  array<int, int|string>  $networks
+     * @param  array<int, int|string>  $addressIds
+     */
+    private function replacedMac(?array $card, array $networks, array $addressIds): ?string
+    {
+        $mac = $card['mac'] ?? null;
+
+        if ($card === null || $mac === null || in_array($card['bridge'].'|'.($card['vlan_tag'] ?? ''), $networks, true)) {
+            return null;
+        }
+
+        $foreign = IpAddress::query()
+            ->whereIn('mac_address', [strtolower($mac), strtoupper($mac)])
+            ->whereNotIn('id', $addressIds)
+            ->exists();
+
+        return $foreign ? null : $mac;
     }
 
     /**

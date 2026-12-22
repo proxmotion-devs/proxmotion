@@ -13,11 +13,13 @@ use App\Models\Cluster;
 use App\Models\IpAddress;
 use App\Models\Server;
 use App\Models\ServerDrift;
+use App\Provisioning\Exceptions\ForeignVm;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Network\GuestIsolation;
 use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Data\VmResource;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
@@ -44,6 +46,7 @@ final readonly class FirewallChecker
         private ProxmoxClientFactory $clients,
         private GuestIsolation $isolation,
         private ServerFirewall $serverFirewall,
+        private VmOwnership $ownership,
     ) {}
 
     /**
@@ -97,7 +100,7 @@ final readonly class FirewallChecker
             } catch (ProvisioningException $e) {
                 // Its addresses need cards it cannot have: a finding about this server, never the end of the sync.
                 Log::warning('The addresses of a server do not fit its network cards.', ['server' => $server->uuid, 'error' => $e->getMessage()]);
-                $problems = ['problems' => ['network_cards_invalid'], 'expected' => [], 'missing' => [], 'extra' => [], 'cards' => [], 'differences' => []];
+                $problems = ['problems' => ['network_cards_invalid'], 'expected' => [], 'missing' => [], 'extra' => [], 'cards' => [], 'differences' => [], 'repair' => null];
             }
 
             $server->forceFill(['firewall_checked_at' => now()])->save();
@@ -108,6 +111,7 @@ final readonly class FirewallChecker
                     'problems' => $problems['problems'],
                     'cards' => $problems['cards'],
                     'differences' => $problems['differences'],
+                    'repair' => $problems['repair'],
                     'missing' => $problems['missing'],
                     'extra' => $problems['extra'],
                 ]];
@@ -148,14 +152,14 @@ final readonly class FirewallChecker
             'vmid' => $server->vmid,
             'type' => DriftType::FirewallMismatch,
             'expected' => ['addresses' => $problems['expected']],
-            'actual' => ['cards' => $problems['cards'], 'differences' => $problems['differences'], 'problems' => $problems['problems'], 'missing' => $problems['missing'], 'extra' => $problems['extra']],
+            'actual' => ['cards' => $problems['cards'], 'differences' => $problems['differences'], 'repair' => $problems['repair'], 'problems' => $problems['problems'], 'missing' => $problems['missing'], 'extra' => $problems['extra']],
             'first_seen_at' => $drift->exists ? $drift->first_seen_at : now(),
             'last_seen_at' => now(),
         ])->save();
     }
 
     /**
-     * @return array{problems: list<string>, expected: list<string>, missing: list<string>, extra: list<string>, cards: array<string, list<string>>, differences: list<array{card: string, problem: string, expected: string|null, actual: string|null}>}
+     * @return array{problems: list<string>, expected: list<string>, missing: list<string>, extra: list<string>, cards: array<string, list<string>>, differences: list<array{card: string, problem: string, expected: string|null, actual: string|null}>, repair: string|null}
      *
      * @throws ProxmoxException
      * @throws ProvisioningException when the addresses do not fit the server's cards
@@ -194,6 +198,7 @@ final readonly class FirewallChecker
             if ($value === '') {
                 $problems[] = 'network_card_missing';
                 $cardProblems[$name][] = 'network_card_missing';
+                $differences[] = ['card' => $name, 'problem' => 'network_card_missing', 'expected' => $card['mac'], 'actual' => null];
 
                 continue;
             }
@@ -283,7 +288,30 @@ final readonly class FirewallChecker
             $problems[] = 'addresses_differ';
         }
 
-        return ['problems' => array_values(array_unique($problems)), 'expected' => $expected, 'missing' => $missing, 'extra' => $extra, 'cards' => $cardProblems, 'differences' => $differences];
+        return ['problems' => array_values(array_unique($problems)), 'expected' => $expected, 'missing' => $missing, 'extra' => $extra, 'cards' => $cardProblems, 'differences' => $differences, 'repair' => $differences === [] ? null : $this->repair($guest, $server, $config)];
+    }
+
+    /**
+     * How a differing card is put right: `apply_again` by the panel;
+     * `container` only in Proxmox, as containers have no address tasks; `mac`
+     * once net0 has its recorded MAC address again in Proxmox, since until
+     * then nothing ties the VM to the server and every task is refused.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function repair(QemuResource|LxcResource $guest, Server $server, array $config): string
+    {
+        if ($guest instanceof LxcResource) {
+            return 'container';
+        }
+
+        try {
+            $this->ownership->assertConfig($config, $server);
+        } catch (ForeignVm) {
+            return 'mac';
+        }
+
+        return 'apply_again';
     }
 
     /**

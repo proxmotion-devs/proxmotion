@@ -8,6 +8,7 @@ export type Props = {
 
 import { trans } from 'laravel-vue-i18n';
 import { useDateTime } from '@/composables/useDateTime';
+import { hasCardProblem, hasFirewallProblem } from '@/lib/driftProblems';
 import { formatMib } from '@/lib/format';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import {
@@ -42,6 +43,12 @@ export function useDriftActions(props: {
         unmanaged_vm: 'VM not managed by the panel',
         firewall_mismatch: 'Anti-spoofing is not working',
     };
+
+    /** The title of one drift: a differing network card is not a spoofing gap. */
+    const driftLabel = (drift: Drift): string =>
+        hasCardProblem(drift) && !hasFirewallProblem(drift)
+            ? 'Network card differs from the panel'
+            : typeLabels[drift.type];
 
     // What FirewallChecker found (docs/adr/0033), English keys.
     const firewallProblems: Record<string, string> = {
@@ -91,6 +98,17 @@ export function useDriftActions(props: {
             ':card has VLAN tag :actual instead of :expected.',
         network_card_mac_mismatch:
             ':card has MAC address :actual instead of :expected.',
+        network_card_missing:
+            ':card is missing; its recorded MAC address is :expected.',
+    };
+
+    // How to put a card right, from FirewallChecker::repair(); drifts found before have none.
+    const repairTexts: Record<string, string> = {
+        apply_again:
+            'To write bridge, VLAN tag and MAC address back, open the server and choose Edit IP addresses, then Apply again.',
+        container:
+            'The panel cannot change the network card of a container: correct it in Proxmox, or reinstall the server.',
+        mac: 'The panel changes nothing on this VM while net0 does not have its recorded MAC address: set it in Proxmox first, then open the server and choose Edit IP addresses, then Apply again.',
     };
 
     /** What differs on each network card, and how the panel writes it back. */
@@ -118,7 +136,8 @@ export function useDriftActions(props: {
             ? [
                   ...lines,
                   trans(
-                      'To write bridge, VLAN tag and MAC address back, open the server and choose Edit IP addresses, then Apply again.',
+                      repairTexts[String(actual?.repair)] ??
+                          repairTexts.apply_again,
                   ),
               ]
             : lines;
@@ -146,7 +165,8 @@ export function useDriftActions(props: {
                 result.push('power');
                 break;
             case 'firewall_mismatch':
-                if (drift.server) result.push('firewall');
+                if (drift.server && hasFirewallProblem(drift))
+                    result.push('firewall');
                 break;
         }
         return [...result, 'dismiss'];
@@ -175,6 +195,7 @@ export function useDriftActions(props: {
         choices,
         resolve,
         typeLabels,
+        driftLabel,
         problemSentence,
         cardDifferences,
         resources,

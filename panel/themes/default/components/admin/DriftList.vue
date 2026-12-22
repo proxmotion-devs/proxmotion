@@ -20,7 +20,8 @@ const {
     pending,
     busy,
     resolve,
-    typeLabels,
+    choices,
+    driftLabel,
     problemSentence,
     cardDifferences,
     resources,
@@ -42,7 +43,7 @@ const {
                 />
                 <div class="flex min-w-0 flex-col gap-1 text-sm">
                     <p class="font-medium">
-                        {{ $t(typeLabels[drift.type]) }}
+                        {{ $t(driftLabel(drift)) }}
                         <template v-if="withServer && drift.server">
                             ·
                             <Link
@@ -228,7 +229,7 @@ const {
                     }}
                 </Button>
                 <AntiSpoofingPrompt
-                    v-if="drift.type === 'firewall_mismatch' && drift.server"
+                    v-if="choices(drift).includes('firewall')"
                     :disabled="pending !== null"
                     :submit="(finish) => resolve(drift, 'firewall', finish)"
                     :addresses="list(drift.expected?.addresses)"

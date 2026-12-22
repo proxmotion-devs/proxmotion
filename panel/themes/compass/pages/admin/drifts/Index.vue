@@ -25,6 +25,7 @@ const {
     resolve,
     choices,
     typeLabels,
+    driftLabel,
     list,
     problemSentence,
     cardDifferences,
@@ -86,7 +87,7 @@ function run(d: Drift, action: DriftAction) {
             :key="d.uuid"
         >
             <h2>
-                {{ $t(typeLabels[d.type]) }} · {{ d.cluster.name }} ·
+                {{ $t(driftLabel(d)) }} · {{ d.cluster.name }} ·
                 {{ d.vmid }}
             </h2>
             <Link
