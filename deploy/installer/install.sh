@@ -1131,7 +1131,7 @@ upgrade() {
         retry="rerun sudo proxmotion upgrade --version $version"
     fi
     if ! artisan "$release" proxmotion:upgrade "${options[@]}"; then
-        die "The panel stays in maintenance mode. Fix the migration error and $retry. The previous release is $previous; restoring it alone may leave an incompatible database."
+        die "The panel stays in maintenance mode. Fix the migration error and $retry, or go back to the previous release and its database with sudo proxmotion rollback."
     fi
     # Again, now that the release's caches are written.
     systemctl reload "php$PHP_VERSION-fpm"
@@ -1221,7 +1221,7 @@ upgrade_compose() {
     compose_for_version "$current" exec -T web php artisan updates:check > /dev/null 2>&1 || true
     write_compose_version
     compose_for_version "$version" up -d --wait \
-        || die "Compose could not apply the upgrade. Check docker compose logs migrate, then rerun the upgrade."
+        || die "Compose could not apply the upgrade. Check docker compose logs migrate, then rerun the upgrade, or go back with proxmotion rollback --compose --to <the earlier version>."
     [ "$(compose_for_version "$version" exec -T web cat /var/www/panel/VERSION)" = "$version" ] \
         || die "The running panel does not report $version. Check the Compose services, then rerun the upgrade."
     compose_panel_up || die "The panel does not answer /up. Check docker compose logs web nginx, then rerun the upgrade."

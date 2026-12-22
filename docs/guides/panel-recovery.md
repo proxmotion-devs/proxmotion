@@ -57,6 +57,7 @@ Natively the archive is copied into the backup directory (`storage/app/private/p
 | Situation | What to do |
 | --- | --- |
 | An upgrade failed and the panel stays in maintenance mode | Read the error the upgrade printed. Fix the cause and run `proxmotion upgrade` again: it resumes the pending target. If it keeps failing, run `proxmotion rollback`. |
+| The upgrade was cut off (power loss, a killed session) | Run `proxmotion upgrade` again: it does not wait for the run that was cut off, and keeps the backup that run took. A migration that stopped half way can fail with *already exists*. Then run `proxmotion rollback`, which restores that backup, and upgrade again. |
 | An upgrade finished but the new version misbehaves | `proxmotion rollback`. Changes since the upgrade are lost. |
 | A Compose container is lost or broken | `docker compose up -d`. Containers hold no state. |
 | The Compose `storage` volume is lost | Local backups, uploaded branding and theme packages are gone. Fetch the newest remote copy with `docker compose run --rm migrate php artisan panel-backups:fetch s3 <file>` (or `sftp`) and restore it. Without a remote copy, upload branding and theme packages again. |

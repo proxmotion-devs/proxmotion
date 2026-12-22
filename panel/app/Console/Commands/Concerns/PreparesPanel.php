@@ -6,10 +6,12 @@ namespace App\Console\Commands\Concerns;
 
 use App\Domain\Installation\Requirements;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Sleep;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Process\Process as SymfonyProcess;
 use Throwable;
@@ -43,8 +45,7 @@ trait PreparesPanel
         }
 
         try {
-            $lock = $this->canLock() ? Cache::lock(self::LOCK, self::LOCK_SECONDS) : null;
-            $lock?->block(self::LOCK_WAIT_SECONDS);
+            $lock = $this->canLock() ? $this->takeLock() : null;
         } catch (LockTimeoutException) {
             $this->components->error('Another proxmotion:install or proxmotion:upgrade is still running.');
 
@@ -58,10 +59,99 @@ trait PreparesPanel
             return self::FAILURE;
         }
 
+        $holder = $lock === null ? null : $this->recordHolder($lock->owner());
+
         try {
             return $steps();
         } finally {
+            if (is_resource($holder)) {
+                ftruncate($holder, 0);
+                fclose($holder);
+            }
+
             $lock?->release();
+        }
+    }
+
+    /**
+     * Waits for a run in progress, but not for one that was killed: its cache
+     * lock would stay for up to an hour.
+     */
+    private function takeLock(): Lock
+    {
+        $lock = Cache::lock(self::LOCK, self::LOCK_SECONDS);
+
+        for ($waited = 0; ! $lock->get(); $waited++) {
+            if ($this->releaseKilledRun()) {
+                $this->components->warn('An earlier run was interrupted before it finished: continuing without waiting for it.');
+
+                continue;
+            }
+
+            if ($waited >= self::LOCK_WAIT_SECONDS) {
+                throw new LockTimeoutException;
+            }
+
+            if ($waited === 0) {
+                $this->components->info('Another proxmotion:install or proxmotion:upgrade is running: waiting up to '.intdiv(self::LOCK_WAIT_SECONDS, 60).' minutes for it.');
+            }
+
+            Sleep::for(1)->second();
+        }
+
+        return $lock;
+    }
+
+    /** Beside the maintenance files, on the storage the containers of one host share. */
+    private static function holderFile(): string
+    {
+        return storage_path('framework/proxmotion-prepare.lock');
+    }
+
+    /**
+     * The owner of the cache lock, in a file the operating system keeps locked
+     * for as long as this process lives, however it ends.
+     *
+     * @return resource|null null when the file cannot be written: later runs then wait
+     */
+    private function recordHolder(string $owner)
+    {
+        $file = @fopen(self::holderFile(), 'c+');
+
+        if ($file === false) {
+            return null;
+        }
+
+        flock($file, LOCK_EX);
+        ftruncate($file, 0);
+        fwrite($file, $owner);
+        fflush($file);
+
+        return $file;
+    }
+
+    /**
+     * Whether the cache lock belonged to a run that no longer lives (its file
+     * is not locked any more), and was released for it.
+     */
+    private function releaseKilledRun(): bool
+    {
+        $file = @fopen(self::holderFile(), 'r+');
+
+        if ($file === false) {
+            return false;
+        }
+
+        try {
+            if (! flock($file, LOCK_EX | LOCK_NB)) {
+                return false;
+            }
+
+            $owner = (string) stream_get_contents($file);
+
+            return $owner !== '' && Cache::restoreLock(self::LOCK, $owner)->release();
+        } finally {
+            fclose($file);
         }
     }
 
