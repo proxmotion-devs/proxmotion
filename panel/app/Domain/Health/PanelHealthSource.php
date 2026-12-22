@@ -114,7 +114,8 @@ class PanelHealthSource implements HealthSource
         // A round trip, without altering application data.
         $key = 'health:probe:'.bin2hex(random_bytes(8));
         Cache::put($key, 1, 10);
-        $ok = Cache::get($key) === 1;
+        // Redis gives numbers back as strings.
+        $ok = (int) Cache::get($key) === 1;
         Cache::forget($key);
 
         return [$this->result('cache', $ok ? 'ok' : 'critical', $ok ? 'Cache round trip succeeded.' : 'Cache round trip failed.', 'Check cache connectivity and configuration.')];
@@ -173,7 +174,8 @@ class PanelHealthSource implements HealthSource
             $payload = Redis::connection(config($path.'.connection') ?: 'default')->lindex('queues:'.config()->string($path.'.queue'), 0);
             $decoded = is_string($payload) ? json_decode($payload, true) : null;
             $oldest = is_array($decoded) ? ($decoded['createdAt'] ?? null) : null;
-            if ($payload !== null && ! is_numeric($oldest)) {
+            // An empty queue is null or, with phpredis, false.
+            if (is_string($payload) && ! is_numeric($oldest)) {
                 return [$this->result('queue_age', 'unknown', 'Oldest pending job age is unavailable.')];
             }
         } else {
@@ -201,9 +203,11 @@ class PanelHealthSource implements HealthSource
             return [new HealthCheck($component, 'critical', 'Worker heartbeat requires an asynchronous queue.', 'Configure Redis queues and start a queue worker.')];
         }
         $stamp = Cache::get('health:'.$component);
-        $fresh = is_int($stamp) && $stamp <= now()->timestamp && $stamp >= now()->subMinutes(3)->timestamp;
+        // Redis gives numbers back as strings.
+        $stamp = is_numeric($stamp) ? (int) $stamp : null;
+        $fresh = $stamp !== null && $stamp <= now()->timestamp && $stamp >= now()->subMinutes(3)->timestamp;
 
-        return [new HealthCheck($component, $fresh ? 'ok' : 'critical', $fresh ? 'Heartbeat received within three minutes.' : 'Heartbeat missing or older than three minutes.', $component === 'worker' ? 'Start or restart proxmotion-worker (native) or the worker container (Compose).' : 'Start or restart proxmotion-scheduler (native) or the scheduler container (Compose).', observed_at: is_int($stamp) ? Carbon::createFromTimestamp($stamp)->toIso8601String() : null)];
+        return [new HealthCheck($component, $fresh ? 'ok' : 'critical', $fresh ? 'Heartbeat received within three minutes.' : 'Heartbeat missing or older than three minutes.', $component === 'worker' ? 'Start or restart proxmotion-worker (native) or the worker container (Compose).' : 'Start or restart proxmotion-scheduler (native) or the scheduler container (Compose).', observed_at: $stamp !== null ? Carbon::createFromTimestamp($stamp)->toIso8601String() : null)];
     }
 
     /** @return list<HealthCheck> */
