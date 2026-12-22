@@ -140,8 +140,15 @@ final class UpgradePreflight
         if ($latest === null || $latest->status !== 'succeeded') {
             return $this->result('backup', 'Panel backup', 'warning', 'The newest panel backup did not succeed. Back up now before the upgrade.');
         }
-        if ($latest->verified_at === null || ! $latest->verify_ok || $latest->verified_at->lt(now()->subDay())) {
-            return $this->result('backup', 'Panel backup', 'warning', 'No panel backup was taken and checked in the last 24 hours. Back up now before the upgrade.');
+        $taken = $latest->finished_at ?? $latest->created_at;
+        if ($taken === null || $taken->lt(now()->subDay())) {
+            return $this->result('backup', 'Panel backup', 'warning', 'The newest panel backup is older than 24 hours. Back up now before the upgrade.');
+        }
+        if ($latest->verified_at === null) {
+            return $this->result('backup', 'Panel backup', 'warning', 'A panel backup was taken :time, but it has not been checked yet. Check it before the upgrade.', ['time' => $taken->diffForHumans()]);
+        }
+        if (! $latest->verify_ok) {
+            return $this->result('backup', 'Panel backup', 'warning', 'The newest panel backup did not pass its check. Back up now before the upgrade.');
         }
 
         return $this->result('backup', 'Panel backup', 'ok', 'The newest backup was checked :time.', ['time' => $latest->verified_at->diffForHumans()]);

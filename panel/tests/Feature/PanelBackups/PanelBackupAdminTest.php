@@ -9,6 +9,7 @@ use App\Domain\Dashboard\Attention;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\PanelBackups;
 use App\Domain\Settings\Branding;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -189,6 +190,23 @@ class PanelBackupAdminTest extends TestCase
         $this->assertTrue($backup->verify_ok);
         $this->assertTrue($backup->restore_test_ok);
         $this->assertSame(2, PanelBackup::query()->succeeded()->count());
+    }
+
+    public function test_a_new_backup_is_checked_by_itself(): void
+    {
+        Queue::fake();
+        (new RunPanelBackup($this->admin->id))->handle(app(PanelBackups::class));
+        $taken = PanelBackup::query()->succeeded()->sole();
+        Queue::assertPushed(VerifyPanelBackup::class, fn (VerifyPanelBackup $job): bool => $job->backupId === $taken->id);
+
+        PanelSettings::save(['panel_backup_schedule' => 'daily', 'panel_backup_time' => '00:00']);
+        $this->artisan('panel-backups:schedule')->assertSuccessful();
+        Queue::assertPushed(VerifyPanelBackup::class, 2);
+
+        // One that failed has nothing to check.
+        config(['proxmotion.panel_backups.key' => null]);
+        (new RunPanelBackup($this->admin->id))->handle(app(PanelBackups::class));
+        Queue::assertPushed(VerifyPanelBackup::class, 2);
     }
 
     public function test_a_download_continues_from_the_list_after_the_password_was_confirmed(): void

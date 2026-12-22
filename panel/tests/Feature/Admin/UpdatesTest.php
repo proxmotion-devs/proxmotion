@@ -189,9 +189,18 @@ final class UpdatesTest extends AdminTestCase
         $this->assertSame('warning', $checks['operations']['status']);
         $this->assertSame(['count' => '1'], $checks['operations']['replace']);
 
-        $backup->forceFill(['verified_at' => now()->subDays(2)])->save();
-        $checks = collect(app(UpgradePreflight::class)->check(null, []))->keyBy('key');
-        $this->assertSame('warning', $checks['backup']['status']);
+        // Each reason is told apart: a backup that only waits for its check is not a missing one.
+        foreach ([
+            'has not been checked yet' => ['verified_at' => null, 'verify_ok' => null],
+            'did not pass its check' => ['verified_at' => now(), 'verify_ok' => false],
+            // Checked today, but taken long ago.
+            'is older than 24 hours' => ['verified_at' => now(), 'verify_ok' => true, 'finished_at' => now()->subDays(2)],
+        ] as $reason => $state) {
+            $backup->forceFill($state)->save();
+            $checks = collect(app(UpgradePreflight::class)->check(null, []))->keyBy('key');
+            $this->assertSame('warning', $checks['backup']['status']);
+            $this->assertStringContainsString($reason, $checks['backup']['message']);
+        }
     }
 
     public function test_the_page_is_closed_without_the_updates_permission(): void

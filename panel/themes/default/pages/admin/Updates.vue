@@ -366,7 +366,7 @@ const {
                                 "
                                 :href="screenLinks.panelBackups()"
                                 class="text-sm underline underline-offset-4"
-                                >{{ $t('Back up now') }}</Link
+                                >{{ $t('Open panel backups') }}</Link
                             >
                         </div>
                     </Deferred>

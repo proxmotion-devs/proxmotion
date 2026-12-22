@@ -151,7 +151,7 @@ const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
                                     can?.backup
                                 "
                                 :href="screenLinks.panelBackups()"
-                                >{{ $t('Back up now') }}</Link
+                                >{{ $t('Open panel backups') }}</Link
                             >
                         </dd>
                     </template>
