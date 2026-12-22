@@ -182,7 +182,11 @@ function confirmStart() {
                         ? $t('Backup recipient')
                         : key === 'panel_backup_email_max_mb'
                           ? $t('Maximum archive size (MiB)')
-                          : key.replaceAll('_', ' ')
+                          : key === 'component_checks'
+                            ? $t(
+                                  'Check for known vulnerabilities daily and on demand. Send package names, ecosystems and versions to OSV.',
+                              )
+                            : key.replaceAll('_', ' ')
                 }}
                 <select v-if="options[key]" v-model="form[key]">
                     <option

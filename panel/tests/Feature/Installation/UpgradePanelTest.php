@@ -3,6 +3,7 @@
 namespace Tests\Feature\Installation;
 
 use App\Console\Commands\UpgradePanel;
+use App\Domain\Installation\PanelUpdates;
 use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Database\Events\NoPendingMigrations;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -216,6 +217,24 @@ class UpgradePanelTest extends TestCase
         $this->assertFalse($migrating);
         $this->assertFalse(app()->isDownForMaintenance());
         $this->assertNull(Cache::get('illuminate:queue:restart'));
+    }
+
+    public function test_jumping_releases_runs_every_pending_migration_in_order_once(): void
+    {
+        config(['proxmotion.version' => '1.0.5']);
+        app(PanelUpdates::class)->recordInstalledVersion();
+        config(['proxmotion.version' => '1.0.9']);
+        $this->migrations = storage_path('framework/testing/jump-migrations');
+        File::ensureDirectoryExists($this->migrations);
+        foreach ([9, 7, 6, 8] as $patch) {
+            File::put($this->migrations."/2099_01_01_00000{$patch}_patch.php", '<?php return new class extends Illuminate\Database\Migrations\Migration { public function up(): void { file_put_contents(__DIR__."/order", "'.$patch.'", FILE_APPEND); } };');
+        }
+        $this->app->make('migrator')->path($this->migrations);
+
+        $this->artisan('proxmotion:upgrade')->assertSuccessful();
+        $this->artisan('proxmotion:upgrade', ['--when-needed' => true])->assertSuccessful();
+        $this->assertSame('6789', File::get($this->migrations.'/order'));
+        $this->assertDatabaseHas('panel_upgrades', ['from_version' => '1.0.5', 'to_version' => '1.0.9', 'migrations' => 4, 'status' => 'succeeded']);
     }
 
     public function test_when_needed_upgrades_with_pending_migrations()

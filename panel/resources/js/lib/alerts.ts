@@ -12,6 +12,7 @@ export const ALERT_LABELS: Record<string, string> = {
     'clusters-failing': 'Clusters that failed to sync',
     drift: 'Differences between Proxmox and the panel',
     'panel-backup': 'A panel backup failed',
+    vulnerabilities: 'Critical or high severity vulnerabilities',
     'panel-update': 'A panel update is available',
     usage: 'Servers over their limits',
     errors: 'Unresolved errors',

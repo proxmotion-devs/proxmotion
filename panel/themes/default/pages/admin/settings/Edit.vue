@@ -1018,6 +1018,21 @@ const {
 
         <template v-if="category === 'monitoring'">
             <section :class="sectionClass" data-test="settings-monitoring">
+                <label class="flex items-start gap-2 text-sm">
+                    <Checkbox
+                        id="component_checks"
+                        :model-value="form.component_checks"
+                        @update:model-value="
+                            (checked) =>
+                                (form.component_checks = checked === true)
+                        "
+                    />
+                    {{
+                        $t(
+                            'Check for known vulnerabilities daily and on demand. Send package names, ecosystems and versions to OSV.',
+                        )
+                    }}
+                </label>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <FormField
                         label="Read live figures every (seconds)"

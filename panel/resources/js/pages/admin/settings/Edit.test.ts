@@ -79,6 +79,7 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     error_retention_days: 90,
     storage_warning_percent: 85,
     storage_critical_percent: 95,
+    component_checks: true,
     dashboard_refresh_seconds: 30,
     alert_iowait_percent: 30,
     alert_memory_percent: 85,

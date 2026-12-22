@@ -34,7 +34,7 @@ final class PanelUpdates
         File::replace($path, json_encode($state, JSON_THROW_ON_ERROR), 0600);
     }
 
-    private function channel(): ?string
+    public function channel(): ?string
     {
         $saved = config('proxmotion.update_channel');
         if ($saved !== null) {

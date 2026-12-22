@@ -2323,6 +2323,14 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   with `maintenance.manage` can end it. Check 403 without permission and both manual audit entries.
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
 
+### 20.2h Component vulnerabilities (1.0.8-beta.6, ADR 0079)
+
+- [ ] **CV1** — Compare the native and Compose production inventories with installed PHP and console proxy packages. Remove the inventory in a disposable copy and confirm Unknown.
+- [ ] **CV2** — Inspect a daily and a manual OSV request with a fixture transport. Verify package-only data, alias grouping, withdrawn advisories and the Monitoring switch.
+- [ ] **CV3** — On all three themes in English and Turkish at phone width, check severities, links, empty states and the newest eligible fix. Confirm that a missing asset gives no fix.
+- [ ] **CV4** — Check the high and critical bell alert, dismissal and one subscriber mail per advisory with and without update access. Fail twice, check the saved result and error, then restore service and check automatic recovery.
+- [ ] **CV5** — On disposable installations jump several releases. Verify signatures, preflight, backup, native password and target confirmation, migration order, history and the new check. Reject a tampered archive.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

@@ -30,7 +30,7 @@ final class UpdatesTest extends AdminTestCase
         parent::setUp();
         Storage::fake('local');
         Notification::fake();
-        config(['proxmotion.version' => '0.1.9-rc.5', 'proxmotion.update_channel' => null, 'proxmotion.notifications.enabled' => true]);
+        config(['proxmotion.monitoring.component_checks' => false, 'proxmotion.version' => '0.1.9-rc.5', 'proxmotion.update_channel' => null, 'proxmotion.notifications.enabled' => true]);
     }
 
     private function release(string $version, bool $pre = true): array

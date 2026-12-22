@@ -294,6 +294,7 @@ return [
     */
 
     'monitoring' => [
+        'component_checks' => (bool) env('PROXMOTION_COMPONENT_CHECKS', true),
         'refresh_seconds' => (int) env('PROXMOTION_DASHBOARD_REFRESH_SECONDS', 30),
         'iowait_percent' => (int) env('PROXMOTION_ALERT_IOWAIT_PERCENT', 30),
         'memory_percent' => (int) env('PROXMOTION_ALERT_MEMORY_PERCENT', 85),

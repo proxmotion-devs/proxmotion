@@ -18,6 +18,7 @@ enum NotificationEvent: string
     case ClusterUnreachable = 'cluster_unreachable';
     case StorageUnhealthy = 'storage_unhealthy';
     case WebhookFailed = 'webhook_failed';
+    case ComponentVulnerability = 'component_vulnerability';
     case PanelUpdate = 'panel_update';
     case AdminCreated = 'admin_created';
     case ErrorRecorded = 'error_recorded';
@@ -47,6 +48,7 @@ enum NotificationEvent: string
             self::ClusterUnreachable => 'A cluster cannot be reached',
             self::StorageUnhealthy => 'A storage or disk is in worse health',
             self::WebhookFailed => 'A billing system did not receive a webhook',
+            self::ComponentVulnerability => 'A panel component has a known vulnerability',
             self::PanelUpdate => 'A panel update is available',
             self::AdminCreated => 'An administrator account was created',
             self::ErrorRecorded => 'A serious error was recorded in the error center',

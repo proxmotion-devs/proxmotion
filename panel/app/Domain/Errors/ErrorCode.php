@@ -58,6 +58,7 @@ enum ErrorCode: string
     case ConsoleOriginsMissing = 'console_origins_missing';
     case HostServiceFailed = 'host_service_failed';
     case PanelInstallFailed = 'panel_install_failed';
+    case ComponentCheckFailed = 'component_check_failed';
     case PanelUpgradeFailed = 'panel_upgrade_failed';
     case PanelBackupFailed = 'panel_backup_failed';
     case BackupExportFailed = 'backup_export_failed';
@@ -76,7 +77,7 @@ enum ErrorCode: string
             self::HeartbeatMissed, self::DatabaseFailed, self::RedisUnavailable, self::ConsoleOriginsMissing,
             self::HostServiceFailed, self::PanelUpgradeFailed => 'critical',
             self::GuestDnsFailed, self::GuestCheckFailed, self::GuestScriptFailed, self::BrowserRuntimeFailed,
-            self::PanelHealthFailed, self::ErrorsDropped => 'warning',
+            self::ComponentCheckFailed, self::PanelHealthFailed, self::ErrorsDropped => 'warning',
             default => 'error',
         };
     }
@@ -97,7 +98,7 @@ enum ErrorCode: string
             self::DnsPublishFailed => Permission::IpPoolsView,
             self::BackupExportFailed => Permission::ServersView,
             self::PanelBackupFailed, self::PanelBackupEmailFailed, self::PanelBackupTargetFailed => Permission::PanelBackupsView,
-            self::PanelInstallFailed, self::PanelUpgradeFailed => Permission::UpdatesManage,
+            self::ComponentCheckFailed, self::PanelInstallFailed, self::PanelUpgradeFailed => Permission::UpdatesManage,
             default => Permission::SystemHealthView,
         };
     }

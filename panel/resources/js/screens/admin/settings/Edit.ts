@@ -80,6 +80,7 @@ export function useEdit(props: Readonly<Props>) {
         error_retention_days: props.settings.error_retention_days,
         storage_warning_percent: props.settings.storage_warning_percent,
         storage_critical_percent: props.settings.storage_critical_percent,
+        component_checks: props.settings.component_checks,
         dashboard_refresh_seconds: props.settings.dashboard_refresh_seconds,
         alert_iowait_percent: props.settings.alert_iowait_percent,
         alert_memory_percent: props.settings.alert_memory_percent,

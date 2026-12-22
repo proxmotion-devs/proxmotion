@@ -17,7 +17,27 @@ type Release = {
     notes: string;
     notes_html?: string;
 };
+const severity = {
+    critical: { label: 'Critical', tone: 'danger' },
+    high: { label: 'High', tone: 'danger' },
+    medium: { label: 'Medium', tone: 'warning' },
+    low: { label: 'Low', tone: 'neutral' },
+    unknown: { label: 'Unknown', tone: 'neutral' },
+} as const;
 export type Props = {
+    vulnerabilities?: {
+        enabled: boolean;
+        checked: string | null;
+        unknown: boolean;
+        failed: boolean;
+        findings: {
+            id: string;
+            summary: string;
+            severity: keyof typeof severity;
+            packages: { name: string; ecosystem: string; version: string }[];
+            fixed: string | null;
+        }[];
+    };
     current: string;
     channel: Channel | null;
     configured: boolean;
@@ -161,10 +181,54 @@ export function useUpdates(props: Props) {
             data: { channel: selected.value, target: version ?? '' },
         });
     }
-    watch(selected, () => {
-        const first = newer.value[0] ?? null;
-        if (first !== target.value) choose(first);
+    let reviewingFix = false;
+    watch(
+        selected,
+        () => {
+            const first = newer.value[0] ?? null;
+            if (!reviewingFix && first !== target.value) choose(first);
+        },
+        { flush: 'sync' },
+    );
+    const vulnerabilityStatus = computed(() => {
+        const report = props.vulnerabilities;
+        if (!report?.enabled) return 'Component checks are off.';
+        if (report.unknown)
+            return 'Component inventory unknown. The check failed.';
+        if (report.failed)
+            return 'The check failed. Previous results may be out of date.';
+        if (!report.checked) return 'Not checked yet.';
+        return report.findings.length
+            ? null
+            : 'No known vulnerabilities at the last check.';
     });
+    const findings = computed(() =>
+        (props.vulnerabilities?.findings ?? []).map((row) => ({
+            ...row,
+            ...severity[row.severity],
+            url: 'https://osv.dev/vulnerability/' + encodeURIComponent(row.id),
+            fixed:
+                row.fixed &&
+                props.channel &&
+                props.channels[props.channel]?.newer?.includes(row.fixed)
+                    ? row.fixed
+                    : null,
+        })),
+    );
+    function reviewFix(version: string) {
+        if (
+            !props.channel ||
+            !findings.value.some((row) => row.fixed === version)
+        )
+            return;
+        reviewingFix = true;
+        selected.value = props.channel;
+        reviewingFix = false;
+        docker.value = props.compose;
+        installForm.reset('confirm_version', 'password');
+        choose(version);
+        document.getElementById('upgrade-review')?.scrollIntoView?.();
+    }
     const command = computed(() => {
         const prefix = docker.value
             ? 'bash install.sh upgrade --compose'
@@ -185,6 +249,9 @@ export function useUpdates(props: Props) {
         form.post(check().url, { preserveScroll: true });
     }
     return {
+        findings,
+        vulnerabilityStatus,
+        reviewFix,
         releaseNotes,
         canInstall,
         installHint,

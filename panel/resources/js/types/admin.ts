@@ -62,6 +62,7 @@ export type PanelSettings = {
     error_retention_days: number;
     storage_warning_percent: number;
     storage_critical_percent: number;
+    component_checks: boolean;
     dashboard_refresh_seconds: number;
     alert_iowait_percent: number;
     alert_memory_percent: number;
