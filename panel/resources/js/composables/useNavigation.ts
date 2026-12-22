@@ -175,6 +175,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         permission: 'billing.view',
                     },
                     {
+                        title: 'Backup targets',
+                        href: backupTargets(),
+                        permission: 'backup_targets.view',
+                    },
+                    {
                         title: 'Administrators',
                         href: users(),
                         permission: 'users.view',
@@ -197,11 +202,6 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         )
                             ? 'New'
                             : undefined,
-                    },
-                    {
-                        title: 'Backup targets',
-                        href: backupTargets(),
-                        permission: 'backup_targets.view',
                     },
                     {
                         title: 'Panel backups',
