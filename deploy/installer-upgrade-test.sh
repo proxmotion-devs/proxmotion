@@ -20,7 +20,7 @@ fi
 
 # Whose keys count: the agent's file when there is one, else those of the installed release.
 # Runs in a subshell with a key of its own; ownership is checked on real hosts only.
-# shellcheck disable=SC2030,SC2329
+# shellcheck disable=SC2329
 (
     fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
     find() { :; }
@@ -30,7 +30,7 @@ fi
     ssh-keygen -q -Y sign -f "$suite/key" -n proxmotion-release "$suite/artifact" 2>/dev/null
     mv "$suite/artifact.sig" "$suite/published.sig"
     release_curl() { cp "$suite/published.sig" "$suite/artifact.sig"; }
-    accepted() { (version=9.9.9; verify_release_signature "$suite/artifact") >/dev/null 2>&1; }
+    accepted() { (verify_release_signature "$suite/artifact") >/dev/null 2>&1; }
     trusted="proxmotion-release namespaces=\"proxmotion-release\" $(cut -d' ' -f1,2 "$suite/key.pub")"
 
     if accepted; then fail "Accepted a release without any trusted key"; fi
