@@ -17,6 +17,7 @@ readonly NODE_MAJOR="22"
 readonly APP_USER="proxmotion"
 readonly KEEP_RELEASES=3
 readonly UPGRADE_COMMAND="/usr/local/bin/proxmotion"
+readonly AGENT_SIGNERS="/usr/local/lib/proxmotion-agent/release-signers"
 # Use system executables when the installer is run from an arbitrary directory.
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
 INSTALLER_SCRIPT="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -574,7 +575,17 @@ fetch_release() {
         archive="$work/proxmotion-$version.tar.gz"
     fi
 
-    if [ "$managed_upgrade" = 1 ]; then verify_release_signature "$archive"; fi
+    if [ "$managed_upgrade" = 1 ]; then
+        # An operator who trusts no key still upgrades by hand, on the checksum alone. The host
+        # agent never gets here then: it verifies the release first, which needs a key.
+        local signers
+        signers="$(release_signers)"
+        if [ -L "$signers" ] || signers_hold_a_key "$signers"; then
+            verify_release_signature "$archive"
+        else
+            log "No release signing key is trusted on this host: only the checksum was checked."
+        fi
+    fi
     tar --extract --gzip --no-same-owner --no-same-permissions --file="$archive" --directory="$work"
     local unpacked
     unpacked="$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'proxmotion-*' | head -n 1)"
@@ -918,12 +929,26 @@ install_upgrade_command() {
     mv -T "$temporary" "$UPGRADE_COMMAND"
 }
 
+# The host agent's keys, which an operator may change; without the agent, those the installed
+# release came with.
+release_signers() {
+    if [ -e "$AGENT_SIGNERS" ] || [ -L "$AGENT_SIGNERS" ]; then
+        printf '%s\n' "$AGENT_SIGNERS"
+    else
+        printf '%s\n' "$PREFIX/current/installer/release-signers"
+    fi
+}
+
+signers_hold_a_key() {
+    [ -f "$1" ] && grep -qE '^[[:space:]]*[^#[:space:]]' "$1"
+}
+
 verify_release_signature() {
-    local artifact="$1" asset="${2:-proxmotion-$version.tar.gz}" signature="$1.sig"
-    local signers=/usr/local/lib/proxmotion-agent/release-signers
-    [ -f "$signers" ] && [ ! -L "$signers" ] \
+    local artifact="$1" asset="${2:-proxmotion-$version.tar.gz}" signature="$1.sig" signers
+    signers="$(release_signers)"
+    signers_hold_a_key "$signers" && [ ! -L "$signers" ] \
         && [ -z "$(find "$signers" -maxdepth 0 \( ! -user root -o -perm /022 \) -print)" ] \
-        || die "No trusted release signing keys. Use the full installer after verifying the release."
+        || die "No trusted release signing keys in $signers, or others may change that file."
     command -v ssh-keygen >/dev/null || die "Verifying the signature needs ssh-keygen. Run apt-get install openssh-client and retry."
     release_curl --max-time 60 --max-filesize 16384 -o "$signature" \
         "https://github.com/$REPOSITORY/releases/download/v$version/$asset.sig" \
@@ -953,7 +978,7 @@ release_signers_replaceable() {
     if [ ! -e "$signers" ] && [ ! -L "$signers" ]; then return 0; fi
     [ -f "$signers" ] && [ ! -L "$signers" ] \
         && grep -q '^# No trusted keys are shipped yet\.' "$signers" \
-        && ! grep -qE '^[[:space:]]*[^#[:space:]]' "$signers"
+        && ! signers_hold_a_key "$signers"
 }
 
 install_agent() {
@@ -970,8 +995,8 @@ install_agent() {
     temporary="$(mktemp /usr/local/lib/proxmotion-agent/agent.py.XXXXXX)"
     install -m 0755 -o root -g root "$release/installer/agent.py" "$temporary"
     mv -T "$temporary" /usr/local/lib/proxmotion-agent/agent.py
-    if release_signers_replaceable /usr/local/lib/proxmotion-agent/release-signers; then
-        install -m 0644 -o root -g root "$release/installer/release-signers" /usr/local/lib/proxmotion-agent/release-signers
+    if release_signers_replaceable "$AGENT_SIGNERS"; then
+        install -m 0644 -o root -g root "$release/installer/release-signers" "$AGENT_SIGNERS"
     fi
     install -m 0644 -o root -g root "$release/installer/systemd/proxmotion-agent.service" /etc/systemd/system/proxmotion-agent.service
     systemctl daemon-reload

@@ -8,6 +8,7 @@ trap 'rm -rf -- "$suite"' EXIT
 # Use an isolated prefix. Replace system services, GitHub and Docker so these
 # tests never touch a live host.
 sed -e "s|^readonly PREFIX=.*|readonly PREFIX=\"$suite/native\"|" \
+    -e "s|^readonly AGENT_SIGNERS=.*|readonly AGENT_SIGNERS=\"$suite/agent-signers\"|" \
     -e "s|/etc/redis/|$suite/etc-redis/|g" "$installer" > "$suite/install.sh"
 # shellcheck source=/dev/null
 source "$suite/install.sh"
@@ -16,6 +17,32 @@ source "$suite/install.sh"
 if [ "$(declare -f verify_release_signature | grep -c 'openssh-client')" != 1 ]; then
     echo 'A missing ssh-keygen is not explained' >&2; exit 1
 fi
+
+# Whose keys count: the agent's file when there is one, else those of the installed release.
+# Runs in a subshell with a key of its own; ownership is checked on real hosts only.
+(
+    fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+    find() { :; }
+    mkdir -p "$PREFIX/current/installer"
+    ssh-keygen -q -t ed25519 -N '' -f "$suite/key"
+    printf 'data' > "$suite/artifact"
+    ssh-keygen -q -Y sign -f "$suite/key" -n proxmotion-release "$suite/artifact" 2>/dev/null
+    mv "$suite/artifact.sig" "$suite/published.sig"
+    release_curl() { cp "$suite/published.sig" "$suite/artifact.sig"; }
+    accepted() { (version=9.9.9; verify_release_signature "$suite/artifact") >/dev/null 2>&1; }
+    trusted="proxmotion-release namespaces=\"proxmotion-release\" $(cut -d' ' -f1,2 "$suite/key.pub")"
+
+    if accepted; then fail "Accepted a release without any trusted key"; fi
+    printf '%s\n' "$trusted" > "$PREFIX/current/installer/release-signers"
+    accepted || fail "The installed release's keys were not used without the host agent"
+    printf 'changed' > "$suite/artifact"
+    if accepted; then fail "Accepted a changed release"; fi
+    printf 'data' > "$suite/artifact"
+    printf '# no key\n' > "$AGENT_SIGNERS"
+    if accepted; then fail "A key the operator removed was still trusted"; fi
+    if signers_hold_a_key "$(release_signers)"; then fail "A comment counted as a key"; fi
+    rm -rf -- "$PREFIX" "$AGENT_SIGNERS"
+)
 
 # Existing archive/handover fixtures exercise checksum and lock handling.
 # Agent signature policy is exercised separately and never trusts fixture keys.
