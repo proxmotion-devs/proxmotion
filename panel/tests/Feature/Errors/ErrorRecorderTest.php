@@ -39,6 +39,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -196,6 +197,7 @@ class ErrorRecorderTest extends TestCase
 
         WorkerActivity::ended('redis');
         $this->travel(4)->minutes();
+        Cache::put('health:scheduler', now()->timestamp, 600);
         app(HealthErrors::class)->collect();
         $this->assertSame('heartbeat_missed', $worker()?->code);
     }
