@@ -9,6 +9,7 @@ use App\Domain\Errors\ErrorCode;
 use App\Enums\Permission;
 use App\Models\Concerns\HasPublicUuid;
 use App\Models\Concerns\RespectsAccessScope;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -41,6 +42,8 @@ use Illuminate\Support\Carbon;
  * @property int $generation grows with every new occurrence; what a resolution refers to
  * @property int $opened_generation the generation it was first seen with, or seen again after it had recovered
  * @property string|null $recent_references the latest reference numbers shown for it, the newest last
+ * @property int $observations in how many checks the latest occurrence was seen; more than one for a lasting state
+ * @property Carbon|null $opened_at when it was first seen, or seen again after it had recovered
  * @property Carbon|null $first_seen_at
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $recovered_at
@@ -66,10 +69,32 @@ class ErrorGroup extends Model
             'occurrences' => 'integer',
             'generation' => 'integer',
             'opened_generation' => 'integer',
+            'observations' => 'integer',
+            'opened_at' => 'datetime',
             'first_seen_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'recovered_at' => 'datetime',
         ];
+    }
+
+    /**
+     * How long a state lasted that counts as one occurrence, and in how many
+     * checks it was seen; null for errors that happened once.
+     */
+    public function lasting(): ?string
+    {
+        if ($this->opened_at === null || $this->observations < 2) {
+            return null;
+        }
+
+        $replace = [
+            'duration' => $this->opened_at->diffForHumans($this->recovered_at ?? now(), ['syntax' => CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2]),
+            'count' => $this->observations,
+        ];
+
+        return $this->recovered_at === null
+            ? __('Ongoing for :duration, seen in :count checks', $replace)
+            : __('Lasted :duration, seen in :count checks', $replace);
     }
 
     public function errorCode(): ErrorCode

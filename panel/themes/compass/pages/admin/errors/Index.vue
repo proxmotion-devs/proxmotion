@@ -85,7 +85,9 @@ const { formatDateTime } = useFormatters();
                 {{ error.code }} · {{ error.subject.label ?? '—' }} ·
                 {{ formatDateTime(error.last_seen_at) }} · ×{{
                     error.occurrences
-                }}
+                }}<template v-if="error.lasting">
+                    · {{ error.lasting }}</template
+                >
             </p>
         </article>
         <p v-if="errors.total === 0">{{ $t('No open errors.') }}</p>

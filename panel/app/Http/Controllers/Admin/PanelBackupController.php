@@ -107,7 +107,7 @@ final class PanelBackupController extends Controller
      * A link to the archive, valid for a few minutes and only for this
      * administrator's session (docs/adr/0068 §6).
      */
-    public function download(#[CurrentUser] User $user, PanelBackup $panelBackup): RedirectResponse
+    public function download(Request $request, #[CurrentUser] User $user, PanelBackup $panelBackup): RedirectResponse
     {
         if (! $this->usable($panelBackup) || ! $panelBackup->hasFile()) {
             $this->toast('error', 'The archive file :file does not exist.', ['file' => (string) $panelBackup->file]);
@@ -115,9 +115,19 @@ final class PanelBackupController extends Controller
             return to_route('admin.panel-backups.index');
         }
 
-        return redirect()->away(URL::temporarySignedRoute('admin.panel-backups.file', now()->addMinutes(self::DOWNLOAD_MINUTES), [
+        $link = URL::temporarySignedRoute('admin.panel-backups.file', now()->addMinutes(self::DOWNLOAD_MINUTES), [
             'panelBackup' => $panelBackup, 'user' => $user->id,
-        ]));
+        ]);
+
+        // After the password or passkey page the browser comes here as a page visit, which would
+        // show the archive as text: open the list, which starts the download.
+        if ($request->hasHeader('X-Inertia')) {
+            Inertia::flash('download', $link);
+
+            return to_route('admin.panel-backups.index');
+        }
+
+        return redirect()->away($link);
     }
 
     public function file(Request $request, #[CurrentUser] User $user, PanelBackup $panelBackup): BinaryFileResponse
@@ -252,7 +262,12 @@ final class PanelBackupController extends Controller
         return [
             'uuid' => $backup->uuid,
             'at' => $at?->toIso8601String(),
-            'ok' => $ok === null ? $backup->status === 'succeeded' : $backup->getAttribute($ok),
+            // Null while it runs: neither succeeded nor failed.
+            'ok' => match (true) {
+                $ok !== null => $backup->getAttribute($ok),
+                $backup->status === 'running' => null,
+                default => $backup->status === 'succeeded',
+            },
         ];
     }
 

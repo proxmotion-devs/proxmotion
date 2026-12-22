@@ -140,8 +140,20 @@ function confirmDelete() {
                 <StatusBadge
                     v-if="status.last_attempt"
                     class="mt-1"
-                    :tone="status.last_attempt.ok ? 'success' : 'danger'"
-                    :label="status.last_attempt.ok ? 'Succeeded' : 'Failed'"
+                    :tone="
+                        status.last_attempt.ok === null
+                            ? 'progress'
+                            : status.last_attempt.ok
+                              ? 'success'
+                              : 'danger'
+                    "
+                    :label="
+                        status.last_attempt.ok === null
+                            ? 'Running'
+                            : status.last_attempt.ok
+                              ? 'Succeeded'
+                              : 'Failed'
+                    "
                 />
             </div>
             <div>

@@ -98,7 +98,10 @@ const { formatDateTime } = useFormatters();
         <p v-for="[key, value] in parameters" :key="key">
             {{ $t(parameterLabels[key] ?? key) }}: {{ value }}
         </p>
-        <p>{{ $t('Occurrences') }}: {{ error.occurrences }}</p>
+        <p>
+            {{ $t('Occurrences') }}: {{ error.occurrences }}
+            <template v-if="error.lasting">({{ error.lasting }})</template>
+        </p>
         <p>
             {{ $t('First seen') }}: {{ formatDateTime(error.first_seen_at) }} ·
             {{ $t('Last seen') }}: {{ formatDateTime(error.last_seen_at) }}

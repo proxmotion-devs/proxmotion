@@ -267,18 +267,21 @@ final class ErrorRecorder
 
         // A state that still lasts was counted when it began.
         if ($lasting) {
-            $group->save();
+            $group->forceFill(['observations' => $group->observations + 1])->save();
 
             return null;
         }
 
         $generation = $group->generation + 1;
+        $opens = $group->occurrences === 0 || $group->recovered_at !== null;
 
         $group->forceFill([
             'occurrences' => $group->occurrences + 1,
             'generation' => $generation,
             // Only a new or recovered error opens again: ignored alerts return then, not on every repeat.
-            'opened_generation' => $group->occurrences === 0 || $group->recovered_at !== null ? $generation : $group->opened_generation,
+            'opened_generation' => $opens ? $generation : $group->opened_generation,
+            'opened_at' => $opens ? $at : $group->opened_at,
+            'observations' => 1,
             'recent_references' => self::withReference($group->recent_references, $event->correlation),
             'recovered_at' => null,
         ])->save();

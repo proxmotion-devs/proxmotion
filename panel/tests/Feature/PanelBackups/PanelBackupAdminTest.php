@@ -11,6 +11,7 @@ use App\Domain\PanelBackups\PanelBackups;
 use App\Domain\Settings\Branding;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\PanelBackups\RestorePanelBackup;
 use App\Jobs\PanelBackups\RunPanelBackup;
 use App\Jobs\PanelBackups\TestPanelBackupRestore;
@@ -98,6 +99,22 @@ class PanelBackupAdminTest extends TestCase
         $this->actingAs($other)->get('/admin/panel-backups')->assertForbidden();
     }
 
+    public function test_a_running_backup_is_not_shown_as_failed(): void
+    {
+        $done = $this->backup();
+        $running = $done->replicate(['uuid', 'file'])->forceFill(['uuid' => (string) Str::uuid(), 'file' => 'running.pmxbackup', 'status' => 'running']);
+        $running->save();
+
+        $ok = fn (?bool $expected) => $this->actingAs($this->admin)->get('/admin/panel-backups')->assertInertia(fn (Assert $page) => $page
+            ->where('status.last_attempt.uuid', $running->uuid)
+            ->where('status.last_attempt.ok', $expected)
+            ->where('status.last_success.uuid', $done->uuid));
+
+        $ok(null);
+        $running->forceFill(['status' => 'failed'])->save();
+        $ok(false);
+    }
+
     public function test_backups_checks_and_restore_tests_are_queued_and_audited(): void
     {
         $backup = $this->backup();
@@ -130,6 +147,26 @@ class PanelBackupAdminTest extends TestCase
         $this->assertTrue($backup->verify_ok);
         $this->assertTrue($backup->restore_test_ok);
         $this->assertSame(2, PanelBackup::query()->succeeded()->count());
+    }
+
+    public function test_a_download_continues_from_the_list_after_the_password_was_confirmed(): void
+    {
+        $backup = $this->backup();
+        $this->actingAs($this->admin);
+        $download = "/admin/panel-backups/{$backup->uuid}/download";
+        $this->get($download)->assertRedirect(route('password.confirm'));
+
+        // The page follows the redirect as an Inertia visit: never the file itself.
+        $this->post('/user/confirm-password', ['password' => 'password'], ['X-Inertia' => 'true'])->assertRedirect($download);
+        $this->get($download, [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        ])->assertRedirect(route('admin.panel-backups.index'));
+
+        $this->get(route('admin.panel-backups.index'))->assertInertia(fn (Assert $page) => $page
+            ->hasFlash('download')
+            ->component('admin/panel-backups/Index'));
+        $this->assertSame(0, AuditLog::query()->where('action', 'panel.backup_downloaded')->count());
     }
 
     public function test_a_download_needs_the_password_a_signed_link_and_the_same_administrator(): void

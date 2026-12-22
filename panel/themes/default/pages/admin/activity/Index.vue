@@ -77,13 +77,13 @@ const { formatDateTime } = useFormatters();
                 <NativeSelect
                     id="activity-result"
                     v-model="form.result"
-                    :placeholder="$t('Any')"
-                    :options="
-                        results.map((value) => ({
+                    :options="[
+                        { value: '', label: $t('Any') },
+                        ...results.map((value) => ({
                             value,
                             label: $t(resultLabels[value]),
-                        }))
-                    "
+                        })),
+                    ]"
                 />
             </div>
             <div class="flex flex-col gap-1.5">
@@ -91,13 +91,13 @@ const { formatDateTime } = useFormatters();
                 <NativeSelect
                     id="activity-source"
                     v-model="form.source"
-                    :placeholder="$t('Any')"
-                    :options="
-                        sources.map((value) => ({
+                    :options="[
+                        { value: '', label: $t('Any') },
+                        ...sources.map((value) => ({
                             value,
                             label: $t(sourceLabels[value]),
-                        }))
-                    "
+                        })),
+                    ]"
                 />
             </div>
             <div class="flex flex-col gap-1.5">

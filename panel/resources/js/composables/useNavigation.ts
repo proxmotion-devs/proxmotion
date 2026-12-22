@@ -79,11 +79,6 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         permission: 'servers.view',
                     },
                     {
-                        title: 'Drift report',
-                        href: drifts(),
-                        permission: 'drift.view',
-                    },
-                    {
                         title: 'Reports',
                         href: reports(),
                         permission: 'reports.view',
@@ -92,10 +87,25 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                             href: reportPage(report.key),
                         })),
                     },
+                ],
+            },
+            {
+                title: 'Monitoring',
+                items: [
                     {
                         title: 'Errors',
                         href: errors(),
                         permission: 'errors.view',
+                    },
+                    {
+                        title: 'Drift report',
+                        href: drifts(),
+                        permission: 'drift.view',
+                    },
+                    {
+                        title: 'System health',
+                        href: systemHealth(),
+                        permission: 'system_health.view',
                     },
                     {
                         title: 'Activity log',
@@ -173,14 +183,6 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
             {
                 title: 'Panel',
                 items: [
-                    ...(manageThemes.value
-                        ? [{ title: 'Themes', href: themes() }]
-                        : []),
-                    {
-                        title: 'System health',
-                        href: systemHealth(),
-                        permission: 'system_health.view',
-                    },
                     {
                         title: 'Updates',
                         href: updates(),
@@ -200,6 +202,9 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         href: panelBackups(),
                         permission: 'panel_backups.view',
                     },
+                    ...(manageThemes.value
+                        ? [{ title: 'Themes', href: themes() }]
+                        : []),
                     {
                         title: 'Panel settings',
                         href: panelSettings(),
