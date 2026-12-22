@@ -6,6 +6,7 @@ namespace App\Provisioning\Network;
 
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
+use App\Enums\ServerOrigin;
 use App\Models\IpAddress;
 use App\Models\NetworkBridge;
 use App\Models\Server;
@@ -124,18 +125,39 @@ final class NetworkConfig
      * Configure cards without touching cloud-init identity.
      *
      * @param  list<int>  $except
+     * @param  bool  $replaceAll  after a move to another location, where no old card fits
      */
-    public function applyCards(Server $server, QemuResource $guest, array $except = []): void
+    public function applyCards(Server $server, QemuResource $guest, array $except = [], bool $replaceAll = false): void
     {
         $current = $guest->config($server->vmid) ?? [];
+        if (! $replaceAll) {
+            (new NetworkCards)->avoidForeign($server, $current, $except);
+        }
         $params = $this->interfaces($server, $current, $except);
-        $delete = array_values(array_filter(array_keys($current), fn (string $key) => preg_match('/^net[0-9]+$/', $key) === 1 && ! isset($params[$key])));
+        $delete = self::obsolete($current, $params, $replaceAll && $params !== [] ? [] : (new NetworkCards)->foreign($server, $current, $except));
+        if ($params === [] && $delete === []) {
+            return;
+        }
         $guest->updateConfig($server->vmid, $params, $delete);
         (new NetworkCards)->recordMacs($server, $guest->config($server->vmid) ?? [], $except);
         $pending = array_filter(array_keys($guest->pendingChanges($server->vmid)), fn (string $key) => preg_match('/^net[0-9]+$/', $key) === 1);
         if ($pending !== []) {
             $server->forceFill(['reboot_required' => true, 'guest_refresh_pending' => true])->save();
         }
+    }
+
+    /**
+     * The cards of the VM that the server no longer has.
+     *
+     * @param  array<string, mixed>  $current
+     * @param  array<string, mixed>  $params
+     * @param  list<int>  $foreign  see NetworkCards::foreign()
+     * @return list<string>
+     */
+    public static function obsolete(array $current, array $params, array $foreign): array
+    {
+        return array_values(array_filter(array_keys($current), fn (string $key) => preg_match('/^net([0-9]+)$/', $key, $match) === 1
+            && ! isset($params[$key]) && ! in_array((int) $match[1], $foreign, true)));
     }
 
     /**
@@ -157,8 +179,10 @@ final class NetworkConfig
             $guest->enableAntiSpoofing($server->vmid, $keep, $index);
             $guest->pruneAntiSpoofing($server->vmid, $keep, $index);
         }
+        $foreign = $cards !== [] && $server->origin === ServerOrigin::Provisioned ? []
+            : (new NetworkCards)->foreign($server, $guest->config($server->vmid) ?? [], $except);
         foreach ($guest->ipsetNames($server->vmid) as $name) {
-            if (preg_match('/^ipfilter-net([0-9]+)$/', $name, $match) === 1 && ! in_array($name, $active, true)) {
+            if (preg_match('/^ipfilter-net([0-9]+)$/', $name, $match) === 1 && ! in_array($name, $active, true) && ! in_array((int) $match[1], $foreign, true)) {
                 $guest->pruneAntiSpoofing($server->vmid, [], (int) $match[1]);
             }
         }

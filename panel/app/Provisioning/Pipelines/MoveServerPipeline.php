@@ -603,7 +603,7 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         $current = $qemu->config($server->vmid) ?? [];
         $params = $this->network->proxmoxParams($server, is_string($current['net0'] ?? null) ? $current['net0'] : null);
 
-        $this->network->applyCards($server, $qemu);
+        $this->network->applyCards($server, $qemu, replaceAll: true);
         $qemu->updateConfig($server->vmid, array_filter([
             'nameserver' => $params['nameserver'] ?? null,
             'description' => VmLabels::description($server),
