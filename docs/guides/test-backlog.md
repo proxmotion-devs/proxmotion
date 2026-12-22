@@ -2123,24 +2123,32 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   still failing while broken, solved once repaired.
 - [ ] **SH2** — *System health* lists a stopped service first with since when it fails, and the
   figures of each check are right on a native and a Compose install.
-- [ ] **NC1** — VM with addresses on `vmbr0` untagged and on a tagged VLAN: created, reinstalled
+- [x] ~~**NC1** — VM with addresses on `vmbr0` untagged and on a tagged VLAN: created, reinstalled
   and restarted with two cards, each address on its own card inside Linux, both gateways
-  reachable as expected, the default route on the primary's card. Partial (2026-12-22, PVE 9.3.1,
-  Debian 13): both gateways reached, kept across a restart. Open: the reinstall.
-- [ ] **NC2** — Adding and removing an address of another VLAN on a running VM plugs and unplugs
-  the card without a restart; MAC addresses stay the same on *Apply again* and after a pool edit.
-  Partial (2026-12-22, PVE 9.3.1, Debian 13): a VLAN 429 card plugged without a restart. Open: the
-  removal, *Apply again*, a pool edit.
-- [ ] **NC3** — The same for an LXC container.
+  reachable as expected, the default route on the primary's card~~ (2026-12-22, PVE 9.3.1,
+  Debian 13, a VLAN-aware bridge without ports; the reinstall kept both MAC addresses).
+- [x] ~~**NC2** — Adding and removing an address of another VLAN on a running VM plugs and unplugs
+  the card without a restart; MAC addresses stay the same on *Apply again* and after a pool edit~~
+  (2026-12-22, PVE 9.3.1, Debian 13; the pool's VLAN changed to 430 and back: reported, then
+  written to the same card by *Apply again*).
+- [ ] **NC3** — The same for an LXC container. Partial (2026-12-22, PVE 9.3.1, Debian 13): created
+  with `trunks=1` on its card, both gateways reached. Addresses of an existing container cannot
+  be changed or applied again in the pilot. Open: a container created with two cards. Finding: every
+  running container was reported with a smaller disk, as Proxmox lists its file system; fixed.
 - [ ] **NC4** — The same for Windows Server 2022 and FreeBSD.
 - [x] ~~**NC5** — Anti-spoofing holds per card: a source address of the other card is dropped~~
   (2026-12-22, PVE 9.3.1, Debian 13).
-- [ ] **NC6** — Changing a card's bridge, tag or MAC in Proxmox, or deleting it, is named in the
-  drift report with both values and closes once repaired.
-- [ ] **NC7** — Snapshots, backups and moves of a server with two cards.
+- [x] ~~**NC6** — Changing a card's bridge, tag or MAC in Proxmox, or deleting it, is named in the
+  drift report with both values and closes once repaired~~ (2026-12-22, PVE 9.3.1).
+- [ ] **NC7** — Snapshots, backups and moves of a server with two cards. Partial (2026-12-22,
+  PVE 9.3.1, Debian 13): a snapshot taken, rolled back and deleted. Open: a restore, a move.
 - [ ] **NC8** — A guest on an untagged card of a VLAN-aware bridge cannot reach another VLAN by
   tagging its own frames: new servers get `trunks=1`, an older one is reported
   as *a network card can reach other VLANs* until *Apply again*. The same on a traditional bridge, for a VM and a container.
+  Partial (2026-12-22, PVE 9.3.1, Debian 13, VLAN-aware bridge): for a VM and a container the tagged
+  frame reached the other VLAN without `trunks=1` and not with it; reported, and closed by *Apply
+  again* for the VM. A container's card changed by hand takes effect at its next restart only. Open:
+  a traditional bridge.
 
 ### 20.2e Customer backups (1.0.8-beta.4, ADR 0074)
 

@@ -5,6 +5,7 @@ namespace Tests\Feature\Infrastructure;
 use App\Domain\Dashboard\LiveMetrics;
 use App\Domain\Infrastructure\DriftDetector;
 use App\Enums\DriftType;
+use App\Enums\GuestType;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
@@ -20,6 +21,7 @@ use App\Models\ServerMove;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\ServerCreator;
+use App\Proxmox\Data\VmResource;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -79,6 +81,50 @@ class DriftTest extends TestCase
         $this->detect();
 
         $this->assertSame(0, ServerDrift::query()->count());
+    }
+
+    private function detectWithDisk(string $type, int $diskMib): void
+    {
+        app(DriftDetector::class)->detect($this->cluster, [new VmResource(
+            vmid: $this->server->vmid,
+            node: 'pve1',
+            type: $type,
+            name: $this->server->hostname,
+            template: false,
+            status: 'running',
+            pool: $this->cluster->resource_pool,
+            cpus: $this->server->cpu_cores,
+            memoryBytes: $this->server->memory_mib * 1024 ** 2,
+            diskBytes: $diskMib * 1024 ** 2,
+        )]);
+    }
+
+    public function test_the_file_system_overhead_of_a_running_container_is_no_drift()
+    {
+        // Proxmox lists the file system of a running container: 3951 MiB of a 4 GiB volume on PVE 9.3.1.
+        $this->server->forceFill(['guest_type' => GuestType::Lxc, 'disk_mib' => 4096])->save();
+
+        $this->detectWithDisk('lxc', 3951);
+
+        $this->assertSame(0, ServerDrift::query()->count());
+    }
+
+    public function test_another_disk_size_of_a_container_is_reported()
+    {
+        $this->server->forceFill(['guest_type' => GuestType::Lxc, 'disk_mib' => 4096])->save();
+
+        $this->detectWithDisk('lxc', 7900);
+        $this->assertSame(7900, $this->drift(DriftType::ResourceMismatch)->actual['disk_mib'] ?? null);
+
+        $this->detectWithDisk('lxc', 2000);
+        $this->assertSame(2000, $this->drift(DriftType::ResourceMismatch)->actual['disk_mib'] ?? null);
+    }
+
+    public function test_a_slightly_smaller_disk_of_a_vm_is_reported()
+    {
+        $this->detectWithDisk('qemu', $this->server->disk_mib - 100);
+
+        $this->assertSame($this->server->disk_mib - 100, $this->drift(DriftType::ResourceMismatch)->actual['disk_mib'] ?? null);
     }
 
     public function test_a_deleted_vm_is_reported_and_the_server_can_be_marked_as_failed()
