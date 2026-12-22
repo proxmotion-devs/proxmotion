@@ -34,3 +34,8 @@ The page refuses a format with fewer than three kinds of characters (lowercase, 
 *Panel settings* is a menu entry that opens into its pages: *Servers* (creating, reinstalling and moving servers, generated passwords), *Network security* (protected networks), *Usage and quotas*, *Console, drift report and help*, and *Set in .env only* (shown only). `PanelSettings::CATEGORIES` lists the settings each page saves, and every setting is on exactly one page. `/admin/settings` opens the first page, and each page is `/admin/settings/{category}`.
 
 Saving a page stores every setting of that page (point 2, per page). Settings of other pages sent with it are ignored, and their values stay as they were. Until every page has been saved, the settings of the pages not saved yet still follow `.env`, and each page says so for its own settings. Every save with changes is audited as `settings.updated`, so changing several pages gives one entry per page.
+
+## Amendment: fewer pages (1.0.8)
+
+*Network security* and *Set in .env only* are one page, *Security*. *Panel
+backups* is part of *Backups*. The old addresses redirect. *General* comes first.

@@ -16,7 +16,7 @@ const page = reactive({
         locale: 'en',
         availableLocales: ['en', 'tr'],
         manageThemes: false,
-        auth: { user: null },
+        auth: { user: null as { permissions: string[] } | null },
         branding: { name: 'Sample panel' },
         alerts: [] as AlertItem[],
     },
@@ -52,7 +52,7 @@ afterEach(() => {
     vi.clearAllMocks();
     page.props.locale = 'en';
     page.props.alerts = [];
-    page.props.manageThemes = false;
+    page.props.auth.user = null;
 });
 
 it('resolves the selected search view and opens a keyboard selection', async () => {
@@ -155,10 +155,10 @@ it.runIf(compass)(
         expect(
             view.get('a[href="/admin/servers?status=active"]').text(),
         ).toContain('3');
-        expect(view.find('a[href="/admin/themes"]').exists()).toBe(false);
-        page.props.manageThemes = true;
+        expect(view.find('a[href="/admin/updates"]').exists()).toBe(false);
+        page.props.auth.user = { permissions: ['updates.manage'] };
         await view.vm.$nextTick();
-        expect(view.find('a[href="/admin/themes"]').exists()).toBe(true);
+        expect(view.find('a[href="/admin/updates"]').exists()).toBe(true);
         await view.get('button').trigger('click');
         expect(reload).toHaveBeenCalledOnce();
         view.unmount();

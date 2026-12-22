@@ -121,7 +121,7 @@ it('only installs a reviewed file and protects selected and forced themes', asyn
     };
     const success = post.mock.calls.at(-1)?.[2]?.onSuccess;
     success?.({
-        props: { inspection: props.inspection },
+        props: { manage: { inspection: props.inspection } },
     } as unknown as Parameters<NonNullable<typeof success>>[0]);
     await nextTick();
     post.mockClear();

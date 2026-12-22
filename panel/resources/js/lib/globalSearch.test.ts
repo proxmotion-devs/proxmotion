@@ -35,7 +35,7 @@ describe('global search destinations', () => {
             groups.flatMap((g) => g.items.map((item) => item.href.url)),
         ).toEqual([
             '/admin/settings/backups',
-            '/admin/themes',
+            '/settings/appearance',
             '/admin/servers/create',
             '/admin/clusters/demo',
         ]);

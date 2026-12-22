@@ -39,7 +39,7 @@ A backup always uses the backup key of the time it was taken. If you change the 
 
 ## 3. Schedules, retention and remote copies
 
-Set these on *Panel settings → Panel backups*:
+Set these on *Panel settings → Backups*:
 
 - **Schedule:** only by hand, every day, every Monday, or on the 1st of every month, at the time you choose. The time is in the panel's time zone. The scheduler checks every ten minutes, so a backup starts within ten minutes of that time.
 - **Scheduled backups kept:** older scheduled backups are deleted, locally and on the remote targets. Manual backups stay until you delete them. The newest three pre-update and the newest three pre-restore backups are kept.
@@ -68,7 +68,7 @@ The SFTP host fingerprint is required, so a copy never goes to a server that onl
 
 Configure direct SMTP or sendmail and check delivery with *Send a test email* in the notification settings. The log mailer sends nothing. The panel also skips composite mailers because a fallback can write the entire message to a log.
 
-Under *Panel settings → Panel backups*, enter one trusted **Backup recipient**. Leave it empty to turn delivery off. Changing the address or limit requires `settings.manage`, `panel_backups.manage` and recent password confirmation. The activity log keeps both addresses. A change cancels mail still queued for the old address. Check this setting again after a restore, which restores the saved address too.
+Under *Panel settings → Backups*, enter one trusted **Backup recipient**. Leave it empty to turn delivery off. Changing the address or limit requires `settings.manage`, `panel_backups.manage` and recent password confirmation. The activity log keeps both addresses. A change cancels mail still queued for the old address. Check this setting again after a restore, which restores the saved address too.
 
 The queue sends the encrypted `.pmxbackup` after successful verification of manual and scheduled backups, including those created from the CLI. Pre-update and pre-restore copies are excluded. Without a valid `PROXMOTION_BACKUP_KEY` nothing is sent. Keep both keys from §2 separate from the mailbox. Anyone with the attachment and the backup key can read the database.
 

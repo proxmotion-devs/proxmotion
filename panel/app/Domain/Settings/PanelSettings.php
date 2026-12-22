@@ -105,9 +105,12 @@ final class PanelSettings
 
     /**
      * The pages of Panel settings, listed under it in the menu, and the
-     * settings each one saves. The last one only shows the .env settings.
+     * settings each one saves (resources/js/lib/settingsCategories.ts).
      */
     public const array CATEGORIES = [
+        'general' => ['timezone', 'console_max_minutes', 'console_idle_minutes', 'console_keyboard', 'drift_stopped_grace_minutes', 'storage_warning_percent', 'storage_critical_percent', 'docs_url', 'audit_retention_days', 'error_sample_retention_days', 'error_retention_days'],
+        'branding' => ['brand_name', 'brand_color', 'support_email', 'support_url'],
+        'security' => ['protected_networks'],
         'servers' => [
             'suspend_mode',
             'shutdown_timeout_seconds',
@@ -124,16 +127,6 @@ final class PanelSettings
             'move_bwlimit_kib',
             'terminated_listed_days',
         ],
-        'backups' => [
-            'backup_window_start',
-            'backup_window_end',
-            'backups_per_node',
-            'backups_per_storage',
-            'backup_downloads',
-            'backup_deadline_minutes',
-            'backups_keep_terminated_days',
-        ],
-        'network' => ['protected_networks'],
         'usage' => [
             'traffic_reset_day',
             'traffic_counted',
@@ -145,13 +138,26 @@ final class PanelSettings
             'usage_window_minutes',
             'usage_action',
         ],
-        'general' => ['timezone', 'console_max_minutes', 'console_idle_minutes', 'console_keyboard', 'drift_stopped_grace_minutes', 'storage_warning_percent', 'storage_critical_percent', 'docs_url', 'audit_retention_days', 'error_sample_retention_days', 'error_retention_days'],
+        'backups' => [
+            'backup_window_start',
+            'backup_window_end',
+            'backups_per_node',
+            'backups_per_storage',
+            'backup_downloads',
+            'backup_deadline_minutes',
+            'backups_keep_terminated_days',
+            'panel_backup_schedule',
+            'panel_backup_time',
+            'panel_backup_keep',
+            'panel_backup_targets',
+            ...self::BACKUP_EMAIL,
+        ],
         'monitoring' => ['component_checks', 'dashboard_refresh_seconds', 'alert_iowait_percent', 'alert_memory_percent', 'alert_ip_pool_percent', 'disk_read_minutes', 'disk_life_warning_percent', 'disk_life_critical_percent', 'disk_temperature_warning', 'disk_temperature_critical'],
         'notifications' => ['notifications_enabled', 'notification_recipients', 'notification_throttle_minutes'],
-        'branding' => ['brand_name', 'brand_color', 'support_email', 'support_url'],
-        'panel_backups' => ['panel_backup_schedule', 'panel_backup_time', 'panel_backup_keep', 'panel_backup_targets', ...self::BACKUP_EMAIL],
-        'environment' => [],
     ];
+
+    /** Pages of 1.0.7 and older, and the one that has their settings now. */
+    public const array MOVED = ['network' => 'security', 'environment' => 'security', 'panel_backups' => 'backups'];
 
     private const string CACHE_KEY = 'panel-settings';
 

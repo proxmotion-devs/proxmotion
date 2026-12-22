@@ -5,21 +5,28 @@
  */
 export const SETTINGS_CATEGORIES = [
     {
+        key: 'general',
+        title: 'General',
+        description:
+            'Customer maintenance, time zone, console limits, drift reports and help.',
+    },
+    {
+        key: 'branding',
+        title: 'Branding',
+        description:
+            "The panel's name, colour, logo and favicon, and where customers on the console page get help.",
+    },
+    {
+        key: 'security',
+        title: 'Security',
+        description:
+            'Networks no server may open connections to, and the protections set in .env.',
+    },
+    {
         key: 'servers',
         title: 'Servers',
         description:
             'Creating, reinstalling and moving servers, and the root passwords the panel makes up.',
-    },
-    {
-        key: 'backups',
-        title: 'Backups',
-        description:
-            'When scheduled backups run, how many at once, and how long backups of terminated servers are kept.',
-    },
-    {
-        key: 'network',
-        title: 'Network security',
-        description: 'Networks no server may open connections to.',
     },
     {
         key: 'usage',
@@ -28,10 +35,10 @@ export const SETTINGS_CATEGORIES = [
             'Monthly traffic quotas and limits on CPU, memory, disk and network use.',
     },
     {
-        key: 'general',
-        title: 'General',
+        key: 'backups',
+        title: 'Backups',
         description:
-            'Customer maintenance, time zone, console limits, drift reports and help.',
+            'Backups of the servers and of the panel itself: when they run, how many are kept, and where copies go.',
     },
     {
         key: 'monitoring',
@@ -43,25 +50,6 @@ export const SETTINGS_CATEGORIES = [
         key: 'notifications',
         title: 'Notifications',
         description: 'Email to administrators about failures and other events.',
-    },
-    {
-        key: 'branding',
-        title: 'Branding',
-        description:
-            "The panel's name, colour, logo and favicon, and where customers on the console page get help.",
-    },
-    {
-        key: 'panel_backups',
-        title: 'Panel backups',
-        description:
-            'When the panel backs itself up, how many scheduled backups it keeps, and where it sends copies.',
-    },
-    {
-        // Shown only: these stay in .env.
-        key: 'environment',
-        title: 'Set in .env only',
-        description:
-            'These protect the panel or depend on how it is installed, so they cannot be changed here.',
     },
 ] as const;
 

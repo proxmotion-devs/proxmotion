@@ -1,4 +1,4 @@
-Pages: 52/52 covered, 0 partial, 0 private
+Pages: 51/51 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -27,10 +27,10 @@ Controller routes: @/routes/admin:dashboard
 SDK imports: ErrorPageProps, useErrorPage
 
 Phase 2 | pages/settings/Appearance.vue | covered
-Locale, appearance, the user's own theme, saved preferences and settings navigation.
-Inputs: themes?, theme?, panelTheme?, themeLocked?
+Locale, appearance, the user's own theme, the panel's theme and theme packages, saved preferences and settings navigation.
+Inputs: themes?, theme?, panelTheme?, themeLocked?, manage?
 Controller routes: @/routes/appearance:theme
-SDK imports: AppearanceProps, screenLinks, useAppearance, useLocale, useThemeChoice
+SDK imports: AppearanceProps, ThemesProps, screenLinks, useAppearance, useLocale, useThemeChoice, useThemes
 
 Phase 2 | pages/settings/Notifications.vue | covered
 Event choices, defaults and save feedback.
@@ -207,12 +207,6 @@ Inputs: category, fields, settings, unsaved, timezones, environment
 Controller routes: @/routes/admin/settings:edit,index,testEmail,update
 Page test: resources/js/pages/admin/settings/Edit.test.ts
 SDK imports: BrandingImageProps, PanelSettingsProps, StatusTone, mergeClasses, useBrandingImage, useMaintenanceControl, usePanelSettings
-
-Phase 8 | pages/admin/Themes.vue | covered
-Inspection, installation, activation, updates, rollback and recovery.
-Inputs: themes, selected, active, forced, feed, devServer?, inspection, updates
-Controller routes: @/routes/admin/themes:store
-SDK imports: ThemesProps, screenLinks, useThemes
 
 Phase 8 | pages/admin/SystemHealth.vue | covered
 Panel runtime observations, heartbeat freshness and safe fix hints.

@@ -6,7 +6,6 @@ import {
     preview as panelBackupPreview,
 } from '@/routes/admin/panel-backups';
 import { edit as panelSettingsPage } from '@/routes/admin/settings';
-import { index as themes } from '@/routes/admin/themes';
 import { index as administrators } from '@/routes/admin/users';
 import {
     create as createBatch,
@@ -49,14 +48,15 @@ export const screenLinks = {
     help: () => help(),
     apps: () => apps(),
     administrators: () => administrators(),
-    themes: () => themes(),
+    /** Themes are chosen and managed on the appearance page. */
+    themes: () => appearanceSettings(),
     systemHealth: () => systemHealth(),
     updates: () => updates(),
     backupTargets: () => backupTargets(),
     panelBackups: () => panelBackups(),
     panelBackupDownload: (uuid: string) => panelBackupDownload(uuid),
     panelBackupPreview: (uuid: string) => panelBackupPreview(uuid),
-    panelBackupSettings: () => panelSettingsPage('panel_backups'),
+    panelBackupSettings: () => panelSettingsPage('backups'),
     billingSystems: () => billingSystems(),
     locations: () => locations(),
     createServer: () => createServer(),

@@ -120,7 +120,7 @@ function confirmStart() {
                 </button>
             </form>
         </section>
-        <dl v-if="category === 'environment'">
+        <dl v-if="category === 'security'">
             <template v-for="(value, key) in environment" :key="key"
                 ><dt>{{ key }}</dt>
                 <dd>{{ value }}</dd></template

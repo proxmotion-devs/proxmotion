@@ -122,14 +122,14 @@ secrets shared with other services (AGENTS.md §6):
   private key, root path). A host key fingerprint is required, so a backup
   is never sent to an unverified host. It uses `league/flysystem-sftp-v3`.
 
-*Panel settings → Panel backups* chooses which configured targets receive
+*Panel settings → Backups* chooses which configured targets receive
 copies. Each target has a *Test* action that writes, reads back and
 deletes a small file. One failed target marks the copy failed, but not the
 backup. The local copy stays, and the failure is shown and mailed.
 
 ### 4. Schedules and retention
 
-*Panel settings → Panel backups* holds the following.
+*Panel settings → Backups* holds the following.
 
 - `panel_backup_schedule`: `none`, `daily`, `weekly` or `monthly`.
   Weekly backups run on Mondays and monthly ones on the 1st.

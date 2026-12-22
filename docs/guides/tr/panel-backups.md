@@ -39,7 +39,7 @@ Bir yedek her zaman alındığı andaki yedek anahtarını kullanır. Anahtarı 
 
 ## 3. Zamanlama, saklama ve uzak kopyalar
 
-Bunlar *Panel ayarları → Panel yedekleri* sayfasında ayarlanır:
+Bunlar *Panel ayarları → Yedekler* sayfasında ayarlanır:
 
 - **Zamanlama:** yalnızca elle, her gün, her pazartesi ya da her ayın 1'inde, seçtiğiniz saatte. Saat panelin saat dilimindedir. Zamanlayıcı on dakikada bir baktığı için yedek o saatten sonraki on dakika içinde başlar.
 - **Tutulan zamanlanmış yedekler:** daha eski zamanlanmış yedekler hem yerelde hem uzak hedeflerde silinir. Elle alınan yedekler siz silene kadar kalır. En yeni üç güncelleme öncesi ve en yeni üç geri yükleme öncesi yedek tutulur.
@@ -68,7 +68,7 @@ SFTP sunucusunun parmak izi zorunludur; böylece kopya, yalnızca sizinmiş gibi
 
 Doğrudan SMTP veya sendmail yapılandırın ve bildirim ayarlarından bir deneme e-postası gönderin. Gönderici `log` ise e-posta gönderilmez. Yedek gönderici tüm iletiyi günlüğe yazabileceğinden panel birden çok göndericiyi birleştiren yapılandırmaları da kullanmaz.
 
-*Panel ayarları → Panel yedekleri* altında **Yedek alıcısı** olarak güvendiğiniz tek bir adres girin. Gönderimi kapatmak için adresi boş bırakın. Adresi veya sınırı değiştirmek için `settings.manage` ve `panel_backups.manage` yetkileri ile yakın zamanda yapılmış parola doğrulaması gerekir. Etkinlik günlüğüne eski ve yeni adres yazılır. Adres değiştiğinde eski adrese gönderilmek üzere kuyrukta bekleyen iletiler iptal edilir. Geri yükleme kayıtlı adresi de geri getirdiğinden bu ayarı tekrar kontrol edin.
+*Panel ayarları → Yedekler* altında **Yedek alıcısı** olarak güvendiğiniz tek bir adres girin. Gönderimi kapatmak için adresi boş bırakın. Adresi veya sınırı değiştirmek için `settings.manage` ve `panel_backups.manage` yetkileri ile yakın zamanda yapılmış parola doğrulaması gerekir. Etkinlik günlüğüne eski ve yeni adres yazılır. Adres değiştiğinde eski adrese gönderilmek üzere kuyrukta bekleyen iletiler iptal edilir. Geri yükleme kayıtlı adresi de geri getirdiğinden bu ayarı tekrar kontrol edin.
 
 Kuyruk, komut satırından alınanlar dahil, elle veya zamanlamayla alınan yedekleri doğrulamadan sonra şifreli `.pmxbackup` dosyası olarak gönderir. Güncelleme ve geri yükleme öncesi kopyalar gönderilmez. Geçerli bir `PROXMOTION_BACKUP_KEY` yoksa hiçbir ileti gönderilmez. §2'deki iki anahtarı da posta kutusundan ayrı tutun. Eki ve yedek anahtarını elinde bulunduran herkes veritabanını okuyabilir.
 

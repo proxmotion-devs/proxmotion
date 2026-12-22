@@ -69,6 +69,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\WebhookEndpointController;
 use App\Http\Controllers\ConsoleController;
 use App\Http\Controllers\RdnsController;
+use Illuminate\Routing\RedirectController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -119,10 +120,13 @@ Route::put('customer-maintenance', CustomerMaintenanceController::class)->name('
 Route::get('settings', [PanelSettingsController::class, 'index'])->name('settings.index');
 Route::post('settings/notifications/test', [PanelSettingsController::class, 'test'])->name('settings.test-email')
     ->middleware('throttle:3,1');
+foreach (PanelSettings::MOVED as $old => $page) {
+    Route::get("settings/{$old}", RedirectController::class)->defaults('destination', "/admin/settings/{$page}")->defaults('status', 302)->name("settings.moved.{$old}");
+}
 Route::get('settings/{category}', [PanelSettingsController::class, 'edit'])->name('settings.edit')
     ->whereIn('category', array_keys(PanelSettings::CATEGORIES));
 Route::put('settings/{category}', [PanelSettingsController::class, 'update'])->name('settings.update')
-    ->whereIn('category', array_keys(array_filter(PanelSettings::CATEGORIES)));
+    ->whereIn('category', array_keys(PanelSettings::CATEGORIES));
 // Logo and favicon (docs/adr/0053).
 Route::post('settings/branding/images/{image}', [BrandingImageController::class, 'store'])->name('settings.branding.store')
     ->whereIn('image', array_keys(Branding::IMAGES))->middleware('throttle:20,1');

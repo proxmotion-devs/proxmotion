@@ -104,42 +104,42 @@ class PanelSettingsTest extends AdminTestCase
         $to = ['panel_backup_email' => 'vault@example.com'];
         $editor = User::factory()->withPermissions([Permission::SettingsView, Permission::SettingsManage])->withTwoFactor()->create();
         $this->actingAs($editor);
-        $this->saveCategory('panel_backups', $to)->assertForbidden();
-        $this->saveCategory('panel_backups', ['panel_backup_email_max_mb' => 50])->assertForbidden();
-        $this->saveCategory('panel_backups')->assertSessionHasNoErrors();
+        $this->saveCategory('backups', $to)->assertForbidden();
+        $this->saveCategory('backups', ['panel_backup_email_max_mb' => 50])->assertForbidden();
+        $this->saveCategory('backups')->assertSessionHasNoErrors();
         $this->assertSame(10, PanelSettings::get('panel_backup_keep'));
         $this->get(route('admin.settings.edit', 'general'))->assertInertia(fn (Assert $page) => $page
             ->missing('settings.panel_backup_email')->missing('settings.panel_backup_email_max_mb'));
 
         $this->actingAs(User::factory()->withPermissions([Permission::PanelBackupsManage])->withTwoFactor()->create());
-        $this->saveCategory('panel_backups', $to)->assertForbidden();
+        $this->saveCategory('backups', $to)->assertForbidden();
         $this->actingAs(User::factory()->withTwoFactor()->create());
-        $this->saveCategory('panel_backups', $to)->assertRedirect(route('password.confirm'));
+        $this->saveCategory('backups', $to)->assertRedirect(route('password.confirm'));
         $this->assertNull(PanelSettings::get('panel_backup_email'));
         // What was typed is there again after the password, once, and only on its page.
-        $this->get(route('admin.settings.edit', 'panel_backups'))->assertInertia(fn (Assert $page) => $page
+        $this->get(route('admin.settings.edit', 'backups'))->assertInertia(fn (Assert $page) => $page
             ->where('settings.panel_backup_email', 'vault@example.com')
             ->where('settings.panel_backup_keep', 10)
             ->hasFlash('toast.message', 'Password confirmed. Save the settings again to apply your changes.'));
-        $this->get(route('admin.settings.edit', 'panel_backups'))->assertInertia(fn (Assert $page) => $page
+        $this->get(route('admin.settings.edit', 'backups'))->assertInertia(fn (Assert $page) => $page
             ->where('settings.panel_backup_email', null));
         $this->withSession(['auth.password_confirmed_at' => now()->timestamp]);
-        $this->saveCategory('panel_backups', $to)->assertSessionHasNoErrors();
-        $this->saveCategory('panel_backups', ['panel_backup_email' => 'other@example.com', 'panel_backup_email_max_mb' => 50])->assertSessionHasNoErrors();
+        $this->saveCategory('backups', $to)->assertSessionHasNoErrors();
+        $this->saveCategory('backups', ['panel_backup_email' => 'other@example.com', 'panel_backup_email_max_mb' => 50])->assertSessionHasNoErrors();
         $entry = AuditLog::query()->where('action', 'settings.updated')->latest('id')->firstOrFail();
         $this->assertSame(['from' => 'vault@example.com', 'to' => 'other@example.com'], $entry->properties['changes']['panel_backup_email']);
         $this->assertSame(50, PanelSettings::get('panel_backup_email_max_mb'));
-        $this->saveCategory('panel_backups', ['panel_backup_email' => '', 'panel_backup_email_max_mb' => 1])->assertSessionHasNoErrors();
+        $this->saveCategory('backups', ['panel_backup_email' => '', 'panel_backup_email_max_mb' => 1])->assertSessionHasNoErrors();
         $this->assertNull(PanelSettings::get('panel_backup_email'));
     }
 
     public function test_backup_email_accepts_one_address_and_a_limit_of_one_to_fifty(): void
     {
         foreach ([0, 51, 1.5] as $limit) {
-            $this->saveCategory('panel_backups', ['panel_backup_email_max_mb' => $limit])->assertSessionHasErrors('panel_backup_email_max_mb');
+            $this->saveCategory('backups', ['panel_backup_email_max_mb' => $limit])->assertSessionHasErrors('panel_backup_email_max_mb');
         }
         foreach (['invalid', 'one@example.com,two@example.com', "a@example.com\r\nBcc: b@example.com"] as $address) {
-            $this->saveCategory('panel_backups', ['panel_backup_email' => $address])->assertSessionHasErrors('panel_backup_email');
+            $this->saveCategory('backups', ['panel_backup_email' => $address])->assertSessionHasErrors('panel_backup_email');
         }
     }
 
@@ -155,7 +155,7 @@ class PanelSettingsTest extends AdminTestCase
     public function test_it_opens_the_first_page()
     {
         $this->get(route('admin.settings.index'))
-            ->assertRedirect(route('admin.settings.edit', 'servers'));
+            ->assertRedirect(route('admin.settings.edit', 'general'));
     }
 
     public function test_it_shows_the_values_from_env_until_saved()
@@ -195,8 +195,10 @@ class PanelSettingsTest extends AdminTestCase
     public function test_it_refuses_unknown_pages_and_saving_the_env_page()
     {
         $this->get('/admin/settings/nope')->assertNotFound();
-        $this->get(route('admin.settings.edit', 'environment'))->assertOk();
-        $this->put(route('admin.settings.update', 'environment'), [])->assertMethodNotAllowed();
+        foreach (PanelSettings::MOVED as $old => $page) {
+            $this->get("/admin/settings/{$old}")->assertRedirect("/admin/settings/{$page}");
+            $this->put("/admin/settings/{$old}", [])->assertMethodNotAllowed();
+        }
     }
 
     public function test_saved_values_win_over_env_and_are_audited()
@@ -237,8 +239,8 @@ class PanelSettingsTest extends AdminTestCase
         $entries = AuditLog::query()->where('action', 'settings.updated')->orderBy('id')->get();
         $this->assertSame('daily', PanelSettings::get('panel_backup_schedule'));
         $this->assertSame(['s3'], PanelSettings::get('panel_backup_targets'));
-        $this->assertCount(9, $entries);
-        $this->assertSame(['from' => false, 'to' => true], $entries->first()->properties['changes']['cross_cluster_moves']);
+        $this->assertCount(8, $entries);
+        $this->assertSame(['from' => false, 'to' => true], $entries->firstWhere(fn (AuditLog $entry): bool => isset($entry->properties['changes']['cross_cluster_moves']))?->properties['changes']['cross_cluster_moves']);
     }
 
     public function test_a_page_saves_only_its_own_settings()
@@ -272,7 +274,7 @@ class PanelSettingsTest extends AdminTestCase
             'docs_url' => '',
         ];
 
-        foreach (['servers', 'network', 'general'] as $category) {
+        foreach (['servers', 'security', 'general'] as $category) {
             $this->saveCategory($category, $empty)->assertSessionHasNoErrors();
         }
 
@@ -318,7 +320,7 @@ class PanelSettingsTest extends AdminTestCase
 
         $this->saveCategory('servers', $invalid)->assertSessionHasErrors(['min_vmid', 'move_deadline_minutes', 'verify_dns_name']);
         $this->saveCategory('backups', $invalid)->assertSessionHasErrors(['backup_deadline_minutes', 'backup_window_start', 'backup_window_end', 'backups_per_node', 'backups_keep_terminated_days']);
-        $this->saveCategory('network', $invalid)->assertSessionHasErrors(['protected_networks']);
+        $this->saveCategory('security', $invalid)->assertSessionHasErrors(['protected_networks']);
         $this->saveCategory('general', $invalid)->assertSessionHasErrors(['docs_url', 'storage_critical_percent']);
         $this->saveCategory('usage', $invalid)->assertSessionHasErrors(['traffic_reset_day', 'traffic_action', 'usage_cpu_percent', 'usage_window_minutes']);
         $this->saveCategory('branding', $invalid)->assertSessionHasErrors(['brand_name', 'brand_color', 'support_email', 'support_url']);

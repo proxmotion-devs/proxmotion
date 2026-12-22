@@ -8,6 +8,8 @@ import { Head } from '@inertiajs/vue3';
 import AppearanceTabs from '@/components/AppearanceTabs.vue';
 import Heading from '@/components/Heading.vue';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
+import ThemeManager from '@/components/ThemeManager.vue';
+import ThemePreview from '@/components/ThemePreview.vue';
 
 defineOptions({
     layout: {
@@ -61,14 +63,32 @@ const { choices, selected, panelTheme, locked, pending, choose } =
             v-else
             role="radiogroup"
             :aria-label="$t('Theme')"
-            class="grid gap-2 sm:grid-cols-2"
+            class="grid gap-4 sm:grid-cols-2"
         >
+            <button
+                v-for="item in choices"
+                :key="item.key"
+                type="button"
+                role="radio"
+                :aria-checked="selected === item.key"
+                :disabled="pending"
+                class="overflow-hidden rounded-lg border text-left text-sm transition-colors hover:bg-accent disabled:opacity-60 aria-checked:border-primary aria-checked:ring-1 aria-checked:ring-primary"
+                @click="choose(item.key)"
+            >
+                <ThemePreview :theme="item" />
+                <span class="flex items-center justify-between gap-2 p-3">
+                    <span class="font-medium">{{ item.name }}</span>
+                    <span v-if="item.version" class="text-muted-foreground">{{
+                        item.version
+                    }}</span>
+                </span>
+            </button>
             <button
                 type="button"
                 role="radio"
                 :aria-checked="selected === null"
                 :disabled="pending"
-                class="rounded-md border p-3 text-left text-sm transition-colors hover:bg-accent disabled:opacity-60 aria-checked:border-primary aria-checked:ring-1 aria-checked:ring-primary"
+                class="rounded-lg border p-3 text-left text-sm transition-colors hover:bg-accent disabled:opacity-60 aria-checked:border-primary aria-checked:ring-1 aria-checked:ring-primary"
                 @click="choose(null)"
             >
                 <span class="block font-medium">{{
@@ -78,21 +98,15 @@ const { choices, selected, panelTheme, locked, pending, choose } =
                     $t('Now :theme', { theme: panelTheme })
                 }}</span>
             </button>
-            <button
-                v-for="item in choices"
-                :key="item.key"
-                type="button"
-                role="radio"
-                :aria-checked="selected === item.key"
-                :disabled="pending"
-                class="rounded-md border p-3 text-left text-sm transition-colors hover:bg-accent disabled:opacity-60 aria-checked:border-primary aria-checked:ring-1 aria-checked:ring-primary"
-                @click="choose(item.key)"
-            >
-                <span class="block font-medium">{{ item.name }}</span>
-                <span v-if="item.version" class="block text-muted-foreground">{{
-                    item.version
-                }}</span>
-            </button>
         </div>
+    </div>
+
+    <div v-if="manage" class="space-y-6">
+        <Heading
+            variant="small"
+            title="Theme of the panel"
+            description="What the sign-in page and everyone without a choice of their own see, and the installed themes."
+        />
+        <ThemeManager v-bind="manage" />
     </div>
 </template>

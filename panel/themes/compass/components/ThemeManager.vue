@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
 import { useThemes, type ThemesProps } from '@proxmotion/theme-sdk';
 const props = defineProps<ThemesProps>();
 const { form, inspect, input, submit } = useThemes(props);
 </script>
 <template>
-    <Head :title="$t('Themes')" />
     <section>
-        <h1>{{ $t('Themes') }}</h1>
+        <h2>{{ $t('Theme of the panel') }}</h2>
         <div
             v-if="devServer"
             role="status"
@@ -40,7 +38,7 @@ const { form, inspect, input, submit } = useThemes(props);
             {{ $t('Restore default') }}
         </button>
         <article v-for="theme in themes" :key="theme.key">
-            <h2>{{ theme.name }} {{ theme.version }}</h2>
+            <h3>{{ theme.name }} {{ theme.version }}</h3>
             <strong v-if="active === theme.key">{{ $t('Active') }}</strong
             ><button
                 v-else

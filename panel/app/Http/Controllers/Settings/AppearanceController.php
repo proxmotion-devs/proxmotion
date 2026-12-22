@@ -11,6 +11,8 @@ use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -34,7 +36,26 @@ class AppearanceController extends Controller
             'theme' => $user->theme !== null && in_array($user->theme, array_column($choices, 'key'), true) ? $user->theme : null,
             'panelTheme' => collect($choices)->firstWhere('key', $panel)['name'] ?? 'Default',
             'themeLocked' => (bool) config('proxmotion.force_default'),
+            'manage' => Gate::forUser($user)->allows('manage-themes') ? $this->manage($request, $themes) : null,
         ]);
+    }
+
+    /**
+     * The panel-wide theme and the installed packages, for those who manage them.
+     *
+     * @return array<string, mixed>
+     */
+    private function manage(Request $request, Themes $themes): array
+    {
+        return [
+            'themes' => $themes->listing(), 'active' => $themes->active(), 'selected' => PanelSettings::theme(),
+            'forced' => (bool) config('proxmotion.force_default'),
+            'feed' => filled(config('proxmotion.theme_feed')),
+            // A Vite development server (public/hot) serves the theme it was started with.
+            'devServer' => Vite::isRunningHot(),
+            'inspection' => $request->session()->get('themeInspection'),
+            'updates' => $request->session()->get('themeUpdates'),
+        ];
     }
 
     public function update(Request $request, Themes $themes): RedirectResponse

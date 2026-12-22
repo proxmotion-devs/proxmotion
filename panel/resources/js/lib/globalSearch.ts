@@ -12,7 +12,7 @@ import { index as packages } from '@/routes/admin/packages';
 import { index as templates } from '@/routes/admin/os-templates';
 import { index as apps } from '@/routes/admin/apps';
 import { index as users } from '@/routes/admin/users';
-import { index as themes } from '@/routes/admin/themes';
+import { edit as themes } from '@/routes/appearance';
 import { index as updates } from '@/routes/admin/updates';
 import { index as panelBackups } from '@/routes/admin/panel-backups';
 import { index as settings, edit } from '@/routes/admin/settings';
