@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
+use Inertia\Testing\AssertableInertia as Assert;
 use LogicException;
 use Tests\Concerns\ReplacesArtisanCommands;
 use Tests\TestCase;
@@ -306,6 +307,16 @@ class UpgradePanelTest extends TestCase
 
         $this->assertTrue(app()->isDownForMaintenance());
         $this->assertNull(Cache::get('illuminate:queue:restart'));
+
+        // Nobody can open Updates now: the page itself says that the upgrade failed.
+        $page = fn (bool $stopped) => $this->get('/login')->assertServiceUnavailable()
+            ->assertInertia(fn (Assert $page) => $page->component('errors/Show')->where('stopped', $stopped));
+        $page(true);
+
+        // An administrator's own maintenance mode later on is not a failed upgrade.
+        $this->artisan('up');
+        $this->artisan('down');
+        $page(false);
     }
 
     public function test_missing_requirements_stop_the_upgrade_before_maintenance()

@@ -22,7 +22,7 @@ SDK imports: ReportTable, ReportsProps, ServerStatus, StatusTone, mergeClasses, 
 
 Phase 2 | pages/errors/Show.vue | covered
 Status, translated recovery actions and safe guest navigation.
-Inputs: status, reference?
+Inputs: status, reference?, stopped?
 Controller routes: @/routes/admin:dashboard
 SDK imports: ErrorPageProps, useErrorPage
 

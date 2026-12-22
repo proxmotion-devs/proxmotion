@@ -10,6 +10,8 @@ export type Props = {
     status: 403 | 404 | 500 | 503;
     /** The number a server error is found under on the Errors page. */
     reference?: string | null;
+    /** In maintenance: an upgrade failed and waits for an administrator. */
+    stopped?: boolean;
 };
 
 export function useShow(props: Readonly<Props>) {
@@ -37,7 +39,17 @@ export function useShow(props: Readonly<Props>) {
         },
     } as const;
 
-    const text = computed(() => texts[props.status] ?? texts[500]);
+    const stopped = {
+        title: 'The update stopped',
+        description:
+            'The panel stays closed until an administrator finishes or undoes the update on the server.',
+    } as const;
+
+    const text = computed(() =>
+        props.status === 503 && props.stopped
+            ? stopped
+            : (texts[props.status] ?? texts[500]),
+    );
     const signedIn = computed(() => Boolean(usePage().props.auth?.user));
 
     setLayoutProps({

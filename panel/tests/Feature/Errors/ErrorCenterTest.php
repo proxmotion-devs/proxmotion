@@ -119,6 +119,7 @@ class ErrorCenterTest extends AdminTestCase
 
     public function test_solved_errors_move_to_the_past_problems_with_how_that_was_confirmed(): void
     {
+        $this->freezeSecond();
         // Opening the page looks at the health checks too.
         $source = Mockery::mock(HealthSource::class);
         $source->shouldReceive('checks')->andReturn([]);
