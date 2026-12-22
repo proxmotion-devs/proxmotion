@@ -16,6 +16,8 @@ use App\Domain\Errors\WorkerActivity;
 use App\Domain\Networking\ReverseDns\ReverseDnsFailed;
 use App\Domain\PanelBackups\PanelBackupFailed;
 use App\Domain\Servers\ServerVerifier;
+use App\Domain\Health\HealthCheck;
+use App\Domain\Health\PanelHealthSource;
 use App\Enums\AppRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -192,8 +194,13 @@ class ErrorRecorderTest extends TestCase
         config(['queue.default' => 'redis']);
         WorkerActivity::started('redis');
         $this->travel(10)->minutes();
+        Cache::put('health:scheduler', now()->timestamp, 600);
         app(HealthErrors::class)->collect();
         $this->assertNull($worker());
+        // The page says so too, instead of asking for a restart that would end the job.
+        $check = collect(app(PanelHealthSource::class)->checks())->firstOrFail(fn (HealthCheck $check): bool => $check->key === 'worker');
+        $this->assertSame('unknown', $check->status);
+        $this->assertStringContainsString('busy with a long job', $check->message);
 
         WorkerActivity::ended('redis');
         $this->travel(4)->minutes();

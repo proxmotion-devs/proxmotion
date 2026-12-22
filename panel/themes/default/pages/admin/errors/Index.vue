@@ -185,7 +185,7 @@ const { formatDateTime } = useFormatters();
                                 }}
                             </span>
                         </td>
-                        <td class="px-3 py-2 break-all">
+                        <td class="min-w-44 px-3 py-2 wrap-anywhere">
                             {{ error.subject.label ?? '—' }}
                         </td>
                         <td class="px-3 py-2 tabular-nums">
