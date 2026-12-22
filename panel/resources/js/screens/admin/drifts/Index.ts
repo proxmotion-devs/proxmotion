@@ -8,6 +8,7 @@ export type Props = {
 
 import { trans } from 'laravel-vue-i18n';
 import { useDateTime } from '@/composables/useDateTime';
+import { hasCardProblem, hasFirewallProblem } from '@/lib/driftProblems';
 import { formatMib } from '@/lib/format';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import {
@@ -43,6 +44,12 @@ export function useDriftActions(props: {
         firewall_mismatch: 'Anti-spoofing is not working',
     };
 
+    /** The title of one drift: a differing network card is not a spoofing gap. */
+    const driftLabel = (drift: Drift): string =>
+        hasCardProblem(drift) && !hasFirewallProblem(drift)
+            ? 'Network card differs from the panel'
+            : typeLabels[drift.type];
+
     // What FirewallChecker found (docs/adr/0033), English keys.
     const firewallProblems: Record<string, string> = {
         firewall_off: 'the VM firewall is off',
@@ -51,7 +58,14 @@ export function useDriftActions(props: {
         radv_on: 'router advertisements are allowed',
         interface_firewall_off: 'a network card has no firewall flag',
         dhcp_server_allowed: 'the DHCP server rules are missing',
+        // Found before 1.0.8-beta.3, which tells the differences apart.
         network_cards_differ: 'a network card differs from the panel',
+        network_card_missing: 'a network card is missing',
+        network_card_bridge_mismatch: 'a network card is on another bridge',
+        network_card_vlan_mismatch: 'a network card has another VLAN tag',
+        network_card_mac_mismatch: 'a network card has another MAC address',
+        network_cards_invalid:
+            'the addresses do not fit the network cards of the server',
         addresses_differ: 'the IP set differs from the panel',
         isolation_rules_missing:
             'the isolation rules are missing or out of order',
@@ -76,6 +90,59 @@ export function useDriftActions(props: {
             : `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
     };
 
+    // One line per card setting that differs, with both values.
+    const cardTexts: Record<string, string> = {
+        network_card_bridge_mismatch:
+            ':card is on bridge :actual instead of :expected.',
+        network_card_vlan_mismatch:
+            ':card has VLAN tag :actual instead of :expected.',
+        network_card_mac_mismatch:
+            ':card has MAC address :actual instead of :expected.',
+        network_card_missing:
+            ':card is missing; its recorded MAC address is :expected.',
+    };
+
+    // How to put a card right, from FirewallChecker::repair(); drifts found before have none.
+    const repairTexts: Record<string, string> = {
+        apply_again:
+            'To write bridge, VLAN tag and MAC address back, open the server and choose Edit IP addresses, then Apply again.',
+        container:
+            'The panel cannot change the network card of a container: correct it in Proxmox, or reinstall the server.',
+        mac: 'The panel changes nothing on this VM while net0 does not have its recorded MAC address: set it in Proxmox first, then open the server and choose Edit IP addresses, then Apply again.',
+    };
+
+    /** What differs on each network card, and how the panel writes it back. */
+    const cardDifferences = (actual: Drift['actual']): string[] => {
+        const problems = list(actual?.problems);
+        const differences = Array.isArray(actual?.differences)
+            ? (actual.differences as unknown as {
+                  card: string;
+                  problem: string;
+                  expected: string | null;
+                  actual: string | null;
+              }[])
+            : [];
+        const lines = differences
+            .filter((item) => cardTexts[item.problem])
+            .map((item) =>
+                trans(cardTexts[item.problem], {
+                    card: item.card,
+                    expected: item.expected ?? trans('none'),
+                    actual: item.actual ?? trans('none'),
+                }),
+            );
+
+        return problems.some((problem) => problem.startsWith('network_card_'))
+            ? [
+                  ...lines,
+                  trans(
+                      repairTexts[String(actual?.repair)] ??
+                          repairTexts.apply_again,
+                  ),
+              ]
+            : lines;
+    };
+
     const resources = (values: Drift['expected']) =>
         values
             ? `${String(values.cpu_cores)} vCPU · ${formatMib(Number(values.memory_mib))} · ${formatMib(Number(values.disk_mib))}`
@@ -98,7 +165,8 @@ export function useDriftActions(props: {
                 result.push('power');
                 break;
             case 'firewall_mismatch':
-                if (drift.server) result.push('firewall');
+                if (drift.server && hasFirewallProblem(drift))
+                    result.push('firewall');
                 break;
         }
         return [...result, 'dismiss'];
@@ -127,7 +195,9 @@ export function useDriftActions(props: {
         choices,
         resolve,
         typeLabels,
+        driftLabel,
         problemSentence,
+        cardDifferences,
         resources,
         list,
         formatDateTime,

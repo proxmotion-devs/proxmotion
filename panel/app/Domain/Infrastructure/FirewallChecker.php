@@ -13,10 +13,13 @@ use App\Models\Cluster;
 use App\Models\IpAddress;
 use App\Models\Server;
 use App\Models\ServerDrift;
+use App\Provisioning\Exceptions\ForeignVm;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Network\GuestIsolation;
 use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Network\ServerFirewall;
+use App\Provisioning\VmOwnership;
 use App\Proxmox\Data\VmResource;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClientFactory;
@@ -43,6 +46,7 @@ final readonly class FirewallChecker
         private ProxmoxClientFactory $clients,
         private GuestIsolation $isolation,
         private ServerFirewall $serverFirewall,
+        private VmOwnership $ownership,
     ) {}
 
     /**
@@ -93,6 +97,10 @@ final readonly class FirewallChecker
                 Log::warning('Could not read the VM firewall of a server.', ['server' => $server->uuid, 'error' => $e->getMessage()]);
 
                 continue;
+            } catch (ProvisioningException $e) {
+                // Its addresses need cards it cannot have: a finding about this server, never the end of the sync.
+                Log::warning('The addresses of a server do not fit its network cards.', ['server' => $server->uuid, 'error' => $e->getMessage()]);
+                $problems = ['problems' => ['network_cards_invalid'], 'expected' => [], 'missing' => [], 'extra' => [], 'cards' => [], 'differences' => [], 'repair' => null];
             }
 
             $server->forceFill(['firewall_checked_at' => now()])->save();
@@ -102,6 +110,8 @@ final readonly class FirewallChecker
                 $findings[] = [DriftType::FirewallMismatch, $server->vmid, $server->id, ['addresses' => $problems['expected']], [
                     'problems' => $problems['problems'],
                     'cards' => $problems['cards'],
+                    'differences' => $problems['differences'],
+                    'repair' => $problems['repair'],
                     'missing' => $problems['missing'],
                     'extra' => $problems['extra'],
                 ]];
@@ -142,16 +152,17 @@ final readonly class FirewallChecker
             'vmid' => $server->vmid,
             'type' => DriftType::FirewallMismatch,
             'expected' => ['addresses' => $problems['expected']],
-            'actual' => ['cards' => $problems['cards'], 'problems' => $problems['problems'], 'missing' => $problems['missing'], 'extra' => $problems['extra']],
+            'actual' => ['cards' => $problems['cards'], 'differences' => $problems['differences'], 'repair' => $problems['repair'], 'problems' => $problems['problems'], 'missing' => $problems['missing'], 'extra' => $problems['extra']],
             'first_seen_at' => $drift->exists ? $drift->first_seen_at : now(),
             'last_seen_at' => now(),
         ])->save();
     }
 
     /**
-     * @return array{problems: list<string>, expected: list<string>, missing: list<string>, extra: list<string>, cards: array<string, list<string>>}
+     * @return array{problems: list<string>, expected: list<string>, missing: list<string>, extra: list<string>, cards: array<string, list<string>>, differences: list<array{card: string, problem: string, expected: string|null, actual: string|null}>, repair: string|null}
      *
      * @throws ProxmoxException
+     * @throws ProvisioningException when the addresses do not fit the server's cards
      */
     public function problems(QemuResource|LxcResource $guest, Server $server): array
     {
@@ -176,26 +187,31 @@ final readonly class FirewallChecker
         }
 
         $config = $guest->config($server->vmid) ?? [];
-        $cards = (new NetworkCards)->cards($server);
+        // A server without addresses still has net0, whose firewall flag and IP set count.
+        $cards = (new NetworkCards)->cards($server) ?: [0 => ['bridge' => null, 'vlan_tag' => null, 'mac' => $server->mac_address, 'addresses' => []]];
         $cardProblems = [];
+        $differences = [];
         foreach ($cards as $index => $card) {
             $name = 'net'.$index;
             $value = (string) ($config[$name] ?? '');
+
+            if ($value === '') {
+                $problems[] = 'network_card_missing';
+                $cardProblems[$name][] = 'network_card_missing';
+                $differences[] = ['card' => $name, 'problem' => 'network_card_missing', 'expected' => $card['mac'], 'actual' => null];
+
+                continue;
+            }
+
             if (! QemuResource::interfaceFirewalled($value)) {
                 $problems[] = 'interface_firewall_off';
                 $cardProblems[$name][] = 'interface_firewall_off';
             }
-            if (count($cards) > 1) {
-                $optionsOfCard = [];
-                foreach (explode(',', $value) as $part) {
-                    [$key, $text] = array_pad(explode('=', $part, 2), 2, '');
-                    $optionsOfCard[$key] = $text;
-                }
-                $mac = (new NetworkConfig)->macAddress(['net0' => $value]);
-                if (($optionsOfCard['bridge'] ?? null) !== $card['bridge'] || (isset($optionsOfCard['tag']) ? (int) $optionsOfCard['tag'] : null) !== $card['vlan_tag'] || ($card['mac'] !== null && strcasecmp((string) $mac, $card['mac']) !== 0)) {
-                    $problems[] = 'network_cards_differ';
-                    $cardProblems[$name][] = 'network_cards_differ';
-                }
+
+            foreach (self::differences($value, $card) as $problem => [$wanted, $found]) {
+                $problems[] = $problem;
+                $cardProblems[$name][] = $problem;
+                $differences[] = ['card' => $name, 'problem' => $problem, 'expected' => $wanted, 'actual' => $found];
             }
         }
 
@@ -272,7 +288,74 @@ final readonly class FirewallChecker
             $problems[] = 'addresses_differ';
         }
 
-        return ['problems' => array_values(array_unique($problems)), 'expected' => $expected, 'missing' => $missing, 'extra' => $extra, 'cards' => $cardProblems];
+        return ['problems' => array_values(array_unique($problems)), 'expected' => $expected, 'missing' => $missing, 'extra' => $extra, 'cards' => $cardProblems, 'differences' => $differences, 'repair' => $differences === [] ? null : $this->repair($guest, $server, $config)];
+    }
+
+    /**
+     * How a differing card is put right: `apply_again` by the panel;
+     * `container` only in Proxmox, as containers have no address tasks; `mac`
+     * once net0 has its recorded MAC address again in Proxmox, since until
+     * then nothing ties the VM to the server and every task is refused.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function repair(QemuResource|LxcResource $guest, Server $server, array $config): string
+    {
+        if ($guest instanceof LxcResource) {
+            return 'container';
+        }
+
+        try {
+            $this->ownership->assertConfig($config, $server);
+        } catch (ForeignVm) {
+            return 'mac';
+        }
+
+        return 'apply_again';
+    }
+
+    /**
+     * What a card has against what the panel recorded (docs/adr/0076). A card
+     * whose MAC address the panel does not know yet, or without an address
+     * (no bridge known), is not compared in that point.
+     *
+     * @param  array{bridge: string|null, vlan_tag: int|null, mac: string|null, addresses: list<IpAddress>}  $card
+     * @return array<string, array{string|null, string|null}> expected and found per problem
+     */
+    private static function differences(string $value, array $card): array
+    {
+        $options = [];
+
+        foreach (explode(',', $value) as $part) {
+            [$key, $text] = array_pad(explode('=', trim($part), 2), 2, '');
+            $options[$key] = $text;
+        }
+
+        $differences = [];
+
+        if ($card['bridge'] !== null) {
+            $bridge = $options['bridge'] ?? null;
+            $vlan = isset($options['tag']) ? (int) $options['tag'] : null;
+
+            if ($bridge !== $card['bridge']) {
+                $differences['network_card_bridge_mismatch'] = [$card['bridge'], $bridge];
+            }
+
+            if ($vlan !== $card['vlan_tag']) {
+                $differences['network_card_vlan_mismatch'] = [
+                    $card['vlan_tag'] === null ? null : (string) $card['vlan_tag'],
+                    $vlan === null ? null : (string) $vlan,
+                ];
+            }
+        }
+
+        $mac = (new NetworkConfig)->macAddress(['net0' => $value]);
+
+        if ($card['mac'] !== null && strcasecmp((string) $mac, $card['mac']) !== 0) {
+            $differences['network_card_mac_mismatch'] = [strtolower($card['mac']), $mac];
+        }
+
+        return $differences;
     }
 
     /**

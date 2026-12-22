@@ -20,15 +20,23 @@ const { t } = useLocale();
 const { previous, next, pages } = usePagination(() => props.drifts);
 const showIgnored = ref(false);
 const filter = ref('');
-const { pending, resolve, choices, typeLabels, list, problemSentence } =
-    useDriftActions({
-        get drifts() {
-            return showIgnored.value ? props.ignored : props.drifts.data;
-        },
-        get ignored() {
-            return showIgnored.value;
-        },
-    });
+const {
+    pending,
+    resolve,
+    choices,
+    typeLabels,
+    driftLabel,
+    list,
+    problemSentence,
+    cardDifferences,
+} = useDriftActions({
+    get drifts() {
+        return showIgnored.value ? props.ignored : props.drifts.data;
+    },
+    get ignored() {
+        return showIgnored.value;
+    },
+});
 const labels = {
     accept: 'Accept Proxmox values',
     restore: 'Show again',
@@ -79,7 +87,7 @@ function run(d: Drift, action: DriftAction) {
             :key="d.uuid"
         >
             <h2>
-                {{ $t(typeLabels[d.type]) }} · {{ d.cluster.name }} ·
+                {{ $t(driftLabel(d)) }} · {{ d.cluster.name }} ·
                 {{ d.vmid }}
             </h2>
             <Link
@@ -90,6 +98,13 @@ function run(d: Drift, action: DriftAction) {
             <p>{{ d.expected }} → {{ d.actual }}</p>
             <p v-if="d.type === 'firewall_mismatch'">
                 {{ problemSentence(d.actual?.problems) }}
+                <span
+                    v-for="line in cardDifferences(d.actual)"
+                    :key="line"
+                    class="block"
+                    data-test="card-difference"
+                    >{{ line }}</span
+                >
             </p>
             <Link
                 v-if="!showIgnored && d.type === 'unmanaged_vm'"

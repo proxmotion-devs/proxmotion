@@ -111,6 +111,7 @@ const {
     agentDown,
     everydayBlocked,
     firewallDrift,
+    cardDrift,
     offerAntiSpoofing,
     antiSpoofingOn,
     toggleTestServer,
@@ -502,6 +503,12 @@ const { choose, processing, submitting } = controller;
                                 class="ml-2 align-middle"
                                 tone="warning"
                                 label="Anti-spoofing off"
+                            />
+                            <StatusBadge
+                                v-else-if="cardDrift"
+                                class="ml-2 align-middle"
+                                tone="warning"
+                                label="Network card differs"
                             />
                         </h2>
                         <div

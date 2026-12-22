@@ -59,6 +59,7 @@ for (const locale of ['en', 'tr']) {
                             package: 'small',
                             addresses: [],
                             unprotected: false,
+                            card_drift: false,
                         },
                     ],
                 },

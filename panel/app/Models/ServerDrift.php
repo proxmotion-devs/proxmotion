@@ -73,6 +73,39 @@ class ServerDrift extends Model
     }
 
     /**
+     * Whether a problem of a firewall drift is about a network card (its
+     * bridge, VLAN tag or MAC address, docs/adr/0076) and not the VM firewall:
+     * Enable anti-spoofing does not write those.
+     */
+    public static function isCardProblem(string $problem): bool
+    {
+        return str_starts_with($problem, 'network_card');
+    }
+
+    /** Whether a firewall drift says that the VM firewall itself is wrong. */
+    public function hasFirewallProblem(): bool
+    {
+        $problems = $this->problems();
+
+        return $this->type === DriftType::FirewallMismatch
+            && ($problems === [] || array_filter($problems, fn (string $problem) => ! self::isCardProblem($problem)) !== []);
+    }
+
+    /** Whether a firewall drift says that a network card differs from the panel. */
+    public function hasCardProblem(): bool
+    {
+        return $this->type === DriftType::FirewallMismatch && array_filter($this->problems(), self::isCardProblem(...)) !== [];
+    }
+
+    /** @return list<string> */
+    private function problems(): array
+    {
+        $problems = $this->actual['problems'] ?? null;
+
+        return is_array($problems) ? array_values(array_filter($problems, is_string(...))) : [];
+    }
+
+    /**
      * Open drifts admins should see: a stopped VM of an active server only
      * once it has been stopped for the grace period (customers shut down too).
      *

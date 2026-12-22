@@ -498,6 +498,8 @@ export type ServerListItem = {
     addresses: string[];
     /** An open firewall drift: its VM firewall does not stop spoofing (docs/adr/0033). */
     unprotected: boolean;
+    /** A network card differs from the panel (docs/adr/0076). */
+    card_drift: boolean;
 };
 
 export type Task = {
