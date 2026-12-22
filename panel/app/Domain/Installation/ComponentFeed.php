@@ -79,7 +79,7 @@ class ComponentFeed
         }
         $answer = Process::timeout(min(2, $seconds))->run(['getent', 'ahostsv4', $host])->throw()->output();
         $address = strtok($answer, " \t\n");
-        if (! filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_GLOBAL_RANGE) || $address === '168.63.129.16') {
+        if (! is_string($address) || filter_var($address, FILTER_VALIDATE_IP, ['flags' => FILTER_FLAG_IPV4 | FILTER_FLAG_GLOBAL_RANGE]) !== $address || $address === '168.63.129.16') {
             throw new RuntimeException;
         }
 
