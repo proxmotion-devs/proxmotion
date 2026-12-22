@@ -43,6 +43,7 @@ assume_yes=0
 keep_database=0
 rollback_to=""
 rerun_command="proxmotion upgrade"
+rollback_record=""
 restore_archive=""
 
 usage() {
@@ -1045,6 +1046,8 @@ finish_native_upgrade() {
     if ! native_panel_up; then
         # The upgrade marker still identifies this as our own maintenance window.
         artisan "$release" down --retry=60 || die "The HTTP health check failed and maintenance mode could not be restored."
+        # Newer than the maintenance mode, the record of a rollback still belongs to it.
+        [ -z "$rollback_record" ] || touch "$rollback_record"
         die "The HTTP health check failed. Check nginx and panel logs, then rerun $rerun_command."
     fi
     as_app rm -f -- "$framework/proxmotion-upgrade.down"
@@ -1299,9 +1302,10 @@ native_dump_of() {
 
 # A rollback that stopped after it switched the version has nothing older to return to: the
 # installed version is its target by then. Its record ("<from> <target> <source>", the source a
-# panel backup, a .sql dump or "keep") lets the same command finish it.
+# panel backup, a .sql dump or "keep") lets the same command finish it, unless the panel was opened
+# in the meantime: restoring that backup would then delete what was changed since.
 read_pending_rollback() {
-    local pending="$1" installed="$2" from="" target="" source=""
+    local pending="$1" installed="$2" panel_closed="$3" from="" target="" source=""
     pending_from=""
     pending_source=""
     [ -f "$pending" ] || return 0
@@ -1311,9 +1315,23 @@ read_pending_rollback() {
     if ! version_is_valid "$from" || [ -z "$source" ]; then
         die "The unfinished rollback in $pending cannot be read. Nothing was changed."
     fi
+    if ! "$panel_closed" "$pending"; then
+        rm -f -- "$pending"
+        log "The rollback from $from to $target stopped, but the panel was opened since: it is not resumed."
+        return 0
+    fi
     pending_from="$from"
     pending_source="$source"
     log "Finishing the rollback from $from to $target"
+}
+
+native_panel_closed() {
+    local down="$PREFIX/shared/storage/framework/down"
+    [ -f "$down" ] && [ ! "$down" -nt "$1" ]
+}
+
+compose_panel_closed() {
+    ! compose_for_version "$(compose_configured_version)" exec -T nginx wget -q -T 15 -O /dev/null http://127.0.0.1/up 2> /dev/null
 }
 
 rollback_native() {
@@ -1325,11 +1343,12 @@ rollback_native() {
     current="$(tr -d '[:space:]' < "$PREFIX/current/panel/VERSION")"
     version_is_valid "$current" || die "The installed version is invalid: $current"
     target="$rollback_to"
-    read_pending_rollback "$pending" "$current"
+    read_pending_rollback "$pending" "$current" native_panel_closed
     if [ -n "$pending_from" ]; then
         target="$current"
         current="$pending_from"
-        keep_database=0
+        # Given now, --keep-database counts more than the source of the first run.
+        [ "$keep_database" = 0 ] || pending_source=keep
         case "$pending_source" in
             keep) keep_database=1 ;;
             *.sql) dump="$pending_source" ;;
@@ -1367,6 +1386,7 @@ rollback_native() {
 
     enter_upgrade_maintenance "$PREFIX/current"
     printf '%s %s %s\n' "$current" "$target" "$source" > "$pending"
+    rollback_record="$pending"
     switch_to_release
     load_saved_options
     configure_services
@@ -1419,11 +1439,11 @@ rollback_compose() {
     local current target backup="" pending=".proxmotion-rollback.pending" pending_from pending_source
     current="$(compose_configured_version)"
     target="$rollback_to"
-    read_pending_rollback "$pending" "$current"
+    read_pending_rollback "$pending" "$current" compose_panel_closed
     if [ -n "$pending_from" ]; then
         target="$current"
         current="$pending_from"
-        keep_database=0
+        [ "$keep_database" = 0 ] || pending_source=keep
         if [ "$pending_source" = keep ]; then keep_database=1; else backup="$pending_source"; fi
     fi
     [ -n "$target" ] || die "Compose keeps no older releases: give --to X.Y.Z. Nothing was changed."

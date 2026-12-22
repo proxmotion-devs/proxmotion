@@ -1,7 +1,29 @@
 import { router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { toast } from 'vue-sonner';
+import { onScopeDispose } from 'vue';
 import { hasUnsavedChanges } from '@/lib/unsavedChanges';
+
+const shown = new Set<() => boolean>();
+
+/**
+ * Marks a page as showing something it cannot show again, e.g. a new secret:
+ * while `present()` is true, an update of the panel never reloads the page by
+ * itself.
+ */
+export function useShownOnce(present: () => boolean): void {
+    shown.add(present);
+    onScopeDispose(() => shown.delete(present));
+}
+
+/** Dialogs hold forms and confirmations that rarely register their edits. */
+function isDialogOpen(): boolean {
+    return (
+        document.querySelector(
+            '[role="dialog"], [role="alertdialog"], dialog[open]',
+        ) !== null
+    );
+}
 
 function isTyping(): boolean {
     return (
@@ -32,7 +54,12 @@ export function initializeVersionReload(
             return;
         }
 
-        if (!hasUnsavedChanges() && !isTyping()) {
+        if (
+            !hasUnsavedChanges() &&
+            !isTyping() &&
+            !isDialogOpen() &&
+            ![...shown].some((present) => present())
+        ) {
             reload();
 
             return;

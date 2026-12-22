@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { toast } from 'vue-sonner';
 import { useUnsavedChanges } from '@/lib/unsavedChanges';
-import { initializeVersionReload } from '@/lib/versionReload';
+import { initializeVersionReload, useShownOnce } from '@/lib/versionReload';
 
 type Handler = (event: {
     detail: { url: URL; versionChange: boolean };
@@ -59,4 +59,32 @@ it('asks while something is being typed', () => {
 
     expect(reload).not.toHaveBeenCalled();
     expect(toast.info).toHaveBeenCalledOnce();
+});
+
+it.each(['<div role="dialog" />', '<dialog open />'])(
+    'asks while a dialog is open: %s',
+    (template) => {
+        const page = mount({ template }, { attachTo: document.body });
+        answer();
+        page.unmount();
+
+        expect(reload).not.toHaveBeenCalled();
+        expect(toast.info).toHaveBeenCalledOnce();
+    },
+);
+
+it('asks while the page shows a secret it cannot show again', () => {
+    let secret: string | null = 'whsec_example';
+    const page = mount({
+        setup: () => useShownOnce(() => secret !== null),
+        template: '<p />',
+    });
+    answer();
+    expect(reload).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledOnce();
+
+    secret = null;
+    answer();
+    page.unmount();
+    expect(reload).toHaveBeenCalledOnce();
 });

@@ -35,7 +35,7 @@ Komut:
 4. veritabanını hedefin kendi koduyla geri yükler (`panel-backups:restore`), ya da dökümü yeniden oluşturulan `proxmotion` veritabanına yetkileriyle birlikte yükler;
 5. servisleri başlatır, `/up` adresini denetler ve paneli yeniden açar.
 
-Kod değiştikten sonra bu adımlardan biri başarısız olursa panel kapalı kalır ve hedef sürüm artık kurulu sürümdür. Hatanın söylediği nedeni giderip aynı komutu yeniden çalıştırın: geri almayı aynı yedekle tamamlar (`/opt/proxmotion/rollback.pending`, Compose projesinde `.proxmotion-rollback.pending`). Tamamlanan bir yükseltme bu kaydı siler.
+Kod değiştikten sonra bu adımlardan biri başarısız olursa panel kapalı kalır ve hedef sürüm artık kurulu sürümdür. Hatanın söylediği nedeni giderip aynı komutu yeniden çalıştırın: geri almayı aynı yedekle tamamlar (`/opt/proxmotion/rollback.pending`, Compose projesinde `.proxmotion-rollback.pending`). Eklerseniz `--keep-database` burada da geçerlidir. Tamamlanan bir yükseltme bu kaydı siler. Bu arada paneli kendiniz açtıysanız (`artisan up` ya da `docker compose up -d`) sonraki geri alma da kaydı siler ve devam etmez: o yedeği geri yüklemek, sonradan yapılan değişiklikleri silerdi.
 
 Migration'lar hiçbir zaman `migrate:rollback` ile geri alınmaz: birçoğu silinen veriyi geri getiremez, yedeği geri yüklemek ise tam sonuç verir.
 

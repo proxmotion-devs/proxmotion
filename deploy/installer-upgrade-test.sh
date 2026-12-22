@@ -463,7 +463,7 @@ assert_file "$suite/up_attempts" 4
     require_release_files() { :; }
     load_saved_options() { :; }
     configure_services() { :; }
-    enter_upgrade_maintenance() { :; }
+    enter_upgrade_maintenance() { touch "$framework/down" "$framework/proxmotion-upgrade.down"; }
     switch_to_release() { ln -sfn "$release" "$PREFIX/current"; }
     start_units() { :; }
     artisan() {
@@ -471,6 +471,8 @@ assert_file "$suite/up_attempts" 4
         case "$2" in
             panel-backups:find) printf 'backup-uuid\n' ;;
             panel-backups:restore) [ "${restore_result:-success}" = success ] ;;
+            up) rm -f "$framework/down" ;;
+            down) touch "$framework/down" ;;
         esac
     }
     restore_result=failure expect_failure 'rerun sudo proxmotion rollback --to 0.1.8' rollback_native
@@ -495,6 +497,30 @@ assert_file "$suite/up_attempts" 4
     rollback_native > "$suite/result"
     if grep -q 'panel-backups:' "$suite/rollback"; then fail "A rollback that keeps the database touched it"; fi
     [ ! -e "$PREFIX/rollback.pending" ] || fail "A finished rollback stayed pending"
+
+    # Given on the second run, it counts more than the backup of the first.
+    keep_database=0
+    ln -sfn "$PREFIX/releases/0.1.9" "$PREFIX/current"
+    ( restore_result=failure expect_failure 'rerun sudo proxmotion rollback --to 0.1.8' rollback_native )
+    rm -f "$suite/rollback"
+    ( keep_database=1; rollback_native ) > "$suite/result"
+    if grep -q 'panel-backups:' "$suite/rollback"; then fail "The resumed rollback ignored --keep-database"; fi
+
+    # A panel opened since then has new changes: the old backup is not restored over them, also
+    # not in a maintenance mode an administrator started later.
+    for opened in open closed-later; do
+        ln -sfn "$PREFIX/releases/0.1.9" "$PREFIX/current"
+        ( restore_result=failure expect_failure 'rerun sudo proxmotion rollback --to 0.1.8' rollback_native )
+        rm -f "$suite/rollback" "$framework/down"
+        if [ "$opened" = closed-later ]; then
+            touch -d '1 minute ago' "$PREFIX/rollback.pending"
+            touch "$framework/down"
+        fi
+        expect_failure '0.1.8 is not older than the installed 0.1.8' rollback_native
+        [ ! -e "$suite/rollback" ] || fail "A rollback the administrator ended was resumed ($opened)"
+        [ ! -e "$PREFIX/rollback.pending" ] || fail "The record of an ended rollback stayed ($opened)"
+    done
+    rm -f "$framework/down" "$framework/proxmotion-upgrade.down"
 )
 
 parse_upgrade_options --compose
@@ -579,6 +605,9 @@ grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment
         case "$*" in
             *panel-backups:find*) printf 'backup-uuid\n' ;;
             *panel-backups:restore*) [ "${restore_result:-success}" = success ] ;;
+            stop*) rm -f "$suite/open" ;;
+            up*) touch "$suite/open" ;;
+            *127.0.0.1/up) [ -e "$suite/open" ] ;;
         esac
     }
     rm -f "$suite/rollback"
@@ -594,6 +623,12 @@ grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment
     if [ -e .proxmotion-rollback.pending ] || [ -e .proxmotion-upgrade.pending ]; then
         fail "A finished Compose rollback left something pending"
     fi
+    # Started by hand since then: not resumed.
+    printf '0.1.9 0.1.8 backup-uuid\n' > .proxmotion-rollback.pending
+    rm -f "$suite/rollback"
+    expect_failure '0.1.8 is not older than the configured 0.1.8' rollback_compose
+    if grep -q 'panel-backups:' "$suite/rollback"; then fail "A Compose rollback the administrator ended was resumed"; fi
+    [ ! -e .proxmotion-rollback.pending ] || fail "The record of an ended Compose rollback stayed"
 )
 
 # A first install gives the local Redis a password and loopback addresses through one

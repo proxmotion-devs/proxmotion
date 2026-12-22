@@ -35,7 +35,7 @@ The command:
 4. restores the database with the target's own code (`panel-backups:restore`), or loads the dump into a recreated `proxmotion` database with its grants;
 5. starts the services, checks `/up` and opens the panel again.
 
-If one of these steps fails after the code was switched, the panel stays closed and the target version is already the installed one. Fix the cause the error names and run the same command again: it finishes the rollback with the same backup (`/opt/proxmotion/rollback.pending`, or `.proxmotion-rollback.pending` in the Compose project). A finished upgrade forgets it.
+If one of these steps fails after the code was switched, the panel stays closed and the target version is already the installed one. Fix the cause the error names and run the same command again: it finishes the rollback with the same backup (`/opt/proxmotion/rollback.pending`, or `.proxmotion-rollback.pending` in the Compose project). `--keep-database` still applies when you add it. A finished upgrade forgets the record, and so does the next rollback when you opened the panel yourself in the meantime (`artisan up`, or `docker compose up -d`): restoring that backup would delete what was changed since.
 
 Migrations are never rolled back with `migrate:rollback`: many of them cannot bring dropped data back, and restoring the backup is exact.
 
