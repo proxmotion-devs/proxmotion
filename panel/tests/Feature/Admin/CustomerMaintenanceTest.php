@@ -33,6 +33,11 @@ final class CustomerMaintenanceTest extends AdminTestCase
                 ->missing('settings.customer_maintenance'));
         }
 
+        // Another administrator's page still offers the start: their input is refused, not dropped silently.
+        $this->put($url, ['active' => true, 'message' => 'Other'])->assertRedirect()
+            ->assertSessionHas('inertia.flash_data.toast.type', 'error');
+        $this->assertSame('<b>Network</b>', CustomerMaintenance::status()['message']);
+
         $this->put($url, ['active' => false])->assertRedirect();
         $this->assertDatabaseHas('audit_logs', ['action' => 'maintenance.ended', 'user_id' => $this->admin->id]);
         $this->get(route('admin.help'))->assertInertia(fn (Assert $view) => $view

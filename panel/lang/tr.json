@@ -3,6 +3,7 @@
     "Customer maintenance, time zone, console limits, drift reports and help.": "Müşteri bakım modu, saat dilimi, konsol sınırları, sapma raporları ve yardım.",
     "Start and end customer maintenance": "Müşteri bakım modunu başlatma ve sonlandırma",
     "Customer maintenance started.": "Müşteri bakım modu başlatıldı.",
+    "Customer maintenance is already active. End it first to change the message or end time.": "Müşteri bakım modu zaten etkin. Mesajı veya bitiş zamanını değiştirmek için önce sonlandırın.",
     "Customer maintenance ended.": "Müşteri bakım modu sonlandırıldı.",
     "Choose a future time in the panel time zone.": "Panelin saat dilimine göre gelecekte bir zaman seçin.",
     "Customer maintenance is active": "Müşteri bakım modu etkin",

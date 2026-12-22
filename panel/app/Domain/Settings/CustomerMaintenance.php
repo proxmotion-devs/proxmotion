@@ -31,26 +31,31 @@ final class CustomerMaintenance
             && ($state['until'] === null || CarbonImmutable::parse($state['until'])->isAfter(now()));
     }
 
-    public static function change(bool $active, ?string $message, ?CarbonImmutable $until, User $actor, ?string $ip): void
+    /** False when it was already started with another message or end, which stay. */
+    public static function change(bool $active, ?string $message, ?CarbonImmutable $until, User $actor, ?string $ip): bool
     {
-        DB::transaction(function () use ($active, $message, $until, $actor, $ip): void {
+        $done = DB::transaction(function () use ($active, $message, $until, $actor, $ip): bool {
             // Serialize switches and audit each transition once, even from two open tabs.
             $row = DB::table('settings')->where('key', self::KEY);
             $row->insertOrIgnore(['key' => self::KEY, 'value' => '{}']);
             $current = json_decode((string) $row->lockForUpdate()->value('value'), true, 512, JSON_THROW_ON_ERROR);
-            if (self::active($current) === $active) {
-                return;
-            }
-
             $state = [
                 'active' => $active,
                 'message' => $active ? $message : null,
                 'until' => $active ? $until?->utc()->toIso8601String() : null,
             ];
+            if (self::active($current) === $active) {
+                return ! $active || ($current['message'] === $state['message'] && $current['until'] === $state['until']);
+            }
+
             $row->update(['value' => json_encode($state, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
             AuditLog::record($active ? 'maintenance.started' : 'maintenance.ended', $actor, null, ['until' => $state['until']], $ip);
+
+            return true;
         });
 
         PanelSettings::flush();
+
+        return $done;
     }
 }
