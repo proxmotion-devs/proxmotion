@@ -2363,6 +2363,9 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [x] **CV4** — Check the high and critical bell alert, dismissal and one subscriber mail per advisory with and without update access. Fail twice, check the saved result and error, then restore service and check automatic recovery.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate, with older package versions pretended: 33 advisories, one mail to each subscriber who may update, none to the other.
 - [ ] **CV5** — On disposable installations jump several releases. Verify signatures, preflight, backup, native password and target confirmation, migration order, history and the new check. Reject a tampered archive.
+  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate: native Ubuntu 24.04 from
+  1.0.8-beta.4 to 1.0.8-beta.6 at once with a local archive: backup, migration, history and the new check. Signatures
+  and changed archives as in HA3. A jump to a published release remains open.
 
 ### 20.3 Totals with the audit
 
