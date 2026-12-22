@@ -427,6 +427,76 @@ wait_unit_active proxmotion-worker || fail "A unit that finished starting was re
 assert_file "$suite/starts" 0
 failed_unit=proxmotion-worker expect_failure 'proxmotion-worker is not active' finish_native_upgrade
 
+# PHP-FPM drops connections right after its reload: the health check is tried again.
+printf '0\n' > "$suite/up_attempts"
+# The installer's functions read these variables and call these stubs.
+# shellcheck disable=SC2034,SC2317,SC2329
+(
+    curl() {
+        local attempts
+        attempts="$(cat "$suite/up_attempts")"
+        printf '%s\n' "$((attempts + 1))" > "$suite/up_attempts"
+        [ "$attempts" -ge 2 ] || { printf 502; return 0; }
+        [ "$attempts" -ge 3 ] || { printf 000; return 7; }
+        printf 200
+    }
+    native_panel_up
+) || fail "A panel that answers after PHP-FPM's reload was refused"
+assert_file "$suite/up_attempts" 4
+
+# A rollback that stopped after the switch is finished by the same command, with the same source.
+# The installer's functions read these variables and call these stubs.
+# shellcheck disable=SC2034,SC2317,SC2329
+(
+    rm -rf -- "${PREFIX:?}/current" "$PREFIX/releases" "$PREFIX/rollback.pending"
+    rm -f -- "$framework/down"
+    for item in 0.1.8 0.1.9; do
+        mkdir -p "$PREFIX/releases/$item/panel/app/Console/Commands/PanelBackups"
+        printf '%s\n' "$item" > "$PREFIX/releases/$item/panel/VERSION"
+        touch "$PREFIX/releases/$item/panel/app/Console/Commands/PanelBackups/RestorePanelBackup.php"
+    done
+    ln -s "$PREFIX/releases/0.1.9" "$PREFIX/current"
+    assume_yes=1
+    keep_database=0
+    rollback_to=""
+    lock_native() { :; }
+    require_release_files() { :; }
+    load_saved_options() { :; }
+    configure_services() { :; }
+    enter_upgrade_maintenance() { :; }
+    switch_to_release() { ln -sfn "$release" "$PREFIX/current"; }
+    start_units() { :; }
+    artisan() {
+        printf '%s\n' "$2 ${3:-}" >> "$suite/rollback"
+        case "$2" in
+            panel-backups:find) printf 'backup-uuid\n' ;;
+            panel-backups:restore) [ "${restore_result:-success}" = success ] ;;
+        esac
+    }
+    restore_result=failure expect_failure 'rerun sudo proxmotion rollback --to 0.1.8' rollback_native
+    assert_file "$PREFIX/rollback.pending" '0.1.9 0.1.8 backup-uuid'
+    # The record of another version is left alone.
+    printf '0.1.9 0.1.7 backup-uuid\n' > "$PREFIX/rollback.pending"
+    rollback_to=0.1.8 expect_failure '0.1.8 is not older than the installed 0.1.8' rollback_native
+    printf '0.1.9 0.1.8 backup-uuid\n' > "$PREFIX/rollback.pending"
+    rm -f "$suite/rollback"
+    rollback_to=0.1.8
+    rollback_native > "$suite/result"
+    grep -Fq 'Finishing the rollback from 0.1.9 to 0.1.8' "$suite/result" || fail "The rollback was not resumed"
+    grep -qx 'panel-backups:restore backup-uuid' "$suite/rollback" || fail "The resumed rollback restored another backup"
+    if grep -q 'panel-backups:find' "$suite/rollback"; then fail "The resumed rollback looked for another backup"; fi
+    [ ! -e "$PREFIX/rollback.pending" ] || fail "A finished rollback stayed pending"
+
+    # --keep-database is remembered too.
+    ln -sfn "$PREFIX/releases/0.1.9" "$PREFIX/current"
+    rm -f "$suite/rollback"
+    ( keep_database=1; http_status=503 expect_failure 'rerun proxmotion rollback --to 0.1.8' rollback_native )
+    assert_file "$PREFIX/rollback.pending" '0.1.9 0.1.8 keep'
+    rollback_native > "$suite/result"
+    if grep -q 'panel-backups:' "$suite/rollback"; then fail "A rollback that keeps the database touched it"; fi
+    [ ! -e "$PREFIX/rollback.pending" ] || fail "A finished rollback stayed pending"
+)
+
 parse_upgrade_options --compose
 mkdir "$suite/compose"
 cd "$suite/compose"
@@ -492,6 +562,39 @@ grep -qx 'PROXMOTION_VERSION=0.1.9' .env || fail "Compose did not write the targ
 grep -qx 'PROXMOTION_CHANNEL=rc' .env || fail "Compose changed the saved channel"
 grep -qx 'PANEL_SETTING=valid' .env || fail "Compose changed another environment setting"
 [ ! -e .proxmotion-upgrade.pending ] || fail "Completed Compose update left a pending target"
+
+# The same for a Compose rollback, whose target is the configured version once .env is written.
+# The installer's functions read these variables and call these stubs.
+# shellcheck disable=SC2034,SC2317,SC2329
+(
+    assume_yes=1
+    keep_database=0
+    rollback_to=0.1.8
+    require_compose_project() { :; }
+    # This script still holds the lock of the upgrade above.
+    lock_compose() { :; }
+    docker() {
+        shift 3
+        printf '%s %s\n' "$PROXMOTION_VERSION" "$*" >> "$suite/rollback"
+        case "$*" in
+            *panel-backups:find*) printf 'backup-uuid\n' ;;
+            *panel-backups:restore*) [ "${restore_result:-success}" = success ] ;;
+        esac
+    }
+    rm -f "$suite/rollback"
+    restore_result=failure expect_failure 'rerun proxmotion rollback --compose --to 0.1.8' rollback_compose
+    grep -qx 'PROXMOTION_VERSION=0.1.8' .env || fail "The rollback did not write its version"
+    assert_file .proxmotion-rollback.pending '0.1.9 0.1.8 backup-uuid'
+    rm -f "$suite/rollback"
+    printf '0.1.9\n' > .proxmotion-upgrade.pending
+    rollback_compose > "$suite/result"
+    grep -Fq '0.1.8 run --rm -T migrate php artisan panel-backups:restore backup-uuid --force' "$suite/rollback" \
+        || fail "The resumed Compose rollback did not restore the backup"
+    if grep -q 'panel-backups:find' "$suite/rollback"; then fail "The resumed Compose rollback looked for another backup"; fi
+    if [ -e .proxmotion-rollback.pending ] || [ -e .proxmotion-upgrade.pending ]; then
+        fail "A finished Compose rollback left something pending"
+    fi
+)
 
 # A first install gives the local Redis a password and loopback addresses through one
 # include, and restarts it once per run.

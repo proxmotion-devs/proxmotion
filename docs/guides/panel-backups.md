@@ -66,7 +66,7 @@ The SFTP host fingerprint is required, so a copy never goes to a server that onl
 
 ## 4. Commands
 
-All commands run inside `panel/`. Natively, that is `sudo -u proxmotion php /opt/proxmotion/current/artisan …`. With Docker Compose, use `docker compose run --rm migrate php artisan …`.
+All commands run inside `panel/`. Natively, that is `sudo -u proxmotion php /opt/proxmotion/current/panel/artisan …`. With Docker Compose, use `docker compose run --rm migrate php artisan …`.
 
 ```bash
 php artisan panel-backups:create          # back up now

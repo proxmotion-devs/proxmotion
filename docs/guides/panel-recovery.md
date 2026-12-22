@@ -35,6 +35,8 @@ The command:
 4. restores the database with the target's own code (`panel-backups:restore`), or loads the dump into a recreated `proxmotion` database with its grants;
 5. starts the services, checks `/up` and opens the panel again.
 
+If one of these steps fails after the code was switched, the panel stays closed and the target version is already the installed one. Fix the cause the error names and run the same command again: it finishes the rollback with the same backup (`/opt/proxmotion/rollback.pending`, or `.proxmotion-rollback.pending` in the Compose project). A finished upgrade forgets it.
+
 Migrations are never rolled back with `migrate:rollback`: many of them cannot bring dropped data back, and restoring the backup is exact.
 
 `--keep-database` switches only the code and keeps the database as it is. Use it only after an upgrade that ran no migrations; the upgrade history on *Updates* shows how many each upgrade ran.
