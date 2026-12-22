@@ -15,6 +15,7 @@ use App\Models\Node;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -48,6 +49,34 @@ final class ManagedUpgradeTest extends AdminTestCase
     private function form(array $overrides = []): array
     {
         return [...['target' => '1.0.8-beta.2', 'confirm_version' => '1.0.8-beta.2', 'password' => 'password', 'plan' => $this->plan, 'channel' => 'beta'], ...$overrides];
+    }
+
+    /** The agent on the host judges the expiry by the host's clock, which may run behind internet time. */
+    public function test_a_request_to_the_agent_expires_by_the_clock_of_the_host(): void
+    {
+        $socket = sys_get_temp_dir().'/agent-'.Str::random(8).'.sock';
+        config(['proxmotion.agent_socket' => $socket]);
+        $agent = Process::start([PHP_BINARY, '-r', '
+            $server = stream_socket_server("unix://".$argv[1]);
+            $client = stream_socket_accept($server, 10);
+            $request = json_decode(fgets($client), true);
+            fwrite($client, json_encode(["protocol" => 1, "ok" => true, "result" => ["left" => $request["expires"] - time()]])."\n");
+        ', $socket]);
+
+        try {
+            for ($i = 0; $i < 100 && ! file_exists($socket); $i++) {
+                usleep(50_000);
+            }
+
+            $this->travel(1)->hours();
+            $left = (new AgentClient)->request('health.read')['left'];
+        } finally {
+            $agent->stop();
+            @unlink($socket);
+        }
+
+        $this->assertLessThanOrEqual(300, $left);
+        $this->assertGreaterThan(200, $left);
     }
 
     public function test_the_page_offers_the_signed_plan_of_the_agent(): void

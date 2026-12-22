@@ -12,6 +12,11 @@ sed -e "s|^readonly PREFIX=.*|readonly PREFIX=\"$suite/native\"|" \
 # shellcheck source=/dev/null
 source "$suite/install.sh"
 
+# Without ssh-keygen the message names the missing package, not a bad signature.
+if [ "$(declare -f verify_release_signature | grep -c 'openssh-client')" != 1 ]; then
+    echo 'A missing ssh-keygen is not explained' >&2; exit 1
+fi
+
 # Existing archive/handover fixtures exercise checksum and lock handling.
 # Agent signature policy is exercised separately and never trusts fixture keys.
 verify_release_signature() { :; }
