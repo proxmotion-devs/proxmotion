@@ -14,6 +14,7 @@ use App\Models\Server;
 use App\Models\Storage;
 use App\Models\Task;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Support\Time\PanelTime;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -69,7 +70,7 @@ final readonly class BackupSchedules
      */
     public static function windowAt(CarbonInterface $at): ?array
     {
-        $at = CarbonImmutable::instance($at)->setTimezone((string) config('app.timezone'));
+        $at = PanelTime::local($at);
 
         // A window that ends on the next day may have started yesterday.
         foreach ([0, -1] as $days) {
@@ -96,7 +97,7 @@ final readonly class BackupSchedules
             return null;
         }
 
-        $now = CarbonImmutable::instance($now)->setTimezone((string) config('app.timezone'));
+        $now = PanelTime::local($now);
 
         // Yesterday's window may still be open. The same date next month is at most 31 days away.
         $limit = $schedule === BackupSchedule::Monthly ? 31 : 7;
@@ -143,7 +144,7 @@ final readonly class BackupSchedules
                 ->orWhere(fn (Builder $query) => $query
                     ->whereNull('backup_schedule')
                     ->whereHas('package', fn (Builder $query) => $query->where('backup_schedule', '!=', BackupSchedule::None))))
-            ->where(fn (Builder $query) => $query->whereNull('backup_scheduled_at')->orWhere('backup_scheduled_at', '<', $start))
+            ->where(fn (Builder $query) => $query->whereNull('backup_scheduled_at')->orWhere('backup_scheduled_at', '<', $start->utc()))
             ->orderBy('id')
             ->get();
 

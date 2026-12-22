@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    serverNow,
     overview,
     screenLinks,
     useRecentTasks,
@@ -81,7 +82,7 @@ const duration = (task: RecentTask): string | null => {
     }
 
     const end =
-        task.finished_at === null ? Date.now() : Date.parse(task.finished_at);
+        task.finished_at === null ? serverNow() : Date.parse(task.finished_at);
     const seconds = Math.max(
         0,
         Math.round((end - Date.parse(task.started_at)) / 1000),

@@ -1,4 +1,4 @@
-import { usePage } from '@inertiajs/vue3';
+import { useDateTime } from '@/composables/useDateTime';
 import { TASK_TYPE_LABELS } from '@/lib/taskTypes';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import {
@@ -84,7 +84,7 @@ export function useUsageHistory(props: Readonly<UsageHistoryProps>) {
         controller?.abort();
     });
 
-    const page = usePage();
+    const { formatDate } = useDateTime();
     const reasons = {
         paused: 'Collection paused',
         unreachable: 'Proxmox API connection lost',
@@ -126,12 +126,12 @@ export function useUsageHistory(props: Readonly<UsageHistoryProps>) {
         return [...incidents, ...missing].sort((a, b) => a.start - b.start);
     });
     const gapTime = (time: number) =>
-        new Intl.DateTimeFormat(page.props.locale, {
+        formatDate(time, {
             month: 'short',
             day: 'numeric',
             hour: '2-digit',
             minute: '2-digit',
-        }).format(time);
+        });
 
     const from = computed(() =>
         history.value ? Date.parse(history.value.from) : 0,

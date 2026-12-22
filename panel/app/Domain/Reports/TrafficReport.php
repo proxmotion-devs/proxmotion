@@ -9,6 +9,7 @@ use App\Enums\UsageAction;
 use App\Models\Server;
 use App\Models\TrafficPeriod;
 use App\Models\UsageViolation;
+use App\Support\Time\PanelTime;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -52,7 +53,7 @@ final class TrafficReport implements Report
 
     public function tables(array $filters): array
     {
-        $start = CarbonImmutable::parse((string) $filters['period'], (string) config('app.timezone'));
+        $start = CarbonImmutable::parse((string) $filters['period'], PanelTime::zone());
         $locationId = $this->locationId($filters['location']);
         $inLocation = fn (Builder $query) => $query->when($locationId !== null, fn ($query) => $query->where('location_id', $locationId));
 
@@ -148,8 +149,8 @@ final class TrafficReport implements Report
     private function violations(CarbonImmutable $start, Closure $inLocation): ReportTable
     {
         $rows = array_values(UsageViolation::query()->inScope()
-            ->where('created_at', '>=', $start)
-            ->where('created_at', '<', TrafficPeriods::end($start))
+            ->where('created_at', '>=', $start->utc())
+            ->where('created_at', '<', TrafficPeriods::end($start)->utc())
             ->whereHas('server', $inLocation)
             ->with('server:id,uuid,hostname')
             ->latest('id')

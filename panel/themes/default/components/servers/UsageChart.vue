@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { overview, useLocale } from '@proxmotion/theme-sdk';
+import { overview, useFormatters } from '@proxmotion/theme-sdk';
 import { computed, ref, watch } from 'vue';
 const { linePath, nearestPoint } = overview;
 
@@ -38,7 +38,7 @@ const props = defineProps<{
 const WIDTH = 600;
 const HEIGHT = 160;
 
-const { locale } = useLocale();
+const { formatDate } = useFormatters();
 
 const span = computed(() => Math.max(1, props.to - props.from));
 
@@ -108,10 +108,7 @@ const bars = computed(() =>
     }),
 );
 
-const formatTime = (time: number) =>
-    new Intl.DateTimeFormat(locale.value, props.timeFormat).format(
-        new Date(time),
-    );
+const formatTime = (time: number) => formatDate(time, props.timeFormat);
 
 const ticks = computed(() =>
     [0, 0.5, 1].map((share) => formatTime(props.from + share * span.value)),

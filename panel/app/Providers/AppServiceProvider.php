@@ -13,6 +13,9 @@ use App\Models\Server;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbFallback;
 use App\Support\Database\SqliteConnector;
+use App\Support\Time\ClockedGoogle2FA;
+use App\Support\Time\InternetClock;
+use App\Support\Time\InternetTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
@@ -32,6 +35,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use PragmaRX\Google2FA\Google2FA;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -48,6 +52,9 @@ class AppServiceProvider extends ServiceProvider
         // PHP on Windows uses C:\Windows as its temporary directory, where Symfony Process cannot
         // write a command's output, so the App Store's refresh could not run git (docs/adr/0041).
         ServeCommand::$passthroughVariables = array_values(array_unique([...ServeCommand::$passthroughVariables, 'TEMP', 'TMP', 'TMPDIR']));
+
+        // Two-factor codes are checked against the panel's corrected time (docs/adr/0077).
+        $this->app->bind(Google2FA::class, ClockedGoogle2FA::class);
 
         // IMMEDIATE SQLite transactions on PHP 8.3 too (config/database.php).
         $this->app->bind('db.connector.sqlite', SqliteConnector::class);
@@ -132,6 +139,11 @@ class AppServiceProvider extends ServiceProvider
     protected function configureDefaults(): void
     {
         Date::use(CarbonImmutable::class);
+
+        // Tests set their own time.
+        if (InternetTime::enabled() && ! app()->runningUnitTests()) {
+            InternetClock::install();
+        }
 
         DB::prohibitDestructiveCommands(
             app()->isProduction(),

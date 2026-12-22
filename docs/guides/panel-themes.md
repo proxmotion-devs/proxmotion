@@ -891,7 +891,9 @@ Pass CPU as percentage points (12.5 renders as 12.5% in English and %12,5
 in Turkish). Storage uses binary units. Traffic and rates use decimal units.
 Both rate helpers take bytes per second. `formatBitRate` converts to bits.
 Missing capacity displays an em dash and a null traffic quota displays ∞.
-Dates use UTC for server rendering and hydration, then the browser time zone.
+Dates use the time zone of *Panel settings > General* (`formatDateTime()`, and `formatDate()` with your
+own `Intl` options). Next to a time from the server, use `serverNow()` instead of `Date.now()`: the
+browser's clock may be wrong (ADR 0077).
 
 The SDK also exports `ThemeFormatters`, `ThemeForm`, `ThemeFilters`,
 `ThemePaginator`, `ThemeTable`, `ThemeSelection` and `ThemeConfirmation`

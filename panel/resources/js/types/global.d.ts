@@ -21,6 +21,8 @@ declare module '@inertiajs/core' {
             name: string;
             branding: Branding;
             locale: string;
+            /** The time zone of Panel settings > General. */
+            timezone?: string;
             availableLocales: string[];
             auth: Auth;
             manageThemes: boolean;

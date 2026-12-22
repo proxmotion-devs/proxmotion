@@ -45,6 +45,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'overview',
         'screenLinks',
         'securityLink',
+        'serverNow',
         'serverStatsChart',
         'toOptionalNumber',
         'useAccessEditor',

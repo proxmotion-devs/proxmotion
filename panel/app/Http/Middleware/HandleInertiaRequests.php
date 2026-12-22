@@ -9,6 +9,7 @@ use App\Enums\Permission;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbClient;
 use App\Support\Locales;
+use App\Support\Time\PanelTime;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Vite;
@@ -66,6 +67,8 @@ class HandleInertiaRequests extends Middleware
             // docs/adr/0053; the root view reads the colour and favicon from it too.
             'branding' => Branding::forPages(),
             'locale' => App::getLocale(),
+            // What dates are shown in (docs/adr/0077).
+            'timezone' => PanelTime::zone(),
             'availableLocales' => Locales::SUPPORTED,
             'auth' => [
                 'user' => self::userDto($request->user()),

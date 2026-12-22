@@ -27,6 +27,8 @@ export type {
 } from '@/screens/admin/servers/Index';
 export type { ServerListItem, Task, TaskStatus, TaskType } from '@/types/admin';
 export { useFormatters } from '@/composables/useFormatters';
+/** The panel's time: use it instead of Date.now() next to times of the server. */
+export { serverNow } from '@/lib/serverClock';
 export type { ThemeFormatters } from '@/composables/useFormatters';
 export type {
     ThemeForm,

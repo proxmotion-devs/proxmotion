@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue';
 import {
     serverStatsChart,
-    useLocale,
     useFormatters,
     type ServerStatsPoint,
 } from '@proxmotion/theme-sdk';
@@ -29,8 +28,7 @@ const HEIGHT = 40;
 /** A longer gap between two points breaks the line (Proxmox had no data). */
 const GAP_MS = 3 * 60 * 1000;
 
-const { formatPercent } = useFormatters();
-const { locale } = useLocale();
+const { formatDate, formatPercent } = useFormatters();
 
 const start = computed(() => props.end - HISTORY_MS);
 const visible = computed(() =>
@@ -76,9 +74,7 @@ const hover = (event: PointerEvent) => {
 const hoverTime = computed(() =>
     hovered.value === null
         ? ''
-        : new Intl.DateTimeFormat(locale.value, {
-              timeStyle: 'medium',
-          }).format(new Date(hovered.value.time)),
+        : formatDate(hovered.value.time, { timeStyle: 'medium' }),
 );
 </script>
 

@@ -1,3 +1,4 @@
+import { serverNow } from '@/lib/serverClock';
 import { router, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
@@ -62,21 +63,21 @@ export function useConsoleSession<T extends Grant>(
             return;
         previous = grant.url;
         const deadline = Date.parse(grant.expires_at);
-        if (!Number.isFinite(deadline) || deadline <= Date.now()) return;
+        if (!Number.isFinite(deadline) || deadline <= serverNow()) return;
         const id = generation;
         function end(reason: EndState) {
             if (id === generation) close(reason);
         }
         function current() {
             if (id !== generation) return false;
-            if (Date.now() >= deadline) {
+            if (serverNow() >= deadline) {
                 end('disconnected');
                 return false;
             }
             return true;
         }
         state.value = 'connecting';
-        expiry = setTimeout(() => end('disconnected'), deadline - Date.now());
+        expiry = setTimeout(() => end('disconnected'), deadline - serverNow());
         void open({
             grant,
             screen: element,

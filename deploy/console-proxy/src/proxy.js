@@ -146,7 +146,12 @@ export function createConsoleProxy({
         }
 
         const connection = await panel.redeem(ticket);
-        const expiresAt = connection ? Date.parse(connection.expires_at) : NaN;
+        // The seconds left, counted from here: the panel corrects its time, this host's clock may be wrong.
+        const expiresAt = !connection
+            ? NaN
+            : Number.isFinite(connection.expires_in)
+              ? Date.now() + connection.expires_in * 1000
+              : Date.parse(connection.expires_at);
 
         if (!connection || !(expiresAt > Date.now())) {
             reject(socket, 401, 'Unauthorized');

@@ -34,6 +34,7 @@ class PanelSettingsTest extends AdminTestCase
             'verify_dns_name' => 'Example.org',
             'protected_networks' => "198.51.100.0/24\n203.0.113.7, 198.51.100.0/24",
             'drift_stopped_grace_minutes' => 30,
+            'timezone' => 'Europe/Berlin',
             'audit_retention_days' => 365,
             'error_sample_retention_days' => 30,
             'error_retention_days' => 90,
@@ -129,6 +130,15 @@ class PanelSettingsTest extends AdminTestCase
 
         $this->saveCategory('general', ['console_keyboard' => 'invalid'])->assertSessionHasErrors('console_keyboard');
         $this->assertSame('tr-f', PanelSettings::get('console_keyboard'));
+    }
+
+    public function test_only_a_known_time_zone_is_saved(): void
+    {
+        $this->saveCategory('general', ['timezone' => 'Asia/Baku'])->assertSessionHasNoErrors();
+        $this->assertSame('Asia/Baku', PanelSettings::get('timezone'));
+
+        $this->saveCategory('general', ['timezone' => 'Mars/Olympus'])->assertSessionHasErrors('timezone');
+        $this->assertSame('Asia/Baku', PanelSettings::get('timezone'));
     }
 
     public function test_it_refuses_unknown_pages_and_saving_the_env_page()

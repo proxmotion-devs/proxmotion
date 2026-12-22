@@ -8,6 +8,7 @@ use App\Domain\Reports\Report;
 use App\Domain\Reports\Reports;
 use App\Domain\Reports\ReportTable;
 use App\Http\Controllers\Controller;
+use App\Support\Time\PanelTime;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -61,7 +62,7 @@ class ReportController extends Controller
             }
 
             fclose($out);
-        }, "{$report}-{$table}-".now()->format('Y-m-d').'.csv', ReportTable::CSV_HEADERS);
+        }, "{$report}-{$table}-".PanelTime::local(now())->format('Y-m-d').'.csv', ReportTable::CSV_HEADERS);
     }
 
     /**

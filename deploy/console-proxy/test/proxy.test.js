@@ -233,6 +233,17 @@ test('rejects expired sessions', async () => {
     assert.equal(upstream.handshakes.length, 0);
 });
 
+test('counts the seconds left from here when the clocks differ', async () => {
+    const upstream = await startUpstream();
+    // The panel is 41 minutes behind this host: by the date alone, the session would be over.
+    const running = connection([upstream.url], { expires_at: new Date(Date.now() - 41 * 60_000).toISOString(), expires_in: 60 });
+    const over = connection([upstream.url], { expires_at: new Date(Date.now() + 60_000).toISOString(), expires_in: 0 });
+    const proxyUrl = await startProxy(fakePanel({ [t('running')]: running, [t('over')]: over }));
+
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('running')}`)).event, 'open');
+    assert.equal((await connectClient(`${proxyUrl}?ticket=${t('over')}`)).event, 401);
+});
+
 test('fails over to the next cluster host', async () => {
     const upstream = await startUpstream();
     const proxyUrl = await startProxy(fakePanel({ [t('good')]: connection(['ws://127.0.0.1:1/unreachable', upstream.url]) }));

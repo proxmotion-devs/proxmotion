@@ -25,6 +25,7 @@ use App\Models\Storage;
 use App\Models\Task;
 use App\Models\UsageViolation;
 use App\Models\User;
+use App\Support\Time\PanelTime;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -140,7 +141,7 @@ final class Attention
                 $clusters->map(fn (Cluster $cluster) => ['name' => $cluster->name, 'detail' => Str::limit((string) $cluster->last_sync_error, 120), 'href' => route('admin.clusters.show', $cluster)])),
             'drift' => self::item($drifts, 'warning', route('admin.drifts.index'), []),
             'panel-backup' => $backupFailed === null ? null : self::item([$backupFailed->id], 'warning', route('admin.panel-backups.index'),
-                [['name' => (string) $backupFailed->created_at?->toDateTimeString(), 'detail' => Str::limit((string) __($backupFailed->error['key'] ?? '', $backupFailed->error['replace'] ?? []), 120), 'href' => route('admin.panel-backups.index')]]),
+                [['name' => $backupFailed->created_at === null ? '' : PanelTime::local($backupFailed->created_at)->toDateTimeString(), 'detail' => Str::limit((string) __($backupFailed->error['key'] ?? '', $backupFailed->error['replace'] ?? []), 120), 'href' => route('admin.panel-backups.index')]]),
             'panel-update' => $update === null ? null : self::item([$update], 'warning', route('admin.updates.index'),
                 [['name' => $update, 'detail' => null, 'href' => route('admin.updates.index')]]),
             'usage' => self::item($violations->pluck('id'), 'warning', null,

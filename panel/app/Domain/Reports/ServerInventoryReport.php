@@ -7,6 +7,7 @@ namespace App\Domain\Reports;
 use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
 use App\Models\Server;
+use App\Support\Time\PanelTime;
 use Carbon\CarbonImmutable;
 
 /**
@@ -113,7 +114,7 @@ final class ServerInventoryReport implements Report
      */
     private function months(?int $locationId): ReportTable
     {
-        $timezone = (string) config('app.timezone');
+        $timezone = PanelTime::zone();
         $first = CarbonImmutable::now($timezone)->startOfMonth()->subMonthsNoOverflow(self::MONTHS - 1);
 
         $months = [];
@@ -125,7 +126,7 @@ final class ServerInventoryReport implements Report
 
         $servers = Server::query()->inScope()
             ->when($locationId !== null, fn ($query) => $query->where('location_id', $locationId))
-            ->where(fn ($query) => $query->where('created_at', '>=', $first)->orWhere('terminated_at', '>=', $first))
+            ->where(fn ($query) => $query->where('created_at', '>=', $first->utc())->orWhere('terminated_at', '>=', $first->utc()))
             ->toBase()
             ->get(['origin', 'created_at', 'terminated_at']);
 

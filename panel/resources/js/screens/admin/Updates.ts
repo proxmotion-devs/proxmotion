@@ -1,7 +1,6 @@
 import { router, useForm } from '@inertiajs/vue3';
 import { h, ref, computed, watch, onUnmounted } from 'vue';
-import { getActiveLanguage } from 'laravel-vue-i18n';
-import { formatDateTime } from '@/lib/format';
+import { useDateTime } from '@/composables/useDateTime';
 import { releaseNotesNodes } from '@/lib/releaseNotes';
 import { check, install } from '@/routes/admin/updates';
 
@@ -148,8 +147,7 @@ export function useUpdates(props: Props) {
             ? [checkOnly, command.value]
             : [checkOnly];
     });
-    const date = (value: string) =>
-        formatDateTime(value, getActiveLanguage() || 'en');
+    const { formatDateTime: date } = useDateTime();
     function refresh() {
         if (form.processing) return;
         form.post(check().url, { preserveScroll: true });

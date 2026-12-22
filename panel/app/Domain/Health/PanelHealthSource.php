@@ -7,6 +7,8 @@ namespace App\Domain\Health;
 use App\Domain\Installation\Requirements;
 use App\Domain\PanelBackups\PanelBackupStore;
 use App\Support\Broadcasting\ReverbFallback;
+use App\Support\Time\InternetClock;
+use App\Support\Time\InternetTime;
 use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -33,6 +35,7 @@ class PanelHealthSource implements HealthSource
             'failed_jobs' => fn () => $this->failedJobs(),
             'worker' => fn () => $this->heartbeat('worker'),
             'scheduler' => fn () => $this->heartbeat('scheduler'),
+            'clock' => fn () => $this->clock(),
             'reverb' => fn () => $this->reverb(),
             'console' => fn () => $this->console(),
             'storage_disk' => fn () => $this->disk('storage_disk', storage_path()),
@@ -205,9 +208,45 @@ class PanelHealthSource implements HealthSource
         $stamp = Cache::get('health:'.$component);
         // Redis gives numbers back as strings.
         $stamp = is_numeric($stamp) ? (int) $stamp : null;
-        $fresh = $stamp !== null && $stamp <= now()->timestamp && $stamp >= now()->subMinutes(3)->timestamp;
+        // A clock set right since then may put the last heartbeat a little into the future.
+        $fresh = $stamp !== null && abs((int) now()->timestamp - $stamp) <= 180;
 
         return [new HealthCheck($component, $fresh ? 'ok' : 'critical', $fresh ? 'Heartbeat received within three minutes.' : 'Heartbeat missing or older than three minutes.', $component === 'worker' ? 'Start or restart proxmotion-worker (native) or the worker container (Compose).' : 'Start or restart proxmotion-scheduler (native) or the scheduler container (Compose).', observed_at: $stamp !== null ? Carbon::createFromTimestamp($stamp)->toIso8601String() : null)];
+    }
+
+    /**
+     * This server's clock against internet time (docs/adr/0077).
+     *
+     * @return list<HealthCheck>
+     */
+    public function clock(): array
+    {
+        if (! InternetTime::enabled()) {
+            return [$this->result('clock', 'disabled', 'Internet time is switched off; the panel trusts this server\'s clock.', 'Set PROXMOTION_INTERNET_TIME=true to compare it with internet time.')];
+        }
+
+        $note = InternetClock::note();
+
+        if ($note === null) {
+            return [$this->result('clock', 'unknown', 'This server\'s clock could not be compared with internet time.', 'Allow HTTPS requests to the time sources, or set PROXMOTION_TIME_SOURCES to servers this panel reaches.')];
+        }
+
+        $observed = Carbon::now()->subSeconds((int) InternetClock::age())->toIso8601String();
+
+        if (abs($note['offset_ms']) < InternetClock::TOLERANCE_MS) {
+            return [$this->result('clock', 'ok', 'This server\'s clock agrees with internet time (:source).', parameters: ['source' => $note['source']], observed: $observed)];
+        }
+
+        return [$this->result(
+            'clock',
+            'warning',
+            $note['offset_ms'] < 0
+                ? 'This server\'s clock is :seconds seconds ahead of internet time (:source). The panel corrects its own time.'
+                : 'This server\'s clock is :seconds seconds behind internet time (:source). The panel corrects its own time.',
+            'Turn on time synchronization on the host: "timedatectl set-ntp true" on Linux, "w32tm /resync" with the Windows Time service running on Windows. Containers take their time from the host.',
+            ['seconds' => round(abs($note['offset_ms']) / 1000, 1), 'source' => $note['source']],
+            $observed,
+        )];
     }
 
     /** @return list<HealthCheck> */

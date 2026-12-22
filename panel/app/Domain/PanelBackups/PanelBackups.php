@@ -11,6 +11,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Models\AuditLog;
 use App\Models\PanelBackup;
 use App\Models\User;
+use App\Support\Time\PanelTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Facades\Artisan;
@@ -359,7 +360,7 @@ final class PanelBackups
             return null;
         }
 
-        $taken = PanelBackup::query()->where('kind', 'scheduled')->where('created_at', '>=', $moment)->exists();
+        $taken = PanelBackup::query()->where('kind', 'scheduled')->where('created_at', '>=', $moment->utc())->exists();
 
         return $taken ? null : $moment;
     }
@@ -389,6 +390,7 @@ final class PanelBackups
      */
     private function scheduledMoment(CarbonImmutable $now): ?CarbonImmutable
     {
+        $now = PanelTime::local($now);
         $schedule = PanelSettings::get('panel_backup_schedule');
         $time = (string) PanelSettings::get('panel_backup_time');
 
