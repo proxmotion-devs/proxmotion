@@ -7,6 +7,7 @@ namespace App\Domain\Usage;
 use App\Domain\Settings\PanelSettings;
 use App\Models\Server;
 use App\Models\TrafficPeriod;
+use App\Support\Time\PanelTime;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -23,7 +24,7 @@ final class TrafficPeriods
      */
     public static function start(?CarbonInterface $at = null): CarbonImmutable
     {
-        $at = CarbonImmutable::instance($at ?? now())->setTimezone((string) config('app.timezone'));
+        $at = PanelTime::local($at ?? now());
         $day = max(1, min(28, (int) PanelSettings::get('traffic_reset_day')));
         $start = $at->startOfMonth()->setDay($day);
 

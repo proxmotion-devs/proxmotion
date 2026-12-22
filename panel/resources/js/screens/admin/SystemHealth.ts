@@ -1,6 +1,5 @@
 import { usePoll } from '@inertiajs/vue3';
-import { getActiveLanguage } from 'laravel-vue-i18n';
-import { formatDateTime } from '@/lib/format';
+import { useDateTime } from '@/composables/useDateTime';
 import type { StatusTone } from '@/types/admin';
 
 export type HealthStatus =
@@ -43,6 +42,7 @@ export const healthNames: Record<string, string> = {
     failed_jobs: 'Failed jobs',
     worker: 'Queue worker',
     scheduler: 'Scheduler',
+    clock: 'Server clock',
     reverb: 'Reverb',
     console: 'Console proxy',
     storage_disk: 'Storage disk',
@@ -54,9 +54,9 @@ export const healthNames: Record<string, string> = {
 };
 export function useSystemHealth() {
     usePoll(30000, { only: ['checks'] });
+    const { formatDateTime } = useDateTime();
     return {
-        date: (value: string) =>
-            formatDateTime(value, getActiveLanguage() || 'en'),
+        date: formatDateTime,
         replacements: (parameters: HealthCheck['parameters']) =>
             Object.fromEntries(
                 Object.entries(parameters).map(([key, value]) => [

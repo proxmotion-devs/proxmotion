@@ -75,6 +75,8 @@ class PanelSettingsRequest extends FormRequest
             'verify_dns_name' => ['nullable', 'string', 'max:253', new Hostname],
             'protected_networks' => ['nullable', 'string', 'max:4000', new NetworkList],
             'drift_stopped_grace_minutes' => ['required', 'integer', 'min:0', 'max:10080'],
+            // What administrators read; the database keeps UTC (docs/adr/0077).
+            'timezone' => ['required', 'string', 'timezone:all'],
             'audit_retention_days' => ['required', 'integer', 'min:30', 'max:3650'],
             'error_sample_retention_days' => ['required', 'integer', 'min:1', 'max:365'],
             'error_retention_days' => ['required', 'integer', 'min:7', 'max:730', 'gte:error_sample_retention_days'],
@@ -237,6 +239,7 @@ class PanelSettingsRequest extends FormRequest
             'verify_dns_name' => fn () => ($name = $optionalString('verify_dns_name')) === null ? null : strtolower($name),
             'protected_networks' => fn () => NetworkList::canonical($optionalString('protected_networks')),
             'drift_stopped_grace_minutes' => fn () => (int) $data['drift_stopped_grace_minutes'],
+            'timezone' => fn () => (string) $data['timezone'],
             'audit_retention_days' => fn () => (int) $data['audit_retention_days'],
             'error_sample_retention_days' => fn () => (int) $data['error_sample_retention_days'],
             'error_retention_days' => fn () => (int) $data['error_retention_days'],

@@ -8,6 +8,7 @@ import {
     lowContrastModes,
     resemblesStatus,
 } from '@/lib/brandColor';
+import { timeZoneLabel } from '@/lib/format';
 import { optionalNumber } from '@/lib/forms';
 import type { OptionalNumber } from '@/lib/forms';
 import { fitsCloudInit, passwordExample } from '@/lib/passwordExample';
@@ -24,6 +25,8 @@ export type Props = {
     fields: string[];
     settings: PanelSettings;
     unsaved: string[];
+    /** Every time zone PHP knows. */
+    timezones: string[];
     environment: {
         require_admin_two_factor: boolean;
         console_proxy: boolean;
@@ -70,6 +73,7 @@ export function useEdit(props: Readonly<Props>) {
         verify_dns_name: props.settings.verify_dns_name ?? '',
         protected_networks: props.settings.protected_networks.join('\n'),
         drift_stopped_grace_minutes: props.settings.drift_stopped_grace_minutes,
+        timezone: props.settings.timezone,
         audit_retention_days: props.settings.audit_retention_days,
         error_sample_retention_days: props.settings.error_sample_retention_days,
         error_retention_days: props.settings.error_retention_days,
@@ -172,6 +176,13 @@ export function useEdit(props: Readonly<Props>) {
         { value: 'none', label: trans('Only record it') },
         { value: 'suspend', label: trans('Suspend the server') },
     ]);
+
+    const timezoneOptions = computed(() =>
+        props.timezones.map((zone) => ({
+            value: zone,
+            label: timeZoneLabel(zone),
+        })),
+    );
 
     const suspendModeOptions = computed(() => [
         {
@@ -281,6 +292,7 @@ export function useEdit(props: Readonly<Props>) {
         countedOptions,
         trafficActionOptions,
         suspendModeOptions,
+        timezoneOptions,
         panelBackupScheduleOptions,
         panelBackupTargetLabels,
         togglePanelBackupTarget,

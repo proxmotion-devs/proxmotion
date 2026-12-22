@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    useFormatters,
     useLocale,
     type ServerDetailsProps,
     type useServerDetails,
@@ -9,6 +10,7 @@ const props = defineProps<{
     details: ReturnType<typeof useServerDetails>;
 }>();
 const { t } = useLocale();
+const { formatDate } = useFormatters();
 
 import { useUsageHistory } from '@proxmotion/theme-sdk';
 const {
@@ -44,7 +46,7 @@ const {
         <template v-else-if="history"
             ><p>↓ {{ traffic(totals.in) }} · ↑ {{ traffic(totals.out) }}</p>
             <div v-for="point in trafficBars" :key="point.time">
-                {{ new Date(point.time).toLocaleDateString() }} · ↓
+                {{ formatDate(point.time, { dateStyle: 'short' }) }} · ↓
                 {{ traffic(point.values.in) }} ↑ {{ traffic(point.values.out) }}
             </div></template
         >

@@ -175,7 +175,12 @@ final readonly class ConsoleSessions
 
         $data = json_decode($this->encrypter->decryptString($payload), true);
 
-        return is_array($data) && is_string($data['session'] ?? null) && $this->isActive($data['session']) ? $data : null;
+        if (! is_array($data) || ! is_string($data['session'] ?? null) || ! $this->isActive($data['session'])) {
+            return null;
+        }
+
+        // The proxy counts the seconds left itself: its host's clock may be wrong (docs/adr/0077).
+        return [...$data, 'expires_in' => max(0, Carbon::parse((string) ($data['expires_at'] ?? 'now'))->getTimestamp() - Carbon::now()->getTimestamp())];
     }
 
     /**

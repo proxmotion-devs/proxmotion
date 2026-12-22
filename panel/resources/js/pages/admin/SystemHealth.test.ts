@@ -6,6 +6,7 @@ const poll = vi.hoisted(() => vi.fn());
 vi.mock('@inertiajs/vue3', async (original) => ({
     ...(await original<typeof import('@inertiajs/vue3')>()),
     Head: { render: () => null },
+    usePage: () => ({ props: { locale: 'en', timezone: 'UTC' } }),
     usePoll: poll,
 }));
 it.each([SystemHealth, CompassHealth])(

@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\MeasureClock;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
@@ -54,6 +55,9 @@ Artisan::command('updates:check', function (PanelUpdates $updates): int {
 })->purpose('Check the panel release channel without installing an upgrade');
 
 Schedule::command('updates:check')->dailyAt('04:15')->when(fn (): bool => (bool) config('proxmotion.update_checks'))->withoutOverlapping(10)->onOneServer();
+
+// Internet time (docs/adr/0077): each host has a clock of its own, so not onOneServer; also while the panel is down.
+Schedule::command('clock:measure')->everyMinute()->when(fn (): bool => MeasureClock::due())->withoutOverlapping(2)->evenInMaintenanceMode();
 
 Schedule::call(fn () => Cache::put('health:scheduler', (int) now()->timestamp, 600))
     ->name('health:scheduler')->everyMinute();

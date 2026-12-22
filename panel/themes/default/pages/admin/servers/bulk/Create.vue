@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
     screenLinks,
+    useFormatters,
     useServerBatchCreate,
     type ServerBatchCreateProps as Props,
 } from '@proxmotion/theme-sdk';
@@ -41,6 +42,7 @@ const {
     review,
     submit,
 } = useServerBatchCreate(props);
+const { formatDateTime } = useFormatters();
 </script>
 
 <template>
@@ -264,9 +266,7 @@ const {
                         <time
                             v-if="batch.createdAt"
                             :datetime="batch.createdAt"
-                            >{{
-                                new Date(batch.createdAt).toLocaleString()
-                            }}</time
+                            >{{ formatDateTime(batch.createdAt) }}</time
                         >
                     </Link>
                 </li>

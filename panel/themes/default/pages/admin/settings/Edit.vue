@@ -38,6 +38,7 @@ const {
     countedOptions,
     trafficActionOptions,
     suspendModeOptions,
+    timezoneOptions,
     usageActionOptions,
     submit,
     passwordCharacterOptions,
@@ -725,6 +726,18 @@ const {
         <template v-if="category === 'general'">
             <section :class="sectionClass" data-test="settings-other">
                 <div class="grid gap-4 sm:grid-cols-2">
+                    <FormField
+                        label="Time zone"
+                        for="timezone"
+                        :error="form.errors.timezone"
+                        hint="Every date in the panel is shown in it, and the backup window and the traffic months follow it. It does not depend on this server's own time zone."
+                    >
+                        <NativeSelect
+                            id="timezone"
+                            v-model="form.timezone"
+                            :options="timezoneOptions"
+                        />
+                    </FormField>
                     <FormField
                         label="Longest console session (minutes)"
                         for="console_max_minutes"

@@ -2148,6 +2148,17 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 - [ ] **CB5** — The nginx access log holds no download link (native, Compose).
 - [ ] **CB6** — The WHMCS client area and the WISECP tool: take, replace, download, export.
 
+### 20.2f Internet time and time zone (1.0.8-beta.4, ADR 0077)
+
+- [ ] **IT1** — On a host whose clock is more than two seconds off: `clock:measure` names the
+  difference, *System health* warns, live figures and graphs end at the real time, a two-factor
+  code and a console session work.
+- [ ] **IT2** — The host's clock is set right while the panel runs: the correction ends within a
+  second, no queued job, session or traffic sample is lost or counted twice.
+- [ ] **IT3** — Without internet access the panel works on the host's clock, and pages stay fast.
+- [ ] **IT4** — *Panel settings → General → Time zone*: dates, the backup window, the panel's own
+  backup schedule and the traffic months follow it, in every theme.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

@@ -3,7 +3,11 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import DiskSpaceCard from '@/components/servers/DiskSpaceCard.vue';
 import Sparkline from '@/components/servers/Sparkline.vue';
-import { useServerStats, useFormatters } from '@proxmotion/theme-sdk';
+import {
+    serverNow,
+    useServerStats,
+    useFormatters,
+} from '@proxmotion/theme-sdk';
 const {
     formatBitRate,
     formatByteRate,
@@ -29,11 +33,11 @@ const { stats, disk, history, live, loaded, failed } = useServerStats(
 /** Figures older than this are shown as old (Proxmox stopped answering). */
 const STALE_MS = 45_000;
 
-const now = ref(Date.now());
+const now = ref(serverNow());
 let clock: ReturnType<typeof setInterval> | null = null;
 
 onMounted(() => {
-    clock = setInterval(() => (now.value = Date.now()), 5000);
+    clock = setInterval(() => (now.value = serverNow()), 5000);
 });
 
 onUnmounted(() => {

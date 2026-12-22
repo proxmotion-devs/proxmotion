@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Support\Database\Like;
+use App\Support\Time\PanelTime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -90,7 +91,7 @@ class ActivityLogController extends Controller
             }
 
             fclose($out);
-        }, 'activity-'.now()->format('Y-m-d').'.csv', ReportTable::CSV_HEADERS);
+        }, 'activity-'.PanelTime::local(now())->format('Y-m-d').'.csv', ReportTable::CSV_HEADERS);
     }
 
     /**
@@ -149,8 +150,8 @@ class ActivityLogController extends Controller
         $filters['result'] === null || $query->where('result', $filters['result']);
         $filters['source'] === null || $query->where('source', $filters['source']);
         $filters['subject'] === null || $query->where(fn (Builder $query) => $query->where('subject_uuid', $filters['subject'])->orWhere('actor_uuid', $filters['subject']));
-        $filters['from'] === null || $query->where('created_at', '>=', Carbon::parse($filters['from'])->startOfDay());
-        $filters['to'] === null || $query->where('created_at', '<=', Carbon::parse($filters['to'])->endOfDay());
+        $filters['from'] === null || $query->where('created_at', '>=', Carbon::parse($filters['from'], PanelTime::zone())->startOfDay()->utc());
+        $filters['to'] === null || $query->where('created_at', '<=', Carbon::parse($filters['to'], PanelTime::zone())->endOfDay()->utc());
 
         return $query;
     }

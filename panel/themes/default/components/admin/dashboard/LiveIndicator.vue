@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useFormatters as useDateTime } from '@proxmotion/theme-sdk';
+import { serverNow, useFormatters as useDateTime } from '@proxmotion/theme-sdk';
 import { RefreshCw } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 
@@ -19,11 +19,11 @@ defineEmits<{ refresh: [] }>();
 
 const { formatDateTime } = useDateTime();
 
-const now = ref(Date.now());
+const now = ref(serverNow());
 let clock: ReturnType<typeof setInterval> | null = null;
 
 onMounted(() => {
-    clock = setInterval(() => (now.value = Date.now()), 5000);
+    clock = setInterval(() => (now.value = serverNow()), 5000);
 });
 onUnmounted(() => {
     if (clock !== null) {

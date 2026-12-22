@@ -4,6 +4,9 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
+        {{-- The panel's time when this page was written: resources/js/lib/serverClock.ts (docs/adr/0077). --}}
+        <meta name="server-time" content="{{ now()->getTimestampMs() }}">
+
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
         <script nonce="{{ Vite::cspNonce() }}">
             (function() {

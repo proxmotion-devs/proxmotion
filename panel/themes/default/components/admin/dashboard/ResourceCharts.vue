@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    serverNow,
     overview,
     useFormatters,
     type DashboardRange,
@@ -26,8 +27,8 @@ type Key = Exclude<keyof HistoryPoint, 'time'>;
 
 const to = computed(() =>
     props.history.length > 0
-        ? Math.max(Date.now(), props.history[props.history.length - 1].time)
-        : Date.now(),
+        ? Math.max(serverNow(), props.history[props.history.length - 1].time)
+        : serverNow(),
 );
 const from = computed(() => to.value - RANGE_MS[props.range]);
 const gap = computed(() =>

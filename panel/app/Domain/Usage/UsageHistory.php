@@ -8,6 +8,7 @@ use App\Models\Server;
 use App\Models\TrafficPeriod;
 use App\Models\UsageRollup;
 use App\Models\UsageSample;
+use App\Support\Time\PanelTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -168,7 +169,7 @@ final class UsageHistory
             ->orderBy('period_start')
             ->get()
             ->map(function (TrafficPeriod $period): array {
-                $start = UsageRollups::local($period->period_start)->startOfDay();
+                $start = CarbonImmutable::parse($period->period_start->toDateString(), PanelTime::zone());
 
                 return [
                     'start' => $start->toIso8601String(),

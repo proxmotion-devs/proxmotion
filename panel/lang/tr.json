@@ -4153,5 +4153,16 @@
     "Test": "Sına",
     "Username": "Kullanıcı adı",
     "Completed": "Tamamlandı",
-    "Save changes": "Değişiklikleri kaydet"
+    "Save changes": "Değişiklikleri kaydet",
+    "Time zone": "Saat dilimi",
+    "Server clock": "Sunucu saati",
+    "Every date in the panel is shown in it, and the backup window and the traffic months follow it. It does not depend on this server's own time zone.": "Paneldeki bütün tarihler bu saat diliminde gösterilir; yedek aralığı ve trafik ayları da ona göre işler. Sunucunun kendi saat dilimine bağlı değildir.",
+    "Internet time is switched off; the panel trusts this server's clock.": "İnternet saati kapalı; panel bu sunucunun saatine güveniyor.",
+    "Set PROXMOTION_INTERNET_TIME=true to compare it with internet time.": "İnternet saatiyle karşılaştırmak için PROXMOTION_INTERNET_TIME=true yapın.",
+    "This server's clock could not be compared with internet time.": "Bu sunucunun saati internet saatiyle karşılaştırılamadı.",
+    "Allow HTTPS requests to the time sources, or set PROXMOTION_TIME_SOURCES to servers this panel reaches.": "Saat kaynaklarına HTTPS isteklerine izin verin ya da PROXMOTION_TIME_SOURCES ile panelin ulaşabildiği sunucuları belirtin.",
+    "This server's clock agrees with internet time (:source).": "Bu sunucunun saati internet saatiyle uyumlu (:source).",
+    "This server's clock is :seconds seconds ahead of internet time (:source). The panel corrects its own time.": "Bu sunucunun saati internet saatinden :seconds saniye ileri (:source). Panel kendi saatini düzeltiyor.",
+    "This server's clock is :seconds seconds behind internet time (:source). The panel corrects its own time.": "Bu sunucunun saati internet saatinden :seconds saniye geri (:source). Panel kendi saatini düzeltiyor.",
+    "Turn on time synchronization on the host: \"timedatectl set-ntp true\" on Linux, \"w32tm /resync\" with the Windows Time service running on Windows. Containers take their time from the host.": "Ana makinede saat eşitlemesini açın: Linux'ta \"timedatectl set-ntp true\", Windows'ta Windows Saati hizmeti çalışırken \"w32tm /resync\". Konteynerler saati ana makineden alır."
 }

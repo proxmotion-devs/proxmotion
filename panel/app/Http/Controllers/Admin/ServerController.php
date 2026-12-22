@@ -97,6 +97,7 @@ use App\Provisioning\TaskFailer;
 use App\Provisioning\TaskPlan;
 use App\Provisioning\TaskRunner;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Support\Time\PanelTime;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -451,7 +452,7 @@ class ServerController extends Controller
                         'own' => $server->backup_schedule,
                         'package' => $server->package?->backup_schedule,
                         'effective' => BackupSchedules::of($server),
-                        'timezone' => config('app.timezone'),
+                        'timezone' => PanelTime::zone(),
                         'next_at' => BackupSchedules::nextAt($server, now())?->toIso8601String(),
                         'blocked' => BackupSchedules::blocked($server)?->translatedMessage(),
                     ],

@@ -56,6 +56,7 @@ export type PanelSettings = {
     verify_dns_name: string | null;
     protected_networks: string[];
     drift_stopped_grace_minutes: number;
+    timezone: string;
     audit_retention_days: number;
     error_sample_retention_days: number;
     error_retention_days: number;

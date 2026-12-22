@@ -39,6 +39,7 @@ class PanelSettingsController extends Controller
             'fields' => $fields,
             'settings' => PanelSettings::all(),
             'unsaved' => array_values(array_intersect($fields, PanelSettings::unsaved())),
+            'timezones' => timezone_identifiers_list(),
             'environment' => [
                 'require_admin_two_factor' => (bool) config('proxmotion.require_admin_two_factor'),
                 'console_proxy' => filled(config('proxmotion.console.proxy_secret')),

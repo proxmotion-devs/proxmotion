@@ -135,6 +135,44 @@ export function percentage(
     return Math.round((used / total) * 100);
 }
 
+const zones = new Map<string, boolean>();
+
+/** The time zone when this browser knows it: an unknown one would throw where a date is written. */
+export function knownTimeZone(
+    zone: string | null | undefined,
+): string | undefined {
+    if (!zone) {
+        return undefined;
+    }
+
+    if (!zones.has(zone)) {
+        try {
+            new Intl.DateTimeFormat('en', { timeZone: zone });
+            zones.set(zone, true);
+        } catch {
+            zones.set(zone, false);
+        }
+    }
+
+    return zones.get(zone) ? zone : undefined;
+}
+
+/** A time zone with its present distance from UTC, e.g. "Europe/Istanbul (GMT+3)". */
+export function timeZoneLabel(zone: string): string {
+    if (!knownTimeZone(zone)) {
+        return zone;
+    }
+
+    const offset = new Intl.DateTimeFormat('en', {
+        timeZone: zone,
+        timeZoneName: 'shortOffset',
+    })
+        .formatToParts(new Date())
+        .find((part) => part.type === 'timeZoneName')?.value;
+
+    return offset ? `${zone} (${offset})` : zone;
+}
+
 /**
  * Localised date and time, e.g. "15 Oct 2026, 21:03", in the browser's time
  * zone unless `timeZone` is given. Components use `useDateTime()` instead.

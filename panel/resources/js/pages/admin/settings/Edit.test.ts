@@ -73,6 +73,7 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     verify_dns_name: 'example.com',
     protected_networks: ['198.51.100.0/24', '203.0.113.7'],
     drift_stopped_grace_minutes: 60,
+    timezone: 'Europe/Istanbul',
     audit_retention_days: 365,
     error_sample_retention_days: 30,
     error_retention_days: 90,
@@ -134,6 +135,7 @@ const mountPage = (
             fields,
             settings: settings(overrides),
             unsaved,
+            timezones: ['Europe/Istanbul', 'UTC'],
             environment: {
                 require_admin_two_factor: true,
                 console_proxy: false,

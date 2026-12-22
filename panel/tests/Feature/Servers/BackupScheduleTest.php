@@ -210,7 +210,7 @@ class BackupScheduleTest extends TestCase
 
     public function test_monthly_schedule_uses_panel_time_and_a_repeated_hour_only_once(): void
     {
-        config(['app.timezone' => 'America/New_York', 'proxmotion.backups.window_end' => '03:00']);
+        config(['proxmotion.time.zone' => 'America/New_York', 'proxmotion.backups.window_end' => '03:00']);
         $server = $this->monthlyServer(28);
         $this->assertSame(0, $this->runOn('2026-11-01', '03:00')); // Still October locally.
         $this->assertSame(1, $this->runOn('2026-11-01', '05:20'));

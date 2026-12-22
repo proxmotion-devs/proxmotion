@@ -918,7 +918,7 @@ See `panel/.env.example` for the full list (database, Redis, mail, …).
 
 ### Panel system health
 
-The staff-only **System health** page requires `system_health.view` and unrestricted resource scope. It reports database sizing, cache and queue connectivity, worker and scheduler heartbeats, runtime requirements and disk usage, with dated observations and fix hints. It refreshes every 30 seconds. Configuration checks do not establish host service readiness; the host agent of ADR 0072 is not installed by this feature. PHP cannot inspect proxy settings in a separate process environment.
+The staff-only **System health** page requires `system_health.view` and unrestricted resource scope. It reports database sizing, cache and queue connectivity, worker and scheduler heartbeats, runtime requirements and disk usage, with dated observations and fix hints. It also compares the server's clock with internet time ([ADR 0077](../adr/0077-internet-time-and-time-zone.md)): the panel corrects its own time by the difference, so graphs, expiry times and two-factor codes stay right on a host with a wrong clock, and shows every date in the time zone of *Panel settings → General* (Europe/Istanbul by default). It refreshes every 30 seconds. Configuration checks do not establish host service readiness; the host agent of ADR 0072 is not installed by this feature. PHP cannot inspect proxy settings in a separate process environment.
 
 ### Error center (1.0.8)
 

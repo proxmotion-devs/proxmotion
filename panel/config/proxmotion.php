@@ -239,6 +239,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Time (docs/adr/0077)
+    |--------------------------------------------------------------------------
+    |
+    | The panel compares this server's clock with internet time every five
+    | minutes (the Date header of at least two of the sources) and corrects its
+    | own time, so a wrong server clock does not show in graphs, expiry times
+    | and two-factor codes. The time zone is what administrators read and what
+    | the backup window and the traffic months follow (Panel settings > General);
+    | the database always keeps UTC.
+    |
+    */
+
+    'time' => [
+        'zone' => env('PROXMOTION_TIMEZONE') ?: 'Europe/Istanbul',
+        'internet' => (bool) env('PROXMOTION_INTERNET_TIME', true),
+        'sources' => env('PROXMOTION_TIME_SOURCES') ?: 'https://www.cloudflare.com,https://www.google.com,https://github.com',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Error center (docs/adr/0073 §5)
     |--------------------------------------------------------------------------
     |
