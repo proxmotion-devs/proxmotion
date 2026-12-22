@@ -1,5 +1,6 @@
 import { useHttp } from '@inertiajs/vue3';
 import { computed, onScopeDispose, readonly, ref, watch, type Ref } from 'vue';
+import { useShownOnce } from '@/lib/versionReload';
 import {
     password,
     console as consolePage,
@@ -14,6 +15,7 @@ export function useServerAccess(
 ) {
     const request = useHttp();
     const revealedPassword = ref<string | null>(null);
+    useShownOnce(() => revealedPassword.value !== null);
     const passwordFailed = ref(false);
     const revealing = ref(false);
     const eligible = () =>

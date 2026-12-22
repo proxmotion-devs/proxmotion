@@ -180,6 +180,53 @@ it('limits stale update results to a check and selects deployment commands', () 
     ]);
 });
 
+it('says why a version cannot be installed from the page', () => {
+    const props = reactive<UpdatesProps>({
+        current: '1.0.8-beta.1',
+        channel: 'beta',
+        configured: false,
+        automatic: true,
+        compose: false,
+        checked: null,
+        failed: null,
+        history: [],
+        channels: {
+            beta: { entries: [], available: true, newer: ['1.0.8-beta.2'] },
+        },
+        target: '1.0.8-beta.2',
+    });
+    const { model } = setup(() => useUpdates(props));
+    expect(model.installHint.value).toBeNull();
+
+    props.agentPlan = { status: 'unavailable' };
+    expect(model.installHint.value).toContain('--with-agent');
+
+    props.agentPlan = { status: 'unsigned', version: '1.0.8-beta.2' };
+    expect(model.installHint.value).toContain('could not verify the signature');
+
+    props.agentPlan = { status: 'signed', version: '1.0.8-beta.2' };
+    props.preflight = [
+        {
+            key: 'backup',
+            label: 'Panel backup',
+            status: 'warning',
+            message: '',
+            replace: {},
+        },
+    ];
+    expect(model.installHint.value).toContain('every check below');
+    model.docker.value = true;
+    expect(model.installHint.value).toBeNull();
+    model.docker.value = false;
+    model.target.value = '1.0.8-beta.3';
+    expect(model.installHint.value).toBeNull();
+    model.target.value = '1.0.8-beta.2';
+
+    props.preflight = [{ ...props.preflight[0], status: 'ok' }];
+    expect(model.canInstall.value).toBe(true);
+    expect(model.installHint.value).toBeNull();
+});
+
 it('restricts token scopes and dismisses the matching reveal', () => {
     const props = reactive<BillingSystemsProps>({
         billingSystems: [

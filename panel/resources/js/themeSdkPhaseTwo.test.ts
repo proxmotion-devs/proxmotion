@@ -55,7 +55,7 @@ it('keeps recovery links private and restricts retries to temporary errors', asy
     const retry = vi.spyOn(router, 'reload').mockImplementation(() => {});
     const v = mount(ErrorPage, { props: { status: 403 }, global });
     expect(v.find('a,button').exists()).toBe(false);
-    await v.setProps({ status: 503 });
+    await v.setProps({ status: 500 });
     await v.get('button').trigger('click');
     expect(retry).toHaveBeenCalledOnce();
     page.props.auth.user = user;

@@ -1,6 +1,7 @@
 import { setLayoutProps, usePoll, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch, onScopeDispose } from 'vue';
 import { usePendingVisit } from '@/lib/pendingVisit';
+import { useShownOnce } from '@/lib/versionReload';
 import { useDateTime } from '@/composables/useDateTime';
 import { index } from '@/routes/admin/billing-systems';
 import { redeliver } from '@/routes/admin/webhook-deliveries';
@@ -54,6 +55,7 @@ export function useShow(props: Readonly<Props>) {
     const { pending, busy, visit } = usePendingVisit();
     const page = usePage();
     const newSecret = ref<string | null>(null);
+    useShownOnce(() => newSecret.value !== null);
     function dismissSecret() {
         newSecret.value = null;
     }

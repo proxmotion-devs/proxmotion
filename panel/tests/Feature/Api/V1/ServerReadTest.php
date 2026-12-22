@@ -25,6 +25,7 @@ class ServerReadTest extends ApiTestCase
                 'suspension_cause' => null,
                 'reboot_required' => false,
                 'power_state' => 'running',
+                'maintenance' => ['active' => false, 'message' => null, 'until' => null],
                 // Unlimited (docs/adr/0045).
                 'reinstalls' => ['limit' => null, 'period_days' => null, 'used' => null, 'remaining' => null, 'available_at' => null],
                 'network_model' => 'bridged',

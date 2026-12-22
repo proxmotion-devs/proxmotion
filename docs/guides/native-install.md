@@ -192,7 +192,9 @@ appears when:
 
 The upgrade then runs as `sudo proxmotion upgrade --version <version>` would, in its own
 systemd unit, and the page shows its phase and output. Without the agent, or for an
-unsigned release, the page shows the command as before.
+unsigned release, the page shows the command as before and says why. `--with-agent` also
+installs `openssh-client` when `ssh-keygen` is missing: the agent verifies signatures with
+it. A host set up with 1.0.8-beta.4 or older may still need `apt-get install openssh-client`.
 
 The installer puts the project's public release key into `release-signers`, so a host
 installs only releases signed with the project's private key. There is nothing to enter

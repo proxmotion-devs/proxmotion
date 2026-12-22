@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\PanelBackups;
 
 use App\Console\Commands\UpgradePanel;
+use App\Domain\Installation\PanelUpdates;
+use App\Domain\Installation\UpgradeHistory;
 use App\Domain\PanelBackups\BackupCipher;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\PanelBackupFailed;
@@ -53,7 +55,8 @@ class PanelBackupsTest extends TestCase
     protected function tearDown(): void
     {
         File::deleteDirectory($this->directory);
-        File::delete(UpgradePanel::upgradeMarker(storage_path()));
+
+        File::delete([UpgradePanel::upgradeMarker(storage_path()), storage_path('framework/proxmotion-prepare.lock')]);
 
         parent::tearDown();
     }
@@ -390,5 +393,126 @@ class PanelBackupsTest extends TestCase
 
         File::delete((string) $before->path());
         $this->artisan('panel-backups:find', ['--schema-version' => '1.0.0'])->assertFailed();
+    }
+
+    public function test_the_first_upgrade_of_an_installation_knows_the_version_it_comes_from(): void
+    {
+        config(['proxmotion.version' => '1.0.0']);
+        $this->artisan('proxmotion:upgrade', ['--when-needed' => true])->assertSuccessful();
+
+        config(['proxmotion.version' => '1.1.0']);
+        $before = $this->backups()->create('pre_update');
+
+        $this->assertSame('1.0.0', $before->summary['schema_version'] ?? null);
+    }
+
+    public function test_an_upgrade_after_a_rollback_knows_the_version_it_comes_from(): void
+    {
+        // The old release did not record that it runs again.
+        config(['proxmotion.version' => '1.1.0']);
+        $this->upgraded('1.0.0', '1.1.0');
+        $this->assertSame('1.0.0', UpgradeHistory::previousVersion());
+
+        // One that does.
+        $this->travel(1)->minutes();
+        config(['proxmotion.version' => '1.0.5']);
+        app(PanelUpdates::class)->recordInstalledVersion();
+        config(['proxmotion.version' => '1.1.0']);
+        $this->assertSame('1.0.5', UpgradeHistory::previousVersion());
+    }
+
+    public function test_a_backup_older_than_the_last_upgrade_is_not_offered_for_its_rollback(): void
+    {
+        config(['proxmotion.version' => '1.1.0']);
+        $this->upgraded('0.9.0', '1.0.0');
+        $first = $this->backups()->create('pre_update');
+        $this->travel(1)->minutes();
+        $this->upgraded('1.0.0', '1.1.0', $first->uuid);
+        $this->artisan('panel-backups:find', ['--schema-version' => '1.0.0'])->expectsOutput((string) $first->file)->assertSuccessful();
+
+        // Back on 1.0.0, then upgraded again without a backup.
+        $this->travel(1)->minutes();
+        $this->upgraded('1.1.0', '1.0.0');
+        $this->upgraded('1.0.0', '1.1.0');
+        $this->artisan('panel-backups:find', ['--schema-version' => '1.0.0'])->assertFailed();
+    }
+
+    public function test_the_backup_of_an_attempt_that_a_second_run_finished_is_found(): void
+    {
+        config(['proxmotion.version' => '1.1.0']);
+        $this->upgraded('0.9.0', '1.0.0');
+        $this->travel(1)->minutes();
+        $backup = $this->backups()->create('pre_update');
+        $this->upgraded('1.0.0', '1.1.0', $backup->uuid, 'failed');
+
+        // The first run had migrated everything.
+        $this->travel(1)->minutes();
+        $this->upgraded('1.0.0', '1.1.0');
+
+        $this->artisan('panel-backups:find', ['--schema-version' => '1.0.0'])->expectsOutput((string) $backup->file)->assertSuccessful();
+    }
+
+    public function test_an_interrupted_upgrade_keeps_its_backup_when_it_is_run_again(): void
+    {
+        $this->replaceCommand('migrate {--force}', fn () => 1);
+        $this->replaceCommand('down {--retry=}', fn () => app()->maintenanceMode()->activate([]) ?? 0);
+        DB::table('migrations')->where('migration', 'like', '%create_panel_backups_and_upgrades_tables')->delete();
+
+        $this->artisan('proxmotion:upgrade')->assertFailed();
+        $backup = PanelBackup::query()->where('kind', 'pre_update')->sole();
+        $this->artisan('proxmotion:upgrade')->expectsOutputToContain('of the interrupted upgrade kept')->assertFailed();
+
+        $this->assertSame(1, PanelBackup::query()->where('kind', 'pre_update')->count());
+        $this->assertSame([$backup->uuid, $backup->uuid], PanelUpgrade::query()->pluck('backup_uuid')->all());
+
+        // Opened by hand in the meantime, so records may have changed: a new one is taken,
+        // also when an administrator closed the panel again before the next run.
+        $this->artisan('up')->assertSuccessful();
+        app()->maintenanceMode()->activate([]);
+        $this->artisan('proxmotion:upgrade')->assertFailed();
+        $this->assertSame(2, PanelBackup::query()->where('kind', 'pre_update')->count());
+    }
+
+    public function test_a_failed_upgrade_hides_no_backup_of_an_earlier_version(): void
+    {
+        config(['proxmotion.version' => '1.2.0']);
+        $first = $this->backupOf('1.0.0');
+        $this->upgraded('1.0.0', '1.1.0', $first->uuid);
+        $this->travel(1)->minutes();
+        $second = $this->backupOf('1.1.0');
+        $this->upgraded('1.1.0', '1.2.0', $second->uuid, 'failed');
+
+        $this->artisan('panel-backups:find', ['--schema-version' => '1.1.0'])->expectsOutput((string) $second->file)->assertSuccessful();
+        $this->artisan('panel-backups:find', ['--schema-version' => '1.0.0'])->expectsOutput((string) $first->file)->assertSuccessful();
+    }
+
+    private function backupOf(string $version): PanelBackup
+    {
+        $backup = $this->backups()->create('pre_update');
+        $backup->forceFill(['summary' => ['schema_version' => $version] + ($backup->summary ?? [])])->save();
+
+        return $backup;
+    }
+
+    public function test_a_backup_of_a_half_migrated_database_is_not_offered(): void
+    {
+        config(['proxmotion.version' => '1.1.0']);
+        $this->upgraded('0.9.0', '1.0.0');
+        $this->travel(1)->minutes();
+        $intact = $this->backups()->create('pre_update');
+        $this->upgraded('1.0.0', '1.1.0', $intact->uuid, 'running');
+        DB::table('migrations')->insert(['migration' => '2099_01_01_000000_first_of_two', 'batch' => 99]);
+        $half = $this->backups()->create('pre_update');
+        $this->upgraded('1.0.0', '1.1.0', $half->uuid, 'failed');
+
+        $this->artisan('panel-backups:find', ['--schema-version' => '1.0.0'])->expectsOutput((string) $intact->file)->assertSuccessful();
+    }
+
+    private function upgraded(string $from, string $to, ?string $backup = null, string $status = 'succeeded'): void
+    {
+        (new PanelUpgrade)->forceFill([
+            'from_version' => $from, 'to_version' => $to, 'status' => $status, 'migrations' => $backup === null ? 0 : 1,
+            'backup_uuid' => $backup, 'started_at' => now(), 'finished_at' => now(),
+        ])->save();
     }
 }

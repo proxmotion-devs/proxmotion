@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use LogicException;
 use Tests\Concerns\ReplacesArtisanCommands;
 use Tests\TestCase;
@@ -33,6 +35,7 @@ class UpgradePanelTest extends TestCase
         // The cache driver keeps the maintenance state in the test's array
         // store instead of storage/framework/down.
         config(['app.maintenance.driver' => 'cache', 'app.maintenance.store' => 'array']);
+        Storage::fake('local');
     }
 
     protected function tearDown(): void
@@ -47,7 +50,7 @@ class UpgradePanelTest extends TestCase
         }
 
         // A failed upgrade leaves its maintenance marker behind.
-        File::delete(UpgradePanel::upgradeMarker(storage_path()));
+        File::delete([UpgradePanel::upgradeMarker(storage_path()), storage_path('framework/proxmotion-prepare.lock')]);
 
         parent::tearDown();
     }
@@ -134,6 +137,19 @@ class UpgradePanelTest extends TestCase
         } finally {
             File::delete(storage_path('framework/proxmotion-upgrade.down'));
         }
+    }
+
+    public function test_a_maintenance_mode_set_after_a_failed_upgrade_was_opened_stays()
+    {
+        $this->replaceCommand('queue:restart', fn () => 1);
+        $this->artisan('proxmotion:upgrade')->assertFailed();
+        $this->artisan('up')->assertSuccessful();
+        $this->artisan('down')->assertSuccessful();
+
+        $this->replaceCommand('queue:restart', fn () => 0);
+        $this->artisan('proxmotion:upgrade')->assertSuccessful();
+
+        $this->assertTrue(app()->isDownForMaintenance());
     }
 
     public function test_a_failed_restart_signal_leaves_the_panel_in_maintenance_mode()
@@ -223,6 +239,37 @@ class UpgradePanelTest extends TestCase
         } finally {
             File::deleteDirectory($directory);
         }
+    }
+
+    public function test_a_killed_run_is_not_waited_for()
+    {
+        Sleep::fake();
+        $this->assertTrue(Cache::lock('proxmotion:prepare', 3600, 'killed-run')->get());
+        File::put(storage_path('framework/proxmotion-prepare.lock'), 'killed-run');
+
+        $this->artisan('proxmotion:upgrade')->expectsOutputToContain('was interrupted')->assertSuccessful();
+
+        Sleep::assertNeverSlept();
+        $this->assertTrue(Cache::lock('proxmotion:prepare', 1)->get());
+    }
+
+    public function test_a_run_in_progress_is_waited_for()
+    {
+        Sleep::fake();
+        $this->assertTrue(Cache::lock('proxmotion:prepare', 3600, 'live-run')->get());
+        $file = fopen(storage_path('framework/proxmotion-prepare.lock'), 'c+');
+        fwrite($file, 'live-run');
+        fflush($file);
+        flock($file, LOCK_EX);
+        $migrationsRan = $this->migrationsRan();
+
+        $this->artisan('proxmotion:upgrade')
+            ->expectsOutputToContain('waiting up to 15 minutes')
+            ->expectsOutputToContain('is still running')
+            ->assertFailed();
+
+        fclose($file);
+        $this->assertFalse($migrationsRan());
     }
 
     public function test_a_maintenance_mode_set_before_the_upgrade_stays()

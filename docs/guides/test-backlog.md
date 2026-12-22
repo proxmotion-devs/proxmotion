@@ -2067,23 +2067,34 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   keeps running for days; old ones are pruned; a failed one is mailed and shown in the bell.
 - [ ] **PB3** — Copies to an S3 target and to an SFTP server; a full or unreachable target fails
   only the copy.
-- [ ] **PB4** — Restore a backup on **another, freshly installed host** with
+- [x] **PB4** (2026-12-22, 1.0.8-beta.4, two native Debian 13 installs) — Restore a backup on **another, freshly installed host** with
   `PROXMOTION_BACKUP_KEY` and `APP_KEY` of the first: administrators sign in, stored secrets
   decrypt, Proxmox connections work. With a wrong backup key it is refused; with another
   `APP_KEY` the panel says so before anything is replaced.
-- [ ] **PB5** — `proxmotion rollback` to the previous release and `proxmotion restore <archive>`
-  on a native host and with `--compose`; both also with the panel down.
+- [x] **PB5** (2026-12-22, 1.0.8-beta.3 ↔ beta.4 and a build of the fix below) — `proxmotion
+  rollback` to the previous release and `proxmotion restore <archive>` on a native host and with
+  `--compose`; both also with the panel down. Also upgraded and rolled back twice in a row (what
+  was added in between stayed) and a rollback killed during the restore, finished by the same
+  command. Findings, fixed: the restore left the newer schema in place in production, a fresh
+  install's first pre-update backup was not found, and a second rollback took the first
+  upgrade's backup (ADR 0070 §4).
 - [ ] **PB6** — An upgrade interrupted during download, migration and service restart (process
   killed, host rebooted) is finished by running it again, or rolled back. No data is lost.
+  Partial (2026-12-22, native Debian 13, 1.0.8-beta.3 → beta.4, `kill -9`): cut during the
+  download, the panel stayed open on the old release. Cut inside a migration, the next run
+  stopped at *already exists*; `proxmotion rollback` brought the old release and its data back
+  and the upgrade then passed. Findings, fixed: the next run waited silently for the killed
+  one's lock (up to 15 minutes), and backed up the half-migrated database, which the rollback
+  then chose and the old release refused. Open: a cut during the service restart, a host reboot.
 - [ ] **PB7** — *Updates*: the preflight names each failing check; the command shown works as it is.
 - [ ] **PB8** — With a test SMTP mailbox, confirm and audit a recipient change. Verify the
   SHA-256 and size of manual and scheduled encrypted attachments and restore one on a test host.
   Check that neither key travels by mail, safety backups stay local to configured storage targets,
   and oversized archives get one notice. Check the log mailer skips delivery, an SMTP outage
   opens a safe error after retries and *Send again by email* resolves it in every theme.
-- [ ] **HA1** — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
+- [x] **HA1** (2026-12-22, both systems, 1.0.8-beta.3) — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
   `root:proxmotion 0660`, refused to other users; a panel without the agent shows the command.
-- [ ] **HA2** — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
+- [x] **HA2** (2026-12-22, beta.3 to beta.4 on Debian 13 and Ubuntu 24.04) — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
   and password asked, progress survives a reload and the panel's restart, version, history and
   audit entry right afterwards.
 - [ ] **HA3** — A release with a missing or wrong signature, or a changed archive, is refused
@@ -2093,13 +2104,15 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 
 ### 20.2c Pool-only token (1.0.7, ADR 0071)
 
-- [ ] **PO1** — With the token and ACLs of the guide, sync, create, power, resize, firewall,
+- [x] **PO1** (2026-12-22, PVE 9.3.1; also suspend, reinstall, disk moves between LVM-thin and
+  Ceph, password reset, console ticket, keys read, and a container created, restarted and
+  deleted) — With the token and ACLs of the guide, sync, create, power, resize, firewall,
   snapshot, move and terminate work. The permission check reports nothing missing or excess.
-- [ ] **PO2** — VMs and tasks outside the pool appear nowhere: adoption, drift, dashboard, tasks.
+- [x] **PO2** (2026-12-22, PVE 9.3.1; put back into the pool, the drift closes and operations work) — VMs and tasks outside the pool appear nowhere: adoption, drift, dashboard, tasks.
   A server's VM taken out of the pool is refused for every operation and shown as missing.
-- [ ] **PO3** — Backup, restore and delete on Proxmox Backup Server and on a directory storage
+- [ ] **PO3** (directory storage passed 2026-12-22, PVE 9.3.1; Proxmox Backup Server open) — Backup, restore and delete on Proxmox Backup Server and on a directory storage
   with that token; other guests' backups are not listed.
-- [ ] **PO4** — A template outside the pool with `PVETemplateUser` can be cloned.
+- [x] **PO4** (2026-12-22, PVE 9.3.1) — A template outside the pool with `PVETemplateUser` can be cloned.
 
 ### 20.2d System health, errors and network cards (1.0.8, ADR 0072 §4, 0073, 0076)
 
@@ -2196,6 +2209,27 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
 - [ ] **IT3** — Without internet access the panel works on the host's clock, and pages stay fast.
 - [ ] **IT4** — *Panel settings → General → Time zone*: dates, the backup window, the panel's own
   backup schedule and the traffic months follow it, in every theme.
+
+### 20.2g Customer maintenance (1.0.8-beta.5, ADR 0078)
+
+- [ ] **MM1** — In *Panel settings → General*, confirm a start with a message including markup.
+  Verify plain text and the same UTC end on `GET /status` and server detail. Try every power action,
+  reinstall, primary address, hostname, password reset, rDNS, firewall and rule set, SSH keys,
+  snapshot and backup changes, exports, download and console links, app install, retry, upgrade,
+  uninstall and action. Each must return 503, `error: maintenance`, the message, end and
+  `Retry-After` without starting work. Invalid tokens, scopes and foreign servers still get 401/403/404.
+- [ ] **MM2** — Check reads including password retrieval, create, terminate, suspend, unsuspend,
+  package change, grant and revoke app entitlements and cancel app installations and runs.
+  Staff actions, running and queued tasks, scheduled backups and usage collection continue.
+- [ ] **MM3** — Use a panel time zone different from the browser's. Reject a past end, then let a
+  future one pass without a scheduler. The warning disappears, both reads clear the details and
+  a previously refused request succeeds with the same idempotency key. Repeating it acts only once.
+- [ ] **MM4** — During an upgrade check anonymous and authenticated v1 requests, including status.
+  Expect generic maintenance 503 with null details and a retry interval. Repeat with file and cache
+  drivers, with and without a pre-rendered page. Browsers still see the maintenance page.
+- [ ] **MM5** — Check Default, Harbor and Compass in English and Turkish on desktop and phone.
+  Cancel the start dialog, then start without an end. Every admin page shows a warning. Only staff
+  with `maintenance.manage` can end it. Check 403 without permission and both manual audit entries.
 
 ### 20.3 Totals with the audit
 

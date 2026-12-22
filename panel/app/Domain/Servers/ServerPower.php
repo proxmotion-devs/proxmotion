@@ -19,7 +19,6 @@ use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
-use App\Proxmox\Resources\QemuResource;
 
 /**
  * Power actions and the VM's current power state, for admins and customers.
@@ -80,9 +79,18 @@ final readonly class ServerPower
 
             return $status === 'running' ? $status : $this->confirmed($client, $server, $status);
         } catch (ProxmoxRequestFailed $e) {
-            return QemuResource::isMissingVm($e) ? self::MISSING : null;
+            return $this->isMissing($server, $e) ? self::MISSING : null;
         } catch (ProxmoxException) {
             return null;
+        }
+    }
+
+    private function isMissing(Server $server, ProxmoxRequestFailed $e): bool
+    {
+        try {
+            return $this->clients->forCluster($server->cluster()->firstOrFail())->cluster()->isMissingGuest($server->vmid, $e);
+        } catch (ProxmoxException) {
+            return false;
         }
     }
 

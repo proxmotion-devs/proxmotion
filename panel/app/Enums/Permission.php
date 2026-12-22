@@ -98,6 +98,7 @@ enum Permission: string
     case ReportsView = 'reports.view';
     case ReportsExport = 'reports.export';
     case SettingsView = 'settings.view';
+    case MaintenanceManage = 'maintenance.manage';
     case SettingsManage = 'settings.manage';
     case ThemesManage = 'themes.manage';
     case SystemHealthView = 'system_health.view';
@@ -227,6 +228,7 @@ enum Permission: string
             self::ReportsView => 'View reports',
             self::ReportsExport => 'Export reports as CSV',
             self::SettingsView => 'View panel settings',
+            self::MaintenanceManage => 'Start and end customer maintenance',
             self::SettingsManage => 'Change panel settings and branding',
             self::ThemesManage => 'Manage themes',
             self::SystemHealthView => 'View system health',
@@ -257,7 +259,7 @@ enum Permission: string
             self::OsTemplatesManage,
             self::AppsManage,
             self::BillingView, self::BillingManage, self::BillingTokensManage,
-            self::SettingsView, self::SettingsManage, self::ThemesManage, self::UpdatesManage, self::SystemHealthView,
+            self::SettingsView, self::SettingsManage, self::MaintenanceManage, self::ThemesManage, self::UpdatesManage, self::SystemHealthView,
             self::PanelBackupsView, self::PanelBackupsManage, self::PanelBackupsRestore,
             self::UsersView, self::UsersManage, self::RolesManage,
         ], true);

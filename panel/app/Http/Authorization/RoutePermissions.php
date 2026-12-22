@@ -252,6 +252,7 @@ final class RoutePermissions
             'admin.errors.browser' => self::ANYONE,
             'admin.settings.index' => P::SettingsView,
             'admin.settings.edit' => P::SettingsView,
+            'admin.maintenance.update' => P::MaintenanceManage,
             'admin.settings.update' => P::SettingsManage,
             'admin.settings.branding.store' => P::SettingsManage,
             'admin.settings.branding.destroy' => P::SettingsManage,

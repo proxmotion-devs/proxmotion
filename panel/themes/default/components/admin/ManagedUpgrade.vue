@@ -5,6 +5,8 @@ import FormField from '@/components/admin/FormField.vue';
 defineProps<{
     available: boolean;
     compose?: boolean;
+    /** Why it cannot be installed from here (English key); null shows nothing. */
+    hint?: string | null;
     target: string | null;
     form: {
         confirm_version: string;
@@ -12,6 +14,8 @@ defineProps<{
         processing: boolean;
         errors: Partial<Record<string, string>>;
     };
+    /** The state of `operation` (English key). */
+    status?: string;
     operation?: {
         target: string;
         status: string;
@@ -22,6 +26,7 @@ defineEmits<{ start: [] }>();
 </script>
 <template>
     <section
+        v-if="available || compose || hint || operation"
         class="space-y-3 rounded-xl border p-5"
         data-test="managed-upgrade"
     >
@@ -74,17 +79,11 @@ defineEmits<{ start: [] }>();
                 )
             }}
         </p>
-        <p v-else>
-            {{
-                $t(
-                    'Panel installation requires the native host agent and a signed release. To opt in, run sudo bash install.sh --with-agent on the host.',
-                )
-            }}
-        </p>
+        <p v-else-if="hint">{{ $t(hint, { version: target ?? '' }) }}</p>
         <div v-if="operation" role="status">
             <p>
                 {{ operation.target }} ·
-                {{ operation.observation?.phase ?? operation.status }}
+                {{ $t(status ?? operation.status) }}
             </p>
             <pre class="max-h-64 overflow-auto text-xs">{{
                 operation.observation?.logs?.join('\n')

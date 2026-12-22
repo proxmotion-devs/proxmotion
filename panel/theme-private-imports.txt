@@ -202,11 +202,11 @@ Controller routes: @/routes/admin/billing-systems:index | @/routes/admin/webhook
 SDK imports: StatusTone, ThemePaginator, WebhookEditorProps, WebhookProps, mergeClasses, usePagination, useWebhook, useWebhookEditor
 
 Phase 8 | pages/admin/settings/Edit.vue | covered
-Every category including branding, uploads, secrets and defaults.
+Settings, branding uploads, customer maintenance, secrets and defaults.
 Inputs: category, fields, settings, unsaved, timezones, environment
 Controller routes: @/routes/admin/settings:edit,index,testEmail,update
 Page test: resources/js/pages/admin/settings/Edit.test.ts
-SDK imports: BrandingImageProps, PanelSettingsProps, StatusTone, mergeClasses, useBrandingImage, usePanelSettings
+SDK imports: BrandingImageProps, PanelSettingsProps, StatusTone, mergeClasses, useBrandingImage, useMaintenanceControl, usePanelSettings
 
 Phase 8 | pages/admin/Themes.vue | covered
 Inspection, installation, activation, updates, rollback and recovery.
@@ -313,8 +313,8 @@ Page test: resources/js/pages/console/Terminal.test.ts
 SDK imports: LxcTerminalProps, useBranding, useLxcTerminal
 
 Shared | layouts/AppLayout.vue | covered
-Breadcrumbs, authorized navigation, account actions, skip link and dirty guard
-SDK imports: ALERT_LABELS, AlertItem, AppLayoutProps, AppVariant, BreadcrumbItem, NavGroup, ServerStatus, StaffIdentity, StatusTone, alertDetailKey, mergeClasses, useAccountMenu, useAdminAlerts, useAuth, useBranding, useCurrentUrl, useGlobalSearch, useInitials, useLayoutLinks, useMainNavigationGroups, useNavigation, useUnsavedChangesGuard
+Navigation, account actions, maintenance warning, skip link and dirty guard
+SDK imports: ALERT_LABELS, AlertItem, AppLayoutProps, AppVariant, BreadcrumbItem, NavGroup, ServerStatus, StaffIdentity, StatusTone, alertDetailKey, mergeClasses, useAccountMenu, useAdminAlerts, useAuth, useBranding, useCurrentUrl, useGlobalSearch, useInitials, useLayoutLinks, useMainNavigationGroups, useMaintenanceBanner, useNavigation, useUnsavedChangesGuard
 
 Shared | layouts/AuthLayout.vue | covered
 Guest destinations, branding and locale

@@ -11,6 +11,7 @@ import { handleVueError, initializeErrorReporter } from '@/lib/errorReporter';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { installI18n } from '@/lib/i18n';
 import { initializePageLocale } from '@/lib/pageLocale';
+import { initializeVersionReload } from '@/lib/versionReload';
 import { visitOptions } from '@/lib/visitDefaults';
 
 // The name of Panel settings > Branding (docs/adr/0053), read on every title.
@@ -77,3 +78,6 @@ initializeErrorReporter();
 
 // Signing in or out may change the language without a full page load.
 initializePageLocale();
+
+// Pages that poll load again once the panel was updated...
+initializeVersionReload();

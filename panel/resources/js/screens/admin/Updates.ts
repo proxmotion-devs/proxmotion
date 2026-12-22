@@ -77,6 +77,10 @@ export const upgradeLabels = {
     succeeded: 'Succeeded',
     failed: 'Failed',
 } as const;
+const hostUpgradeLabels: Record<string, string> = {
+    queued: 'Queued',
+    ...upgradeLabels,
+};
 
 export function useUpdates(props: Props) {
     const releaseNotes = (release: Release) =>
@@ -102,6 +106,34 @@ export function useUpdates(props: Props) {
             props.preflight.every((item) => item.status === 'ok') &&
             !['queued', 'running'].includes(props.hostUpgrade?.status ?? ''),
     );
+    /** Why the selected version cannot be installed from this page; null when it can or while loading. */
+    const installHint = computed<string | null>(() => {
+        if (docker.value || canInstall.value || props.agentPlan === undefined)
+            return null;
+        if (['queued', 'running'].includes(props.hostUpgrade?.status ?? ''))
+            return null;
+        if (!target.value) return 'There is no newer version to install.';
+        // Still the answer for the version chosen before, until the reload brings the new one.
+        if (
+            props.agentPlan.version !== undefined &&
+            props.agentPlan.version !== target.value
+        )
+            return null;
+        if (props.agentPlan.status === 'signed')
+            return props.preflight === undefined
+                ? null
+                : 'To install from this page, every check below has to be OK first.';
+        return props.agentPlan.status === 'unsigned'
+            ? 'The host agent could not verify the signature of this release, so it cannot be installed from this page. For the reason, run sudo proxmotion upgrade --verify-release --version :version on the host.'
+            : 'Panel installation requires the native host agent and a signed release. To opt in, run sudo bash install.sh --with-agent on the host.';
+    });
+    /** What the host agent last said about an upgrade started from this page, as an English key. */
+    const hostUpgradeStatus = computed(() => {
+        const upgrade = props.hostUpgrade;
+        if (!upgrade) return '';
+        const phase = upgrade.observation?.phase ?? upgrade.status;
+        return hostUpgradeLabels[phase] ?? phase;
+    });
     const poll = setInterval(() => {
         if (['queued', 'running'].includes(props.hostUpgrade?.status ?? ''))
             router.reload({ only: ['hostUpgrade'] });
@@ -155,6 +187,8 @@ export function useUpdates(props: Props) {
     return {
         releaseNotes,
         canInstall,
+        installHint,
+        hostUpgradeStatus,
         installForm,
         startUpgrade,
         labels,

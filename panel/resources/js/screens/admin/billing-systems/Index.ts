@@ -4,6 +4,7 @@ import { show as showWebhook } from '@/routes/admin/webhooks';
 import { WEBHOOK_DELIVERY_TONES } from '@/types/admin';
 import { ref, watch, onScopeDispose } from 'vue';
 import { useDateTime } from '@/composables/useDateTime';
+import { useShownOnce } from '@/lib/versionReload';
 import { destroy as revokeToken } from '@/routes/admin/api-tokens';
 import { store, update } from '@/routes/admin/billing-systems';
 import { store as storeToken } from '@/routes/admin/billing-systems/tokens';
@@ -42,6 +43,7 @@ export function useIndex(props: Readonly<Props>) {
     const page = usePage();
     type TokenReveal = { billing_system: string; name: string; secret: string };
     const newToken = ref<TokenReveal | null>(null);
+    useShownOnce(() => newToken.value !== null);
     function dismissToken() {
         newToken.value = null;
     }

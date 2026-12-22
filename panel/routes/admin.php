@@ -22,6 +22,7 @@ use App\Http\Controllers\Admin\BrowserErrorController;
 use App\Http\Controllers\Admin\BulkTerminateController;
 use App\Http\Controllers\Admin\ClusterController;
 use App\Http\Controllers\Admin\ContainerTemplateController;
+use App\Http\Controllers\Admin\CustomerMaintenanceController;
 use App\Http\Controllers\Admin\CustomScriptController;
 use App\Http\Controllers\Admin\DashboardAttentionController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -112,6 +113,7 @@ Route::post('panel-backups/{panelBackup}/restore', [PanelBackupController::class
 Route::delete('panel-backups/{panelBackup}', [PanelBackupController::class, 'destroy'])->name('panel-backups.destroy');
 Route::post('updates/check', [UpdateController::class, 'check'])->middleware('throttle:4,1')->name('updates.check');
 
+Route::put('customer-maintenance', CustomerMaintenanceController::class)->name('maintenance.update');
 Route::get('settings', [PanelSettingsController::class, 'index'])->name('settings.index');
 Route::post('settings/notifications/test', [PanelSettingsController::class, 'test'])->name('settings.test-email')
     ->middleware('throttle:3,1');

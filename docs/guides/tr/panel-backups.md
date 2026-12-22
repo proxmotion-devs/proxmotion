@@ -78,7 +78,7 @@ Geri yüklemek için eki kaydedin, bayt sayısını ve SHA-256 değerini e-posta
 
 ## 4. Komutlar
 
-Bütün komutlar `panel/` içinde çalışır. Yerel kurulumda bu `sudo -u proxmotion php /opt/proxmotion/current/artisan …`, Docker Compose ile `docker compose run --rm migrate php artisan …` demektir.
+Bütün komutlar `panel/` içinde çalışır. Yerel kurulumda bu `sudo -u proxmotion php /opt/proxmotion/current/panel/artisan …`, Docker Compose ile `docker compose run --rm migrate php artisan …` demektir.
 
 ```bash
 php artisan panel-backups:create          # şimdi yedek al

@@ -6,14 +6,18 @@ namespace App\Console\Commands;
 
 use App\Console\Commands\Concerns\PreparesPanel;
 use App\Domain\Errors\OperationErrors;
+use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\Requirements;
 use App\Domain\Installation\UpgradeHistory;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\PanelBackups;
+use App\Models\PanelBackup;
+use App\Models\PanelUpgrade;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Migrations\Migrator;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 #[Signature('proxmotion:upgrade
@@ -63,6 +67,7 @@ class UpgradePanel extends Command
             $leftDown = $this->laravel->isDownForMaintenance() && is_file(self::upgradeMarker($this->laravel->storagePath()));
 
             if (! $pending && ! $leftDown) {
+                $this->laravel->make(PanelUpdates::class)->recordInstalledVersion();
                 $this->components->info('No migrations are pending: the panel stays open.');
 
                 return self::SUCCESS;
@@ -112,6 +117,7 @@ class UpgradePanel extends Command
         }
 
         $history->finish(true);
+        $this->laravel->make(PanelUpdates::class)->recordInstalledVersion();
         app(OperationErrors::class)->panelUpgraded();
 
         if (! $wasDown && ! $this->option('keep-down')) {
@@ -156,6 +162,12 @@ class UpgradePanel extends Command
             return null;
         }
 
+        if (($taken = $this->backupOfInterruptedUpgrade()) !== null) {
+            $this->components->info("Pre-update panel backup {$taken->file} of the interrupted upgrade kept.");
+
+            return $taken->uuid;
+        }
+
         try {
             $backup = $this->laravel->make(PanelBackups::class)->create('pre_update', throw: true);
         } catch (Throwable $error) {
@@ -167,6 +179,32 @@ class UpgradePanel extends Command
         $this->components->info("Pre-update panel backup {$backup->file} taken.");
 
         return $backup->uuid;
+    }
+
+    /**
+     * The backup the last, unfinished attempt took, while the panel stayed
+     * closed since: nothing changed after it but the migrations that attempt
+     * ran, and a backup of a half-migrated database fits no version.
+     */
+    private function backupOfInterruptedUpgrade(): ?PanelBackup
+    {
+        if (! Schema::hasTable('panel_upgrades')) {
+            return null;
+        }
+
+        $attempt = PanelUpgrade::query()->latest('id')->first();
+
+        if ($attempt === null || $attempt->status === 'succeeded' || $attempt->backup_uuid === null) {
+            return null;
+        }
+
+        $backup = PanelBackup::query()->succeeded()->where('uuid', $attempt->backup_uuid)->first();
+        $path = $backup?->path();
+        $marker = self::upgradeMarker($this->laravel->storagePath());
+
+        // Opening the panel removes the marker, so one older than the backup means it was never open since.
+        // Both times are the file system's.
+        return $path !== null && is_file($path) && is_file($marker) && filemtime($marker) <= filemtime($path) ? $backup : null;
     }
 
     private function pendingMigrations(): int

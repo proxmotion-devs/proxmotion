@@ -103,6 +103,8 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useLogin',
         'useLxcTerminal',
         'useMainNavigationGroups',
+        'useMaintenanceBanner',
+        'useMaintenanceControl',
         'useNavigation',
         'useNodeDetails',
         'useNodeEvacuation',

@@ -10,4 +10,5 @@ routes.php
 routes.scanned.php
 schedule-*
 services.json
+proxmotion-prepare.lock
 proxmotion-upgrade.down
