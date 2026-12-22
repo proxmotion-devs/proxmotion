@@ -51,7 +51,7 @@ final class LxcResource
         try {
             return $this->read($vmid, 'config', $current ? ['current' => 1] : []);
         } catch (ProxmoxRequestFailed $e) {
-            if ($e->status === 500 && str_contains($e->getMessage(), 'does not exist')) {
+            if ($this->client->cluster()->isMissingGuest($vmid, $e)) {
                 return null;
             }
 
