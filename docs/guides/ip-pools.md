@@ -22,3 +22,17 @@ Hotplug normally adds or removes QEMU cards while running. If Proxmox reports pe
 Moves within a location retain cards and require every bridge at the destination. Moves to another location allocate target addresses and regroup their networks, removing obsolete cards. Adoption records existing cards without changing the VM: selected pools must match those cards, with the primary network on net0.
 
 This feature has automated fake-Proxmox coverage. Multi-card hotplug and guest configuration still require an explicitly authorized real-system verification. See [ADR 0076](../adr/0076-network-cards-per-vlan.md).
+
+## Keep servers inside their VLAN
+
+A server without a VLAN tag must not reach other VLANs by adding tags of its own.
+
+- **VLAN-aware bridges:** the panel closes this on every card it writes. For servers created before 1.0.8-beta.4, open **Drift report**: a card that *can reach other VLANs* is corrected with **Edit IP addresses → Apply again**, without a restart.
+- **Other Linux bridges:** the Proxmox firewall ignores tagged frames there by default. On every node, let it check them:
+
+  ```bash
+  echo 'net.bridge.bridge-nf-filter-vlan-tagged = 1' > /etc/sysctl.d/90-vlan-firewall.conf
+  sysctl --system
+  ```
+
+  In a test on Proxmox VE 9.3.1 (iptables firewall), this stopped an address of another VLAN. It has not been tested with the nftables firewall. Making the bridge VLAN aware is the more thorough choice. Also allow only the VLANs you use on the switch port.

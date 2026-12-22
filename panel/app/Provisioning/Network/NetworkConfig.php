@@ -7,6 +7,7 @@ namespace App\Provisioning\Network;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
 use App\Models\IpAddress;
+use App\Models\NetworkBridge;
 use App\Models\Server;
 use App\Proxmox\Resources\LxcResource;
 use App\Proxmox\Resources\QemuResource;
@@ -22,6 +23,9 @@ use App\Support\Network\Cidr;
  */
 final class NetworkConfig
 {
+    /** Only the untagged network of a VLAN-aware bridge (docs/adr/0076): the guest cannot add tags of its own. */
+    public const string CLOSED_TRUNK = 'trunks=1';
+
     /**
      * @param  string|array<string, mixed>|null  $currentNet0  the VM's current net0, to keep its MAC address
      * @return array<string, string>
@@ -282,6 +286,8 @@ final class NetworkConfig
 
         if ($primary->pool->vlan_tag !== null) {
             $parts[] = "tag={$primary->pool->vlan_tag}";
+        } elseif (NetworkBridge::needsClosedTrunk($server->node_id, $primary->pool->bridge)) {
+            $parts[] = self::CLOSED_TRUNK;
         }
 
         $speed = $server->port_speed_mbps;

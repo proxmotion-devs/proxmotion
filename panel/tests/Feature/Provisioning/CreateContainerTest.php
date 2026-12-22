@@ -326,6 +326,18 @@ class CreateContainerTest extends TestCase
         $this->assertSame('Check the Proxmox datacenter and LXC guest firewall before starting the container.', $start->refresh()->error);
         $this->assertSame($startsBefore, $starts);
         $this->assertFalse($running);
+
+        // A container made before trunks were closed is reported, but still starts.
+        $firewall['options']['ipfilter'] = 1;
+        $this->node->bridges()->update(['is_vlan_aware' => true]);
+        $config['net0'] = (string) preg_replace('/,trunks=1(?=,|$)/', '', $config['net0']);
+        $found = app(FirewallChecker::class)->problems(app(ProxmoxClientFactory::class)->forCluster($this->cluster)->lxc($this->node->name), $server->refresh());
+        $this->assertSame(['network_card_trunk_open'], $found['problems']);
+        $this->post(route('admin.servers.power', [$server, 'start']))->assertRedirect();
+        $start = $server->tasks()->latest('id')->firstOrFail();
+        app()->call([new RunServerTask($start), 'handle']);
+        $this->assertNull($start->refresh()->error);
+        $this->assertTrue($running);
         Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/qemu/'));
     }
 }
