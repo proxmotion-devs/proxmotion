@@ -187,13 +187,22 @@ final readonly class DiskMover
         }
 
         try {
-            $config = $this->clients->forCluster($server->cluster)->qemu($server->node->name)->config($server->vmid);
+            $qemu = $this->clients->forCluster($server->cluster)->qemu($server->node->name);
+            $config = $qemu->config($server->vmid);
+            $tpm = MoveDiskPipeline::volumes($config ?? [])['tpmstate0'] ?? null;
+            $tpmInUse = $tpm !== null && ! str_starts_with($tpm, $storage->name.':') && $qemu->status($server->vmid)['status'] === 'running';
         } catch (ProxmoxException) {
             throw new ProvisioningException('Could not read the VM configuration from Proxmox to check disk sizes.');
         }
 
         if ($config === null) {
             throw new ProvisioningException('Could not find the VM on Proxmox.');
+        }
+
+        // Proxmox moves a TPM state only while the VM is off, so the move would stop
+        // after the boot disk was copied (PVE 9.3.1, 2026-12-22).
+        if ($tpmInUse) {
+            throw new ProvisioningException('The server has a TPM, which Proxmox moves only while the server is off. Shut it down, then move its disks.');
         }
 
         $requiredMib = MoveDiskPipeline::requiredMib($config, $storage->name, $server->disk_mib);
