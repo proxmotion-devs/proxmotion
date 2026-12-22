@@ -50,7 +50,7 @@ it('lists themes with one active choice and disables missing builds', async () =
     await picker.trigger('change');
     expect(clear).toHaveBeenCalledWith('');
     clear.mockRestore();
-    const cards = view.findAll('li');
+    const cards = view.findAll('li, article');
     expect(cards).toHaveLength(3);
     expect(cards[0].text()).toContain('Active');
     expect(cards[1].get('button').text()).toBe('Activate');
