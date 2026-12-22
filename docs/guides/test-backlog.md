@@ -2152,7 +2152,7 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate with Docker Compose and a test SMTP
   server: a manual and a scheduled attachment were identical to the archive, and one put back in
   place of the local file restored the panel. Three attempts over six minutes, then the error,
-  closed by *Send again by email*. A changed recipient cancelled the waiting mail.
+  closed by *Send again by email*, which was pressed in all three themes. A changed recipient cancelled the waiting mail.
 - [x] **HA1** (2026-12-22, both systems, 1.0.8-beta.3) — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
   `root:proxmotion 0660`, refused to other users; a panel without the agent shows the command.
 - [x] **HA2** (2026-12-22, beta.3 to beta.4 on Debian 13 and Ubuntu 24.04) — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
@@ -2359,7 +2359,7 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [x] **CV2** — Inspect a daily and a manual OSV request with a fixture transport. Verify package-only data, alias grouping, withdrawn advisories and the Monitoring switch.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate: the bodies sent to OSV held package names and versions only. Aliases and withdrawn advisories only by the automated tests. Finding, fixed: every real check failed, as Guzzle refuses a cURL option the tests never sent (#429).
 - [ ] **CV3** — On all three themes in English and Turkish at phone width, check severities, links, empty states and the newest eligible fix. Confirm that a missing asset gives no fix.
-  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate: all three themes at phone width, both languages. The newest fix needs a published release that names one.
+  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate: each of the three themes at phone width in both languages. The newest fix needs a published release that names one.
 - [x] **CV4** — Check the high and critical bell alert, dismissal and one subscriber mail per advisory with and without update access. Fail twice, check the saved result and error, then restore service and check automatic recovery.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.6 candidate, with older package versions pretended: 33 advisories, one mail to each subscriber who may update, none to the other.
 - [ ] **CV5** — On disposable installations jump several releases. Verify signatures, preflight, backup, native password and target confirmation, migration order, history and the new check. Reject a tampered archive.
