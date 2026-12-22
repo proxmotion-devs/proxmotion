@@ -11,7 +11,6 @@ use App\Support\Broadcasting\ReverbFallback;
 use App\Support\Time\InternetClock;
 use App\Support\Time\InternetTime;
 use Closure;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -26,9 +25,6 @@ use Throwable;
 
 class PanelHealthSource implements HealthSource
 {
-    /** Failed jobs looked at to say which ones fail. */
-    private const int FAILURES = 200;
-
     /** @var array<string, true> The services other checks need that did not answer. */
     private array $silent = [];
 
@@ -263,14 +259,13 @@ class PanelHealthSource implements HealthSource
     /** @return list<HealthCheck> */
     public function failedJobs(): array
     {
-        if (! in_array(config('queue.failed.driver'), ['database', 'database-uuids'], true)) {
+        if (FailedJobs::table() === null) {
             return [$this->result('failed_jobs', 'unknown', 'Failed job count is unavailable.')];
         }
-        $jobs = fn (): Builder => DB::connection(config('queue.failed.database'))->table(config()->string('queue.failed.table'));
-        $count = $jobs()->count();
-        $details = $count === 0 ? [] : $this->details(fn (): array => $this->failures($jobs()->latest('id')->limit(self::FAILURES)->get(['payload', 'failed_at'])->all()));
+        $count = FailedJobs::table()->count();
+        $details = $count === 0 ? [] : $this->details(fn (): array => $this->failures(FailedJobs::table()?->latest('id')->limit(FailedJobs::LIMIT)->get(['payload', 'failed_at'])->all() ?? []));
 
-        return [$this->result('failed_jobs', $count > 0 ? 'warning' : 'ok', 'Failed jobs: :count.', 'Inspect failed jobs and their causes before retrying.', ['count' => $count], details: $details)];
+        return [$this->result('failed_jobs', $count > 0 ? 'warning' : 'ok', 'Failed jobs: :count.', 'The panel does not run these again. Their tasks, deliveries and backups show how they ended and can be retried there. Remove an entry once its cause is solved.', ['count' => $count], details: $details)];
     }
 
     /**
@@ -281,12 +276,7 @@ class PanelHealthSource implements HealthSource
      */
     private function failures(array $jobs): array
     {
-        $names = array_count_values(array_map(function (object $job): string {
-            $payload = json_decode((string) ($job->payload ?? ''), true);
-            $name = is_array($payload) ? ($payload['displayName'] ?? null) : null;
-
-            return is_string($name) && preg_match('/^[\w\\\\]+$/', $name) === 1 ? class_basename($name) : '—';
-        }, $jobs));
+        $names = array_count_values(array_map(FailedJobs::name(...), $jobs));
         arsort($names);
         $details = [new HealthDetail('Last failure', Carbon::parse((string) ($jobs[0]->failed_at ?? ''))->toIso8601String(), date: true)];
 

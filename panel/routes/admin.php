@@ -29,6 +29,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DnsProviderController;
 use App\Http\Controllers\Admin\DriftController;
 use App\Http\Controllers\Admin\ErrorController;
+use App\Http\Controllers\Admin\FailedJobController;
 use App\Http\Controllers\Admin\FirewallRulesetController;
 use App\Http\Controllers\Admin\GlobalSearchController;
 use App\Http\Controllers\Admin\GuestScriptController;
@@ -86,6 +87,7 @@ Route::middleware('can:manage-themes')->group(function () {
     Route::post('themes', [ThemeController::class, 'store'])->middleware('throttle:30,1')->name('themes.store');
 });
 Route::get('system-health', SystemHealthController::class)->name('system-health');
+Route::delete('system-health/failed-jobs/{key}', [FailedJobController::class, 'destroy'])->where('key', '[0-9a-f]{64}')->name('system-health.failed-jobs.destroy');
 // The error center (docs/adr/0073).
 Route::get('errors', [ErrorController::class, 'index'])->name('errors.index');
 Route::post('errors/browser', BrowserErrorController::class)->middleware('throttle:browser-errors')->name('errors.browser');

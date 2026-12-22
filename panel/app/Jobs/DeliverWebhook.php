@@ -41,6 +41,9 @@ class DeliverWebhook implements ShouldQueue
 
     public int $timeout = 30;
 
+    /** Its endpoint or billing system was deleted meanwhile: nothing to send, and no failure. */
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(public WebhookDelivery $delivery, public bool $retry = true) {}
 
     public function handle(): void

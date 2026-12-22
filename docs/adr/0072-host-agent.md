@@ -134,6 +134,12 @@ allow-lists; unsafe lines are dropped before leaving the agent. No process
 environment, configuration dump, authorization header, token, password or
 signed URL is returned. Errors feed [ADR 0073](0073-error-center.md).
 
+Failed jobs are listed by job and cause (1.0.8): the class of the job and of
+the exception and its first line without secrets, statements or the trace,
+for users who may see errors and have no resource scope. The panel never runs
+them again; an entry is removed with `errors.resolve` and an audit entry, or
+after 30 days.
+
 Sizing advice uses measured peaks and trends: database growth, retained
 history, queue wait, worker concurrency, CPU saturation, memory pressure,
 disk runway and concurrent console/live-stat sessions. Show the observation

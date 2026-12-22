@@ -116,6 +116,8 @@ Schedule::command('backups:prune')->daily()->withoutOverlapping(60)->onOneServer
 // The error center (docs/adr/0073).
 Schedule::command('errors:collect')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer();
 Schedule::command('errors:prune')->dailyAt('03:50')->withoutOverlapping(60)->onOneServer();
+// Jobs that failed a month ago (docs/adr/0072 §4): System health shows the newer ones.
+Schedule::command('queue:prune-failed', ['--hours' => 720])->dailyAt('03:55')->withoutOverlapping(60)->onOneServer();
 // The activity log beyond its retention (docs/adr/0067 §5.6).
 Schedule::command('audit:prune')->dailyAt('03:40')->withoutOverlapping(60)->onOneServer();
 

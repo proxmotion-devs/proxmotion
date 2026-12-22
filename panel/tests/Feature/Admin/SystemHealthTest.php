@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Admin;
 
 use App\Domain\Errors\HealthErrors;
+use App\Domain\Health\FailedJobs;
 use App\Domain\Health\HealthCheck;
 use App\Domain\Health\HealthSource;
 use App\Domain\Health\Heartbeats;
@@ -13,6 +14,7 @@ use App\Domain\Installation\Requirement;
 use App\Domain\Installation\Requirements;
 use App\Enums\Permission;
 use App\Jobs\HealthHeartbeat;
+use App\Models\AuditLog;
 use App\Models\ErrorGroup;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbFallback;
@@ -174,6 +176,52 @@ final class SystemHealthTest extends AdminTestCase
 
             $this->assertStringNotContainsString('secret-host', json_encode($checks, JSON_THROW_ON_ERROR));
         }
+    }
+
+    private function failJob(string $job, string $exception): void
+    {
+        DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'redis', 'queue' => 'default', 'payload' => json_encode(['displayName' => $job, 'data' => 'payload-secret']), 'exception' => $exception, 'failed_at' => now()]);
+    }
+
+    public function test_failed_jobs_are_listed_by_cause_and_removed(): void
+    {
+        $trace = "\nStack trace:\n#0 /var/www/panel/app/X.php(3): send('trace-secret')";
+        $this->failJob('App\\Jobs\\DeliverWebhook', "RuntimeException: Delivery 12 failed, Bearer abcdef123456 in /var/www/panel/app/X.php:3{$trace}");
+        $this->failJob('App\\Jobs\\DeliverWebhook', "RuntimeException: Delivery 13 failed, Bearer abcdef123456 in /var/www/panel/app/X.php:3{$trace}");
+        $this->failJob('App\\Jobs\\SyncCluster', "Illuminate\\Database\\QueryException: SQLSTATE[23000]: Integrity (SQL: insert into x values (sql-secret)) in /var/www/panel/vendor/Connection.php:8{$trace}");
+
+        $groups = FailedJobs::groups();
+        $this->assertSame([['SyncCluster', 'QueryException', 'SQLSTATE 23000', 1], ['DeliverWebhook', 'RuntimeException', 'Delivery 13 failed, [removed]', 2]],
+            array_map(fn (array $group): array => [$group['job'], $group['exception'], $group['cause'], $group['count']], $groups));
+
+        $response = $this->get('/admin/system-health')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('failedJobs', 2)->where('failedJobs.1.count', 2)->where('canRemoveFailedJobs', true));
+        foreach (['payload-secret', 'trace-secret', 'sql-secret', 'abcdef123456', '/var/www'] as $secret) {
+            $response->assertDontSee($secret);
+        }
+
+        // One that fails after the page was loaded stays.
+        $this->failJob('App\\Jobs\\DeliverWebhook', "RuntimeException: Delivery 14 failed, Bearer abcdef123456 in /var/www/panel/app/X.php:3{$trace}");
+        $url = "/admin/system-health/failed-jobs/{$groups[1]['key']}?until={$groups[1]['until']}";
+        $this->from('/admin/system-health')->delete($url)->assertRedirect('/admin/system-health');
+        $this->assertSame([1, 1], array_column(FailedJobs::groups(), 'count'));
+        $entry = AuditLog::query()->where('action', 'failed_jobs.removed')->sole();
+        $this->assertSame(2, $entry->properties['count']);
+
+        $this->delete("/admin/system-health/failed-jobs/{$groups[1]['key']}")->assertSessionHasErrors('until');
+
+        // Seeing the checks is not seeing errors, and removing needs its own permission.
+        $viewer = User::factory()->withTwoFactor()->withPermissions([Permission::SystemHealthView])->create();
+        $this->actingAs($viewer)->get('/admin/system-health')->assertInertia(fn (Assert $page) => $page->where('failedJobs', []));
+        $this->delete($url)->assertForbidden();
+    }
+
+    public function test_an_unreadable_failure_still_gets_a_group(): void
+    {
+        $this->failJob('not a class!', 'garbage');
+        $this->assertSame(['—', '—', ''], [FailedJobs::groups()[0]['job'], FailedJobs::groups()[0]['exception'], FailedJobs::groups()[0]['cause']]);
+        config(['queue.failed.driver' => 'null']);
+        $this->assertSame([], FailedJobs::groups());
     }
 
     public function test_the_worker_heartbeat_is_queued_at_once(): void

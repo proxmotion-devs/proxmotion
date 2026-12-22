@@ -260,6 +260,7 @@ final class RoutePermissions
             'admin.themes.index' => P::ThemesManage,
             'admin.themes.store' => P::ThemesManage,
             'admin.system-health' => P::SystemHealthView,
+            'admin.system-health.failed-jobs.destroy' => P::ErrorsResolve,
             'admin.updates.index' => P::UpdatesManage,
             'admin.updates.check' => P::UpdatesManage,
             'admin.updates.install' => P::UpdatesManage,

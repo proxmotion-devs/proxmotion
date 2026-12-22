@@ -1,6 +1,8 @@
 import { usePoll } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { useDateTime } from '@/composables/useDateTime';
+import { usePendingVisit } from '@/lib/pendingVisit';
+import { destroy as destroyFailedJobs } from '@/routes/admin/system-health/failed-jobs';
 import type { StatusTone } from '@/types/admin';
 
 export type HealthStatus =
@@ -27,11 +29,25 @@ export type HealthProblem = {
     recovered_at: string | null;
     lasted: string | null;
 };
+/** Jobs that failed for the same reason. */
+export type FailedJobGroup = {
+    key: string;
+    job: string;
+    exception: string;
+    cause: string;
+    count: number;
+    first_at: string;
+    last_at: string;
+    until: number;
+};
 export type Props = {
     /** What needs attention first. */
     checks: HealthCheck[];
     /** By the key of the check. */
     problems?: Record<string, HealthProblem>;
+    /** Empty without the permission to see errors. */
+    failedJobs?: FailedJobGroup[];
+    canRemoveFailedJobs?: boolean;
 };
 export const healthLabels: Record<HealthStatus, string> = {
     ok: 'OK',
@@ -78,7 +94,8 @@ const groups: { key: string; title: string; statuses: HealthStatus[] }[] = [
     { key: 'disabled', title: 'Switched off', statuses: ['disabled'] },
 ];
 export function useSystemHealth(props?: Props) {
-    usePoll(30000, { only: ['checks', 'problems'] });
+    usePoll(30000, { only: ['checks', 'problems', 'failedJobs'] });
+    const { visit, busy, pending } = usePendingVisit();
     const { formatDateTime } = useDateTime();
     return {
         /** The checks by what they need, problems first; no empty groups. */
@@ -108,6 +125,18 @@ export function useSystemHealth(props?: Props) {
 
             return contradicts ? null : problem;
         },
+        /** The causes of the check, when it is about failed jobs. */
+        failures: (check: HealthCheck) =>
+            check.key === 'failed_jobs' ? (props?.failedJobs ?? []) : [],
+        removeFailures: (group: FailedJobGroup) =>
+            visit(
+                group.key,
+                destroyFailedJobs(group.key, {
+                    query: { until: group.until },
+                }),
+            ),
+        removing: busy,
+        pending,
         date: formatDateTime,
         replacements: (parameters: HealthCheck['parameters']) =>
             Object.fromEntries(
