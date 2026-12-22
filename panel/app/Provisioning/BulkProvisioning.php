@@ -159,6 +159,7 @@ final readonly class BulkProvisioning
                     throw new BulkPlacementBusy;
                 }
             }, busyClusters: array_values($busyClusters));
+            app(OperationErrors::class)->serverOrdered($item);
         } catch (BulkPlacementBusy) {
             $this->updatePending($item, ['waiting_for_cluster' => true]);
 

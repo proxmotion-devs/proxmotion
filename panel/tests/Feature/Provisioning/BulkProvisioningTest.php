@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Jobs\RunServerTask;
 use App\Models\Cluster;
+use App\Models\ErrorGroup;
 use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Models\Location;
@@ -179,9 +180,12 @@ class BulkProvisioningTest extends TestCase
             ->where('items.1.canRetry', true)
             ->where('items.1.error', 'No free IPv4 addresses are left in this location for the chosen network model.'));
 
+        $error = ErrorGroup::query()->where('source', 'bulk_order')->sole();
+        $this->assertNull($error->recovered_at);
         $reserved->refresh()->forceFill(['is_reserved' => false])->save();
         $this->post(route('admin.server-batches.retry', [$batch, 2]))->assertRedirect();
         $provisioning->advance($batch);
+        $this->assertNotNull($error->refresh()->recovered_at);
 
         $servers = Server::query()->orderBy('id')->get();
         $this->assertCount(2, $servers);

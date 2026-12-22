@@ -73,6 +73,21 @@ the underlying failed task or marks an error fixed for other staff.
 Recovery observations are recorded separately. Resolving and reopening
 are audited; entries in the append-only audit trail are never edited.
 
+What counts as an open error:
+
+- A job attempt that will be tried again is not recorded, only the last one.
+- A success closes the errors of the same operation only: each action of an
+  app and each `model:prune` schedule is an operation of its own.
+- A verification closes every check error of the server except those that
+  failed or could not run this time, a reinstall what went wrong inside the
+  old system, a termination everything about the server.
+- The worker's heartbeat is not missing while the worker is busy with a job,
+  at most as long as a job may run.
+- An ignored alert returns when an error comes back after it had recovered or
+  was resolved, not on every repeat.
+- Besides the samples, a group keeps its latest 50 reference numbers, so the
+  number on an error page finds the error also when it got no sample.
+
 ### 3. A catalog of codes, explanations and fix steps
 
 The catalog lives in code, keyed by stable codes that are not translated.

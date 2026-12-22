@@ -406,6 +406,8 @@ final readonly class TemplateCopier
             ])->save();
         });
 
+        app(OperationErrors::class)->templateCopied($copy);
+
         return null;
     }
 

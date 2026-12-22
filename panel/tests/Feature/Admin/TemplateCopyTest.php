@@ -6,6 +6,7 @@ use App\Domain\Infrastructure\TemplateCopier;
 use App\Enums\TemplateCopyStatus;
 use App\Jobs\CopyTemplate;
 use App\Models\AuditLog;
+use App\Models\ErrorGroup;
 use App\Models\Node;
 use App\Models\ProxmoxTemplate;
 use App\Models\TemplateCopy;
@@ -137,6 +138,12 @@ class TemplateCopyTest extends TestCase
         $this->assertArrayNotHasKey($copy->vmid, $this->proxmox->vms);
         $this->assertArrayHasKey(9000, $this->proxmox->vms);
         $this->assertFalse(ProxmoxTemplate::query()->where('vmid', $copy->vmid)->exists());
+
+        $error = ErrorGroup::query()->where('source', 'template_copy')->sole();
+        $this->assertNull($error->recovered_at);
+        $this->proxmox->failMigration = null;
+        $this->copy()->assertSessionHasNoErrors();
+        $this->assertNotNull($error->refresh()->recovered_at);
     }
 
     public function test_a_running_copy_holds_its_vmid_against_new_servers(): void

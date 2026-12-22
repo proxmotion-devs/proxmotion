@@ -26,6 +26,11 @@ final readonly class HealthErrors
                 continue;
             }
 
+            // Its heartbeat waits in the queue behind the job it is working on.
+            if ($check->key === 'worker' && $check->status !== 'ok' && WorkerActivity::busy()) {
+                continue;
+            }
+
             if (in_array($check->status, ['critical', 'warning'], true)) {
                 $this->errors->capture(fn (): ErrorEvent => self::event($check));
             } elseif ($check->status === 'ok') {

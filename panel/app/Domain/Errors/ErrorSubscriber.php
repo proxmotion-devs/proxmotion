@@ -14,6 +14,8 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\JobReleasedAfterException;
+use Throwable;
 
 /**
  * Follows what the queue worker and the scheduler run, and records the jobs
@@ -31,10 +33,24 @@ final class ErrorSubscriber
 
     public function subscribe(Dispatcher $events): void
     {
-        $events->listen(JobProcessing::class, fn (JobProcessing $event) => ErrorContext::startJob($event->job->resolveName()));
-        $events->listen(JobProcessed::class, fn () => ErrorContext::endJob());
+        $events->listen(JobProcessing::class, function (JobProcessing $event): void {
+            ErrorContext::startJob($event->job->resolveName());
+            WorkerActivity::started($event->connectionName);
+        });
+        $events->listen(JobProcessed::class, function (JobProcessed $event): void {
+            ErrorContext::endJob();
+            WorkerActivity::ended($event->connectionName);
+        });
         $events->listen(JobFailed::class, $this->jobFailed(...));
-        $events->listen(CommandStarting::class, fn (CommandStarting $event) => ErrorContext::startCommand(in_array($event->command, self::RUNNERS, true) ? null : $event->command));
+        // An attempt that runs again is not a failure yet; the worker reports it after this event.
+        $events->listen(JobReleasedAfterException::class, function (JobReleasedAfterException $event): void {
+            WorkerActivity::ended($event->connectionName);
+
+            if ($event->exception instanceof Throwable) {
+                $this->errors->claim($event->exception);
+            }
+        });
+        $events->listen(CommandStarting::class, fn (CommandStarting $event) => ErrorContext::startCommand(in_array($event->command, self::RUNNERS, true) ? null : self::withModels($event->command, (string) $event->input)));
         $events->listen(CommandFinished::class, fn () => ErrorContext::startCommand(null));
         $events->listen(ScheduledTaskStarting::class, function (ScheduledTaskStarting $event): void {
             $this->started[self::name($event->task)] = (int) now()->timestamp;
@@ -53,6 +69,7 @@ final class ErrorSubscriber
     private function jobFailed(JobFailed $event): void
     {
         $e = $event->exception;
+        WorkerActivity::ended($event->connectionName);
 
         if (! $this->errors->isClaimed($e)) {
             ErrorContext::startJob($event->job->resolveName());
@@ -87,9 +104,24 @@ final class ErrorSubscriber
     {
         // "'/usr/bin/php' 'artisan' usage:collect" or the name of a closure.
         if (is_string($task->command) && preg_match('/artisan[\'"]?\s+[\'"]?([\w:.-]+)/', $task->command, $match) === 1) {
-            return $match[1];
+            return self::withModels($match[1], $task->command) ?? $match[1];
         }
 
         return $task->description ?? 'closure';
+    }
+
+    /**
+     * model:prune is scheduled once per kind of record: each is an operation
+     * of its own. Other arguments stay out, they may hold anything.
+     */
+    private static function withModels(?string $command, string $line): ?string
+    {
+        if ($command !== 'model:prune') {
+            return $command;
+        }
+
+        preg_match_all('/--model=[\'"]?[\w\\\\]*?(\w+)(?![\w\\\\])/', $line, $models);
+
+        return trim($command.' '.implode(', ', $models[1]));
     }
 }

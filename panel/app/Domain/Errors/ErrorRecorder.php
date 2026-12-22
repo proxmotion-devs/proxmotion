@@ -9,6 +9,7 @@ use App\Models\ApiToken;
 use App\Models\ErrorGroup;
 use App\Models\ErrorOccurrence;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +69,9 @@ final class ErrorRecorder
 
             $this->store($built);
         } catch (Throwable $e) {
+            // Without what the adapter could not read, the exception still says what failed.
+            $built ??= $cause === null ? null : $this->fallback($cause);
+
             if ($built !== null) {
                 $this->spool->append($built);
             }
@@ -112,36 +116,48 @@ final class ErrorRecorder
             return;
         }
 
-        $this->capture(function () use ($e): ErrorEvent {
-            $message = ExceptionCodes::message($e);
-            $code = ExceptionCodes::for($e);
+        $this->capture(fn (): ErrorEvent => self::describe($e), $e);
+    }
 
-            if ($code !== null) {
-                // One outage fails many pages and jobs: one error, whichever noticed it.
-                return ErrorEvent::make($code, 'panel', message: $message, parameters: ['exception' => ExceptionCodes::origin($e)], discriminator: ErrorSanitizer::normalize(ErrorSanitizer::text($message, 1000)));
-            }
+    private static function describe(Throwable $e): ErrorEvent
+    {
+        $message = ExceptionCodes::message($e);
+        $code = ExceptionCodes::for($e);
 
-            $origin = ExceptionCodes::origin($e);
-            $class = $e::class;
+        if ($code !== null) {
+            // One outage fails many pages and jobs: one error, whichever noticed it.
+            return ErrorEvent::make($code, 'panel', message: $message, parameters: ['exception' => ExceptionCodes::origin($e)], discriminator: ErrorSanitizer::normalize(ErrorSanitizer::text($message, 1000)));
+        }
 
-            if (($job = ErrorContext::job()) !== null) {
-                return ErrorEvent::make(ErrorCode::QueueJobFailed, 'queue', class_basename($job), message: $message, parameters: ['job' => class_basename($job), 'exception' => $origin], discriminator: $class);
-            }
+        $origin = ExceptionCodes::origin($e);
+        $class = $e::class;
 
-            if (app()->bound('request') && ($route = request()->route()) !== null) {
-                $name = $route->getName() ?? $route->uri();
-                $token = request()->attributes->get('api_token');
+        if (($job = ErrorContext::job()) !== null) {
+            return ErrorEvent::make(ErrorCode::QueueJobFailed, 'queue', class_basename($job), message: $message, parameters: ['job' => class_basename($job), 'exception' => $origin], discriminator: $class);
+        }
 
-                return ErrorEvent::make(ErrorCode::WebRequestFailed, 'web', $name, message: $message, parameters: ['route' => $name, 'exception' => $origin], discriminator: $class,
-                    billingSystem: $token instanceof ApiToken ? $token->billing_system_id : null);
-            }
+        if (app()->bound('request') && ($route = request()->route()) !== null) {
+            $name = $route->getName() ?? $route->uri();
+            $token = request()->attributes->get('api_token');
 
-            if (($command = ErrorContext::command()) !== null) {
-                return ErrorEvent::make(ErrorCode::ScheduledCommandFailed, 'command', $command, message: $message, parameters: ['command' => $command, 'exception' => $origin], discriminator: $class);
-            }
+            return ErrorEvent::make(ErrorCode::WebRequestFailed, 'web', $name, message: $message, parameters: ['route' => $name, 'exception' => $origin], discriminator: $class,
+                billingSystem: $token instanceof ApiToken ? $token->billing_system_id : null);
+        }
 
-            return ErrorEvent::make(ErrorCode::Unknown, 'panel', message: $message, parameters: ['exception' => $origin], discriminator: $class);
-        }, $e);
+        if (($command = ErrorContext::command()) !== null) {
+            return ErrorEvent::make(ErrorCode::ScheduledCommandFailed, 'command', $command, message: $message, parameters: ['command' => $command, 'exception' => $origin], discriminator: $class);
+        }
+
+        return ErrorEvent::make(ErrorCode::Unknown, 'panel', message: $message, parameters: ['exception' => $origin], discriminator: $class);
+    }
+
+    private function fallback(Throwable $cause): ?ErrorEvent
+    {
+        try {
+            return self::describe($cause);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -158,6 +174,26 @@ final class ErrorRecorder
                 ->where('subject_uuid', $uuid === null ? null : (string) $uuid)
                 ->whereNull('recovered_at')
                 ->update(['recovered_at' => now()]);
+        } catch (Throwable $e) {
+            $this->diagnose($e);
+        }
+    }
+
+    /**
+     * Every open error about a record that the callback leaves in the query:
+     * for successes that settle more than one operation.
+     *
+     * @param  Closure(Builder<ErrorGroup>): mixed  $narrow
+     */
+    public function recoverAbout(Model $about, Closure $narrow): void
+    {
+        try {
+            $query = ErrorGroup::query()
+                ->where('subject_type', class_basename($about))
+                ->where('subject_uuid', (string) ($about->getAttribute('uuid') ?? $about->getKey()))
+                ->whereNull('recovered_at');
+            $narrow($query);
+            $query->update(['recovered_at' => now()]);
         } catch (Throwable $e) {
             $this->diagnose($e);
         }
@@ -236,9 +272,14 @@ final class ErrorRecorder
             return null;
         }
 
+        $generation = $group->generation + 1;
+
         $group->forceFill([
             'occurrences' => $group->occurrences + 1,
-            'generation' => $group->generation + 1,
+            'generation' => $generation,
+            // Only a new or recovered error opens again: ignored alerts return then, not on every repeat.
+            'opened_generation' => $group->occurrences === 0 || $group->recovered_at !== null ? $generation : $group->opened_generation,
+            'recent_references' => self::withReference($group->recent_references, $event->correlation),
             'recovered_at' => null,
         ])->save();
 
@@ -276,6 +317,21 @@ final class ErrorRecorder
         ])->save();
 
         return $group;
+    }
+
+    /**
+     * The latest references, also of occurrences that got no sample: each was
+     * shown on an error page.
+     */
+    private static function withReference(?string $references, ?string $reference): ?string
+    {
+        if ($reference === null) {
+            return $references;
+        }
+
+        $kept = array_diff(explode(' ', (string) $references), ['', $reference]);
+
+        return implode(' ', array_slice([...$kept, $reference], -ErrorGroup::REFERENCES));
     }
 
     private function markCommand(string $command): void

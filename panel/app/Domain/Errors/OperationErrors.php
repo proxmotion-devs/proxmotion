@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Errors;
 
+use App\Enums\TaskType;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Cluster;
 use App\Models\HostUpgrade;
 use App\Models\IpPool;
 use App\Models\Location;
+use App\Models\OsTemplate;
+use App\Models\Package;
 use App\Models\PanelBackup;
 use App\Models\ProvisioningBatch;
 use App\Models\ProvisioningBatchItem;
@@ -18,6 +21,8 @@ use App\Models\Task;
 use App\Models\TemplateCopy;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -27,6 +32,13 @@ use Throwable;
  */
 final readonly class OperationErrors
 {
+    /** Operations whose failure a new operating system settles. */
+    private const array INSIDE_THE_SYSTEM = [
+        TaskType::ResetPassword, TaskType::GuestScript, TaskType::ChangePrimaryAddress, TaskType::ChangeAddresses,
+        TaskType::ChangeHostname, TaskType::ChangeSshKeys, TaskType::InstallApp, TaskType::AppRun, TaskType::Verify,
+        TaskType::RollbackSnapshot, TaskType::RestoreBackup,
+    ];
+
     public function __construct(private ErrorRecorder $errors) {}
 
     /**
@@ -54,6 +66,19 @@ final readonly class OperationErrors
     public function taskSucceeded(Task $task): void
     {
         $this->errors->recover('task', $task->type->value, $task->server);
+
+        if ($task->type === TaskType::Terminate) {
+            $this->errors->recoverAbout($task->server, fn (Builder $query) => $query);
+        }
+
+        if ($task->type === TaskType::Reinstall) {
+            // What went wrong inside the old system went with it; what the new one reported stays.
+            $this->errors->recoverAbout($task->server, fn (Builder $query) => $query
+                ->where('last_seen_at', '<', $task->started_at ?? $task->created_at)
+                ->where(fn (Builder $query) => $query
+                    ->whereIn('source', ['script', 'app', 'app_run', 'verification'])
+                    ->orWhere(fn (Builder $query) => $query->where('source', 'task')->whereIn('operation', self::INSIDE_THE_SYSTEM))));
+        }
     }
 
     /**
@@ -75,11 +100,21 @@ final readonly class OperationErrors
             }
         }
 
-        foreach ($states as $operation => $status) {
-            if (! in_array($status, ['failed', 'skipped'], true)) {
-                $this->errors->recover('verification', $operation, $server);
-            }
+        if ($states === []) {
+            return;
         }
+
+        // Also what is no longer checked, such as the gateway a pool had before it was corrected.
+        $open = array_keys(array_filter($states, fn (string $status): bool => in_array($status, ['failed', 'skipped'], true)));
+
+        $this->errors->recoverAbout($server, function (Builder $query) use ($open): void {
+            $query->where('source', 'verification')->whereNotIn('operation', $open);
+
+            // Skipped before any gateway was asked: nothing is known about them.
+            if (in_array('gateway', $open, true)) {
+                $query->where('operation', 'not like', 'gateway %');
+            }
+        });
     }
 
     /**
@@ -119,7 +154,7 @@ final readonly class OperationErrors
     public function appRunFailed(AppRun $run, string $message, ?string $step): void
     {
         $this->errors->capture(fn (): ?ErrorEvent => $run->installation->is_trial ? null : ErrorEvent::make(
-            ErrorCode::AppRunFailed, 'app_run', $run->installation->recipe->slug.':'.$run->kind->value, $run->installation->server, $message,
+            ErrorCode::AppRunFailed, 'app_run', self::runOperation($run), $run->installation->server, $message,
             ['app' => $run->installation->recipe->name, 'step' => $step],
             key: "run:{$run->uuid}",
         ));
@@ -127,7 +162,15 @@ final readonly class OperationErrors
 
     public function appRunSucceeded(AppRun $run): void
     {
-        $this->errors->recover('app_run', $run->installation->recipe->slug.':'.$run->kind->value, $run->installation->server);
+        $this->errors->recover('app_run', self::runOperation($run), $run->installation->server);
+    }
+
+    /**
+     * One action succeeding says nothing about another.
+     */
+    private static function runOperation(AppRun $run): string
+    {
+        return implode(':', array_filter([$run->installation->recipe->slug, $run->kind->value, $run->action]));
     }
 
     public function clusterUnreachable(Cluster $cluster, Throwable $cause): void
@@ -145,18 +188,59 @@ final readonly class OperationErrors
     public function templateCopyFailed(TemplateCopy $copy, string $message): void
     {
         $this->errors->capture(fn (): ErrorEvent => ErrorEvent::make(
-            ExceptionCodes::forMessage($message) ?? ErrorCode::TemplateCopyFailed, 'template_copy', $copy->stage, $copy->targetNode, $message, key: "copy:{$copy->uuid}",
+            ExceptionCodes::forMessage($message) ?? ErrorCode::TemplateCopyFailed, 'template_copy', self::copyOperation($copy), $copy->targetNode, $message, discriminator: (string) $copy->stage, key: "copy:{$copy->uuid}",
         ));
+    }
+
+    /**
+     * The node has the template now, whichever stage failed before.
+     */
+    public function templateCopied(TemplateCopy $copy): void
+    {
+        $this->errors->recover('template_copy', self::copyOperation($copy), $copy->targetNode);
+    }
+
+    private static function copyOperation(TemplateCopy $copy): string
+    {
+        return $copy->sourceTemplate === null ? (string) $copy->name : 'template '.$copy->sourceTemplate->vmid;
     }
 
     public function serverOrderFailed(ProvisioningBatchItem $item, string $message, ?Throwable $cause = null): void
     {
         $this->errors->capture(function () use ($item, $message): ErrorEvent {
-            $batch = ProvisioningBatch::query()->find($item->provisioning_batch_id);
-            $location = Location::query()->where('uuid', $batch->configuration['location'] ?? null)->first();
+            [$operation, $location] = self::order($item);
 
-            return ErrorEvent::make(ErrorCode::ServerOrderFailed, 'bulk_order', null, $location, $message, key: "order:{$item->id}:{$item->attempts}");
+            return ErrorEvent::make(ErrorCode::ServerOrderFailed, 'bulk_order', $operation, $location, $message, key: "order:{$item->id}:{$item->attempts}");
         }, $cause);
+    }
+
+    /**
+     * The same order went through: same location, package and operating system.
+     */
+    public function serverOrdered(ProvisioningBatchItem $item): void
+    {
+        try {
+            [$operation, $location] = self::order($item);
+        } catch (Throwable) {
+            return;
+        }
+
+        $this->errors->recover('bulk_order', $operation, $location);
+    }
+
+    /**
+     * @return array{string, Location|null}
+     */
+    private static function order(ProvisioningBatchItem $item): array
+    {
+        $configuration = ProvisioningBatch::query()->find($item->provisioning_batch_id)->configuration ?? [];
+        $package = Package::query()->where('uuid', $configuration['package'] ?? null)->value('name');
+        $template = OsTemplate::query()->where('uuid', $configuration['os_template'] ?? null)->value('name');
+
+        return [
+            Str::limit(implode(' / ', [is_string($package) ? $package : 'custom', is_string($template) ? $template : '-']), 110),
+            Location::query()->where('uuid', $configuration['location'] ?? null)->first(),
+        ];
     }
 
     /**

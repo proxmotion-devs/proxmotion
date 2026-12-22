@@ -5,26 +5,44 @@ declare(strict_types=1);
 namespace Tests\Feature\Errors;
 
 use App\Domain\Errors\ErrorCode;
+use App\Domain\Errors\ErrorContext;
 use App\Domain\Errors\ErrorEvent;
 use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Errors\ErrorSpool;
 use App\Domain\Errors\ExceptionCodes;
+use App\Domain\Errors\HealthErrors;
+use App\Domain\Errors\OperationErrors;
+use App\Domain\Errors\WorkerActivity;
 use App\Domain\Networking\ReverseDns\ReverseDnsFailed;
 use App\Domain\PanelBackups\PanelBackupFailed;
 use App\Domain\Servers\ServerVerifier;
+use App\Enums\AppRunKind;
 use App\Enums\TaskStatus;
+use App\Enums\TaskType;
+use App\Models\AppInstallation;
+use App\Models\AppRecipe;
+use App\Models\AppRun;
 use App\Models\AuditLog;
 use App\Models\ErrorGroup;
 use App\Models\ErrorOccurrence;
+use App\Models\IdempotencyKey;
 use App\Models\Server;
+use App\Models\Task;
+use App\Models\User;
 use App\Provisioning\ServerCreator;
 use App\Proxmox\Exceptions\ProxmoxAuthenticationFailed;
 use App\Proxmox\Exceptions\ProxmoxTlsVerificationFailed;
 use App\Proxmox\Exceptions\ProxmoxUnreachable;
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Concerns\BuildsInfrastructure;
@@ -41,6 +59,9 @@ class ErrorRecorderTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // A test before may have ended inside a failing job.
+        ErrorContext::endJob();
 
         File::deleteDirectory(ErrorSpool::directory());
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory(ErrorSpool::directory()));
@@ -111,6 +132,68 @@ class ErrorRecorderTest extends TestCase
         $this->assertSame(1, ErrorGroup::query()->where('code', 'unknown_error')->sole()->occurrences);
     }
 
+    public function test_an_error_about_a_server_waits_on_the_disk_too(): void
+    {
+        $this->buildInfrastructure();
+        $server = Server::factory()->create();
+        $this->recorder()->capture(fn (): ErrorEvent => ErrorEvent::make(ErrorCode::PipelineStageFailed, 'task', 'reboot', $server, 'It broke'));
+        ErrorGroup::query()->delete();
+
+        Schema::rename('nodes', 'nodes_gone');
+        Schema::rename('error_groups', 'error_groups_gone');
+        $this->recorder()->capture(fn (): ErrorEvent => ErrorEvent::make(ErrorCode::PipelineStageFailed, 'task', 'reboot', $server, 'It broke'));
+        Schema::rename('error_groups_gone', 'error_groups');
+        Schema::rename('nodes_gone', 'nodes');
+
+        $this->artisan('errors:collect')->assertSuccessful();
+        $group = ErrorGroup::query()->where('source', 'task')->sole();
+        $this->assertSame([$server->uuid, $server->node_id, $server->cluster_id], [$group->subject_uuid, $group->node_id, $group->cluster_id]);
+    }
+
+    public function test_only_the_last_attempt_of_a_job_is_an_error(): void
+    {
+        config(['queue.default' => 'database']);
+        FailingProbeJob::dispatch();
+
+        $this->artisan('queue:work', ['--once' => true, '--sleep' => 0]);
+        $this->assertSame(0, ErrorGroup::query()->count());
+
+        $this->artisan('queue:work', ['--once' => true, '--sleep' => 0]);
+        $this->assertSame(['queue_job_failed', 'FailingProbeJob', 1], array_values(ErrorGroup::query()->sole()->only(['code', 'operation', 'occurrences'])));
+    }
+
+    public function test_a_long_job_is_not_a_dead_worker(): void
+    {
+        $worker = fn (): ?ErrorGroup => ErrorGroup::query()->where('source', 'health')->where('operation', 'worker')->first();
+        config(['queue.default' => 'redis']);
+        WorkerActivity::started('redis');
+        $this->travel(10)->minutes();
+        app(HealthErrors::class)->collect();
+        $this->assertNull($worker());
+
+        WorkerActivity::ended('redis');
+        $this->travel(4)->minutes();
+        app(HealthErrors::class)->collect();
+        $this->assertSame('heartbeat_missed', $worker()?->code);
+    }
+
+    public function test_each_prune_is_an_operation_of_its_own(): void
+    {
+        $prune = function (string $model, int $exit): void {
+            $task = app(Schedule::class)->command('model:prune', ['--model' => [$model]]);
+            $task->exitCode = $exit;
+            event($exit === 0 ? new ScheduledTaskFinished($task, 1.0) : new ScheduledTaskFailed($task, new RuntimeException('exit 1')));
+        };
+
+        $prune(Task::class, 1);
+        $group = ErrorGroup::query()->sole();
+        $this->assertSame('model:prune Task', $group->operation);
+        $prune(IdempotencyKey::class, 0);
+        $this->assertNull($group->refresh()->recovered_at);
+        $prune(Task::class, 0);
+        $this->assertNotNull($group->refresh()->recovered_at);
+    }
+
     public function test_a_flood_of_new_errors_is_capped_and_says_so(): void
     {
         for ($i = 0; $i < 203; $i++) {
@@ -156,6 +239,15 @@ class ErrorRecorderTest extends TestCase
         $sample = ErrorOccurrence::query()->sole();
         $this->assertSame(['web_request_failed', 'error-probe'], [$group->code, $group->operation]);
         $response->assertInertia(fn ($page) => $page->component('errors/Show')->where('reference', $sample->correlation_id));
+        // A repeat within the minute gets no sample, but its reference finds the error.
+        $references = [];
+        $this->get('error-probe')->assertInertia(function ($page) use (&$references): void {
+            $references[] = $page->toArray()['props']['reference'];
+        });
+        $this->assertSame(1, ErrorOccurrence::query()->count());
+        $this->assertSame([$sample->correlation_id, ...$references], explode(' ', (string) $group->refresh()->recent_references));
+        $this->actingAs(User::factory()->withTwoFactor()->create())->get(route('admin.errors.index', ['q' => $references[0]]))
+            ->assertInertia(fn ($page) => $page->has('errors.data', 1));
         $this->assertStringNotContainsString('hunter2', (string) json_encode([$group, $sample]));
         $this->assertStringNotContainsString('abcdef', (string) json_encode([$group, $sample]));
     }
@@ -181,7 +273,9 @@ class ErrorRecorderTest extends TestCase
         $this->assertSame(['gateway' => '203.0.113.1', 'bridge' => 'vmbr0', 'vlan' => '429'], array_slice($group->parameters ?? [], 0, 3));
         $this->assertSame([$server->uuid, $this->node->id, 'servers.view'], [$group->subject_uuid, $group->node_id, $group->permission]);
 
-        unset($proxmox->verifyOutput[100]);
+        // The pool's gateway was mistyped: the right one answers.
+        $this->ipv4Pool->forceFill(['gateway' => '203.0.113.254'])->save();
+        $proxmox->verifyOutput[100] = "hostname=web1.example.com\ndisk=42949672960\ngateway=203.0.113.254 ok\ndns=ok\n";
         app(ServerVerifier::class)->verify($server);
         $this->assertNotNull($group->refresh()->recovered_at);
     }
@@ -199,6 +293,47 @@ class ErrorRecorderTest extends TestCase
         $this->assertSame(['task', Server::class, $server->uuid, 1], [$group->source, 'App\\Models\\'.$group->subject_type, $group->subject_uuid, $group->occurrences]);
     }
 
+    public function test_a_terminated_server_leaves_no_open_errors_and_a_reinstalled_one_none_of_its_old_system(): void
+    {
+        $this->buildInfrastructure();
+        $server = Server::factory()->create();
+        $record = function (string $source, string $operation) use ($server): ErrorGroup {
+            $this->recorder()->capture(fn (): ErrorEvent => ErrorEvent::make(ErrorCode::PipelineStageFailed, $source, $operation, $server, 'It broke'));
+
+            return ErrorGroup::query()->where('source', $source)->where('operation', $operation)->sole();
+        };
+        $done = function (TaskType $type) use ($server): void {
+            $task = (new Task)->forceFill(['type' => $type, 'started_at' => now()])->setRelation('server', $server);
+            app(OperationErrors::class)->taskSucceeded($task);
+        };
+
+        [$script, $hostname, $backup] = [$record('script', 'provisioned'), $record('task', 'change_hostname'), $record('task', 'create_backup')];
+        $this->travel(1)->minutes();
+        $done(TaskType::Reinstall);
+        $new = $record('verification', 'dns');
+        $this->assertNotNull($script->refresh()->recovered_at);
+        $this->assertNotNull($hostname->refresh()->recovered_at);
+        $this->assertNull($backup->refresh()->recovered_at);
+        $this->assertNull($new->refresh()->recovered_at);
+
+        $done(TaskType::Terminate);
+        $this->assertSame(0, ErrorGroup::query()->whereNull('recovered_at')->count());
+    }
+
+    public function test_one_action_of_an_app_does_not_settle_another(): void
+    {
+        $this->buildInfrastructure();
+        $installation = (new AppInstallation)->setRelation('recipe', (new AppRecipe)->forceFill(['slug' => 'wireguard']))->setRelation('server', Server::factory()->create());
+        $run = fn (string $action): AppRun => (new AppRun)->forceFill(['uuid' => (string) Str::uuid(), 'kind' => AppRunKind::Action, 'action' => $action])->setRelation('installation', $installation);
+        $errors = app(OperationErrors::class);
+
+        $errors->appRunFailed($run('add_client'), 'It broke', null);
+        $errors->appRunSucceeded($run('list_clients'));
+        $this->assertNull(ErrorGroup::query()->sole()->recovered_at);
+        $errors->appRunSucceeded($run('add_client'));
+        $this->assertNotNull(ErrorGroup::query()->sole()->recovered_at);
+    }
+
     public function test_old_samples_and_errors_are_deleted_and_counted_in_the_activity_log(): void
     {
         $this->capture('Old');
@@ -211,5 +346,17 @@ class ErrorRecorderTest extends TestCase
         $this->artisan('errors:prune')->assertSuccessful();
         $this->assertSame('Newer', ErrorGroup::query()->sole()->summary);
         $this->assertSame(2, AuditLog::query()->where('action', 'errors.pruned')->count());
+    }
+}
+
+class FailingProbeJob implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 2;
+
+    public function handle(): void
+    {
+        throw new RuntimeException('It broke');
     }
 }

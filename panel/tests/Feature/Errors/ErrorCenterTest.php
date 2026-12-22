@@ -153,6 +153,25 @@ class ErrorCenterTest extends AdminTestCase
         $this->assertNull($alert());
     }
 
+    public function test_an_ignored_alert_returns_when_an_error_comes_back_not_on_repeats(): void
+    {
+        $signature = fn (): ?string => app(Attention::class)->signatures($this->admin)['errors'];
+        $group = $this->record(ErrorCode::DatabaseFailed);
+        $first = $signature();
+        $this->record(ErrorCode::DatabaseFailed);
+        $this->assertSame($first, $signature());
+
+        $group->refresh()->forceFill(['recovered_at' => now()])->save();
+        $this->assertNull($signature());
+        $this->record(ErrorCode::DatabaseFailed);
+        $recovered = $signature();
+        $this->assertNotContains($recovered, [null, $first]);
+
+        $this->post(route('admin.errors.resolve', $group), ['generation' => 3]);
+        $this->record(ErrorCode::DatabaseFailed);
+        $this->assertNotContains($signature(), [null, $first, $recovered]);
+    }
+
     public function test_browser_reports_are_bounded_and_limited(): void
     {
         $report = ['message' => 'TypeError: x is undefined', 'asset' => 'app-1a2b.js', 'line' => 4, 'column' => 10];
@@ -187,6 +206,10 @@ class ErrorCenterTest extends AdminTestCase
 
         $this->assertNotSame([], $this->retentionErrors($limited, 45));
         $this->assertSame([], $this->retentionErrors($limited, 90));
+        $this->assertSame([], $this->retentionErrors($this->admin, 45));
+
+        // An Owner sees every resource whatever the column says.
+        $this->admin->forceFill(['scope_all' => false])->save();
         $this->assertSame([], $this->retentionErrors($this->admin, 45));
     }
 

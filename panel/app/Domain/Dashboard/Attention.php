@@ -26,6 +26,7 @@ use App\Models\Task;
 use App\Models\UsageViolation;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -163,9 +164,15 @@ final class Attention
         $groups = ErrorGroup::query()->visibleTo($user)->unresolvedFor($user)
             ->whereNull('recovered_at')
             ->whereNotIn('source', ['task', 'sync', 'panel_backup'])
-            ->latest('last_seen_at')->limit(100)->get(['id', 'uuid', 'code', 'severity', 'parameters', 'subject_label']);
+            ->latest('last_seen_at')->limit(100)
+            ->select(['id', 'uuid', 'code', 'severity', 'parameters', 'subject_label', 'opened_generation'])
+            ->selectSub(DB::table('error_resolutions')->select('generation')
+                ->whereColumn('error_group_id', 'error_groups.id')->where('user_id', $user->id), 'resolved_generation')
+            ->get();
+        // Repeats change nothing; an error that comes back after it recovered or was resolved does.
+        $signed = $groups->map(fn (ErrorGroup $group): string => implode(':', [$group->id, $group->opened_generation, (int) $group->getAttribute('resolved_generation')]));
 
-        return self::item($groups->pluck('id'), $groups->contains('severity', 'critical') ? 'critical' : 'warning', route('admin.errors.index'),
+        return self::item($signed, $groups->contains('severity', 'critical') ? 'critical' : 'warning', route('admin.errors.index'),
             $groups->take(self::SUBJECTS)->map(fn (ErrorGroup $group): array => [
                 'name' => (string) __(ErrorCatalog::entry($group->errorCode())['title'], $group->parameters ?? []),
                 'detail' => $group->subject_label,

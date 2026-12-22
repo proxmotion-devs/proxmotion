@@ -34,6 +34,8 @@ return new class extends Migration
             $table->json('parameters')->nullable();
             $table->unsignedBigInteger('occurrences')->default(0);
             $table->unsignedBigInteger('generation')->default(0);
+            $table->unsignedBigInteger('opened_generation')->default(0);
+            $table->text('recent_references')->nullable();
             $table->timestamp('first_seen_at')->nullable();
             $table->timestamp('last_seen_at')->nullable()->index();
             $table->timestamp('recovered_at')->nullable();

@@ -1,5 +1,9 @@
 import { expect, it, vi } from 'vite-plus/test';
-import { initializeErrorReporter, ownAsset } from '@/lib/errorReporter';
+import {
+    handleVueError,
+    initializeErrorReporter,
+    ownAsset,
+} from '@/lib/errorReporter';
 
 const page = vi.hoisted(() => ({
     props: { auth: { user: { id: 1 } as unknown } },
@@ -54,7 +58,20 @@ it('reports each error of the panel once, while signed in', () => {
         column: 1,
     });
 
+    // Vue catches errors of components before the window sees them.
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const caught = new TypeError('in a click handler');
+    caught.stack = `TypeError\n    at f (${here}/build/assets/page-3.js:2:5)`;
+    handleVueError(caught);
+    expect(log).toHaveBeenCalledWith(caught);
+    expect(post).toHaveBeenLastCalledWith({
+        message: 'TypeError: in a click handler',
+        asset: 'page-3.js',
+        line: 2,
+        column: 5,
+    });
+
     page.props.auth.user = null;
     fail('TypeError: c', `${here}/build/assets/app-1.js`);
-    expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenCalledTimes(3);
 });

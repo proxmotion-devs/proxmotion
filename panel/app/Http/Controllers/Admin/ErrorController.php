@@ -86,6 +86,7 @@ class ErrorController extends Controller
                 ->orWhereRaw("subject_label like ? escape '!'", [$pattern])
                 ->orWhereRaw("summary like ? escape '!'", [$pattern])
                 // The reference number of an error page or a log line.
+                ->orWhereRaw("recent_references like ? escape '!'", [$pattern])
                 ->orWhereHas('samples', fn (Builder $query) => $query->where('correlation_id', $filters['q'])));
         }
 

@@ -187,7 +187,7 @@ class PanelSettingsRequest extends FormRequest
 
             // What is deleted concerns every resource (docs/adr/0073 §5).
             foreach (['error_sample_retention_days', 'error_retention_days'] as $key) {
-                if (array_key_exists($key, $data) && (int) $data[$key] !== (int) PanelSettings::get($key) && $this->user()?->scope_all !== true) {
+                if (array_key_exists($key, $data) && (int) $data[$key] !== (int) PanelSettings::get($key) && $this->user()?->hasUnrestrictedScope() !== true) {
                     $validator->errors()->add($key, __('Only administrators who see every resource may change how long errors are kept.'));
                 }
             }

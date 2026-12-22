@@ -26,6 +26,7 @@ final class ErrorSanitizer
             '/-----BEGIN [A-Z0-9 ]+-----.*?(-----END [A-Z0-9 ]+-----|\z)/s',
             // Proxmox tokens and tickets, panel and webhook secrets, bearer and basic credentials.
             '/PVEAPIToken\s*=\s*\S+/i',
+            '/(?<=[\w.-])![\w.-]+\s*[=:]\s*[^\s"\',;]+/',
             '/\bPVE(?:VNC|Auth)?[A-Z]*:[^\s"\']+/',
             '/\b(?:Bearer|Basic)\s+[A-Za-z0-9+\/=._~|-]+/i',
             '/\b(?:whsec|pxm|sk|ghp|gho|ghs|github_pat)_[A-Za-z0-9_]+/',
@@ -39,12 +40,13 @@ final class ErrorSanitizer
         $text = (string) preg_replace('#\b([a-z][a-z0-9+.-]*://)[^/\s:@]*(?::[^/\s@]*)?@#i', '$1', $text);
         $text = (string) preg_replace('#(\b[a-z][a-z0-9+.-]*://[^\s?\#"\'<>]+)[?\#][^\s"\'<>]*#i', '$1', $text);
 
-        // name=value, name: value and "name":"value" whose name says it is a secret.
-        $text = (string) preg_replace(
-            '/((?:["\']?)[\w.-]*(?:passw(?:or)?d|passwd|secret|token|ticket|api[_-]?key|private[_-]?key|app[_-]?key|authorization|cookie|signature|credential)[\w.-]*["\']?\s*[=:]\s*)("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|[^\s,;&}\]]+)/i',
-            '$1'.self::REMOVED,
-            $text,
-        );
+        // name=value, name: value, name => value and "name":"value" whose name says it is a secret.
+        // Cookies, authorizations and passwords may hold spaces and semicolons: unquoted, they end with the line.
+        $quoted = '"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'';
+        $text = (string) preg_replace([
+            '/(["\']?[\w.-]*(?:passw(?:or)?d|passphrase|authorization|cookie)[\w.-]*["\']?\s*(?:=>|[=:])\s*)(?:(?:'.$quoted.')(?=\s*(?:[,}\])]|$))|[^\n]+)/im',
+            '/(["\']?[\w.-]*(?:secret|token|ticket|api[_-]?key|private[_-]?key|app[_-]?key|signature|credential)[\w.-]*["\']?\s*(?:=>|[=:])\s*)(?:'.$quoted.'|[^\s,;&}\]]+)/i',
+        ], '$1'.self::REMOVED, $text);
 
         return trim(mb_strcut($text, 0, $bytes, 'UTF-8'));
     }

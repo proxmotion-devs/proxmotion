@@ -28,6 +28,11 @@ class ErrorSanitizerTest extends TestCase
             'query string' => ['GET https://example.com/file?signature=SECRET&x=1 failed', 'SECRET'],
             'json field' => ['{"root_password":"SECRET word","ok":1}', 'SECRET'],
             'assignment' => ['DB_PASSWORD=SECRET', 'SECRET'],
+            'later cookies' => ['Cookie: a=1; panel_session=SECRET', 'SECRET'],
+            'quoted cookie' => ['Cookie: "a"; panel_session=SECRET', 'SECRET'],
+            'password with spaces' => ['password: two; SECRET words', 'SECRET'],
+            'bare proxmox token' => ['refused panel@pve!main=SECRET-1', 'SECRET'],
+            'dumped array' => ["'password' => 'SECRET'", 'SECRET'],
             'private key' => ["-----BEGIN OPENSSH PRIVATE KEY-----\nSECRET\n-----END OPENSSH PRIVATE KEY-----", 'SECRET'],
             'cut private key' => ["-----BEGIN RSA PRIVATE KEY-----\nSECRET", 'SECRET'],
             'password hash' => ['root:$6$SECRET$abc:19000', 'SECRET'],
@@ -43,6 +48,7 @@ class ErrorSanitizerTest extends TestCase
     public function test_text_is_bounded_valid_and_keeps_what_helps(): void
     {
         $this->assertSame("bridge 'vmbr9' does not exist", ErrorSanitizer::text("bridge 'vmbr9' does not exist", 4096));
+        $this->assertStringContainsString('"node":"pve1"', ErrorSanitizer::text('{"password":"x y","node":"pve1"}', 4096));
         $this->assertLessThanOrEqual(10, strlen(ErrorSanitizer::text(str_repeat('ğ', 100), 10)));
         $this->assertTrue(mb_check_encoding(ErrorSanitizer::text("a\xff\x00b".str_repeat('ğ', 100), 10), 'UTF-8'));
     }

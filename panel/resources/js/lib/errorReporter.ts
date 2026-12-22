@@ -66,6 +66,18 @@ function send(report: BrowserErrorReport): void {
     }).catch(() => undefined);
 }
 
+/** Set by initializeErrorReporter(): what an error handler of Vue passes on. */
+let reportCaught: (error: unknown) => void = () => undefined;
+
+/**
+ * Errors of rendering, setup, hooks and event handlers: Vue catches them, so
+ * they never reach the window. For app.config.errorHandler.
+ */
+export function handleVueError(error: unknown): void {
+    console.error(error);
+    reportCaught(error);
+}
+
 /**
  * Reports what fails in an administrator's browser to the error center
  * (docs/adr/0073 §4): each message once per page load, only from the
@@ -105,18 +117,15 @@ export function initializeErrorReporter(
             column: event.colno || null,
         });
     });
+    // Requests that fail are the server's to record.
+    reportCaught = (error) => {
+        if (error instanceof Error) {
+            report(`${error.name}: ${error.message}`, origin(error.stack));
+        }
+    };
+
     window.addEventListener(
         'unhandledrejection',
-        (event: PromiseRejectionEvent) => {
-            const reason: unknown = event.reason;
-
-            // Requests that fail are the server's to record.
-            if (reason instanceof Error) {
-                report(
-                    `${reason.name}: ${reason.message}`,
-                    origin(reason.stack),
-                );
-            }
-        },
+        (event: PromiseRejectionEvent) => reportCaught(event.reason),
     );
 }

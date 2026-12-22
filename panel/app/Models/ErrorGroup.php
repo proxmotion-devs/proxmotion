@@ -39,6 +39,8 @@ use Illuminate\Support\Carbon;
  * @property array<string, string>|null $parameters
  * @property int $occurrences how often it happened, also without a sample
  * @property int $generation grows with every new occurrence; what a resolution refers to
+ * @property int $opened_generation the generation it was first seen with, or seen again after it had recovered
+ * @property string|null $recent_references the latest reference numbers shown for it, the newest last
  * @property Carbon|null $first_seen_at
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $recovered_at
@@ -48,6 +50,9 @@ class ErrorGroup extends Model
     use HasPublicUuid, RespectsAccessScope;
 
     public $timestamps = false;
+
+    /** How many reference numbers are kept besides those of the samples. */
+    public const int REFERENCES = 50;
 
     public const array SEVERITIES = ['critical', 'error', 'warning'];
 
@@ -60,6 +65,7 @@ class ErrorGroup extends Model
             'parameters' => 'array',
             'occurrences' => 'integer',
             'generation' => 'integer',
+            'opened_generation' => 'integer',
             'first_seen_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'recovered_at' => 'datetime',

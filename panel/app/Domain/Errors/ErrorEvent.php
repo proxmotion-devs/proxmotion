@@ -16,6 +16,7 @@ use App\Models\WebhookEndpoint;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * One failure as an adapter hands it to ErrorRecorder (docs/adr/0073 §1).
@@ -69,7 +70,7 @@ final readonly class ErrorEvent
         ?int $billingSystem = null,
         bool $condition = false,
     ): self {
-        $snapshot = AuditSnapshot::subject($about);
+        $snapshot = self::snapshot($about);
         $sample = $message === null ? null : ErrorSanitizer::text($message, ErrorSanitizer::SAMPLE_BYTES);
         $kept = [];
 
@@ -92,7 +93,7 @@ final readonly class ErrorEvent
             subject: [
                 'subject_type' => $about === null ? null : class_basename($about),
                 'subject_uuid' => $snapshot['subject_uuid'] ?? ($about?->getKey() === null ? null : (string) $about->getKey()),
-                'subject_label' => $about instanceof WebhookEndpoint ? $about->billingSystem->name : $snapshot['subject_label'],
+                'subject_label' => $snapshot['subject_label'],
                 'billing_system_id' => $billingSystem ?? match (true) {
                     $about instanceof BillingSystem => $about->id,
                     $about instanceof WebhookEndpoint => $about->billing_system_id,
@@ -148,8 +149,53 @@ final readonly class ErrorEvent
 
         try {
             return new self(...[...$data, 'code' => ErrorCode::from($data['code'])]);
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return null;
+        }
+    }
+
+    /**
+     * The record and where it is. While the database is down, what the
+     * loaded record says itself: an error must not depend on more.
+     *
+     * @return array{subject_uuid: string|null, subject_label: string|null, server_billing_system_id: int|null, location_id: int|null, cluster_id: int|null, node_id: int|null}
+     */
+    private static function snapshot(?Model $about): array
+    {
+        try {
+            $snapshot = AuditSnapshot::subject($about);
+
+            if ($about instanceof WebhookEndpoint) {
+                $snapshot['subject_label'] = $about->billingSystem->name;
+            }
+
+            return $snapshot;
+        } catch (Throwable) {
+            $id = function (string $name) use ($about): ?int {
+                $value = $about?->getAttribute($name);
+
+                return is_numeric($value) ? (int) $value : null;
+            };
+            $text = function (string ...$names) use ($about): ?string {
+                foreach ($names as $name) {
+                    $value = $about?->getAttribute($name);
+
+                    if (is_string($value) && $value !== '') {
+                        return Str::limit($value, 250);
+                    }
+                }
+
+                return null;
+            };
+
+            return [
+                'subject_uuid' => $text('uuid'),
+                'subject_label' => $text('hostname', 'name', 'label'),
+                'server_billing_system_id' => $about instanceof Server ? $about->billing_system_id : null,
+                'location_id' => $id('location_id'),
+                'cluster_id' => $about instanceof Cluster ? $about->id : $id('cluster_id'),
+                'node_id' => $about instanceof Node ? $about->id : $id('node_id'),
+            ];
         }
     }
 
