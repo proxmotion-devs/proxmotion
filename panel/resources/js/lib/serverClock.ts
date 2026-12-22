@@ -9,6 +9,9 @@ const TOLERANCE_MS = 2000;
 
 let offset: number | null = null;
 
+/** How far the computer's clock and the browser's steady one had moved apart at the last look. */
+let drift = 0;
+
 export function clockOffset(
     writtenAt: number,
     timeOrigin: number,
@@ -40,7 +43,11 @@ function measure(): number {
         'navigation',
     ) as PerformanceNavigationTiming[];
 
-    return written && navigation
+    // A page from the browser's cache holds the time it was first written at.
+    const cached =
+        navigation?.transferSize === 0 || navigation?.type === 'back_forward';
+
+    return written && navigation && !cached
         ? clockOffset(
               Number(written),
               performance.timeOrigin,
@@ -52,6 +59,17 @@ function measure(): number {
 /** Milliseconds since 1970 by the panel's clock: use it instead of Date.now() next to times of the server. */
 export function serverNow(): number {
     offset ??= measure();
+
+    if (offset !== 0) {
+        const moved = Date.now() - performance.timeOrigin - performance.now();
+
+        // Somebody set the computer's clock since: the offset would now make it wrong.
+        if (Math.abs(moved - drift) > TOLERANCE_MS) {
+            offset = 0;
+        }
+
+        drift = moved;
+    }
 
     return Date.now() + offset;
 }

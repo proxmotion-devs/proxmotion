@@ -19,13 +19,13 @@ Each host measures its own clock: the note is a file in `storage/framework`, whi
 
 ### 2. Correction
 
-A difference of at least two seconds is added to every `now()` of the panel through Carbon's test clock. That hook is documented for tests; it is used because it is the only place that `now()`, `Carbon::now()` and Laravel's own expiry times (queues, cache, sessions, signed links) all read. `time()` and `microtime()` stay the host's and are only used to measure how long something took. Two-factor codes are checked against the corrected time.
+A difference of at least two seconds is added to every `now()` of the panel through Carbon's test clock. That hook is documented for tests; it is used because it is the only place that `now()`, `Carbon::now()` and Laravel's own expiry times (queues, cache, sessions, signed links) all read. `time()` and `microtime()` stay the host's and are only used to measure how long something took. Two-factor codes are checked against the corrected time. The expiry of cookies is put back on the host's clock before a response leaves (`HostTimeCookies`), because Symfony counts `Max-Age` from `time()`.
 
 The note also holds the host's steady clock. Once both clocks no longer moved on by the same time (the clock was set, or the machine slept) the correction ends at once, so a repaired clock is never corrected twice. Without internet the last measurement counts for at most a day.
 
 *System health* shows the difference and how to turn on time synchronization. The panel never sets the host's clock.
 
-Pages carry the time they were written at. The browser compares it with when the answer arrived, so ages and gaps are right on a computer with a wrong clock (`serverNow()`). The console proxy gets the seconds a session has left instead of only its end.
+Pages carry the time they were written at. The browser compares it with when the answer arrived, so ages and gaps are right on a computer with a wrong clock (`serverNow()`). Pages from the browser's cache are not compared, and the difference is dropped once the computer's clock is set. The console proxy gets the seconds a session has left instead of only its end.
 
 `PROXMOTION_INTERNET_TIME=false` switches this off, `PROXMOTION_TIME_SOURCES` names other servers.
 

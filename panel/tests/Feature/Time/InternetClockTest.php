@@ -155,6 +155,20 @@ class InternetClockTest extends TestCase
         $this->assertTrue($engine->verifyKey($secret, $code));
     }
 
+    public function test_session_cookies_last_as_long_as_they_should_on_a_wrong_clock(): void
+    {
+        config(['session.lifetime' => 120, 'session.expire_on_close' => false]);
+
+        foreach ([0, -10_800_000, 10_800_000] as $offset) {
+            InternetClock::record($offset, 'a.example.com, b.example.com');
+            InternetClock::install();
+
+            $cookie = $this->get(route('login'))->assertOk()->getCookie((string) config('session.cookie'), false);
+            $this->assertNotNull($cookie);
+            $this->assertEqualsWithDelta(7200, $cookie->getMaxAge(), 5);
+        }
+    }
+
     public function test_a_heartbeat_from_before_the_clock_was_set_back_still_counts(): void
     {
         config(['queue.default' => 'redis']);
