@@ -61,6 +61,7 @@ class ClusterController extends Controller
         $this->assertConnectionWorks($data);
 
         $cluster = Cluster::create($data);
+        AuditLog::record('cluster.created', $request->user(), $cluster, self::auditedConnection($cluster), $request->ip());
         SyncCluster::dispatch($cluster);
 
         $this->toast('success', 'Cluster added. Syncing nodes from Proxmox…');
@@ -339,6 +340,8 @@ class ClusterController extends Controller
             $cluster->update($data);
         }
 
+        $changed = array_values(array_diff(array_keys($cluster->getChanges()), ['updated_at']));
+        AuditLog::record('cluster.updated', $request->user(), $cluster, [...self::auditedConnection($cluster), 'changed' => $changed], $request->ip());
         SyncCluster::dispatch($cluster);
 
         $this->toast('success', 'Cluster updated.');
@@ -355,7 +358,7 @@ class ClusterController extends Controller
         return back();
     }
 
-    public function destroy(Cluster $cluster): RedirectResponse
+    public function destroy(Request $request, Cluster $cluster): RedirectResponse
     {
         $servers = $cluster->servers()->count();
 
@@ -377,6 +380,7 @@ class ClusterController extends Controller
             return back();
         }
 
+        AuditLog::record('cluster.deleted', $request->user(), $cluster, self::auditedConnection($cluster), $request->ip());
         $cluster->delete();
 
         $this->toast('success', 'Cluster removed from the panel. Nothing was changed on Proxmox.');
@@ -510,5 +514,15 @@ class ClusterController extends Controller
     {
         return Location::query()->inScope()->orderBy('name')->get(['uuid', 'name'])
             ->map(fn (Location $location) => ['uuid' => $location->uuid, 'name' => $location->name]);
+    }
+
+    /**
+     * How the panel reaches the cluster, without the token's secret.
+     *
+     * @return array<string, mixed>
+     */
+    private static function auditedConnection(Cluster $cluster): array
+    {
+        return $cluster->only(['name', 'hosts', 'port', 'token_id', 'verify_tls', 'resource_pool']);
     }
 }

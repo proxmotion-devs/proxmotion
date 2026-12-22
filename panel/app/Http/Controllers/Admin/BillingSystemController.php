@@ -90,10 +90,12 @@ class BillingSystemController extends Controller
 
     public function update(Request $request, BillingSystem $billingSystem): RedirectResponse
     {
+        $before = $billingSystem->name;
         $billingSystem->update($request->validate([
             'name' => ['required', 'string', 'max:100', Rule::unique('billing_systems', 'name')->ignore($billingSystem->id)],
         ]));
 
+        AuditLog::record('billing_system.updated', $request->user(), $billingSystem, ['before' => $before, 'name' => $billingSystem->name], $request->ip());
         $this->toast('success', 'Billing system :name saved.', ['name' => $billingSystem->name]);
 
         return to_route('admin.billing-systems.index');
