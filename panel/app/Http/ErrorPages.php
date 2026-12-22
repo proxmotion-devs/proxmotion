@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Console\Commands\UpgradePanel;
 use App\Domain\Errors\ErrorContext;
 use App\Domain\Settings\Branding;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -78,7 +79,8 @@ final class ErrorPages
             return $response;
         }
 
-        return Inertia::render('errors/Show', [...self::shared($request), 'status' => $status, 'reference' => $status === 500 ? ErrorContext::correlation() : null])
+        return Inertia::render('errors/Show', [...self::shared($request), 'status' => $status, 'reference' => $status === 500 ? ErrorContext::correlation() : null,
+            'stopped' => $status === 503 && app()->isDownForMaintenance() && UpgradePanel::stopped()])
             ->toResponse($request)
             ->setStatusCode($status);
     }

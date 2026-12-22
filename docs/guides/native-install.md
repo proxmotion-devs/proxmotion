@@ -196,19 +196,31 @@ unsigned release, the page shows the command as before and says why. `--with-age
 installs `openssh-client` when `ssh-keygen` is missing: the agent verifies signatures with
 it. A host set up with 1.0.8-beta.4 or older may still need `apt-get install openssh-client`.
 
+When an upgrade started from the panel fails, the panel stays closed and says that the
+update stopped. On the host, run `sudo proxmotion upgrade` to see the error and finish it,
+or `sudo proxmotion rollback` to go back to the previous release and its database
+([recovery guide](panel-recovery.md)). *Updates* shows the output of the failed run again
+once the panel is open.
+
 The installer puts the project's public release key into `release-signers`, so a host
 installs only releases signed with the project's private key. There is nothing to enter
 during the installation. A file you changed is kept on upgrades:
 
 - **Stop trusting the key:** empty the file. Updates from the panel are then off, and
-  `sudo proxmotion upgrade` works as before.
+  `sudo proxmotion upgrade` checks only the release's checksum, and says so.
 - **Trust another key** (your own fork's, or a new project key): replace the line. The
   file must be owned by root and not writable by others.
 - **Reset to the shipped key:** delete the file and run the release's
   `install.sh --with-agent` again.
 
+Without the agent, `sudo proxmotion upgrade` checks the signature with the keys the
+installed release came with.
+
 A host whose agent was installed with 1.0.8-beta.2, which shipped without a key, gets the
-key at its next upgrade.
+key at its next upgrade. The `proxmotion upgrade` command of 1.0.8-beta.2 to beta.4 stops
+with *No trusted release signing keys* on a host without the agent, and with *Release
+signature verification failed* on a host that still has the empty key file of beta.2. Upgrade
+such a host once with the new release's `install.sh`; the command works from then on.
 
 Maintainers of a fork create their key once with
 `ssh-keygen -t ed25519 -N '' -f release-signing -C proxmotion-release`, store the private

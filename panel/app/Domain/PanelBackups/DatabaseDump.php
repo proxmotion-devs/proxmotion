@@ -140,6 +140,20 @@ final class DatabaseDump
     }
 
     /**
+     * The tables no migration of this version created: a half-applied migration's, or
+     * somebody else's in the panel's database. They must not stop a restore.
+     *
+     * @param  list<string>  $tables
+     * @return list<string>
+     */
+    public function unknown(array $tables): array
+    {
+        $schema = $this->db()->getSchemaBuilder();
+
+        return array_values(array_filter($tables, static fn (string $table): bool => ! $schema->hasTable($table)));
+    }
+
+    /**
      * Replace the rows of every exported table with those of
      * $directory/<table>.jsonl, and return the row counts.
      *
@@ -154,12 +168,6 @@ final class DatabaseDump
         $schema->disableForeignKeyConstraints();
 
         try {
-            foreach ($tables as $table) {
-                if (! $schema->hasTable($table)) {
-                    throw new PanelBackupFailed('The table :table of the backup does not exist in this version.', ['table' => $table]);
-                }
-            }
-
             // Migrations seed some tables (e.g. the built-in roles), and a restore
             // without a new schema starts from the current rows: none may stay.
             foreach ($this->tables() as $table) {
