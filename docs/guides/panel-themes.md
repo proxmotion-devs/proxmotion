@@ -328,7 +328,17 @@ Use `usePasskeyChallenge('login')` or `usePasskeyChallenge('confirm')` and invok
 
 Use `useAdministrators` for staff creation, `useAccessEditor` for an administrator's role, overrides and scope (`overrideOf`, `setOverride`), `useAccountActions` for disabling, enabling, two-factor reset and ending sessions (`ask` then `confirm`), and `useRoleEditor` with `groupPermissions` for roles. Show these controls only where the page props say `canManage`, `canManageRoles` or a row's `editable`; the server checks again. Bind the dialog to `dialogOpen` so closing it clears the password. `useBillingSystems` and `useWebhook` expose `newToken` and `newSecret` only for the matching system or endpoint. Offer `dismissToken()` and `dismissSecret()` and never persist these values. Use `useWebhookEditor` for endpoint creation and editing.
 
-Render only the current category's fields with `usePanelSettings`. Images use `useBrandingImage` independently of the settings form. For `useThemes`, pass the file change event to `inspect`. The core layout shows the verified publisher and digest and handles confirmation and cancellation. See [custom administrator clients](#custom-administrator-clients). Activate an available previous version to roll back. Use `useUpdates().commands` to show the selected channel and deployment commands. A failed check suppresses the upgrade command.
+Render only the current category's fields with `usePanelSettings`. Images use `useBrandingImage` independently of the settings form. For `useThemes`, pass the file change event to `inspect`. The core layout shows the verified publisher and digest and handles confirmation and cancellation. See [custom administrator clients](#custom-administrator-clients). Activate an available previous version to roll back. Use `useUpdates().commands` to show the selected channel and deployment commands. A failed release check suppresses the upgrade command.
+
+Above the release list, render **Known vulnerabilities** from `useUpdates(props)`.
+Translate `vulnerabilityStatus` when present and show `date(vulnerabilities.checked)`
+when available, even after a failed check. For each item in `findings`, render
+`packages` (name, version, ecosystem), `summary` as text, `label` and `tone`
+in a status badge, and `id` as a link to `url`. Allow long names to wrap on phones.
+When `fixed` is present, call `reviewFix(fixed)` to select the host channel and
+target. Put `id="upgrade-review"` at the existing upgrade controls. Keep the
+signed plan, preflight and password form in that flow. A null fix means no
+fixed release is known. Include `component_checks` on the Monitoring form.
 
 ### Phase 7 server activity (development preview)
 

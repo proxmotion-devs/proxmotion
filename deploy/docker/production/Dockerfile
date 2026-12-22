@@ -52,6 +52,9 @@ RUN set -eux; \
     mkdir -p bootstrap/cache storage/app/private storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs; \
     composer dump-autoload --no-dev --optimize --no-interaction
 
+# The panel container cannot see its sibling console proxy.
+RUN --mount=type=bind,source=deploy/console-proxy,target=/var/www/console-proxy php tools/components.php > components.json
+
 # The frontend. Its packages are installed before the code arrives, so a code change does
 # not install them again; Wayfinder runs php artisan while it builds, hence PHP and the code.
 FROM php AS assets

@@ -33,6 +33,7 @@ export type Props = {
         mailer: string;
         mail_from: string | null;
         panel_backup_key: boolean;
+        panel_backup_mailer: boolean;
         panel_backup_targets: ('s3' | 'sftp')[];
     };
 };
@@ -79,6 +80,7 @@ export function useEdit(props: Readonly<Props>) {
         error_retention_days: props.settings.error_retention_days,
         storage_warning_percent: props.settings.storage_warning_percent,
         storage_critical_percent: props.settings.storage_critical_percent,
+        component_checks: props.settings.component_checks,
         dashboard_refresh_seconds: props.settings.dashboard_refresh_seconds,
         alert_iowait_percent: props.settings.alert_iowait_percent,
         alert_memory_percent: props.settings.alert_memory_percent,
@@ -122,6 +124,8 @@ export function useEdit(props: Readonly<Props>) {
         panel_backup_schedule: props.settings.panel_backup_schedule,
         panel_backup_time: props.settings.panel_backup_time,
         panel_backup_keep: props.settings.panel_backup_keep,
+        panel_backup_email: props.settings.panel_backup_email ?? '',
+        panel_backup_email_max_mb: props.settings.panel_backup_email_max_mb,
         panel_backup_targets: [...props.settings.panel_backup_targets],
     });
 

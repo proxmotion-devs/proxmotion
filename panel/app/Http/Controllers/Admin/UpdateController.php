@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Installation\AgentClient;
+use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\ManagedUpgrades;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
@@ -39,6 +40,7 @@ final class UpdateController extends Controller
 
         return Inertia::render('admin/Updates', [
             ...$page,
+            'vulnerabilities' => app(ComponentChecks::class)->page(),
             'target' => $target,
             'agentPlan' => Inertia::defer(fn (): array => $agent->plan($target)),
             'hostUpgrade' => HostUpgrade::query()->latest('id')->first(['target', 'status', 'observation']),
@@ -68,7 +70,8 @@ final class UpdateController extends Controller
 
     public function check(Request $request, #[CurrentUser] User $user, PanelUpdates $updates): RedirectResponse
     {
-        $ok = $updates->check();
+        $releases = $updates->check();
+        $ok = app(ComponentChecks::class)->check() && $releases;
         AuditLog::record('panel.updates_checked', $user, null, ['success' => $ok], $request->ip());
         if ($ok) {
             $this->toast('success', 'Update check complete.');

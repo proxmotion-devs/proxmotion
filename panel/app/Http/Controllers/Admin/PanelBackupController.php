@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\PanelBackups\BackupEmail;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\PanelBackupFailed;
 use App\Domain\PanelBackups\PanelBackups;
@@ -54,6 +55,8 @@ final class PanelBackupController extends Controller
                 'next_scheduled' => $backups->next()?->toIso8601String(),
                 'schedule' => PanelSettings::get('panel_backup_schedule'),
                 'key' => BackupKeys::configured(),
+                'email_enabled' => BackupEmail::recipient() !== null,
+                'email_mailer' => BackupEmail::mailerReady(),
                 'targets' => $store->chosen(),
                 'pending' => $pending,
                 'busy' => $pending !== null || PanelBackup::query()->where('status', 'running')->exists() || (Cache::get(RestorePanelBackup::STATE)['status'] ?? null) === 'running',
@@ -89,6 +92,18 @@ final class PanelBackupController extends Controller
         (new VerifyPanelBackup($panelBackup->id))->start();
         AuditLog::record('panel.backup_verify_requested', $user, $panelBackup, [], $request->ip());
         $this->toast('success', 'The check was started.');
+
+        return back();
+    }
+
+    public function email(Request $request, #[CurrentUser] User $user, PanelBackup $panelBackup, BackupEmail $email): RedirectResponse
+    {
+        if (! $email->queue($panelBackup, again: true)) {
+            return $this->refuse('This backup cannot be emailed. Check its verification and the backup email settings.');
+        }
+
+        AuditLog::record('panel.backup_email_requested', $user, $panelBackup, [], $request->ip());
+        $this->toast('success', 'Backup email queued.');
 
         return back();
     }
@@ -225,6 +240,8 @@ final class PanelBackupController extends Controller
      */
     private function row(PanelBackup $backup): array
     {
+        $lost = $backup->email_status === 'queued' && ! BackupEmail::waiting($backup);
+
         return [
             'uuid' => $backup->uuid,
             'kind' => $backup->kind,
@@ -241,6 +258,10 @@ final class PanelBackupController extends Controller
             'created_at' => $backup->created_at?->toIso8601String(),
             'finished_at' => $backup->finished_at?->toIso8601String(),
             'local' => $backup->hasFile(),
+            'email_status' => $lost ? 'failed' : $backup->email_status,
+            'email_error' => $lost ? 'The email was lost in the queue. Send it again.' : $backup->email_error,
+            'email_sent_at' => $backup->email_sent_at?->toIso8601String(),
+            'can_email' => BackupEmail::canSend($backup),
             'verified_at' => $backup->verified_at?->toIso8601String(),
             'verify_ok' => $backup->verify_ok,
             'verify_error' => $backup->verify_error,

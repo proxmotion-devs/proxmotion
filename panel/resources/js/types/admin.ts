@@ -62,6 +62,7 @@ export type PanelSettings = {
     error_retention_days: number;
     storage_warning_percent: number;
     storage_critical_percent: number;
+    component_checks: boolean;
     dashboard_refresh_seconds: number;
     alert_iowait_percent: number;
     alert_memory_percent: number;
@@ -105,6 +106,8 @@ export type PanelSettings = {
     panel_backup_schedule: 'none' | 'daily' | 'weekly' | 'monthly';
     panel_backup_time: string;
     panel_backup_keep: number;
+    panel_backup_email: string | null;
+    panel_backup_email_max_mb: number;
     panel_backup_targets: ('s3' | 'sftp')[];
 };
 

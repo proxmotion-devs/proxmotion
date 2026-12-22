@@ -141,18 +141,32 @@ final class PanelBackups
      */
     public function verify(PanelBackup $backup): bool
     {
+        $firstCheck = $backup->verified_at === null;
+
         try {
             $this->archive->open($this->localPath($backup), fn (array $manifest): bool => true);
             $backup->forceFill(['verified_at' => now(), 'verify_ok' => true, 'verify_error' => null])->save();
             app(OperationErrors::class)->panelBackupSucceeded('verify');
-
-            return true;
         } catch (Throwable $error) {
             $backup->forceFill(['verified_at' => now(), 'verify_ok' => false, 'verify_error' => $this->error($error)])->save();
             app(OperationErrors::class)->panelBackupFailed($backup, 'verify', $error);
 
             return false;
         }
+
+        // Rechecking an older backup must not silently send it to a new mailbox.
+        if (! $firstCheck) {
+            return true;
+        }
+
+        try {
+            app(BackupEmail::class)->queue($backup);
+        } catch (Throwable $error) {
+            // Even an unavailable queue or settings cache cannot undo verification.
+            app(OperationErrors::class)->panelBackupEmailFailed($backup->uuid, BackupEmail::FAILED, $error);
+        }
+
+        return true;
     }
 
     /**
@@ -175,6 +189,10 @@ final class PanelBackups
         $database = PanelBackupStore::directory().'/.restore-test-'.Str::random(12).'.sqlite';
 
         try {
+            if (! extension_loaded('pdo_sqlite')) {
+                throw new PanelBackupFailed('Test restores need the PHP extension pdo_sqlite. On a native install, run apt-get install php8.4-sqlite3 and restart proxmotion-worker.');
+            }
+
             $this->archive->open($this->localPath($backup), function (array $manifest, string $content) use ($database): void {
                 $this->assertCompatible($this->describe($manifest));
                 touch($database);

@@ -161,3 +161,73 @@ it.each([
         view.unmount();
     },
 );
+
+it.each([Updates, CompassUpdates])(
+    'reviews a fix on the host channel without starting an install',
+    async (page) => {
+        const report = {
+            enabled: true,
+            checked: data.checked,
+            failed: true,
+            unknown: false,
+            findings: [
+                {
+                    id: 'GHSA-abcd-abcd-abcd',
+                    summary: '<img src=x>',
+                    severity: 'high' as const,
+                    packages: [
+                        { ecosystem: 'npm', name: 'ws', version: '8.0.0' },
+                    ],
+                    fixed: '1.0.8',
+                },
+            ],
+        };
+        const view = mount(page, {
+            props: {
+                ...data,
+                vulnerabilities: report,
+                channels: {
+                    ...data.channels,
+                    stable: {
+                        entries: [],
+                        available: true,
+                        newer: ['1.0.9', '1.0.8'],
+                    },
+                },
+            },
+            global: { plugins: [(app: App) => installI18n(app, 'en')] },
+        });
+        const block = view.get('[data-test="vulnerabilities"]');
+        expect(block.text()).toContain('The check failed');
+        expect(block.text()).toContain('High');
+        expect(block.text()).toContain('<img src=x>');
+        expect(block.find('img').exists()).toBe(false);
+        expect(block.get('a').attributes('href')).toBe(
+            'https://osv.dev/vulnerability/GHSA-abcd-abcd-abcd',
+        );
+        await block.get('[data-test="review-fix"]').trigger('click');
+        expect(reload).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: { channel: 'stable', target: '1.0.8' },
+            }),
+        );
+        expect(view.text()).toContain('--version 1.0.8');
+        expect(view.find('input[type=password]').exists()).toBe(false);
+        await view.setProps({
+            vulnerabilities: {
+                ...report,
+                findings: [],
+                failed: false,
+                checked: null,
+            },
+        });
+        expect(block.text()).toContain('Not checked yet.');
+        await view.setProps({
+            vulnerabilities: { ...report, findings: [], failed: false },
+        });
+        expect(block.text()).toContain(
+            'No known vulnerabilities at the last check.',
+        );
+        view.unmount();
+    },
+);

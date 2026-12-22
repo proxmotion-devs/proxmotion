@@ -19,6 +19,8 @@ use InvalidArgumentException;
  */
 final class PanelSettings
 {
+    public const array BACKUP_EMAIL = ['panel_backup_email', 'panel_backup_email_max_mb'];
+
     public const array CONSOLE_KEYBOARDS = ['us', 'gb', 'tr-q', 'tr-f', 'de', 'fr'];
 
     /**
@@ -48,6 +50,7 @@ final class PanelSettings
         'error_sample_retention_days' => 'errors.sample_retention_days',
         'error_retention_days' => 'errors.retention_days',
         'storage_warning_percent' => 'storage.warning_percent',
+        'component_checks' => 'monitoring.component_checks',
         'dashboard_refresh_seconds' => 'monitoring.refresh_seconds',
         'alert_iowait_percent' => 'monitoring.iowait_percent',
         'alert_memory_percent' => 'monitoring.memory_percent',
@@ -90,6 +93,8 @@ final class PanelSettings
         'panel_backup_time' => 'panel_backups.time',
         'panel_backup_keep' => 'panel_backups.keep',
         'panel_backup_targets' => 'panel_backups.targets',
+        'panel_backup_email' => 'panel_backups.email',
+        'panel_backup_email_max_mb' => 'panel_backups.email_max_mb',
     ];
 
     /**
@@ -141,10 +146,10 @@ final class PanelSettings
             'usage_action',
         ],
         'general' => ['timezone', 'console_max_minutes', 'console_idle_minutes', 'console_keyboard', 'drift_stopped_grace_minutes', 'storage_warning_percent', 'storage_critical_percent', 'docs_url', 'audit_retention_days', 'error_sample_retention_days', 'error_retention_days'],
-        'monitoring' => ['dashboard_refresh_seconds', 'alert_iowait_percent', 'alert_memory_percent', 'alert_ip_pool_percent', 'disk_read_minutes', 'disk_life_warning_percent', 'disk_life_critical_percent', 'disk_temperature_warning', 'disk_temperature_critical'],
+        'monitoring' => ['component_checks', 'dashboard_refresh_seconds', 'alert_iowait_percent', 'alert_memory_percent', 'alert_ip_pool_percent', 'disk_read_minutes', 'disk_life_warning_percent', 'disk_life_critical_percent', 'disk_temperature_warning', 'disk_temperature_critical'],
         'notifications' => ['notifications_enabled', 'notification_recipients', 'notification_throttle_minutes'],
         'branding' => ['brand_name', 'brand_color', 'support_email', 'support_url'],
-        'panel_backups' => ['panel_backup_schedule', 'panel_backup_time', 'panel_backup_keep', 'panel_backup_targets'],
+        'panel_backups' => ['panel_backup_schedule', 'panel_backup_time', 'panel_backup_keep', 'panel_backup_targets', ...self::BACKUP_EMAIL],
         'environment' => [],
     ];
 

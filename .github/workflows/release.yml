@@ -22,6 +22,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Require release signing before publishing images
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: test -n "$RELEASE_SIGNING_KEY"
+
       - name: Tag matches panel/VERSION
         id: version
         env:
@@ -74,6 +79,7 @@ jobs:
           test ! -e "proxmotion-$VERSION/provenance.json"
           tar --owner=0 --group=0 -czf "proxmotion-$VERSION.tar.gz" "proxmotion-$VERSION"
           sha256sum "proxmotion-$VERSION.tar.gz" > "proxmotion-$VERSION.tar.gz.sha256"
+          cp "proxmotion-$VERSION/panel/components.json" components.json
           cp "proxmotion-$VERSION/installer/install.sh" install.sh
 
       # What the updater of a Compose install compares the images it pulled with (docs/adr/0072).
@@ -85,20 +91,18 @@ jobs:
           jq --arg version "$VERSION" '{format: 1, version: $version, images: .}' <<< "$DIGESTS" > images.json
           jq -e '.images | length == 4 and all(.[]; test("^sha256:[0-9a-f]{64}$"))' images.json
 
-      - name: Sign release when configured
+      - name: Sign release, component inventory and image list
         working-directory: dist
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
-          if [ -n "$RELEASE_SIGNING_KEY" ]; then
-            umask 077
-            key="$(mktemp)"
-            trap 'rm -f "$key"' EXIT
-            printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
-            # The checksum file is signed too, so the host agent can check a release
-            # without downloading it; upgrades verify the archive itself.
-            ssh-keygen -Y sign -f "$key" -n proxmotion-release "proxmotion-$VERSION.tar.gz" "proxmotion-$VERSION.tar.gz.sha256" images.json
-          fi
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          # The checksum file is signed too, so the host agent can check a release
+          # without downloading it; upgrades verify the archive itself.
+          ssh-keygen -Y sign -f "$key" -n proxmotion-release "proxmotion-$VERSION.tar.gz" "proxmotion-$VERSION.tar.gz.sha256" components.json images.json
 
       - name: GitHub release
         working-directory: dist
@@ -114,10 +118,8 @@ jobs:
             notes=(--notes-file "../docs/releases/$VERSION.md")
           fi
           gh release create "$TAG" --verify-tag --title "Proxmotion $VERSION" --generate-notes "${notes[@]}" "${latest[@]}" \
-            "proxmotion-$VERSION.tar.gz" "proxmotion-$VERSION.tar.gz.sha256" install.sh images.json
-          if [ -f "proxmotion-$VERSION.tar.gz.sig" ]; then
-            gh release upload "$TAG" "proxmotion-$VERSION.tar.gz.sig" "proxmotion-$VERSION.tar.gz.sha256.sig" images.json.sig
-          fi
+            "proxmotion-$VERSION.tar.gz" "proxmotion-$VERSION.tar.gz.sha256" install.sh components.json images.json \
+            "proxmotion-$VERSION.tar.gz.sig" "proxmotion-$VERSION.tar.gz.sha256.sig" components.json.sig images.json.sig
 
   images:
     name: Image ${{ matrix.image }}

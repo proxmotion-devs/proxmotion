@@ -27,6 +27,9 @@ defineOptions({
 });
 const props = defineProps<Props>();
 const {
+    findings,
+    vulnerabilityStatus,
+    reviewFix,
     canInstall,
     hostUpgradeStatus,
     installHint,
@@ -69,6 +72,7 @@ const {
                 }}</Button
             >
         </div>
+        <div id="upgrade-review" class="scroll-mt-20"></div>
         <ManagedUpgrade
             :available="canInstall"
             :hint="installHint"
@@ -127,6 +131,63 @@ const {
                     {{ $t(automatic ? 'Checks daily' : 'Manual checks only') }}
                 </p>
             </div>
+        </section>
+        <section
+            v-if="vulnerabilities"
+            class="min-w-0 space-y-3 rounded-xl border p-4 text-sm wrap-anywhere"
+            data-test="vulnerabilities"
+        >
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 class="text-base font-semibold">
+                    {{ $t('Known vulnerabilities') }}
+                </h2>
+                <p v-if="vulnerabilities.checked" class="text-muted-foreground">
+                    {{ $t('Last successful check') }} ·
+                    {{ date(vulnerabilities.checked) }}
+                </p>
+            </div>
+            <p v-if="vulnerabilityStatus" role="status">
+                {{ $t(vulnerabilityStatus) }}
+            </p>
+            <article
+                v-for="row in findings"
+                :key="row.id"
+                class="grid min-w-0 gap-2 border-t pt-3 md:grid-cols-[1fr_auto]"
+            >
+                <div class="min-w-0 space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <StatusBadge :tone="row.tone" :label="row.label" />
+                        <a
+                            :href="row.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="underline"
+                            >{{ row.id }}</a
+                        >
+                    </div>
+                    <p
+                        v-for="pkg in row.packages"
+                        :key="pkg.ecosystem + pkg.name + pkg.version"
+                        class="font-mono"
+                    >
+                        {{ pkg.name }} {{ pkg.version }} · {{ pkg.ecosystem }}
+                    </p>
+                    <p>{{ row.summary }}</p>
+                </div>
+                <button
+                    v-if="row.fixed"
+                    type="button"
+                    class="self-center justify-self-start rounded-md border px-3 py-2 text-left font-medium hover:bg-muted"
+                    data-test="review-fix"
+                    @click="reviewFix(row.fixed)"
+                >
+                    {{ $t('Fixed in :version', { version: row.fixed }) }} ·
+                    {{ $t('Review upgrade') }}
+                </button>
+                <p v-else class="text-muted-foreground">
+                    {{ $t('No fixed release known yet.') }}
+                </p>
+            </article>
         </section>
         <div
             class="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"

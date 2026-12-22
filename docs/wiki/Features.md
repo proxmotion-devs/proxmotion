@@ -834,8 +834,18 @@ traditional bridges, and backups replaced, downloaded, copied to OpenSSH and Min
 `qmrestore` (fixed: copies to S3 never connected, and FreeBSD servers lost their guest agent). See
 [backlog §20.2d and 20.2e](../guides/test-backlog.md#202e-customer-backups-108-beta4-adr-0074).
 
+Later on 22 December (1.0.8-beta.5 candidate, PVE 9.3.1): panel backups, test restores, upgrades,
+rollbacks and restores on native Debian 13 and Ubuntu 24.04 systems (in containers) and with Docker
+Compose, also killed half way; unsigned and changed releases refused; each service stopped in turn
+against *System health* and *Errors*; roles, resource scopes and the activity log; customer maintenance;
+a pool-only token with a Proxmox Backup Server storage; bulk creation and termination; a server with
+an EFI disk and TPM state on Ceph, LVM-thin and plain LVM. Fixed: backups of panels with servers could
+not be restored, one cause raised several errors, a full backup storage was reported as *job errors*
+and a disk move of a running server with a TPM stopped half way. See
+[backlog §20.2a to 20.2g](../guides/test-backlog.md#202b-panel-backups-updates-and-recovery-107-and-108-adr-00680070-0072).
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
-Encrypt, the host upgrader, certbot inside bundled apps, and published Docker images.
+Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
 On 18 December (1.0.4-beta.4, Proxmox VE 9.3.1), two successive guests used the same VMID on a standalone node. The new server showed no history until its first sample, then only its own measurements. On a FreeBSD 14.4 guest, the panel read the root volume through the guest agent and recovered all 12 missed measurements from a documented API outage without changing traffic totals. The 29-day outage and the queue limit were tested with simulated data. See the [beta.4 release notes](../releases/1.0.4-beta.4.md).
 
@@ -875,6 +885,7 @@ The **scheduler** and a **queue worker** must run; `composer dev` starts both lo
 | Protected networks | `PROXMOTION_PROTECTED_NETWORKS` | Networks servers of every location cannot reach |
 | Report stopped servers after | `PROXMOTION_DRIFT_STOPPED_GRACE_MINUTES` | How long a VM may be unexpectedly stopped before it is reported as drift (default 60) |
 | Console session limits | `CONSOLE_MAX_MINUTES`, `CONSOLE_IDLE_MINUTES` | Default 60 and 15 minutes |
+| [Panel backups by email](../guides/panel-backups.md#31-email-copies) | `PROXMOTION_BACKUP_EMAIL`, `PROXMOTION_BACKUP_EMAIL_MAX_MB` | One optional recipient for verified encrypted manual and scheduled panel backups. Above 15 MiB by default, send one notice without an attachment. *Panel backups* shows delivery results and lets managers resend. |
 | Documentation address | `PROXMOTION_DOCS_URL` | Base URL of the published guides; *Help* links to them when set |
 | Generated root passwords | `PROXMOTION_PASSWORD_LENGTH`, `PROXMOTION_PASSWORD_CHARACTERS`, `PROXMOTION_PASSWORD_PREFIX`, `PROXMOTION_PASSWORD_SUFFIX` | Format of the root passwords the panel makes up for new servers, reinstalls and resets: a random part of 20 mixed characters by default, with an optional prefix and suffix; at least three kinds of characters, as Windows requires |
 
@@ -889,6 +900,16 @@ The **scheduler** and a **queue worker** must run; `composer dev` starts both lo
 See `panel/.env.example` for the full list (database, Redis, mail, …).
 
 ### 18.3 Deployment
+
+**Known vulnerabilities** (1.0.8-beta.6, [ADR 0079](../adr/0079-component-vulnerabilities.md)).
+Administrators with `updates.manage` can check production PHP and console proxy
+packages on **Updates** and review the newest offered fix on their channel.
+**Review upgrade** selects the target for the usual checks and signed native
+upgrade or host instructions. A daily check sends package names, ecosystems
+and versions to OSV. Turn it off under **Panel settings → Monitoring**.
+The bell flags critical and high findings. Subscribe under **Settings →
+Notifications** for one email per vulnerability. A failed check keeps the last
+complete result for that version. Repeated failures appear in the error center.
 
 - **Docker Compose for production** (`deploy/docker/production/`, ADR 0054): images on GHCR for the panel (roles web, worker, scheduler, reverb, migrate, install), nginx and the console proxy, with MariaDB and Redis; `docker compose run --rm migrate install` once, then `up -d`; upgrades by a new `PROXMOTION_VERSION`, `pull` and `up -d`. TLS ends at a proxy in front (`TRUSTED_PROXIES`). Guide: `docs/guides/docker-install.md`. Run on Docker Desktop with locally built images only.
 - **Docker Compose for development** (`deploy/docker/compose.yml`): the source mounted into php-fpm, nginx, a queue worker, scheduler, Reverb, Vite, MariaDB, Redis, with every port published on 127.0.0.1 only. Not yet run end to end.

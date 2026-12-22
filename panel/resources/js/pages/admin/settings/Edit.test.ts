@@ -79,6 +79,7 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     error_retention_days: 90,
     storage_warning_percent: 85,
     storage_critical_percent: 95,
+    component_checks: true,
     dashboard_refresh_seconds: 30,
     alert_iowait_percent: 30,
     alert_memory_percent: 85,
@@ -119,6 +120,8 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     panel_backup_schedule: 'none',
     panel_backup_time: '02:30',
     panel_backup_keep: 7,
+    panel_backup_email: null,
+    panel_backup_email_max_mb: 15,
     panel_backup_targets: [],
     ...overrides,
 });
@@ -142,6 +145,7 @@ const mountPage = (
                 mailer: 'log',
                 mail_from: 'panel@example.com',
                 panel_backup_key: true,
+                panel_backup_mailer: false,
                 panel_backup_targets: [],
             },
         },
@@ -154,6 +158,22 @@ describe('Panel settings page', () => {
         visit.mockReset();
         layoutProps.mockReset();
         transformed.value = null;
+    });
+
+    it('warns when backup mail cannot leave and submits only authorized fields', async () => {
+        const wrapper = mountPage('panel_backups', [
+            'panel_backup_email',
+            'panel_backup_email_max_mb',
+        ]);
+        expect(wrapper.text()).toContain('no mail leaves the panel');
+        await wrapper.get('#panel_backup_email').setValue('vault@example.com');
+        await wrapper.get('form').trigger('submit');
+        expect(transformed.value).toEqual({
+            panel_backup_email: 'vault@example.com',
+            panel_backup_email_max_mb: 15,
+        });
+        const limited = mountPage('panel_backups', ['panel_backup_keep']);
+        expect(limited.find('#panel_backup_email').exists()).toBe(false);
     });
 
     it('shows only its category and sends only its settings', async () => {

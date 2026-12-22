@@ -6,6 +6,7 @@ namespace App\Domain\Dashboard;
 
 use App\Domain\Access\AccessScope;
 use App\Domain\Errors\ErrorCatalog;
+use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NodeStatus;
@@ -40,7 +41,7 @@ use Illuminate\Support\Str;
 final class Attention
 {
     /** The items, most urgent first. */
-    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update', 'errors'];
+    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update', 'vulnerabilities', 'errors'];
 
     /** How many things of an item are named. */
     private const int SUBJECTS = 5;
@@ -50,7 +51,7 @@ final class Attention
      */
     public function signatures(User $user): array
     {
-        return array_map(fn (?array $item) => $item['signature'] ?? null, [...$this->scan(), 'errors' => self::errors($user)]);
+        return array_map(fn (?array $item) => $item['signature'] ?? null, [...$this->scan(), 'errors' => self::errors($user), 'vulnerabilities' => self::vulnerabilities($user)]);
     }
 
     /**
@@ -65,6 +66,7 @@ final class Attention
             // Scanned once per resource scope (docs/adr/0067 §2.4).
             : Cache::remember('dashboard.attention.scan.'.self::scopeKey(), 15, fn (): array => $this->scan());
         // Which errors are resolved differs per administrator, so they are never in the shared scan.
+        $scan['vulnerabilities'] = self::vulnerabilities($user);
         $scan['errors'] = self::errors($user);
         $dismissed = $this->dismissed($user, array_map(fn (?array $item) => $item['signature'] ?? null, $scan));
         $items = [];
@@ -179,6 +181,20 @@ final class Attention
                 'detail' => $group->subject_label,
                 'href' => route('admin.errors.show', $group),
             ]));
+    }
+
+    /** @return array{signature: string, level: 'critical'|'warning', count: int, value: int|null, href: string|null, subjects: list<array{name: string, detail: string|null, href: string|null}>}|null */
+    private static function vulnerabilities(User $user): ?array
+    {
+        if (! $user->hasPermission(Permission::UpdatesManage)) {
+            return null;
+        }
+        $rows = app(ComponentChecks::class)->serious();
+        $url = route('admin.updates.index');
+
+        return self::item(array_column($rows, 'id'), 'critical', $url, array_map(static fn (array $row): array => [
+            'name' => $row['id'], 'detail' => $row['packages'][0]['name'], 'href' => $url,
+        ], $rows));
     }
 
     private static function scopeKey(): string

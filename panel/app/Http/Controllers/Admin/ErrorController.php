@@ -46,7 +46,7 @@ class ErrorController extends Controller
 
     private const array SOURCES = [
         'task', 'verification', 'script', 'app', 'app_run', 'bulk_order', 'template_copy', 'sync', 'webhook', 'dns',
-        'queue', 'command', 'web', 'browser', 'health', 'panel', 'panel_backup', 'panel_backup_copy', 'backup_export', 'upgrade', 'install',
+        'queue', 'command', 'web', 'browser', 'health', 'panel', 'panel_backup', 'panel_backup_copy', 'panel_backup_email', 'backup_export', 'upgrade', 'install',
     ];
 
     public function index(Request $request, HealthErrors $health): Response

@@ -64,6 +64,18 @@ PROXMOTION_BACKUP_SFTP_HOST_FINGERPRINT=
 
 SFTP sunucusunun parmak izi zorunludur; böylece kopya, yalnızca sizinmiş gibi davranan bir sunucuya hiçbir zaman gitmez. Panele yalnızca tek bir kovaya ya da dizine yazabilen kimlik bilgileri verin. Arşivler zaten şifrelidir, ama panelin sunucusu kaybolduğunda geri döneceğiniz yer uzak kopyadır.
 
+### 3.1 E-postayla gönderilen kopyalar
+
+Doğrudan SMTP veya sendmail yapılandırın ve bildirim ayarlarından bir deneme e-postası gönderin. Gönderici `log` ise e-posta gönderilmez. Yedek gönderici tüm iletiyi günlüğe yazabileceğinden panel birden çok göndericiyi birleştiren yapılandırmaları da kullanmaz.
+
+*Panel ayarları → Panel yedekleri* altında **Yedek alıcısı** olarak güvendiğiniz tek bir adres girin. Gönderimi kapatmak için adresi boş bırakın. Adresi veya sınırı değiştirmek için `settings.manage` ve `panel_backups.manage` yetkileri ile yakın zamanda yapılmış parola doğrulaması gerekir. Etkinlik günlüğüne eski ve yeni adres yazılır. Adres değiştiğinde eski adrese gönderilmek üzere kuyrukta bekleyen iletiler iptal edilir. Geri yükleme kayıtlı adresi de geri getirdiğinden bu ayarı tekrar kontrol edin.
+
+Kuyruk, komut satırından alınanlar dahil, elle veya zamanlamayla alınan yedekleri doğrulamadan sonra şifreli `.pmxbackup` dosyası olarak gönderir. Güncelleme ve geri yükleme öncesi kopyalar gönderilmez. Geçerli bir `PROXMOTION_BACKUP_KEY` yoksa hiçbir ileti gönderilmez. §2'deki iki anahtarı da posta kutusundan ayrı tutun. Eki ve yedek anahtarını elinde bulunduran herkes veritabanını okuyabilir.
+
+**En büyük arşiv boyutu (MiB)** için 1 ile 50 arasında bir değer seçin (varsayılan 15). Base64 boyutu yaklaşık üçte bir oranında artırır. İleti başlıkları için de yer bırakın. Daha büyük arşivler için bir kez eksiz bildirim gönderilir. Sağlayıcınız yine de iletiyi reddedebilir. *Panel yedekleri* sayfasından sonucu kontrol edin ve sorunu giderdikten veya sınırı artırdıktan sonra **E-postayla yeniden gönder** seçeneğini kullanın. Bunun için `panel_backups.manage` yetkisi, yakın zamanda yapılmış parola doğrulaması ve doğrulanmış yerel dosya gerekir. Gönderim hatası yedeği etkilemez. İlk başarılı gönderim *Hatalar* sayfasındaki hatayı kapatır.
+
+Geri yüklemek için eki kaydedin, bayt sayısını ve SHA-256 değerini e-postadakilerle karşılaştırın ve dosya yolunu kullanarak §6'daki adımları izleyin. Panelden silinen yedeğin posta kutusundaki kopyası kalır.
+
 ## 4. Komutlar
 
 Bütün komutlar `panel/` içinde çalışır. Yerel kurulumda bu `sudo -u proxmotion php /opt/proxmotion/current/panel/artisan …`, Docker Compose ile `docker compose run --rm migrate php artisan …` demektir.
@@ -77,7 +89,7 @@ php artisan panel-backups:fetch s3 <dosya> # bir arşivi uzak hedeften yedek diz
 php artisan panel-backups:restore <uuid|dosya|yol>
 ```
 
-`panel-backups:test` canlı veritabanına dokunmaz. Bir yedeğin gerçekten geri yüklendiğinden emin olmak için ara sıra çalıştırın.
+`panel-backups:test` canlı veritabanına dokunmaz. Bir yedeğin gerçekten geri yüklendiğinden emin olmak için ara sıra çalıştırın. Bunun için geçici bir SQLite veritabanı kullanır. 1.0.8-beta.5 öncesinde yapılmış yerel kurulumlar gereken PHP eklentisini (`php8.4-sqlite3`) sonraki yükseltmeyle alır.
 
 ## 5. Panel yedekleri sayfası
 

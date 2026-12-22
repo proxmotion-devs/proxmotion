@@ -294,6 +294,7 @@ return [
     */
 
     'monitoring' => [
+        'component_checks' => (bool) env('PROXMOTION_COMPONENT_CHECKS', true),
         'refresh_seconds' => (int) env('PROXMOTION_DASHBOARD_REFRESH_SECONDS', 30),
         'iowait_percent' => (int) env('PROXMOTION_ALERT_IOWAIT_PERCENT', 30),
         'memory_percent' => (int) env('PROXMOTION_ALERT_MEMORY_PERCENT', 85),
@@ -441,6 +442,8 @@ return [
         'schedule' => (string) env('PROXMOTION_BACKUP_SCHEDULE', 'none'),
         'time' => (string) env('PROXMOTION_BACKUP_TIME', '02:30'),
         'keep' => (int) env('PROXMOTION_BACKUP_KEEP', 7),
+        'email' => env('PROXMOTION_BACKUP_EMAIL') ?: null,
+        'email_max_mb' => (int) env('PROXMOTION_BACKUP_EMAIL_MAX_MB', 15),
         'targets' => array_values(array_filter(array_map('trim', explode(',', (string) env('PROXMOTION_BACKUP_TARGETS', ''))))),
         's3' => [
             'endpoint' => env('PROXMOTION_BACKUP_S3_ENDPOINT'),
