@@ -57,6 +57,7 @@ Native kurulumda arşiv, panelin kullanıcısı olarak yedek dizinine (`storage/
 | Durum | Ne yapılır |
 | --- | --- |
 | Bir yükseltme başarısız oldu ve panel bakım modunda kaldı | Yükseltmenin yazdığı hatayı okuyun. Nedeni giderip `proxmotion upgrade` komutunu yeniden çalıştırın: bekleyen hedefle devam eder. Başarısız olmaya devam ederse `proxmotion rollback` çalıştırın. |
+| Yükseltme yarıda kesildi (elektrik kesintisi, kapanan oturum) | `proxmotion upgrade` komutunu yeniden çalıştırın: kesilen çalışmayı beklemez ve onun aldığı yedeği korur. Yarıda kalan bir migration *already exists* hatası verebilir. O zaman o yedeği geri yükleyen `proxmotion rollback` komutunu çalıştırıp yeniden yükseltin. |
 | Bir yükseltme bitti ama yeni sürüm sorun çıkarıyor | `proxmotion rollback`. Yükseltmeden sonraki değişiklikler kaybolur. |
 | Bir Compose konteyneri kayboldu ya da bozuldu | `docker compose up -d`. Konteynerler durum tutmaz. |
 | Compose `storage` birimi kayboldu | Yerel yedekler, yüklenen marka görselleri ve tema paketleri gider. En yeni uzak kopyayı `docker compose run --rm migrate php artisan panel-backups:fetch s3 <dosya>` (ya da `sftp`) ile getirip geri yükleyin. Uzak kopya yoksa marka görsellerini ve tema paketlerini yeniden yükleyin. |

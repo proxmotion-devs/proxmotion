@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Console\Commands\UpgradePanel;
 use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Errors\ErrorSubscriber;
 use App\Domain\Health\HealthSource;
@@ -22,6 +23,7 @@ use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Foundation\Console\ServeCommand;
+use Illuminate\Foundation\Events\MaintenanceModeDisabled;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route as MatchedRoute;
 use Illuminate\Session\Middleware\StartSession as BaseStartSession;
@@ -73,6 +75,10 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         Event::subscribe(ErrorSubscriber::class);
+        // Once open, the next maintenance mode is not the failed upgrade's any more, whoever sets it.
+        Event::listen(MaintenanceModeDisabled::class, static function (): void {
+            @unlink(UpgradePanel::upgradeMarker(storage_path()));
+        });
 
         Route::bind('server', static function (string $value, ?MatchedRoute $route = null): Server|string {
             // Broadcasting also calls explicit binders, with only the value. Keep its implicit binding.

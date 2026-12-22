@@ -2080,6 +2080,12 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   upgrade's backup (ADR 0070 §4).
 - [ ] **PB6** — An upgrade interrupted during download, migration and service restart (process
   killed, host rebooted) is finished by running it again, or rolled back. No data is lost.
+  Partial (2026-12-22, native Debian 13, 1.0.8-beta.3 → beta.4, `kill -9`): cut during the
+  download, the panel stayed open on the old release. Cut inside a migration, the next run
+  stopped at *already exists*; `proxmotion rollback` brought the old release and its data back
+  and the upgrade then passed. Findings, fixed: the next run waited silently for the killed
+  one's lock (up to 15 minutes), and backed up the half-migrated database, which the rollback
+  then chose and the old release refused. Open: a cut during the service restart, a host reboot.
 - [ ] **PB7** — *Updates*: the preflight names each failing check; the command shown works as it is.
 - [x] **HA1** (2026-12-22, both systems, 1.0.8-beta.3) — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
   `root:proxmotion 0660`, refused to other users; a panel without the agent shows the command.

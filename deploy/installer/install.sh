@@ -1044,8 +1044,9 @@ finish_native_upgrade() {
 
     artisan "$release" up || die "Could not leave maintenance mode. Check the panel logs, then rerun $rerun_command."
     if ! native_panel_up; then
-        # The upgrade marker still identifies this as our own maintenance window.
         artisan "$release" down --retry=60 || die "The HTTP health check failed and maintenance mode could not be restored."
+        # Opening the panel removed the marker; it says that this maintenance mode is ours.
+        date +%s | as_app tee "$framework/proxmotion-upgrade.down" > /dev/null
         # Newer than the maintenance mode, the record of a rollback still belongs to it.
         [ -z "$rollback_record" ] || touch "$rollback_record"
         die "The HTTP health check failed. Check nginx and panel logs, then rerun $rerun_command."
@@ -1125,13 +1126,15 @@ upgrade() {
 
     switch_to_release
 
-    local options=(--no-interaction) retry="run the installer again"
+    # Named, because a rollback without --to takes the newest older release kept, which may be another.
+    local options=(--no-interaction) retry="run the installer again" earlier="<the earlier version>"
+    [ "$previous" = "$release" ] || earlier="$(basename "$previous")"
     if [ "$managed_upgrade" = 1 ]; then
         options+=(--keep-down)
         retry="rerun sudo proxmotion upgrade --version $version"
     fi
     if ! artisan "$release" proxmotion:upgrade "${options[@]}"; then
-        die "The panel stays in maintenance mode. Fix the migration error and $retry. The previous release is $previous; restoring it alone may leave an incompatible database."
+        die "The panel stays in maintenance mode. Fix the migration error and $retry, or go back to the previous release and its database with sudo proxmotion rollback --to $earlier."
     fi
     # Again, now that the release's caches are written.
     systemctl reload "php$PHP_VERSION-fpm"
@@ -1221,7 +1224,7 @@ upgrade_compose() {
     compose_for_version "$current" exec -T web php artisan updates:check > /dev/null 2>&1 || true
     write_compose_version
     compose_for_version "$version" up -d --wait \
-        || die "Compose could not apply the upgrade. Check docker compose logs migrate, then rerun the upgrade."
+        || die "Compose could not apply the upgrade. Check docker compose logs migrate, then rerun the upgrade, or go back with proxmotion rollback --compose --to <the earlier version>."
     [ "$(compose_for_version "$version" exec -T web cat /var/www/panel/VERSION)" = "$version" ] \
         || die "The running panel does not report $version. Check the Compose services, then rerun the upgrade."
     compose_panel_up || die "The panel does not answer /up. Check docker compose logs web nginx, then rerun the upgrade."
