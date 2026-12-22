@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Domain\Dashboard\Overview;
 use App\Domain\Infrastructure\PermissionChecker;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ClusterRequest;
 use App\Http\Requests\Admin\IncomingMovesRequest;
@@ -130,6 +131,8 @@ class ClusterController extends Controller
                     'is_available' => $storage->is_available,
                     'use_for_servers' => $storage->use_for_servers,
                     'use_for_backups' => $storage->use_for_backups,
+                    'reader' => $storage->reader,
+                    'manage_reader' => request()->user()?->hasPermission(Permission::StoragesManage) && $storage->type !== 'pbs',
                     'supports_vm_disks' => $storage->supportsVmDisks(),
                     'supports_backups' => $storage->supportsBackups(),
                     'total_bytes' => $storage->total_bytes,

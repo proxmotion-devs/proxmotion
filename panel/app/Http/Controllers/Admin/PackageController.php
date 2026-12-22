@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PackageRequest;
 use App\Models\AuditLog;
+use App\Models\BackupTarget;
 use App\Models\FirewallRuleset;
 use App\Models\OsTemplate;
 use App\Models\Package;
@@ -22,6 +23,8 @@ class PackageController extends Controller
 {
     public function index(): Response
     {
+        $targets = BackupTarget::query()->where('customers', true)->get(['uuid', 'name']);
+
         return Inertia::render('admin/packages/Index', [
             'packages' => Package::query()
                 ->with(['placementGroups:id', 'osTemplates:id', 'firewallRuleset:id,uuid'])
@@ -44,6 +47,7 @@ class PackageController extends Controller
                     'snapshot_slots' => $package->snapshot_slots,
                     'backup_slots' => $package->backup_slots,
                     'backup_schedule' => $package->backup_schedule,
+                    'backup_targets' => array_values(array_intersect($package->backup_targets ?? [], $targets->pluck('uuid')->all())),
                     'network_models' => $package->network_models,
                     'is_active' => $package->is_active,
                     'sort_order' => $package->sort_order,
@@ -51,6 +55,7 @@ class PackageController extends Controller
                     'os_template_ids' => $package->osTemplates->pluck('id'),
                     'firewall_ruleset' => $package->firewallRuleset?->uuid,
                 ]),
+            'backupTargets' => $targets->map->label(),
             'osTemplates' => OsTemplate::query()->orderByDesc('is_active')->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'is_active'])
                 ->map(fn (OsTemplate $template) => ['id' => $template->id, 'name' => $template->name, 'active' => $template->is_active]),
             'firewallRulesets' => FirewallRuleset::query()->orderBy('name')->get(['uuid', 'name', 'is_active'])

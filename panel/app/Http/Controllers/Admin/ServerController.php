@@ -42,6 +42,7 @@ use App\Enums\GuestType;
 use App\Enums\IpVersion;
 use App\Enums\NetworkModel;
 use App\Enums\NodeStatus;
+use App\Enums\Permission;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
@@ -62,6 +63,7 @@ use App\Models\AppLog;
 use App\Models\AppRecipe;
 use App\Models\AppRun;
 use App\Models\AuditLog;
+use App\Models\BackupTarget;
 use App\Models\BillingSystem;
 use App\Models\CustomScript;
 use App\Models\FirewallRuleset;
@@ -438,6 +440,8 @@ class ServerController extends Controller
 
                 return [
                     'items' => ServerBackups::describe($server, withStorage: true),
+                    'can_download' => request()->user()?->hasPermission(Permission::ServersBackupsDownload),
+                    'targets' => request()->user()?->hasPermission(Permission::ServersBackupsExport) ? BackupTarget::available()->get()->map->label() : [],
                     'slots' => $server->backup_slots,
                     'replaces' => $storage === null ? null : ServerBackups::replaces($server),
                     'unavailable' => ServerBackups::unavailable($server, $storage)?->translatedMessage(),

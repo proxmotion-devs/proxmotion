@@ -126,6 +126,8 @@ class BackupTest extends TestCase
         $this->assertSame(CreateBackupPipeline::notes($this->server, $backup->uuid), $vzdump['notes-template']);
 
         $this->assertSame([[
+            'downloadable' => false, // Its storage has no reader (ADR 0074 §3).
+            'download_unavailable_reason' => 'backup_export_unavailable',
             'id' => $backup->uuid,
             'kind' => 'manual',
             'label' => 'before upgrade',

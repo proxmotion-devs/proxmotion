@@ -23,6 +23,10 @@ const props = defineProps<ServerBackupsProps>();
 const {
     items,
     full,
+    pending,
+    destinations,
+    transfer,
+    statusLabels,
     warning,
     stale,
     nextScheduled,
@@ -220,6 +224,109 @@ const {
                         description="The backup is deleted from its storage. The server itself does not change."
                     />
                 </span>
+                <div v-if="!terminated" class="grid w-full gap-2 border-t pt-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs text-muted-foreground">{{
+                            backup.downloadable
+                                ? $t('Downloadable')
+                                : $t('Download unavailable')
+                        }}</span>
+                        <Button
+                            v-if="backups.can_download && backup.downloadable"
+                            variant="outline"
+                            size="sm"
+                            :disabled="!!pending || disabled || busy"
+                            @click="transfer(backup.id, false)"
+                        >
+                            <LoaderCircle
+                                v-if="pending === backup.id"
+                                class="size-4 animate-spin"
+                            />{{ $t('Download') }}
+                        </Button>
+                        <template
+                            v-if="
+                                backup.downloadable && backups.targets?.length
+                            "
+                        >
+                            <select
+                                v-model="destinations[backup.id]"
+                                :aria-label="$t('Backup target')"
+                                class="rounded-md border bg-background p-2"
+                            >
+                                <option :value="undefined" disabled>
+                                    {{ $t('Backup target') }}
+                                </option>
+                                <option
+                                    v-for="target in backups.targets"
+                                    :key="target.id"
+                                    :value="target.id"
+                                >
+                                    {{ target.name }}
+                                </option>
+                            </select>
+                            <Button
+                                size="sm"
+                                :disabled="
+                                    !!pending ||
+                                    disabled ||
+                                    busy ||
+                                    !destinations[backup.id]
+                                "
+                                @click="transfer(backup.id, true)"
+                            >
+                                <LoaderCircle
+                                    v-if="pending === 'copy' + backup.id"
+                                    class="size-4 animate-spin"
+                                />{{ $t('Export') }}
+                            </Button>
+                        </template>
+                    </div>
+                    <div
+                        v-for="copy in backup.exports"
+                        :key="copy.id"
+                        class="flex flex-wrap items-center gap-2 text-xs"
+                    >
+                        <strong>{{ copy.target.name }}</strong
+                        >{{ $t(statusLabels[copy.status]) }} ·
+                        {{ formatBytes(copy.bytes_done) }} /
+                        {{ formatBytes(copy.size_bytes) }}
+                        <progress
+                            v-if="copy.status === 'running'"
+                            :value="copy.bytes_done"
+                            :max="copy.size_bytes"
+                        />
+                        <span v-if="copy.expires_at">{{
+                            $t('Expires :time', {
+                                time: formatDateTime(copy.expires_at),
+                            })
+                        }}</span>
+                        <Button
+                            v-if="
+                                copy.status === 'completed' &&
+                                backups.can_download
+                            "
+                            size="sm"
+                            variant="outline"
+                            :disabled="!!pending || disabled || busy"
+                            @click="transfer(backup.id, false, copy.id)"
+                        >
+                            <LoaderCircle
+                                v-if="pending === copy.id"
+                                class="size-4 animate-spin"
+                            />{{ $t('Download') }}
+                        </Button>
+                    </div>
+                    <p
+                        v-if="backup.exports?.length"
+                        class="text-xs text-muted-foreground"
+                    >
+                        {{
+                            $t(
+                                'Deleting the source leaves remote copies until expiry and removes download access.',
+                            )
+                        }}
+                    </p>
+                </div>
             </li>
         </ul>
         <p

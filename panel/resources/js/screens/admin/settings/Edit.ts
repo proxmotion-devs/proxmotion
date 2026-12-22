@@ -64,6 +64,7 @@ export function useEdit(props: Readonly<Props>) {
         backup_window_end: props.settings.backup_window_end,
         backups_per_node: props.settings.backups_per_node,
         backups_per_storage: props.settings.backups_per_storage,
+        backup_downloads: props.settings.backup_downloads,
         backups_keep_terminated_days:
             props.settings.backups_keep_terminated_days,
         verify_dns_name: props.settings.verify_dns_name ?? '',

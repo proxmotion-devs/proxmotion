@@ -1,6 +1,6 @@
 # 74. Customer backups, monthly schedules, exports and downloads
 
-- **Status:** §§1–2 built in the panel (2026-12-22, fake Proxmox only). Remaining sections and billing module changes Proposed.
+- **Status:** §§1–5 built in the panel (2026-12-22, fake Proxmox and storage only). Billing module changes and real transport checks pending.
 - **Date:** 2026-12-21
 - **Amends:** [ADR 0051](0051-snapshots-and-backups.md) §1, §6, §7 and Answered questions 3.
 - **Brief:** [master roadmap #209](https://github.com/proxmotion-devs/proxmotion/issues/209), design work for 1.0.8.
@@ -53,8 +53,9 @@ Idempotency replay returns the same task without deleting another backup.
 The backup list includes `replaces`, either null or the scheduled backup's
 `id`, `label` and `created_at`. Administrators confirm its UUID. The billing
 API needs no additional field. The task keeps this UUID and runs
-`delete_oldest_backup` before starting vzdump. Source pins for exports
-and downloads remain part of the proposed work below.
+`delete_oldest_backup` before starting vzdump. A pinned backup is passed
+over for the next oldest; when all are pinned the request is refused with
+`backup_pinned`.
 
 ### 2. Monthly schedules
 
@@ -72,6 +73,8 @@ schedule, time zone and next scheduled time. Monthly is an additive enum
 value in package administration, server overrides and API list responses.
 
 ### 3. Export targets and source transport
+
+**Release scope.** The panel uses a read-only mount or host-key-checked storage SFTP account and exports to S3 or SFTP. FTP, FTPS and Drive remain proposals. Providers enforce destination quotas. Copies use their own UUIDs, survive source deletion until expiry and then lose their remote object. Download access ends with the source. See the [operator guide](../guides/backup-exports.md) for limits and verification status.
 
 Administrators register export destinations: S3-compatible storage,
 FTP/SFTP and Google Drive. Customers choose only a destination the provider
@@ -137,8 +140,8 @@ issuance, redemption and outcome by ids, not by the bearer URL.
 - Keep existing create/list/restore/delete routes, scopes, task polling and
   webhooks. Update `backup_slots_full` documentation for the eviction
   exception, and describe a possible delete stage in `create_backup`.
-- Propose `POST /servers/{id}/backups/{backup}/exports` with an allowed
-  target uuid (`servers:write`, idempotent, `202` plus export/task ids),
+- The panel implements `POST /servers/{id}/backups/{backup}/exports` with an allowed
+  target uuid (`servers:write`, idempotent, `202` plus the export resource),
   `GET …/exports` (`servers:read`, safe progress and availability), and
   `POST …/download` with an optional export uuid (`servers:secrets`,
   `201` plus the short-lived link). Pending copies answer `409
@@ -148,7 +151,7 @@ issuance, redemption and outcome by ids, not by the bearer URL.
   and labels, never configuration.
 - Extend `docs/api/openapi.yaml` when implementing: monthly enum, slot
   semantics, safe export resources, grants, expiry, refusals and task
-  responses. The panel already documents monthly schedules and slot replacement.
+  responses. All of these are in the panel's OpenAPI document; the additions are optional for older clients.
 - WHMCS adds on-demand availability/eviction wording, monthly display,
   export progress and download actions. WISECP gets the corresponding
   Backups tool actions and messages in its own repository (ADR 0056).

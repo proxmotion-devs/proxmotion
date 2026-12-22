@@ -1,0 +1,43 @@
+# Sunucu yedeklerini dışa aktarma ve indirme
+
+[English](../backup-exports.md) · [ADR 0074](../../adr/0074-customer-backups.md)
+
+Bu işlemler sunucunun kayıtlı QEMU vzdump arşivleri içindir. **Panel yedekleri** ayrı yönetilir. Kopya geri yükleme yuvası kullanmaz ve panel üzerinden geri yüklenemez. Proxmox VE yalnızca arşiv özelliklerini sağlar. Proxmox Backup Server (PBS) üzerinde okunabilecek tek bir arşiv olmadığından `backup_export_unavailable` döner.
+
+## Panele salt okunur erişim verin
+
+**Kümeler** sayfasında düğümü ve **Yedekler için kullan** seçeneğini bulun. **Yedek okuyucusu** başlangıçta kapalıdır. Depolama yönetimi izniyle aşağıdaki yöntemlerden birini seçin. Yolu `dump/` dizinini içeren aynı depolama köküne ayarlayın. Yanlış depolamada aynı VMID ve zaman damgasına sahip başka bir sanal makine olabilir. Sembolik bağlantı içermeyen, konukların yazamadığı güvenilir bir paylaşım kullanın. Okuyucu kayıtlı depolamayı, VMID'yi, dosya adını ve boyutunu denetler. Hipervizöre SSH bağlantısı kurmaz.
+
+* **Yerel kurulum.** Depolamayı panel makinesine bağlayın. Örneğin panele salt okunur olarak açılmış NFS paylaşımı için `/srv/archives` dizinini oluşturup `mount -t nfs -o ro,nosuid,nodev,noexec storage.example.com:/archives /srv/archives` komutunu çalıştırın. Bağlantıyı sistem ayarlarında kalıcı yapın. Web ve kuyruk çalışanlarına okuma ve dizinlere erişim izni verin. **Salt okunur bağlama noktası** seçeneğine `/srv/archives` girin.
+* **Üretim ortamında Compose.** Önce aynı paylaşımı Docker makinesine bağlayın. Compose ek yapılandırmasına aşağıdaki satırları ekleyin ve web ile worker servislerini bu ayarlarla yeniden oluşturun. Mevcut panel depolama birimini koruyun. Okuyucuya konteyner içindeki `/mnt/archives` yolunu girin.
+
+```yaml
+services:
+  web:
+    volumes:
+      - /srv/archives:/mnt/archives:ro
+  worker:
+    volumes:
+      - /srv/archives:/mnt/archives:ro
+```
+
+* **SFTP.** Ayrı bir depolama servisinde salt okunur bir hesap kullanın. Sunucu, port, kullanıcı adı, parola veya şifresiz özel anahtar, mutlak depolama dizini ve OpenSSH SHA256 sunucu anahtarı parmak izini girin. Parmak izini depolama yöneticisinden bağımsız bir kanalla alın. Panel kimlik doğrulamadan önce parmak izini denetler. Hipervizör hesabı girmeyin.
+
+Kaydedip **Sına** düğmesine basın. Kapsamdaki en son kayıtlı yedekten bir bayt okunur. Yedek tutan her düğümde işlemi yineleyin. Okuyucu yapılandırıldığında uygun arşivler indirilebilir görünür. Bağlantı kesilirse veya dosya okunamazsa aktarım başarısız olabilir.
+
+## Hedefleri yapılandırın
+
+Sınırsız kapsam ve yedek hedeflerini yönetme izniyle **Yedek hedefleri** sayfasını açın. Ayrı bir hesapla etkin bir hedef oluşturun. Depolama kotasını sağlayıcı tarafında belirleyin. Özel ağdaki bir NAS veya MinIO kullanılabilir. Panel geri döngü, bağlantı yerel ve bulut üst veri adreslerini reddeder ve bağlantıyı çözümlenen adrese sabitler.
+
+* **S3** için yol içermeyen HTTPS uç noktasını, bölgeyi, kovayı, erişim anahtarını ve gizli anahtarı girin. Yol tabanlı adreslemeyi, çok parçalı yazmayı, aralıklı okumayı, üst veri sorgulamayı, iptali ve silmeyi destekleyen bir uç nokta kullanın. HTTP üzerinden aktarılan arşivi ağdaki kişiler okuyabilir veya değiştirebilir. Çalışan yükleme kimliğini kaydedemeden durursa yarım yüklemeleri iptal edecek bir yaşam döngüsü kuralı tanımlayın. Sürüm tutan kovalar silme sonrasında eski sürümleri saklayabilir.
+* **SFTP** için yukarıdaki bağlantı alanlarını doldurun. Mevcut bir dizinde yazma, okuma, listeleme ve silme yetkileri olan ayrı bir hesap kullanın. Arşivin tamamı için yeterli alan ayırın.
+
+Saklama süresi tamamlanma gününden itibaren hesaplanır. Boş bırakılırsa kopya süresiz saklanır. Değişiklikler gelecekteki kopyalara uygulanır. Yeni kullanımı durdurmak için hedefi devre dışı bırakın. Bağlantıyı değiştirmek için yeni hedef ekleyin. Temizlik bitene kadar önceki kimlik bilgilerini geçerli tutun. Müşteriler için hedefi etkinleştirin ve **Paketler** altında seçin. Boş seçim müşteriye hedef sunmaz.
+
+## Aktarımlar ve sınırlar
+
+Sunucunun **Yedekler** sekmesinden **Dışa aktar** veya **İndir** seçin. Her işlem ayrı izin gerektirir. Kuyruktaki dışa aktarma doğrulama bitene kadar yedeğin silinmesini engeller. Panel aynı anda en fazla iki kopyalama işi çalıştırır. Her iş yaklaşık 20 saniye kopyalar, sonra diğer işlere sıra verip devam eder. Aktarım hatalarında iki kez daha denenir. Panel parça sınırlarından devam eder ve hedefin boyutunu ve SHA256 değerini kaynaktan okunan verilerle karşılaştırır. Doğrulama sürerken tüm baytlar kopyalanmış görünebilir. Sorunlar için **Hatalar** sayfasını inceleyin. `backups:prune-exports` her on dakikada bir temizliği yeniden dener, süresi dolan nesneleri siler ve iki saat ilerlemeyen aktarımları başarısız sayar. Kaynak silinirse indirme erişimi kalkar. Uzak kopyalar kendi süreleri dolana kadar saklanır.
+
+Faturalama API'si izinli hedefleri ve ilerlemeyi gösterir. Bağlantı istemeden önce müşterinin hizmet sahibi olduğunu ve ek doğrulamayı geçtiğini kontrol edin. Sunucu başına dakikada beş istek kabul edilir. Tek kullanımlık bağlantıyı 60 saniye içinde konsolla aynı alan adında açın. İndirme en fazla altı saat sürer. Aralık ve kaldığı yerden devam desteklenmez. Kesintiden sonra yeni bağlantı isteyin. **Panel ayarları → Yedekler** altında eş zamanlı indirme sınırını ayarlayın (varsayılan iki). Diğer istekler için PHP çalışanı ayırın. Tüm yuvalar doluysa 503 döner. Üst vekil ve analiz günlüklerine sorgu dizelerini kaydetmeyin. Sağlanan nginx yapılandırmasını ve HTTPS kullanın.
+
+**Doğrulama** sahte depolama ve benzetilmiş istemcilerle sınırlıdır. Gerçek paylaşımlar, SFTP sunucuları, S3 sağlayıcıları, üretim vekilleri üzerinden uzun indirmeler, WHMCS ve WISECP henüz doğrulanmadı.

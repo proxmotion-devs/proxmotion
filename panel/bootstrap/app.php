@@ -5,6 +5,7 @@ use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Settings\Branding;
 use App\Http\Controllers\Admin\ThemeAssetController;
 use App\Http\Controllers\BrandingFileController;
+use App\Http\Controllers\DownloadBackupController;
 use App\Http\ErrorPages;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\AuthenticateConsoleProxy;
@@ -44,6 +45,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->prefix('api/v1')
                 ->name('api.v1.')
                 ->group(base_path('routes/api.php'));
+
+            // No session history or Inertia props may retain the grant.
+            Route::get('backup-download', DownloadBackupController::class)->name('backup.download');
 
             // Versioned static assets for guest and admin pages need no session.
             Route::get('theme-assets/{theme}/{version}/{digest}/{file}', ThemeAssetController::class)->where(['digest' => '[a-f0-9]{64}', 'file' => '.*'])->middleware('throttle:240,1,theme-assets')->name('theme.asset');
@@ -115,6 +119,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['private_key', 'secret', 'key', 'password']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

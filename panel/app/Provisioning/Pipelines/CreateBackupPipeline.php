@@ -285,7 +285,7 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
             ->whereNotIn('uuid', $this->stageList($task, 'failed'))
             ->orderBy('created_at')
             ->orderBy('id')
-            ->first();
+            ->get()->first(fn (Backup $candidate) => ! $candidate->isPinned());
     }
 
     private function finishPruning(Task $task, Server $server): null

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BackupDestination from '@/components/admin/BackupDestination.vue';
 import { useFormatters, overview } from '@proxmotion/theme-sdk';
 import {
     screenLinks,
@@ -705,6 +706,14 @@ const removeNode = infrastructureRemoval.node;
                                         >
                                             {{ $t('No backups') }}
                                         </span>
+                                        <BackupDestination
+                                            v-if="
+                                                storage.supports_backups &&
+                                                storage.manage_reader
+                                            "
+                                            :storage="storage.id"
+                                            :reader="storage.reader"
+                                        />
                                     </td>
                                 </tr>
                                 <tr v-if="node.storages.length === 0">

@@ -51,6 +51,7 @@ export type PanelSettings = {
     backup_window_end: string;
     backups_per_node: number;
     backups_per_storage: number;
+    backup_downloads: number;
     backups_keep_terminated_days: number;
     verify_dns_name: string | null;
     protected_networks: string[];
@@ -181,6 +182,8 @@ export type Storage = {
     use_for_servers: boolean;
     use_for_backups: boolean;
     supports_vm_disks: boolean;
+    reader?: string;
+    manage_reader?: boolean;
     supports_backups: boolean;
     total_bytes: number | null;
     used_bytes: number | null;
@@ -401,6 +404,7 @@ export type Package = ResourceLimitValues & {
     backup_slots: number;
     /** Not copied: its servers follow it unless they have their own (docs/adr/0051 §6). */
     backup_schedule: BackupSchedule;
+    backup_targets?: string[];
     network_models: NetworkModel[];
     is_active: boolean;
     sort_order: number;
@@ -1188,6 +1192,15 @@ export type ServerSnapshots = {
 
 /** A backup of a server made by vzdump (docs/adr/0051 §4). */
 export type ServerBackup = {
+    downloadable?: boolean;
+    exports?: {
+        id: string;
+        target: { id: string; name: string };
+        status: 'queued' | 'running' | 'completed' | 'failed' | 'deleted';
+        bytes_done: number;
+        size_bytes: number;
+        expires_at: string | null;
+    }[];
     id: string;
     kind: 'manual' | 'scheduled';
     label: string | null;
@@ -1205,6 +1218,8 @@ export type ServerBackup = {
 export type ServerBackups = {
     replaces: Pick<ServerBackup, 'id' | 'label' | 'created_at'> | null;
     items: ServerBackup[];
+    targets?: { id: string; name: string }[];
+    can_download?: boolean;
     /** How many it may have; 0: none. */
     slots: number;
     /** Why it cannot have any at all (translated), or null. */

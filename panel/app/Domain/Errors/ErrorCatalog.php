@@ -224,6 +224,10 @@ final class ErrorCatalog
                 'Check that PROXMOTION_BACKUP_KEY is set and that the backup disk has free space.',
                 'Create a new backup on Panel backups and check it.',
             ], 'docs/guides/panel-backups.md'],
+            'backup_export_failed' => ['Backup export failed', 'The archive could not be copied and verified.', [
+                'Test the storage reader and check the target credentials and free space.',
+                'Request another export to the same target.',
+            ], 'docs/guides/backup-exports.md'],
             'panel_backup_target_failed' => ['A panel backup was not copied to :target', 'The backup exists on the panel\'s host, but its copy to the remote target failed.', [
                 'Check the address, the credentials and the free space of the target.',
                 'Create a new backup on Panel backups: it is copied again.',

@@ -11,7 +11,9 @@ use App\Models\Concerns\RespectsAccessScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A backup the panel took of a server's VM with vzdump (docs/adr/0051 §4).
@@ -44,6 +46,18 @@ use Illuminate\Support\Carbon;
 class Backup extends Model
 {
     use HasPublicUuid, RespectsAccessScope;
+
+    /** @return HasMany<BackupExport,$this> */
+    public function exports(): HasMany
+    {
+        return $this->hasMany(BackupExport::class);
+    }
+
+    public function isPinned(): bool
+    {
+        return $this->exports()->whereIn('status', ['queued', 'running'])->exists()
+            || DB::table('backup_downloads')->where('backup_id', $this->id)->where('pinned_until', '>', now())->exists();
+    }
 
     /**
      * @return array<string, string>
