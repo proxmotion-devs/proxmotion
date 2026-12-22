@@ -12,6 +12,9 @@ final readonly class TasksResource
     /** Task types of console sessions (noVNC, xterm.js, SPICE). */
     public const array CONSOLE_TASK_TYPES = ['vncproxy', 'termproxy', 'spiceproxy'];
 
+    /** More than a backup of a large server writes. */
+    private const int LOG_LINES = 5000;
+
     public function __construct(private ProxmoxClient $client) {}
 
     /**
@@ -26,6 +29,29 @@ final readonly class TasksResource
             'running' => ($data['status'] ?? null) !== 'stopped',
             'exitStatus' => is_scalar($data['exitstatus'] ?? null) ? (string) $data['exitstatus'] : null,
         ];
+    }
+
+    /**
+     * Why a task that only says "job errors" failed: a backup names its reason
+     * in its log alone.
+     */
+    public function failure(Upid $upid): ?string
+    {
+        $lines = $this->client->get('/nodes/'.rawurlencode($upid->node).'/tasks/'.rawurlencode($upid->value).'/log', ['limit' => self::LOG_LINES]);
+        $reasons = [];
+
+        foreach (is_array($lines) ? $lines : [] as $line) {
+            $text = is_array($line) && is_string($line['t'] ?? null) ? trim($line['t']) : '';
+
+            if (preg_match('/^ERROR: (Backup of (?:VM|CT) \d+ failed.*)$/', $text, $match) === 1) {
+                $reasons['failed'] = $match[1];
+            } elseif (preg_match('/no space left on device/i', $text) === 1) {
+                // The backup itself ends with a broken pipe.
+                $reasons['space'] = 'No space left on device';
+            }
+        }
+
+        return $reasons === [] ? null : mb_substr(implode('; ', array_reverse($reasons)), 0, 500);
     }
 
     /**

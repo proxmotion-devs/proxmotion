@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Proxmox;
 
 use App\Proxmox\Data\Upid;
+use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxTaskFailed;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Sleep;
@@ -50,7 +51,7 @@ final readonly class TaskWaiter
 
         // "WARNINGS: n" means the task succeeded with warnings.
         if ($exitStatus !== 'OK' && ! str_starts_with($exitStatus, 'WARNINGS')) {
-            throw ProxmoxTaskFailed::withExitStatus($upid, $exitStatus);
+            throw ProxmoxTaskFailed::withExitStatus($upid, $this->reason($upid, $exitStatus));
         }
 
         return true;
@@ -73,6 +74,20 @@ final readonly class TaskWaiter
                     throw $e;
                 }
             }
+        }
+    }
+
+    private function reason(Upid $upid, string $exitStatus): string
+    {
+        if ($exitStatus !== 'job errors') {
+            return $exitStatus;
+        }
+
+        try {
+            return $this->client->tasks()->failure($upid) ?? $exitStatus;
+        } catch (ProxmoxException) {
+            // The task failed either way.
+            return $exitStatus;
         }
     }
 }
