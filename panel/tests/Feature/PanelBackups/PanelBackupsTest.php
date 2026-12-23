@@ -489,10 +489,17 @@ class PanelBackupsTest extends TestCase
 
         $this->artisan('proxmotion:upgrade')->assertFailed();
         $backup = PanelBackup::query()->where('kind', 'pre_update')->sole();
+
+        // Minutes later, and once more after that run failed as well.
+        $marker = UpgradePanel::upgradeMarker(storage_path());
+        touch($marker, time() - 600);
+        touch((string) $backup->path(), time() - 590);
+        $this->artisan('proxmotion:upgrade')->expectsOutputToContain('of the interrupted upgrade kept')->assertFailed();
+        $this->assertTrue(UpgradePanel::stopped());
         $this->artisan('proxmotion:upgrade')->expectsOutputToContain('of the interrupted upgrade kept')->assertFailed();
 
         $this->assertSame(1, PanelBackup::query()->where('kind', 'pre_update')->count());
-        $this->assertSame([$backup->uuid, $backup->uuid], PanelUpgrade::query()->pluck('backup_uuid')->all());
+        $this->assertSame([$backup->uuid, $backup->uuid, $backup->uuid], PanelUpgrade::query()->pluck('backup_uuid')->all());
 
         // Opened by hand in the meantime, so records may have changed: a new one is taken,
         // also when an administrator closed the panel again before the next run.
