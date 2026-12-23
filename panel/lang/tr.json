@@ -4448,5 +4448,11 @@
     "It has to exist on the share. Leave it empty for the share itself.": "Paylaşımda bulunmalıdır. Paylaşımın kendisi için boş bırakın.",
     "The folder that contains dump. Leave it empty for the share itself.": "İçinde dump klasörü bulunan klasör. Paylaşımın kendisi için boş bırakın.",
     "Only for accounts of a Windows domain.": "Yalnızca bir Windows etki alanındaki hesaplar için.",
-    "The PHP extension smbclient is not installed on the panel server.": "Panel sunucusunda PHP smbclient eklentisi kurulu değil."
+    "The PHP extension smbclient is not installed on the panel server.": "Panel sunucusunda PHP smbclient eklentisi kurulu değil.",
+    "The address of the Proxmox Backup Server itself.": "Proxmox Backup Server'ın kendi adresi.",
+    "Datastore": "Datastore",
+    "Namespace": "Namespace",
+    "As in the storage's settings on Proxmox VE. Empty for the root namespace.": "Proxmox VE'deki depolama ayarlarında olduğu gibi. Kök namespace için boş bırakın.",
+    "A token of Proxmox Backup Server with the role DatastoreReader on this datastore, e.g. panel@pbs!download.": "Bu datastore üzerinde DatastoreReader rolü olan bir Proxmox Backup Server token'ı, örneğin panel@pbs!download.",
+    "On the dashboard of Proxmox Backup Server under Show Fingerprint. A new certificate needs the new one here.": "Proxmox Backup Server ana ekranında Show Fingerprint altındadır. Sertifika değişirse yenisi buraya girilmelidir."
 }

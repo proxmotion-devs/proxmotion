@@ -25,15 +25,38 @@ final class BackupReader
 
     public static function available(Backup $backup): bool
     {
+        return self::exportable($backup) || self::onBackupServer($backup);
+    }
+
+    /** Whether it can be copied to a backup target: only a file that is read at any place. */
+    public static function exportable(Backup $backup): bool
+    {
         $storage = self::storage($backup);
 
         return $storage !== null && $storage->type !== 'pbs' && in_array($storage->reader, ['mount', 'sftp', 'smb'], true)
             && self::file($backup) !== null && $backup->size_bytes > 0;
     }
 
+    /** Whether it is read from a Proxmox Backup Server (docs/adr/0085). */
+    public static function onBackupServer(Backup $backup): bool
+    {
+        $storage = self::storage($backup);
+
+        return $storage !== null && $storage->type === 'pbs' && $storage->reader === 'pbs' && PbsBackup::time($backup) !== null;
+    }
+
+    public static function backupServer(Backup $backup): PbsBackup
+    {
+        if (! self::onBackupServer($backup)) {
+            throw new RuntimeException;
+        }
+
+        return new PbsBackup(self::storage($backup)->reader_config ?? throw new RuntimeException, $backup->vmid, (int) PbsBackup::time($backup));
+    }
+
     public static function open(Backup $backup): Archive
     {
-        if (! self::available($backup)) {
+        if (! self::exportable($backup)) {
             throw new RuntimeException;
         }
         $storage = self::storage($backup) ?? throw new RuntimeException;

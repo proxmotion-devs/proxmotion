@@ -257,6 +257,8 @@ return [
         'domain' => 'alan adı',
         'base' => 'klasör',
         'share' => 'paylaşım',
+        'datastore' => 'datastore',
+        'namespace' => 'namespace',
         'draft' => 'taslak',
         'drift_stopped_grace_minutes' => 'durdurulmuş sunucu drift bekleme süresi',
         'audit_retention_days' => 'etkinlik kaydı saklama süresi',

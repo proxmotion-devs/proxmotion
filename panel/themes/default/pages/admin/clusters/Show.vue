@@ -712,6 +712,7 @@ const removeNode = infrastructureRemoval.node;
                                                 storage.manage_reader
                                             "
                                             :storage="storage.id"
+                                            :pbs="storage.type === 'pbs'"
                                             :reader="storage.reader"
                                         />
                                     </td>

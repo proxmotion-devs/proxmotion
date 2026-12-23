@@ -128,6 +128,7 @@ class BackupTest extends TestCase
 
         $this->assertSame([[
             'downloadable' => false, // Its storage has no reader (ADR 0074 §3).
+            'exportable' => false,
             'download_unavailable_reason' => 'backup_export_unavailable',
             'id' => $backup->uuid,
             'kind' => 'manual',

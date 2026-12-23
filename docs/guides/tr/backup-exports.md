@@ -2,7 +2,7 @@
 
 [English](../backup-exports.md) · [ADR 0074](../../adr/0074-customer-backups.md)
 
-Bu işlemler sunucunun kayıtlı QEMU vzdump arşivleri içindir. **Panel yedekleri** ayrı yönetilir. Kopya geri yükleme yuvası kullanmaz ve panel üzerinden geri yüklenemez. Proxmox VE yalnızca arşiv özelliklerini sağlar. Proxmox Backup Server (PBS) üzerinde okunabilecek tek bir arşiv olmadığından `backup_export_unavailable` döner.
+Bu işlemler sunucunun kayıtlı QEMU vzdump arşivleri içindir. **Panel yedekleri** ayrı yönetilir. Kopya geri yükleme yuvası kullanmaz ve panel üzerinden geri yüklenemez. Proxmox VE yalnızca arşiv özelliklerini sağlar. Proxmox Backup Server üzerindeki yedekler indirilebilir ama dışa aktarılamaz, bkz. [Proxmox Backup Server](#proxmox-backup-server).
 
 ## Panele salt okunur erişim verin
 
@@ -36,6 +36,24 @@ Sınırsız kapsam ve yedek hedeflerini yönetme izniyle **Yedek hedefleri** say
 * **Google Drive** için önce bir Sahip hesabı bağlar. Bkz. [Google Drive'ı bağlama](#google-driveı-bağlama). Drive'da arşivlerin tamamına yetecek yer olduğunu denetleyin: dolu bir Drive kopyayı başarısız kılar.
 
 Saklama süresi tamamlanma gününden itibaren hesaplanır. Boş bırakılırsa kopya süresiz saklanır. Değişiklikler gelecekteki kopyalara uygulanır. Yeni kullanımı durdurmak için hedefi devre dışı bırakın. Bağlantıyı değiştirmek için yeni hedef ekleyin. Temizlik bitene kadar önceki kimlik bilgilerini geçerli tutun. Müşteriler için hedefi etkinleştirin ve **Paketler** altında seçin. Boş seçim müşteriye hedef sunmaz.
+
+## Proxmox Backup Server
+
+Proxmox Backup Server üzerindeki bir yedek `backup-<hostname>-<zaman>.tar.gz` olarak iner ve her diskin ham imajını içerir (`drive-scsi0.img`). Panel bunu kendine ait bir API token ile okur, Proxmox VE'nin kullandığı girişle asla okumaz.
+
+1. Proxmox Backup Server'da bir kullanıcı (*Configuration → Access Control → User Management*) ve ona ait bir API token (*API Token*) oluşturun. Secret'ı kopyalayın.
+2. *Datastore → datastore'unuz → Permissions* altında `DatastoreReader` rolünü hem kullanıcıya **hem de** token'a verin. Namespace kullanıyorsanız rolü o namespace üzerinde verin.
+3. Panelde **Clusters** sayfasını açın, depolamanın yanındaki **Yedek okuyucu** düğmesine basın ve **Proxmox Backup Server**'ı seçin. Sunucuyu, 8007 portunu, datastore'u, namespace'i, token ID'sini (`panel@pbs!download`), secret'ı ve *Dashboard → Show Fingerprint* altındaki sertifika parmak izini girin.
+4. Kaydedin ve **Test**'e basın. Panelin adresinin 8007 portuna erişmesine izin verin.
+
+Diğer depolamalardan farkları:
+
+* Arşiv gönderilirken paketlendiği için tarayıcı toplam boyutu göstermez. Yarıda kalan indirme tarayıcıda hata verir ve baştan başlar. Eksik arşiv açılırken *unexpected end of file* hatası verir.
+* Şifreli yedekler indirilemez. Anahtarları yalnızca Proxmox VE'dedir.
+* Yedek hedefine kopyalanamazlar. İkinci bir kopya için Proxmox Backup Server'ın sync job özelliğini kullanın.
+* Yedek sunucusunun sertifikası değişirse yeni parmak izini girin.
+
+İmajı kullanmak için arşivi açın (`tar xzf backup-….tar.gz`) ve bir VM'e bağlayın, örneğin `qm disk import <vmid> drive-scsi0.img <storage>`.
 
 ## Windows ve NAS paylaşımları
 

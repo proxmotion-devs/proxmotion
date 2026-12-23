@@ -2,7 +2,7 @@
 
 [Türkçe](tr/backup-exports.md) · [ADR 0074](../adr/0074-customer-backups.md)
 
-These controls handle a server's recorded QEMU vzdump archives. They are separate from **Panel backups**. A copy cannot be used for a panel restore and consumes no restore slot. Proxmox VE provides archive attributes only. Proxmox Backup Server (PBS) has no single archive to read here and returns `backup_export_unavailable`.
+These controls handle a server's recorded QEMU vzdump archives. They are separate from **Panel backups**. A copy cannot be used for a panel restore and consumes no restore slot. Proxmox VE provides archive attributes only. Backups on a Proxmox Backup Server can be downloaded but not exported, see [Proxmox Backup Server](#proxmox-backup-server).
 
 ## Give the panel read-only access
 
@@ -36,6 +36,24 @@ Open **Backup targets** with unrestricted scope and the manage backup targets pe
 * For **Google Drive**, an Owner connects the account first. See [Connect Google Drive](#connect-google-drive). Check that the Drive has room for whole archives: a full one fails the copy.
 
 Retention counts days from completion. Empty keeps the object indefinitely. Edits affect future copies. Disable a target to stop new use. Register a new target for a different connection. Keep the previous credentials usable until cleanup finishes. To offer exports to customers, enable the target for customers and select it under **Packages**. Empty package selections offer no targets.
+
+## Proxmox Backup Server
+
+A backup on a Proxmox Backup Server is downloaded as `backup-<hostname>-<time>.tar.gz`, which holds the raw image of every disk (`drive-scsi0.img`). The panel reads it with an API token of its own, never with the login Proxmox VE uses.
+
+1. On Proxmox Backup Server create a user (*Configuration → Access Control → User Management*) and an API token for it (*API Token*). Copy the secret.
+2. Under *Datastore → your datastore → Permissions* give the role `DatastoreReader` to the user **and** to the token. In a namespace, give it on that namespace.
+3. In the panel open **Clusters**, press **Backup reader** next to the storage and choose **Proxmox Backup Server**. Enter the server, port 8007, the datastore, the namespace, the token ID (`panel@pbs!download`), its secret and the certificate's fingerprint from *Dashboard → Show Fingerprint*.
+4. Save and press **Test**. Allow the panel's address to reach port 8007.
+
+A few things differ from other storages:
+
+* The browser shows no total size, as the archive is packed while it is sent. An interrupted download fails in the browser and has to start again. A cut archive fails to unpack with *unexpected end of file*.
+* Encrypted backups cannot be downloaded. Only Proxmox VE has their key.
+* They cannot be copied to a backup target. Use a sync job of Proxmox Backup Server for a second copy.
+* After a new certificate on the backup server, enter its new fingerprint.
+
+To use the image, unpack it (`tar xzf backup-….tar.gz`) and attach it to a VM, for example with `qm disk import <vmid> drive-scsi0.img <storage>`.
 
 ## Windows and NAS shares
 

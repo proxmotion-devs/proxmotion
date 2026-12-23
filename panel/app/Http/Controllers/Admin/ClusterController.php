@@ -133,7 +133,7 @@ class ClusterController extends Controller
                     'use_for_servers' => $storage->use_for_servers,
                     'use_for_backups' => $storage->use_for_backups,
                     'reader' => $storage->reader,
-                    'manage_reader' => request()->user()?->hasPermission(Permission::StoragesManage) && $storage->type !== 'pbs',
+                    'manage_reader' => request()->user()?->hasPermission(Permission::StoragesManage),
                     'supports_vm_disks' => $storage->supportsVmDisks(),
                     'supports_backups' => $storage->supportsBackups(),
                     'total_bytes' => $storage->total_bytes,
