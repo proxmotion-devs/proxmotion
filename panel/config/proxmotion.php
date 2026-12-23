@@ -371,6 +371,7 @@ return [
         'traffic_reset_day' => (int) env('PROXMOTION_TRAFFIC_RESET_DAY', 1),
         'traffic_counted' => (string) env('PROXMOTION_TRAFFIC_COUNTED', 'both'),
         'traffic_action' => (string) env('PROXMOTION_TRAFFIC_OVERRUN_ACTION', 'none'),
+        'traffic_throttle_mbps' => (int) env('PROXMOTION_TRAFFIC_THROTTLE_MBPS', 100),
         'cpu_percent' => env('PROXMOTION_USAGE_CPU_PERCENT') !== null && env('PROXMOTION_USAGE_CPU_PERCENT') !== '' ? (int) env('PROXMOTION_USAGE_CPU_PERCENT') : null,
         'memory_percent' => env('PROXMOTION_USAGE_MEMORY_PERCENT') !== null && env('PROXMOTION_USAGE_MEMORY_PERCENT') !== '' ? (int) env('PROXMOTION_USAGE_MEMORY_PERCENT') : null,
         'disk_mb_s' => env('PROXMOTION_USAGE_DISK_MB_S') !== null && env('PROXMOTION_USAGE_DISK_MB_S') !== '' ? (int) env('PROXMOTION_USAGE_DISK_MB_S') : null,

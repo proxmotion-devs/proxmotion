@@ -30,6 +30,8 @@ export const TASK_TYPE_LABELS: Record<TaskType, string> = {
     delete_snapshot: 'Delete snapshot',
     create_backup: 'Take backup',
     move_disk: 'Move disk',
+    throttle: 'Lower port speed',
+    unthrottle: 'Restore port speed',
     restore_backup: 'Restore backup',
     delete_backup: 'Delete backup',
 };

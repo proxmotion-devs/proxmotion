@@ -837,6 +837,20 @@ const {
                             :options="trafficActionOptions"
                         />
                     </FormField>
+                    <FormField
+                        v-if="form.traffic_action === 'throttle'"
+                        label="Port speed over the quota (Mbps)"
+                        for="traffic_throttle_mbps"
+                        :error="form.errors.traffic_throttle_mbps"
+                        hint="The server stays online with unlimited traffic at this speed until the next month starts or its quota is raised. Packages may have their own."
+                    >
+                        <Input
+                            id="traffic_throttle_mbps"
+                            v-model.number="form.traffic_throttle_mbps"
+                            type="number"
+                            min="1"
+                        />
+                    </FormField>
                 </div>
             </section>
 

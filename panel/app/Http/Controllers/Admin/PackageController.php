@@ -39,6 +39,7 @@ class PackageController extends Controller
                     'disk_mib' => $package->disk_mib,
                     'traffic_bytes' => $package->traffic_bytes,
                     'port_speed_mbps' => $package->port_speed_mbps,
+                    'over_quota_speed_mbps' => $package->over_quota_speed_mbps,
                     ...ResourceLimits::of($package)->columns(),
                     'reinstall_limit' => $package->reinstall_limit,
                     'reinstall_period_days' => $package->reinstall_period_days,

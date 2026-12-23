@@ -102,6 +102,13 @@ const {
                     v-model.number="form.port_speed_mbps"
             /></label>
             <label
+                >{{ $t('Port speed over the quota (Mbps)')
+                }}<input
+                    type="number"
+                    step="any"
+                    v-model.number="form.over_quota_speed_mbps"
+            /></label>
+            <label
                 >{{ $t('CPU limit (cores)')
                 }}<input
                     type="number"

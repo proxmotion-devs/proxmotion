@@ -384,6 +384,38 @@ final readonly class QemuResource
     }
 
     /**
+     * Set the bandwidth limit of network cards, keeping the rest of each
+     * interface. Proxmox applies it to a running VM at once.
+     *
+     * @param  list<int>  $cards  indices; cards the VM does not have are skipped
+     * @param  string|null  $rate  in MB/s; null for unlimited
+     */
+    public function setInterfaceRate(int $vmid, array $cards, ?string $rate): void
+    {
+        $config = $this->config($vmid) ?? [];
+        $params = [];
+
+        foreach ($cards as $card) {
+            $current = (string) ($config['net'.$card] ?? '');
+
+            if ($current === '') {
+                continue;
+            }
+
+            $options = array_values(array_filter(explode(',', $current), fn (string $option) => ! str_starts_with($option, 'rate=')));
+            $interface = implode(',', $rate === null ? $options : [...$options, 'rate='.$rate]);
+
+            if ($interface !== $current) {
+                $params['net'.$card] = $interface;
+            }
+        }
+
+        if ($params !== []) {
+            $this->updateConfig($vmid, $params);
+        }
+    }
+
+    /**
      * Whether an interface setting like "virtio=…,bridge=vmbr0,firewall=1" has its firewall on.
      */
     public static function interfaceFirewalled(string $interface): bool

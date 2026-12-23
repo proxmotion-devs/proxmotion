@@ -108,6 +108,7 @@ export function useEdit(props: Readonly<Props>) {
         traffic_reset_day: props.settings.traffic_reset_day,
         traffic_counted: props.settings.traffic_counted,
         traffic_action: props.settings.traffic_action,
+        traffic_throttle_mbps: props.settings.traffic_throttle_mbps,
         usage_cpu_percent: (props.settings.usage_cpu_percent ??
             '') as OptionalNumber,
         usage_memory_percent: (props.settings.usage_memory_percent ??
@@ -189,6 +190,7 @@ export function useEdit(props: Readonly<Props>) {
 
     const trafficActionOptions = computed(() => [
         { value: 'none', label: trans('Only record it') },
+        { value: 'throttle', label: trans('Lower its port speed') },
         { value: 'suspend', label: trans('Suspend the server') },
     ]);
 

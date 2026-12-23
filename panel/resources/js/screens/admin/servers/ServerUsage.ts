@@ -34,6 +34,7 @@ export function useServerUsage(props: Readonly<ServerUsageProps>) {
     const actions: Record<UsageViolation['action'], string> = {
         none: 'Recorded only',
         stop: 'Stopped',
+        throttle: 'Slowed down',
         suspend: 'Suspended',
     };
 

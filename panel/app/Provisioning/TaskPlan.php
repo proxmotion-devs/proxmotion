@@ -75,6 +75,7 @@ final class TaskPlan
             TaskType::RestoreBackup => ['stop', 'restore', 'configure', 'resize', 'firewall', 'start', 'wait_agent', ...$this->refresh(), 'verify'],
             TaskType::DeleteBackup => ['delete_backup'],
             TaskType::MoveDisk => ['move_disk', 'record_disk'],
+            TaskType::Throttle, TaskType::Unthrottle => ['port_speed'],
             default => [],
         };
     }

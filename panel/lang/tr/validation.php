@@ -500,6 +500,8 @@ return [
         'token_secret' => 'token secret',
         'trace' => 'iz kaydı',
         'traffic_action' => 'trafik işlemi',
+        'traffic_throttle_mbps' => 'kota dolunca port hızı',
+        'over_quota_speed_mbps' => 'kota dolunca port hızı',
         'traffic_counted' => 'sayılan trafik yönü',
         'traffic_gb' => 'trafik kotası',
         'traffic_reset_day' => 'trafik sıfırlama günü',

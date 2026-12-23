@@ -251,6 +251,14 @@ const { choose, processing, submitting } = controller;
                 </template>
             </div>
         </Notice>
+        <Notice v-if="server.throttled_mbps !== null" data-test="throttled">
+            {{
+                $t(
+                    'Its traffic quota is used up: the panel lowered its port speed to :speed Mbps. It gets its own speed back when the next period starts or its quota is raised.',
+                    { speed: String(server.throttled_mbps) },
+                )
+            }}
+        </Notice>
         <Notice v-if="server.status === 'suspended'" data-test="suspension">
             <template v-if="server.suspension_cause === 'traffic'">
                 {{
@@ -895,7 +903,9 @@ const { choose, processing, submitting } = controller;
                         !vmAway
                     "
                     :server-uuid="server.uuid"
-                    :port-speed-mbps="server.port_speed_mbps"
+                    :port-speed-mbps="
+                        server.throttled_mbps ?? server.port_speed_mbps
+                    "
                 />
 
                 <UsageSection

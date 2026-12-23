@@ -36,6 +36,8 @@ enum TaskType: string
     case RestoreBackup = 'restore_backup';
     case DeleteBackup = 'delete_backup';
     case MoveDisk = 'move_disk';
+    case Throttle = 'throttle';
+    case Unthrottle = 'unthrottle';
 
     /**
      * Whether the task installs the server's OS template (it records the

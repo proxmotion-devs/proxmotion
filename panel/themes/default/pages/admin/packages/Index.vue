@@ -314,6 +314,19 @@ const {
                     min="1"
                 />
             </FormField>
+            <FormField
+                label="Port speed over the quota (Mbps)"
+                for="over_quota_speed_mbps"
+                :error="form.errors.over_quota_speed_mbps"
+                hint="Used when Panel settings lower the speed over the traffic quota. Leave empty for the speed set there."
+            >
+                <Input
+                    id="over_quota_speed_mbps"
+                    v-model.number="form.over_quota_speed_mbps"
+                    type="number"
+                    min="1"
+                />
+            </FormField>
         </div>
         <LimitFields
             v-model:cpu-limit="form.cpu_limit"

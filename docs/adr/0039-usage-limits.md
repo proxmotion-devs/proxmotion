@@ -24,7 +24,7 @@ The live figures of ADR 0036 are sampled only while an administrator watches a s
 
 ## Consequences
 
-- The quota stored on packages and servers is enforced once administrators choose `suspend`. Throttling instead of suspending (lowering `rate=` of `net0`) is left for later.
+- The quota stored on packages and servers is enforced once administrators choose `suspend`. Lowering the port speed instead of suspending: ADR 0087.
 - The 5-minute samples are averages of instants: Proxmox's `cpu` and `mem` are the current values, not averages over 5 minutes. A window of 12 samples smooths that, but a short window can miss or exaggerate spikes. Disk and network rates are true averages from the counters.
 - Memory as Proxmox reports it is the guest's view only with the balloon driver; otherwise it is the QEMU process's memory, which grows to the VM's size and stays there. The memory limit is therefore off by default and documented as such.
 - About 290 sample rows per server per day; pruned hourly after 48 hours.

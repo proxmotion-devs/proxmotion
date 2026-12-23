@@ -2121,13 +2121,14 @@ components:
         traffic:
           type: object
           description: Traffic of the current period (docs/adr/0039), counted every 5 minutes.
-          required: [period_start, period_end, in_bytes, out_bytes, counted_bytes]
+          required: [period_start, period_end, in_bytes, out_bytes, counted_bytes, throttled_mbps]
           properties:
             period_start: { type: string, format: date-time }
             period_end: { type: string, format: date-time, description: The next period starts here }
             in_bytes: { type: integer, description: Received by the server }
             out_bytes: { type: integer, description: Sent by the server }
             counted_bytes: { type: integer, description: 'What counts against the quota: in + out, out or in, as set in the panel' }
+            throttled_mbps: { type: [integer, 'null'], description: 'The lower port speed Proxmotion gave the server because its quota is used up (docs/adr/0087), until the period ends or the quota is raised; null while it has its own speed (`resources.port_speed_mbps`)' }
         addresses:
           type: array
           items:
@@ -2149,7 +2150,7 @@ components:
       required: [id, type, status, server, steps, error, created_at, started_at, finished_at]
       properties:
         id: { type: string, format: uuid }
-        type: { type: string, enum: [create, suspend, unsuspend, terminate, adopt, start, shutdown, stop, reboot, reset_password, reinstall, change_resources, guest_script, change_primary_address, change_addresses, change_hostname, change_ssh_keys, install_app, app_run, verify, enable_anti_spoofing, apply_firewall, move, create_snapshot, rollback_snapshot, delete_snapshot, create_backup, restore_backup, delete_backup] }
+        type: { type: string, enum: [create, suspend, unsuspend, terminate, adopt, start, shutdown, stop, reboot, reset_password, reinstall, change_resources, guest_script, change_primary_address, change_addresses, change_hostname, change_ssh_keys, install_app, app_run, verify, enable_anti_spoofing, apply_firewall, move, create_snapshot, rollback_snapshot, delete_snapshot, create_backup, restore_backup, delete_backup, throttle, unthrottle] }
         status: { type: string, enum: [queued, running, succeeded, failed] }
         server:
           type: object
@@ -2369,7 +2370,7 @@ components:
         unit: { type: string, enum: [bytes, percent, MB/s, Mbps] }
         window_minutes: { type: [integer, 'null'] }
         period_start: { type: [string, 'null'], format: date, description: The traffic period of a traffic violation }
-        action: { type: string, enum: [none, stop, suspend], description: 'What Proxmotion does about it, as set in the panel' }
+        action: { type: string, enum: [none, stop, throttle, suspend], description: 'What Proxmotion does about it, as set in the panel' }
         started_at: { type: [string, 'null'], format: date-time }
         acted_at: { type: [string, 'null'], format: date-time }
         resolved_at: { type: [string, 'null'], format: date-time }

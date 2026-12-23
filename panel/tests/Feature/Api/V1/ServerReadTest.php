@@ -47,6 +47,7 @@ class ServerReadTest extends ApiTestCase
                     'in_bytes' => 0,
                     'out_bytes' => 0,
                     'counted_bytes' => 0,
+                    'throttled_mbps' => null,
                 ],
                 'addresses' => [[
                     'address' => $address->address,
