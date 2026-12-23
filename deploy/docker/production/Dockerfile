@@ -24,6 +24,7 @@ RUN set -eux; \
     docker-php-ext-install -j"$(nproc)" bcmath intl opcache pcntl pdo_mysql zip; \
     pecl install redis smbclient; \
     docker-php-ext-enable redis smbclient; \
+    find /usr/local/lib/php/extensions -name '*.so' -exec chmod 0755 '{}' +; \
     apt-mark auto '.*' > /dev/null; \
     [ -z "$saved" ] || apt-mark manual $saved > /dev/null; \
     apt-mark auto $PHPIZE_DEPS > /dev/null; \

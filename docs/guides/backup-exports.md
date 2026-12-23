@@ -41,7 +41,7 @@ Retention counts days from completion. Empty keeps the object indefinitely. Edit
 
 The panel reaches Windows servers and NAS devices such as QNAP and Synology over SMB 2 or newer on port 445, by IPv4.
 
-1. Create a share for the copies and an account of its own that reaches nothing else. A folder has to exist before it is entered.
+1. Create a share for the copies and an account of its own that reaches nothing else. A folder has to exist before it is entered. Use only a file server you run yourself, and no DFS links in the folder: the panel follows them to the other server and signs in there with the same account.
 2. Switch on SMB encryption on the file server. On a QNAP it is in *Control Panel → Network & File Services → Win/Mac/NFS → Advanced*, on Windows run `Set-SmbShare -Name backups -EncryptData $true`. The panel encrypts when the server can and only signs the traffic when it cannot.
 3. Allow the panel's address to reach port 445 of the file server. Never open that port to the internet.
 4. Panel backups: as an Owner open **Panel settings → Backups → Windows or NAS share (SMB) → Set it up**, save and press **Test the target**. Copies of server backups: add a **Backup target** of that type.

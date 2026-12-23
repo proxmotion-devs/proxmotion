@@ -22,7 +22,11 @@ panel could then read them only through a share mounted on its own host.
 3. **The extension is optional.** The images and the installer bring it, also to existing
    installs at their next upgrade. Without it, only saving a share is refused, with the reason.
 4. **The address is resolved and checked once, then used as a number,** as for SFTP and S3, so
-   no name leads to the panel's own host. IPv4 only: the addresses of libsmbclient have no
+   no name leads to the panel's own host. A file server can still pass the panel on: libsmbclient
+   follows DFS referrals and signs in to the other server with the same account, and offers no way
+   to switch that off (tried on 2026-12-23). So the account must reach nothing but the share, and
+   only a file server the administrator trusts is entered. This is accepted, as only staff who may
+   manage storages or targets enter one. IPv4 only: the addresses of libsmbclient have no
    place for IPv6. Port 445.
 5. **A user name and password are required.** No anonymous access and no Kerberos.
 6. **Encrypted when the server can.** The panel asks for SMB encryption, and libsmbclient signs the

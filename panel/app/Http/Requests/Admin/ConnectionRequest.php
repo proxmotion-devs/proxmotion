@@ -53,7 +53,10 @@ final class ConnectionRequest extends FormRequest
                 'secret' => ['nullable', 'string', 'max:512'],
                 'path_style' => ['required', 'boolean'],
             ],
-            'smb' => ['password' => ['nullable', 'string', 'max:1024']] + BackupStorageRequest::smb(),
+            'smb' => [
+                'host' => [...BackupStorageRequest::smb()['host'], $this->reachable(...)],
+                'password' => ['nullable', 'string', 'max:1024'],
+            ] + BackupStorageRequest::smb(),
             'google' => [
                 'client_id' => ['required', 'string', 'max:200', 'regex:/\A[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com\z/'],
                 'client_secret' => ['nullable', 'string', 'max:200', 'regex:/\A[\w.-]+\z/'],
@@ -265,7 +268,8 @@ final class ConnectionRequest extends FormRequest
         $host = $attribute === 'endpoint' ? parse_url((string) $value, PHP_URL_HOST) : $value;
 
         try {
-            StorageConnection::address((string) $host);
+            // Shares are reached by IPv4 only (docs/adr/0084).
+            StorageConnection::address((string) $host, ipv4: $this->name() === 'smb');
         } catch (Throwable) {
             $fail(__('This server cannot be found, or its address is not allowed.'));
         }

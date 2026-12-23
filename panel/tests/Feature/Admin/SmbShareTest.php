@@ -62,7 +62,7 @@ final class SmbShareTest extends TestCase
 
     public function test_paths_that_leave_the_share_are_refused(): void
     {
-        foreach (['share' => ['', 'a/b', 'a\\b', "a\0b", 'a?'], 'base' => ['..', 'a/../b', './a', 'a\\b', 'a//b', "a\nb"], 'host' => ['a/b', 'user@host', '']] as $field => $values) {
+        foreach (['share' => ['', 'a/b', 'a\\b', "a\0b", 'a?'], 'base' => ['..', 'a/../b', './a', 'a\\b', 'a//b', "a\nb"], 'host' => ['a/b', 'user@host', '', '127.0.0.1', '169.254.169.254']] as $field => $values) {
             foreach ($values as $value) {
                 $this->owner()->put(route('admin.settings.connections.update', 'smb'), [$field => $value] + self::SHARE)->assertSessionHasErrors($field);
             }

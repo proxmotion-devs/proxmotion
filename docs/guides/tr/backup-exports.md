@@ -41,7 +41,7 @@ Saklama süresi tamamlanma gününden itibaren hesaplanır. Boş bırakılırsa 
 
 Panel, Windows sunucularına ve QNAP, Synology gibi NAS cihazlarına IPv4 üzerinden, 445 numaralı portta SMB 2 veya üstüyle bağlanır.
 
-1. Kopyalar için bir paylaşım ve başka hiçbir yere erişemeyen ayrı bir hesap oluşturun. Klasör, yazılmadan önce var olmalıdır.
+1. Kopyalar için bir paylaşım ve başka hiçbir yere erişemeyen ayrı bir hesap oluşturun. Klasör, yazılmadan önce var olmalıdır. Yalnızca kendi yönettiğiniz bir dosya sunucusunu kullanın ve klasörde DFS bağlantısı bulundurmayın: panel bu bağlantıları izler ve diğer sunucuda aynı hesapla oturum açar.
 2. Dosya sunucusunda SMB şifrelemesini açın. QNAP'ta *Denetim Masası → Ağ ve Dosya Hizmetleri → Win/Mac/NFS → Gelişmiş* altındadır, Windows'ta `Set-SmbShare -Name backups -EncryptData $true` çalıştırın. Panel, sunucu destekliyorsa trafiği şifreler, desteklemiyorsa yalnızca imzalar.
 3. Panelin adresinin dosya sunucusunun 445 numaralı portuna erişmesine izin verin. Bu portu asla internete açmayın.
 4. Panel yedekleri: Sahip olarak **Panel ayarları → Yedekler → Windows veya NAS paylaşımı (SMB) → Ayarla** sayfasını açın, kaydedin ve **Hedefi dene**'ye basın. Sunucu yedeklerinin kopyaları: bu türde bir **Yedek hedefi** ekleyin.
