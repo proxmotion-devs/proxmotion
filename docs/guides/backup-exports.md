@@ -48,7 +48,7 @@ A backup on a Proxmox Backup Server is downloaded as `backup-<hostname>-<time>.t
 
 A few things differ from other storages:
 
-* The browser shows no total size, as the archive is packed while it is sent. An interrupted download has to start again. A cut archive fails to unpack with *unexpected end of file*.
+* The browser shows no total size, as the archive is packed while it is sent. An interrupted download fails in the browser and has to start again. A cut archive fails to unpack with *unexpected end of file*.
 * Encrypted backups cannot be downloaded. Only Proxmox VE has their key.
 * They cannot be copied to a backup target. Use a sync job of Proxmox Backup Server for a second copy.
 * After a new certificate on the backup server, enter its new fingerprint.

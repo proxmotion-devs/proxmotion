@@ -22,7 +22,9 @@ length, and refuses encrypted backups. `…/snapshots` lists the files with thei
 3. **A download is one `.tar.gz` of the raw disk images,** packed while it is sent. Empty space
    shrinks to almost nothing. The VM's configuration is left out: it names the provider's
    storages and networks. Every length is compared with the snapshot's list, and an archive
-   that breaks off lacks its end, so it cannot be unpacked by mistake.
+   that breaks off lacks its end, so it cannot be unpacked by mistake. PHP would still end
+   the answer properly, so its worker ends itself: the connection breaks and the browser
+   reports the failure.
 4. **Copies to backup targets stay unavailable** (`exportable` is `false`). A copy goes on in
    parts across jobs, which needs a source that is read at any place. Reading from the start
    each time would block the queue for customers' other operations. Proxmox Backup Server has

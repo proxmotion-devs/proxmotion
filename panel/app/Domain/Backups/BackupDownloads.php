@@ -109,7 +109,7 @@ class BackupDownloads
         $host = preg_replace('/[^a-z0-9.-]/i', '_', $backup->hostname);
         $name = 'backup-'.$host.'-'.$backup->created_at?->format('Y-m-d-His').$suffix;
 
-        return response()->streamDownload(function () use ($pieces, $finish, $renew, $deadline): void {
+        return response()->streamDownload(function () use ($pieces, $size, $finish, $renew, $deadline): void {
             $old = ignore_user_abort(true);
             $whole = false;
             $renewed = microtime(true);
@@ -132,6 +132,10 @@ class BackupDownloads
             } finally {
                 $finish($whole && ! $this->disconnected());
                 ignore_user_abort((bool) $old);
+
+                if (! $whole && $size === null) {
+                    $this->cut();
+                }
             }
         }, $name, [...self::HEADERS, 'Content-Type' => 'application/octet-stream', ...($size === null ? [] : ['Content-Length' => (string) $size])]);
     }
@@ -139,6 +143,18 @@ class BackupDownloads
     private function busy(): Response
     {
         return response(__('All download slots are busy. Please try again shortly.'), 503, [...self::HEADERS, 'Retry-After' => '5']);
+    }
+
+    /**
+     * Without a length only a connection that breaks tells the browser that the file
+     * is not whole. PHP always ends its answer properly, so its worker is ended;
+     * php-fpm starts another one.
+     */
+    protected function cut(): void
+    {
+        if (PHP_SAPI === 'fpm-fcgi') {
+            posix_kill((int) getmypid(), 9);
+        }
     }
 
     protected function disconnected(): bool

@@ -48,7 +48,7 @@ Proxmox Backup Server üzerindeki bir yedek `backup-<hostname>-<zaman>.tar.gz` o
 
 Diğer depolamalardan farkları:
 
-* Arşiv gönderilirken paketlendiği için tarayıcı toplam boyutu göstermez. Yarıda kalan indirme baştan başlar. Eksik arşiv açılırken *unexpected end of file* hatası verir.
+* Arşiv gönderilirken paketlendiği için tarayıcı toplam boyutu göstermez. Yarıda kalan indirme tarayıcıda hata verir ve baştan başlar. Eksik arşiv açılırken *unexpected end of file* hatası verir.
 * Şifreli yedekler indirilemez. Anahtarları yalnızca Proxmox VE'dedir.
 * Yedek hedefine kopyalanamazlar. İkinci bir kopya için Proxmox Backup Server'ın sync job özelliğini kullanın.
 * Yedek sunucusunun sertifikası değişirse yeni parmak izini girin.

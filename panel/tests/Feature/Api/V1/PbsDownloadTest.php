@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Api\V1;
 
+use App\Domain\Backups\BackupDownloads;
 use App\Models\Backup;
 use App\Models\Server;
 use App\Models\Storage;
@@ -120,8 +121,19 @@ final class PbsDownloadTest extends ApiTestCase
     {
         $this->reader();
         $this->changes = ['size' => 5_000_000];
+        $downloads = new class extends BackupDownloads
+        {
+            public bool $cut = false;
+
+            protected function cut(): void
+            {
+                $this->cut = true;
+            }
+        };
+        $this->app->instance(BackupDownloads::class, $downloads);
         $content = $this->get($this->link())->assertOk()->streamedContent();
         $this->assertFalse(@gzdecode($content));
+        $this->assertTrue($downloads->cut);
         $this->assertDatabaseHas('audit_logs', ['action' => 'backup.download_finished', 'result' => 'failed']);
     }
 
