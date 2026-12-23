@@ -9,6 +9,9 @@ trap 'rm -rf -- "$suite"' EXIT
 # tests never touch a live host.
 sed -e "s|^readonly PREFIX=.*|readonly PREFIX=\"$suite/native\"|" \
     -e "s|^readonly AGENT_SIGNERS=.*|readonly AGENT_SIGNERS=\"$suite/agent-signers\"|" \
+    -e "s|^readonly AGENT_PROGRAM=.*|readonly AGENT_PROGRAM=\"$suite/agent/agent.py\"|" \
+    -e "s|^readonly AGENT_UNIT=.*|readonly AGENT_UNIT=\"$suite/agent.service\"|" \
+    -e "s|/usr/local/lib/proxmotion-agent\$|$suite/agent|" -e "s|/var/lib/proxmotion-agent\$|$suite/agent-state|" \
     -e "s|/etc/redis/|$suite/etc-redis/|g" "$installer" > "$suite/install.sh"
 # shellcheck source=/dev/null
 source "$suite/install.sh"
@@ -68,6 +71,36 @@ expect_failure() {
         fail "Expected failure: $message"
     fi
 }
+
+# The agent runs as root: nobody gets it without asking, not even with its unit already there.
+# shellcheck disable=SC2034,SC2329
+(
+    log() { :; }
+    systemctl() { printf '%s\n' "$*" >> "$suite/agent-calls"; }
+    install() { local args=("$@"); if [ "$1" = -d ]; then mkdir -p "${args[-1]}"; else cp "${args[-2]}" "${args[-1]}"; fi; }
+    release="$suite/agent-release"
+    mkdir -p "$release/installer/agent"
+    cp "$(dirname "$installer")/agent.py" "$(dirname "$installer")/release-signers" "$release/installer/"
+    cp "$(dirname "$installer")/agent/proxmotion-agent.service" "$release/installer/agent/"
+    [ ! -e "$(dirname "$installer")/systemd/proxmotion-agent.service" ] \
+        || fail "Host commands of 1.0.7 would install the agent's unit"
+    install_agent
+    [ ! -e "$AGENT_PROGRAM" ] || fail "The agent was installed without asking"
+    touch "$AGENT_UNIT"
+    install_agent
+    if [ -e "$AGENT_PROGRAM" ] || [ -e "$AGENT_UNIT" ]; then fail "A leftover unit counted as a request for the agent"; fi
+    with_agent=1; install_agent; with_agent=0
+    if [ ! -f "$AGENT_PROGRAM" ] || [ ! -f "$AGENT_UNIT" ]; then fail "--with-agent did not install the agent"; fi
+    rm -- "$AGENT_UNIT"; install_agent
+    [ -f "$AGENT_UNIT" ] || fail "An upgrade did not keep the agent"
+    grep -q '^enable --quiet proxmotion-agent' "$suite/agent-calls" || fail "The agent was not enabled"
+    without_agent=1; install_agent
+    if [ -e "$AGENT_PROGRAM" ] || [ -e "$AGENT_UNIT" ]; then fail "--without-agent left the agent"; fi
+    [ ! -e "$AGENT_SIGNERS" ] || fail "--without-agent left the shipped keys"
+    printf 'my own key\n' > "$AGENT_SIGNERS"; install_agent
+    assert_file "$AGENT_SIGNERS" 'my own key'
+    rm -rf -- "$AGENT_SIGNERS" "$release" "$suite/agent"
+)
 
 # The agent's trusted keys: a missing file and the keyless placeholder of 1.0.8-beta.2 are
 # replaced, anything an operator changed is kept.

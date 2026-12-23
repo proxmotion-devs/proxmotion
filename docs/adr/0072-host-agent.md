@@ -179,7 +179,10 @@ enabled by this proposal.
 
 - **Native agent.** `deploy/installer/agent.py` is installed root-owned to
   `/usr/local/lib/proxmotion-agent/` by `install.sh --with-agent`, and kept up to date by
-  later runs once installed. It uses the Python 3 standard library only and runs as the
+  later runs once installed. Until 1.0.8-beta.7 every install and upgrade put its unit in place
+  and so installed the agent without the option. Since 1.0.8 the unit is under
+  `installer/agent/`, only the agent's program counts as an earlier choice, and
+  `--without-agent` removes it. It uses the Python 3 standard library only and runs as the
   `proxmotion-agent` unit. It listens on `/run/proxmotion-agent/agent.sock`
   (`root:proxmotion 0660`) and accepts only peers whose `SO_PEERCRED` user is `proxmotion`.
 - **Protocol 1.** Requests are one JSON line of at most 8 KiB with exactly the fields
