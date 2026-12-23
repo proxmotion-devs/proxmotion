@@ -39,7 +39,7 @@ class ApiTokenController extends Controller
                     }
                 }
             }],
-            'expires_at' => ['nullable', 'date', 'after:today'],
+            'expires_at' => ['bail', 'nullable', 'string', 'date', 'after:today'],
         ]);
 
         [$token, $secret] = ApiToken::issue(

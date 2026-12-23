@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Backup;
+use App\Models\BillingSystem;
 use App\Models\IpPool;
 use App\Models\Server;
+use App\Models\Snapshot;
 use Illuminate\Routing\Route as BoundRoute;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -70,6 +73,35 @@ final class MalformedInputTest extends AdminTestCase
         $this->post('/admin/locations', ['name' => 'A', 'code' => ['x'], 'hostname_template' => ['y']])->assertSessionHasErrors(['code', 'hostname_template']);
         $this->withSession(['auth.password_confirmed_at' => now()->unix()])
             ->put('/admin/settings/connections/s3', ['endpoint' => ['x']])->assertSessionHasErrors('endpoint');
+    }
+
+    public function test_values_read_before_or_beside_the_rules_are_refused_too(): void
+    {
+        $this->post('/admin/servers', ['billing_system' => ['x']])->assertSessionHasErrors('billing_system');
+        $this->post('/admin/servers/adopt', ['billing_system' => ['x']])->assertSessionHasErrors('billing_system');
+
+        $token = ['name' => 'WHMCS', 'scopes' => ['servers:read'], 'expires_at' => 1.5e300];
+        $this->postJson('/admin/billing-systems/'.BillingSystem::factory()->create()->uuid.'/tokens', $token)->assertJsonValidationErrors('expires_at');
+    }
+
+    public function test_panel_settings_refuse_odd_values(): void
+    {
+        $this->putJson('/admin/settings/security', ['panel_networks' => "192.0.2.1\0", 'protected_networks' => "192.0.2.0\0/24"])
+            ->assertJsonValidationErrors(['panel_networks', 'protected_networks']);
+        $this->putJson('/admin/settings/servers', ['min_vmid' => 1.5e300])->assertJsonValidationErrors('min_vmid');
+    }
+
+    public function test_a_list_never_confirms_a_restore_or_a_rollback(): void
+    {
+        $server = Server::factory()->create();
+        $backup = (new Backup)->forceFill(['server_id' => $server->id, 'cluster_id' => $server->cluster_id, 'node_id' => $server->node_id, 'storage' => 'local', 'volume' => 'local:backup/x', 'vmid' => $server->vmid, 'kind' => 'manual', 'label' => 'x', 'disk_mib' => 1024, 'hostname' => $server->hostname]);
+        $backup->save();
+        $snapshot = (new Snapshot)->forceFill(['server_id' => $server->id, 'name' => 'pm-x', 'label' => 'x']);
+        $snapshot->save();
+
+        foreach (["backups/{$backup->uuid}/restore", "snapshots/{$snapshot->uuid}/rollback"] as $path) {
+            $this->post("/admin/servers/{$server->uuid}/{$path}", ['confirm_hostname' => [$server->hostname]])->assertSessionHasErrors('confirm_hostname');
+        }
     }
 
     /** @return list<string> */

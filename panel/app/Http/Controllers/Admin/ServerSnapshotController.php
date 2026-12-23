@@ -10,6 +10,7 @@ use App\Models\Server;
 use App\Models\Snapshot;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Support\ScalarInput;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -36,7 +37,7 @@ class ServerSnapshotController extends Controller
     {
         $this->ensureBelongs($server, $snapshot);
 
-        if (strcasecmp($request->string('confirm_hostname')->trim()->value(), $server->hostname) !== 0) {
+        if (strcasecmp(ScalarInput::text($request, 'confirm_hostname'), $server->hostname) !== 0) {
             throw ValidationException::withMessages(['confirm_hostname' => __('Type the hostname of the server to confirm.')]);
         }
 

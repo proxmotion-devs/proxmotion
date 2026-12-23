@@ -24,6 +24,7 @@ use App\Provisioning\ServerSpec;
 use App\Rules\Hostname;
 use App\Rules\SshKeyLimit;
 use App\Rules\SshPublicKeys;
+use App\Support\ScalarInput;
 use App\Support\Ssh\PublicKey;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -187,7 +188,7 @@ class ServerRequest extends FormRequest
 
     private function billingSystem(): ?BillingSystem
     {
-        return $this->filled('billing_system') ? BillingSystem::query()->where('uuid', $this->string('billing_system'))->first() : null;
+        return $this->filled('billing_system') ? BillingSystem::query()->where('uuid', ScalarInput::text($this, 'billing_system'))->first() : null;
     }
 
     /**
