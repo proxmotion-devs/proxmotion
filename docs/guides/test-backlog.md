@@ -1004,7 +1004,7 @@ Use disposable guests in a test lab.
     every address answered from the other network, every server reached it, addresses and routes
     came back after a restart, and a source address not assigned was dropped.
   - 2026-12-23 PVE 9.3.1, main with [PR #453](https://github.com/proxmotion-devs/proxmotion/pull/453):
-    a new Debian 13 server with the same two cards got its IPv6 default route and the boot unit
+    new Debian 13 and AlmaLinux 9.9 servers with the same two cards got the IPv6 default route
     from the create task itself.
 - [ ] **V2** — Routed /64 per server → address from the /64; reachable from outside.
   - **BLOCKED** — 2026-12-18: not implemented in the panel. IpAllocator gives single IPv6 addresses
