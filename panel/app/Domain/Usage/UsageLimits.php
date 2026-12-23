@@ -30,12 +30,16 @@ use Illuminate\Support\Facades\DB;
  * of Panel settings (docs/adr/0039): opens a violation when one is exceeded,
  * resolves it when it no longer is, takes its action once, and unsuspends
  * servers the panel suspended over their traffic quota once they are back
- * within it.
+ * within it. The lower speed of a server over its quota (docs/adr/0087) is
+ * kept in step at every collection.
  */
 final readonly class UsageLimits
 {
     /** The samples within a window must cover at least this share of it. */
     public const float COVERAGE = 0.8;
+
+    /** A speed change that failed is tried again after this long, not at every collection. */
+    public const int SPEED_RETRY_MINUTES = 60;
 
     public function __construct(
         private TaskRunner $tasks,
@@ -57,12 +61,13 @@ final readonly class UsageLimits
 
         $this->checkTraffic($servers, $open);
         $this->checkLimits($servers, $open);
+        $servers->loadMissing('package');
 
         foreach ($servers as $server) {
             $violations = ($open[$server->id] ?? new Collection)->whereNull('resolved_at');
 
             foreach ($violations as $violation) {
-                if ($violation->acted_at === null && $violation->action !== UsageAction::None) {
+                if ($violation->acted_at === null && in_array($violation->action, [UsageAction::Stop, UsageAction::Suspend], true)) {
                     $this->act($server, $violation);
                 }
             }
@@ -72,6 +77,8 @@ final readonly class UsageLimits
                 && $violations->where('kind', UsageKind::Traffic)->isEmpty()) {
                 $this->unsuspend($server);
             }
+
+            $this->adjustSpeed($server, $violations->first(fn (UsageViolation $violation) => $violation->kind === UsageKind::Traffic && $violation->action === UsageAction::Throttle));
         }
     }
 
@@ -104,7 +111,7 @@ final readonly class UsageLimits
             }
 
             if ($violation === null) {
-                $action = PanelSettings::get('traffic_action') === 'suspend' ? UsageAction::Suspend : UsageAction::None;
+                $action = UsageAction::tryFrom((string) PanelSettings::get('traffic_action')) ?? UsageAction::None;
                 $this->open($server, $open, UsageKind::Traffic, (float) $used, (float) $server->traffic_bytes, null, $action, $start);
             } else {
                 $violation->forceFill(['value' => (float) $used])->save();
@@ -310,7 +317,62 @@ final readonly class UsageLimits
     }
 
     /**
-     * Why the server was suspended or stopped, as stored with it and shown to billing systems.
+     * Give a server over its quota the lower speed, and its own speed back once
+     * the violation ended or an administrator exempted it (docs/adr/0087). Unlike
+     * the other actions this compares what should be with what is, so a change
+     * that failed or was refused is tried again.
+     */
+    private function adjustSpeed(Server $server, ?UsageViolation $violation): void
+    {
+        $wanted = $server->usage_exempt ? null : $violation;
+        $speed = $wanted === null ? null : self::overQuotaSpeed($server);
+
+        if ($server->throttled_mbps === $speed || ! in_array($server->status, [ServerStatus::Active, ServerStatus::Suspended], true)) {
+            return;
+        }
+
+        $type = $speed === null ? TaskType::Unthrottle : TaskType::Throttle;
+
+        if ($server->tasks()->where('type', $type)->where('status', TaskStatus::Failed)->where('finished_at', '>', now()->subMinutes(self::SPEED_RETRY_MINUTES))->exists()) {
+            return;
+        }
+
+        try {
+            $task = $this->tasks->start($server, $type, input: ['speed_mbps' => $speed], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], guard: function (Server $current) use ($speed): void {
+                if ($speed !== null && $current->usage_exempt) {
+                    throw new ProvisioningException('The server is exempt from usage limits.');
+                }
+            });
+        } catch (ProvisioningException) {
+            // Busy or not available: tried again at the next collection.
+            return;
+        }
+
+        if ($speed !== null) {
+            $wanted->forceFill(['acted_at' => $wanted->acted_at ?? now(), 'task_id' => $task->id])->save();
+        }
+
+        AuditLog::record($speed === null ? 'server.speed_restored' : 'server.speed_lowered', null, $server, [
+            'hostname' => $server->hostname,
+            ...($speed === null ? [] : ['speed_mbps' => $speed]),
+            ...($violation === null ? [] : ['reason' => $this->reason($violation)]),
+            'task' => $task->uuid,
+        ]);
+    }
+
+    /**
+     * The speed of the server over its quota: its package's, else the panel's;
+     * null when its own port speed is not higher.
+     */
+    private static function overQuotaSpeed(Server $server): ?int
+    {
+        $speed = $server->package->over_quota_speed_mbps ?? max(1, (int) PanelSettings::get('traffic_throttle_mbps'));
+
+        return $server->port_speed_mbps !== null && $server->port_speed_mbps <= $speed ? null : $speed;
+    }
+
+    /**
+     * Why the server was suspended, stopped or slowed down, as stored with it and shown to billing systems.
      */
     private function reason(UsageViolation $violation): string
     {

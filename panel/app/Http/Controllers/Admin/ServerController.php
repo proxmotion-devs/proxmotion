@@ -349,6 +349,8 @@ class ServerController extends Controller
                 'memory_mib' => $server->memory_mib,
                 'disk_mib' => $server->disk_mib,
                 'port_speed_mbps' => $server->port_speed_mbps,
+                // Lowered over its traffic quota (docs/adr/0087).
+                'throttled_mbps' => $server->throttled_mbps,
                 'traffic_bytes' => $server->traffic_bytes,
                 'has_password' => $server->root_password !== null,
                 'busy' => $server->status->isBusy(),

@@ -135,7 +135,9 @@ class PanelSettingsRequest extends FormRequest
             // Traffic quotas and usage limits (docs/adr/0039); a limit left empty is off.
             'traffic_reset_day' => ['required', 'integer', 'min:1', 'max:28'],
             'traffic_counted' => ['required', 'string', 'in:both,out,in'],
-            'traffic_action' => ['required', 'string', 'in:none,suspend'],
+            'traffic_action' => ['required', 'string', 'in:none,throttle,suspend'],
+            // The speed over the quota of packages without their own (docs/adr/0087).
+            'traffic_throttle_mbps' => ['required', 'integer', 'between:1,400000'],
             'usage_cpu_percent' => ['nullable', 'integer', 'min:1', 'max:100'],
             'usage_memory_percent' => ['nullable', 'integer', 'min:1', 'max:100'],
             'usage_disk_mb_s' => ['nullable', 'integer', 'min:1', 'max:100000'],
@@ -340,6 +342,7 @@ class PanelSettingsRequest extends FormRequest
             'traffic_reset_day' => fn () => (int) $data['traffic_reset_day'],
             'traffic_counted' => fn () => (string) $data['traffic_counted'],
             'traffic_action' => fn () => (string) $data['traffic_action'],
+            'traffic_throttle_mbps' => fn () => (int) $data['traffic_throttle_mbps'],
             'usage_cpu_percent' => fn () => $optionalInt('usage_cpu_percent'),
             'usage_memory_percent' => fn () => $optionalInt('usage_memory_percent'),
             'usage_disk_mb_s' => fn () => $optionalInt('usage_disk_mb_s'),

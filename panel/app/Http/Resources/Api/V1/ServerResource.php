@@ -118,7 +118,7 @@ class ServerResource extends JsonResource
     }
 
     /**
-     * @return array{period_start: string, period_end: string, in_bytes: int, out_bytes: int, counted_bytes: int}
+     * @return array{period_start: string, period_end: string, in_bytes: int, out_bytes: int, counted_bytes: int, throttled_mbps: int|null}
      */
     private function traffic(): array
     {
@@ -130,6 +130,8 @@ class ServerResource extends JsonResource
             'in_bytes' => $usage['in_bytes'],
             'out_bytes' => $usage['out_bytes'],
             'counted_bytes' => $usage['counted_bytes'],
+            // The lower port speed while it is over its quota (docs/adr/0087); null otherwise.
+            'throttled_mbps' => $this->throttled_mbps,
         ];
     }
 }

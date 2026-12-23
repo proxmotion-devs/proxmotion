@@ -167,6 +167,7 @@ const stepLabels: Record<string, string> = {
     backup: 'Back up the VM (Proxmox)',
     record_backup: 'Record the backup',
     move_disk: 'Move the disk',
+    port_speed: 'Set the port speed',
     record_disk: 'Record the new storage',
     prune_backups: 'Delete older scheduled backups',
     restore: 'Restore the backup (Proxmox)',

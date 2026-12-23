@@ -20,7 +20,7 @@ Proxmotion lets hosting providers connect their Proxmox nodes and clusters and s
 - **Admin panel:** reports with CSV export, audit log, email notifications, mandatory TOTP 2FA, branding, English and Turkish UI
 - **Migration:** adopt existing Proxmox VMs without touching them
 
-Planned: NAT VPS, LXC, rescue mode, throttling on traffic overrun, the Virtualizor importer, a reseller system and more billing modules (Blesta, HostBill, Paymenter, FOSSBilling).
+Planned: LXC, rescue mode, a reseller system and more billing modules (Blesta, HostBill, Paymenter, FOSSBilling).
 
 See the [feature overview](docs/wiki/Features.md) for the details, [AGENTS.md](AGENTS.md) for the architecture and [the roadmap](AGENTS.md#10-roadmap), and [docs/adr](docs/adr) for the design decisions.
 

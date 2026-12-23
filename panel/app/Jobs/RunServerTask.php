@@ -28,6 +28,7 @@ use App\Provisioning\Pipelines\HostnamePipeline;
 use App\Provisioning\Pipelines\InstallAppPipeline;
 use App\Provisioning\Pipelines\MoveDiskPipeline;
 use App\Provisioning\Pipelines\MoveServerPipeline;
+use App\Provisioning\Pipelines\PortSpeedPipeline;
 use App\Provisioning\Pipelines\PowerPipeline;
 use App\Provisioning\Pipelines\ReinstallContainerPipeline;
 use App\Provisioning\Pipelines\ReinstallServerPipeline;
@@ -149,6 +150,7 @@ class RunServerTask implements ShouldQueue
                     TaskType::ApplyFirewall => $firewall->run($task),
                     TaskType::CreateSnapshot, TaskType::RollbackSnapshot, TaskType::DeleteSnapshot => $snapshots->run($task),
                     TaskType::DeleteBackup => $deleteBackup->run($task),
+                    TaskType::Throttle, TaskType::Unthrottle => app(PortSpeedPipeline::class)->run($task),
                 };
             }
         } catch (Throwable $e) {

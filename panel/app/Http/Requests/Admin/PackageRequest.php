@@ -31,6 +31,8 @@ class PackageRequest extends FormRequest
             'disk_gib' => ['required', 'integer', 'between:1,65536'],
             'traffic_gb' => ['nullable', 'integer', 'between:1,10000000'],
             'port_speed_mbps' => ['nullable', 'integer', 'between:1,400000'],
+            // Once the traffic quota is used up; empty: the panel's (docs/adr/0087).
+            'over_quota_speed_mbps' => ['nullable', 'integer', 'between:1,400000'],
             // Empty: unlimited (docs/adr/0034).
             ...ResourceLimits::rules(),
             // Reinstalls through the billing API within a rolling window; empty: unlimited (docs/adr/0045).
@@ -84,6 +86,7 @@ class PackageRequest extends FormRequest
         $data['disk_mib'] = $this->integer('disk_gib') * 1024;
         $data['traffic_bytes'] = $this->filled('traffic_gb') ? $this->integer('traffic_gb') * 1000 ** 3 : null;
         $data['port_speed_mbps'] = $this->filled('port_speed_mbps') ? $this->integer('port_speed_mbps') : null;
+        $data['over_quota_speed_mbps'] = $this->filled('over_quota_speed_mbps') ? $this->integer('over_quota_speed_mbps') : null;
         $data['reinstall_limit'] = $this->filled('reinstall_limit') ? $this->integer('reinstall_limit') : null;
         $data['reinstall_period_days'] = $data['reinstall_limit'] === null ? null : $this->integer('reinstall_period_days');
 

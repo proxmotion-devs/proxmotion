@@ -165,6 +165,7 @@ final class TrafficReport implements Report
                 'action' => match ($violation->action) {
                     UsageAction::None => __('Recorded only'),
                     UsageAction::Stop => __('Stopped'),
+                    UsageAction::Throttle => __('Slowed down'),
                     UsageAction::Suspend => __('Suspended'),
                 },
                 'started_at' => $violation->created_at?->toIso8601String(),

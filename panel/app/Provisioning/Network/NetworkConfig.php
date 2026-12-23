@@ -315,14 +315,19 @@ final class NetworkConfig
             $parts[] = self::CLOSED_TRUNK;
         }
 
-        $speed = $server->port_speed_mbps;
+        $speed = $server->effectivePortSpeed();
 
         if ($speed !== null) {
-            // Proxmox limits bandwidth in MB/s.
-            $parts[] = 'rate='.rtrim(rtrim(number_format($speed / 8, 3, '.', ''), '0'), '.');
+            $parts[] = 'rate='.self::rate($speed);
         }
 
         return implode(',', [...$parts, ...$preserved]);
+    }
+
+    /** A speed in Mbps as Proxmox's `rate`, which is in MB/s. */
+    public static function rate(int $mbps): string
+    {
+        return rtrim(rtrim(number_format($mbps / 8, 3, '.', ''), '0'), '.');
     }
 
     /**

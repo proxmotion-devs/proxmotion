@@ -265,7 +265,6 @@ For IPv4 pools the panel **generates the addresses** of the range. Each address 
 | **Bridged public IP** | The VPS gets a public IPv4 directly on a bridge (optional VLAN), shared subnet gateway | Built |
 | **Routed / failover IP** | Extra IPs routed to the host (OVH/Hetzner style): `/32` with an on-link gateway route, or a provider virtual MAC stored on the address | Built; the guest side checked on 10 December 2026, the provider side not |
 | **IPv6** | Per-VPS addresses from a pool; combinable with any IPv4 model | Built (address mode) |
-| **NAT VPS** | Private IP behind a per-node NAT gateway VM with a port range per customer | **(planned, Phase 9)** |
 
 ### 6.4 Anti-spoofing
 
@@ -408,7 +407,7 @@ Only these scripts and recipe scripts ever run inside a VPS. Free-form commands 
 A **package** (plan) defines:
 
 - vCPU cores, memory (MiB), disk (MiB),
-- traffic quota (bytes) and port speed (Mbps → Proxmox `rate=`),
+- traffic quota (bytes) and port speed (Mbps → Proxmox `rate=`), and optionally the lower port speed over the quota ([ADR 0087](../adr/0087-lower-speed-over-the-traffic-quota.md); not copied: editing it changes it for all servers of the package),
 - optional **CPU and disk limits** ([ADR 0034](../adr/0034-guest-isolation.md)): a CPU limit in cores (`cpulimit`, e.g. 1.5), a CPU weight on a busy node (`cpuunits`), and the boot disk's read and write speed in MB/s and operations per second (`mbps_rd`/`mbps_wr`, `iops_rd`/`iops_wr`); empty is unlimited. Servers take them from their package on creation and package changes; custom servers and *Change resources* take them by hand. The billing API accepts no overrides for them,
 - number of IPv4 and IPv6 addresses,
 - backup quota,
@@ -506,7 +505,7 @@ Moves to other clusters need *Allow moves to other clusters and locations* on *P
 
 **Live usage** ([ADR 0036](../adr/0036-live-server-stats.md)): the *Overview* tab of an active or suspended server starts with cards for CPU, memory, network (in and out, against the port speed) and disk I/O, each with the last hour as a small line chart, plus the uptime. With Reverb running, `servers:stats` pushes new figures every 10 seconds to every open page of that server; without it the page asks every 10 seconds. Only servers whose page is open are asked for. Under them, a *Disk space* card shows how full a running server's file systems are (the root one first, with a bar per file system), read from its guest agent at most once a minute, since Proxmox reports no disk usage for VMs. Admin panel only; not tested against a real Proxmox or Reverb yet.
 
-**Traffic quotas and usage limits** ([ADR 0039](../adr/0039-usage-limits.md)): `usage:collect` reads `/cluster/resources` of every cluster every 5 minutes and adds each server's traffic since the previous run to its month (from the *traffic reset day* of *Panel settings* on; counted in + out, out or in). A server over its quota gets a violation and, when *When a server is over its quota* is *Suspend the server*, is suspended with the reason; the panel unsuspends it again when the next month starts or its quota is raised, and an administrator or billing system that unsuspends it earlier lets it run for the rest of the month. Optional **usage limits** (CPU and memory in per cent, disk I/O in MB/s, network in Mbps) apply to the average over a time window (15–1440 minutes): over one, the server is only recorded, stopped (the customer may start it again) or suspended (until someone unsuspends it). The server page shows the month's traffic against the quota, the latest violations and why the panel suspended it, with *Exempt from usage limits* (recorded, never acted on); the dashboard lists servers over their limits. Billing systems get `server.usage_exceeded`, the usual `server.suspended` / `server.unsuspended`, and the month's traffic and `suspension_cause` on every server; a billing system that suspends a server the panel suspended takes the suspension over. Everything is off until set on *Panel settings*. Tested with a faked Proxmox only.
+**Traffic quotas and usage limits** ([ADR 0039](../adr/0039-usage-limits.md)): `usage:collect` reads `/cluster/resources` of every cluster every 5 minutes and adds each server's traffic since the previous run to its month (from the *traffic reset day* of *Panel settings* on; counted in + out, out or in). A server over its quota gets a violation and, when *When a server is over its quota* is *Suspend the server*, is suspended with the reason; the panel unsuspends it again when the next month starts or its quota is raised, and an administrator or billing system that unsuspends it earlier lets it run for the rest of the month. With *Lower its port speed* ([ADR 0087](../adr/0087-lower-speed-over-the-traffic-quota.md)) it stays online with unlimited traffic at a lower speed instead (the package's *Port speed over the quota*, else the one of *Panel settings*, 100 Mbps by default) and gets its own speed back at the same moments, without a restart; a server that is busy or could not be changed is tried again. Optional **usage limits** (CPU and memory in per cent, disk I/O in MB/s, network in Mbps) apply to the average over a time window (15–1440 minutes): over one, the server is only recorded, stopped (the customer may start it again) or suspended (until someone unsuspends it). The server page shows the month's traffic against the quota, the latest violations and why the panel suspended it, with *Exempt from usage limits* (recorded, never acted on); the dashboard lists servers over their limits. Billing systems get `server.usage_exceeded`, the usual `server.suspended` / `server.unsuspended`, and the month's traffic and `suspension_cause` on every server; a billing system that suspends a server the panel suspended takes the suspension over. Everything is off until set on *Panel settings*. Tested with a faked Proxmox only.
 
 **Usage history** ([ADR 0050](../adr/0050-usage-history.md)): every collection also rolls its samples up into hours (kept 35 days) and days (kept 400 days). The *Usage* tab of a server page shows CPU, memory, network and disk I/O over the last 24 hours, 7 days, 30 days or 12 months as line charts, and the traffic per hour, day or month as bars. Billing systems read the same with `GET /servers/{id}/usage`; the WHMCS client area draws CPU, network and traffic for the chosen range. Tested with a faked Proxmox only.
 
@@ -764,7 +763,7 @@ Blesta, HostBill, Paymenter and FOSSBilling modules **(planned, Phase 9)**.
 
 ### 15.3 Virtualizor import
 
-**(planned, Phase 8; on hold since 2026-11-03)** — import users, VPS, IPs and plans from the Virtualizor Admin API with a dry-run report and idempotent re-runs, plus a guide to switch WHMCS services to the Proxmotion module while keeping service ids. Imports never delete anything.
+**(cancelled on 2026-12-24; adopt existing VMs instead, 15.1)** — was to import users, VPS, IPs and plans from the Virtualizor Admin API with a dry-run report and idempotent re-runs, plus a guide to switch WHMCS services to the Proxmotion module while keeping service ids. Imports never delete anything.
 
 ---
 
@@ -960,10 +959,10 @@ complete result for that version. Repeated failures appear in the error center.
 | 3 | Server operations, console, reinstall, rDNS, drift | Done |
 | 4 | Billing API, WHMCS and WISECP modules, webhooks | Done |
 | 5 | App Marketplace: install, order-time apps, paid apps, uninstall/upgrade/actions, logs, editor, trials, import/export, 16 recipes | Mostly done; catalogs and signing (ADR 0017) open |
-| 6 | Usage and quotas: traffic collection, graphs, throttle/suspend, `UsageUpdate` | Resource changes, guest scripts, primary address and hostname changes done early; traffic collection, quotas and usage limits with suspend/stop, WHMCS `UsageUpdate` and traffic in the billing modules done (ADR 0039); usage history with graphs in the admin panel, the API and the WHMCS client area done (ADR 0050); throttling not started |
+| 6 | Usage and quotas: traffic collection, graphs, throttle/suspend, `UsageUpdate` | Resource changes, guest scripts, primary address and hostname changes done early; traffic collection, quotas and usage limits with suspend/stop, WHMCS `UsageUpdate` and traffic in the billing modules done (ADR 0039); usage history with graphs in the admin panel, the API and the WHMCS client area done (ADR 0050); a lower speed over the quota instead of a suspension done (ADR 0087) |
 | 7 | Snapshots and backups, Proxmox Backup Server | Snapshots, manual backups and restore, schedules and retention done (ADR 0051, phases 1–3); Proxmox Backup Server checked on 10 December 2026 |
-| 8 | Virtualizor import, native installer, production images, branding | Install and upgrade commands (ADR 0052), branding (ADR 0053), production images (ADR 0054) and the native installer (ADR 0055) done; the Virtualizor import on hold |
-| 9 | NAT VPS, LXC, ISO mount, rescue mode, customer firewall, moving servers (pulled forward, see 9.4), reseller system, more billing modules | Planned |
+| 8 | Virtualizor import, native installer, production images, branding | Install and upgrade commands (ADR 0052), branding (ADR 0053), production images (ADR 0054) and the native installer (ADR 0055) done; the Virtualizor import cancelled |
+| 9 | LXC, ISO mount, rescue mode, customer firewall, moving servers (pulled forward, see 9.4), reseller system, more billing modules | Planned |
 
 ---
 

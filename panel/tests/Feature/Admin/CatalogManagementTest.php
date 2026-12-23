@@ -140,6 +140,7 @@ class CatalogManagementTest extends AdminTestCase
             'disk_gib' => 80,
             'traffic_gb' => 2000,
             'port_speed_mbps' => null,
+            'over_quota_speed_mbps' => 100,
             'ipv4_count' => 1,
             'ipv6_count' => 1,
             'snapshot_slots' => 2,
@@ -153,6 +154,7 @@ class CatalogManagementTest extends AdminTestCase
         $this->assertSame(80 * 1024, $package->disk_mib);
         $this->assertSame(2000 * 1000 ** 3, $package->traffic_bytes);
         $this->assertNull($package->port_speed_mbps);
+        $this->assertSame(100, $package->over_quota_speed_mbps);
         $this->assertEquals([NetworkModel::Bridged, NetworkModel::Routed], $package->network_models->all());
     }
 

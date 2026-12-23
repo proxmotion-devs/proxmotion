@@ -86,7 +86,7 @@ const barClass = computed(() =>
         <p v-if="exempt" class="text-xs text-muted-foreground">
             {{
                 $t(
-                    'Going over its quota or a limit is recorded, but the server is never stopped or suspended for it.',
+                    'Going over its quota or a limit is recorded, but the server is never slowed down, stopped or suspended for it.',
                 )
             }}
         </p>

@@ -85,7 +85,9 @@ export type PanelSettings = {
     docs_url: string | null;
     traffic_reset_day: number;
     traffic_counted: 'both' | 'out' | 'in';
-    traffic_action: 'none' | 'suspend';
+    traffic_action: 'none' | 'throttle' | 'suspend';
+    /** Port speed over the quota of packages without their own (docs/adr/0087). */
+    traffic_throttle_mbps: number;
     usage_cpu_percent: number | null;
     usage_memory_percent: number | null;
     usage_disk_mb_s: number | null;
@@ -409,6 +411,8 @@ export type Package = ResourceLimitValues & {
     disk_mib: number;
     traffic_bytes: number | null;
     port_speed_mbps: number | null;
+    /** Once the traffic quota is used up; null: the panel's (docs/adr/0087). */
+    over_quota_speed_mbps: number | null;
     ipv4_count: number;
     ipv6_count: number;
     snapshot_slots: number;
@@ -481,6 +485,8 @@ export type TaskType =
     | 'delete_snapshot'
     | 'create_backup'
     | 'move_disk'
+    | 'throttle'
+    | 'unthrottle'
     | 'restore_backup'
     | 'delete_backup'
     | PowerAction;
@@ -690,7 +696,7 @@ export type UsageViolation = {
     unit: 'bytes' | 'percent' | 'MB/s' | 'Mbps';
     window_minutes: number | null;
     period_start: string | null;
-    action: 'none' | 'stop' | 'suspend';
+    action: 'none' | 'stop' | 'throttle' | 'suspend';
     started_at: string | null;
     acted_at: string | null;
     resolved_at: string | null;

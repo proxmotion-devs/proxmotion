@@ -45,7 +45,7 @@ All four are confirmed as the claims future work must carry:
 - Terminology to keep: cluster, node, storage, location, placement group, package, OS template, IP pool, network model (bridged, routed, NAT, IPv6), task, drift, app / recipe, billing system, panel settings.
 - No company-specific values (names, IP ranges, hostnames, branding) in code, seeds or defaults. Fixtures and screenshots use documentation IP ranges and `example.com`.
 - Secrets (Proxmox tokens, root passwords, app outputs) are never shown in UI props or logs; root passwords and secret outputs are revealed once or behind an audited *Show details*.
-- Not yet built: NAT VPS, LXC, rescue mode, reseller system, the Virtualizor importer (on hold), more billing modules. Open decision: the planned Proxmotion website and documentation site have no scope, content or stack yet.
+- Not yet built: LXC, rescue mode, reseller system, more billing modules. Open decision: the planned Proxmotion website and documentation site have no scope, content or stack yet.
 
 ## Brand Commitments
 

@@ -188,6 +188,7 @@ final class AdminNotifier
                     [match ($violation->action) {
                         UsageAction::None => 'The panel only recorded it.',
                         UsageAction::Stop => 'The panel stops the server.',
+                        UsageAction::Throttle => 'The panel lowers its port speed.',
                         UsageAction::Suspend => 'The panel suspends the server.',
                     }],
                 ],

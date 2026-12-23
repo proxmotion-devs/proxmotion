@@ -71,6 +71,7 @@ class PanelSettingsTest extends AdminTestCase
             'traffic_reset_day' => 15,
             'traffic_counted' => 'out',
             'traffic_action' => 'suspend',
+            'traffic_throttle_mbps' => 50,
             'usage_cpu_percent' => 95,
             'usage_memory_percent' => null,
             'usage_disk_mb_s' => 200,
@@ -222,6 +223,7 @@ class PanelSettingsTest extends AdminTestCase
         $this->assertSame(['198.51.100.0/24', '203.0.113.7'], PanelSettings::get('protected_networks'));
         $this->assertSame(15, PanelSettings::get('traffic_reset_day'));
         $this->assertSame('suspend', PanelSettings::get('traffic_action'));
+        $this->assertSame(50, PanelSettings::get('traffic_throttle_mbps'));
         $this->assertSame(95, PanelSettings::get('usage_cpu_percent'));
         $this->assertNull(PanelSettings::get('usage_memory_percent'));
         $this->assertSame('stop', PanelSettings::get('usage_action'));

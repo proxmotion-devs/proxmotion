@@ -76,6 +76,8 @@ export type Props = {
         memory_mib: number;
         disk_mib: number;
         port_speed_mbps: number | null;
+        /** The lower speed over its traffic quota (docs/adr/0087). */
+        throttled_mbps: number | null;
         traffic_bytes: number | null;
         has_password: boolean;
         busy: boolean;

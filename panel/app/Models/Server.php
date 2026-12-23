@@ -57,6 +57,7 @@ use Illuminate\Support\Carbon;
  * @property int $memory_mib
  * @property int $disk_mib
  * @property int|null $port_speed_mbps
+ * @property int|null $throttled_mbps the lower speed its cards have now, over its traffic quota (docs/adr/0087); null: not lowered
  * @property int|null $traffic_bytes
  * @property string|null $cpu_limit at most this many cores' worth of CPU time, e.g. "1.50" (docs/adr/0034); null: unlimited
  * @property int|null $cpu_units relative CPU weight on a busy node
@@ -132,6 +133,7 @@ class Server extends Model
             'memory_mib' => 'integer',
             'disk_mib' => 'integer',
             'port_speed_mbps' => 'integer',
+            'throttled_mbps' => 'integer',
             'traffic_bytes' => 'integer',
             'cpu_limit' => 'decimal:2',
             'cpu_units' => 'integer',
@@ -161,6 +163,17 @@ class Server extends Model
             'reinstalls_reset_at' => 'datetime',
             'terminated_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The speed its network cards get, in Mbps: its port speed, or the lower one
+     * while it is over its traffic quota (docs/adr/0087); null for unlimited.
+     */
+    public function effectivePortSpeed(): ?int
+    {
+        $speeds = array_filter([$this->port_speed_mbps, $this->throttled_mbps], fn (?int $speed) => $speed !== null);
+
+        return $speeds === [] ? null : min($speeds);
     }
 
     /**
