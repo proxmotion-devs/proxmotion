@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Dashboard\Attention;
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\CustomerMaintenance;
@@ -81,9 +82,10 @@ class HandleInertiaRequests extends Middleware
             'customerMaintenance' => Inertia::always(fn () => self::passesAdminGates($request)
                 ? CustomerMaintenance::status() : null),
             // The bell's alerts on admin pages (docs/adr/0059 §5); partial reloads leave them out unless asked.
+            // In the user's own scope: a refusal is rendered outside the admin.scope middleware.
             'alerts' => fn () => self::passesAdminGates($request) && $request->routeIs('admin.*')
                 && $request->user()->hasPermission(Permission::DashboardView)
-                ? app(Attention::class)->items($request->user())
+                ? AccessScope::using(AccessScope::for($request->user()), fn (): array => app(Attention::class)->items($request->user()))
                 : [],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

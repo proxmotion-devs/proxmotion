@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Settings\Connections;
+use App\Domain\Settings\PanelSettings;
 use App\Support\Locales;
 use Symfony\Component\Finder\Finder;
 use Tests\TestCase;
@@ -73,6 +75,14 @@ class TranslationsTest extends TestCase
         $this->assertStringContainsString('MAC adresi', (string) $errors->first('mac_address'));
         $this->assertStringContainsString('Çekirdek ailesi', (string) $errors->first('kernel_family'));
         $this->assertStringNotContainsString('kernel', (string) $errors->first('kernel_family'));
+    }
+
+    public function test_every_field_of_the_panel_settings_has_a_turkish_name(): void
+    {
+        $names = (array) trans('validation.attributes', [], 'tr');
+        $fields = [...array_keys(PanelSettings::KEYS), ...array_merge(...array_values(Connections::FIELDS))];
+
+        $this->assertSame([], array_values(array_diff($fields, array_keys($names))));
     }
 
     /**
