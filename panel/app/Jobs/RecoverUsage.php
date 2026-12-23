@@ -62,7 +62,7 @@ final class RecoverUsage implements ShouldBeUnique, ShouldQueue
         }
 
         // Delayed jobs may arrive together after a worker restart.
-        if ($this->job !== null && ! Cache::add("usage:repair:{$server->cluster_id}", true, UsageInterruptions::SPACING)) {
+        if ($this->job !== null && ! Cache::add("usage:repair:{$server->cluster_id}", true, UsageInterruptions::GATE)) {
             return;
         }
         $lock = Cache::lock("usage:repair-running:{$server->cluster_id}", 120);
