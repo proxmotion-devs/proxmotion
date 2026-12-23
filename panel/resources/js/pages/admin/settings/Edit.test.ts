@@ -151,6 +151,7 @@ const mountPage = (
                 console_proxy: false,
                 mailer: 'log',
                 can_connect: true,
+                chats: { telegram: true, discord: false },
                 mail_from: 'panel@example.com',
                 panel_backup_key: true,
                 panel_backup_mailer: false,

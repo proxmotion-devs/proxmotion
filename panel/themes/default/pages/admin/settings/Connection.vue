@@ -11,10 +11,20 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useConnection, type ConnectionProps } from '@proxmotion/theme-sdk';
 
-/** The mail server or a remote target of panel backups (docs/adr/0081). */
+/** The mail server, a remote target of panel backups (docs/adr/0081) or a chat (docs/adr/0082). */
 const props = defineProps<ConnectionProps>();
-const { form, heading, back, fields, submit, pending, sendTest, forget } =
-    useConnection(props);
+const {
+    form,
+    heading,
+    back,
+    fields,
+    isChat,
+    toggle,
+    submit,
+    pending,
+    sendTest,
+    forget,
+} = useConnection(props);
 </script>
 
 <template>
@@ -35,9 +45,13 @@ const { form, heading, back, fields, submit, pending, sendTest, forget } =
 
         <Notice v-if="source === 'unreadable'" tone="warning">
             {{
-                $t(
-                    'The saved connection was encrypted with another APP_KEY and cannot be read. The values of .env are used. Enter it again.',
-                )
+                isChat
+                    ? $t(
+                          'The saved connection was encrypted with another APP_KEY and cannot be read. Nothing is sent. Enter it again.',
+                      )
+                    : $t(
+                          'The saved connection was encrypted with another APP_KEY and cannot be read. The values of .env are used. Enter it again.',
+                      )
             }}
         </Notice>
         <p
@@ -66,6 +80,43 @@ const { form, heading, back, fields, submit, pending, sendTest, forget } =
                     />
                     {{ $t(field.label) }}
                 </label>
+                <fieldset
+                    v-else-if="field.type === 'checkboxes'"
+                    class="grid gap-2 sm:col-span-2 sm:grid-cols-2"
+                >
+                    <legend class="mb-2 text-sm font-medium">
+                        {{ $t(field.label) }}
+                    </legend>
+                    <label
+                        v-for="option in field.options"
+                        :key="option.value"
+                        class="flex items-start gap-2 text-sm"
+                    >
+                        <Checkbox
+                            :model-value="
+                                (form[field.key] as string[]).includes(
+                                    option.value,
+                                )
+                            "
+                            @update:model-value="
+                                (value) =>
+                                    toggle(
+                                        field.key,
+                                        option.value,
+                                        value === true,
+                                    )
+                            "
+                        />
+                        {{ option.label }}
+                    </label>
+                    <p
+                        v-if="form.errors[field.key]"
+                        class="text-sm text-destructive"
+                        role="alert"
+                    >
+                        {{ form.errors[field.key] }}
+                    </p>
+                </fieldset>
                 <FormField
                     v-else
                     :label="field.label"
@@ -123,7 +174,11 @@ const { form, heading, back, fields, submit, pending, sendTest, forget } =
             <Button
                 type="button"
                 variant="outline"
-                :disabled="pending !== null || form.isDirty"
+                :disabled="
+                    pending !== null ||
+                    form.isDirty ||
+                    (isChat && source !== 'panel')
+                "
                 data-test="connection-test"
                 @click="sendTest"
             >
@@ -131,11 +186,13 @@ const { form, heading, back, fields, submit, pending, sendTest, forget } =
                 {{
                     connection === 'mail'
                         ? $t('Send a test email')
-                        : $t('Test the target')
+                        : isChat
+                          ? $t('Send a test message')
+                          : $t('Test the target')
                 }}
             </Button>
             <Button
-                v-if="source !== 'env'"
+                v-if="source !== 'env' && source !== 'none'"
                 type="button"
                 variant="ghost"
                 :disabled="pending !== null"
@@ -143,7 +200,11 @@ const { form, heading, back, fields, submit, pending, sendTest, forget } =
                 @click="forget"
             >
                 <Spinner v-if="pending === 'forget'" />
-                {{ $t('Use the values of .env again') }}
+                {{
+                    isChat
+                        ? $t('Remove the connection')
+                        : $t('Use the values of .env again')
+                }}
             </Button>
         </div>
     </form>

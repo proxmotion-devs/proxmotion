@@ -12,17 +12,23 @@ use JsonException;
 use SensitiveParameter;
 
 /**
- * Servers the panel itself signs in to: the mail server and the remote
- * targets of its own backups (docs/adr/0081). Saved by Owners on Panel
- * settings and encrypted as a whole; what was never saved comes from .env.
+ * Servers the panel itself signs in to: the mail server, the remote targets
+ * of its own backups (docs/adr/0081) and the chats that get its notifications
+ * (docs/adr/0082). Saved by Owners on Panel settings and encrypted as a
+ * whole; what was never saved comes from .env, chats aside.
  */
 final class Connections
 {
+    /** Chats: set up in the panel only, never in .env (docs/adr/0082). */
+    public const array CHATS = ['telegram', 'discord'];
+
     /** Every field of a connection. */
     public const array FIELDS = [
         'mail' => ['mailer', 'host', 'port', 'encryption', 'username', 'password', 'from_address', 'from_name'],
         's3' => ['endpoint', 'region', 'bucket', 'prefix', 'key', 'secret', 'path_style'],
         'sftp' => ['host', 'port', 'username', 'password', 'private_key', 'root', 'host_fingerprint'],
+        'telegram' => ['bot_token', 'chat_id', 'thread_id', 'locale', 'events', 'activity'],
+        'discord' => ['webhook_url', 'locale', 'events', 'activity'],
     ];
 
     /** Fields never shown again once saved. */
@@ -30,6 +36,9 @@ final class Connections
         'mail' => ['password'],
         's3' => ['secret'],
         'sftp' => ['password', 'private_key'],
+        'telegram' => ['bot_token'],
+        // Whoever has the address can post to the channel.
+        'discord' => ['webhook_url'],
     ];
 
     /** Fields that say where a secret is sent: with a new one, the secret has to be entered again. */
@@ -37,6 +46,9 @@ final class Connections
         'mail' => ['host', 'port', 'encryption', 'username'],
         's3' => ['endpoint', 'bucket', 'key'],
         'sftp' => ['host', 'port', 'username', 'host_fingerprint'],
+        // Their secrets only ever go to Telegram and Discord.
+        'telegram' => [],
+        'discord' => [],
     ];
 
     /**
@@ -91,12 +103,12 @@ final class Connections
     /**
      * Where the values in use come from.
      *
-     * @return 'panel'|'env'|'unreadable'
+     * @return 'panel'|'env'|'unreadable'|'none'
      */
     public static function source(string $name): string
     {
         if (PanelSettings::connection($name) === null) {
-            return 'env';
+            return in_array($name, self::CHATS, true) ? 'none' : 'env';
         }
 
         return self::saved($name) === null ? 'unreadable' : 'panel';
@@ -112,7 +124,7 @@ final class Connections
         PanelSettings::saveConnection($name, Crypt::encryptString(json_encode($values, JSON_THROW_ON_ERROR)));
     }
 
-    /** Back to the values of .env. */
+    /** Back to the values of .env; a chat is no longer used. */
     public static function forget(string $name): void
     {
         PanelSettings::saveConnection($name, null);
@@ -123,6 +135,10 @@ final class Connections
      */
     private static function fromEnvironment(string $name): array
     {
+        if (in_array($name, self::CHATS, true)) {
+            return [];
+        }
+
         if (in_array($name, PanelBackupStore::TARGETS, true)) {
             $values = config("proxmotion.panel_backups.{$name}");
 

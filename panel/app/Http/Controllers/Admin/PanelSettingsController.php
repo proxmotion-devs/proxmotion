@@ -9,6 +9,7 @@ use App\Domain\Notifications\AdminNotifier;
 use App\Domain\PanelBackups\BackupEmail;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\PanelBackupStore;
+use App\Domain\Settings\Connections;
 use App\Domain\Settings\PanelMail;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
@@ -68,6 +69,8 @@ class PanelSettingsController extends Controller
                 'console_proxy' => filled(config('proxmotion.console.proxy_secret')),
                 // How mail leaves the panel (docs/adr/0081); never the server's credentials.
                 'mailer' => PanelMail::mailer(),
+                // Whether Telegram and Discord are set up (docs/adr/0082).
+                'chats' => array_map(fn (string $chat): bool => Connections::saved($chat) !== null, array_combine(Connections::CHATS, Connections::CHATS)),
                 'mail_from' => config('mail.from.address'),
                 'can_connect' => $user->isOwner(),
                 // Panel backups (docs/adr/0068): whether the key and which remote targets are in .env, never their values.

@@ -27,6 +27,7 @@ const {
     passwordExampleText,
     panelBackupScheduleOptions,
     panelBackupTargetLabels,
+    chatLabels,
     togglePanelBackupTarget,
 } = usePanelSettings(props);
 const ownersOnly = [
@@ -281,6 +282,12 @@ function confirmStart() {
             <Link :href="screenLinks.connection('mail')">{{
                 $t('Mail server')
             }}</Link>
+            <Link
+                v-for="(label, chat) in chatLabels"
+                :key="chat"
+                :href="screenLinks.connection(chat)"
+                >{{ label }}
+            </Link>
         </p>
         <p v-if="environment.can_connect && category === 'backups'">
             <Link

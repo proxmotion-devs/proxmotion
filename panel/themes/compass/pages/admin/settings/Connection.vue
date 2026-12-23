@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { useConnection, type ConnectionProps } from '@proxmotion/theme-sdk';
 const props = defineProps<ConnectionProps>();
-const { form, heading, fields, submit, pending, sendTest, forget } =
-    useConnection(props);
+const {
+    form,
+    heading,
+    fields,
+    isChat,
+    toggle,
+    submit,
+    pending,
+    sendTest,
+    forget,
+} = useConnection(props);
 </script>
 <template>
     <section>
@@ -10,9 +19,13 @@ const { form, heading, fields, submit, pending, sendTest, forget } =
         <p>{{ $t(heading.description) }}</p>
         <p v-if="source === 'unreadable'" role="alert">
             {{
-                $t(
-                    'The saved connection was encrypted with another APP_KEY and cannot be read. The values of .env are used. Enter it again.',
-                )
+                isChat
+                    ? $t(
+                          'The saved connection was encrypted with another APP_KEY and cannot be read. Nothing is sent. Enter it again.',
+                      )
+                    : $t(
+                          'The saved connection was encrypted with another APP_KEY and cannot be read. The values of .env are used. Enter it again.',
+                      )
             }}
         </p>
         <p v-else-if="source === 'env'">
@@ -23,7 +36,38 @@ const { form, heading, fields, submit, pending, sendTest, forget } =
             }}
         </p>
         <form @submit.prevent="submit">
-            <label v-for="field in fields" :key="field.key"
+            <fieldset
+                v-for="field in fields.filter(
+                    ({ type }) => type === 'checkboxes',
+                )"
+                :key="field.key"
+            >
+                <legend>{{ $t(field.label) }}</legend>
+                <label v-for="option in field.options" :key="option.value">
+                    <input
+                        type="checkbox"
+                        :checked="
+                            (form[field.key] as string[]).includes(option.value)
+                        "
+                        @change="
+                            toggle(
+                                field.key,
+                                option.value,
+                                ($event.target as HTMLInputElement).checked,
+                            )
+                        "
+                    />
+                    {{ option.label }}
+                </label>
+                <span v-if="form.errors[field.key]" role="alert">{{
+                    form.errors[field.key]
+                }}</span>
+            </fieldset>
+            <label
+                v-for="field in fields.filter(
+                    ({ type }) => type !== 'checkboxes',
+                )"
+                :key="field.key"
                 ><span>{{ $t(field.label) }}</span>
                 <select
                     v-if="field.type === 'select'"
@@ -75,19 +119,32 @@ const { form, heading, fields, submit, pending, sendTest, forget } =
             >
             <button :disabled="form.processing">{{ $t('Save') }}</button>
         </form>
-        <button :disabled="pending !== null || form.isDirty" @click="sendTest">
+        <button
+            :disabled="
+                pending !== null ||
+                form.isDirty ||
+                (isChat && source !== 'panel')
+            "
+            @click="sendTest"
+        >
             {{
                 connection === 'mail'
                     ? $t('Send a test email')
-                    : $t('Test the target')
+                    : isChat
+                      ? $t('Send a test message')
+                      : $t('Test the target')
             }}
         </button>
         <button
-            v-if="source !== 'env'"
+            v-if="source !== 'env' && source !== 'none'"
             :disabled="pending !== null"
             @click="forget"
         >
-            {{ $t('Use the values of .env again') }}
+            {{
+                isChat
+                    ? $t('Remove the connection')
+                    : $t('Use the values of .env again')
+            }}
         </button>
     </section>
 </template>

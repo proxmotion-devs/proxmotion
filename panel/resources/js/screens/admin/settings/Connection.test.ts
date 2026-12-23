@@ -8,7 +8,10 @@ const { submit, visit } = vi.hoisted(() => ({
     visit: vi.fn(),
 }));
 
-vi.mock('laravel-vue-i18n', () => ({ trans: (key: string) => key }));
+vi.mock('laravel-vue-i18n', () => ({
+    trans: (key: string) => key,
+    getActiveLanguage: () => 'en',
+}));
 vi.mock('@/lib/unsavedChanges', () => ({ useUnsavedChanges: vi.fn() }));
 vi.mock('@inertiajs/vue3', async (importOriginal) => {
     const original = await importOriginal<typeof import('@inertiajs/vue3')>();
@@ -58,6 +61,7 @@ const use = (props: Partial<ConnectionProps>) => {
                     values: {},
                     secrets: [],
                     source: 'env',
+                    events: [],
                     ...props,
                 });
 
@@ -112,6 +116,8 @@ it.each([
     ['mail', '/admin/settings/notifications/test'],
     ['s3', '/admin/settings/connections/s3/test'],
     ['sftp', '/admin/settings/connections/sftp/test'],
+    ['telegram', '/admin/settings/connections/telegram/test'],
+    ['discord', '/admin/settings/connections/discord/test'],
 ] as const)('tests %s through its own route', (connection, url) => {
     use({ connection }).sendTest();
 
@@ -119,4 +125,28 @@ it.each([
         expect.objectContaining({ url, method: 'post' }),
         expect.anything(),
     );
+});
+
+it('starts a chat with the default events and sends the chosen ones', () => {
+    const events = [
+        { value: 'task_failed', label: 'A server task failed', default: true },
+        { value: 'drift_detected', label: 'Drift was found', default: false },
+    ];
+    const {
+        form,
+        toggle,
+        submit: save,
+    } = use({ connection: 'discord', source: 'none', events });
+
+    expect(form.events).toEqual(['task_failed']);
+    toggle('events', 'drift_detected', true);
+    toggle('events', 'task_failed', false);
+    save();
+
+    expect(submit).toHaveBeenCalledWith(expect.anything(), {
+        webhook_url: '',
+        locale: 'en',
+        activity: 'none',
+        events: ['drift_detected'],
+    });
 });

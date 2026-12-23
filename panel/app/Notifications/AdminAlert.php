@@ -70,15 +70,28 @@ class AdminAlert extends Notification implements ShouldQueue
     }
 
     /**
+     * The same as plain text, for a chat (docs/adr/0082).
+     *
+     * @return list<string> the subject, then its paragraphs
+     */
+    public function text(string $locale): array
+    {
+        return [
+            '['.Branding::name().'] '.__($this->subject, self::translated($this->replace, $locale), $locale),
+            ...array_map(fn (array $line): string => __($line[0], self::translated($line[1] ?? [], $locale), $locale), $this->lines),
+        ];
+    }
+
+    /**
      * Replacements that are English keys (labels like "Traffic quota") are
      * translated too; names and errors without a translation stay as they are.
      *
      * @param  array<string, string|int>  $replace
      * @return array<string, string|int>
      */
-    private static function translated(array $replace): array
+    private static function translated(array $replace, ?string $locale = null): array
     {
-        return array_map(fn (string|int $value) => is_string($value) ? (string) __($value) : $value, $replace);
+        return array_map(fn (string|int $value) => is_string($value) ? (string) __($value, [], $locale) : $value, $replace);
     }
 
     /**

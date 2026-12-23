@@ -1003,6 +1003,9 @@ Use disposable guests in a test lab.
     script stopped there; it waits for the check now. With the fixed script run in the guests
     every address answered from the other network, every server reached it, addresses and routes
     came back after a restart, and a source address not assigned was dropped.
+  - 2026-12-23 PVE 9.3.1, main with [PR #453](https://github.com/proxmotion-devs/proxmotion/pull/453):
+    a new Debian 13 server with the same two cards got its IPv6 default route and the boot unit
+    from the create task itself.
 - [ ] **V2** — Routed /64 per server → address from the /64; reachable from outside.
   - **BLOCKED** — 2026-12-18: not implemented in the panel. IpAllocator gives single IPv6 addresses
     (next offset) from the pool's shared prefix, and NetworkConfig writes ip6=<address>/<pool
@@ -2400,6 +2403,9 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
 - [ ] **IT2** — The host's clock is set right while the panel runs: the correction ends within a
   second, no queued job, session or traffic sample is lost or counted twice.
+  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8, development Compose stack: the host was set right by
+    42 seconds while the panel ran, and the next measurement showed 0.2 seconds. Jobs, sessions and
+    traffic samples around that moment were not compared.
 - [x] **IT3** — Without internet access the panel works on the host's clock, and pages stay fast.
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: pages answered in 30 to 100 ms.
 - [x] **IT4** — *Panel settings → General → Time zone*: dates, the backup window, the panel's own
@@ -2495,6 +2501,16 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [x] **SA3** — A console link works once and for its server only; an altered one is refused. The
   session changes at sign-in and ends at sign-out; files of the installation are never served.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate.
+
+### 20.2j Telegram and Discord (ADR 0082)
+
+- [ ] **CH1** — Connect a Telegram group (with and without a topic) and a Discord channel. The test
+  message arrives; a wrong token, a chat without the bot and a deleted webhook show the service's
+  answer, and no log or error entry holds the token.
+- [ ] **CH2** — Fail a task: both chats get it once, in their language. Text with Markdown, links and
+  `@everyone` arrives as plain text without a mention.
+- [ ] **CH3** — Activity log on *Every entry* while many servers are created: one message a minute,
+  no refusal for too many messages left in *Errors*.
 
 ### 20.3 Totals with the audit
 

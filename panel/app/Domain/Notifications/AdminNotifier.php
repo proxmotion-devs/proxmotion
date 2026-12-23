@@ -11,6 +11,7 @@ use App\Enums\NotificationEvent;
 use App\Enums\Permission;
 use App\Enums\UsageAction;
 use App\Enums\UsageKind;
+use App\Jobs\SendChatMessage;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Cluster;
@@ -31,8 +32,9 @@ use Throwable;
 /**
  * Emails administrators about events (docs/adr/0044): each administrator gets
  * the events they chose, the further recipients of Panel settings get all of
- * them. Nothing is sent while notifications are off. A notification problem
- * never changes the outcome of the operation that caused it.
+ * them. No mail is sent while email notifications are off. Telegram and
+ * Discord get the events chosen for them (docs/adr/0082). A notification
+ * problem never changes the outcome of the operation that caused it.
  */
 final class AdminNotifier
 {
@@ -383,7 +385,10 @@ final class AdminNotifier
     private function send(NotificationEvent $event, ?Model $about, Permission $needs, Closure $alert, ?string $throttle = null, ?Permission $also = null): void
     {
         try {
-            if (! PanelSettings::get('notifications_enabled')) {
+            $mail = (bool) PanelSettings::get('notifications_enabled');
+            $chats = Chats::wanting($event);
+
+            if (! $mail && $chats === []) {
                 return;
             }
 
@@ -396,6 +401,14 @@ final class AdminNotifier
             $minutes = (int) PanelSettings::get('notification_throttle_minutes');
 
             if ($throttle !== null && ! Cache::add("notifications:{$event->value}:{$throttle}", true, now()->addMinutes($minutes))) {
+                return;
+            }
+
+            foreach ($chats as $chat) {
+                SendChatMessage::dispatch($chat, $notification)->afterCommit();
+            }
+
+            if (! $mail) {
                 return;
             }
 

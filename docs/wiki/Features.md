@@ -917,6 +917,8 @@ The **scheduler** and a **queue worker** must run; `composer dev` starts both lo
 
 **Connections** ([ADR 0081](../adr/0081-connections-and-settings-out-of-env.md)): Owners set up the mail server (*Notifications*) and the S3 and SFTP targets of the panel's own backups (*Backups*) after confirming their password. Each page has a test. Passwords and keys are stored encrypted, never shown again, and never sent to a changed server or account. Until one is saved, its `.env` variables count.
 
+**Telegram and Discord** ([ADR 0082](../adr/0082-telegram-and-discord.md), [guide](../guides/chat-notifications.md)): Owners connect one Telegram chat and one Discord channel under *Panel settings → Notifications*. Each gets the events chosen for it in its own language, and optionally the activity log, collected once a minute. A test message shows the answer of the service.
+
 **Only in `.env`** (they protect the panel or depend on the installation):
 
 | Variable | Meaning |

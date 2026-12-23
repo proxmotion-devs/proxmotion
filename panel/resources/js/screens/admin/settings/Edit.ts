@@ -34,6 +34,8 @@ export type Props = {
         mailer: string;
         /** Whether this is an Owner, who may set up the mail server and backup targets and change the clock and session lifetime. */
         can_connect: boolean;
+        /** Whether each chat is set up (docs/adr/0082). */
+        chats: Record<'telegram' | 'discord', boolean>;
         mail_from: string | null;
         panel_backup_key: boolean;
         panel_backup_mailer: boolean;
@@ -220,6 +222,7 @@ export function useEdit(props: Readonly<Props>) {
         s3: 'S3-compatible storage',
         sftp: 'SFTP server',
     } as const;
+    const chatLabels = { telegram: 'Telegram', discord: 'Discord' } as const;
     const togglePanelBackupTarget = (target: 's3' | 'sftp', on: boolean) => {
         const others = form.panel_backup_targets.filter((t) => t !== target);
         form.panel_backup_targets = on ? [...others, target] : others;
@@ -307,6 +310,7 @@ export function useEdit(props: Readonly<Props>) {
         timezoneOptions,
         panelBackupScheduleOptions,
         panelBackupTargetLabels,
+        chatLabels,
         togglePanelBackupTarget,
         usageActionOptions,
         submit,

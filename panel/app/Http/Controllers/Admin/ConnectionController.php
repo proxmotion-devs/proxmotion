@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Errors\OperationErrors;
+use App\Domain\Notifications\ChatNotSent;
+use App\Domain\Notifications\Chats;
 use App\Domain\PanelBackups\PanelBackupStore;
 use App\Domain\Settings\Connections;
+use App\Enums\NotificationEvent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ConnectionRequest;
 use App\Models\AuditLog;
@@ -17,7 +21,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The mail server and the remote targets of panel backups (docs/adr/0081).
+ * The mail server, the remote targets of panel backups (docs/adr/0081) and
+ * the chats that get notifications (docs/adr/0082).
  * Owners only, after confirming their password; secrets are never shown.
  */
 class ConnectionController extends Controller
@@ -31,6 +36,13 @@ class ConnectionController extends Controller
             'values' => Connections::shown($connection),
             'secrets' => Connections::storedSecrets($connection),
             'source' => Connections::source($connection),
+            'events' => in_array($connection, Connections::CHATS, true)
+                ? array_map(fn (NotificationEvent $event): array => [
+                    'value' => $event->value,
+                    'label' => $event->label(),
+                    'default' => in_array($event, NotificationEvent::defaults(), true),
+                ], NotificationEvent::cases())
+                : [],
         ]);
     }
 
@@ -39,31 +51,50 @@ class ConnectionController extends Controller
         $before = Connections::saved($connection) ?? [];
         $values = $request->values();
         Connections::save($connection, $values);
+        Chats::forgetActivity($connection);
         $this->audit($request, $connection, 'settings.connection_saved', $before, $values);
         $this->toast('success', 'Connection saved.');
 
         return back();
     }
 
-    public function destroy(Request $request, string $connection, #[CurrentUser] User $user): RedirectResponse
+    public function destroy(Request $request, string $connection, #[CurrentUser] User $user, OperationErrors $errors): RedirectResponse
     {
         abort_unless($user->isOwner(), 403);
 
-        if (Connections::source($connection) !== 'env') {
+        if (! in_array(Connections::source($connection), ['env', 'none'], true)) {
             $before = Connections::saved($connection) ?? [];
             Connections::forget($connection);
             $this->audit($request, $connection, 'settings.connection_removed', $before, []);
         }
 
-        $this->toast('success', 'The values of .env are used again.');
+        if (in_array($connection, Connections::CHATS, true)) {
+            $errors->chatDelivered($connection);
+            $this->toast('success', 'Connection removed.');
+        } else {
+            $this->toast('success', 'The values of .env are used again.');
+        }
 
         return back();
     }
 
-    /** Write, read back and delete a small file on a backup target. */
-    public function test(string $connection, #[CurrentUser] User $user, PanelBackupStore $store): RedirectResponse
+    /** Write, read back and delete a small file on a backup target, or send a test message to a chat. */
+    public function test(string $connection, #[CurrentUser] User $user, PanelBackupStore $store, Chats $chats, OperationErrors $errors): RedirectResponse
     {
         abort_unless($user->isOwner(), 403);
+
+        if (in_array($connection, Connections::CHATS, true)) {
+            try {
+                $chats->test($connection);
+                $errors->chatDelivered($connection);
+                $this->toast('success', 'The test message was sent.');
+            } catch (ChatNotSent $e) {
+                $this->toast('error', 'The message was not sent: :error', ['error' => __($e->getMessage())]);
+            }
+
+            return back();
+        }
+
         abort_unless(in_array($connection, PanelBackupStore::TARGETS, true), 404);
         $failure = $store->test($connection);
 

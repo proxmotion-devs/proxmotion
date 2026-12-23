@@ -6,6 +6,8 @@ namespace App\Http\Requests\Admin;
 
 use App\Domain\Backups\StorageConnection;
 use App\Domain\Settings\Connections;
+use App\Enums\NotificationEvent;
+use App\Support\Locales;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -50,6 +52,14 @@ final class ConnectionRequest extends FormRequest
                 'secret' => ['nullable', 'string', 'max:512'],
                 'path_style' => ['required', 'boolean'],
             ],
+            'telegram' => [
+                'bot_token' => ['nullable', 'string', 'regex:/\A[0-9]{5,20}:[A-Za-z0-9_-]{30,100}\z/'],
+                'chat_id' => ['required', 'string', 'regex:/\A(?:-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{3,31})\z/'],
+                'thread_id' => ['nullable', 'integer', 'between:1,2147483647'],
+            ] + $this->chatRules(),
+            'discord' => [
+                'webhook_url' => ['nullable', 'string', 'max:300', 'regex:~\Ahttps://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/(?:v[0-9]{1,2}/)?webhooks/[0-9]{5,25}/[A-Za-z0-9_-]{30,100}\z~'],
+            ] + $this->chatRules(),
             default => [
                 'host' => ['required', ...$host, $this->reachable(...)],
                 'port' => ['required', 'integer', 'between:1,65535'],
@@ -66,6 +76,24 @@ final class ConnectionRequest extends FormRequest
                 'host_fingerprint' => ['required', 'string', 'regex:~\A(?:SHA256:)?[A-Za-z0-9+/]{43}=?\z~'],
             ],
         };
+    }
+
+    /** @return array<string, array<mixed>> */
+    private function chatRules(): array
+    {
+        return [
+            'locale' => ['required', Rule::in(Locales::SUPPORTED)],
+            'events' => ['present', 'array', 'list', 'max:50', static function (string $attribute, mixed $value, Closure $fail): void {
+                foreach ((array) $value as $event) {
+                    if (! is_string($event) || NotificationEvent::tryFrom($event) === null) {
+                        $fail('validation.in')->translate();
+
+                        return;
+                    }
+                }
+            }],
+            'activity' => ['required', Rule::in(['none', 'security', 'all'])],
+        ];
     }
 
     public function withValidator(Validator $validator): void
@@ -93,6 +121,14 @@ final class ConnectionRequest extends FormRequest
                 $validator->errors()->add('password', __('Enter the password.'));
             }
 
+            if ($name === 'telegram' && blank($values['bot_token'] ?? null)) {
+                $validator->errors()->add('bot_token', __('Enter the bot token.'));
+            }
+
+            if ($name === 'discord' && blank($values['webhook_url'] ?? null)) {
+                $validator->errors()->add('webhook_url', __('Enter the webhook address.'));
+            }
+
             if ($name === 's3' && blank($values['secret'] ?? null)) {
                 $validator->errors()->add('secret', __('Enter the secret key.'));
             }
@@ -116,6 +152,14 @@ final class ConnectionRequest extends FormRequest
 
         if (isset($values['port'])) {
             $values['port'] = (int) $values['port'];
+        }
+
+        if (isset($values['thread_id'])) {
+            $values['thread_id'] = (int) $values['thread_id'];
+        }
+
+        if (isset($values['events'])) {
+            $values['events'] = array_values(array_unique((array) $values['events'], SORT_REGULAR));
         }
 
         if (array_key_exists('path_style', $values)) {

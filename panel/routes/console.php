@@ -6,6 +6,7 @@ use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
+use App\Domain\Notifications\Chats;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
@@ -69,6 +70,14 @@ Artisan::command('components:check {--scheduled}', function (ComponentChecks $ch
 
     return 0;
 })->purpose('Check production packages for known vulnerabilities');
+
+Artisan::command('chats:activity', function (Chats $chats): int {
+    $chats->queueActivity();
+
+    return 0;
+})->purpose('Queue what is new in the activity log for Telegram and Discord');
+
+Schedule::command('chats:activity')->everyMinute()->when(fn (): bool => Chats::followActivity())->withoutOverlapping(5)->onOneServer();
 
 Schedule::command('components:check --scheduled')->dailyAt('04:20')->withoutOverlapping(10)->onOneServer();
 
