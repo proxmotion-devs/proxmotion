@@ -21,6 +21,7 @@ use App\Http\Middleware\HandleFrameworkMaintenance;
 use App\Http\Middleware\HandleIdempotency;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HostTimeCookies;
+use App\Http\Middleware\RefuseMalformedText;
 use App\Http\Middleware\RequireApiScope;
 use App\Http\Middleware\RestrictPanelNetworks;
 use App\Http\Middleware\ScopeToBillingSystem;
@@ -87,6 +88,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Every response, error pages and the API included (no route, no web group).
         $middleware->append(SecurityHeaders::class);
         $middleware->append(DownloadAddress::class);
+        // 400 instead of a server error once such bytes reach JSON or the database.
+        $middleware->append(RefuseMalformedText::class);
         // Outermost: it sees the cookies of every other middleware (docs/adr/0077).
         $middleware->prepend(HostTimeCookies::class);
 

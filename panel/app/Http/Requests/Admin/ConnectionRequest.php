@@ -265,7 +265,8 @@ final class ConnectionRequest extends FormRequest
     /** Never this host, link-local or cloud metadata addresses. */
     private function reachable(string $attribute, mixed $value, Closure $fail): void
     {
-        $host = $attribute === 'endpoint' ? parse_url((string) $value, PHP_URL_HOST) : $value;
+        $value = is_string($value) ? $value : '';
+        $host = $attribute === 'endpoint' ? parse_url($value, PHP_URL_HOST) : $value;
 
         try {
             // Shares are reached by IPv4 only (docs/adr/0084).

@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Proxmox\Data\VmResource;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Support\ScalarInput;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class AdoptionController extends Controller
     public function create(Request $request, AdoptServer $adopt, ProtectedAddresses $protected): Response
     {
         $protectedByPool = [];
-        $cluster = Cluster::query()->inScope()->where('uuid', $request->string('cluster'))->first();
+        $cluster = Cluster::query()->inScope()->where('uuid', ScalarInput::text($request, 'cluster'))->first();
         $candidates = [];
         $error = null;
 

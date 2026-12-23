@@ -15,6 +15,12 @@ current: update the *State* and *Next* sections whenever you finish or start a g
 
 ## 1. State
 
+**2026-12-23, after 1.0.8:** main also has Telegram and Discord (#454), Google Drive (#455), Windows and
+NAS shares (#456), downloads from Proxmox Backup Server (#457) and the download address (#458), in no
+release yet. Real archives went through the last three on the lab. Next, for any agent (Claude, Codex or
+Gemini): SM1, SM3, DA1, PD1 and PD2 of backlog §20.2k–20.2m, then SC2 and SC3 of §20.2n. GD1–GD3, SM2
+and DA2 with Let's Encrypt wait for accounts, devices and a domain of the maintainers.
+
 **2026-12-20 second round:** on v1.0.6-beta.5 plus PRs #359 (locale per page) and #360
 (Harbor on narrow screens), SV9, SV13, RP1, RP2, RP4, RP5, MP2–MP7, PS1–PS3 and PS5–PS7 passed.
 RP5 stopped the scheduler and worker for two hours: the gap was recovered from RRD and the

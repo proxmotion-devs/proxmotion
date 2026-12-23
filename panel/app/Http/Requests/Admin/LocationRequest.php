@@ -7,6 +7,7 @@ namespace App\Http\Requests\Admin;
 use App\Models\Location;
 use App\Provisioning\HostnameGenerator;
 use App\Rules\NetworkList;
+use App\Support\ScalarInput;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -31,7 +32,7 @@ class LocationRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:255'],
             // Names servers ordered without a hostname (docs/adr/0031).
             'hostname_template' => ['nullable', 'string', 'max:200', function (string $attribute, mixed $value, Closure $fail) {
-                $problem = HostnameGenerator::problem(strtolower(trim((string) $value)), $this->string('code')->toString());
+                $problem = HostnameGenerator::problem(strtolower(ScalarInput::text($this, $attribute)), ScalarInput::text($this, 'code'));
 
                 if ($problem !== null) {
                     $fail(__($problem));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Admin;
 
 use App\Models\OperatingSystem;
+use App\Support\ScalarInput;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,6 +32,6 @@ class OperatingSystemVersionRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge(['version' => trim((string) $this->input('version'))]);
+        $this->merge(['version' => ScalarInput::text($this, 'version')]);
     }
 }

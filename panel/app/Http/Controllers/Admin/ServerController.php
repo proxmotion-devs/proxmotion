@@ -97,6 +97,7 @@ use App\Provisioning\TaskFailer;
 use App\Provisioning\TaskPlan;
 use App\Provisioning\TaskRunner;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Support\ScalarInput;
 use App\Support\Time\PanelTime;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -128,9 +129,9 @@ class ServerController extends Controller
     {
         $showTerminated = $request->boolean('terminated');
         // One status only, e.g. the suspended servers; unknown values list them all.
-        $status = ServerStatus::tryFrom($request->string('status')->value());
+        $status = ServerStatus::tryFrom(ScalarInput::text($request, 'status'));
         // Part of a hostname, VM name, billing service or customer ID, IP address, or a VMID.
-        $search = mb_substr(trim($request->string('search')->toString()), 0, 100);
+        $search = mb_substr(ScalarInput::text($request, 'search'), 0, 100);
 
         $servers = $finder->matching($search)
             ->when($status !== null, fn ($query) => $query->where('status', $status))

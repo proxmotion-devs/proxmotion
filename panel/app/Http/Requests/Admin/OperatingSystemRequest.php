@@ -7,6 +7,7 @@ namespace App\Http\Requests\Admin;
 use App\Domain\Infrastructure\Distributions;
 use App\Enums\KernelFamily;
 use App\Models\OperatingSystem;
+use App\Support\ScalarInput;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -57,6 +58,6 @@ class OperatingSystemRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge(['name' => trim((string) $this->input('name'))]);
+        $this->merge(['name' => ScalarInput::text($this, 'name')]);
     }
 }
