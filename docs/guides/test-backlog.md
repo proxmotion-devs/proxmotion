@@ -2223,6 +2223,9 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   closed by *Send again by email*, which was pressed in all three themes. A changed recipient cancelled the waiting mail.
 - [x] **HA1** (2026-12-22, both systems, 1.0.8-beta.3) — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
   `root:proxmotion 0660`, refused to other users; a panel without the agent shows the command.
+  - **VERIFIED** — 2026-12-23, native Debian 13: 1.0.7 upgraded with its own command, and an install
+    without the option, get no agent; an agent that is there stays, `--without-agent` removes it and
+    `--with-agent` brings it back. Finding, fixed: 1.0.8-beta.2 to beta.7 installed it everywhere (#452).
 - [x] **HA2** (2026-12-22, beta.3 to beta.4 on Debian 13 and Ubuntu 24.04) — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
   and password asked, progress survives a reload and the panel's restart, version, history and
   audit entry right afterwards.

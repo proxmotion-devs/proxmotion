@@ -612,6 +612,7 @@ U5, SV6, RP6, RP8, PB6, SH2, PN2 and CN3 passed. Findings, fixed: a move refused
 shutdown left the server off (#449); about every second repair of the usage history found its start gate
 closed (#450). Upgrades from 1.0.7 to 1.0.8-beta.7, back and again passed on a native Debian 13 install;
 upgrades and rollbacks with Compose used images of a local registry, as the published ones are private.
+That upgrade also showed that the host agent was installed without `--with-agent` (#452).
 
 **1.0.6-beta.3 lab smoke (2026-12-19, PVE 9.3.1)** — AD11 is partially verified:
 the development Docker panel upgraded successfully; Chrome opened noVNC and xterm.js consoles,

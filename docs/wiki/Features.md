@@ -865,7 +865,8 @@ Docker, WireGuard, WordPress and Node.js on Debian 12 and 13 and Ubuntu 26.04, w
 search and the usage history with 110 servers; upgrades from 1.0.7 and beta.6 on native and Compose
 installs, killed half way, with a restart of the host, and rolled back; the console of a native install
 through a TLS proxy. Fixed: a server stayed off when the panel refused a copy after the shutdown (#449),
-and repairs of the usage history were skipped (#450). The backlog counts 192 of 232 checks as verified.
+repairs of the usage history were skipped (#450), and native hosts got the root-owned host agent
+without asking for it (#452). The backlog counts 192 of 232 checks as verified.
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
