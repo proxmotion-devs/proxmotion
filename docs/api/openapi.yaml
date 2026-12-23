@@ -25,6 +25,8 @@ info:
       customer message as plain text. See ADR 0078.
     - **Rate limit:** 120 requests per minute and token; 20 failed authentications per minute
       and address.
+    - **Text:** query strings and form fields must be UTF-8; others answer `400` on any endpoint,
+      before authentication.
     - **Units:** memory and disk in MiB, traffic in bytes, port speed in Mbps.
     - Version 1 only ever gets new fields and endpoints, never breaking changes.
   license:

@@ -22,7 +22,7 @@ final class RefuseMalformedText
     public function handle(Request $request, Closure $next): Response
     {
         if (! self::valid($request->query->all()) || ! self::valid($request->request->all())) {
-            throw new BadRequestHttpException('The request contains text that is not valid UTF-8.');
+            throw new BadRequestHttpException(__('The request contains text that is not valid UTF-8.'));
         }
 
         return $next($request);
