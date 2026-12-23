@@ -93,4 +93,13 @@ class SecurityHeadersTest extends TestCase
             ->assertNotFound()
             ->assertHeader('X-Frame-Options', 'SAMEORIGIN');
     }
+
+    /** nginx reads the headers of an upstream into one buffer of 4 KiB unless told otherwise, else it answers 502. */
+    public function test_the_headers_of_a_page_fit_the_default_buffer_of_a_proxy(): void
+    {
+        $response = $this->get('/login')->assertOk()->assertHeaderMissing('Link');
+
+        $this->assertLessThan(3072, strlen((string) $response->headers));
+        $this->assertStringContainsString('rel="modulepreload"', (string) $response->getContent());
+    }
 }
