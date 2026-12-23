@@ -18,6 +18,8 @@ readonly APP_USER="proxmotion"
 readonly KEEP_RELEASES=3
 readonly UPGRADE_COMMAND="/usr/local/bin/proxmotion"
 readonly AGENT_SIGNERS="/usr/local/lib/proxmotion-agent/release-signers"
+readonly AGENT_PROGRAM="/usr/local/lib/proxmotion-agent/agent.py"
+readonly AGENT_UNIT="/etc/systemd/system/proxmotion-agent.service"
 # Use system executables when the installer is run from an arbitrary directory.
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
 INSTALLER_SCRIPT="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -32,6 +34,7 @@ admin_name=""
 admin_email=""
 managed_upgrade=0
 with_agent=0
+without_agent=0
 verify_only=0
 verify_images=0
 check_only=0
@@ -59,6 +62,7 @@ Usage: install.sh [options]
 
   --check              Show the proposed upgrade without applying it
   --with-agent         Opt in to the native host agent (existing installs too)
+  --without-agent      Remove the native host agent; the panel then shows the upgrade command
   --list               List published releases, optionally filtered by channel
   --stable             Stable releases only for this run
   --rc                 Include release candidates for this run
@@ -405,7 +409,8 @@ handover_release_installer() {
 parse_options() {
     while [ "$#" -gt 0 ]; do
         case "$1" in
-            --with-agent) with_agent=1; shift ;;
+            --with-agent) with_agent=1; without_agent=0; shift ;;
+            --without-agent) without_agent=1; with_agent=0; shift ;;
             --domain) domain="${2:-}"; shift 2 ;;
             --email) email="${2:-}"; shift 2 ;;
             --letsencrypt) letsencrypt=1; shift ;;
@@ -892,6 +897,8 @@ configure_services() {
 
     local unit
     for unit in "$templates"/systemd/*.service; do
+        # Releases before 1.0.8 keep the agent's unit here. The agent is opt-in: install_agent.
+        [ "$(basename "$unit")" != proxmotion-agent.service ] || continue
         render "$unit" "/etc/systemd/system/$(basename "$unit")"
     done
 
@@ -1021,8 +1028,29 @@ release_signers_replaceable() {
         && ! signers_hold_a_key "$signers"
 }
 
+remove_agent() {
+    # Also without its unit file: systemd keeps running a service whose file was deleted.
+    systemctl stop proxmotion-agent 2>/dev/null || true
+    if [ -f "$AGENT_UNIT" ]; then
+        systemctl disable --quiet proxmotion-agent || true
+        rm -f -- "$AGENT_UNIT"
+        systemctl daemon-reload
+    fi
+    rm -f -- "$AGENT_PROGRAM"
+    # Keys the administrator changed stay: they also decide what `proxmotion upgrade` accepts.
+    # The shipped ones go, so that later upgrades follow the keys of the installed release.
+    if cmp -s "$release/installer/release-signers" "$AGENT_SIGNERS"; then rm -f -- "$AGENT_SIGNERS"; fi
+}
+
+# The agent runs as root, so it is installed only when asked for. Its program says that it was;
+# the unit alone does not, since the host commands of 1.0.7 and older wrote every unit they found.
 install_agent() {
-    [ "$with_agent" = 1 ] || [ -f /etc/systemd/system/proxmotion-agent.service ] || return 0
+    if [ "$without_agent" = 1 ] || { [ "$with_agent" = 0 ] && [ ! -f "$AGENT_PROGRAM" ]; }; then
+        remove_agent
+        return 0
+    fi
+    [ "$with_agent" = 1 ] \
+        || log "The host agent stays installed. To remove it, run install.sh of this release with --without-agent."
     # Minimal images and containers lack it; the agent verifies signatures with it. A failure must
     # not end an upgrade here: the panel is still closed, and only updates from the panel need it.
     if ! command -v ssh-keygen >/dev/null \
@@ -1032,13 +1060,16 @@ install_agent() {
     install -d -m 0755 -o root -g root /usr/local/lib/proxmotion-agent
     install -d -m 0700 -o root -g root /var/lib/proxmotion-agent
     local temporary
-    temporary="$(mktemp /usr/local/lib/proxmotion-agent/agent.py.XXXXXX)"
+    temporary="$(mktemp "$AGENT_PROGRAM.XXXXXX")"
     install -m 0755 -o root -g root "$release/installer/agent.py" "$temporary"
-    mv -T "$temporary" /usr/local/lib/proxmotion-agent/agent.py
+    mv -T "$temporary" "$AGENT_PROGRAM"
     if release_signers_replaceable "$AGENT_SIGNERS"; then
         install -m 0644 -o root -g root "$release/installer/release-signers" "$AGENT_SIGNERS"
     fi
-    install -m 0644 -o root -g root "$release/installer/systemd/proxmotion-agent.service" /etc/systemd/system/proxmotion-agent.service
+    local unit="$release/installer/agent/proxmotion-agent.service"
+    # Releases before 1.0.8 keep it with the other units.
+    [ -f "$unit" ] || unit="$release/installer/systemd/proxmotion-agent.service"
+    install -m 0644 -o root -g root "$unit" "$AGENT_UNIT"
     systemctl daemon-reload
     systemctl enable --quiet proxmotion-agent
     systemctl restart proxmotion-agent
