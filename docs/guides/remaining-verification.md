@@ -71,7 +71,7 @@ accepted.
 | R10 | Real mail provider untested | Administrator alerts not delivered | Low | Send a test notification after configuring `MAIL_*` |
 | R11 | Windows OpenSSH key login untested | Keys written but sshd not reading them | Low | Offer SSH keys on Windows only after 4.5 |
 | R12 | No external security review | Unknown issues in an internet-facing panel | Medium | Keep the panel behind a VPN or an IP allow-list; 2FA is enforced |
-| R13 | No Virtualizor import, no NAT VPS | Migrating customers and NAT plans are manual or impossible | Known limitation | Adopt existing VMs with the adoption wizard |
+| R13 | No Virtualizor import, no NAT VPS (both cancelled 2026-12-24) | Migrating customers is manual; NAT plans are not offered | Known limitation | Adopt existing VMs with the adoption wizard |
 
 What is **not** a known risk any more (verified on 9–11 December 2026): least-privilege tokens,
 the guest agent on Debian, Ubuntu, RHEL family, openSUSE, Arch, FreeBSD and Windows, all

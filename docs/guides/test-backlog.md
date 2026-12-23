@@ -1399,7 +1399,7 @@ Use disposable guests in a test lab.
 - [ ] **X1** — Virtualizor importer (on hold by the maintainers since 2026-11-03).
   - **BLOCKED** — Virtualizor remains on maintainer hold as of 2026-11-03. [deferred](#deferred)
 - [ ] **X2** — NAT VPS (needs an ADR first).
-  - **BLOCKED** — NAT VPS has no approved ADR. [deferred](#deferred)
+  - **CANCELLED** — 2026-12-24: NAT VPS is not planned (maintainers' decision).
 - WISECP end to end (after WHMCS). Outside the reconciliation scope.
 - [ ] **X3** — arm64 and CloudLinux without hardware or a licence.
   - **DUPLICATE** — Hardware/licence note repeats I5 and L5. [deferred](#deferred)
