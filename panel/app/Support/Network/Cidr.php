@@ -28,7 +28,7 @@ final readonly class Cidr
             throw new InvalidArgumentException("Invalid CIDR notation: {$cidr}");
         }
 
-        $packed = @inet_pton($parts[0]);
+        $packed = self::pack($parts[0]);
 
         if ($packed === false) {
             throw new InvalidArgumentException("Invalid IP address in {$cidr}");
@@ -77,7 +77,7 @@ final readonly class Cidr
         $entry = trim($entry);
 
         if (! str_contains($entry, '/')) {
-            $packed = @inet_pton($entry);
+            $packed = self::pack($entry);
 
             return $packed === false ? $entry : (string) inet_ntop($packed);
         }
@@ -91,9 +91,15 @@ final readonly class Cidr
         return $cidr->prefix === ($cidr->version === 4 ? 32 : 128) ? $cidr->address : (string) $cidr;
     }
 
+    /** PHP throws on a null byte instead of saying that it is no address. */
+    private static function pack(string $ip): string|false
+    {
+        return str_contains($ip, "\0") ? false : @inet_pton($ip);
+    }
+
     public function contains(string $ip): bool
     {
-        $packed = @inet_pton($ip);
+        $packed = self::pack($ip);
 
         if ($packed === false || strlen($packed) !== strlen($this->packed)) {
             return false;

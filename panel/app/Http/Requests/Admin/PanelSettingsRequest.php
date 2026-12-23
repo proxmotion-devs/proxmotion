@@ -49,7 +49,7 @@ class PanelSettingsRequest extends FormRequest
             'move_bwlimit_kib' => ['nullable', 'integer', 'min:1', 'max:100000000'],
             'terminated_listed_days' => ['required', 'integer', 'min:0', 'max:3650'],
             // 0: from Proxmox's next free ID; Proxmox's VMIDs start at 100.
-            'min_vmid' => ['required', 'integer', 'min:0', 'max:999999999', function (string $attribute, mixed $value, Closure $fail) {
+            'min_vmid' => ['bail', 'required', 'integer', 'min:0', 'max:999999999', function (string $attribute, mixed $value, Closure $fail) {
                 if ((int) $value > 0 && (int) $value < 100) {
                     $fail(__('Enter 0 or a VMID of at least 100.'));
                 }

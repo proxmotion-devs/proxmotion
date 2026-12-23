@@ -90,7 +90,7 @@ class AdoptionController extends Controller
 
     public function store(Request $request, AdoptServer $adopt, #[CurrentUser] User $admin): RedirectResponse
     {
-        $billingSystem = $request->filled('billing_system') ? BillingSystem::query()->where('uuid', $request->string('billing_system'))->first() : null;
+        $billingSystem = $request->filled('billing_system') ? BillingSystem::query()->where('uuid', ScalarInput::text($request, 'billing_system'))->first() : null;
 
         $validated = $request->validate([
             'cluster' => ['required', 'string', Rule::exists('clusters', 'uuid')],

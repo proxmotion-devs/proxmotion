@@ -2514,14 +2514,16 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 
 ### 20.2k Windows and NAS shares (ADR 0084)
 
-- [ ] **SM1** — A Samba share as panel backup target, as target of server backup copies and as reader
+- [x] **SM1** — A Samba share as panel backup target, as target of server backup copies and as reader
   of a Proxmox SMB/CIFS storage: test, copy, read back, download with the same checksum, delete.
   (2026-12-23, PVE 9.3.1, Samba: the reader's test passed, a customer downloaded a 352 MiB backup from a
-  CIFS storage, and its copy to an SMB target has the same checksum. Panel backups and deleting are open.)
+  CIFS storage, and its copy to an SMB target has the same checksum. A panel backup was copied to the
+  share with the same checksum, and deleting it removed the copy there too.)
 - [ ] **SM2** — The same on a Windows server and on a QNAP or Synology.
-- [ ] **SM3** — A wrong password, a missing folder, a full share and a file server that is switched off
+- [x] **SM3** — A wrong password, a missing folder, a full share and a file server that is switched off
   fail with their reason. (2026-12-23, Samba: a wrong password, an unknown account, a missing share, a
-  missing folder and a host without a file server each gave their reason. A full share is open.)
+  missing folder and a host without a file server each gave their reason. On a 12 MiB share a larger file ended with *The share is full.*, and so did the copy
+  of a panel backup, which itself stayed.)
 
 ### 20.2m Download address (ADR 0086)
 
@@ -2534,13 +2536,16 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 
 ### 20.2l Downloads from Proxmox Backup Server (ADR 0085)
 
-- [ ] **PD1** — A server backed up to a Proxmox Backup Server: the reader's test, a customer download
+- [x] **PD1** — A server backed up to a Proxmox Backup Server: the reader's test, a customer download
   through the signed link, the image's checksum equal to the disk's, a VM booted from it. (2026-12-23, PBS 4.2.16: the reader alone read a 1 GiB disk of a real
   backup into an archive with 16 MB of memory, the image's checksum equal to the disk's. The same day on
-  PVE 9.3.1 a customer's signed link delivered a 3.5 GiB disk whose checksum equals the backup's. Booting it is open.)
-- [ ] **PD2** — A wrong fingerprint, a token without the role, an encrypted backup and a backup server
+  PVE 9.3.1 a customer's signed link delivered a 3.5 GiB disk whose checksum equals the backup's, and a VM
+  made from that disk booted Debian 13 with its guest agent answering.)
+- [x] **PD2** — A wrong fingerprint, a token without the role, an encrypted backup and a backup server
   that stops during a download fail without a whole-looking archive. (2026-12-23: a wrong fingerprint, a wrong secret and a closed port
-  were refused.)
+  were refused, and so were a token without a role (403) and an encrypted backup. Stopping the backup server during
+  a customer's download broke the connection after 113 MB: the browser gets an unfinished download, the archive has
+  no end, and the activity log says the download failed.)
 
 ### 20.2j Google Drive (ADR 0083)
 
@@ -2557,10 +2562,13 @@ Run on the development panel, with the regression suites of the same areas in CI
 - [x] **SC1** — Every admin route refuses a user without a role, a visitor and a request without the
   CSRF token. API routes refuse a missing token, one without the scope and another billing system's.
   (15 routes with a fixed list of names in their address were not reached; `RoutePermissionsTest` covers them.)
-- [ ] **SC2** — Odd values in addresses and forms never end as a server error. (Arrays and text that is
+- [x] **SC2** — Odd values in addresses and forms never end as a server error. (Arrays and text that is
   not UTF-8 did on the server list, *Adopt VMs* and *Add several servers*; fixed, `MalformedInputTest`.
   With the fix, 198 requests to the admin pages gave no server error, and only text that is not UTF-8
-  answered 400. The API's reads and writes gave none before it either. The admin forms are open.)
+  answered 400. The API's reads and writes gave none before it either. 140 admin forms
+  got 12,617 requests with lists, null bytes, huge numbers and the like: creating and adopting a server, restoring a
+  backup, creating an API token and the panel settings failed on some, fixed; then none did, and no row was added or
+  removed. The 17 forms that check a connection, install a theme or an update or change a password were left out.)
 - [x] **SC3** — Uploads (branding, app packages, recipe archives, themes) and records outside an
   administrator's scope, tried by hand. (37 files were refused with their reason and changed nothing:
   scripts named as images, paths out of the archive, links, zip and YAML bombs. An administrator limited to
