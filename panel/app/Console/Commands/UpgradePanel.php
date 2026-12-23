@@ -92,7 +92,7 @@ class UpgradePanel extends Command
             @file_put_contents($marker, (string) time());
         } elseif (is_file($marker)) {
             // Running again: no longer the one that stopped.
-            @file_put_contents($marker, (string) time());
+            self::rewriteMarker($marker, (string) time());
         }
 
         $pending = 0;
@@ -143,12 +143,27 @@ class UpgradePanel extends Command
         $marker = self::upgradeMarker($this->laravel->storagePath());
 
         if (is_file($marker)) {
-            @file_put_contents($marker, self::STOPPED);
+            self::rewriteMarker($marker, self::STOPPED);
         }
 
         $this->components->error(self::STAYS_DOWN);
 
         return self::FAILURE;
+    }
+
+    /**
+     * The file's time stays the one the panel was closed at: backupOfInterruptedUpgrade()
+     * tells by it whether the panel was open since the backup.
+     */
+    private static function rewriteMarker(string $marker, string $text): void
+    {
+        clearstatcache(true, $marker);
+        $closedAt = @filemtime($marker);
+        @file_put_contents($marker, $text);
+
+        if ($closedAt !== false) {
+            @touch($marker, $closedAt);
+        }
     }
 
     /**
