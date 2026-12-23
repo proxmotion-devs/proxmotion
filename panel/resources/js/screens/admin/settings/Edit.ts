@@ -32,7 +32,7 @@ export type Props = {
         require_admin_two_factor: boolean;
         console_proxy: boolean;
         mailer: string;
-        /** Whether this administrator may set up the mail server and backup targets. */
+        /** Whether this is an Owner, who may set up the mail server and backup targets and change the clock and session lifetime. */
         can_connect: boolean;
         mail_from: string | null;
         panel_backup_key: boolean;

@@ -38,6 +38,8 @@ class PanelSettingsRequest extends FormRequest
      */
     public function rules(): array
     {
+        $owner = $this->user()?->isOwner() === true;
+
         return array_intersect_key([
             'suspend_mode' => ['required', Rule::enum(SuspendMode::class)],
             'shutdown_timeout_seconds' => ['required', 'integer', 'min:10', 'max:3600'],
@@ -77,11 +79,12 @@ class PanelSettingsRequest extends FormRequest
             'verify_dns_name' => ['nullable', 'string', 'max:253', new Hostname],
             // Where the panel may be opened from (docs/adr/0080).
             'panel_networks' => ['nullable', 'string', 'max:4000', new NetworkList],
-            'session_lifetime_minutes' => ['required', 'integer', 'min:5', 'max:10080'],
+            // Others send these three unchanged; withValidator() refuses anything else.
+            'session_lifetime_minutes' => ! $owner ? ['nullable'] : ['required', 'integer', 'min:5', 'max:10080'],
             'update_checks' => ['required', 'boolean'],
-            'internet_time' => ['required', 'boolean'],
-            // Two of them have to agree (docs/adr/0077).
-            'time_sources' => ['required', 'string', 'max:1000', function (string $attribute, mixed $value, Closure $fail) {
+            'internet_time' => ! $owner ? ['nullable'] : ['required', 'boolean'],
+            // Two of them have to agree (docs/adr/0077). Switched off, the saved ones stay.
+            'time_sources' => ! $owner || ! $this->boolean('internet_time') ? ['nullable', 'string', 'max:1000'] : ['required', 'string', 'max:1000', function (string $attribute, mixed $value, Closure $fail) {
                 $sources = is_string($value) ? self::lines($value) : [];
 
                 if (count($sources) < 2 || count($sources) > 5) {
@@ -224,6 +227,20 @@ class PanelSettingsRequest extends FormRequest
                 $validator->errors()->add('audit_retention_days', __('Only Owners may change how long the activity log is kept.'));
             }
 
+            foreach ($this->user()?->isOwner() ? [] : PanelSettings::OWNERS_ONLY as $key) {
+                $sent = $data[$key] ?? null;
+                $same = match (true) {
+                    ! array_key_exists($key, $data) => true,
+                    $key === 'time_sources' => is_string($sent) && self::lines($sent) === PanelSettings::get($key),
+                    $key === 'internet_time' => $this->boolean($key) === (bool) PanelSettings::get($key),
+                    default => is_numeric($sent) && (int) $sent === (int) PanelSettings::get($key),
+                };
+
+                if (! $same) {
+                    $validator->errors()->add($key, __('Only Owners may change this.'));
+                }
+            }
+
             // Who may lock others out, and never oneself (docs/adr/0080).
             if (array_key_exists('panel_networks', $data) && ! $validator->errors()->has('panel_networks')) {
                 $networks = NetworkList::canonical(is_string($data['panel_networks']) ? $data['panel_networks'] : null);
@@ -354,6 +371,12 @@ class PanelSettingsRequest extends FormRequest
         // Validation refused any change by others than Owners, so nothing of theirs is saved.
         if (! array_key_exists('panel_networks', $data) || ! $this->user()?->isOwner()) {
             unset($values['panel_networks']);
+        }
+
+        if (! $this->user()?->isOwner()) {
+            $values = array_diff_key($values, array_flip(PanelSettings::OWNERS_ONLY));
+        } elseif (! $this->boolean('internet_time')) {
+            unset($values['time_sources']);
         }
 
         // Only the page's category: the other settings keep their values.

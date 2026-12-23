@@ -2392,6 +2392,7 @@
     "Test email": "Test e-postası",
     "This is a test email from the panel. If you can read it, the mail server is set up correctly.": "Bu, panelden gönderilen bir deneme e-postası. Okuyabiliyorsanız e-posta sunucusu doğru ayarlanmış.",
     "Set it up": "Ayarla",
+    "Only Owners may change this.": "Bunu yalnızca Sahipler değiştirebilir.",
     "Settings saved.": "Ayarlar kaydedildi.",
     "Some of these values still come from .env or the defaults. Once you save this page, the values here are used and the .env variables are ignored.": "Bu değerlerin bazıları hâlâ .env'den veya varsayılanlardan geliyor. Bu sayfayı kaydettiğinizde buradaki değerler kullanılır ve .env değişkenleri dikkate alınmaz.",
     "Moving servers": "Sunucu taşıma",

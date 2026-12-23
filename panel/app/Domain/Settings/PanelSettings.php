@@ -26,6 +26,9 @@ final class PanelSettings
 
     public const array CONSOLE_KEYBOARDS = ['us', 'gb', 'tr-q', 'tr-f', 'de', 'fr'];
 
+    /** Whose clock the panel trusts and how long someone stays signed in: only Owners change these (docs/adr/0081). */
+    public const array OWNERS_ONLY = ['internet_time', 'time_sources', 'session_lifetime_minutes'];
+
     /**
      * Each setting and the config/proxmotion.php key it overrides.
      */

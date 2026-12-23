@@ -16,6 +16,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
@@ -94,6 +95,14 @@ class InternetClockTest extends TestCase
         $this->assertSame(0, InternetClock::offsetMs());
         $this->assertSame('unknown', app(PanelHealthSource::class)->clock()[0]->status);
         // Not tried again every minute.
+        $this->assertFalse(MeasureClock::due());
+    }
+
+    public function test_the_scheduler_goes_on_without_a_database(): void
+    {
+        PanelSettings::flush();
+        Schema::drop('settings');
+
         $this->assertFalse(MeasureClock::due());
     }
 

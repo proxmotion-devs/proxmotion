@@ -728,11 +728,16 @@ const {
                     label="Sign out after (minutes)"
                     for="session_lifetime_minutes"
                     :error="form.errors.session_lifetime_minutes"
-                    hint="An administrator who does nothing for this long signs in again. 5 to 10080."
+                    :hint="
+                        environment.can_connect
+                            ? 'An administrator who does nothing for this long signs in again. 5 to 10080.'
+                            : 'Only Owners may change this.'
+                    "
                     class="max-w-xs"
                 >
                     <Input
                         id="session_lifetime_minutes"
+                        :disabled="!environment.can_connect"
                         v-model.number="form.session_lifetime_minutes"
                         type="number"
                         min="5"
@@ -944,6 +949,7 @@ const {
                 <label class="flex items-start gap-2 text-sm">
                     <Checkbox
                         id="internet_time"
+                        :disabled="!environment.can_connect"
                         :model-value="form.internet_time"
                         @update:model-value="
                             (checked) => (form.internet_time = checked === true)
@@ -965,10 +971,15 @@ const {
                     label="Time sources"
                     for="time_sources"
                     :error="form.errors.time_sources"
-                    hint="HTTPS addresses, one per line, 2 to 5. Two of them have to agree."
+                    :hint="
+                        environment.can_connect
+                            ? 'HTTPS addresses, one per line, 2 to 5. Two of them have to agree.'
+                            : 'Only Owners may change this.'
+                    "
                 >
                     <textarea
                         id="time_sources"
+                        :disabled="!environment.can_connect"
                         v-model="form.time_sources"
                         rows="3"
                         class="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"

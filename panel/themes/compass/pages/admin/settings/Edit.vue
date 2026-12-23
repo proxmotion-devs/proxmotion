@@ -29,6 +29,13 @@ const {
     panelBackupTargetLabels,
     togglePanelBackupTarget,
 } = usePanelSettings(props);
+const ownersOnly = [
+    'internet_time',
+    'time_sources',
+    'session_lifetime_minutes',
+];
+const locked = (key: string) =>
+    !props.environment.can_connect && ownersOnly.includes(key);
 type Field = keyof ReturnType<typeof form.data>;
 const fields = computed(() =>
     props.fields.filter((key): key is Field => Object.hasOwn(form.data(), key)),
@@ -240,6 +247,7 @@ function confirmStart() {
                 <input
                     v-else-if="typeof form[key] === 'boolean'"
                     type="checkbox"
+                    :disabled="locked(key)"
                     v-model="form[key]"
                 />
                 <textarea
@@ -250,9 +258,11 @@ function confirmStart() {
                         key === 'notification_recipients'
                     "
                     v-model="form[key]"
+                    :disabled="locked(key)"
                 />
                 <input
                     v-else
+                    :disabled="locked(key)"
                     v-model="form[key]"
                     :type="
                         typeof settings[key] === 'number' ? 'number' : 'text'

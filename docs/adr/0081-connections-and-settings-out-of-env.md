@@ -51,7 +51,9 @@ reason still holds and shapes the rules below.
    server when something first sends mail in a request and before every queue
    job.
 8. **More settings on *Panel settings*:** the session lifetime (*Security*),
-   the daily update check, internet time and its sources (*General*).
+   the daily update check, internet time and its sources (*General*). Only Owners
+   change the session lifetime and the clock: a wrong time would make expired
+   codes and links valid again.
 
 What stays in `.env`:
 

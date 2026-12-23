@@ -86,9 +86,23 @@ final class PanelBackupStore
             return [];
         }
 
-        $settings = Connections::saved($target) ?? config("proxmotion.panel_backups.{$target}");
+        $settings = self::saved($target) ?? config("proxmotion.panel_backups.{$target}");
 
         return is_array($settings) ? $settings : [];
+    }
+
+    /**
+     * Without a database (fetching a backup onto a new panel) only .env is left.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function saved(string $target): ?array
+    {
+        try {
+            return Connections::saved($target);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     public function isConfigured(string $target): bool
@@ -251,7 +265,7 @@ final class PanelBackupStore
             'sftp' => array_filter([
                 'driver' => 'sftp',
                 // Checked and pinned at every use when an Owner entered it; .env is the installation's own.
-                'host' => Connections::source('sftp') === 'panel' ? StorageConnection::address((string) $settings['host']) : $settings['host'],
+                'host' => self::saved('sftp') !== null ? StorageConnection::address((string) $settings['host']) : $settings['host'],
                 'port' => (int) $settings['port'],
                 'username' => $settings['username'],
                 'password' => ($settings['password'] ?? null) ?: null,

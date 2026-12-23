@@ -13,6 +13,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -182,6 +184,45 @@ class ConnectionsTest extends TestCase
         $this->delete(route('admin.settings.connections.destroy', 's3'));
         $store->disk('s3');
         $this->assertSame('from-env', config('filesystems.disks.panel-backup-s3.bucket'));
+    }
+
+    public function test_a_backup_is_fetched_without_a_database(): void
+    {
+        config([
+            'proxmotion.panel_backups.directory' => $directory = sys_get_temp_dir().'/pmx-fetch-'.uniqid(),
+            'proxmotion.panel_backups.s3' => ['bucket' => 'from-env', 'key' => 'k', 'secret' => 's', 'region' => 'us-east-1', 'endpoint' => null, 'prefix' => '', 'path_style' => true],
+        ]);
+        $name = 'proxmotion-20261201T000000Z-0b9d7e52-7d0c-4c4e-9a53-3a4b0c9f1d2e.pmxbackup';
+        Storage::fake('panel-backup-s3')->put($name, 'archive');
+        PanelSettings::flush();
+        Schema::drop('settings');
+
+        $this->artisan('panel-backups:fetch', ['target' => 's3', 'name' => $name])->assertSuccessful();
+        $this->assertSame('archive', file_get_contents($directory.'/'.$name));
+        File::deleteDirectory($directory);
+    }
+
+    public function test_only_owners_change_the_clock_and_the_session_lifetime(): void
+    {
+        $manager = User::factory()->withPermissions([Permission::SettingsView, Permission::SettingsManage])->withTwoFactor()->create();
+        $general = collect(PanelSettings::CATEGORIES['general'])->mapWithKeys(fn (string $key) => [$key => PanelSettings::get($key)])
+            ->put('time_sources', implode("\n", PanelSettings::get('time_sources')))->all();
+        $security = ['panel_networks' => '', 'protected_networks' => '', 'session_lifetime_minutes' => PanelSettings::get('session_lifetime_minutes')];
+        $this->actingAs($manager);
+
+        $this->put('/admin/settings/general', [...$general, 'time_sources' => "https://a.evil.example\nhttps://b.evil.example"])->assertSessionHasErrors('time_sources');
+        $this->put('/admin/settings/general', [...$general, 'internet_time' => false])->assertSessionHasErrors('internet_time');
+        $this->put('/admin/settings/security', [...$security, 'session_lifetime_minutes' => 9000])->assertSessionHasErrors('session_lifetime_minutes');
+        $this->put('/admin/settings/general', [...$general, 'timezone' => 'Europe/Berlin'])->assertSessionHasNoErrors();
+        $this->put('/admin/settings/security', $security)->assertSessionHasNoErrors();
+        $this->assertSame('Europe/Berlin', PanelSettings::get('timezone'));
+        $this->assertSame(PanelSettings::OWNERS_ONLY, array_values(array_intersect(PanelSettings::OWNERS_ONLY, PanelSettings::unsaved())));
+
+        // Switched off, sources of .env that would be refused do not stand in the way.
+        config(['proxmotion.time.sources' => ['https://one.example.com/']]);
+        $this->owner()->put('/admin/settings/general', [...$general, 'internet_time' => false, 'time_sources' => 'https://one.example.com/'])->assertSessionHasNoErrors();
+        $this->assertFalse(PanelSettings::get('internet_time'));
+        $this->put('/admin/settings/general', [...$general, 'internet_time' => true, 'time_sources' => 'https://one.example.com/'])->assertSessionHasErrors('time_sources');
     }
 
     public function test_a_target_is_tested_from_the_page(): void
