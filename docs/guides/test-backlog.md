@@ -2381,9 +2381,10 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [ ] **PN2** — Refuse a list without one's own address and a change by a non-Owner. Get back in with `panel:networks --allow` and `--clear` on a native and a Compose installation.
   - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: on the development Compose stack. The command on a native and a production Compose installation
   remains open.
-- [ ] **PN3** — Repeat PN1 behind a TLS proxy with `TRUSTED_PROXIES` set, and with a forged `X-Forwarded-For` from an untrusted address.
-  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: behind a trusted proxy over plain HTTP. A forged address from an untrusted one, `X-Real-IP`
-  and `Forwarded` are ignored; IPv6 and IPv4-mapped addresses work. Open: the proxy with TLS.
+- [x] **PN3** — Repeat PN1 behind a TLS proxy with `TRUSTED_PROXIES` set, and with a forged `X-Forwarded-For` from an untrusted address.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: behind an nginx with TLS and its default settings. A forged address from an untrusted one, `X-Real-IP`
+  and `Forwarded` are ignored; IPv6 and IPv4-mapped addresses work. Finding, fixed: that nginx
+  answered 502 for every page, as the headers were larger than its 4 KiB buffer (#447).
 - [x] **CN1** — Save an SMTP server in the panel. Receive the test mail, a password reset and a notification from a worker that was already running. Change the server and check that the worker follows. Refuse STARTTLS against a server without it.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: against a local test mail server. With STARTTLS required and not offered nothing was sent.
 - [x] **CN2** — Save the S3 and SFTP targets, test them, copy a backup to both, download and verify it. Change the server without typing the secret again, and use a wrong host key fingerprint.
