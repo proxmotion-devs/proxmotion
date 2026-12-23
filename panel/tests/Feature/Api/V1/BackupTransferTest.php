@@ -11,6 +11,7 @@ use App\Domain\Backups\BackupReader;
 use App\Domain\Backups\ExportDriver;
 use App\Domain\Backups\ExportDrivers;
 use App\Domain\Backups\StorageConnection;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\ApiScope;
 use App\Enums\BackupKind;
 use App\Enums\Permission;
@@ -86,6 +87,17 @@ final class BackupTransferTest extends ApiTestCase
         foreach (['issued', 'redeemed', 'finished'] as $action) {
             $this->assertDatabaseHas('audit_logs', ['action' => 'backup.download_'.$action]);
         }
+    }
+
+    public function test_links_lead_to_the_download_address(): void
+    {
+        $path = '/'.$this->server->uuid.'/'.$this->backup->uuid.'?';
+        $this->assertStringStartsWith(url('/').$path, $this->link());
+        PanelSettings::save(['download_url' => 'https://mirror.example.com']);
+        $url = $this->link();
+        $this->assertStringStartsWith('https://mirror.example.com'.$path, $url);
+        $this->assertSame('hello', $this->get($url)->assertOk()->streamedContent());
+        $this->get($url)->assertForbidden();
     }
 
     public function test_busy_limit_disconnect_and_expiry(): void

@@ -52,6 +52,7 @@ export type PanelSettings = {
     backups_per_node: number;
     backups_per_storage: number;
     backup_downloads: number;
+    download_url: string | null;
     backups_keep_terminated_days: number;
     verify_dns_name: string | null;
     session_lifetime_minutes: number;

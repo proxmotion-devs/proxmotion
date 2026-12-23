@@ -69,7 +69,7 @@ class PanelNetworksTest extends TestCase
         }
 
         foreach ($open as $uri) {
-            $this->assertMatchesRegularExpression('#^(up|api/v1/.+|internal/.+|branding/\{file\}|theme-assets/.+|backup-download|storage/\{path\})$#', $uri);
+            $this->assertMatchesRegularExpression('#^(up|api/v1/.+|internal/.+|branding/\{file\}|theme-assets/.+|\{server\}/\{backup\}|storage/\{path\})$#', $uri);
         }
     }
 

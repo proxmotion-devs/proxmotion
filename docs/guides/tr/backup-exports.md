@@ -37,6 +37,17 @@ Sınırsız kapsam ve yedek hedeflerini yönetme izniyle **Yedek hedefleri** say
 
 Saklama süresi tamamlanma gününden itibaren hesaplanır. Boş bırakılırsa kopya süresiz saklanır. Değişiklikler gelecekteki kopyalara uygulanır. Yeni kullanımı durdurmak için hedefi devre dışı bırakın. Bağlantıyı değiştirmek için yeni hedef ekleyin. Temizlik bitene kadar önceki kimlik bilgilerini geçerli tutun. Müşteriler için hedefi etkinleştirin ve **Paketler** altında seçin. Boş seçim müşteriye hedef sunmaz.
 
+## Ayrı indirme adresi
+
+Başka bir adres girmezseniz müşterilerin bağlantıları panelin adresine gider. `https://mirror.example.com` gibi ayrı bir adres verebilirsiniz ([ADR 0086](../../adr/0086-download-address.md)). Bağlantı o zaman `https://mirror.example.com/<sunucu>/<yedek>?…` biçimindedir, bir kez ve 60 saniye geçerlidir. Bu adda başka hiçbir şey sunulmaz, giriş sayfası da açılmaz.
+
+1. Alan adını DNS'te panel sunucusuna yönlendirin.
+2. **Doğrudan kurulum:** `sudo bash install.sh` komutunu `--download-domain mirror.example.com` ile yeniden çalıştırın. `--letsencrypt` kullanıyorsanız sertifikayı da alır. `--download-domain none` adı yeniden kaldırır. **Compose:** adı TLS proxy'nize panelle aynı hedefe ekleyin, `Host` başlığını aynen iletin ve bu ad için yanıt tamponlamayı kapatın.
+3. Adresi *Panel ayarları → Yedekler → İndirme adresi* alanına girin.
+4. Adresi tarayıcıda açın. *Bulunamadı.* yanıtı gelmelidir. Ardından bir sunucunun sayfasından yedek indirin.
+
+Panel yalnızca belirli adreslerden açılıyorsa (*Panel ayarları → Güvenlik*) indirmeler yine her yerden çalışır.
+
 ## Proxmox Backup Server
 
 Proxmox Backup Server üzerindeki bir yedek `backup-<hostname>-<zaman>.tar.gz` olarak iner ve her diskin ham imajını içerir (`drive-scsi0.img`). Panel bunu kendine ait bir API token ile okur, Proxmox VE'nin kullandığı girişle asla okumaz.

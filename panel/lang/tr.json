@@ -4454,5 +4454,9 @@
     "Namespace": "Namespace",
     "As in the storage's settings on Proxmox VE. Empty for the root namespace.": "Proxmox VE'deki depolama ayarlarında olduğu gibi. Kök namespace için boş bırakın.",
     "A token of Proxmox Backup Server with the role DatastoreReader on this datastore, e.g. panel@pbs!download.": "Bu datastore üzerinde DatastoreReader rolü olan bir Proxmox Backup Server token'ı, örneğin panel@pbs!download.",
-    "On the dashboard of Proxmox Backup Server under Show Fingerprint. A new certificate needs the new one here.": "Proxmox Backup Server ana ekranında Show Fingerprint altındadır. Sertifika değişirse yenisi buraya girilmelidir."
+    "On the dashboard of Proxmox Backup Server under Show Fingerprint. A new certificate needs the new one here.": "Proxmox Backup Server ana ekranında Show Fingerprint altındadır. Sertifika değişirse yenisi buraya girilmelidir.",
+    "Address for downloads": "İndirme adresi",
+    "A host name of its own for customers' download links. It has to lead to this panel and serves only downloads. Empty: the panel's address.": "Müşterilerin indirme bağlantıları için ayrı bir alan adı. Bu panele yönlenmelidir ve yalnızca indirme sunar. Boş: panelin adresi.",
+    "Use another host name than the panel has. Nothing else is served there.": "Panelinkinden farklı bir alan adı girin. Orada başka hiçbir şey sunulmaz.",
+    "Not found.": "Bulunamadı."
 }

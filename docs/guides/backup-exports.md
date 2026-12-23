@@ -37,6 +37,17 @@ Open **Backup targets** with unrestricted scope and the manage backup targets pe
 
 Retention counts days from completion. Empty keeps the object indefinitely. Edits affect future copies. Disable a target to stop new use. Register a new target for a different connection. Keep the previous credentials usable until cleanup finishes. To offer exports to customers, enable the target for customers and select it under **Packages**. Empty package selections offer no targets.
 
+## A download address of its own
+
+Customers' links lead to the panel's address unless you set another one, such as `https://mirror.example.com` ([ADR 0086](../adr/0086-download-address.md)). A link then reads `https://mirror.example.com/<server>/<backup>?…`. It works once and for 60 seconds. Nothing else is served under that name, not even the sign-in page.
+
+1. Point the name to the panel's server in DNS.
+2. **Native install:** run `sudo bash install.sh` again with `--download-domain mirror.example.com`. With `--letsencrypt` it also gets the certificate. `--download-domain none` removes the name again. **Compose:** add the name to your TLS proxy with the same target as the panel, passing on the `Host` header. Turn off response buffering for it.
+3. Enter the address under *Panel settings → Backups → Address for downloads*.
+4. Open the address in a browser. It should answer *Not found.* Then download a backup from a server's page.
+
+If the panel opens only from chosen addresses (*Panel settings → Security*), downloads still work from everywhere.
+
 ## Proxmox Backup Server
 
 A backup on a Proxmox Backup Server is downloaded as `backup-<hostname>-<time>.tar.gz`, which holds the raw image of every disk (`drive-scsi0.img`). The panel reads it with an API token of its own, never with the login Proxmox VE uses.

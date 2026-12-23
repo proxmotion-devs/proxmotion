@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Backups;
 
+use App\Domain\Settings\PanelSettings;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\CopyBackup;
@@ -99,7 +100,10 @@ final class BackupTransfers
             ]);
             AuditLog::record('backup.download_issued', $actor, $backup->server, ['backup' => $backup->uuid, 'export' => $uuid]);
 
-            return ['url' => URL::temporarySignedRoute('backup.download', $expires, ['nonce' => $nonce]), 'expires_at' => $expires->toIso8601String()];
+            // Signed without the host: the link leads to the download address, if there is one (ADR 0086).
+            $path = URL::temporarySignedRoute('backup.download', $expires, ['server' => $backup->server->uuid, 'backup' => $backup->uuid, 'nonce' => $nonce], absolute: false);
+
+            return ['url' => rtrim((string) (PanelSettings::get('download_url') ?? url('/')), '/').$path, 'expires_at' => $expires->toIso8601String()];
         });
     }
 }

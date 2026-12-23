@@ -12,6 +12,7 @@ use App\Domain\Servers\ServerSshKeys;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
 use App\Enums\SuspendMode;
+use App\Http\Middleware\DownloadAddress;
 use App\Rules\Hostname;
 use App\Rules\NetworkList;
 use Closure;
@@ -75,6 +76,13 @@ class PanelSettingsRequest extends FormRequest
             'backups_per_node' => ['required', 'integer', 'min:1', 'max:20'],
             'backups_per_storage' => ['required', 'integer', 'min:1', 'max:50'],
             'backup_downloads' => ['required', 'integer', 'min:1', 'max:50'],
+            // Another name than the panel's: nothing else is served there (docs/adr/0086).
+            'download_url' => ['nullable', 'string', 'max:255', str_starts_with((string) config('app.url'), 'https://') ? 'url:https' : 'url:http,https', 'regex:~\Ahttps?://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/?\z~', function (string $attribute, mixed $value, Closure $fail) {
+                // Nor the name this page was opened under, where APP_URL says another.
+                if (in_array(DownloadAddress::host($value), [DownloadAddress::host(config('app.url')), DownloadAddress::name($this->getHost())], true)) {
+                    $fail(__('Use another host name than the panel has. Nothing else is served there.'));
+                }
+            }],
             'backups_keep_terminated_days' => ['required', 'integer', 'min:0', 'max:365'],
             'verify_dns_name' => ['nullable', 'string', 'max:253', new Hostname],
             // Where the panel may be opened from (docs/adr/0080).
@@ -299,6 +307,7 @@ class PanelSettingsRequest extends FormRequest
             'backups_per_node' => fn () => (int) $data['backups_per_node'],
             'backups_per_storage' => fn () => (int) $data['backups_per_storage'],
             'backup_downloads' => fn () => (int) $data['backup_downloads'],
+            'download_url' => fn () => ($url = $optionalString('download_url')) === null ? null : strtolower(rtrim($url, '/')),
             'backups_keep_terminated_days' => fn () => (int) $data['backups_keep_terminated_days'],
             'verify_dns_name' => fn () => ($name = $optionalString('verify_dns_name')) === null ? null : strtolower($name),
             'panel_networks' => fn () => NetworkList::canonical($optionalString('panel_networks')),

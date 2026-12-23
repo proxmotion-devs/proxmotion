@@ -160,6 +160,8 @@ return [
         'per_node' => (int) env('PROXMOTION_BACKUPS_PER_NODE', 1),
         'per_storage' => (int) env('PROXMOTION_BACKUPS_PER_STORAGE', 2),
         'downloads' => (int) env('PROXMOTION_BACKUP_DOWNLOADS', 2),
+        // Where customers' download links lead to instead of APP_URL (docs/adr/0086).
+        'download_url' => env('PROXMOTION_DOWNLOAD_URL') ?: null,
         'keep_terminated_days' => (int) env('PROXMOTION_BACKUPS_KEEP_TERMINATED_DAYS', 0),
     ],
 

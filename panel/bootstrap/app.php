@@ -10,6 +10,7 @@ use App\Http\ErrorPages;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\AuthenticateConsoleProxy;
 use App\Http\Middleware\CheckCustomerMaintenance;
+use App\Http\Middleware\DownloadAddress;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureResourceScope;
@@ -51,7 +52,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->group(base_path('routes/api.php'));
 
             // No session history or Inertia props may retain the grant.
-            Route::get('backup-download', DownloadBackupController::class)->name('backup.download');
+            Route::get('{server}/{backup}', DownloadBackupController::class)->whereUuid(['server', 'backup'])->name('backup.download');
 
             // Versioned static assets for guest and admin pages need no session.
             Route::get('theme-assets/{theme}/{version}/{digest}/{file}', ThemeAssetController::class)->where(['digest' => '[a-f0-9]{64}', 'file' => '.*'])->middleware('throttle:240,1,theme-assets')->name('theme.asset');
@@ -85,6 +86,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Every response, error pages and the API included (no route, no web group).
         $middleware->append(SecurityHeaders::class);
+        $middleware->append(DownloadAddress::class);
         // Outermost: it sees the cookies of every other middleware (docs/adr/0077).
         $middleware->prepend(HostTimeCookies::class);
 
