@@ -851,6 +851,13 @@ stopped and an archive over the limit; known vulnerabilities from OSV on *Update
 email. Fixed: every real check of the components failed. See
 [backlog §20.2b and 20.2h](../guides/test-backlog.md#202h-component-vulnerabilities-108-beta6-adr-0079).
 
+Later that day (1.0.8-beta.7 candidate, development Compose stack): the panel limited to one address,
+also behind a proxy with forged headers; the mail server, S3 and SFTP targets set up in the browser,
+with an encrypted panel backup copied to both; every admin route and API endpoint called without a
+session, a permission, a CSRF token, a token or a scope; an administrator limited to one cluster on
+every admin page. Fixed: a refused page listed alerts of the other clusters to that administrator. See
+[backlog §20.2i](../guides/test-backlog.md#202i-panel-access-and-settings-out-of-env-108-adr-0080-0081).
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
