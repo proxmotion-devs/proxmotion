@@ -603,8 +603,15 @@ E1, E2, E4, E5 and E6 subsequently passed (E5 with its ZFS case on 2026-12-17). 
 The [2026-12-18 coverage audit](docs/guides/test-backlog.md#20-coverage-audit-2026-12-18) matched every
 route, job, scheduled command and ADR against the backlog and added 60 checks for features it
 had missed (administration, API tokens, bulk operations, reports, the recipe editor, settings,
-themes and background work). Through 2026-12-22, 171 of 231 in-scope checks are verified, 35 partly.
+themes and background work). Through 2026-12-23, 192 of 232 in-scope checks are verified, 20 partly.
 The checks of 1.0.7 and 1.0.8 (backlog §20.2a–20.2i) passed on 2026-12-22 and 2026-12-23 except those still unticked there.
+
+**1.0.8 lab round (2026-12-23, 1.0.8-beta.7, PVE 9.3.1)** — on a three-node cluster with Ceph and a
+standalone node, everything but Windows: K5, K14, K15, K17, K28, K30, K32, G8, TM1, T11, R3, B3, I7,
+U5, SV6, RP6, RP8, PB6, SH2, PN2 and CN3 passed. Findings, fixed: a move refused by the panel after the
+shutdown left the server off (#449); about every second repair of the usage history found its start gate
+closed (#450). Upgrades from 1.0.7 to 1.0.8-beta.7, back and again passed on a native Debian 13 install;
+upgrades and rollbacks with Compose used images of a local registry, as the published ones are private.
 
 **1.0.6-beta.3 lab smoke (2026-12-19, PVE 9.3.1)** — AD11 is partially verified:
 the development Docker panel upgraded successfully; Chrome opened noVNC and xterm.js consoles,
