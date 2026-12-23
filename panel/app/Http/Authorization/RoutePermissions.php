@@ -264,6 +264,8 @@ final class RoutePermissions
             'admin.settings.connections.update' => P::SettingsManage,
             'admin.settings.connections.destroy' => P::SettingsManage,
             'admin.settings.connections.test' => P::SettingsManage,
+            'admin.settings.google.start' => P::SettingsManage,
+            'admin.settings.google.check' => P::SettingsManage,
             'admin.settings.test-email' => P::SettingsManage,
             'admin.themes.index' => P::ThemesManage,
             'admin.themes.store' => P::ThemesManage,

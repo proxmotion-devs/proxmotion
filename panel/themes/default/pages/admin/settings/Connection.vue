@@ -23,6 +23,7 @@ const {
     submit,
     pending,
     sendTest,
+    signIn,
     forget,
 } = useConnection(props);
 </script>
@@ -45,7 +46,7 @@ const {
 
         <Notice v-if="source === 'unreadable'" tone="warning">
             {{
-                isChat
+                isChat || google
                     ? $t(
                           'The saved connection was encrypted with another APP_KEY and cannot be read. Nothing is sent. Enter it again.',
                       )
@@ -166,6 +167,57 @@ const {
             </template>
         </section>
 
+        <section
+            v-if="google"
+            class="grid gap-3 rounded-xl border p-4 text-sm"
+            data-test="google-account"
+        >
+            <p v-if="google.account">
+                {{ $t('Signed in as :account.', { account: google.account }) }}
+            </p>
+            <div v-if="google.pending" class="grid gap-2">
+                <p>
+                    {{
+                        $t(
+                            'Open the page of Google, sign in and enter this code. This page notices it by itself.',
+                        )
+                    }}
+                </p>
+                <div class="flex flex-wrap items-center gap-3">
+                    <code class="rounded-md border px-3 py-2 text-lg">{{
+                        google.pending.code
+                    }}</code>
+                    <Button variant="outline" as-child>
+                        <a
+                            :href="google.pending.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            >{{ $t('Open the page of Google') }}</a
+                        >
+                    </Button>
+                    <Spinner />
+                </div>
+            </div>
+            <div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    :disabled="
+                        pending !== null || form.isDirty || source !== 'panel'
+                    "
+                    data-test="google-sign-in"
+                    @click="signIn"
+                >
+                    <Spinner v-if="pending === 'google'" />
+                    {{
+                        google.account
+                            ? $t('Sign in again')
+                            : $t('Sign in to Google')
+                    }}
+                </Button>
+            </div>
+        </section>
+
         <div class="flex flex-wrap items-center gap-2">
             <Button type="submit" :disabled="form.processing">
                 <Save class="h-4 w-4" />
@@ -177,7 +229,8 @@ const {
                 :disabled="
                     pending !== null ||
                     form.isDirty ||
-                    (isChat && source !== 'panel')
+                    (isChat && source !== 'panel') ||
+                    (google !== null && !google.account)
                 "
                 data-test="connection-test"
                 @click="sendTest"
@@ -201,7 +254,7 @@ const {
             >
                 <Spinner v-if="pending === 'forget'" />
                 {{
-                    isChat
+                    isChat || google
                         ? $t('Remove the connection')
                         : $t('Use the values of .env again')
                 }}

@@ -22,11 +22,16 @@ final class Connections
     /** Chats: set up in the panel only, never in .env (docs/adr/0082). */
     public const array CHATS = ['telegram', 'discord'];
 
+    /** What has no values in .env. */
+    public const array PANEL_ONLY = [...self::CHATS, 'google'];
+
     /** Every field of a connection. */
     public const array FIELDS = [
         'mail' => ['mailer', 'host', 'port', 'encryption', 'username', 'password', 'from_address', 'from_name'],
         's3' => ['endpoint', 'region', 'bucket', 'prefix', 'key', 'secret', 'path_style'],
         'sftp' => ['host', 'port', 'username', 'password', 'private_key', 'root', 'host_fingerprint'],
+        // Signed in with a code (docs/adr/0083); a customer's copies may use the account too.
+        'google' => ['client_id', 'client_secret', 'refresh_token', 'account_id', 'account_email'],
         'telegram' => ['bot_token', 'chat_id', 'thread_id', 'locale', 'events', 'activity'],
         'discord' => ['webhook_url', 'locale', 'events', 'activity'],
     ];
@@ -36,6 +41,7 @@ final class Connections
         'mail' => ['password'],
         's3' => ['secret'],
         'sftp' => ['password', 'private_key'],
+        'google' => ['client_secret', 'refresh_token'],
         'telegram' => ['bot_token'],
         // Whoever has the address can post to the channel.
         'discord' => ['webhook_url'],
@@ -46,6 +52,7 @@ final class Connections
         'mail' => ['host', 'port', 'encryption', 'username'],
         's3' => ['endpoint', 'bucket', 'key'],
         'sftp' => ['host', 'port', 'username', 'host_fingerprint'],
+        'google' => ['client_id'],
         // Their secrets only ever go to Telegram and Discord.
         'telegram' => [],
         'discord' => [],
@@ -108,7 +115,7 @@ final class Connections
     public static function source(string $name): string
     {
         if (PanelSettings::connection($name) === null) {
-            return in_array($name, self::CHATS, true) ? 'none' : 'env';
+            return in_array($name, self::PANEL_ONLY, true) ? 'none' : 'env';
         }
 
         return self::saved($name) === null ? 'unreadable' : 'panel';
@@ -135,7 +142,7 @@ final class Connections
      */
     private static function fromEnvironment(string $name): array
     {
-        if (in_array($name, self::CHATS, true)) {
+        if (in_array($name, self::PANEL_ONLY, true)) {
             return [];
         }
 

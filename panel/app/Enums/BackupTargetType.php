@@ -8,4 +8,5 @@ enum BackupTargetType: string
 {
     case S3 = 's3';
     case Sftp = 'sftp';
+    case Google = 'google';
 }

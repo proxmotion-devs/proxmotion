@@ -1,13 +1,20 @@
-import { setLayoutProps, useForm } from '@inertiajs/vue3';
+import { router, setLayoutProps, useForm } from '@inertiajs/vue3';
 import { getActiveLanguage, trans } from 'laravel-vue-i18n';
-import { computed } from 'vue';
+import { computed, onUnmounted } from 'vue';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import { useUnsavedChanges } from '@/lib/unsavedChanges';
 import { edit, testEmail } from '@/routes/admin/settings';
 import { edit as connectionPage } from '@/routes/admin/settings/connections';
 import { destroy, test, update } from '@/routes/admin/settings/connections';
+import { check, start } from '@/routes/admin/settings/google';
 
-export type ConnectionName = 'mail' | 's3' | 'sftp' | 'telegram' | 'discord';
+export type ConnectionName =
+    | 'mail'
+    | 's3'
+    | 'sftp'
+    | 'google'
+    | 'telegram'
+    | 'discord';
 
 type Value = string | number | boolean | string[] | null;
 
@@ -20,6 +27,16 @@ export type ConnectionProps = {
     source: 'panel' | 'env' | 'unreadable' | 'none';
     /** Events a chat can get; empty for servers. */
     events: { value: string; label: string; default: boolean }[];
+    /** The Google account in use and a sign-in under way (docs/adr/0083). */
+    google: {
+        account: string | null;
+        pending: {
+            code: string;
+            url: string;
+            interval: number;
+            until: string;
+        } | null;
+    } | null;
 };
 
 export type ConnectionField = {
@@ -55,6 +72,12 @@ const HEADINGS = {
         title: 'SFTP server',
         description:
             "Copies of the panel's own backups go to this server. The archives are encrypted before they leave.",
+        back: 'backups',
+    },
+    google: {
+        title: 'Google Drive',
+        description:
+            "Copies of the panel's own backups, encrypted, and copies of server backups can go to this account.",
         back: 'backups',
     },
     telegram: {
@@ -107,6 +130,10 @@ function initial(
                       .map((event) => event.value),
             activity: text(values.activity, 'none'),
         };
+    }
+
+    if (connection === 'google') {
+        return { client_id: text(values.client_id), client_secret: '' };
     }
 
     if (connection === 'mail') {
@@ -329,6 +356,24 @@ export function useConnection(props: Readonly<ConnectionProps>) {
             ];
         }
 
+        if (props.connection === 'google') {
+            return [
+                {
+                    key: 'client_id',
+                    label: 'Client ID',
+                    type: 'text',
+                    placeholder: '1234567890-abc.apps.googleusercontent.com',
+                    hint: 'In the Google Cloud console: switch on the Google Drive API, then create an OAuth client of the type TVs and Limited Input devices.',
+                },
+                {
+                    key: 'client_secret',
+                    label: 'Client secret',
+                    type: 'password',
+                    hint: secretHint('client_secret'),
+                },
+            ];
+        }
+
         if (props.connection === 's3') {
             return [
                 {
@@ -423,6 +468,26 @@ export function useConnection(props: Readonly<ConnectionProps>) {
             props.connection === 'mail' ? testEmail() : test(props.connection),
             { preserveScroll: true, preserveState: true },
         );
+    /** Get a code to enter on the page of Google. */
+    const signIn = () =>
+        visit('google', start(), { preserveScroll: true, preserveState: true });
+    // The code is entered in another tab: ask until it was, or has expired.
+    const waiting = computed(() => props.google?.pending ?? null);
+    let asking = false;
+    const timer = setInterval(() => {
+        if (!waiting.value || asking || pending.value) return;
+        asking = true;
+        router.post(
+            check().url,
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onFinish: () => (asking = false),
+            },
+        );
+    }, 6000);
+    onUnmounted(() => clearInterval(timer));
     const forget = () =>
         visit('forget', destroy(props.connection), {
             preserveScroll: true,
@@ -442,6 +507,7 @@ export function useConnection(props: Readonly<ConnectionProps>) {
         submit,
         pending,
         sendTest,
+        signIn,
         forget,
     };
 }

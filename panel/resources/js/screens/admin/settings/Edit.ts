@@ -39,7 +39,7 @@ export type Props = {
         mail_from: string | null;
         panel_backup_key: boolean;
         panel_backup_mailer: boolean;
-        panel_backup_targets: ('s3' | 'sftp')[];
+        panel_backup_targets: ('s3' | 'sftp' | 'google')[];
     };
 };
 
@@ -221,9 +221,13 @@ export function useEdit(props: Readonly<Props>) {
     const panelBackupTargetLabels = {
         s3: 'S3-compatible storage',
         sftp: 'SFTP server',
+        google: 'Google Drive',
     } as const;
     const chatLabels = { telegram: 'Telegram', discord: 'Discord' } as const;
-    const togglePanelBackupTarget = (target: 's3' | 'sftp', on: boolean) => {
+    const togglePanelBackupTarget = (
+        target: 's3' | 'sftp' | 'google',
+        on: boolean,
+    ) => {
         const others = form.panel_backup_targets.filter((t) => t !== target);
         form.panel_backup_targets = on ? [...others, target] : others;
     };

@@ -20,7 +20,7 @@ defineProps<BackupTargetProps>();
                 title="Backup targets"
                 description="Configure a reader on the cluster first. Enable customer destinations on each package."
             />
-            <BackupDestination v-if="manage" />
+            <BackupDestination v-if="manage" :google="google" />
         </div>
         <p class="text-sm text-muted-foreground">
             {{
@@ -38,8 +38,12 @@ defineProps<BackupTargetProps>();
             <div class="grid gap-1">
                 <strong>{{ target.name }}</strong>
                 <span class="text-sm text-muted-foreground"
-                    >{{ target.type.toUpperCase() }} ·
-                    {{ target.is_active ? $t('Active') : $t('Disabled') }} ·
+                    >{{
+                        target.type === 'google'
+                            ? 'Google Drive'
+                            : target.type.toUpperCase()
+                    }}
+                    · {{ target.is_active ? $t('Active') : $t('Disabled') }} ·
                     {{
                         target.customers
                             ? $t('Selected packages')

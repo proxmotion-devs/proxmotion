@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Google\GoogleDrive;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BackupStorageRequest;
@@ -21,6 +22,7 @@ final class BackupTargetController extends Controller
     {
         return Inertia::render('admin/backup-targets/Index', [
             'targets' => BackupTarget::query()->orderBy('name')->get(['uuid', 'name', 'type', 'customers', 'is_active', 'retention_days']),
+            'google' => GoogleDrive::connected() !== null,
             'manage' => $user->hasPermission(Permission::BackupTargetsManage),
         ]);
     }

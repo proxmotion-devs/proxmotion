@@ -10,7 +10,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('panel-backups:fetch {target : s3 or sftp} {name : The archive file name}')]
+#[Signature('panel-backups:fetch {target : s3, sftp or google} {name : The archive file name}')]
 #[Description('Copy a panel backup from a remote target into the local backup directory, e.g. to restore it on a new host (docs/adr/0070)')]
 class FetchPanelBackup extends Command
 {
@@ -21,7 +21,7 @@ class FetchPanelBackup extends Command
         $target = $this->text($this->argument('target'));
 
         if (! in_array($target, PanelBackupStore::TARGETS, true)) {
-            $this->components->error('The target must be s3 or sftp.');
+            $this->components->error('The target must be s3, sftp or google.');
 
             return self::INVALID;
         }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Domain\Google\GoogleDrive;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,7 +16,11 @@ final class BackupStorageRequest extends FormRequest
     {
         $reader = $this->routeIs('admin.storages.reader');
         $rules = $reader ? ['type' => ['required', Rule::in(['none', 'mount', 'sftp'])]] : [
-            'type' => ['required', Rule::in(['sftp', 's3'])],
+            'type' => ['required', Rule::in(['sftp', 's3', 'google']), static function (string $attribute, mixed $value, Closure $fail): void {
+                if ($value === 'google' && GoogleDrive::connected() === null) {
+                    $fail('An Owner has to sign in to Google on Panel settings first.')->translate();
+                }
+            }],
             'name' => ['required', 'string', 'max:100'],
             'customers' => ['required', 'boolean'],
             'is_active' => ['required', 'boolean'],
@@ -48,6 +54,10 @@ final class BackupStorageRequest extends FormRequest
     /** @return array<string,mixed> */
     public function connection(): array
     {
+        if ($this->input('type') === 'google') {
+            return GoogleDrive::connected() ?? [];
+        }
+
         return $this->safe()->except(['type', 'name', 'customers', 'is_active', 'retention_days']);
     }
 }

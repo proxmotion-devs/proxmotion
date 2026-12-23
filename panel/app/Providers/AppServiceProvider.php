@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Console\Commands\UpgradePanel;
 use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Errors\ErrorSubscriber;
+use App\Domain\Google\GoogleDrive;
+use App\Domain\Google\GoogleDriveAdapter;
 use App\Domain\Health\HealthSource;
 use App\Domain\Health\PanelHealthSource;
 use App\Domain\Settings\PanelMail;
@@ -22,6 +24,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Foundation\Events\MaintenanceModeDisabled;
@@ -36,9 +40,11 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use League\Flysystem\Filesystem;
 use PragmaRX\Google2FA\Google2FA;
 use Throwable;
 
@@ -77,6 +83,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        Storage::extend('google-drive', function (Application $app, array $config): FilesystemAdapter {
+            $adapter = new GoogleDriveAdapter(GoogleDrive::with($config['account']), $config['folder']);
+
+            return new FilesystemAdapter(new Filesystem($adapter, ['throw' => true]), $adapter, $config);
+        });
         // The mail server saved on Panel settings (docs/adr/0081): when a request first sends mail,
         // and before every job of a worker, which outlives a change.
         $this->app->resolving('mail.manager', static fn () => PanelMail::apply());

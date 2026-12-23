@@ -16,6 +16,8 @@ export type BackupDestination = {
 };
 export type BackupTargetProps = {
     targets: BackupDestination[];
+    /** An Owner signed in to Google on Panel settings. */
+    google: boolean;
     manage: boolean;
 };
 

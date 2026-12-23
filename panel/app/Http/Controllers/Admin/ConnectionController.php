@@ -22,7 +22,8 @@ use Inertia\Response;
 
 /**
  * The mail server, the remote targets of panel backups (docs/adr/0081) and
- * the chats that get notifications (docs/adr/0082).
+ * the chats that get notifications (docs/adr/0082). Signing in to Google is
+ * GoogleSignInController's.
  * Owners only, after confirming their password; secrets are never shown.
  */
 class ConnectionController extends Controller
@@ -36,6 +37,7 @@ class ConnectionController extends Controller
             'values' => Connections::shown($connection),
             'secrets' => Connections::storedSecrets($connection),
             'source' => Connections::source($connection),
+            'google' => $connection === 'google' ? ['account' => Connections::saved('google')['account_email'] ?? null, 'pending' => GoogleSignInController::pending()] : null,
             'events' => in_array($connection, Connections::CHATS, true)
                 ? array_map(fn (NotificationEvent $event): array => [
                     'value' => $event->value,
@@ -68,7 +70,10 @@ class ConnectionController extends Controller
             $this->audit($request, $connection, 'settings.connection_removed', $before, []);
         }
 
-        if (in_array($connection, Connections::CHATS, true)) {
+        if ($connection === 'google') {
+            GoogleSignInController::forget();
+            $this->toast('success', 'Connection removed.');
+        } elseif (in_array($connection, Connections::CHATS, true)) {
             $errors->chatDelivered($connection);
             $this->toast('success', 'Connection removed.');
         } else {
