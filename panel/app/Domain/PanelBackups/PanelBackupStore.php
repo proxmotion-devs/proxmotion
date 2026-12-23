@@ -22,7 +22,7 @@ use Throwable;
  */
 final class PanelBackupStore
 {
-    public const array TARGETS = ['s3', 'sftp', 'google'];
+    public const array TARGETS = ['s3', 'sftp', 'smb', 'google'];
 
     private const string NAME = '/\Aproxmotion-[0-9TZ-]+-[0-9a-f-]{36}\.pmxbackup\z/';
 
@@ -114,6 +114,7 @@ final class PanelBackupStore
             's3' => filled($settings['bucket'] ?? null) && filled($settings['key'] ?? null) && filled($settings['secret'] ?? null),
             'sftp' => filled($settings['host'] ?? null) && filled($settings['username'] ?? null) && filled($settings['host_fingerprint'] ?? null)
                 && (filled($settings['password'] ?? null) || filled($settings['private_key'] ?? null)),
+            'smb' => filled($settings['host'] ?? null) && filled($settings['share'] ?? null) && filled($settings['username'] ?? null) && filled($settings['password'] ?? null),
             'google' => filled($settings['refresh_token'] ?? null),
             default => false,
         };
@@ -309,6 +310,7 @@ final class PanelBackupStore
                 'throw' => true,
                 'report' => false,
             ], fn (mixed $value): bool => $value !== null && $value !== ''),
+            'smb' => ['driver' => 'smb', 'account' => $settings, 'throw' => true, 'report' => false],
             'google' => ['driver' => 'google-drive', 'account' => $settings, 'folder' => 'Proxmotion panel backups', 'throw' => true, 'report' => false],
             default => throw new PanelBackupFailed('The target :target is not configured.', ['target' => $target]),
         };

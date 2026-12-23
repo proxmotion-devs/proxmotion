@@ -24,7 +24,7 @@ final class StorageConnection
     ];
 
     /** Resolve once per connection. Both transports connect to this literal address. */
-    public static function address(string $host): string
+    public static function address(string $host, bool $ipv4 = false): string
     {
         $host = trim($host, '[]');
         if (filter_var($host, FILTER_VALIDATE_IP)) {
@@ -39,6 +39,9 @@ final class StorageConnection
                     $addresses[] = $record['ip'] ?? $record['ipv6'];
                 }
             }
+        }
+        if ($ipv4) {
+            $addresses = array_values(array_filter($addresses, static fn (string $ip): bool => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false));
         }
         foreach ($addresses as $ip) {
             if (IpUtils::checkIp($ip, self::REFUSED)) {

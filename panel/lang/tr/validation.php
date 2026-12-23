@@ -255,6 +255,8 @@ return [
         'dns_provider' => 'DNS sağlayıcısı',
         'docs_url' => 'dokümantasyon adresi',
         'domain' => 'alan adı',
+        'base' => 'klasör',
+        'share' => 'paylaşım',
         'draft' => 'taslak',
         'drift_stopped_grace_minutes' => 'durdurulmuş sunucu drift bekleme süresi',
         'audit_retention_days' => 'etkinlik kaydı saklama süresi',

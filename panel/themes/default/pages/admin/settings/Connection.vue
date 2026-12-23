@@ -46,7 +46,7 @@ const {
 
         <Notice v-if="source === 'unreadable'" tone="warning">
             {{
-                isChat || google
+                isChat || google || connection === 'smb'
                     ? $t(
                           'The saved connection was encrypted with another APP_KEY and cannot be read. Nothing is sent. Enter it again.',
                       )
@@ -254,7 +254,7 @@ const {
             >
                 <Spinner v-if="pending === 'forget'" />
                 {{
-                    isChat || google
+                    isChat || google || connection === 'smb'
                         ? $t('Remove the connection')
                         : $t('Use the values of .env again')
                 }}

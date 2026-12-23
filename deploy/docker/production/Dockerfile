@@ -20,10 +20,11 @@ FROM php:${PHP_VERSION}-fpm-bookworm AS php
 RUN set -eux; \
     saved="$(apt-mark showmanual)"; \
     apt-get update; \
-    apt-get install -y --no-install-recommends libicu-dev libzip-dev; \
+    apt-get install -y --no-install-recommends libicu-dev libzip-dev libsmbclient-dev; \
     docker-php-ext-install -j"$(nproc)" bcmath intl opcache pcntl pdo_mysql zip; \
-    pecl install redis; \
-    docker-php-ext-enable redis; \
+    pecl install redis smbclient; \
+    docker-php-ext-enable redis smbclient; \
+    find /usr/local/lib/php/extensions -name '*.so' -exec chmod 0755 '{}' +; \
     apt-mark auto '.*' > /dev/null; \
     [ -z "$saved" ] || apt-mark manual $saved > /dev/null; \
     apt-mark auto $PHPIZE_DEPS > /dev/null; \
@@ -32,7 +33,8 @@ RUN set -eux; \
         | sort -u | xargs -r dpkg-query --search | cut -d: -f1 | sort -u | xargs -r apt-mark manual; \
     apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false; \
     rm -rf /var/lib/apt/lists/* /tmp/pear; \
-    php -m | grep -qx redis
+    php -m | grep -qx redis; \
+    php -m | grep -qx smbclient
 
 RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 COPY deploy/docker/production/php.ini "$PHP_INI_DIR/conf.d/zz-proxmotion.ini"

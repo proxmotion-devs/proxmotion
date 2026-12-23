@@ -22,6 +22,7 @@ services:
 ```
 
 * **SFTP.** Ayrı bir depolama servisinde salt okunur bir hesap kullanın. Sunucu, port, kullanıcı adı, parola veya şifresiz özel anahtar, mutlak depolama dizini ve OpenSSH SHA256 sunucu anahtarı parmak izini girin. Parmak izini depolama yöneticisinden bağımsız bir kanalla alın. Panel kimlik doğrulamadan önce parmak izini denetler. Hipervizör hesabı girmeyin.
+* **Windows veya NAS paylaşımı (SMB).** Proxmox'un kendisinin *SMB/CIFS* depolaması olarak kullandığı bir paylaşım için, örneğin QNAP veya Synology üzerinde. Sunucuyu, paylaşımı, `dump` klasörünü içeren klasörü (paylaşımın kendisi için boş) ve salt okunur bir hesabı girin. Bkz. [Windows ve NAS paylaşımları](#windows-ve-nas-paylaşımları).
 
 Kaydedip **Sına** düğmesine basın. Kapsamdaki en son kayıtlı yedekten bir bayt okunur. Yedek tutan her düğümde işlemi yineleyin. Okuyucu yapılandırıldığında uygun arşivler indirilebilir görünür. Bağlantı kesilirse veya dosya okunamazsa aktarım başarısız olabilir.
 
@@ -31,9 +32,21 @@ Sınırsız kapsam ve yedek hedeflerini yönetme izniyle **Yedek hedefleri** say
 
 * **S3** için yol içermeyen HTTPS uç noktasını, bölgeyi, kovayı, erişim anahtarını ve gizli anahtarı girin. Yol tabanlı adreslemeyi, çok parçalı yazmayı, aralıklı okumayı, üst veri sorgulamayı, iptali ve silmeyi destekleyen bir uç nokta kullanın. HTTP üzerinden aktarılan arşivi ağdaki kişiler okuyabilir veya değiştirebilir. Çalışan yükleme kimliğini kaydedemeden durursa yarım yüklemeleri iptal edecek bir yaşam döngüsü kuralı tanımlayın. Sürüm tutan kovalar silme sonrasında eski sürümleri saklayabilir.
 * **SFTP** için yukarıdaki bağlantı alanlarını doldurun. Mevcut bir dizinde yazma, okuma, listeleme ve silme yetkileri olan ayrı bir hesap kullanın. Arşivin tamamı için yeterli alan ayırın.
+* **Windows veya NAS paylaşımı (SMB)** için sunucuyu, paylaşımı, klasörü ve orada yazıp silebilen bir hesabı girin. Bkz. [Windows ve NAS paylaşımları](#windows-ve-nas-paylaşımları).
 * **Google Drive** için önce bir Sahip hesabı bağlar. Bkz. [Google Drive'ı bağlama](#google-driveı-bağlama). Drive'da arşivlerin tamamına yetecek yer olduğunu denetleyin: dolu bir Drive kopyayı başarısız kılar.
 
 Saklama süresi tamamlanma gününden itibaren hesaplanır. Boş bırakılırsa kopya süresiz saklanır. Değişiklikler gelecekteki kopyalara uygulanır. Yeni kullanımı durdurmak için hedefi devre dışı bırakın. Bağlantıyı değiştirmek için yeni hedef ekleyin. Temizlik bitene kadar önceki kimlik bilgilerini geçerli tutun. Müşteriler için hedefi etkinleştirin ve **Paketler** altında seçin. Boş seçim müşteriye hedef sunmaz.
+
+## Windows ve NAS paylaşımları
+
+Panel, Windows sunucularına ve QNAP, Synology gibi NAS cihazlarına IPv4 üzerinden, 445 numaralı portta SMB 2 veya üstüyle bağlanır.
+
+1. Kopyalar için bir paylaşım ve başka hiçbir yere erişemeyen ayrı bir hesap oluşturun. Klasör, yazılmadan önce var olmalıdır. Yalnızca kendi yönettiğiniz bir dosya sunucusunu kullanın ve klasörde DFS bağlantısı bulundurmayın: panel bu bağlantıları izler ve diğer sunucuda aynı hesapla oturum açar.
+2. Dosya sunucusunda SMB şifrelemesini açın. QNAP'ta *Denetim Masası → Ağ ve Dosya Hizmetleri → Win/Mac/NFS → Gelişmiş* altındadır, Windows'ta `Set-SmbShare -Name backups -EncryptData $true` çalıştırın. Panel, sunucu destekliyorsa trafiği şifreler, desteklemiyorsa yalnızca imzalar.
+3. Panelin adresinin dosya sunucusunun 445 numaralı portuna erişmesine izin verin. Bu portu asla internete açmayın.
+4. Panel yedekleri: Sahip olarak **Panel ayarları → Yedekler → Windows veya NAS paylaşımı (SMB) → Ayarla** sayfasını açın, kaydedin ve **Hedefi dene**'ye basın. Sunucu yedeklerinin kopyaları: bu türde bir **Yedek hedefi** ekleyin.
+
+Panelin PHP `smbclient` eklentisine ihtiyacı vardır. İmajlar ve kurulum betiği bunu getirir. Panel, native kurulumda eklentinin eksik olduğunu söylerse `apt-get install php8.4-smbclient` çalıştırın ve `php8.4-fpm` ile `proxmotion-worker` servislerini yeniden başlatın.
 
 ## Google Drive'ı bağlama
 

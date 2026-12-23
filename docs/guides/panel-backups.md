@@ -41,7 +41,7 @@ Set these on *Panel settings → Backups*:
 
 - **Schedule:** only by hand, every day, every Monday, or on the 1st of every month, at the time you choose. The time is in the panel's time zone. The scheduler checks every ten minutes, so a backup starts within ten minutes of that time.
 - **Scheduled backups kept:** older scheduled backups are deleted, locally and on the remote targets. Manual backups stay until you delete them. The newest three pre-update and the newest three pre-restore backups are kept.
-- **Remote copies:** S3-compatible storage, SFTP and [Google Drive](backup-exports.md#connect-google-drive). Every backup is kept locally first. Ticked targets then receive a copy. A target that is not set up yet cannot be ticked.
+- **Remote copies:** S3-compatible storage, SFTP, [Windows or NAS shares](backup-exports.md#windows-and-nas-shares) and [Google Drive](backup-exports.md#connect-google-drive). Every backup is kept locally first. Ticked targets then receive a copy. A target that is not set up yet cannot be ticked.
 
 An Owner sets up each target with *Set it up* next to it, after confirming their password. *Test the target* writes a small file there, reads it back and deletes it. Passwords and keys are stored encrypted and never shown again. When the server or account changes, they have to be typed again.
 

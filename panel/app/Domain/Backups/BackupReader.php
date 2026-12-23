@@ -27,7 +27,7 @@ final class BackupReader
     {
         $storage = self::storage($backup);
 
-        return $storage !== null && $storage->type !== 'pbs' && in_array($storage->reader, ['mount', 'sftp'], true)
+        return $storage !== null && $storage->type !== 'pbs' && in_array($storage->reader, ['mount', 'sftp', 'smb'], true)
             && self::file($backup) !== null && $backup->size_bytes > 0;
     }
 
@@ -38,6 +38,16 @@ final class BackupReader
         }
         $storage = self::storage($backup) ?? throw new RuntimeException;
         $config = $storage->reader_config ?? throw new RuntimeException;
+
+        if ($storage->reader === 'smb') {
+            $share = app(SmbShare::class, ['config' => $config]);
+            $name = 'dump/'.self::file($backup);
+            if ($share->size($name) !== (int) $backup->size_bytes) {
+                throw new RuntimeException;
+            }
+
+            return new Archive((int) $backup->size_bytes, static fn (int $offset, int $length): string => $share->read($name, $offset, $length));
+        }
         $base = $config['base'];
         $path = $base.'/dump/'.self::file($backup);
         $size = (int) $backup->size_bytes;

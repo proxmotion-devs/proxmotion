@@ -20,7 +20,7 @@ const {
         <p>{{ $t(heading.description) }}</p>
         <p v-if="source === 'unreadable'" role="alert">
             {{
-                isChat || google
+                isChat || google || connection === 'smb'
                     ? $t(
                           'The saved connection was encrypted with another APP_KEY and cannot be read. Nothing is sent. Enter it again.',
                       )
@@ -174,7 +174,7 @@ const {
             @click="forget"
         >
             {{
-                isChat || google
+                isChat || google || connection === 'smb'
                     ? $t('Remove the connection')
                     : $t('Use the values of .env again')
             }}

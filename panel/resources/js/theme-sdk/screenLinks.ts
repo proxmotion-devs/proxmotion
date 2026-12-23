@@ -60,7 +60,14 @@ export const screenLinks = {
     panelBackupSettings: () => panelSettingsPage('backups'),
     /** The mail server or a remote target of panel backups, for Owners. */
     connection: (
-        name: 'mail' | 's3' | 'sftp' | 'google' | 'telegram' | 'discord',
+        name:
+            | 'mail'
+            | 's3'
+            | 'sftp'
+            | 'smb'
+            | 'google'
+            | 'telegram'
+            | 'discord',
     ) => connection(name),
     billingSystems: () => billingSystems(),
     locations: () => locations(),

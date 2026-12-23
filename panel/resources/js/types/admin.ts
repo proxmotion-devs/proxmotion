@@ -114,7 +114,7 @@ export type PanelSettings = {
     panel_backup_keep: number;
     panel_backup_email: string | null;
     panel_backup_email_max_mb: number;
-    panel_backup_targets: ('s3' | 'sftp' | 'google')[];
+    panel_backup_targets: ('s3' | 'sftp' | 'smb' | 'google')[];
 };
 
 export type Cluster = {

@@ -4439,5 +4439,14 @@
     "Google does not know this client ID and secret.": "Google bu istemci kimliğini ve gizli anahtarını tanımıyor.",
     "The access was refused on the page of Google.": "Erişim, Google sayfasında reddedildi.",
     "The code has expired.": "Kodun süresi doldu.",
-    "Google did not say which account this is.": "Google bunun hangi hesap olduğunu bildirmedi."
+    "Google did not say which account this is.": "Google bunun hangi hesap olduğunu bildirmedi.",
+    "Windows or NAS share (SMB)": "Windows veya NAS paylaşımı (SMB)",
+    "Copies of the panel's own backups go to this share. The archives are encrypted before they leave.": "Panelin kendi yedeklerinin kopyaları bu paylaşıma gider. Arşivler panelden çıkmadan şifrelenir.",
+    "A Windows server or a NAS such as QNAP or Synology, on port 445.": "Windows sunucusu ya da QNAP, Synology gibi bir NAS; 445 numaralı port kullanılır.",
+    "Share": "Paylaşım",
+    "Domain": "Etki alanı",
+    "It has to exist on the share. Leave it empty for the share itself.": "Paylaşımda bulunmalıdır. Paylaşımın kendisi için boş bırakın.",
+    "The folder that contains dump. Leave it empty for the share itself.": "İçinde dump klasörü bulunan klasör. Paylaşımın kendisi için boş bırakın.",
+    "Only for accounts of a Windows domain.": "Yalnızca bir Windows etki alanındaki hesaplar için.",
+    "The PHP extension smbclient is not installed on the panel server.": "Panel sunucusunda PHP smbclient eklentisi kurulu değil."
 }

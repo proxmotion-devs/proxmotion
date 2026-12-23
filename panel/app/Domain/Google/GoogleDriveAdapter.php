@@ -4,26 +4,20 @@ declare(strict_types=1);
 
 namespace App\Domain\Google;
 
+use App\Support\Filesystem\FileStore;
 use League\Flysystem\Config;
 use League\Flysystem\FileAttributes;
-use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\UnableToCheckFileExistence;
-use League\Flysystem\UnableToCopyFile;
-use League\Flysystem\UnableToCreateDirectory;
-use League\Flysystem\UnableToDeleteDirectory;
 use League\Flysystem\UnableToDeleteFile;
-use League\Flysystem\UnableToMoveFile;
 use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToRetrieveMetadata;
-use League\Flysystem\UnableToSetVisibility;
 use League\Flysystem\UnableToWriteFile;
 use Throwable;
 
 /**
- * Panel backups in one folder of a Google Drive (docs/adr/0083): write, read
- * and delete files by name. Nothing else is needed, so nothing else works.
+ * Panel backups in one folder of a Google Drive (docs/adr/0083).
  */
-final class GoogleDriveAdapter implements FilesystemAdapter
+final class GoogleDriveAdapter extends FileStore
 {
     /** @var array<string, string> IDs of the files written here: a search may not list them yet */
     private array $written = [];
@@ -41,26 +35,6 @@ final class GoogleDriveAdapter implements FilesystemAdapter
             return $this->id($path) !== null;
         } catch (Throwable $e) {
             throw UnableToCheckFileExistence::forLocation($path, $e);
-        }
-    }
-
-    public function directoryExists(string $path): bool
-    {
-        return $path === '';
-    }
-
-    public function write(string $path, string $contents, Config $config): void
-    {
-        $stream = fopen('php://temp', 'w+b');
-
-        if ($stream === false || fwrite($stream, $contents) !== strlen($contents)) {
-            throw UnableToWriteFile::atLocation($path);
-        }
-
-        try {
-            $this->writeStream($path, $stream, $config);
-        } finally {
-            fclose($stream);
         }
     }
 
@@ -104,11 +78,6 @@ final class GoogleDriveAdapter implements FilesystemAdapter
 
             throw UnableToWriteFile::atLocation($path, $e->getMessage(), $e);
         }
-    }
-
-    public function read(string $path): string
-    {
-        return (string) stream_get_contents($this->readStream($path));
     }
 
     public function readStream(string $path)
@@ -168,50 +137,5 @@ final class GoogleDriveAdapter implements FilesystemAdapter
         }
 
         return $size === null ? throw UnableToRetrieveMetadata::fileSize($path) : new FileAttributes($path, $size);
-    }
-
-    public function deleteDirectory(string $path): void
-    {
-        throw UnableToDeleteDirectory::atLocation($path, 'Not supported.');
-    }
-
-    public function createDirectory(string $path, Config $config): void
-    {
-        throw UnableToCreateDirectory::atLocation($path, 'Not supported.');
-    }
-
-    public function setVisibility(string $path, string $visibility): void
-    {
-        throw UnableToSetVisibility::atLocation($path, 'Not supported.');
-    }
-
-    public function visibility(string $path): FileAttributes
-    {
-        throw UnableToRetrieveMetadata::visibility($path);
-    }
-
-    public function mimeType(string $path): FileAttributes
-    {
-        throw UnableToRetrieveMetadata::mimeType($path);
-    }
-
-    public function lastModified(string $path): FileAttributes
-    {
-        throw UnableToRetrieveMetadata::lastModified($path);
-    }
-
-    public function listContents(string $path, bool $deep): iterable
-    {
-        return [];
-    }
-
-    public function move(string $source, string $destination, Config $config): void
-    {
-        throw UnableToMoveFile::fromLocationTo($source, $destination);
-    }
-
-    public function copy(string $source, string $destination, Config $config): void
-    {
-        throw UnableToCopyFile::fromLocationTo($source, $destination);
     }
 }

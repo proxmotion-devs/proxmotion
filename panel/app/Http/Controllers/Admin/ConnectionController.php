@@ -70,7 +70,7 @@ class ConnectionController extends Controller
             $this->audit($request, $connection, 'settings.connection_removed', $before, []);
         }
 
-        if ($connection === 'google') {
+        if (in_array($connection, ['smb', 'google'], true)) {
             GoogleSignInController::forget();
             $this->toast('success', 'Connection removed.');
         } elseif (in_array($connection, Connections::CHATS, true)) {
