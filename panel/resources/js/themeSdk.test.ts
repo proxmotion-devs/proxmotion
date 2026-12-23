@@ -72,6 +72,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useClusterEditor',
         'useClusterList',
         'useConfirmPassword',
+        'useConnection',
         'useContainerDetails',
         'useContainerReinstall',
         'useContainerTemplates',
