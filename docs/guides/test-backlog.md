@@ -995,6 +995,14 @@ Use disposable guests in a test lab.
     grown, because their separate /boot and EFI file systems (about 1.0-1.2 GB) were not counted;
     fixed in [PR #367](https://github.com/proxmotion-devs/proxmotion/pull/367). Open: Windows
     (deferred) and reachability from the internet (no IPv6 uplink).
+  - 2026-12-23 PVE 9.3.1, panel 1.0.8, IPv4 on net0 (vmbr99) and IPv6 on net1 (vmbr0), with a
+    router and a host in another ULA network (fd42:ee::/64) as a stand-in for the internet:
+    Debian 13, Debian 12, Ubuntu 26.04, AlmaLinux 9.9 and FreeBSD 14.4, two IPv6 addresses each.
+    Finding: Linux servers got no IPv6 default route, since the kernel refuses a new address as a
+    source while its duplicate check runs (`Error: Invalid source address.`), and the address
+    script stopped there; it waits for the check now. With the fixed script run in the guests
+    every address answered from the other network, every server reached it, addresses and routes
+    came back after a restart, and a source address not assigned was dropped.
 - [ ] **V2** — Routed /64 per server → address from the /64; reachable from outside.
   - **BLOCKED** — 2026-12-18: not implemented in the panel. IpAllocator gives single IPv6 addresses
     (next offset) from the pool's shared prefix, and NetworkConfig writes ip6=<address>/<pool

@@ -183,6 +183,29 @@ make_first_ipv4() {
     done
 }
 
+# The default route with this address as the source. The kernel refuses an IPv6
+# address as a source until its duplicate check is over, one or two seconds
+# after it was added ("Invalid source address", verified 2026-12-23).
+default_route() {
+    if [ "$1" = 6 ]; then
+        tries=0
+        while [ "$tries" -lt 10 ]; do
+            state=$(ip -6 -o addr show dev "$iface" | grep -F " $3/" || true)
+            case "$state" in
+                *dadfailed*) break ;;
+                *tentative*) sleep 1 ;;
+                *) break ;;
+            esac
+            tries=$((tries + 1))
+        done
+        # An address another machine uses is no source, but the route still helps the others.
+        ip -6 route replace default via "$2" dev "$iface" onlink src "$3" 2> /dev/null ||
+            ip -6 route replace default via "$2" dev "$iface" onlink
+        return 0
+    fi
+    ip -4 route replace default via "$2" dev "$iface" onlink src "$3"
+}
+
 # The primary address of one IP version (4 or 6), when it is not the address
 # cloud-init configured: cloud-init's settings are never changed on a running
 # server, because it would treat the next boot as a new instance (ADR 0011).
@@ -213,7 +236,7 @@ apply_primary() {
                 make_first_ipv4 "$cloud"
             fi
             if valid_gateway "$gateway"; then
-                ip -"$family" route replace default via "$gateway" dev "$iface" onlink src "${primary%/*}"
+                default_route "$family" "$gateway" "${primary%/*}"
             fi
         fi
         # Back to cloud-init's own address: restore its default route once.
@@ -223,13 +246,13 @@ apply_primary() {
                 make_first_ipv4 "$cloud"
             fi
             if valid_gateway "$gateway"; then
-                ip -"$family" route replace default via "$gateway" dev "$iface" onlink src "${primary%/*}"
+                default_route "$family" "$gateway" "${primary%/*}"
             fi
             if [ "${previous%/*}" != "${primary%/*}" ] && valid "$previous" && ! grep -qxF "$previous" "$WANTED"; then
                 ip -"$family" addr del "$previous" dev "$iface" 2> /dev/null || true
                 # Removing an address can take routes with it.
                 if valid_gateway "$gateway"; then
-                    ip -"$family" route replace default via "$gateway" dev "$iface" onlink src "${primary%/*}"
+                    default_route "$family" "$gateway" "${primary%/*}"
                 fi
             fi
             rm -f "$applied"
@@ -247,7 +270,7 @@ apply_primary() {
         make_first_ipv4 "$primary"
     fi
     if valid_gateway "$gateway"; then
-        ip -"$family" route replace default via "$gateway" dev "$iface" onlink src "${primary%/*}"
+        default_route "$family" "$gateway" "${primary%/*}"
     fi
 
     for old in "$cloud" "$previous"; do
@@ -258,7 +281,7 @@ apply_primary() {
 
     # Removing an address can take routes with it.
     if valid_gateway "$gateway"; then
-        ip -"$family" route replace default via "$gateway" dev "$iface" onlink src "${primary%/*}"
+        default_route "$family" "$gateway" "${primary%/*}"
     fi
 
     echo "$primary" > "$applied"
