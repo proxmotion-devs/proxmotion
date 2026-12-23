@@ -604,7 +604,7 @@ The [2026-12-18 coverage audit](docs/guides/test-backlog.md#20-coverage-audit-20
 route, job, scheduled command and ADR against the backlog and added 60 checks for features it
 had missed (administration, API tokens, bulk operations, reports, the recipe editor, settings,
 themes and background work). Through 2026-12-22, 171 of 231 in-scope checks are verified, 35 partly.
-The checks of 1.0.7 and 1.0.8 (backlog §20.2a–20.2h) passed on 2026-12-22 and 2026-12-23 except those still unticked there.
+The checks of 1.0.7 and 1.0.8 (backlog §20.2a–20.2i) passed on 2026-12-22 and 2026-12-23 except those still unticked there.
 
 **1.0.6-beta.3 lab smoke (2026-12-19, PVE 9.3.1)** — AD11 is partially verified:
 the development Docker panel upgraded successfully; Chrome opened noVNC and xterm.js consoles,
