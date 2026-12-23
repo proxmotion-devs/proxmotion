@@ -213,6 +213,13 @@ return [
     'protected_networks' => array_values(array_filter(array_map('trim', explode(',', (string) env('PROXMOTION_PROTECTED_NETWORKS', ''))))),
 
     /*
+    | Where the staff panel may be opened from (docs/adr/0080), set on
+    | Panel settings. Empty: from everywhere. Not an .env variable, since
+    | php artisan panel:networks is the way back in.
+    */
+    'panel_networks' => [],
+
+    /*
     |--------------------------------------------------------------------------
     | Drift reports (docs/adr/0005)
     |--------------------------------------------------------------------------

@@ -300,6 +300,7 @@ it('sends only the current settings fields and keeps test mail in notifications'
     const props = reactive({
         category: 'branding',
         settings: {
+            panel_networks: [],
             protected_networks: [],
             notification_recipients: [],
             panel_backup_targets: [],

@@ -21,6 +21,9 @@ final class PanelSettings
 {
     public const array BACKUP_EMAIL = ['panel_backup_email', 'panel_backup_email_max_mb'];
 
+    /** Settings that ask for the password again when they change. */
+    public const array CONFIRMED = [...self::BACKUP_EMAIL, 'panel_networks'];
+
     public const array CONSOLE_KEYBOARDS = ['us', 'gb', 'tr-q', 'tr-f', 'de', 'fr'];
 
     /**
@@ -43,6 +46,7 @@ final class PanelSettings
         'backup_downloads' => 'backups.downloads',
         'backups_keep_terminated_days' => 'backups.keep_terminated_days',
         'verify_dns_name' => 'provisioning.verify_dns_name',
+        'panel_networks' => 'panel_networks',
         'protected_networks' => 'protected_networks',
         'drift_stopped_grace_minutes' => 'drift.stopped_grace_minutes',
         'timezone' => 'time.zone',
@@ -110,7 +114,7 @@ final class PanelSettings
     public const array CATEGORIES = [
         'general' => ['timezone', 'console_max_minutes', 'console_idle_minutes', 'console_keyboard', 'drift_stopped_grace_minutes', 'storage_warning_percent', 'storage_critical_percent', 'docs_url', 'audit_retention_days', 'error_sample_retention_days', 'error_retention_days'],
         'branding' => ['brand_name', 'brand_color', 'support_email', 'support_url'],
-        'security' => ['protected_networks'],
+        'security' => ['panel_networks', 'protected_networks'],
         'servers' => [
             'suspend_mode',
             'shutdown_timeout_seconds',

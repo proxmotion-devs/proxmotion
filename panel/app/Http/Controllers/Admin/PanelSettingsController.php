@@ -62,6 +62,7 @@ class PanelSettingsController extends Controller
             'unsaved' => array_values(array_intersect($fields, PanelSettings::unsaved())),
             'timezones' => timezone_identifiers_list(),
             'environment' => [
+                'your_address' => (string) $request->ip(),
                 'require_admin_two_factor' => (bool) config('proxmotion.require_admin_two_factor'),
                 'console_proxy' => filled(config('proxmotion.console.proxy_secret')),
                 // The mail transport stays in .env (docs/adr/0044 §3); never its host's credentials.
@@ -94,7 +95,7 @@ class PanelSettingsController extends Controller
     {
         $values = $request->settings();
 
-        foreach (PanelSettings::BACKUP_EMAIL as $key) {
+        foreach (PanelSettings::CONFIRMED as $key) {
             if (array_key_exists($key, $values) && $values[$key] !== PanelSettings::get($key)
                 && now()->unix() - (int) $request->session()->get('auth.password_confirmed_at', 0) > (int) config('auth.password_timeout', 10800)) {
                 $request->session()->put('url.intended', route('admin.settings.edit', $category));

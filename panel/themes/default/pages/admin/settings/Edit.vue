@@ -692,6 +692,38 @@ const {
         </template>
 
         <template v-if="category === 'security'">
+            <section :class="sectionClass" data-test="settings-access">
+                <Heading
+                    variant="small"
+                    title="Panel access"
+                    description="Only these addresses can open the panel, its sign-in page included. Leave it empty to open it from everywhere. The billing API and customers' consoles are not affected."
+                />
+                <FormField
+                    label="Allowed networks"
+                    for="panel_networks"
+                    :error="form.errors.panel_networks"
+                    hint="One address or CIDR per line. Changing it asks for your password."
+                >
+                    <textarea
+                        id="panel_networks"
+                        v-model="form.panel_networks"
+                        rows="4"
+                        class="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+                        placeholder="203.0.113.0/24"
+                    />
+                </FormField>
+                <p class="text-sm text-muted-foreground">
+                    {{
+                        $t(
+                            "Your address now: :address. If it is your proxy's address, set TRUSTED_PROXIES first. Locked out? Run :command on the server.",
+                            {
+                                address: environment.your_address,
+                                command: 'php artisan panel:networks --clear',
+                            },
+                        )
+                    }}
+                </p>
+            </section>
             <section :class="sectionClass" data-test="settings-isolation">
                 <Heading
                     variant="small"

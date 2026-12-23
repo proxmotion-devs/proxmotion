@@ -28,6 +28,7 @@ export type Props = {
     /** Every time zone PHP knows. */
     timezones: string[];
     environment: {
+        your_address: string;
         require_admin_two_factor: boolean;
         console_proxy: boolean;
         mailer: string;
@@ -72,6 +73,7 @@ export function useEdit(props: Readonly<Props>) {
         backups_keep_terminated_days:
             props.settings.backups_keep_terminated_days,
         verify_dns_name: props.settings.verify_dns_name ?? '',
+        panel_networks: props.settings.panel_networks.join('\n'),
         protected_networks: props.settings.protected_networks.join('\n'),
         drift_stopped_grace_minutes: props.settings.drift_stopped_grace_minutes,
         timezone: props.settings.timezone,

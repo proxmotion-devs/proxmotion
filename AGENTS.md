@@ -452,6 +452,7 @@ php artisan components:check      # check production packages and offered fixes 
 php artisan nodes:stats           # read the nodes' live figures for the dashboard (scheduled every 10 s, reads at the interval of Panel settings; --force reads now, ADR 0059)
 php artisan servers:stats         # broadcast the live figures of watched servers (scheduled every 10 s; nothing with BROADCAST_CONNECTION=log, ADR 0036)
 php artisan usage:collect         # count traffic, act on traffic quotas and usage limits (scheduled every 5 min, ADR 0039)
+php artisan panel:networks        # show the addresses the panel may be opened from; --allow=<address or CIDR> adds one, --clear opens it to everyone (ADR 0080)
 php artisan clock:measure          # compare this host's clock with internet time and correct the panel's (scheduled, every 5 min; ADR 0077)
 php artisan errors:collect        # record what the health checks find and replay errors spooled while the database was down (scheduled every 5 min, ADR 0073); errors:prune runs daily
 php artisan proxmotion:install    # production install: requirements, APP_KEY, migrate, first administrator, caches (ADR 0052; never `migrate --seed` in production)
@@ -523,6 +524,7 @@ This panel manages customer infrastructure and is internet-facing. Agents **must
     - A new route that binds a scoped model is covered by `admin.scope`.
     - Errors are read only through `ErrorGroup::visibleTo()` (the permission of the affected record and the resource scope; errors without a placement only for unrestricted users). Nothing reaches the error center unsanitized: build an `ErrorEvent` with the code's own parameters, never a body, header, query string, input or output (ADR 0073 §4).
     - Audit entries are append-only: never update or delete them, and pass the acting user or token to `AuditLog::record()` so the snapshots are right. A new reading of `audit_logs` goes through `AuditLog::visibleTo()`. Every panel user must confirm TOTP 2FA before any admin page opens (`2fa` middleware; unset, `PROXMOTION_REQUIRE_ADMIN_2FA` is `true` unless `APP_ENV=local`, and the installers write `true`; `false` only for local development). Users cannot delete their own accounts. Creating an administrator is audited. Session cookies `Secure`, `HttpOnly`, `SameSite=Lax`.
+    - **Panel access** (ADR 0080): *Panel settings → Security* may limit the addresses the panel opens from (`RestrictPanelNetworks`, first in the `web` group; the customer console stays open). A route outside the `web` group must be listed in `PanelNetworksTest`.
 11. `.env` and real credentials are never committed; only `.env.example`.
 12. **Open source hygiene:** no secrets, internal hostnames, real IPs or customer data in code, fixtures, docs, screenshots or commit history. Fixtures use documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`) and `example.com`. Vulnerabilities are reported per `SECURITY.md`, not in public issues.
 13. Agents **never perform write operations against a real Proxmox server, a live WHMCS or a live Virtualizor**, unless the user explicitly asks; use faked HTTP tests and the local dev environment.

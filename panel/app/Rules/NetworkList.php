@@ -10,7 +10,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
  * Addresses and networks in CIDR notation, one per line or comma-separated,
- * at most 100 (protected networks, docs/adr/0034).
+ * at most 100 (protected networks, docs/adr/0034; panel access, docs/adr/0080).
  */
 class NetworkList implements ValidationRule
 {
@@ -29,7 +29,7 @@ class NetworkList implements ValidationRule
         }
 
         if (count($entries) > self::MAX) {
-            $fail(__('Enter at most 100 protected networks.'));
+            $fail(__('Enter at most 100 networks.'));
         }
     }
 

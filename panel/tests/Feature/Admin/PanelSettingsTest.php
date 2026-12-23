@@ -34,6 +34,7 @@ class PanelSettingsTest extends AdminTestCase
             'backup_downloads' => 3,
             'backups_keep_terminated_days' => 14,
             'verify_dns_name' => 'Example.org',
+            'panel_networks' => '',
             'protected_networks' => "198.51.100.0/24\n203.0.113.7, 198.51.100.0/24",
             'drift_stopped_grace_minutes' => 30,
             'timezone' => 'Europe/Berlin',
