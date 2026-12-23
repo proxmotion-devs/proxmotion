@@ -10,12 +10,15 @@ import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 const props = defineProps<{
     storage?: number;
+    /** Whether the storage is a Proxmox Backup Server. */
+    pbs?: boolean;
     reader?: string;
     target?: BackupDestination;
     google?: boolean;
 }>();
 const { show, open, editing, save, form, pending, test } = useBackupDestination(
     props.storage,
+    props.pbs,
 );
 </script>
 <template>
@@ -70,15 +73,22 @@ const { show, open, editing, save, form, pending, test } = useBackupDestination(
                     <option v-if="storage" value="none">
                         {{ $t('Disabled') }}
                     </option>
-                    <option v-if="storage" value="mount">
-                        {{ $t('Read-only mount') }}
+                    <option v-if="pbs" value="pbs">
+                        Proxmox Backup Server
                     </option>
-                    <option v-else value="s3">S3</option>
-                    <option value="sftp">SFTP</option>
-                    <option value="smb">
-                        {{ $t('Windows or NAS share (SMB)') }}
-                    </option>
-                    <option v-if="!storage" value="google">Google Drive</option>
+                    <template v-else>
+                        <option v-if="storage" value="mount">
+                            {{ $t('Read-only mount') }}
+                        </option>
+                        <option v-else value="s3">S3</option>
+                        <option value="sftp">SFTP</option>
+                        <option value="smb">
+                            {{ $t('Windows or NAS share (SMB)') }}
+                        </option>
+                        <option v-if="!storage" value="google">
+                            Google Drive
+                        </option>
+                    </template>
                 </select>
             </FormField>
             <p
@@ -118,6 +128,47 @@ const { show, open, editing, save, form, pending, test } = useBackupDestination(
                         type="password"
                         autocomplete="new-password"
                         required
+                /></FormField>
+            </template>
+            <template v-if="form.type === 'pbs'">
+                <FormField
+                    label="Server"
+                    hint="The address of the Proxmox Backup Server itself."
+                    :error="form.errors.host"
+                    ><Input v-model="form.host" required
+                /></FormField>
+                <FormField label="Port" :error="form.errors.port"
+                    ><Input v-model.number="form.port" type="number" required
+                /></FormField>
+                <FormField label="Datastore" :error="form.errors.datastore"
+                    ><Input v-model="form.datastore" required
+                /></FormField>
+                <FormField
+                    label="Namespace"
+                    hint="As in the storage's settings on Proxmox VE. Empty for the root namespace."
+                    :error="form.errors.namespace"
+                    ><Input v-model="form.namespace"
+                /></FormField>
+                <FormField
+                    label="API token ID"
+                    hint="A token of Proxmox Backup Server with the role DatastoreReader on this datastore, e.g. panel@pbs!download."
+                    :error="form.errors.username"
+                    ><Input v-model="form.username" autocomplete="off" required
+                /></FormField>
+                <FormField
+                    label="API token secret"
+                    :error="form.errors.password"
+                    ><Input
+                        v-model="form.password"
+                        type="password"
+                        autocomplete="new-password"
+                        required
+                /></FormField>
+                <FormField
+                    label="Certificate fingerprint (SHA-256)"
+                    hint="On the dashboard of Proxmox Backup Server under Show Fingerprint. A new certificate needs the new one here."
+                    :error="form.errors.fingerprint"
+                    ><Input v-model="form.fingerprint" required
                 /></FormField>
             </template>
             <template v-if="form.type === 'smb'">

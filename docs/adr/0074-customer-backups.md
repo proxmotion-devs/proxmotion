@@ -108,7 +108,7 @@ verified API-based reader through `app/Proxmox/` or an administrator-managed
 storage reader restricted to the recorded backup object. Never add SSH to
 a hypervisor, host filesystem browsing or broader Proxmox VM/storage
 privileges ([ADR 0071](0071-pool-only-visibility.md)). PBS backups are not
-single vzdump files: export stays unavailable there until an API-supported
+single vzdump files (downloads since [ADR 0085](0085-proxmox-backup-server-downloads.md)): export stays unavailable there until an API-supported
 materialization path and its permissions are verified. Unsupported sources
 return a stable `backup_export_unavailable` reason. The panel-host agent of
 [ADR 0072](0072-host-agent.md) must not become a hypervisor agent to solve

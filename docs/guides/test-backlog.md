@@ -2520,6 +2520,15 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [ ] **SM3** — A wrong password, a missing folder, a full share and a file server that is switched off
   fail with their reason.
 
+### 20.2l Downloads from Proxmox Backup Server (ADR 0085)
+
+- [ ] **PD1** — A server backed up to a Proxmox Backup Server: the reader's test, a customer download
+  through the signed link, the image's checksum equal to the disk's, a VM booted from it. (2026-12-23, PBS 4.2.16: the reader alone read a 1 GiB disk of a real
+  backup into an archive with 16 MB of memory, the image's checksum equal to the disk's.)
+- [ ] **PD2** — A wrong fingerprint, a token without the role, an encrypted backup and a backup server
+  that stops during a download fail without a whole-looking archive. (2026-12-23: a wrong fingerprint, a wrong secret and a closed port
+  were refused.)
+
 ### 20.2j Google Drive (ADR 0083)
 
 - [ ] **GD1** — Connect a real Google account with a client of its own. The code is accepted, the test

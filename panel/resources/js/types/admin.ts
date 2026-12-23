@@ -1203,6 +1203,8 @@ export type ServerSnapshots = {
 /** A backup of a server made by vzdump (docs/adr/0051 §4). */
 export type ServerBackup = {
     downloadable?: boolean;
+    /** Whether it can also be copied to a backup target. */
+    exportable?: boolean;
     exports?: {
         id: string;
         target: { id: string; name: string };

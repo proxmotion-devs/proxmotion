@@ -40,7 +40,7 @@ final class BackupTransfers
         return DB::transaction(function () use ($source, $uuid, $actor) {
             $backup = self::lock($source->server, $source->id, $actor);
             $target = BackupTarget::available($actor instanceof ApiToken ? $backup->server : null)->where('uuid', $uuid)->lockForUpdate()->firstOrFail();
-            if (! BackupReader::available($backup)) {
+            if (! BackupReader::exportable($backup)) {
                 throw new TransferUnavailable;
             }
             if ($backup->exports()->where('backup_target_id', $target->id)->whereIn('status', ['queued', 'running'])->exists()) {

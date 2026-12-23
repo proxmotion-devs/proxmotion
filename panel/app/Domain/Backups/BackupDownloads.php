@@ -91,7 +91,15 @@ class BackupDownloads
         };
         $deadline = microtime(true) + self::LIFETIME;
         try {
-            $archive = $export ? app(ExportDrivers::class)->for($export)->open() : BackupReader::open($backup);
+            if ($export === null && BackupReader::onBackupServer($backup)) {
+                $server = BackupReader::backupServer($backup);
+                $pieces = $server->chunks($server->disks());
+                [$size, $suffix] = [null, '.tar.gz'];
+            } else {
+                $archive = $export ? app(ExportDrivers::class)->for($export)->open() : BackupReader::open($backup);
+                $pieces = $archive->chunks();
+                [$size, $suffix] = [$archive->size, strstr((string) BackupReader::file($backup), '.vma') ?: '.vma'];
+            }
         } catch (Throwable) {
             $finish(false);
 
@@ -99,32 +107,33 @@ class BackupDownloads
         }
 
         $host = preg_replace('/[^a-z0-9.-]/i', '_', $backup->hostname);
-        $suffix = strstr((string) BackupReader::file($backup), '.vma') ?: '.vma';
         $name = 'backup-'.$host.'-'.$backup->created_at?->format('Y-m-d-His').$suffix;
 
-        return response()->streamDownload(function () use ($archive, $finish, $renew, $deadline): void {
+        return response()->streamDownload(function () use ($pieces, $finish, $renew, $deadline): void {
             $old = ignore_user_abort(true);
-            $sent = 0;
+            $whole = false;
             $renewed = microtime(true);
             try {
                 set_time_limit(self::LIFETIME);
-                while ($sent < $archive->size && ! $this->disconnected() && microtime(true) < $deadline) {
-                    $chunk = $archive->read($sent, min(1024 * 1024, $archive->size - $sent));
-                    echo $chunk;
+                foreach ($pieces as $piece) {
+                    if ($this->disconnected() || microtime(true) >= $deadline) {
+                        return;
+                    }
+                    echo $piece;
                     flush();
-                    $sent += strlen($chunk);
                     if (microtime(true) - $renewed > 60) {
                         $renew();
                         $renewed = microtime(true);
                     }
                 }
+                $whole = true;
             } catch (Throwable) {
                 // Headers are out. A short response reports failure without appending an error page.
             } finally {
-                $finish($sent === $archive->size && ! $this->disconnected());
+                $finish($whole && ! $this->disconnected());
                 ignore_user_abort((bool) $old);
             }
-        }, $name, [...self::HEADERS, 'Content-Type' => 'application/octet-stream', 'Content-Length' => (string) $archive->size]);
+        }, $name, [...self::HEADERS, 'Content-Type' => 'application/octet-stream', ...($size === null ? [] : ['Content-Length' => (string) $size])]);
     }
 
     private function busy(): Response

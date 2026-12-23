@@ -95,19 +95,21 @@ final readonly class ServerBackups
      * The server's backups, oldest first. The storage only for
      * administrators: billing systems have no use for it nor the volume.
      *
-     * @return list<array{id: string, kind: string, label: string|null, size_bytes: int|null, os_template: string|null, created_at: string|null, restorable: bool, unrestorable_reason: string|null, downloadable:bool, download_unavailable_reason:string|null, storage?: string, exports?:array<int,array<string,mixed>>}>
+     * @return list<array{id: string, kind: string, label: string|null, size_bytes: int|null, os_template: string|null, created_at: string|null, restorable: bool, unrestorable_reason: string|null, downloadable: bool, exportable: bool, download_unavailable_reason:string|null, storage?: string, exports?:array<int,array<string,mixed>>}>
      */
     public static function describe(Server $server, bool $withStorage = false): array
     {
         $storages = $server->node->storages()->get()->keyBy('name');
 
         return array_values($server->backups()->with(['osTemplate', 'node.storages', ...($withStorage ? ['exports.target'] : [])])->orderBy('id')->get()->map(function (Backup $backup) use ($server, $withStorage, $storages) {
-            $available = $server->status === ServerStatus::Active && BackupReader::available($backup);
+            $active = $server->status === ServerStatus::Active;
+            $available = $active && BackupReader::available($backup);
             $reason = self::notRestorable($backup, $server, $storages);
 
             return [
                 ...($withStorage ? ['storage' => $backup->storage, 'exports' => $backup->exports->map->describe()->all()] : []),
                 'downloadable' => $available,
+                'exportable' => $active && BackupReader::exportable($backup),
                 'download_unavailable_reason' => $available ? null : 'backup_export_unavailable',
                 'id' => $backup->uuid,
                 'kind' => $backup->kind->value,

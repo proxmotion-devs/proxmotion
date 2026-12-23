@@ -1863,7 +1863,7 @@ components:
         expires_at: { type: [string, 'null'], format: date-time }
     Backup:
       type: object
-      required: [id, kind, label, size_bytes, os_template, created_at, restorable, unrestorable_reason, downloadable, download_unavailable_reason]
+      required: [id, kind, label, size_bytes, os_template, created_at, restorable, unrestorable_reason, downloadable, exportable, download_unavailable_reason]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [manual, scheduled], description: 'Taken on request, or by the server''s backup schedule (pruned beyond the slots, oldest first).' }
@@ -1873,7 +1873,8 @@ components:
         created_at: { type: [string, 'null'], format: date-time }
         restorable: { type: boolean, description: "Whether the server's node can reach the backup's storage." }
         downloadable: { type: boolean, description: An archive reader is configured and the recorded volume is supported. }
-        download_unavailable_reason: { type: [string, 'null'], description: 'backup_export_unavailable when unsupported, including PBS.' }
+        exportable: { type: boolean, description: 'Whether it can also be copied to an export target. False for backups on a Proxmox Backup Server, which are only downloaded.' }
+        download_unavailable_reason: { type: [string, 'null'], description: 'backup_export_unavailable when no reader is configured or the backup is unsupported.' }
         unrestorable_reason: { type: [string, 'null'], description: 'Why it cannot be restored, in the language of the request; null when it can.' }
     ServerUsage:
       type: object

@@ -244,9 +244,7 @@ const {
                             />{{ $t('Download') }}
                         </Button>
                         <template
-                            v-if="
-                                backup.downloadable && backups.targets?.length
-                            "
+                            v-if="backup.exportable && backups.targets?.length"
                         >
                             <select
                                 v-model="destinations[backup.id]"

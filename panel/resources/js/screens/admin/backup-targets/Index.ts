@@ -21,7 +21,7 @@ export type BackupTargetProps = {
     manage: boolean;
 };
 
-export function useBackupDestination(storage?: number) {
+export function useBackupDestination(storage?: number, pbs = false) {
     const open = ref(false);
     const editing = ref('');
     const initial = {
@@ -38,10 +38,12 @@ export function useBackupDestination(storage?: number) {
         allow_http: false,
         base: '',
         host: '',
-        port: 22,
+        port: pbs ? 8007 : 22,
         username: '',
         share: '',
         domain: '',
+        datastore: '',
+        namespace: '',
         fingerprint: '',
         password: '',
         private_key: '',
