@@ -49,6 +49,7 @@ const {
     passwordSkipsCloudInit,
     panelBackupScheduleOptions,
     panelBackupTargetLabels,
+    chatLabels,
     togglePanelBackupTarget,
     sectionClass,
 } = usePanelSettings(props);
@@ -1552,6 +1553,40 @@ const {
                         <Link :href="screenLinks.connection('mail')">{{
                             $t('Set it up')
                         }}</Link>
+                    </Button>
+                </div>
+            </section>
+
+            <section :class="sectionClass" data-test="settings-chats">
+                <Heading
+                    variant="small"
+                    title="Telegram and Discord"
+                    description="Send events and the activity log to a chat. Each has its own choice of events and works without the email switch below."
+                />
+                <div
+                    v-for="(label, chat) in chatLabels"
+                    :key="chat"
+                    class="flex flex-wrap items-center gap-2 text-sm"
+                >
+                    <span class="w-24 font-medium">{{ label }}</span>
+                    <StatusBadge
+                        :tone="environment.chats[chat] ? 'success' : 'neutral'"
+                        :label="
+                            environment.chats[chat] ? 'Set up' : 'Not set up'
+                        "
+                    />
+                    <Button
+                        v-if="environment.can_connect"
+                        variant="outline"
+                        size="sm"
+                        class="ml-auto"
+                        as-child
+                    >
+                        <Link
+                            :href="screenLinks.connection(chat)"
+                            :data-test="`chat-${chat}`"
+                            >{{ $t('Set it up') }}</Link
+                        >
                     </Button>
                 </div>
             </section>

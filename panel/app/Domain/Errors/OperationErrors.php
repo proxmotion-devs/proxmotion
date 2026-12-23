@@ -276,6 +276,19 @@ final readonly class OperationErrors
         $this->errors->recover('webhook', 'delivery', $endpoint);
     }
 
+    /** Telegram or Discord gave up on a message (docs/adr/0082). */
+    public function chatFailed(string $chat, string $reason, ?Throwable $cause = null): void
+    {
+        $this->errors->capture(fn (): ErrorEvent => ErrorEvent::make(
+            ErrorCode::ChatDeliveryFailed, 'chat', $chat, message: $reason, parameters: ['chat' => ucfirst($chat)],
+        ), $cause);
+    }
+
+    public function chatDelivered(string $chat): void
+    {
+        $this->errors->recover('chat', $chat);
+    }
+
     public function dnsFailed(?IpPool $pool, string $address, ?Throwable $cause): void
     {
         $this->errors->capture(fn (): ErrorEvent => ErrorEvent::make(

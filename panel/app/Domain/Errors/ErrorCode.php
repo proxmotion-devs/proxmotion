@@ -44,6 +44,7 @@ enum ErrorCode: string
     // Deliveries
     case WebhookDeliveryFailed = 'webhook_delivery_failed';
     case MailDeliveryFailed = 'mail_delivery_failed';
+    case ChatDeliveryFailed = 'chat_delivery_failed';
     case DnsPublishFailed = 'dns_publish_failed';
 
     // The panel itself
@@ -126,6 +127,7 @@ enum ErrorCode: string
             self::PanelHealthFailed => ['check'],
             self::HostServiceFailed => ['unit', 'state'],
             self::PanelBackupTargetFailed => ['target'],
+            self::ChatDeliveryFailed => ['chat'],
             self::PanelUpgradeFailed => ['version'],
             self::ErrorsDropped => ['count'],
             self::Unknown => ['exception'],
@@ -153,7 +155,7 @@ enum ErrorCode: string
     public function notifies(string $source): bool
     {
         return $this->severity() !== 'warning'
-            && $this !== self::MailDeliveryFailed
+            && ! in_array($this, [self::MailDeliveryFailed, self::ChatDeliveryFailed], true)
             && ! in_array($source, ['task', 'app', 'app_run', 'sync', 'webhook', 'panel_backup'], true);
     }
 }

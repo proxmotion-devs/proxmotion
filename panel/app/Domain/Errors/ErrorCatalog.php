@@ -160,6 +160,10 @@ final class ErrorCatalog
                 'Check the MAIL_ settings of the installation and that the mail server is reachable.',
                 'Use Send a test email under Panel settings, Notifications.',
             ], 'docs/guides/native-install.md'],
+            'chat_delivery_failed' => ['A message to :chat was not sent', ':chat did not take a notification of the panel.', [
+                'Send a test message from Panel settings, Notifications: it shows the answer of the service.',
+                'Check that the bot is still in the chat, or that the webhook of the channel still exists.',
+            ], 'docs/guides/chat-notifications.md'],
             'dns_publish_failed' => ['A reverse DNS entry was not published', 'The DNS provider of the pool :pool did not accept the change for :address.', [
                 'Test the connection of the DNS provider.',
                 'Check that the reverse zone of the IP pool exists at the provider and that its credentials may change it.',

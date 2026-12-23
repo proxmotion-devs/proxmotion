@@ -1,5 +1,5 @@
 import { setLayoutProps, useForm } from '@inertiajs/vue3';
-import { trans } from 'laravel-vue-i18n';
+import { getActiveLanguage, trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import { useUnsavedChanges } from '@/lib/unsavedChanges';
@@ -7,24 +7,33 @@ import { edit, testEmail } from '@/routes/admin/settings';
 import { edit as connectionPage } from '@/routes/admin/settings/connections';
 import { destroy, test, update } from '@/routes/admin/settings/connections';
 
-export type ConnectionName = 'mail' | 's3' | 'sftp';
+export type ConnectionName = 'mail' | 's3' | 'sftp' | 'telegram' | 'discord';
 
-type Value = string | number | boolean | null;
+type Value = string | number | boolean | string[] | null;
 
-/** A server the panel signs in to (docs/adr/0081); secrets never come with it. */
+/** A server the panel signs in to (docs/adr/0081) or a chat it writes to (docs/adr/0082); secrets never come with it. */
 export type ConnectionProps = {
     connection: ConnectionName;
     values: Record<string, Value>;
     /** The secrets saved in the panel. */
     secrets: string[];
-    source: 'panel' | 'env' | 'unreadable';
+    source: 'panel' | 'env' | 'unreadable' | 'none';
+    /** Events a chat can get; empty for servers. */
+    events: { value: string; label: string; default: boolean }[];
 };
 
 export type ConnectionField = {
     key: string;
     label: string;
     hint?: string;
-    type: 'text' | 'number' | 'password' | 'textarea' | 'select' | 'checkbox';
+    type:
+        | 'text'
+        | 'number'
+        | 'password'
+        | 'textarea'
+        | 'select'
+        | 'checkbox'
+        | 'checkboxes';
     placeholder?: string;
     options?: { value: string; label: string }[];
 };
@@ -48,7 +57,27 @@ const HEADINGS = {
             "Copies of the panel's own backups go to this server. The archives are encrypted before they leave.",
         back: 'backups',
     },
+    telegram: {
+        title: 'Telegram',
+        description:
+            'A bot writes the events you choose into a Telegram chat or group.',
+        back: 'notifications',
+    },
+    discord: {
+        title: 'Discord',
+        description:
+            'The events you choose are written into a Discord channel through its webhook.',
+        back: 'notifications',
+    },
 } as const;
+
+/** Languages the panel is translated into, each in its own name. */
+const LANGUAGES = [
+    ['en', 'English'],
+    ['tr', 'Türkçe'],
+];
+
+const CHATS: ConnectionName[] = ['telegram', 'discord'];
 
 const text = (value: Value | undefined, fallback = '') =>
     value === null || value === undefined || value === ''
@@ -58,8 +87,27 @@ const text = (value: Value | undefined, fallback = '') =>
 /** What the form starts with; secrets always start empty. */
 function initial(
     props: Readonly<ConnectionProps>,
-): Record<string, string | number | boolean> {
+): Record<string, string | number | boolean | string[]> {
     const { connection, values } = props;
+
+    if (CHATS.includes(connection)) {
+        return {
+            ...(connection === 'telegram'
+                ? {
+                      bot_token: '',
+                      chat_id: text(values.chat_id),
+                      thread_id: text(values.thread_id),
+                  }
+                : { webhook_url: '' }),
+            locale: text(values.locale, getActiveLanguage()),
+            events: Array.isArray(values.events)
+                ? [...values.events]
+                : props.events
+                      .filter((event) => event.default)
+                      .map((event) => event.value),
+            activity: text(values.activity, 'none'),
+        };
+    }
 
     if (connection === 'mail') {
         const known = ['smtp', 'sendmail', 'log'].includes(text(values.mailer));
@@ -103,6 +151,7 @@ export function useConnection(props: Readonly<ConnectionProps>) {
     const form = useForm(initial(props));
     useUnsavedChanges(() => form.isDirty);
 
+    const isChat = computed(() => CHATS.includes(props.connection));
     const heading = computed(() => HEADINGS[props.connection]);
     const back = computed(() => edit(heading.value.back));
     setLayoutProps({
@@ -116,8 +165,15 @@ export function useConnection(props: Readonly<ConnectionProps>) {
     });
     const secretHint = (key: string, hint?: string) =>
         props.secrets.includes(key)
-            ? 'Saved. Leave it empty to keep it while the server and account stay the same.'
+            ? isChat.value
+                ? 'Saved. Leave it empty to keep it.'
+                : 'Saved. Leave it empty to keep it while the server and account stay the same.'
             : hint;
+
+    const toggle = (key: string, value: string, on: boolean) => {
+        const rest = (form[key] as string[]).filter((item) => item !== value);
+        form[key] = on ? [...rest, value] : rest;
+    };
 
     const fields = computed<ConnectionField[]>(() => {
         if (props.connection === 'mail') {
@@ -192,6 +248,84 @@ export function useConnection(props: Readonly<ConnectionProps>) {
                     hint: secretHint('password'),
                 },
                 ...from,
+            ];
+        }
+
+        if (isChat.value) {
+            const service: ConnectionField[] =
+                props.connection === 'telegram'
+                    ? [
+                          {
+                              key: 'bot_token',
+                              label: 'Bot token',
+                              type: 'password',
+                              hint: secretHint(
+                                  'bot_token',
+                                  'Create a bot with @BotFather in Telegram; it answers with the token.',
+                              ),
+                          },
+                          {
+                              key: 'chat_id',
+                              label: 'Chat ID',
+                              type: 'text',
+                              placeholder: '-1001234567890',
+                              hint: 'The number of the chat or group, or @name of a public channel. The bot must be a member.',
+                          },
+                          {
+                              key: 'thread_id',
+                              label: 'Topic ID',
+                              type: 'text',
+                              hint: 'Only for groups with topics.',
+                          },
+                      ]
+                    : [
+                          {
+                              key: 'webhook_url',
+                              label: 'Webhook address',
+                              type: 'password',
+                              hint: secretHint(
+                                  'webhook_url',
+                                  'In Discord: channel settings, Integrations, Webhooks, Copy webhook URL.',
+                              ),
+                          },
+                      ];
+
+            return [
+                ...service,
+                {
+                    key: 'locale',
+                    label: 'Language of the messages',
+                    type: 'select',
+                    options: LANGUAGES.map(([value, label]) => ({
+                        value,
+                        label,
+                    })),
+                },
+                {
+                    key: 'activity',
+                    label: 'Activity log',
+                    type: 'select',
+                    options: [
+                        { value: 'none', label: trans('Do not send') },
+                        {
+                            value: 'security',
+                            label: trans(
+                                'Sign-ins, access, settings and the panel itself',
+                            ),
+                        },
+                        { value: 'all', label: trans('Every entry') },
+                    ],
+                    hint: 'New entries are collected and sent once a minute: time, action, record and who did it.',
+                },
+                {
+                    key: 'events',
+                    label: 'Events',
+                    type: 'checkboxes',
+                    options: props.events.map(({ value, label }) => ({
+                        value,
+                        label: trans(label),
+                    })),
+                },
             ];
         }
 
@@ -298,5 +432,16 @@ export function useConnection(props: Readonly<ConnectionProps>) {
             },
         });
 
-    return { form, heading, back, fields, submit, pending, sendTest, forget };
+    return {
+        form,
+        heading,
+        back,
+        fields,
+        isChat,
+        toggle,
+        submit,
+        pending,
+        sendTest,
+        forget,
+    };
 }
