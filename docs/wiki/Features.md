@@ -265,7 +265,7 @@ For IPv4 pools the panel **generates the addresses** of the range. Each address 
 | **Bridged public IP** | The VPS gets a public IPv4 directly on a bridge (optional VLAN), shared subnet gateway | Built |
 | **Routed / failover IP** | Extra IPs routed to the host (OVH/Hetzner style): `/32` with an on-link gateway route, or a provider virtual MAC stored on the address | Built; the guest side checked on 10 December 2026, the provider side not |
 | **IPv6** | Per-VPS addresses from a pool; combinable with any IPv4 model | Built (address mode) |
-| **NAT VPS** | Private IP behind a per-node NAT gateway VM with a port range per customer | **(planned, Phase 9)** |
+| **NAT VPS** | Private IP behind a per-node NAT gateway VM with a port range per customer | **(planned, Phase 9; optional, for providers short of IPv4)** |
 
 ### 6.4 Anti-spoofing
 
@@ -764,7 +764,7 @@ Blesta, HostBill, Paymenter and FOSSBilling modules **(planned, Phase 9)**.
 
 ### 15.3 Virtualizor import
 
-**(planned, Phase 8; on hold since 2026-11-03)** — import users, VPS, IPs and plans from the Virtualizor Admin API with a dry-run report and idempotent re-runs, plus a guide to switch WHMCS services to the Proxmotion module while keeping service ids. Imports never delete anything.
+**(cancelled on 2026-12-24; adopt existing VMs instead, 15.1)** — was to import users, VPS, IPs and plans from the Virtualizor Admin API with a dry-run report and idempotent re-runs, plus a guide to switch WHMCS services to the Proxmotion module while keeping service ids. Imports never delete anything.
 
 ---
 
@@ -960,9 +960,9 @@ complete result for that version. Repeated failures appear in the error center.
 | 3 | Server operations, console, reinstall, rDNS, drift | Done |
 | 4 | Billing API, WHMCS and WISECP modules, webhooks | Done |
 | 5 | App Marketplace: install, order-time apps, paid apps, uninstall/upgrade/actions, logs, editor, trials, import/export, 16 recipes | Mostly done; catalogs and signing (ADR 0017) open |
-| 6 | Usage and quotas: traffic collection, graphs, throttle/suspend, `UsageUpdate` | Resource changes, guest scripts, primary address and hostname changes done early; traffic collection, quotas and usage limits with suspend/stop, WHMCS `UsageUpdate` and traffic in the billing modules done (ADR 0039); usage history with graphs in the admin panel, the API and the WHMCS client area done (ADR 0050); throttling not started |
+| 6 | Usage and quotas: traffic collection, graphs, throttle/suspend, `UsageUpdate` | Resource changes, guest scripts, primary address and hostname changes done early; traffic collection, quotas and usage limits with suspend/stop, WHMCS `UsageUpdate` and traffic in the billing modules done (ADR 0039); usage history with graphs in the admin panel, the API and the WHMCS client area done (ADR 0050); throttling to a lower speed over the quota planned for the next release |
 | 7 | Snapshots and backups, Proxmox Backup Server | Snapshots, manual backups and restore, schedules and retention done (ADR 0051, phases 1–3); Proxmox Backup Server checked on 10 December 2026 |
-| 8 | Virtualizor import, native installer, production images, branding | Install and upgrade commands (ADR 0052), branding (ADR 0053), production images (ADR 0054) and the native installer (ADR 0055) done; the Virtualizor import on hold |
+| 8 | Virtualizor import, native installer, production images, branding | Install and upgrade commands (ADR 0052), branding (ADR 0053), production images (ADR 0054) and the native installer (ADR 0055) done; the Virtualizor import cancelled |
 | 9 | NAT VPS, LXC, ISO mount, rescue mode, customer firewall, moving servers (pulled forward, see 9.4), reseller system, more billing modules | Planned |
 
 ---
