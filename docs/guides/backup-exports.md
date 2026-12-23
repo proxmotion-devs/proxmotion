@@ -42,7 +42,7 @@ Retention counts days from completion. Empty keeps the object indefinitely. Edit
 Customers' links lead to the panel's address unless you set another one, such as `https://mirror.example.com` ([ADR 0086](../adr/0086-download-address.md)). A link then reads `https://mirror.example.com/<server>/<backup>?…`. It works once and for 60 seconds. Nothing else is served under that name, not even the sign-in page.
 
 1. Point the name to the panel's server in DNS.
-2. **Native install:** run `sudo bash install.sh` again with `--download-domain mirror.example.com`. With `--letsencrypt` it also gets the certificate. **Compose:** add the name to your TLS proxy with the same target as the panel, passing on the `Host` header. Turn off response buffering for it.
+2. **Native install:** run `sudo bash install.sh` again with `--download-domain mirror.example.com`. With `--letsencrypt` it also gets the certificate. `--download-domain none` removes the name again. **Compose:** add the name to your TLS proxy with the same target as the panel, passing on the `Host` header. Turn off response buffering for it.
 3. Enter the address under *Panel settings → Backups → Address for downloads*.
 4. Open the address in a browser. It should answer *Not found.* Then download a backup from a server's page.
 

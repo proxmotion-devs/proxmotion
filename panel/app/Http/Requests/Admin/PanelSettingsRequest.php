@@ -78,7 +78,8 @@ class PanelSettingsRequest extends FormRequest
             'backup_downloads' => ['required', 'integer', 'min:1', 'max:50'],
             // Another name than the panel's: nothing else is served there (docs/adr/0086).
             'download_url' => ['nullable', 'string', 'max:255', str_starts_with((string) config('app.url'), 'https://') ? 'url:https' : 'url:http,https', 'regex:~\Ahttps?://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/?\z~', function (string $attribute, mixed $value, Closure $fail) {
-                if (DownloadAddress::host($value) === DownloadAddress::host(config('app.url'))) {
+                // Nor the name this page was opened under, where APP_URL says another.
+                if (in_array(DownloadAddress::host($value), [DownloadAddress::host(config('app.url')), DownloadAddress::name($this->getHost())], true)) {
                     $fail(__('Use another host name than the panel has. Nothing else is served there.'));
                 }
             }],

@@ -42,7 +42,7 @@ Saklama süresi tamamlanma gününden itibaren hesaplanır. Boş bırakılırsa 
 Başka bir adres girmezseniz müşterilerin bağlantıları panelin adresine gider. `https://mirror.example.com` gibi ayrı bir adres verebilirsiniz ([ADR 0086](../../adr/0086-download-address.md)). Bağlantı o zaman `https://mirror.example.com/<sunucu>/<yedek>?…` biçimindedir, bir kez ve 60 saniye geçerlidir. Bu adda başka hiçbir şey sunulmaz, giriş sayfası da açılmaz.
 
 1. Alan adını DNS'te panel sunucusuna yönlendirin.
-2. **Doğrudan kurulum:** `sudo bash install.sh` komutunu `--download-domain mirror.example.com` ile yeniden çalıştırın. `--letsencrypt` kullanıyorsanız sertifikayı da alır. **Compose:** adı TLS proxy'nize panelle aynı hedefe ekleyin, `Host` başlığını aynen iletin ve bu ad için yanıt tamponlamayı kapatın.
+2. **Doğrudan kurulum:** `sudo bash install.sh` komutunu `--download-domain mirror.example.com` ile yeniden çalıştırın. `--letsencrypt` kullanıyorsanız sertifikayı da alır. `--download-domain none` adı yeniden kaldırır. **Compose:** adı TLS proxy'nize panelle aynı hedefe ekleyin, `Host` başlığını aynen iletin ve bu ad için yanıt tamponlamayı kapatın.
 3. Adresi *Panel ayarları → Yedekler → İndirme adresi* alanına girin.
 4. Adresi tarayıcıda açın. *Bulunamadı.* yanıtı gelmelidir. Ardından bir sunucunun sayfasından yedek indirin.
 

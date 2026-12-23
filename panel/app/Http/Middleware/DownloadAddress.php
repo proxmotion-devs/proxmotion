@@ -23,17 +23,17 @@ final class DownloadAddress
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $host = self::host(config('app.url'));
+        $host = self::name($request->getHost());
 
         // The panel's own address needs no look at the settings.
-        if ($request->getHost() === $host || preg_match(self::PATH, $request->getPathInfo()) === 1) {
+        if ($host === self::host(config('app.url')) || preg_match(self::PATH, $request->getPathInfo()) === 1) {
             return $next($request);
         }
 
         // Without a database or cache nothing works anyway, and /up has to say so itself.
         $downloads = self::host(rescue(static fn (): mixed => PanelSettings::get('download_url'), null, false));
 
-        return $downloads !== null && $request->getHost() === $downloads
+        return $downloads !== null && $host === $downloads
             ? response(__('Not found.'), 404, ['Cache-Control' => 'no-store', 'Content-Type' => 'text/plain; charset=UTF-8'])
             : $next($request);
     }
@@ -42,6 +42,12 @@ final class DownloadAddress
     {
         $host = is_string($url) ? parse_url($url, PHP_URL_HOST) : null;
 
-        return is_string($host) ? strtolower($host) : null;
+        return is_string($host) ? self::name($host) : null;
+    }
+
+    /** With a dot at its end a name is still the same one, to DNS and to nginx. */
+    public static function name(string $host): string
+    {
+        return rtrim(strtolower($host), '.');
     }
 }

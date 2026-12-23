@@ -27,6 +27,7 @@ readonly INSTALLER_SCRIPT
 
 domain=""
 download_domain=""
+download_domain_removed=0
 email=""
 letsencrypt=0
 version=""
@@ -78,7 +79,7 @@ installation .env to persist a channel. Otherwise follow the installed version.
 
   --domain NAME        The panel's host name (empty: any name, HTTP only)
   --download-domain N  A second host name that serves only customers' backup downloads
-                       (then enter it on Panel settings, Backups)
+                       (then enter it on Panel settings, Backups); none removes it
   --letsencrypt        Get a Let's Encrypt certificate for --domain and serve HTTPS
                        (accepts the Let's Encrypt Subscriber Agreement)
   --email ADDRESS      Contact address for Let's Encrypt
@@ -445,6 +446,12 @@ load_saved_options() {
 }
 
 check_options() {
+    # Given over a saved name, so load_saved_options must not see it as empty.
+    if [ "$download_domain" = none ]; then
+        download_domain=""
+        download_domain_removed=1
+    fi
+
     if [ -n "$domain" ] && ! [[ "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then
         die "--domain must be a lowercase host name such as panel.example.com."
     fi
@@ -935,13 +942,18 @@ certificate_covers() {
 
 obtain_certificate() {
     [ "$letsencrypt" = 1 ] || return 0
-    certificate_covers "$domain" && certificate_covers "$download_domain" && return 0
+    # A removed name must leave the certificate, or its renewal fails once DNS drops it.
+    [ "$download_domain_removed" = 0 ] && certificate_covers "$domain" && certificate_covers "$download_domain" && return 0
 
     log "Getting a Let's Encrypt certificate for $domain${download_domain:+ and $download_domain}"
-    certbot certonly --webroot -w /var/www/letsencrypt --cert-name "$domain" --expand \
+    certbot certonly --webroot -w /var/www/letsencrypt --cert-name "$domain" --renew-with-new-domains \
         -d "$domain" ${download_domain:+-d "$download_domain"} -m "$email" \
         --agree-tos --non-interactive --deploy-hook "systemctl reload nginx" \
+        || certificate_covers "$domain" \
         || die "certbot could not get a certificate: $domain${download_domain:+ and $download_domain} must point to this server and port 80 be reachable."
+    # The panel works without the second name: an upgrade must not stop for it.
+    certificate_covers "$download_domain" \
+        || printf '\nWarning: no certificate for %s yet. It must point to this server and port 80 be reachable; then run this installer again.\n' "$download_domain" >&2
 
     render "$release/installer/nginx/site-https.conf" /etc/nginx/sites-available/proxmotion
     nginx -t -q || die "nginx refused the HTTPS configuration (nginx -t says why)."

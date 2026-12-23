@@ -34,6 +34,7 @@ final class DownloadAddressTest extends TestCase
         }
 
         $this->get('https://MIRROR.example.com/login')->assertNotFound();
+        $this->get('https://mirror.example.com./login')->assertNotFound();
         $this->get('https://panel.example.com/login')->assertOk();
     }
 
@@ -56,10 +57,13 @@ final class DownloadAddressTest extends TestCase
         $this->actingAs(User::factory()->withTwoFactor()->create());
         $settings = PanelSettings::all();
 
-        foreach (['http://mirror.example.com', 'https://mirror.example.com/backups', 'https://user@mirror.example.com', 'mirror.example.com', 'https://PANEL.example.com:8443'] as $url) {
+        foreach (['http://mirror.example.com', 'https://mirror.example.com/backups', 'https://user@mirror.example.com', 'mirror.example.com', 'https://PANEL.example.com:8443', 'https://panel.example.com.'] as $url) {
             $this->from('https://panel.example.com/admin/settings/backups')->put('https://panel.example.com/admin/settings/backups', ['download_url' => $url] + $settings)->assertSessionHasErrors('download_url');
         }
 
+        // APP_URL says another name than the one in use.
+        config(['app.url' => 'https://192.0.2.10']);
+        $this->put('https://panel.example.com/admin/settings/backups', ['download_url' => 'https://panel.example.com'] + $settings)->assertSessionHasErrors('download_url');
         $this->assertNull(PanelSettings::get('download_url'));
     }
 }
