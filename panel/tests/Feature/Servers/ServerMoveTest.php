@@ -698,6 +698,31 @@ class ServerMoveTest extends TestCase
         $this->assertSame($this->location->id, $this->server->location_id);
     }
 
+    public function test_a_target_vmid_taken_while_the_server_shuts_down_starts_it_again()
+    {
+        // Seen on PVE 9.3.1 (2026-12-23): the copy was refused and the server stayed off.
+        config(['proxmotion.moves.cross_cluster' => true]);
+        $fra = Location::factory()->create(['code' => 'fra1']);
+        app(GenerateIpAddresses::class)->handle(IpPool::factory()->for($fra)->create(['network' => '198.51.100.0/29', 'gateway' => '198.51.100.1']));
+        $pvec1 = $this->otherCluster($fra);
+        $this->proxmox->runningPolls['qmshutdown'] = 1;
+        Queue::fake([RunServerTask::class]);
+
+        $move = $this->move(new MoveTarget(node: $pvec1));
+        $this->work(0);
+        $task = $move->tasks()->sole();
+        $this->assertSame('shutdown', $task->stage);
+
+        $this->other->addVm($move->target_vmid, 'made-by-hand', 'pvec1');
+        $this->workAll($task, 1);
+
+        $this->assertSame("VMID {$move->target_vmid} is no longer free on the target cluster. Start the move again.", $task->refresh()->error);
+        $this->assertSame(ServerMoveStatus::Failed, $move->refresh()->status);
+        $this->assertSame([], $this->proxmox->remoteMigrations);
+        $this->assertSame('running', $this->proxmox->vms[$this->server->vmid]['status'], 'The server it shut down is started again.');
+        $this->assertSame('made-by-hand', $this->other->vms[$move->target_vmid]['config']['name']);
+    }
+
     public function test_the_server_page_offers_moves_and_asks_for_the_hostname_to_leave_the_cluster()
     {
         config(['proxmotion.moves.cross_cluster' => true]);
