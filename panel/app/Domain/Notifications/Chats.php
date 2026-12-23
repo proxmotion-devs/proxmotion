@@ -112,12 +112,12 @@ final readonly class Chats
             $last = Cache::get(self::activityKey($chat));
             Cache::forever(self::activityKey($chat), $newest);
 
-            // The first run only marks where to begin.
-            if (! is_int($last) || $newest <= $last) {
+            // The first run only marks where to begin. Redis gives a number back as text.
+            if (! is_numeric($last) || $newest <= (int) $last) {
                 continue;
             }
 
-            $entries = AuditLog::query()->where('id', '>', $last)->where('id', '<=', $newest);
+            $entries = AuditLog::query()->where('id', '>', (int) $last)->where('id', '<=', $newest);
 
             if ($level === 'security') {
                 $entries->where(function (Builder $query): void {

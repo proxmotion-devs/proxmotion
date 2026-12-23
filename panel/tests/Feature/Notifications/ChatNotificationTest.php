@@ -17,6 +17,7 @@ use App\Notifications\AdminAlert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -185,6 +186,29 @@ class ChatNotificationTest extends TestCase
         app()->call([$job, 'handle']);
 
         $job->assertReleased(5);
+        $job->assertNotFailed();
+    }
+
+    public function test_waiting_for_the_service_uses_up_no_attempt(): void
+    {
+        config(['queue.default' => 'database']);
+        Connections::save('discord', self::DISCORD);
+        $answers = Http::sequence();
+        foreach (range(1, 8) as $i) {
+            $answers->push(['retry_after' => 1], 429);
+        }
+        Http::fake(['discord.com/*' => $answers->push(null, 204)]);
+        SendChatMessage::dispatch('discord', 'text');
+
+        foreach (range(1, 9) as $i) {
+            $this->artisan('queue:work', ['--once' => true, '--tries' => 1, '--sleep' => 0]);
+            $this->travel(5)->seconds();
+        }
+
+        Http::assertSentCount(9);
+        $this->assertDatabaseEmpty('jobs');
+        $this->assertDatabaseEmpty('failed_jobs');
+        $this->assertDatabaseMissing('error_groups', ['code' => 'chat_delivery_failed']);
     }
 
     public function test_the_activity_log_is_collected_into_one_message(): void
@@ -199,6 +223,11 @@ class ChatNotificationTest extends TestCase
         $this->travel(1)->minutes();
         $this->artisan('chats:activity')->assertSuccessful();
         Queue::assertNothingPushed();
+
+        // Redis gives numbers back as text.
+        foreach (Connections::CHATS as $chat) {
+            Cache::forever("chat-activity:{$chat}", (string) Cache::get("chat-activity:{$chat}"));
+        }
 
         foreach (range(1, 17) as $i) {
             AuditLog::record('server.reinstalled', $user, properties: ['note' => 'never sent'], ipAddress: '192.0.2.9');

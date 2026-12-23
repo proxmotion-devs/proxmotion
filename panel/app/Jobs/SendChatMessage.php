@@ -8,6 +8,7 @@ use App\Domain\Errors\OperationErrors;
 use App\Domain\Notifications\ChatNotSent;
 use App\Domain\Notifications\Chats;
 use App\Notifications\AdminAlert;
+use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
@@ -21,7 +22,8 @@ final class SendChatMessage implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 5;
+    /** Failures; being told to wait is none, so many messages at once all arrive. */
+    public int $maxExceptions = 5;
 
     public int $timeout = 30;
 
@@ -39,7 +41,7 @@ final class SendChatMessage implements ShouldQueue
                 $chats->sendText($this->chat, $this->message, $this->url);
             }
         } catch (ChatNotSent $e) {
-            if ($e->retryAfter !== null && $this->attempts() < $this->tries) {
+            if ($e->retryAfter !== null) {
                 $this->release($e->retryAfter);
 
                 return;
@@ -51,8 +53,14 @@ final class SendChatMessage implements ShouldQueue
         $errors->chatDelivered($this->chat);
     }
 
+    /** Older news is worth no more messages. */
+    public function retryUntil(): DateTimeInterface
+    {
+        return now()->addHours(2);
+    }
+
     public function failed(?Throwable $e): void
     {
-        app(OperationErrors::class)->chatFailed($this->chat, $e instanceof ChatNotSent ? $e->getMessage() : 'The job failed.', $e);
+        app(OperationErrors::class)->chatFailed($this->chat, $e instanceof ChatNotSent ? $e->getMessage() : 'Not sent within two hours.', $e);
     }
 }

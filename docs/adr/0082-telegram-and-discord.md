@@ -33,8 +33,9 @@ webhook, where a team reads them together.
 6. **Text stays text.** Errors come from guests and Proxmox. Telegram gets no
    parse mode; for Discord Markdown is escaped and mentions are turned off.
 7. **Errors never name the address that was called**, as it holds the secret
-   (`ChatNotSent`). A message is tried five times, later when the service says
-   it got too many. A final failure opens `chat_delivery_failed` in the error
+   (`ChatNotSent`). A message is tried again after up to four failures. When the
+   service says it got too many, it waits as long as it is told, which is no
+   failure, for at most two hours. A final failure opens `chat_delivery_failed` in the error
    center, which the next message or test resolves. It notifies nobody, or a
    broken chat would report itself for ever.
 
