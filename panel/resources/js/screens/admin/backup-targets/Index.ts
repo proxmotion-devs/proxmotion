@@ -40,6 +40,8 @@ export function useBackupDestination(storage?: number) {
         host: '',
         port: 22,
         username: '',
+        share: '',
+        domain: '',
         fingerprint: '',
         password: '',
         private_key: '',

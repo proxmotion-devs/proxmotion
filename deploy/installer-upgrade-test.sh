@@ -302,22 +302,25 @@ mv "$PREFIX/releases/0.1.9/panel/vendor/autoload.php" "$suite/autoload.php"
 version=0.1.9 expect_failure "release at $PREFIX/releases/0.1.9 is incomplete" fetch_release
 mv "$suite/autoload.php" "$PREFIX/releases/0.1.9/panel/vendor/autoload.php"
 
-# An upgrade adds the SQLite extension that test restores of panel backups need, once, and
-# goes on when the package cannot be had.
+# An upgrade adds the PHP extensions earlier installs lack, once, and goes on when the packages
+# cannot be had.
 (
     modules=pdo_mysql apt=0
-    # shellcheck disable=SC2329 # called by install_sqlite_extension
+    # shellcheck disable=SC2329 # called by install_php_extensions
     /usr/bin/php8.4() { printf 'PDO\n%s\n' "$modules"; }
     # shellcheck disable=SC2329
-    apt-get() { echo "$1" >> "$suite/apt"; return "$apt"; }
+    apt-get() { echo "$1 $(tr ' ' '\n' <<< "$*" | grep '^php' | tr '\n' ' ')" >> "$suite/apt"; return "$apt"; }
     : > "$suite/apt"
-    install_sqlite_extension
-    assert_file "$suite/apt" "$(printf 'update\ninstall')"
-    modules=pdo_sqlite; : > "$suite/apt"
-    install_sqlite_extension
-    [ ! -s "$suite/apt" ] || fail "The present SQLite extension was installed again"
+    install_php_extensions
+    assert_file "$suite/apt" "$(printf 'update \ninstall php8.4-sqlite3 php8.4-smbclient ')"
+    modules=sqlite3; : > "$suite/apt"
+    install_php_extensions
+    assert_file "$suite/apt" "$(printf 'update \ninstall php8.4-smbclient ')"
+    modules=$'sqlite3\nsmbclient'; : > "$suite/apt"
+    install_php_extensions
+    [ ! -s "$suite/apt" ] || fail "Present extensions were installed again"
     modules=pdo_mysql apt=100
-    install_sqlite_extension > "$suite/result"
+    install_php_extensions > "$suite/result"
     grep -q 'could not be installed' "$suite/result" || fail "A failed package was not reported"
 )
 
@@ -338,7 +341,7 @@ backup_before_upgrade() {
     [ "${HANDOVER_FAILURE:-}" != backup ] || die 'test backup failed'
 }
 enter_upgrade_maintenance() { :; }
-install_sqlite_extension() { echo sqlite >> "$HANDOVER_LOG"; }
+install_php_extensions() { echo sqlite >> "$HANDOVER_LOG"; }
 link_shared() { :; }
 write_environment() { :; }
 grant_database_privileges() { :; }

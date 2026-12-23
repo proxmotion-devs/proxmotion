@@ -41,7 +41,7 @@ Bunlar *Panel ayarları → Yedekler* sayfasında ayarlanır:
 
 - **Zamanlama:** yalnızca elle, her gün, her pazartesi ya da her ayın 1'inde, seçtiğiniz saatte. Saat panelin saat dilimindedir. Zamanlayıcı on dakikada bir baktığı için yedek o saatten sonraki on dakika içinde başlar.
 - **Tutulan zamanlanmış yedekler:** daha eski zamanlanmış yedekler hem yerelde hem uzak hedeflerde silinir. Elle alınan yedekler siz silene kadar kalır. En yeni üç güncelleme öncesi ve en yeni üç geri yükleme öncesi yedek tutulur.
-- **Uzak kopyalar:** S3 uyumlu depolama, SFTP ve [Google Drive](backup-exports.md#google-driveı-bağlama). Her yedek önce yerelde tutulur. İşaretli hedeflere ardından bir kopya gönderilir. Henüz ayarlanmamış bir hedef işaretlenemez.
+- **Uzak kopyalar:** S3 uyumlu depolama, SFTP, [Windows veya NAS paylaşımları](backup-exports.md#windows-ve-nas-paylaşımları) ve [Google Drive](backup-exports.md#google-driveı-bağlama). Her yedek önce yerelde tutulur. İşaretli hedeflere ardından bir kopya gönderilir. Henüz ayarlanmamış bir hedef işaretlenemez.
 
 Her hedefi bir Sahip, yanındaki *Ayarla* bağlantısından, parolasını doğruladıktan sonra ayarlar. *Hedefi dene* oraya küçük bir dosya yazar, geri okur ve siler. Parolalar ve anahtarlar şifreli saklanır ve bir daha gösterilmez. Sunucu ya da hesap değişirse yeniden yazılmaları gerekir.
 

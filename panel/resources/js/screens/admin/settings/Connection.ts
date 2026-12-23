@@ -12,6 +12,7 @@ export type ConnectionName =
     | 'mail'
     | 's3'
     | 'sftp'
+    | 'smb'
     | 'google'
     | 'telegram'
     | 'discord';
@@ -74,6 +75,12 @@ const HEADINGS = {
             "Copies of the panel's own backups go to this server. The archives are encrypted before they leave.",
         back: 'backups',
     },
+    smb: {
+        title: 'Windows or NAS share (SMB)',
+        description:
+            "Copies of the panel's own backups go to this share. The archives are encrypted before they leave.",
+        back: 'backups',
+    },
     google: {
         title: 'Google Drive',
         description:
@@ -134,6 +141,17 @@ function initial(
 
     if (connection === 'google') {
         return { client_id: text(values.client_id), client_secret: '' };
+    }
+
+    if (connection === 'smb') {
+        return {
+            host: text(values.host),
+            share: text(values.share),
+            base: text(values.base),
+            domain: text(values.domain),
+            username: text(values.username),
+            password: '',
+        };
     }
 
     if (connection === 'mail') {
@@ -370,6 +388,43 @@ export function useConnection(props: Readonly<ConnectionProps>) {
                     label: 'Client secret',
                     type: 'password',
                     hint: secretHint('client_secret'),
+                },
+            ];
+        }
+
+        if (props.connection === 'smb') {
+            return [
+                {
+                    key: 'host',
+                    label: 'Server',
+                    type: 'text',
+                    placeholder: 'nas.example.com',
+                    hint: 'A Windows server or a NAS such as QNAP or Synology, on port 445.',
+                },
+                {
+                    key: 'share',
+                    label: 'Share',
+                    type: 'text',
+                    placeholder: 'backups',
+                },
+                {
+                    key: 'base',
+                    label: 'Folder',
+                    type: 'text',
+                    hint: 'It has to exist on the share. Leave it empty for the share itself.',
+                },
+                {
+                    key: 'domain',
+                    label: 'Domain',
+                    type: 'text',
+                    hint: 'Only for accounts of a Windows domain.',
+                },
+                { key: 'username', label: 'User name', type: 'text' },
+                {
+                    key: 'password',
+                    label: 'Password',
+                    type: 'password',
+                    hint: secretHint('password'),
                 },
             ];
         }

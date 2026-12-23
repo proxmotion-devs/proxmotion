@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Domain\Backups\SmbShare;
 use App\Domain\Google\GoogleDrive;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -15,8 +16,8 @@ final class BackupStorageRequest extends FormRequest
     public function rules(): array
     {
         $reader = $this->routeIs('admin.storages.reader');
-        $rules = $reader ? ['type' => ['required', Rule::in(['none', 'mount', 'sftp'])]] : [
-            'type' => ['required', Rule::in(['sftp', 's3', 'google']), function (string $attribute, mixed $value, Closure $fail): void {
+        $rules = $reader ? ['type' => ['required', Rule::in(['none', 'mount', 'sftp', 'smb']), $this->supported(...)]] : [
+            'type' => ['required', Rule::in(['sftp', 's3', 'smb', 'google']), $this->supported(...), function (string $attribute, mixed $value, Closure $fail): void {
                 // An update never changes the connection.
                 if ($value === 'google' && $this->routeIs('admin.backup-targets.store') && GoogleDrive::connected() === null) {
                     $fail('An Owner has to sign in to Google on Panel settings first.')->translate();
@@ -40,6 +41,7 @@ final class BackupStorageRequest extends FormRequest
                 'password' => ['nullable', 'required_without:private_key', 'string', 'max:1024'],
                 'private_key' => ['nullable', 'required_without:password', 'string', 'max:16384'],
             ]),
+            'smb' => self::smb(),
             's3' => [
                 'endpoint' => ['required', 'string', 'max:300', $this->boolean('allow_http') ? 'url:http,https' : 'url:https', 'regex:~\Ahttps?://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z~'],
                 'allow_http' => ['required', 'boolean'],
@@ -50,6 +52,31 @@ final class BackupStorageRequest extends FormRequest
             ],
             default => [],
         };
+    }
+
+    /**
+     * A folder on a Windows or Samba share (docs/adr/0084).
+     *
+     * @return array<string, list<string>>
+     */
+    public static function smb(): array
+    {
+        return [
+            'host' => ['required', 'string', 'max:253', 'regex:/\A[a-zA-Z0-9.-]+\z/'],
+            // What Windows allows in the name of a share.
+            'share' => ['required', 'string', 'max:80', 'regex:~\A[^\\\\/:*?"<>|\[\]+=;,\x00-\x1f]+\z~u'],
+            'base' => ['nullable', 'string', 'max:500', 'regex:~\A/?[^\\\\/:*?"<>|\x00-\x1f]+(?:/[^\\\\/:*?"<>|\x00-\x1f]+)*\z~u', 'not_regex:~(?:\A|/)\.{1,2}(?:/|\z)~'],
+            'domain' => ['nullable', 'string', 'max:64', 'regex:/\A[\w.-]+\z/'],
+            'username' => ['required', 'string', 'max:128'],
+            'password' => ['required', 'string', 'max:1024'],
+        ];
+    }
+
+    private function supported(string $attribute, mixed $value, Closure $fail): void
+    {
+        if ($value === 'smb' && ! app(SmbShare::class, ['config' => []])::supported()) {
+            $fail('The PHP extension smbclient is not installed on the panel server.')->translate();
+        }
     }
 
     /** @return array<string,mixed> */

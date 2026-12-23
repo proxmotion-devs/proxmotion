@@ -14,6 +14,7 @@ class ExportDrivers
         return match ($export->target->type) {
             BackupTargetType::S3 => new S3Export($export),
             BackupTargetType::Sftp => new SftpExport($export),
+            BackupTargetType::Smb => new SmbExport($export),
             BackupTargetType::Google => new GoogleDriveExport($export),
         };
     }

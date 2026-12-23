@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Domain\Backups\SmbShare;
 use App\Domain\Backups\StorageConnection;
 use App\Domain\Settings\Connections;
 use App\Enums\NotificationEvent;
@@ -52,6 +53,7 @@ final class ConnectionRequest extends FormRequest
                 'secret' => ['nullable', 'string', 'max:512'],
                 'path_style' => ['required', 'boolean'],
             ],
+            'smb' => ['password' => ['nullable', 'string', 'max:1024']] + BackupStorageRequest::smb(),
             'google' => [
                 'client_id' => ['required', 'string', 'max:200', 'regex:/\A[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com\z/'],
                 'client_secret' => ['nullable', 'string', 'max:200', 'regex:/\A[\w.-]+\z/'],
@@ -123,6 +125,14 @@ final class ConnectionRequest extends FormRequest
 
             if ($name === 'mail' && filled($values['username'] ?? null) && blank($values['password'] ?? null)) {
                 $validator->errors()->add('password', __('Enter the password.'));
+            }
+
+            if ($name === 'smb' && blank($values['password'] ?? null)) {
+                $validator->errors()->add('password', __('Enter the password.'));
+            }
+
+            if ($name === 'smb' && ! app(SmbShare::class, ['config' => []])::supported()) {
+                $validator->errors()->add('host', __('The PHP extension smbclient is not installed on the panel server.'));
             }
 
             if ($name === 'google' && blank($values['client_secret'] ?? null)) {

@@ -23,13 +23,15 @@ final class Connections
     public const array CHATS = ['telegram', 'discord'];
 
     /** What has no values in .env. */
-    public const array PANEL_ONLY = [...self::CHATS, 'google'];
+    public const array PANEL_ONLY = [...self::CHATS, 'smb', 'google'];
 
     /** Every field of a connection. */
     public const array FIELDS = [
         'mail' => ['mailer', 'host', 'port', 'encryption', 'username', 'password', 'from_address', 'from_name'],
         's3' => ['endpoint', 'region', 'bucket', 'prefix', 'key', 'secret', 'path_style'],
         'sftp' => ['host', 'port', 'username', 'password', 'private_key', 'root', 'host_fingerprint'],
+        // A Windows or Samba share (docs/adr/0084).
+        'smb' => ['host', 'share', 'base', 'domain', 'username', 'password'],
         // Signed in with a code (docs/adr/0083); a customer's copies may use the account too.
         'google' => ['client_id', 'client_secret', 'refresh_token', 'account_id', 'account_email'],
         'telegram' => ['bot_token', 'chat_id', 'thread_id', 'locale', 'events', 'activity'],
@@ -41,6 +43,7 @@ final class Connections
         'mail' => ['password'],
         's3' => ['secret'],
         'sftp' => ['password', 'private_key'],
+        'smb' => ['password'],
         'google' => ['client_secret', 'refresh_token'],
         'telegram' => ['bot_token'],
         // Whoever has the address can post to the channel.
@@ -52,6 +55,7 @@ final class Connections
         'mail' => ['host', 'port', 'encryption', 'username'],
         's3' => ['endpoint', 'bucket', 'key'],
         'sftp' => ['host', 'port', 'username', 'host_fingerprint'],
+        'smb' => ['host', 'domain', 'username'],
         'google' => ['client_id'],
         // Their secrets only ever go to Telegram and Discord.
         'telegram' => [],

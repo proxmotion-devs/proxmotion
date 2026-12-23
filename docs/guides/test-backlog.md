@@ -2512,6 +2512,14 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [ ] **CH3** — Activity log on *Every entry* while many servers are created: one message a minute,
   no refusal for too many messages left in *Errors*.
 
+### 20.2k Windows and NAS shares (ADR 0084)
+
+- [ ] **SM1** — A Samba share as panel backup target, as target of server backup copies and as reader
+  of a Proxmox SMB/CIFS storage: test, copy, read back, download with the same checksum, delete.
+- [ ] **SM2** — The same on a Windows server and on a QNAP or Synology.
+- [ ] **SM3** — A wrong password, a missing folder, a full share and a file server that is switched off
+  fail with their reason.
+
 ### 20.2j Google Drive (ADR 0083)
 
 - [ ] **GD1** — Connect a real Google account with a client of its own. The code is accepted, the test

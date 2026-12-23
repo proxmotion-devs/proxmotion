@@ -75,6 +75,9 @@ const { show, open, editing, save, form, pending, test } = useBackupDestination(
                     </option>
                     <option v-else value="s3">S3</option>
                     <option value="sftp">SFTP</option>
+                    <option value="smb">
+                        {{ $t('Windows or NAS share (SMB)') }}
+                    </option>
                     <option v-if="!storage" value="google">Google Drive</option>
                 </select>
             </FormField>
@@ -112,6 +115,43 @@ const { show, open, editing, save, form, pending, test } = useBackupDestination(
                 <FormField label="Secret key" :error="form.errors.secret"
                     ><Input
                         v-model="form.secret"
+                        type="password"
+                        autocomplete="new-password"
+                        required
+                /></FormField>
+            </template>
+            <template v-if="form.type === 'smb'">
+                <FormField
+                    label="Server"
+                    hint="A Windows server or a NAS such as QNAP or Synology, on port 445."
+                    :error="form.errors.host"
+                    ><Input v-model="form.host" required
+                /></FormField>
+                <FormField label="Share" :error="form.errors.share"
+                    ><Input v-model="form.share" required
+                /></FormField>
+                <FormField
+                    label="Folder"
+                    :hint="
+                        storage
+                            ? 'The folder that contains dump. Leave it empty for the share itself.'
+                            : 'It has to exist on the share. Leave it empty for the share itself.'
+                    "
+                    :error="form.errors.base"
+                    ><Input v-model="form.base"
+                /></FormField>
+                <FormField
+                    label="Domain"
+                    hint="Only for accounts of a Windows domain."
+                    :error="form.errors.domain"
+                    ><Input v-model="form.domain"
+                /></FormField>
+                <FormField label="Username" :error="form.errors.username"
+                    ><Input v-model="form.username" autocomplete="off" required
+                /></FormField>
+                <FormField label="Password" :error="form.errors.password"
+                    ><Input
+                        v-model="form.password"
                         type="password"
                         autocomplete="new-password"
                         required

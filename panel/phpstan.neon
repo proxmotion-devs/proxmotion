@@ -12,6 +12,10 @@ parameters:
 
     level: 8
 
+    # Functions of an extension that is not installed everywhere.
+    scanFiles:
+        - tests/PHPStan/smbclient.php
+
 rules:
     # SQL text only from literals; values are bound (AGENTS.md §7).
     - Tests\PHPStan\LiteralSqlRule

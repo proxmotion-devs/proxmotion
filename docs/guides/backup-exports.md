@@ -22,6 +22,7 @@ services:
 ```
 
 * **SFTP.** Use a read-only account on a separate storage service. Enter its host, port, username, password or unencrypted private key, absolute storage directory and OpenSSH SHA256 host key fingerprint. Obtain the fingerprint independently from the storage administrator. The panel checks it before authentication. Do not enter a hypervisor account.
+* **Windows or NAS share (SMB).** For a share that Proxmox itself uses as an *SMB/CIFS* storage, for example on a QNAP or Synology. Enter the server, the share, the folder that contains `dump` (empty for the share itself) and a read-only account. See [Windows and NAS shares](#windows-and-nas-shares).
 
 Save and press **Test**. This checks the newest recorded backup in scope. A successful test reads one byte. Repeat on each node whose storage holds backups. A configured reader makes eligible files appear downloadable. A missing mount or unreadable file can still prevent a transfer.
 
@@ -31,9 +32,21 @@ Open **Backup targets** with unrestricted scope and the manage backup targets pe
 
 * For **S3**, supply an HTTPS origin without a path, region, bucket, access key and secret key. Use a path-style endpoint supporting multipart writes, ranged reads, metadata, abort and delete. Allow HTTP only if you accept that anyone on the path may read or modify the archive. Set a bucket lifecycle rule to abort incomplete multipart uploads if a worker dies before recording the upload ID. Versioned buckets may retain old versions after deletion.
 * For **SFTP**, supply the same connection fields as above with a separate account allowed to write, read, list and delete files in an existing dedicated directory. Ensure enough space for the entire archive.
+* For a **Windows or NAS share (SMB)**, supply the server, share, folder and an account that may write and delete there. See [Windows and NAS shares](#windows-and-nas-shares).
 * For **Google Drive**, an Owner connects the account first. See [Connect Google Drive](#connect-google-drive). Check that the Drive has room for whole archives: a full one fails the copy.
 
 Retention counts days from completion. Empty keeps the object indefinitely. Edits affect future copies. Disable a target to stop new use. Register a new target for a different connection. Keep the previous credentials usable until cleanup finishes. To offer exports to customers, enable the target for customers and select it under **Packages**. Empty package selections offer no targets.
+
+## Windows and NAS shares
+
+The panel reaches Windows servers and NAS devices such as QNAP and Synology over SMB 2 or newer on port 445, by IPv4.
+
+1. Create a share for the copies and an account of its own that reaches nothing else. A folder has to exist before it is entered.
+2. Switch on SMB encryption on the file server. On a QNAP it is in *Control Panel → Network & File Services → Win/Mac/NFS → Advanced*, on Windows run `Set-SmbShare -Name backups -EncryptData $true`. The panel encrypts when the server can and only signs the traffic when it cannot.
+3. Allow the panel's address to reach port 445 of the file server. Never open that port to the internet.
+4. Panel backups: as an Owner open **Panel settings → Backups → Windows or NAS share (SMB) → Set it up**, save and press **Test the target**. Copies of server backups: add a **Backup target** of that type.
+
+The panel needs the PHP extension `smbclient`. The images and the installer bring it. If the panel says it is missing on a native install, run `apt-get install php8.4-smbclient` and restart `php8.4-fpm` and `proxmotion-worker`.
 
 ## Connect Google Drive
 

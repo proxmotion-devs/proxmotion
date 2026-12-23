@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Console\Commands\UpgradePanel;
+use App\Domain\Backups\SmbAdapter;
+use App\Domain\Backups\SmbShare;
 use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Errors\ErrorSubscriber;
 use App\Domain\Google\GoogleDrive;
@@ -83,6 +85,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        Storage::extend('smb', function (Application $app, array $config): FilesystemAdapter {
+            $adapter = new SmbAdapter($app->make(SmbShare::class, ['config' => $config['account']]));
+
+            return new FilesystemAdapter(new Filesystem($adapter, ['throw' => true]), $adapter, $config);
+        });
         Storage::extend('google-drive', function (Application $app, array $config): FilesystemAdapter {
             $adapter = new GoogleDriveAdapter(GoogleDrive::with($config['account']), $config['folder']);
 
