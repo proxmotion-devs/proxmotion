@@ -2520,14 +2520,16 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   CIFS storage, and its copy to an SMB target has the same checksum. Panel backups and deleting are open.)
 - [ ] **SM2** — The same on a Windows server and on a QNAP or Synology.
 - [ ] **SM3** — A wrong password, a missing folder, a full share and a file server that is switched off
-  fail with their reason.
+  fail with their reason. (2026-12-23, Samba: a wrong password, an unknown account, a missing share, a
+  missing folder and a host without a file server each gave their reason. A full share is open.)
 
 ### 20.2m Download address (ADR 0086)
 
-- [ ] **DA1** — With a download address behind nginx: a customer's link on it delivers the archive,
+- [x] **DA1** — With a download address behind nginx: a customer's link on it delivers the archive,
   every other path answers 404, and it works while the panel is limited to other addresses.
   (2026-12-23: the archive arrived whole through nginx. A link without its signature, for another backup or
-  used twice was refused, and other paths answered 404. The limited panel is open.)
+  used twice was refused, and other paths answered 404. With the panel limited to another address, its
+  sign-in page answered 403 while the link still delivered the archive with the same checksum.)
 - [ ] **DA2** — `install.sh --download-domain` on a native install, with and without Let's Encrypt.
 
 ### 20.2l Downloads from Proxmox Backup Server (ADR 0085)
@@ -2557,9 +2559,13 @@ Run on the development panel, with the regression suites of the same areas in CI
   (15 routes with a fixed list of names in their address were not reached; `RoutePermissionsTest` covers them.)
 - [ ] **SC2** — Odd values in addresses and forms never end as a server error. (Arrays and text that is
   not UTF-8 did on the server list, *Adopt VMs* and *Add several servers*; fixed, `MalformedInputTest`.
-  The scan itself has to be repeated with the fix.)
-- [ ] **SC3** — Uploads (branding, app packages, recipe archives, themes) and records outside an
-  administrator's scope, tried by hand. Covered by tests only so far.
+  With the fix, 198 requests to the admin pages gave no server error, and only text that is not UTF-8
+  answered 400. The API's reads and writes gave none before it either. The admin forms are open.)
+- [x] **SC3** — Uploads (branding, app packages, recipe archives, themes) and records outside an
+  administrator's scope, tried by hand. (37 files were refused with their reason and changed nothing:
+  scripts named as images, paths out of the archive, links, zip and YAML bombs. An administrator limited to
+  one cluster got 404 on all 88 requests for records outside it, writes included. IP pools, addresses and app
+  entitlements had no record outside the scope and are covered by `ResourceScopeTest` and its neighbours only.)
 
 ### 20.3 Totals with the audit
 
