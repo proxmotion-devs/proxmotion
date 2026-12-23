@@ -202,6 +202,14 @@ or `sudo proxmotion rollback` to go back to the previous release and its databas
 ([recovery guide](panel-recovery.md)). *Updates* shows the output of the failed run again
 once the panel is open.
 
+Releases from 1.0.8-beta.2 to 1.0.8-beta.7 installed the agent on every native host, also
+without `--with-agent`. Later releases keep it where it is. If you do not want it, remove it
+with the installer of the release you run (replace `<version>`):
+
+```bash
+sudo bash /opt/proxmotion/releases/<version>/installer/install.sh --version <version> --without-agent
+```
+
 The installer puts the project's public release key into `release-signers`, so a host
 installs only releases signed with the project's private key. There is nothing to enter
 during the installation. A file you changed is kept on upgrades:
