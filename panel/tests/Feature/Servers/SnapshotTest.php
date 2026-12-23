@@ -290,11 +290,24 @@ class SnapshotTest extends TestCase
         $this->assertSame(1, Snapshot::query()->count(), 'The snapshot stays.');
     }
 
+    public function test_a_disk_on_ceph_grows_with_snapshots(): void
+    {
+        $this->take();
+        $this->server->storage?->forceFill(['type' => 'rbd'])->save();
+        $this->server->refresh();
+        $bigger = new ServerSpec(cpuCores: 2, memoryMib: 4096, diskMib: 81920, ipv4Count: 1, ipv6Count: 0, portSpeedMbps: 1000);
+
+        $task = app(ResourceChanger::class)->request($this->server, new ResourceChange(spec: $bigger), $this->admin, null);
+
+        $this->assertSame(TaskStatus::Succeeded, $task->refresh()->status, (string) $task->error);
+        $this->assertSame(81920, $this->server->refresh()->disk_mib);
+    }
+
     public function test_the_disk_cannot_grow_while_there_are_snapshots()
     {
         $this->take();
-        // Growing a disk with snapshots is not verified on Ceph RBD.
-        $this->server->storage?->forceFill(['type' => 'rbd'])->save();
+        // Growing a disk with snapshots is not verified on Btrfs.
+        $this->server->storage?->forceFill(['type' => 'btrfs'])->save();
         $this->server->refresh();
         $bigger = new ServerSpec(cpuCores: 2, memoryMib: 4096, diskMib: 81920, ipv4Count: 1, ipv6Count: 0, portSpeedMbps: 1000);
 

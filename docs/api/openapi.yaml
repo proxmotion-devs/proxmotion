@@ -824,7 +824,8 @@ paths:
       description: |
         Scope: `servers:read`. Snapshots of the server's disk and configuration, without RAM
         (docs/adr/0051), oldest first. They live on the server's own storage: a reinstall or a
-        termination deletes them, and the disk cannot grow while there are any.
+        termination deletes them, and on storages where that is not verified the disk cannot grow
+        while there are any.
       operationId: getServerSnapshots
       responses:
         '200':
