@@ -858,6 +858,16 @@ session, a permission, a CSRF token, a token or a scope; an administrator limite
 every admin page. Fixed: a refused page listed alerts of the other clusters to that administrator. See
 [backlog §20.2i](../guides/test-backlog.md#202i-panel-access-and-settings-out-of-env-108-adr-0080-0081).
 
+In the night of 23 December (1.0.8-beta.7, PVE 9.3.1, a three-node cluster with Ceph and a standalone
+node): moves to another location with lost answers, a taken target VMID and a new MAC address; growth of
+a Ceph disk with a snapshot; backups on NFS restored on another node; HestiaCP, Pterodactyl, Plesk,
+Docker, WireGuard, WordPress and Node.js on Debian 12 and 13 and Ubuntu 26.04, with Wings nodes; the
+search and the usage history with 110 servers; upgrades from 1.0.7 and beta.6 on native and Compose
+installs, killed half way, with a restart of the host, and rolled back; the console of a native install
+through a TLS proxy. Fixed: a server stayed off when the panel refused a copy after the shutdown (#449),
+repairs of the usage history were skipped (#450), and native hosts got the root-owned host agent
+without asking for it (#452). The backlog counts 192 of 232 checks as verified.
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.

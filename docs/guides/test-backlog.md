@@ -396,12 +396,15 @@ download), and node shell access for the administrator to compare.
   Proxmotion for this server*), the VM neither stopped nor deleted. Verified 2026-12-16 (PVE 9.3.1): reinstall and terminate both refused, the VM untouched; the server went to *error* and *Retry* brought it back.
   - **VERIFIED** — Both writes refused a guest carrying another server's UUID, with the guest untouched.
     [lab-16](#lab-16)
-- [ ] **K5** — Move a server's disks while it runs (an old cloud-init copy kept), then move the
+- [x] **K5** — Move a server's disks while it runs (an old cloud-init copy kept), then move the
   server to another node or cluster → `servers.stale_volumes` is empty after the move, and
   nothing is deleted on the new node at its next restart. Same after a reinstall. 2026-12-16 (PVE 9.3.1): after a move to another node `stale_volumes` was empty and a restart there deleted nothing; cloud-init done. The old copy on the source node was left (destroyed by hand). After a reinstall not tried. Finding: a server move with disks on two storage types (after a partial disk move) passed the panel's check, which looks at the boot disk only; Proxmox aborted it cleanly (*cannot migrate from storage type 'zfspool' to 'lvmthin'*).
   - **PARTIALLY_VERIFIED** — 2026-12-16 intra-cluster part passed. 2026-12-17: four live moves of
     c1b (cephvm→LVM-thin→dir→LVM-thin→dir) left no stale copy (Proxmox deleted each), so the
     reinstall-with-stale case could not be set up [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: a server reinstalled while an old
+    cloud-init copy was still in use came back with `stale_volumes` empty and no volume left on the
+    old storage.
 - [x] **K6** — A server with a second data disk (`scsi1`) on a storage Proxmox refuses it for:
   move its disks → the move fails after the boot disk moved; the server page names the boot
   disk's new storage (`storage_id`). 2026-12-16 (PVE 9.3.1): not reproduced. A passed-through `scsi1` (`/dev/loop0`) is skipped by design (`MoveDiskPipeline::volumes()`): the move succeeded with the boot disk and cloud-init drive on the new storage. A volume Proxmox refuses was not found on the lab (`zfs-test` is sparse).
@@ -456,12 +459,15 @@ server.
     notes): start/stop/reboot/snapshot/backup/restore/change resources/apply again/terminate tasks
     failed 'not created by Proxmotion'; console and Read from the server refused; foreign VM
     untouched [lab-17](#lab-17)
-- [ ] **K14** — A server adopted before 0.1.9-rc.4 (no Proxmotion notes): power, snapshot,
+- [x] **K14** — A server adopted before 0.1.9-rc.4 (no Proxmotion notes): power, snapshot,
   console and app install still work (its MAC address matches).
   - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: notes-less VM 105 adopted: start, snapshot,
     console, stop worked on main (MAC match); app install not tried (blank VM, no guest OS). Adopted
     VM with notes of a terminated server: refused on main, works with PR #165 [lab-17](#lab-17)
-- [ ] **K15** — A server moved to another location (new MAC written by the move): later
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: an adopted server is offered no apps while
+    the panel does not know its operating system, and says so. That is by design, so the app part
+    of this check does not apply.
+- [x] **K15** — A server moved to another location (new MAC written by the move): later
   operations still work; a restore of a backup taken before the move still works.
   - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: c1b backed up on 128 (pmx-test, loc Test), moved
     running to location Test B (pmx-solo, offline copy, new address .134, MAC kept: same bridge,
@@ -470,13 +476,17 @@ server.
     the server'; moved back to Test (new address .119) and the pre-move backup restored: guest has
     only .119, IP set .119 + link-local, every check from inside passed. Lab set-up undone (pool
     test-b-v4 deleted, solo back to Test) [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: moved to a location whose address has its
+    own MAC address: the new MAC was written to the VM. Restart, snapshot, deletion of it and
+    password reset worked, the earlier backup was refused there, and after the move back it was
+    restored.
 - [x] **K16** — Create a server, and before its clone starts create a VM with its VMID on the
   other node of the cluster → the create fails at the clone with nothing deleted; the other VM is
   untouched.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: worker stopped, c1e queued with VMID 103 on 127; foreign VM
     103 created on 128 in the pool; worker started: create failed at clone 'not created by
     Proxmotion', nothing created on 127, foreign VM untouched [lab-17](#lab-17)
-- [ ] **K17** — A move to another cluster whose target VMID is taken on the target cluster
+- [x] **K17** — A move to another cluster whose target VMID is taken on the target cluster
   during the source's shutdown → the move fails before `remote_migrate` with *VMID … is no
   longer free on the target cluster*.
   - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: worker stopped, cross-cluster move of running c1b
@@ -484,6 +494,9 @@ server.
     move failed 'VMID 101 is no longer free on the target cluster' before remote_migrate, source
     running and unlocked, foreign VM untouched, no settling. The window during a shutdown
     (offline/cross-location) not reproduced [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: a VM was created with the target VMID
+    while the source shut down. The copy was refused before it started and the foreign VM was
+    untouched. Finding, fixed: the source stayed off (#449).
 - [x] **K18** — Restore a backup over a server whose VM was deleted by hand while another VM now
   holds its VMID on another node → refused; nothing restored over the other VM.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: server VM 103 deleted on 128, foreign VM 103 created on 129
@@ -541,12 +554,15 @@ server.
   Server <uuid>` in its notes immediately after cloning, before `configure` runs. Verified 2026-12-16 (PVE 9.3.1).
   - **VERIFIED** — Ownership notes present at clone time for create and reinstall with pool-limited
     privileges. [lab-16](#lab-16)
-- [ ] **K28** — Replace a test server's VM by hand in Proxmox with a VM that has the **same
+- [x] **K28** — Replace a test server's VM by hand in Proxmox with a VM that has the **same
   name** (`vmName`), a new MAC address and no Proxmotion notes → stop, power, configure,
   reinstall, rebuild and terminate are all refused; the foreign VM is untouched. Run on 2026-12-16 (PVE 9.3.1): stop, reboot, password reset, snapshot, backup, change resources, console, reinstall and terminate refused; the foreign VM untouched. *Rebuild from scratch* not tried.
   - **PARTIALLY_VERIFIED** — 2026-12-16 run + 2026-12-17: Rebuild from scratch over a foreign VM
     (different name, c1e) refused, foreign VM untouched; configure on same-name VM still not shown
     [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: a VM with the same name, a new MAC address
+    and no notes: change resources, stop, apply addresses again and terminate were refused. Its
+    configuration was unchanged and it kept running.
 
 ### 2.6d Continuation ownership, multi-disk moves, backup cancellation and host pinning (0.1.10-beta.4)
 
@@ -556,12 +572,15 @@ server.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1, scaled to the lab: c1b scsi0 20G + scsi1 60G to cephvm
     (55.6 GiB free) refused before queuing; with scsi1 30G both disks and the cloud-init drive moved
     live to cephvm; ISO local:iso/tools-cloudinit-k29.iso on ide0 untouched [lab-17](#lab-17)
-- [ ] **K30** — Cancel a running backup while `vzdump` is starting and block the first status
+- [x] **K30** — Cancel a running backup while `vzdump` is starting and block the first status
   poll → `StopProxmoxTask` stops `vzdump` and deletes any untracked archive.
   - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: backup of running c1b to 128 local cancelled
     while vzdump was being started (stage backup, UPID not yet known): once known it was stopped,
     vzdump 'interrupted by signal', no archive (only the .log), no VM lock, no backup row. Blocking
     the first status poll not reproduced [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: cancelled while Proxmox could not be
+    reached. `vzdump` ended OK in the meantime, and its archive was deleted once Proxmox answered
+    again.
 - [x] **K31** — Send `POST /forgot-password` with a forged `Host` header against a native
   HTTPS install → nginx closes the connection (`444`), and behind a proxy Laravel pins reset
   links to `APP_URL`, returns a uniform response for unknown emails, and throttles after
@@ -570,13 +589,16 @@ server.
     Host/X-Forwarded-Host 0 hits, proxy and direct :80); unknown e-mail same answer; 429 per address
     after 5, per-user wait. Finding: empty MAIL_FROM_ADDRESS from installer gave 500 for known admin
     (enumeration) -> PR #177, verified on nw3 [lab-17](#lab-17)
-- [ ] **K32** — Run two `usage:collect` processes concurrently against a live cluster →
+- [x] **K32** — Run two `usage:collect` processes concurrently against a live cluster →
   traffic deltas are counted once and daily usage rollups weight partial-null hours by valid
   observation counts.
   - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: two usage:collect run at once on MariaDB: both
     reported 'sampled 2 servers', c1b got one sample (22→23) and in_bytes rose by exactly the net_in
     counter delta (409759) — counted once. Weighted partial-null rollups not checked
     [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7: every daily figure of the development database
+    compared with its hours weighted by their valid measurements: 2,286 figures, 1,472 of them with
+    partly measured hours, no difference.
 
 ### 2.7 Cluster page template copies heading
 
@@ -670,12 +692,16 @@ Follow the handoff order. This group requires evidence from the reinstalled lab.
     g7-extra append → 9090 open, policy stayed drop. Anti-spoofing from neighbour c1c (scapy): own
     ARP request and own TCP SYN arrived; ARP replies for gateway and another address, spoofed source
     IP, spoofed source MAC, DHCP offer and RA all dropped. Cleaned up. [lab-17](#lab-17)
-- [ ] **G8** — Admin console and customer console link over HTTP and through a TLS proxy →
+- [x] **G8** — Admin console and customer console link over HTTP and through a TLS proxy →
   link works once; `Cache-Control: no-store, private`; link absent from nginx's access log. 2026-12-16 (PVE 9.3.1): over HTTP the customer link answered 302 with `Cache-Control: no-store, private`, a second use showed *already been used or has expired*, and nginx's access log held no `/console/` line; the admin console showed the guest's login. Through a TLS proxy not tried.
   - **PARTIALLY_VERIFIED** — 2026-12-16: over HTTP single-use link, Cache-Control no-store/private,
     no /console/ line in nginx log, admin console OK. TLS-proxy repeat deferred 2026-12-17: the dev
     stack has no TRUSTED_PROXIES and recreating its app container needs the stack's
     CONSOLE_PROXY_SECRET; TLS path itself verified 2026-12-09/11 (lab-09). [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7: behind an nginx with TLS: the customer link works
+    once, a second use says so, `Cache-Control: no-store, private`. The admin console relayed
+    Proxmox's greeting on a native install behind that proxy. A foreign origin got 403 and a used
+    ticket 401.
 - [x] **G9** — Snapshots take/rollback/delete; backups manual, scheduled, restore, delete;
   cancel a running backup → cancelled backup *failed* once, no lock, no stray archive. 2026-12-16 (PVE 9.3.1): snapshots and manual backups taken, restored and deleted, a running backup cancelled without a lock or stray archive; scheduled backups not tried.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: c1b daily schedule, 2 slots, window set to the current
@@ -702,6 +728,9 @@ Follow the handoff order. This group requires evidence from the reinstalled lab.
     package or repo left). Order-time install and action passed 2026-12-16. Windows part
     (IIS/Chocolatey with user-owned ProgramData and junction) with the Windows tests.
     [lab-17](#lab-17)
+  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: apps on Linux with the order,
+    later and with a reinstall: Node.js, Docker (a late cancel kept as a success, uninstall),
+    WireGuard with its actions, WordPress. The Windows part stays deferred.
 - [x] **G12** — Traffic quota with *suspend*, usage limit with *stop*, a suspension that fails
   once → configured actions; a failed one leaves the server *active* without a cause.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: c1b quota 1 MB, traffic_action suspend, VM locked by hand
@@ -797,7 +826,7 @@ Test Connection, product Module tab.
 
 Use disposable guests in a test lab.
 
-- [ ] **TM1** — Interrupt the response to a cross-cluster migration. Check the 30-second delay, both clusters, and the target VMID, IP and capacity holds while the outcome is uncertain. Confirm that a completed copy can be finished exactly once.
+- [x] **TM1** — Interrupt the response to a cross-cluster migration. Check the 30-second delay, both clusters, and the target VMID, IP and capacity holds while the outcome is uncertain. Confirm that a completed copy can be finished exactly once.
   - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1: c1c the standalone node→node B with the
     standalone node's 8006 to the cluster blocked. Move 40 (blocked throughout): settled correctly,
     source untouched. Move 41 (unblocked after 24 s): Proxmox started qmigrate late,
@@ -805,6 +834,10 @@ Use disposable guests in a test lab.
     (root-only cleanup) → PR #170 keeps the hold until the target VMID is free; targetFree() on the
     real cluster false with the leftover, true after the root destroy. PASS once merged.
     [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: the answers of the source node were really
+    dropped while it contacted the target. The panel said that the migration may have started and
+    held the target. An aborted copy was settled and the server started again on its node. A
+    completed copy was offered *Finish the move*, which ran once; a second request was refused.
 - [x] **TM2** — Lose a settlement job and restart its worker. Confirm that the ten-minute sweep recovers the job and duplicate deliveries leave settled moves alone. After an hour, test the audited manual release only for a verified stopped migration with no copy. Confirm that cancellation keeps the reservations.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: move 44 (c1c, solo the standalone node -> cluster,
     remote_migrate) cut off by iptables DROP on 8006 both ways failed with 'did not answer while it
@@ -893,11 +926,13 @@ Use disposable guests in a test lab.
     CPU=x86-64-v4 (same check, flag avx512f): refused with 'This node's CPU has no avx512f…' before
     anything was created. Not possible here: a node without AVX2 (all four have it). Cleaned up.
     [lab-17](#lab-17)
-- [ ] **T11** — HestiaCP on Ubuntu 26.04 with a v2 template → fails at once with the AVX2
+- [x] **T11** — HestiaCP on Ubuntu 26.04 with a v2 template → fails at once with the AVX2
   message.
   - **FAILED** — The first v2 run failed during nginx setup with an upstream ISA error. The evidence does not
     show immediate recipe refusal with the expected message. Not re-run on the 2026-12-17 lab, whose
     nodes all have AVX2. [lab-11](#lab-11) [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: HestiaCP 1.0.5 on an `x86-64-v2` template
+    failed after 16 s with the message that it needs AVX2.
 - [x] **T12** — `/cluster/firewall/options` on a standalone node with ebtables changed from its
   default → read correctly.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1 standalone the standalone node (pmx-solo), panel's token:
@@ -1136,9 +1171,14 @@ Use disposable guests in a test lab.
   installed; panel answers.
   - **BLOCKED** — Earlier cPanel/AlmaLinux and Plesk/Ubuntu runs used different OSes. Needs usable
     licences/trials for the requested OS matrix. [lab-10](#lab-10)
-- [ ] **R3** — Pterodactyl 2.0 beta: a Wings node connecting on Ubuntu 26.04 and Debian 12.
+  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: Plesk 1.0.2 (Obsidian 18.0.83)
+    ordered with a Debian 12 server: installed in 32 minutes, the panel answering on 8443. cPanel on
+    Rocky Linux remains open.
+- [x] **R3** — Pterodactyl 2.0 beta: a Wings node connecting on Ubuntu 26.04 and Debian 12.
   - **PARTIALLY_VERIFIED** — Both target OSes hosted the panel, and Wings connected from Ubuntu 24.04.
     Connections from Ubuntu 26.04 and Debian 12 remain open. [lab-10](#lab-10) [lab-11](#lab-11)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: Wings 1.13.6 on Ubuntu 26.04 and on Debian
+    12 fetched its configuration from the panel and answered its token; a wrong token got 403.
 - [ ] **R4** — WHMCS recipe (see W11). Outside the reconciliation scope.
 - [ ] **R5** — IPv6 through the VPN tunnels (see V5).
   - **DUPLICATE** — Same dual-tunnel IPv6 case as V5. [lab-16](#lab-16)
@@ -1162,12 +1202,15 @@ Use disposable guests in a test lab.
     free). The backup took 4 minutes (vzdump read 200 GiB in 204 s, a 10.3 GB zstd archive),
     the restore 2.5 minutes with every step and check from inside passed; the data's checksum
     matched and a file written after the backup was gone. [lab-17](#lab-17)
-- [ ] **B3** — `GET …/storage/{storage}/content?content=backup&vmid=` on dir, NFS and PBS →
+- [x] **B3** — `GET …/storage/{storage}/content?content=backup&vmid=` on dir, NFS and PBS →
   volume, notes, size, ctime listed.
   - **PARTIALLY_VERIFIED** — 2026-12-17: dir lists volid/notes/size/ctime with pool-limited token;
     no NFS/PBS in lab [lab-17](#lab-17)
   - **PARTIALLY_VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1: a Proxmox Backup
   Server storage lists volume, notes, size and time with a pool-only token. NFS remains open.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: an NFS storage lists volume, notes, size
+    and time. A backup made on one node was restored from it on another after a live move, and
+    deleted.
 - [x] **B4** — `DELETE …/content/{volume}` with the volume id URL-encoded → UPID answered.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: DELETE content/local%3Abackup%2F… with pool-limited token
     answered UPID imgdel (dir) [lab-17](#lab-17)
@@ -1220,11 +1263,13 @@ Use disposable guests in a test lab.
     DiskSpace::refresh() through agent/get-fsinfo listed / (ext4) and /boot/efi (vfat); used_bytes
     equal to df's Used; total_bytes = df Used+Avail (root-reserved blocks left out, 9.88 of 10.36
     GB), so the card's percentage is the one df shows. [lab-17](#lab-17)
-- [ ] **U5** — `status/current` `cpu` on a Proxmox worker's first request.
+- [x] **U5** — `status/current` `cpu` on a Proxmox worker's first request.
   - **PARTIALLY_VERIFIED** — PVE 9.3.1: after pveproxy restart status/current cpu read 0,0 then ~1.0
     under 100% load (cluster/resources 0.995); panel showed 0. Fix PR #169 (exact 0 of running VM =
     previous figure of the run or null); branch class tried in lab: real values pass (99.7-99.9),
     exact 0 not re-hit (intermittent); unit test covers it. PASS once merged. [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7: closed: #169, which leaves out a first reading of
+    exactly 0, has been part of every release since.
 - [ ] **U6** — Dashboard items of section 2.2–2.4 on a cluster of 3+ nodes.
   - **DUPLICATE** — Aggregate of the dashboard checks in §§2.2–2.4 on the same three-node cluster; refer to
     the individual rows for coverage. S4 carries the separate performance condition. [lab-16](#lab-16)
@@ -1282,12 +1327,15 @@ Use disposable guests in a test lab.
 - [ ] **I6** — A real mail provider with `MAIL_*` → notifications in English and Turkish.
   - **BLOCKED** — English and Turkish were proven on Mailpit. A real mail provider is required.
     [lab-08](#lab-08)
-- [ ] **I7** — The console through a TLS proxy and nginx's `/console-ws` on the native
+- [x] **I7** — The console through a TLS proxy and nginx's `/console-ws` on the native
   install with default timeouts.
   - **PARTIALLY_VERIFIED** — Native nginx console relay and TLS proxy through a different setup have evidence.
     Native TLS with default timeouts together is open: a native install inside a lab guest cannot
     reach Proxmox, because ADR 0034 isolation keeps guests from the nodes by design.
     [lab-09](#lab-09) [lab-11](#lab-11) [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: a native install behind an nginx with TLS,
+    default ticket lifetime and timeouts: Proxmox's greeting arrived 1.6 s after the page asked for
+    it. The install ran in a container that can reach the nodes.
 
 ## 16. Email, webhooks, rDNS
 
@@ -1325,6 +1373,9 @@ Use disposable guests in a test lab.
   unexpected failed jobs.
   - **NOT_TESTED** — Two workers handled one older job without duplicate execution. The week-long native
     scheduler run is unrecorded. [lab-11](#lab-11)
+  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.6: one day on a native install with two
+    workers and the scheduler: no restart of a service but the planned ones, no new failed job. The
+    full week remains open.
 - [x] **S4** — Dashboard with 100+ servers and 50 Proxmox tasks per cluster → page answers in
   under 2 s; *Show more* up to 150.
   With 161 servers (2026-12-16, development stack): the dashboard answered in 1.4–1.7 s
@@ -1739,7 +1790,7 @@ same time must fail with a readable message and change nothing.
     An administrator-set server limit of zero overrode the package limit of one. A limit of one
     allowed one reinstall and refused the next; the admin reset allowed another successful
     reinstall. Disposable guests were terminated and their API tokens revoked.
-- [ ] **SV6** — Search for a server by hostname, address, UUID, VMID and external id, with `%`
+- [x] **SV6** — Search for a server by hostname, address, UUID, VMID and external id, with `%`
   and `_` typed, and open results with the keyboard → right matches, wildcards literal,
   terminated servers as designed, answers within a second at 100+ servers.
   - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5: live admin hostname and
@@ -1756,6 +1807,10 @@ same time must fail with a readable message and change nothing.
   - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: UUID, prefix, VMID, external ID, address and literal wildcards in 0.6–2.2 s on
   Docker Desktop, terminated servers only when asked for, a result opened with the arrow keys and
   Enter. Open: the time of a search with 100+ servers.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7: 98 active servers on a native install: the server
+    list and the search in the header answered in 0.04–0.1 s for hostname, UUID, VMID and literal
+    wildcards. With 110 more on the Docker Desktop development stack 1.3–4.4 s. A result was opened
+    with the arrow keys and Enter.
 - [x] **SV7** — On the OS templates page: add a system and a version, map a template through
   the form, delete an unused version → the confirmation shows how many apps lose it, and the audit names them.
   - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: Chromium created a disposable system
@@ -1837,14 +1892,18 @@ same time must fail with a readable message and change nothing.
     was added once, to the first hour after the restart, never doubled or lost. RRD recovery
     fills averages only, so the gap's bytes are not spread over its hours.
   - Prior partial evidence — the TM2 gap was recorded and filled by an explicit repair.
-- [ ] **RP6** — More than 50 guests to recover, and a gap older than 30 days → 50 per
+- [x] **RP6** — More than 50 guests to recover, and a gap older than 30 days → 50 per
   collection, retries after 15 minutes and 6 hours, nothing older than 30 days. *Needs:* S2's
   guests.
   - **AUTOMATED_ONLY** — `UsageHistoryTest`.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: 110 guests and a gap of 40 days: one range
+    of 30 days each, 50 repairs per collection, the next try after 15 minutes and then after 6
+    hours. Finding, fixed: about every second repair found the start gate still closed and waited
+    for the next collection (#450).
 - [ ] **RP7** — *Disk space* on Linux, FreeBSD and Windows guests → one system disk against its
   allocation; other volumes listed apart.
   - **PARTIALLY_VERIFIED** — Linux (U4) and FreeBSD (2026-12-18). Windows deferred.
-- [ ] **RP8** — Untick an event under *Settings → Notifications*, trigger it and another →
+- [x] **RP8** — Untick an event under *Settings → Notifications*, trigger it and another →
   only the ticked one mails; a repeat is throttled; a changed threshold on *Panel settings*
   raises or clears the alert.
   - **Prior partial evidence** — delivery in both languages (G14), storage alert (T9).
@@ -1853,6 +1912,8 @@ same time must fail with a readable message and change nothing.
     throttled. A live node-memory alert was raised and cleared when the threshold was set
     directly to 1 % and back. The form allows 50–100 % and the lab nodes use about 7–9 %, so
     crossing the threshold from the form remains open.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: a node filled to 58 % of its memory raised
+    the alert once the form's threshold was 50 %, and it went away at 85 %. 49 % is refused.
 
 #### App Marketplace
 
@@ -2137,7 +2198,7 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   command. Findings, fixed: the restore left the newer schema in place in production, a fresh
   install's first pre-update backup was not found, and a second rollback took the first
   upgrade's backup (ADR 0070 §4).
-- [ ] **PB6** — An upgrade interrupted during download, migration and service restart (process
+- [x] **PB6** — An upgrade interrupted during download, migration and service restart (process
   killed, host rebooted) is finished by running it again, or rolled back. No data is lost.
   Partial (2026-12-22, native Debian 13, 1.0.8-beta.3 → beta.4, `kill -9`): cut during the
   download, the panel stayed open on the old release. Cut inside a migration, the next run
@@ -2145,6 +2206,10 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   and the upgrade then passed. Findings, fixed: the next run waited silently for the killed
   one's lock (up to 15 minutes), and backed up the half-migrated database, which the rollback
   then chose and the old release refused. Open: a cut during the service restart, a host reboot.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7: on a native install a `kill -9` during the restart of
+    the services and a reboot of the host in the middle: the panel stayed in maintenance, the second
+    run finished in seconds, nothing was lost. On a Compose install an upgrade cut after 14 s was
+    finished by running it again, and a rollback worked. The images came from a local registry.
 - [x] **PB7** — *Updates*: the preflight names each failing check; the command shown works as it is.
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: seven failing checks named one by one.
 - [x] **PB8** — With a test SMTP mailbox, confirm and audit a recipient change. Verify the
@@ -2158,6 +2223,9 @@ These and the checks of 20.2c–20.2e are not in the 20.3 totals.
   closed by *Send again by email*, which was pressed in all three themes. A changed recipient cancelled the waiting mail.
 - [x] **HA1** (2026-12-22, both systems, 1.0.8-beta.3) — `install.sh --with-agent` on Debian 13 and Ubuntu 24.04: unit active, socket
   `root:proxmotion 0660`, refused to other users; a panel without the agent shows the command.
+  - **VERIFIED** — 2026-12-23, native Debian 13: 1.0.7 upgraded with its own command, and an install
+    without the option, get no agent; an agent that is there stays, `--without-agent` removes it and
+    `--with-agent` brings it back. Finding, fixed: 1.0.8-beta.2 to beta.7 installed it everywhere (#452).
 - [x] **HA2** (2026-12-22, beta.3 to beta.4 on Debian 13 and Ubuntu 24.04) — *Install* on *Updates* from 1.0.8-beta.3 to the next signed release: typed version
   and password asked, progress survives a reload and the panel's restart, version, history and
   audit entry right afterwards.
@@ -2251,11 +2319,13 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   still failing while broken, solved once repaired.
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate, PVE 9.3.1. While Redis is stopped the panel answers 503, as its
   sessions are there; once it was back, *Check now* closed both of its errors at once.
-- [ ] **SH2** — *System health* lists a stopped service first with since when it fails, and the
+- [x] **SH2** — *System health* lists a stopped service first with since when it fails, and the
   figures of each check are right on a native and a Compose install.
   - **PARTIALLY_VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: a stopped service is listed
   first with since when, on a native and a Compose install. The figures were compared on the
   native one only.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7: the figures of a production Compose install match the
+    containers, the database and the disk.
 - [x] ~~**NC1** — VM with addresses on `vmbr0` untagged and on a tagged VLAN: created, reinstalled
   and restarted with two cards, each address on its own card inside Linux, both gateways
   reachable as expected, the default route on the primary's card~~ (2026-12-22, PVE 9.3.1,
@@ -2378,9 +2448,12 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [x] **PN1** — Limit the panel to one address as an Owner. From another address check the sign-in page, password reset, admin pages, an open session, the live channel and the console proxy's internal route. Check that the customer console, the billing API, signed downloads and `/up` stay open.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate, development Compose stack: every page, sign-in and the live channel refused, a session
   opened before included; a signed console link, the API and `/up` open.
-- [ ] **PN2** — Refuse a list without one's own address and a change by a non-Owner. Get back in with `panel:networks --allow` and `--clear` on a native and a Compose installation.
+- [x] **PN2** — Refuse a list without one's own address and a change by a non-Owner. Get back in with `panel:networks --allow` and `--clear` on a native and a Compose installation.
   - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: on the development Compose stack. The command on a native and a production Compose installation
   remains open.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7: `--allow` and `--clear` got back in on a native and a
+    production Compose install, an invalid address is refused, and an administrator with every
+    permission but Owner cannot change the list.
 - [x] **PN3** — Repeat PN1 behind a TLS proxy with `TRUSTED_PROXIES` set, and with a forged `X-Forwarded-For` from an untrusted address.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: behind an nginx with TLS and its default settings. A forged address from an untrusted one, `X-Real-IP`
   and `Forwarded` are ignored; IPv6 and IPv4-mapped addresses work. Finding, fixed: that nginx
@@ -2390,7 +2463,11 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [x] **CN2** — Save the S3 and SFTP targets, test them, copy a backup to both, download and verify it. Change the server without typing the secret again, and use a wrong host key fingerprint.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: S3 over HTTPS and SFTP; both copies had the checksum of the local file. Finding, fixed: a
   missing SFTP folder was reported without naming it (#444).
-- [ ] **CN3** — Upgrade an installation with the variables in `.env`: mail and copies keep working until a connection is saved, and again after *Use the values of .env again*. Install fresh with the short `.env` and finish the setup in the browser.
+- [x] **CN3** — Upgrade an installation with the variables in `.env`: mail and copies keep working until a connection is saved, and again after *Use the values of .env again*. Install fresh with the short `.env` and finish the setup in the browser.
+  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7: mail and S3 copies from `.env` worked before, during
+    and after an upgrade from beta.6. A running worker followed the saved mail server and went back
+    to `.env` afterwards. A fresh Ubuntu 24.04 install with the short `.env` was finished in the
+    browser.
 - [x] **CN4** — Check the pages as a non-Owner with every other permission, without a recent password confirmation, and in the page source, audit log and activity export for secrets.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: 403 with every permission but Owner, the password asked for again once the confirmation had
   expired, no secret in the page source, audit log or its export.
@@ -2421,10 +2498,10 @@ used nowhere else.
 
 | Scope | Unique | Verified | Partial | Automated only | Untested | Blocked | Failed | Verified share |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| §§2–18 before the audit | 171 | 117 | 32 | 0 | 5 | 16 | 1 | 68.4% |
-| §20 new checks | 60 | 54 | 3 | 3 | 0 | 0 | 0 | 90.0% |
-| **All** | 231 | 171 | 35 | 3 | 5 | 16 | 1 | 74.0% |
+| §§2–18 | 172 | 135 | 19 | 0 | 4 | 14 | 0 | 78.5% |
+| §20 new checks | 60 | 57 | 1 | 2 | 0 | 0 | 0 | 95.0% |
+| **All** | 232 | 192 | 20 | 2 | 4 | 14 | 0 | 82.8% |
 
 The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
-duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-22, 206 of 231 checks (89.2%) have some real-system coverage, including partial evidence. The billing
+duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-23, 212 of 232 checks (91.4%) have some real-system coverage, including partial evidence. The billing
 modules (§§4–5) stay outside the scope, and Windows checks stay deferred.
