@@ -16,6 +16,7 @@ use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Models\Location;
 use App\Support\Database\Like;
+use App\Support\ScalarInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -90,7 +91,7 @@ class IpPoolController extends Controller
     public function show(Request $request, IpPool $ipPool, ProtectedAddresses $protected): Response
     {
         $ipPool->load(['location:id,uuid,name', 'dnsProvider:id,uuid,name,driver']);
-        $search = trim($request->string('search')->toString());
+        $search = ScalarInput::text($request, 'search');
 
         return Inertia::render('admin/ip-pools/Show', [
             'pool' => $this->poolProps($ipPool),

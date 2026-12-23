@@ -2516,6 +2516,8 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 
 - [ ] **SM1** — A Samba share as panel backup target, as target of server backup copies and as reader
   of a Proxmox SMB/CIFS storage: test, copy, read back, download with the same checksum, delete.
+  (2026-12-23, PVE 9.3.1, Samba: the reader's test passed, a customer downloaded a 352 MiB backup from a
+  CIFS storage, and its copy to an SMB target has the same checksum. Panel backups and deleting are open.)
 - [ ] **SM2** — The same on a Windows server and on a QNAP or Synology.
 - [ ] **SM3** — A wrong password, a missing folder, a full share and a file server that is switched off
   fail with their reason.
@@ -2524,13 +2526,16 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 
 - [ ] **DA1** — With a download address behind nginx: a customer's link on it delivers the archive,
   every other path answers 404, and it works while the panel is limited to other addresses.
+  (2026-12-23: the archive arrived whole through nginx. A link without its signature, for another backup or
+  used twice was refused, and other paths answered 404. The limited panel is open.)
 - [ ] **DA2** — `install.sh --download-domain` on a native install, with and without Let's Encrypt.
 
 ### 20.2l Downloads from Proxmox Backup Server (ADR 0085)
 
 - [ ] **PD1** — A server backed up to a Proxmox Backup Server: the reader's test, a customer download
   through the signed link, the image's checksum equal to the disk's, a VM booted from it. (2026-12-23, PBS 4.2.16: the reader alone read a 1 GiB disk of a real
-  backup into an archive with 16 MB of memory, the image's checksum equal to the disk's.)
+  backup into an archive with 16 MB of memory, the image's checksum equal to the disk's. The same day on
+  PVE 9.3.1 a customer's signed link delivered a 3.5 GiB disk whose checksum equals the backup's. Booting it is open.)
 - [ ] **PD2** — A wrong fingerprint, a token without the role, an encrypted backup and a backup server
   that stops during a download fail without a whole-looking archive. (2026-12-23: a wrong fingerprint, a wrong secret and a closed port
   were refused.)
@@ -2542,6 +2547,19 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [ ] **GD2** — A panel backup and a server backup larger than one job run are copied, read back with
   the right checksum and deleted after their retention. The worker is stopped during an upload.
 - [ ] **GD3** — A full Drive and an access withdrawn in the Google account fail with their reason.
+
+### 20.2n Security round over the panel (2026-12-23)
+
+Run on the development panel, with the regression suites of the same areas in CI.
+
+- [x] **SC1** — Every admin route refuses a user without a role, a visitor and a request without the
+  CSRF token. API routes refuse a missing token, one without the scope and another billing system's.
+  (15 routes with a fixed list of names in their address were not reached; `RoutePermissionsTest` covers them.)
+- [ ] **SC2** — Odd values in addresses and forms never end as a server error. (Arrays and text that is
+  not UTF-8 did on the server list, *Adopt VMs* and *Add several servers*; fixed, `MalformedInputTest`.
+  The scan itself has to be repeated with the fix.)
+- [ ] **SC3** — Uploads (branding, app packages, recipe archives, themes) and records outside an
+  administrator's scope, tried by hand. Covered by tests only so far.
 
 ### 20.3 Totals with the audit
 

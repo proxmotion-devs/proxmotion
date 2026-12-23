@@ -19,6 +19,7 @@ use App\Provisioning\HostnameGenerator;
 use App\Provisioning\NewServer;
 use App\Provisioning\ServerCreator;
 use App\Provisioning\ServerSpec;
+use App\Support\ScalarInput;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -40,7 +41,7 @@ class ProvisioningBatchController extends Controller
                 'label' => $location->name,
                 'disabled' => ($location->hostname_template ?? '') === '',
             ]),
-            'initial' => $request->only(['location', 'package', 'os_template', 'network_model', 'resource_mode', ...array_keys(ServerSpec::INPUT_LIMITS)]),
+            'initial' => ScalarInput::only($request, ['location', 'package', 'os_template', 'network_model', 'resource_mode', ...array_keys(ServerSpec::INPUT_LIMITS)]),
             'packages' => Package::query()->where('is_active', true)->with('osTemplates:id,uuid')->orderBy('name')->get()
                 ->map(fn (Package $package) => [
                     'value' => $package->uuid,
