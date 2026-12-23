@@ -94,12 +94,13 @@ class Storage extends Model
      * Whether a disk on it may grow while the VM has snapshots. Proxmox grew
      * disks with snapshots on LVM-thin, ZFS and qcow2 files of a directory
      * storage, and a rollback took the volume and its configuration back to
-     * the snapshot's size together (PVE 9.3.1, 2026-12-09). File storages
-     * hold snapshots only in qcow2 files. Other types are not verified.
+     * the snapshot's size together (PVE 9.3.1, 2026-12-09; Ceph RBD on
+     * 2026-12-23). File storages hold snapshots only in qcow2 files. Other
+     * types are not verified.
      */
     public function growsWithSnapshots(): bool
     {
-        return in_array($this->type, ['lvmthin', 'zfspool', ...self::FILE_TYPES], true);
+        return in_array($this->type, ['lvmthin', 'zfspool', 'rbd', ...self::FILE_TYPES], true);
     }
 
     /** Raw storages: LVM-thin volumes and the raw images of file storages copy into each other. */
