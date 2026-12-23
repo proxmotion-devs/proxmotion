@@ -216,7 +216,8 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
         } catch (ProxmoxUnreachable $e) {
             // The copy may go on: run again (StageRunner::retryAfterUnreachable()), never started again here.
             throw $e;
-        } catch (ProxmoxException $e) {
+        } catch (ProxmoxException|ProvisioningException $e) {
+            // Also when the panel itself refused the copy after the shutdown (target VMID taken, wrong fingerprint).
             if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
                 $this->startAgain($client, $move);
             }
