@@ -1006,6 +1006,13 @@ Use disposable guests in a test lab.
   - 2026-12-23 PVE 9.3.1, main with [PR #453](https://github.com/proxmotion-devs/proxmotion/pull/453):
     new Debian 13 and AlmaLinux 9.9 servers with the same two cards got the IPv6 default route
     from the create task itself.
+  - 2026-12-24 PVE 9.3.1, main at 3bfed1d2 plus ADR 0087: an IPv6-only Debian 13 server (one card,
+    no IPv4) and Ubuntu 22.04, Ubuntu 24.04 and AlmaLinux 9.9 with IPv4 on net0 and IPv6 on net1,
+    two IPv6 addresses each. All eight addresses answered from a host in another ULA network behind
+    a router, every server reached that host with the route from its create task, and an unassigned
+    source address was dropped. DNS failed inside as expected (no resolver on the private network).
+    **Closed for the lab:** only Windows (no template there) and reachability from the internet (no
+    IPv6 uplink) are left.
 - [ ] **V2** — Routed /64 per server → address from the /64; reachable from outside.
   - **BLOCKED** — 2026-12-18: not implemented in the panel. IpAllocator gives single IPv6 addresses
     (next offset) from the pool's shared prefix, and NetworkConfig writes ip6=<address>/<pool
@@ -2574,6 +2581,21 @@ Run on the development panel, with the regression suites of the same areas in CI
   scripts named as images, paths out of the archive, links, zip and YAML bombs. An administrator limited to
   one cluster got 404 on all 88 requests for records outside it, writes included. IP pools, addresses and app
   entitlements had no record outside the scope and are covered by `ResourceScopeTest` and its neighbours only.)
+
+### 20.2o Lower speed over the traffic quota (ADR 0087)
+
+After 1.0.8; not counted in the totals below.
+
+- [x] **TQ1** — A server over its quota goes on at the lower speed, without a restart, and gets its speed
+  back. (2026-12-24, PVE 9.3.1, Debian 13, real traffic: 999/988 Mbit/s before, 88/98 after, 1001/983 in
+  the new period. Traffic used afterwards changed nothing.)
+- [x] **TQ2** — A package's own speed, a restart, a rollback to a snapshot taken at full speed, a raised
+  quota and an exemption. (Same run: each kept the lower speed or gave it back as ADR 0087 says.)
+- [x] **TQ3** — A server with two network cards, and a reinstall while slowed down. (2026-12-24, PVE 9.3.1,
+  Ubuntu 24.04: both cards got `rate=12.5`, and still had it after the reinstall wrote them again.)
+- [ ] **TQ5** — A failed change tried again after an hour; a move and a restore while slowed down; an
+  adopted server with a limit of its own. (Automated only, `SpeedOverQuotaTest`.)
+- [ ] **TQ4** — The notices in a real WHMCS and WISECP.
 
 ### 20.3 Totals with the audit
 

@@ -22,7 +22,9 @@ customer offline for the rest of the month. Many hosts instead let the server go
    else. Proxmox applies it to a running VM without a restart. `servers.throttled_mbps` holds the
    lower speed, and `port_speed_mbps` keeps the server's own. Everything that writes a network
    card uses the lower of both (`Server::effectivePortSpeed()`), so a reinstall, a move, a
-   rollback, a restore or an upgrade does not give the speed back early.
+   rollback, a restore or an upgrade does not give the speed back early. An adopted server may
+   have a limit somebody set in Proxmox, which adoption does not record: when that is slower it
+   becomes the server's port speed before the first change, so it is kept and given back.
 4. **Back again.** An `unthrottle` task restores the speed when a new period starts, or when the
    quota is raised or removed, at the next collection (at most 5 minutes later). Exempting the
    server from usage limits does the same.
@@ -44,3 +46,13 @@ customer offline for the rest of the month. Many hosts instead let the server go
   full speed before it is slowed down (at most about 37 GB at 1 Gbps).
 - Proxmox limits each direction on its own: 100 Mbps in and 100 Mbps out.
 - With several network cards each gets the lower speed, as with the port speed.
+
+## Verification
+
+2026-12-24, Proxmox VE 9.3.1, a Debian 13 server on a standalone node, with real TCP traffic:
+about 1000 Mbit/s before, 88 (out) and 98 (in) Mbit/s once the quota was used up, about 1000 again
+in the new period, the server running throughout. A package's own speed, a restart, a rollback to a
+snapshot taken at full speed, a raised quota and an exemption behaved as decided. A failed change
+and its retry, an adopted server's own limit, and a move or restore while slowed down are covered
+by tests only. On an Ubuntu 24.04 server with two network cards both were slowed down, also through a
+reinstall.

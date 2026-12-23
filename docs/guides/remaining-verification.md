@@ -26,9 +26,9 @@ tests with faked Proxmox, WHMCS and WISECP; these numbers only count real runs.
 | Proxmox connection, sync, permissions (pool-limited token) | 95 % | — |
 | Linux servers: create, reinstall, power, password, hostname, disk, addresses (IPv4) | 95 % | `pgrep` fallback without psmisc |
 | Windows servers (Server 2022 counts for 2016–2025 and 10/11) | 85 % | SSH key login, `msiexec` children on cancel, cancel during a restart |
-| FreeBSD servers | 75 % | ISO path, IPv6 |
+| FreeBSD servers | 80 % | ISO path |
 | Networking: bridged and routed IPv4, firewall, isolation, anti-spoofing | 85 % | DHCP client under a *drop* policy, provider side of routed IPs |
-| IPv6 (any model) | 5 % | Nothing inside a guest yet |
+| IPv6 (shared prefix) | 85 % | Windows, reachability from the internet; a routed /64 per server is not built |
 | App Marketplace (Linux and Windows recipes) | 85 % | certbot in LAMP/LEMP/WordPress, WHMCS recipe, IPv6 through the VPN tunnels |
 | Snapshots and backups (LVM-thin, ZFS, dir, NFS, PBS) | 85 % | Ceph RBD, plain LVM, PBS with a pool-limited token, very large servers |
 | Moves (node, cluster, location) | 70 % | `remote_migrate` offline and on ZFS, unreachable target, a move to another location, three-node replication |
@@ -60,7 +60,7 @@ accepted.
 | # | Risk | Likely effect | Severity | Mitigation until verified |
 |---|---|---|---|---|
 | R1 | WHMCS module never ran in a real WHMCS (8.x or 9.x) | Orders not provisioned, wrong configurable option names, `ChangePackage` or suspensions from WHMCS's cron failing, the client area not rendering on the theme, passwords not stored on the service, webhooks not reaching `webhook.php` | **Blocker** | Run section 4.1 before taking orders |
-| R2 | IPv6 never configured inside a guest | Wrong or missing IPv6 address or route, broken IPv6 rDNS, VPN apps leaking IPv6 | **Blocker for IPv6 sales** | Create no IPv6 pools until 4.3 passes; servers then get IPv4 only |
+| R2 | IPv6 tested on private (ULA) addresses only | Addresses, default route, PTR, firewall and VPN apps work on Linux and FreeBSD (V1, V3–V7, 2026-12-24); the provider's routing and Windows are untested | Check before selling | Try one server with the provider's IPv6 range first |
 | R3 | Load beyond about 25 servers untested | `infra:sync`, `usage:collect` (every 5 min) and `servers:stats` (10 s) may overlap or lag with hundreds of servers; queue backlog during mass provisioning | High | Start with few servers, watch the queue and scheduler, run 4.10 |
 | R4 | The host upgrader (`sudo proxmotion upgrade`, #87) is new | An upgrade could stop half-way and leave the panel in maintenance mode | High | Keep the database backup it takes; test 4.9 on a copy first |
 | R5 | Let's Encrypt in the native installer untested | Certificate not issued or not renewed after 90 days | Medium | Use your own TLS proxy, or run 4.9 |

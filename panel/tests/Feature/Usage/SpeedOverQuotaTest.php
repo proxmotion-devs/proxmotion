@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Usage;
 
+use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -142,6 +143,33 @@ class SpeedOverQuotaTest extends TestCase
         $this->server->forceFill(['traffic_bytes' => null])->save();
         $this->collect();
         $this->assertNull($this->rate());
+    }
+
+    public function test_an_adopted_server_gets_back_the_limit_it_had_in_proxmox()
+    {
+        $this->server->forceFill(['origin' => ServerOrigin::Adopted, 'mac_address' => 'bc:24:11:aa:bb:cc', 'port_speed_mbps' => null])->save();
+        $this->proxmox->vms[100]['config']['net0'] = str_replace('rate=125', 'rate=25', self::NET0);
+        $this->goOver();
+        $this->assertSame('12.5', $this->rate());
+
+        $this->server->forceFill(['traffic_bytes' => null])->save();
+        $this->collect();
+        $this->assertSame('25', $this->rate());
+        $this->assertSame(200, $this->server->refresh()->port_speed_mbps);
+    }
+
+    public function test_an_adopted_server_slower_in_proxmox_is_never_made_faster()
+    {
+        $this->server->forceFill(['origin' => ServerOrigin::Adopted, 'mac_address' => 'bc:24:11:aa:bb:cc', 'port_speed_mbps' => 1000])->save();
+        $this->proxmox->vms[100]['config']['net0'] = str_replace('rate=125', 'rate=6.25', self::NET0);
+        $this->goOver();
+        $this->assertSame('6.25', $this->rate());
+
+        $this->collect();
+        $this->collect();
+        $this->assertSame('6.25', $this->rate());
+        $this->assertNull($this->server->refresh()->throttled_mbps);
+        $this->assertSame(2, $this->server->tasks()->count());
     }
 
     public function test_a_server_that_is_not_faster_is_left_alone()
