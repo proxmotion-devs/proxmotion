@@ -1739,7 +1739,7 @@ same time must fail with a readable message and change nothing.
     An administrator-set server limit of zero overrode the package limit of one. A limit of one
     allowed one reinstall and refused the next; the admin reset allowed another successful
     reinstall. Disposable guests were terminated and their API tokens revoked.
-- [x] **SV6** — Search for a server by hostname, address, UUID, VMID and external id, with `%`
+- [ ] **SV6** — Search for a server by hostname, address, UUID, VMID and external id, with `%`
   and `_` typed, and open results with the keyboard → right matches, wildcards literal,
   terminated servers as designed, answers within a second at 100+ servers.
   - **PARTIALLY_VERIFIED** — 2026-12-20, v1.0.6-beta.5: live admin hostname and
@@ -1753,9 +1753,9 @@ same time must fail with a readable message and change nothing.
   - **PARTIALLY_VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate: UUID (also in capitals, fixed in
   #430), VMID, hostname, address and literal wildcards again. Keyboard navigation and 100+
   servers remain open.
-  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: UUID, prefix, VMID, external ID, address and literal wildcards in 0.6–2.2 s on
+  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: UUID, prefix, VMID, external ID, address and literal wildcards in 0.6–2.2 s on
   Docker Desktop, terminated servers only when asked for, a result opened with the arrow keys and
-  Enter. The time with 100+ servers was measured for the dashboard only (S4).
+  Enter. Open: the time of a search with 100+ servers.
 - [x] **SV7** — On the OS templates page: add a system and a version, map a template through
   the form, delete an unused version → the confirmation shows how many apps lose it, and the audit names them.
   - **VERIFIED** — 2026-12-20, v1.0.6-beta.5: Chromium created a disposable system
@@ -2381,9 +2381,9 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [ ] **PN2** — Refuse a list without one's own address and a change by a non-Owner. Get back in with `panel:networks --allow` and `--clear` on a native and a Compose installation.
   - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: on the development Compose stack. The command on a native and a production Compose installation
   remains open.
-- [x] **PN3** — Repeat PN1 behind a TLS proxy with `TRUSTED_PROXIES` set, and with a forged `X-Forwarded-For` from an untrusted address.
-  - **VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: behind a trusted proxy over plain HTTP. A forged address from an untrusted one, `X-Real-IP`
-  and `Forwarded` are ignored; IPv6 and IPv4-mapped addresses work.
+- [ ] **PN3** — Repeat PN1 behind a TLS proxy with `TRUSTED_PROXIES` set, and with a forged `X-Forwarded-For` from an untrusted address.
+  - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: behind a trusted proxy over plain HTTP. A forged address from an untrusted one, `X-Real-IP`
+  and `Forwarded` are ignored; IPv6 and IPv4-mapped addresses work. Open: the proxy with TLS.
 - [x] **CN1** — Save an SMTP server in the panel. Receive the test mail, a password reset and a notification from a worker that was already running. Change the server and check that the worker follows. Refuse STARTTLS against a server without it.
   - **VERIFIED** — 2026-12-23, 1.0.8-beta.7 candidate: against a local test mail server. With STARTTLS required and not offered nothing was sent.
 - [x] **CN2** — Save the S3 and SFTP targets, test them, copy a backup to both, download and verify it. Change the server without typing the secret again, and use a wrong host key fingerprint.
