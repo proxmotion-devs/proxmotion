@@ -11,6 +11,7 @@ use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use League\Flysystem\UnableToWriteFile;
 use Throwable;
 
 /**
@@ -129,6 +130,8 @@ final class PanelBackupStore
             if (! $this->disk($target)->writeStream($name, $handle)) {
                 throw new PanelBackupFailed('The copy could not be written to :target.', ['target' => $target]);
             }
+        } catch (UnableToWriteFile $error) {
+            throw $this->missingFolder($target, $error) ?? $error;
         } finally {
             if (is_resource($handle)) {
                 fclose($handle);
@@ -207,9 +210,36 @@ final class PanelBackupStore
 
             return null;
         } catch (Throwable $error) {
+            $missing = $this->missingFolder($target, $error);
+
+            if ($missing !== null) {
+                return $missing->toError();
+            }
+
             report($error);
 
             return ['key' => 'The target could not be reached: :error', 'replace' => ['error' => Str::limit($error->getMessage(), 300)]];
+        }
+    }
+
+    /**
+     * SFTP answers a write into a folder that is not there with nothing but a
+     * refusal, and the panel does not make the folder itself.
+     */
+    private function missingFolder(string $target, Throwable $error): ?PanelBackupFailed
+    {
+        // Not after a failed connection, which would only wait for its timeout again.
+        if ($target !== 'sftp' || ! $error instanceof UnableToWriteFile || $error->reason() !== 'not able to write the file') {
+            return null;
+        }
+
+        try {
+            return $this->disk($target)->directoryExists('') ? null : new PanelBackupFailed(
+                'The folder :folder does not exist on the SFTP server, or this account cannot open it.',
+                ['folder' => (string) (self::settings($target)['root'] ?? '')],
+            );
+        } catch (Throwable) {
+            return null;
         }
     }
 

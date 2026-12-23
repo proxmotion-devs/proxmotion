@@ -4,8 +4,6 @@
 
 Proxmotion kendi durumunu yedekleyebilir: veritabanını, marka görsellerini ve yüklenen tema paketlerini ([ADR 0068](../../adr/0068-panel-backups.md)). Bu yedekler, vzdump'ın Proxmox'ta yazdığı sunucu yedeklerinden ayrıdır ([ADR 0051](../../adr/0051-snapshots-and-backups.md)). Panel yedeğinde VM diski bulunmaz.
 
-> Şimdilik yalnızca test takımıyla denendi: SQLite, sahte bir S3 diski ve gerçek SFTP sunucusu olmadan. Gerçek bir kurulumda MariaDB ile henüz çalıştırılmadı.
-
 ## 1. Yedeğin içeriği
 
 Her yedek, yedek dizininde tek bir dosyadır: `proxmotion-<UTC zaman>-<uuid>.pmxbackup`. Varsayılan dizin `storage/app/private/panel-backups`'tır: yerel kurulumda `/opt/proxmotion/shared/storage` altında, Docker Compose'da `storage` biriminde.
@@ -64,7 +62,7 @@ PROXMOTION_BACKUP_SFTP_ROOT=proxmotion
 PROXMOTION_BACKUP_SFTP_HOST_FINGERPRINT=
 ```
 
-SFTP sunucusunun parmak izi zorunludur; böylece kopya, yalnızca sizinmiş gibi davranan bir sunucuya hiçbir zaman gitmez. Panele yalnızca tek bir kovaya ya da dizine yazabilen kimlik bilgileri verin. Arşivler zaten şifrelidir, ama panelin sunucusu kaybolduğunda geri döneceğiniz yer uzak kopyadır.
+SFTP sunucusunun parmak izi zorunludur; böylece kopya, yalnızca sizinmiş gibi davranan bir sunucuya hiçbir zaman gitmez. Panele yalnızca tek bir kovaya ya da dizine yazabilen kimlik bilgileri verin. SFTP klasörü önceden var olmalıdır. Arşivler zaten şifrelidir, ama panelin sunucusu kaybolduğunda geri döneceğiniz yer uzak kopyadır.
 
 ### 3.1 E-postayla gönderilen kopyalar
 
