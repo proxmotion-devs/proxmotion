@@ -1029,8 +1029,10 @@ release_signers_replaceable() {
 }
 
 remove_agent() {
+    # Also without its unit file: systemd keeps running a service whose file was deleted.
+    systemctl stop proxmotion-agent 2>/dev/null || true
     if [ -f "$AGENT_UNIT" ]; then
-        systemctl disable --now --quiet proxmotion-agent || true
+        systemctl disable --quiet proxmotion-agent || true
         rm -f -- "$AGENT_UNIT"
         systemctl daemon-reload
     fi
@@ -1064,7 +1066,10 @@ install_agent() {
     if release_signers_replaceable "$AGENT_SIGNERS"; then
         install -m 0644 -o root -g root "$release/installer/release-signers" "$AGENT_SIGNERS"
     fi
-    install -m 0644 -o root -g root "$release/installer/agent/proxmotion-agent.service" "$AGENT_UNIT"
+    local unit="$release/installer/agent/proxmotion-agent.service"
+    # Releases before 1.0.8 keep it with the other units.
+    [ -f "$unit" ] || unit="$release/installer/systemd/proxmotion-agent.service"
+    install -m 0644 -o root -g root "$unit" "$AGENT_UNIT"
     systemctl daemon-reload
     systemctl enable --quiet proxmotion-agent
     systemctl restart proxmotion-agent

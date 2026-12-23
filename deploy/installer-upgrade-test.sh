@@ -94,10 +94,16 @@ expect_failure() {
     rm -- "$AGENT_UNIT"; install_agent
     [ -f "$AGENT_UNIT" ] || fail "An upgrade did not keep the agent"
     grep -q '^enable --quiet proxmotion-agent' "$suite/agent-calls" || fail "The agent was not enabled"
+    # A release before 1.0.8, installed again with this script.
+    mkdir "$release/installer/systemd"; mv "$release/installer/agent/"* "$release/installer/systemd/"
+    rm -- "$AGENT_UNIT"; install_agent
+    [ -f "$AGENT_UNIT" ] || fail "The unit of an older release was not found"
     without_agent=1; install_agent
     if [ -e "$AGENT_PROGRAM" ] || [ -e "$AGENT_UNIT" ]; then fail "--without-agent left the agent"; fi
     [ ! -e "$AGENT_SIGNERS" ] || fail "--without-agent left the shipped keys"
+    : > "$suite/agent-calls"
     printf 'my own key\n' > "$AGENT_SIGNERS"; install_agent
+    grep -q '^stop proxmotion-agent' "$suite/agent-calls" || fail "An agent without its unit file kept running"
     assert_file "$AGENT_SIGNERS" 'my own key'
     rm -rf -- "$AGENT_SIGNERS" "$release" "$suite/agent"
 )
