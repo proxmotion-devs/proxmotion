@@ -45,9 +45,8 @@ final class GlobalSearchTest extends AdminTestCase
 
     public function test_visibility_validation_and_shortcuts(): void
     {
+        // Everyone chooses their own theme, also without the right to manage themes.
         config(['proxmotion.theme_admins' => '']);
-        $this->getJson(self::URL.'themes')->assertDontSee('"themes"', false);
-        config(['proxmotion.theme_admins' => $this->admin->uuid]);
         $this->getJson(self::URL.'themes')->assertJsonPath('groups.0.items.0.key', 'themes');
         $this->getJson(self::URL.'yedek')->assertJsonPath('groups.0.items.0.key', 'settings.backups');
         $this->getJson(self::URL.'x')->assertExactJson(['groups' => [], 'incomplete' => false]);

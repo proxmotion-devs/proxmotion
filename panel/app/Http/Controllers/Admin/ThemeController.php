@@ -15,29 +15,18 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Vite;
 use Illuminate\Validation\ValidationException;
-use Inertia\Inertia;
-use Inertia\Response;
 use RuntimeException;
 use Throwable;
 
 final class ThemeController extends Controller
 {
-    public function index(Request $request, Themes $themes): Response
+    /** Themes are managed where each administrator chooses theirs. */
+    public function index(): RedirectResponse
     {
-        return Inertia::render('admin/Themes', [
-            'themes' => $themes->listing(), 'active' => $themes->active(), 'selected' => PanelSettings::theme(),
-            'forced' => (bool) config('proxmotion.force_default'),
-            'feed' => filled(config('proxmotion.theme_feed')),
-            // A Vite development server (public/hot) serves the theme it was started with.
-            'devServer' => Vite::isRunningHot(),
-            'inspection' => $request->session()->get('themeInspection'),
-            'updates' => $request->session()->get('themeUpdates'),
-        ]);
+        return to_route('appearance.edit');
     }
 
     public function store(ThemeRequest $request, #[CurrentUser] User $user, Themes $themes, ThemePackages $packages): RedirectResponse
@@ -89,6 +78,6 @@ final class ThemeController extends Controller
             $this->toast('success', 'Themes updated.');
         }
 
-        return to_route('admin.themes.index');
+        return to_route('appearance.edit');
     }
 }

@@ -161,7 +161,7 @@ describe('Panel settings page', () => {
     });
 
     it('warns when backup mail cannot leave and submits only authorized fields', async () => {
-        const wrapper = mountPage('panel_backups', [
+        const wrapper = mountPage('backups', [
             'panel_backup_email',
             'panel_backup_email_max_mb',
         ]);
@@ -172,12 +172,12 @@ describe('Panel settings page', () => {
             panel_backup_email: 'vault@example.com',
             panel_backup_email_max_mb: 15,
         });
-        const limited = mountPage('panel_backups', ['panel_backup_keep']);
+        const limited = mountPage('backups', ['panel_backup_keep']);
         expect(limited.find('#panel_backup_email').exists()).toBe(false);
     });
 
     it('shows only its category and sends only its settings', async () => {
-        const wrapper = mountPage('network', ['protected_networks']);
+        const wrapper = mountPage('security', ['protected_networks']);
 
         expect(
             (wrapper.find('#protected_networks').element as HTMLTextAreaElement)
@@ -191,7 +191,7 @@ describe('Panel settings page', () => {
         expect(wrapper.findAll('button[type="submit"]')).toHaveLength(1);
         expect(submit).toHaveBeenCalledOnce();
         expect(submit.mock.calls[0][0]).toMatchObject({
-            url: '/admin/settings/network',
+            url: '/admin/settings/security',
             method: 'put',
         });
         expect(transformed.value).toEqual({
@@ -236,13 +236,12 @@ describe('Panel settings page', () => {
         });
     });
 
-    it('has nothing to save on the .env page', () => {
-        const wrapper = mountPage('environment', []);
+    it('shows what is set in .env only', () => {
+        const wrapper = mountPage('security', ['protected_networks']);
 
         expect(
             wrapper.find('[data-test="settings-environment"]').exists(),
         ).toBe(true);
-        expect(wrapper.find('button[type="submit"]').exists()).toBe(false);
     });
 
     it('warns when generated passwords do not fit cloud-init', async () => {

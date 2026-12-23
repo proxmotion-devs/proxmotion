@@ -201,3 +201,11 @@ manual installation. See the [operator and publisher guide](../guides/panel-them
 - Reject tampered, unsigned, oversized and incompatible packages, unsafe
   archives, publisher changes and unauthorized removal. Interrupt an update
   and verify the active version still works. Revoke its key and check fallback.
+
+## Amendment: themes on the appearance page (1.0.8)
+
+The panel-wide theme, theme packages and each user's own choice (ADR 0067) are
+on one page, *Settings → Appearance*, with a preview per theme. The menu has no
+Themes entry. `GET /admin/themes` redirects there; the management requests keep
+their address and permission. The page's `manage` prop is null for users who
+may not manage themes.

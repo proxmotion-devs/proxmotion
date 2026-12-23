@@ -105,8 +105,10 @@ class ThemesTest extends AdminTestCase
 
     public function test_the_menu_and_both_routes_require_permission(): void
     {
-        $this->get('/admin/themes')->assertOk()->assertInertia(fn (Assert $page) => $page->component('admin/Themes')->where('manageThemes', true)->where('active', 'default')->where('themes.0.key', 'default')->where('themes.1.key', 'harbor'));
+        $this->get('/admin/themes')->assertRedirect('/settings/appearance');
+        $this->get('/settings/appearance')->assertOk()->assertInertia(fn (Assert $page) => $page->component('settings/Appearance')->where('manageThemes', true)->where('manage.active', 'default')->where('manage.themes.0.key', 'default')->where('manage.themes.1.key', 'harbor'));
         config(['proxmotion.theme_admins' => 'other']);
+        $this->get('/settings/appearance')->assertOk()->assertInertia(fn (Assert $page) => $page->where('manage', null));
         $this->get('/admin/themes')->assertForbidden();
         $this->post('/admin/themes', ['action' => 'activate', 'key' => 'default'])->assertForbidden();
     }
@@ -262,12 +264,12 @@ class ThemesTest extends AdminTestCase
                 $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest])->assertSessionHasErrors('trusted');
                 $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest, 'trusted' => true])->assertSessionHasNoErrors();
                 $this->assertSame($version === '1.0.0' ? 'default' : $one, app(Themes::class)->active());
-                $this->get('/admin/themes')->assertInertia(fn (Assert $page) => $page
-                    ->where('themes', fn ($items) => $items->firstWhere('key', $id.'@'.$version)['preview'] === 'data:image/png;base64,'.base64_encode($preview)));
+                $this->get('/settings/appearance')->assertInertia(fn (Assert $page) => $page
+                    ->where('manage.themes', fn ($items) => $items->firstWhere('key', $id.'@'.$version)['preview'] === 'data:image/png;base64,'.base64_encode($preview)));
                 $this->get("/theme-assets/$id/$version/$digest/preview.png")->assertNotFound();
                 $this->get("/theme-assets/$id/$version/$digest/assets/app.js")->assertNotFound()->assertDontSee('data-page');
                 $this->post('/admin/themes', ['action' => 'activate', 'key' => $id.'@'.$version])->assertSessionHasNoErrors();
-                $this->get('/admin/themes')->assertSee("/theme-assets/$id/$version/$digest/assets/app.js", false);
+                $this->get('/settings/appearance')->assertSee("/theme-assets/$id/$version/$digest/assets/app.js", false);
                 auth()->logout();
                 $asset = "/theme-assets/$id/$version/$digest/assets/app.js";
                 $this->get(route('login'))->assertOk()->assertSee($asset, false);

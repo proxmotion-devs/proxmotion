@@ -17,11 +17,9 @@ final class PageSearch
         'placements' => 'Placement groups', 'dns' => 'DNS providers', 'firewalls' => 'Firewall rule sets',
         'billing' => 'Billing systems', 'themes' => 'Themes', 'updates' => 'Updates', 'panel-backups' => 'Panel backups', 'help' => 'Help',
         'settings' => 'Panel settings', 'settings.servers' => 'Servers', 'settings.backups' => 'Backups',
-        'settings.network' => 'Network security', 'settings.usage' => 'Usage and quotas',
+        'settings.security' => 'Security', 'settings.usage' => 'Usage and quotas',
         'settings.general' => 'General', 'settings.monitoring' => 'Monitoring',
         'settings.notifications' => 'Notifications', 'settings.branding' => 'Branding',
-        'settings.panel_backups' => 'Panel backups',
-        'settings.environment' => 'Set in .env only',
     ];
 
     /** @return list<array{key:string,label:string,context:?string,rank:int}> */
@@ -29,14 +27,14 @@ final class PageSearch
     {
         $items = [];
         foreach (self::PAGES as $key => $title) {
-            if ($key === 'themes' ? ! $admin->can('manage-themes') : ! self::allowed($admin, $key)) {
+            if ($key !== 'themes' && ! self::allowed($admin, $key)) {
                 continue;
             }
             $label = (string) __($title);
             $aliases = match ($key) {
                 'settings.general' => ['customer maintenance', 'müşteri bakım', 'console', 'konsol', 'drift', 'sapma'],
-                'settings.backups' => ['backup', 'yedek'],
-                'settings.panel_backups' => ['panel backup', 'panel yedek'],
+                'settings.backups' => ['backup', 'yedek', 'panel backup', 'panel yedek'],
+                'settings.security' => ['network security', 'ağ güvenliği', '2fa', 'firewall'],
                 'create' => ['new server', 'yeni sunucu', 'sunucu oluştur'],
                 'themes' => ['theme', 'tema'],
                 'updates' => ['update', 'güncelle'],

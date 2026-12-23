@@ -20,11 +20,18 @@ import {
 import { useCurrentUrl } from '@proxmotion/theme-sdk';
 import type { NavGroup } from '@proxmotion/theme-sdk';
 
+type Item = NavGroup['items'][number];
+
 defineProps<{
     groups: NavGroup[];
 }>();
 
 const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
+
+// Sub-pages may have addresses of their own, not under their parent's.
+const isOpen = (item: Item) =>
+    isCurrentOrParentUrl(item.href) ||
+    (item.items ?? []).some((child) => isCurrentOrParentUrl(child.href));
 
 // A collapsed (icon only) sidebar has no room for sub-pages: the item then
 // links to its own page, which opens the first of them.
@@ -51,14 +58,14 @@ const subItem = `h-8 ${focusRing}`;
                         item.items?.length && (state === 'expanded' || isMobile)
                     "
                     as-child
-                    :default-open="isCurrentOrParentUrl(item.href)"
+                    :default-open="isOpen(item)"
                     class="group/collapsible"
                 >
                     <SidebarMenuItem :data-test="`nav-group-${item.title}`">
                         <CollapsibleTrigger as-child>
                             <SidebarMenuButton
                                 :class="focusRing"
-                                :is-active="isCurrentOrParentUrl(item.href)"
+                                :is-active="isOpen(item)"
                                 :tooltip="$t(item.title)"
                             >
                                 <component :is="item.icon" />
@@ -94,7 +101,7 @@ const subItem = `h-8 ${focusRing}`;
                         as-child
                         :is-active="
                             item.items?.length
-                                ? isCurrentOrParentUrl(item.href)
+                                ? isOpen(item)
                                 : isCurrentUrl(item.href)
                         "
                         :tooltip="$t(item.title)"

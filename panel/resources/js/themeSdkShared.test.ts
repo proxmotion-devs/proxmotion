@@ -20,6 +20,7 @@ const page = reactive({
             user: { name: 'Staff', email: 'staff@example.test' } as {
                 name: string;
                 email: string;
+                permissions?: string[];
             } | null,
         },
         branding: { name: 'Sample' },
@@ -38,7 +39,6 @@ vi.mock('@inertiajs/vue3', async (original) => ({
 enableAutoUnmount(afterEach);
 afterEach(() => {
     vi.restoreAllMocks();
-    page.props.manageThemes = false;
     page.props.locale = 'en';
     page.props.auth.user = { name: 'Staff', email: 'staff@example.test' };
 });
@@ -54,10 +54,10 @@ it('restricts staff links and exposes skip navigation and logout', async () => {
     });
     expect(view.get('a').attributes('href')).toBe('#main-content');
     expect(view.get('main').attributes('tabindex')).toBe('-1');
-    expect(view.find('a[href="/admin/themes"]').exists()).toBe(false);
-    page.props.manageThemes = true;
+    expect(view.find('a[href="/admin/updates"]').exists()).toBe(false);
+    page.props.auth.user!.permissions = ['updates.manage'];
     await nextTick();
-    expect(view.find('a[href="/admin/themes"]').exists()).toBe(true);
+    expect(view.find('a[href="/admin/updates"]').exists()).toBe(true);
     const menu = useAccountMenu();
     expect(menu.logout.method).toBe('post');
     await view.get('a[href="' + menu.logout.url + '"]').trigger('click');

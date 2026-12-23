@@ -201,7 +201,9 @@ export function useThemes(props: Props) {
         form.post(store().url, {
             preserveScroll: true,
             onSuccess: (page) => {
-                const inspection = page.props.inspection as Props['inspection'];
+                const inspection = (
+                    page.props.manage as Props | null | undefined
+                )?.inspection;
                 if (
                     action === 'inspect' &&
                     file &&

@@ -490,7 +490,7 @@ const {
                 </div>
             </section>
             <section :class="sectionClass" data-test="settings-backups">
-                <Heading variant="small" title="Backups" />
+                <Heading variant="small" title="Server backups" />
                 <div class="grid gap-4 sm:grid-cols-2">
                     <FormField
                         label="Time limit of a backup or restore (minutes)"
@@ -537,7 +537,7 @@ const {
             </section>
         </template>
 
-        <template v-if="category === 'panel_backups'">
+        <template v-if="category === 'backups'">
             <Notice
                 v-if="!environment.panel_backup_key"
                 tone="warning"
@@ -691,7 +691,7 @@ const {
             </section>
         </template>
 
-        <template v-if="category === 'network'">
+        <template v-if="category === 'security'">
             <section :class="sectionClass" data-test="settings-isolation">
                 <Heading
                     variant="small"
@@ -1329,8 +1329,13 @@ const {
             </section>
         </template>
 
-        <template v-if="category === 'environment'">
+        <template v-if="category === 'security'">
             <section :class="sectionClass" data-test="settings-environment">
+                <Heading
+                    variant="small"
+                    title="Set in .env only"
+                    description="These protect the panel or depend on how it is installed, so they cannot be changed here."
+                />
                 <dl class="grid gap-3 text-sm sm:grid-cols-2">
                     <div
                         class="flex flex-wrap items-center justify-between gap-2"

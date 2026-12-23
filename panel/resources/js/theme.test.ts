@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vite-plus/test';
 import type { App } from 'vue';
 import { updateTheme } from '@/composables/useAppearance';
 import { installI18n } from '@/lib/i18n';
-import Themes from '@/pages/admin/Themes.vue';
+import Themes from '@/components/ThemeManager.vue';
 import Login from '@/pages/auth/Login.vue';
 import Appearance from '@/pages/settings/Appearance.vue';
 
@@ -50,7 +50,7 @@ it('lists themes with one active choice and disables missing builds', async () =
     await picker.trigger('change');
     expect(clear).toHaveBeenCalledWith('');
     clear.mockRestore();
-    const cards = view.findAll('article');
+    const cards = view.findAll('li, article');
     expect(cards).toHaveLength(3);
     expect(cards[0].text()).toContain('Active');
     expect(cards[1].get('button').text()).toBe('Activate');

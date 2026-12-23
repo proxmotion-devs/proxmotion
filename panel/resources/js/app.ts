@@ -23,8 +23,8 @@ void createInertiaApp({
     title: (title) => (title ? `${trans(title)} - ${appName()}` : appName()),
     layout: (name) => {
         switch (true) {
-            case name === 'admin/Themes':
-                return [AppLayout, ThemeConfirmationHost];
+            case name === 'settings/Appearance':
+                return [AppLayout, ThemeConfirmationHost, SettingsLayout];
             // Error pages also open for visitors who are not signed in.
             case name.startsWith('auth/'):
             case name.startsWith('errors/'):

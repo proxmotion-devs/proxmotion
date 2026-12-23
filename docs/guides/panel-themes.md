@@ -2,9 +2,10 @@
 
 ## Switch themes
 
-1. Open **Themes** (**Temalar**) in the admin sidebar. The active theme
-   has a check mark. Native and Docker builds include Default and Harbor.
-   The published 0.1.9-rc.6 predates this page and ships only Default.
+1. Open **Settings → Appearance** (**Ayarlar → Görünüm**) from the account
+   menu. *Theme of the panel* below your own choice lists the installed
+   themes, for administrators who may manage them. The active theme has a
+   check mark.
 2. Choose **Activate** on a compatible theme and confirm. This changes
    sign-in, admin and console pages for everyone. The current page reloads
    and other sessions switch on navigation. Branding and light/dark
@@ -91,8 +92,8 @@ Compatible versions cannot be overwritten. Use a new version for updates.
 Clients posting directly to `POST /admin/themes` must follow this sequence.
 
 1. Send multipart fields `action=inspect` and `package` (the signed file,
-   up to 16 MiB). Follow the redirect to the Themes page. Read the Inertia
-   `inspection` prop, including `publisher`, `key` and `digest`. Display
+   up to 16 MiB). Follow the redirect to *Settings → Appearance*. Read the Inertia
+   `manage.inspection` prop, including `publisher`, `key` and `digest`. Display
    the verified identity and warn that active code can access admin data.
 2. After explicit trust confirmation, send `action=install`, the same
    `package`, the 64-character `digest` from inspection and `trusted=1`.
@@ -205,7 +206,7 @@ done
 ```
 
 The build writes `public/build/themes/compass/manifest.json`. On a local
-test installation, stop Vite's dev server and select **Themes → Compass**.
+test installation, stop Vite's dev server and activate **Compass** under **Settings → Appearance**.
 Activation affects all staff. Use **Restore default** after testing.
 No API version bump or signed package is required for this source example.
 
@@ -1213,7 +1214,7 @@ actions, task updates, the console and both appearance modes before switching.
 
 * **Docker.** Use the [production build](docker-install.md) with
   `--build-arg CUSTOM_THEME=coast` for both the panel and nginx targets.
-  Use matching images and activate the build on the Themes page.
+  Use matching images and activate the build on *Settings → Appearance*.
   Replacing a container discards any edits made inside it.
 * **Native.** Build the production Dockerfile's `release` target with the
   same build argument, following the [archive workflow](../../.github/workflows/release.yml).

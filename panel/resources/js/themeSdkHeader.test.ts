@@ -8,7 +8,10 @@ import {
     type AlertItem,
 } from '@proxmotion/theme-sdk';
 
-const props = reactive({ manageThemes: false, alerts: [] as AlertItem[] });
+const props = reactive({
+    auth: { user: { permissions: [] as string[] } },
+    alerts: [] as AlertItem[],
+});
 const visit = vi.fn();
 const post = vi.fn();
 const restore = vi.fn();
@@ -44,7 +47,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
     vi.clearAllMocks();
     props.alerts = [];
-    props.manageThemes = false;
+    props.auth.user.permissions = [];
 });
 
 it('updates authorized links and opens only the current group destination', async () => {
@@ -66,14 +69,14 @@ it('updates authorized links and opens only the current group destination', asyn
         ),
     );
     const view = header();
-    const themes = () =>
+    const updates = () =>
         view.menu.value
             .flatMap((g) => g.items)
-            .find((item) => item.title === 'Themes');
-    expect(themes()).toBeUndefined();
-    props.manageThemes = true;
-    expect(themes()?.href.url).toBe('/admin/themes');
-    expect(themes()).not.toHaveProperty('icon');
+            .find((item) => item.title === 'Updates');
+    expect(updates()).toBeUndefined();
+    props.auth.user.permissions = ['updates.manage'];
+    expect(updates()?.href.url).toBe('/admin/updates');
+    expect(updates()).not.toHaveProperty('icon');
     await view.wrapper.get('input').setValue('demo');
     await vi.advanceTimersByTimeAsync(250);
     const group = view.groups.value[0];

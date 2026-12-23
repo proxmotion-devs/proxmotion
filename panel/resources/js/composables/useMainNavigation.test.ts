@@ -6,7 +6,6 @@ import {
 import { toUrl } from '@/lib/utils';
 
 const permissions = vi.hoisted(() => ({
-    manageThemes: true,
     auth: {
         user: {
             permissions: [
@@ -42,16 +41,6 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
 }));
 
 describe('useMainNavigation', () => {
-    it('hides Themes when the administrator cannot manage them', () => {
-        permissions.manageThemes = false;
-        try {
-            expect(
-                useMainNavigation().value.map((item) => item.title),
-            ).not.toContain('Themes');
-        } finally {
-            permissions.manageThemes = true;
-        }
-    });
     it('links to the admin pages', () => {
         const items = useMainNavigation().value;
 
@@ -59,40 +48,37 @@ describe('useMainNavigation', () => {
             '/admin',
             '/admin/servers',
             '/admin/reports',
-            '/admin/errors',
-            '/admin/drifts',
-            '/admin/system-health',
-            '/admin/activity',
-            '/admin/locations',
             '/admin/clusters',
-            '/admin/ip-pools',
+            '/admin/locations',
             '/admin/placement-groups',
+            '/admin/ip-pools',
             '/admin/dns-providers',
-            '/admin/os-templates',
             '/admin/packages',
-            '/admin/firewall-rulesets',
+            '/admin/os-templates',
             '/admin/apps',
+            '/admin/firewall-rulesets',
+            '/admin/errors',
+            '/admin/system-health',
+            '/admin/drifts',
+            '/admin/activity',
             '/admin/billing-systems',
-            '/admin/backup-targets',
             '/admin/users',
-            '/admin/updates',
-            '/admin/panel-backups',
-            '/admin/themes',
             '/admin/settings',
+            '/admin/panel-backups',
+            '/admin/updates',
             '/admin/help',
         ]);
     });
 
-    it('groups daily work first, with at most five pages per group', () => {
+    it('groups daily work first, with at most six pages per group', () => {
         const groups = useMainNavigationGroups().value;
 
         expect(groups.map((group) => group.title)).toEqual([
             'Operate',
-            'Monitoring',
             'Infrastructure',
             'Catalog',
+            'Monitoring',
             'Administration',
-            'Panel',
         ]);
         expect(groups[0].items.map((item) => item.title)).toEqual([
             'Dashboard',
@@ -104,7 +90,7 @@ describe('useMainNavigation', () => {
         ).toEqual([]);
         expect(
             Math.max(...groups.map((group) => group.items.length)),
-        ).toBeLessThanOrEqual(5);
+        ).toBeLessThanOrEqual(6);
     });
 
     it('lists the reports under Reports', () => {
@@ -126,17 +112,29 @@ describe('useMainNavigation', () => {
         );
 
         expect(settings?.items?.map((item) => toUrl(item.href))).toEqual([
-            '/admin/settings/servers',
-            '/admin/settings/backups',
-            '/admin/settings/network',
-            '/admin/settings/usage',
             '/admin/settings/general',
+            '/admin/settings/branding',
+            '/admin/settings/security',
+            '/admin/settings/servers',
+            '/admin/settings/usage',
+            '/admin/settings/backups',
             '/admin/settings/monitoring',
             '/admin/settings/notifications',
-            '/admin/settings/branding',
-            '/admin/settings/panel_backups',
-            '/admin/settings/environment',
         ]);
+    });
+    it('opens the first page of a menu the administrator may see', () => {
+        const all = permissions.auth.user.permissions;
+        permissions.auth.user.permissions = ['backup_targets.view'];
+        try {
+            const backups = useMainNavigation().value.find(
+                (item) => item.title === 'Backups',
+            );
+
+            expect(toUrl(backups?.href ?? '')).toBe('/admin/backup-targets');
+            expect(backups?.items).toHaveLength(1);
+        } finally {
+            permissions.auth.user.permissions = all;
+        }
     });
     it('hides pages the administrator has no permission for', () => {
         const all = permissions.auth.user.permissions;
@@ -149,7 +147,7 @@ describe('useMainNavigation', () => {
                 })),
             ).toEqual([
                 { title: 'Operate', items: ['Servers'] },
-                { title: 'Panel', items: ['Themes', 'Help'] },
+                { title: 'Administration', items: ['Help'] },
             ]);
         } finally {
             permissions.auth.user.permissions = all;

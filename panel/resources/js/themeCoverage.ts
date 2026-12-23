@@ -68,11 +68,20 @@ export const screens: readonly ScreenSpec[] = [
     {
         page: 'settings/Appearance',
         phase: 2,
-        scope: "Locale, appearance, the user's own theme, saved preferences and settings navigation.",
+        scope: "Locale, appearance, the user's own theme, the panel's theme and theme packages, saved preferences and settings navigation.",
         state: 'covered',
-        sdk: ['useAppearance', 'useLocale', 'useThemeChoice', 'screenLinks'],
+        sdk: [
+            'useAppearance',
+            'useLocale',
+            'useThemeChoice',
+            'useThemes',
+            'screenLinks',
+        ],
         fixture: 'themes/compass/pages/settings/Appearance.vue',
-        tests: ['resources/js/themeSdkPhaseTwo.test.ts'],
+        tests: [
+            'resources/js/themeSdkPhaseTwo.test.ts',
+            'resources/js/themeSdkAdministration.test.ts',
+        ],
     },
     {
         page: 'settings/Notifications',
@@ -445,15 +454,6 @@ export const screens: readonly ScreenSpec[] = [
             'resources/js/themeSdkAdministration.test.ts',
             'resources/js/screens/admin/settings/CustomerMaintenance.test.ts',
         ],
-    },
-    {
-        page: 'admin/Themes',
-        phase: 8,
-        scope: 'Inspection, installation, activation, updates, rollback and recovery.',
-        state: 'covered',
-        sdk: ['useThemes'],
-        fixture: 'themes/compass/pages/admin/Themes.vue',
-        tests: ['resources/js/themeSdkAdministration.test.ts'],
     },
     {
         page: 'admin/SystemHealth',

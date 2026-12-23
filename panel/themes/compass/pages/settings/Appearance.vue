@@ -7,6 +7,7 @@ import {
     useThemeChoice,
     type AppearanceProps,
 } from '@proxmotion/theme-sdk';
+import ThemeManager from '../../components/ThemeManager.vue';
 defineOptions({
     layout: {
         breadcrumbs: [
@@ -64,5 +65,6 @@ const theme = useThemeChoice(props);
         >
             {{ item.name }}
         </button>
+        <ThemeManager v-if="manage" v-bind="manage" />
     </section>
 </template>

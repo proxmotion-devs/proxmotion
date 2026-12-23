@@ -67,18 +67,18 @@ final class Themes
     /**
      * The themes an administrator may choose for themself: deployed and complete.
      *
-     * @return list<array{key: string, name: string, version: string|null}>
+     * @return list<array{key: string, name: string, version: string|null, preview: string|null}>
      */
     public function choices(): array
     {
         if (config('proxmotion.force_default')) {
-            return [['key' => 'default', 'name' => 'Default', 'version' => null]];
+            return [['key' => 'default', 'name' => 'Default', 'version' => null, 'preview' => null]];
         }
 
         $choices = [];
         foreach ($this->listing() as $item) {
             if ($item['available'] === true) {
-                $choices[] = ['key' => (string) $item['key'], 'name' => (string) $item['name'], 'version' => is_string($item['version']) ? $item['version'] : null];
+                $choices[] = ['key' => (string) $item['key'], 'name' => (string) $item['name'], 'version' => is_string($item['version']) ? $item['version'] : null, 'preview' => is_string($item['preview']) ? $item['preview'] : null];
             }
         }
 

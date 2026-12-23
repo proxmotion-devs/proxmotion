@@ -4,7 +4,6 @@ import { usePermissions } from '@/composables/usePanelContext';
 import { index as updates } from '@/routes/admin/updates';
 import { index as backupTargets } from '@/routes/admin/backup-targets';
 import { index as panelBackups } from '@/routes/admin/panel-backups';
-import { index as themes } from '@/routes/admin/themes';
 import { computed } from 'vue';
 import type { ComputedRef } from 'vue';
 import { systemHealth } from '@/routes/admin';
@@ -51,15 +50,25 @@ export type NavigationGroup = { title: string; items: NavigationItem[] };
  */
 export function useNavigation(): ComputedRef<NavigationGroup[]> {
     const page = usePage();
-    const { manageThemes, can } = usePermissions();
+    const { can } = usePermissions();
+    const allowed = (item: NavigationItem) =>
+        item.permission === undefined || can(item.permission);
+
     return computed(() =>
         groups()
             .map((group) => ({
                 title: group.title,
-                items: group.items.filter(
-                    (item) =>
-                        item.permission === undefined || can(item.permission),
-                ),
+                items: group.items.filter(allowed).flatMap((item) => {
+                    if (item.items === undefined) return [item];
+                    const items = item.items.filter(allowed);
+
+                    // Its own page is the first one the administrator may open.
+                    return items.length === 0
+                        ? []
+                        : item.permission === undefined
+                          ? [{ ...item, href: items[0].href, items }]
+                          : [{ ...item, items }];
+                }),
             }))
             .filter((group) => group.items.length > 0),
     );
@@ -91,52 +100,27 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                 ],
             },
             {
-                title: 'Monitoring',
-                items: [
-                    {
-                        title: 'Errors',
-                        href: errors(),
-                        permission: 'errors.view',
-                    },
-                    {
-                        title: 'Drift report',
-                        href: drifts(),
-                        permission: 'drift.view',
-                    },
-                    {
-                        title: 'System health',
-                        href: systemHealth(),
-                        permission: 'system_health.view',
-                    },
-                    {
-                        title: 'Activity log',
-                        href: activity(),
-                        permission: 'audit.view',
-                    },
-                ],
-            },
-            {
                 title: 'Infrastructure',
                 items: [
-                    {
-                        title: 'Locations',
-                        href: locations(),
-                        permission: 'locations.view',
-                    },
                     {
                         title: 'Clusters',
                         href: clusters(),
                         permission: 'clusters.view',
                     },
                     {
-                        title: 'IP pools',
-                        href: ipPools(),
-                        permission: 'ip_pools.view',
+                        title: 'Locations',
+                        href: locations(),
+                        permission: 'locations.view',
                     },
                     {
                         title: 'Placement groups',
                         href: placementGroups(),
                         permission: 'placement_groups.view',
+                    },
+                    {
+                        title: 'IP pools',
+                        href: ipPools(),
+                        permission: 'ip_pools.view',
                     },
                     {
                         title: 'DNS providers',
@@ -149,21 +133,46 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                 title: 'Catalog',
                 items: [
                     {
-                        title: 'OS templates',
-                        href: osTemplates(),
-                        permission: 'os_templates.view',
-                    },
-                    {
                         title: 'Packages',
                         href: packages(),
                         permission: 'packages.view',
                     },
                     {
+                        title: 'OS templates',
+                        href: osTemplates(),
+                        permission: 'os_templates.view',
+                    },
+                    { title: 'Apps', href: apps(), permission: 'apps.view' },
+                    {
                         title: 'Firewall rule sets',
                         href: firewallRulesets(),
                         permission: 'firewall_rulesets.view',
                     },
-                    { title: 'Apps', href: apps(), permission: 'apps.view' },
+                ],
+            },
+            {
+                title: 'Monitoring',
+                items: [
+                    {
+                        title: 'Errors',
+                        href: errors(),
+                        permission: 'errors.view',
+                    },
+                    {
+                        title: 'System health',
+                        href: systemHealth(),
+                        permission: 'system_health.view',
+                    },
+                    {
+                        title: 'Drift report',
+                        href: drifts(),
+                        permission: 'drift.view',
+                    },
+                    {
+                        title: 'Activity log',
+                        href: activity(),
+                        permission: 'audit.view',
+                    },
                 ],
             },
             {
@@ -175,20 +184,35 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         permission: 'billing.view',
                     },
                     {
-                        title: 'Backup targets',
-                        href: backupTargets(),
-                        permission: 'backup_targets.view',
-                    },
-                    {
                         title: 'Administrators',
                         href: users(),
                         permission: 'users.view',
                     },
-                ],
-            },
-            {
-                title: 'Panel',
-                items: [
+                    {
+                        title: 'Panel settings',
+                        href: panelSettings(),
+                        permission: 'settings.view',
+                        items: SETTINGS_CATEGORIES.map((category) => ({
+                            title: category.title,
+                            href: panelSettingsPage(category.key),
+                        })),
+                    },
+                    {
+                        title: 'Backups',
+                        href: panelBackups(),
+                        items: [
+                            {
+                                title: 'Panel backups',
+                                href: panelBackups(),
+                                permission: 'panel_backups.view',
+                            },
+                            {
+                                title: 'Backup targets',
+                                href: backupTargets(),
+                                permission: 'backup_targets.view',
+                            },
+                        ],
+                    },
                     {
                         title: 'Updates',
                         href: updates(),
@@ -202,23 +226,6 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         )
                             ? 'New'
                             : undefined,
-                    },
-                    {
-                        title: 'Panel backups',
-                        href: panelBackups(),
-                        permission: 'panel_backups.view',
-                    },
-                    ...(manageThemes.value
-                        ? [{ title: 'Themes', href: themes() }]
-                        : []),
-                    {
-                        title: 'Panel settings',
-                        href: panelSettings(),
-                        permission: 'settings.view',
-                        items: SETTINGS_CATEGORIES.map((category) => ({
-                            title: category.title,
-                            href: panelSettingsPage(category.key),
-                        })),
                     },
                     { title: 'Help', href: help() },
                 ],

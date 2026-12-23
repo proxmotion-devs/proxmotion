@@ -53,7 +53,7 @@ class NotificationSettingsTest extends AdminTestCase
     {
         config(['mail.default' => 'smtp', 'mail.from.address' => 'panel@example.com', 'mail.mailers.smtp.password' => 'smtp-secret']);
 
-        $this->get(route('admin.settings.edit', 'environment'))
+        $this->get(route('admin.settings.edit', 'security'))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('environment.mailer', 'smtp')
                 ->where('environment.mail_from', 'panel@example.com'))
