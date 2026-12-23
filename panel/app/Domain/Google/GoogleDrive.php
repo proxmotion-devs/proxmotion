@@ -104,7 +104,8 @@ final class GoogleDrive
 
     /**
      * Send the bytes from $offset on. A piece whose answer was lost is asked
-     * for first, never sent blindly a second time.
+     * for first, never sent blindly a second time. At most six minutes, so a
+     * part always fits the job that copies it.
      *
      * @param  resource  $stream  positioned anywhere; its start is the byte at $offset
      */
@@ -114,20 +115,20 @@ final class GoogleDrive
         $end = $offset + $length;
         $position = $offset;
 
-        for ($try = 0; $try < 4; $try++) {
+        for ($try = 0; $try < 3; $try++) {
             rewind($stream);
             fseek($stream, $position - $offset);
             $bytes = (string) stream_get_contents($stream);
             $response = null;
 
             try {
-                $response = $this->api->send('PUT', $address, ['Content-Range' => "bytes {$position}-".($end - 1)."/{$total}"], $bytes, 'application/octet-stream', 180);
+                $response = $this->api->send('PUT', $address, ['Content-Range' => "bytes {$position}-".($end - 1)."/{$total}"], $bytes, 'application/octet-stream', 90);
             } catch (DriveFailed) {
                 // Whether it arrived is asked next.
             }
 
             if ($response === null || ! in_array($response->status(), [200, 201, 308], true)) {
-                $response = $this->api->send('PUT', $address, ['Content-Range' => "bytes */{$total}"]);
+                $response = $this->api->send('PUT', $address, ['Content-Range' => "bytes */{$total}"], timeout: 30);
             }
 
             if (in_array($response->status(), [200, 201], true)) {

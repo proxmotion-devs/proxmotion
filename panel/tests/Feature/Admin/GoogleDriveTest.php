@@ -68,6 +68,12 @@ final class GoogleDriveTest extends TestCase
         $this->assertCount($asked, $this->google->calls, 'Google is not asked more often than it allows.');
         $this->assertNull(GoogleDrive::connected());
 
+        // A lost answer does not end the sign-in.
+        $this->google->device = 'down';
+        $this->travel(6)->seconds();
+        $this->post(route('admin.settings.google.check'));
+        $this->get($page)->assertInertia(fn (Assert $p) => $p->where('google.pending.code', 'GQVQ-JKEC'));
+
         $this->google->device = 'allowed';
         $this->travel(6)->seconds();
         $this->post(route('admin.settings.google.check'));
@@ -77,7 +83,7 @@ final class GoogleDriveTest extends TestCase
         $this->assertSame(['account' => 'backups@example.com'], AuditLog::query()->where('action', 'settings.google_connected')->sole()->properties);
 
         // Saving the same client keeps the sign-in, another one ends it.
-        $this->put(route('admin.settings.connections.update', 'google'), ['client_secret' => ''] + self::CLIENT)->assertSessionHasNoErrors();
+        $this->put(route('admin.settings.connections.update', 'google'), ['client_secret' => 'GOCSPX-renewed'] + self::CLIENT)->assertSessionHasNoErrors();
         $this->assertNotNull(GoogleDrive::connected());
         $this->put(route('admin.settings.connections.update', 'google'), ['client_id' => '9-z.apps.googleusercontent.com', 'client_secret' => ''])->assertSessionHasErrors('client_secret');
         $this->put(route('admin.settings.connections.update', 'google'), ['client_id' => '9-z.apps.googleusercontent.com'] + self::CLIENT)->assertSessionHasNoErrors();
@@ -145,6 +151,11 @@ final class GoogleDriveTest extends TestCase
         $this->post(route('admin.backup-targets.store'), $target)->assertSessionHasNoErrors();
         $this->assertSame('refresh-secret', BackupTarget::query()->sole()->config['refresh_token']);
         $this->assertStringNotContainsString('refresh-secret', (string) $this->get(route('admin.backup-targets.index'))->getContent());
+
+        // It can be disabled after the connection is gone.
+        Connections::forget('google');
+        $this->patch(route('admin.backup-targets.update', BackupTarget::query()->sole()), ['is_active' => false] + $target)->assertSessionHasNoErrors();
+        $this->assertFalse(BackupTarget::query()->sole()->is_active);
 
         // A new sign-in to the same account counts for the target, another account does not.
         Connections::save('google', ['account_id' => 'account-2', 'refresh_token' => 'of-another'] + self::ACCOUNT);

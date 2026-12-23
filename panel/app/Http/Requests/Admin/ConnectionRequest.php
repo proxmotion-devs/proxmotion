@@ -190,11 +190,11 @@ final class ConnectionRequest extends FormRequest
             }
         }
 
-        // The sign-in belongs to the client; another one needs its own.
+        // The sign-in belongs to the client, whatever its secret; another one needs its own.
         if ($name === 'google') {
             $saved = Connections::saved($name) ?? [];
 
-            if (($saved['client_id'] ?? null) === ($values['client_id'] ?? '') && ($saved['client_secret'] ?? null) === ($values['client_secret'] ?? '')) {
+            if (($saved['client_id'] ?? null) === ($values['client_id'] ?? '')) {
                 $values += array_intersect_key($saved, array_flip(['refresh_token', 'account_id', 'account_email']));
             }
         }

@@ -483,6 +483,9 @@ export function useConnection(props: Readonly<ConnectionProps>) {
             {
                 preserveScroll: true,
                 preserveState: true,
+                // Never cancels a page the Owner is going to meanwhile.
+                async: true,
+                showProgress: false,
                 onFinish: () => (asking = false),
             },
         );

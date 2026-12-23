@@ -89,7 +89,7 @@ final readonly class GoogleApi
 
         // Google lets people untick what an app asks for.
         if (! in_array(self::SCOPE, explode(' ', (string) $response->json('scope')), true)) {
-            throw new DriveFailed('Google Drive was not allowed. Sign in again and tick the access to files.');
+            throw new DriveFailed('Google Drive was not allowed. Sign in again and tick the access to files.', 400);
         }
 
         return $token;

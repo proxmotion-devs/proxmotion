@@ -72,7 +72,17 @@ final class GoogleSignInController extends Controller
             if ($token === null) {
                 return back();
             }
+        } catch (DriveFailed $e) {
+            // No answer, or Google has trouble: the code is still good.
+            if ($e->status >= 400 && $e->status < 500) {
+                Cache::forget(self::KEY);
+                $this->toast('error', $e->getMessage());
+            }
 
+            return back();
+        }
+
+        try {
             Cache::forget(self::KEY);
             $values = ['client_id' => $saved['client_id'], 'client_secret' => $saved['client_secret'], 'refresh_token' => $token];
             $owner = (new GoogleDrive($google, $values))->owner();
@@ -80,7 +90,6 @@ final class GoogleSignInController extends Controller
             AuditLog::record('settings.google_connected', $user, null, ['account' => $owner['email']], $request->ip());
             $this->toast('success', 'Signed in to Google.');
         } catch (DriveFailed $e) {
-            Cache::forget(self::KEY);
             $this->toast('error', $e->getMessage());
         }
 

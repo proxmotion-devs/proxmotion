@@ -174,6 +174,10 @@ it('asks whether the code was entered only while one waits, one request at a tim
     });
     vi.advanceTimersByTime(20_000);
     expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0][2]).toMatchObject({
+        async: true,
+        showProgress: false,
+    });
     post.mock.calls[0][2].onFinish();
     vi.advanceTimersByTime(6_000);
     expect(post).toHaveBeenCalledTimes(2);

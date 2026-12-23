@@ -16,8 +16,9 @@ final class BackupStorageRequest extends FormRequest
     {
         $reader = $this->routeIs('admin.storages.reader');
         $rules = $reader ? ['type' => ['required', Rule::in(['none', 'mount', 'sftp'])]] : [
-            'type' => ['required', Rule::in(['sftp', 's3', 'google']), static function (string $attribute, mixed $value, Closure $fail): void {
-                if ($value === 'google' && GoogleDrive::connected() === null) {
+            'type' => ['required', Rule::in(['sftp', 's3', 'google']), function (string $attribute, mixed $value, Closure $fail): void {
+                // An update never changes the connection.
+                if ($value === 'google' && $this->routeIs('admin.backup-targets.store') && GoogleDrive::connected() === null) {
                     $fail('An Owner has to sign in to Google on Panel settings first.')->translate();
                 }
             }],

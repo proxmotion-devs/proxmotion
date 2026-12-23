@@ -146,6 +146,10 @@ final class FakeGoogle
             return $this->revoked ? Http::response(['error' => 'invalid_grant'], 400) : Http::response(['access_token' => 'access-1', 'expires_in' => 3599]);
         }
 
+        if ($this->device === 'down') {
+            throw new ConnectionException('timeout');
+        }
+
         return match ($this->device) {
             'pending' => Http::response(['error' => 'authorization_pending'], 428),
             'denied' => Http::response(['error' => 'access_denied'], 403),
