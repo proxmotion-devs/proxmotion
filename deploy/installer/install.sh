@@ -26,6 +26,7 @@ INSTALLER_SCRIPT="$(readlink -f "${BASH_SOURCE[0]}")"
 readonly INSTALLER_SCRIPT
 
 domain=""
+download_domain=""
 email=""
 letsencrypt=0
 version=""
@@ -76,6 +77,8 @@ Automatic discovery needs python3 and curl. Set PROXMOTION_CHANNEL in the
 installation .env to persist a channel. Otherwise follow the installed version.
 
   --domain NAME        The panel's host name (empty: any name, HTTP only)
+  --download-domain N  A second host name that serves only customers' backup downloads
+                       (then enter it on Panel settings, Backups)
   --letsencrypt        Get a Let's Encrypt certificate for --domain and serve HTTPS
                        (accepts the Let's Encrypt Subscriber Agreement)
   --email ADDRESS      Contact address for Let's Encrypt
@@ -412,6 +415,7 @@ parse_options() {
             --with-agent) with_agent=1; without_agent=0; shift ;;
             --without-agent) without_agent=1; with_agent=0; shift ;;
             --domain) domain="${2:-}"; shift 2 ;;
+            --download-domain) download_domain="${2:-}"; shift 2 ;;
             --email) email="${2:-}"; shift 2 ;;
             --letsencrypt) letsencrypt=1; shift ;;
             --version) version="${2:-}"; shift 2 ;;
@@ -433,6 +437,7 @@ load_saved_options() {
     while IFS='=' read -r key value; do
         case "$key" in
             domain) [ -n "$domain" ] || domain="$value" ;;
+            download_domain) [ -n "$download_domain" ] || download_domain="$value" ;;
             email) [ -n "$email" ] || email="$value" ;;
             letsencrypt) [ "$letsencrypt" = 1 ] || letsencrypt="$value" ;;
         esac
@@ -442,6 +447,13 @@ load_saved_options() {
 check_options() {
     if [ -n "$domain" ] && ! [[ "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then
         die "--domain must be a lowercase host name such as panel.example.com."
+    fi
+
+    if [ -n "$download_domain" ]; then
+        [ -n "$domain" ] || die "--download-domain needs --domain."
+        [ "$download_domain" != "$domain" ] || die "--download-domain must differ from --domain."
+        [[ "$download_domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] \
+            || die "--download-domain must be a lowercase host name such as mirror.example.com."
     fi
 
     if [ "$letsencrypt" = 1 ]; then
@@ -848,7 +860,7 @@ SQL
 }
 
 save_options() {
-    printf 'domain=%s\nemail=%s\nletsencrypt=%s\n' "$domain" "$email" "$letsencrypt" > "$PREFIX/shared/installer.conf"
+    printf 'domain=%s\ndownload_domain=%s\nemail=%s\nletsencrypt=%s\n' "$domain" "$download_domain" "$email" "$letsencrypt" > "$PREFIX/shared/installer.conf"
 }
 
 render() {
@@ -856,7 +868,7 @@ render() {
     local ipv6=()
     [ -f /proc/net/if_inet6 ] || ipv6=(-e '/^[[:space:]]*listen \[::\]/d')
     sed -e "s|@PREFIX@|$PREFIX|g" -e "s|@PHP_VERSION@|$PHP_VERSION|g" \
-        -e "s|@DOMAIN@|$domain|g" -e "s|@SERVER_NAME@|${domain:-_}|g" "${ipv6[@]}" "$1" > "$2"
+        -e "s|@DOMAIN@|$domain|g" -e "s|@SERVER_NAME@|${domain:-_}${download_domain:+ $download_domain}|g" "${ipv6[@]}" "$1" > "$2"
 }
 
 configure_services() {
@@ -914,14 +926,22 @@ configure_services() {
     systemctl reload "php$PHP_VERSION-fpm" nginx
 }
 
+# No name needs no certificate.
+certificate_covers() {
+    [ -z "$1" ] && return 0
+    [ -f "/etc/letsencrypt/live/$domain/fullchain.pem" ] \
+        && [[ "$(openssl x509 -in "/etc/letsencrypt/live/$domain/fullchain.pem" -noout -checkhost "$1")" == *"does match"* ]]
+}
+
 obtain_certificate() {
     [ "$letsencrypt" = 1 ] || return 0
-    [ -f "/etc/letsencrypt/live/$domain/fullchain.pem" ] && return 0
+    certificate_covers "$domain" && certificate_covers "$download_domain" && return 0
 
-    log "Getting a Let's Encrypt certificate for $domain"
-    certbot certonly --webroot -w /var/www/letsencrypt -d "$domain" -m "$email" \
+    log "Getting a Let's Encrypt certificate for $domain${download_domain:+ and $download_domain}"
+    certbot certonly --webroot -w /var/www/letsencrypt --cert-name "$domain" --expand \
+        -d "$domain" ${download_domain:+-d "$download_domain"} -m "$email" \
         --agree-tos --non-interactive --deploy-hook "systemctl reload nginx" \
-        || die "certbot could not get a certificate: $domain must point to this server and port 80 be reachable."
+        || die "certbot could not get a certificate: $domain${download_domain:+ and $download_domain} must point to this server and port 80 be reachable."
 
     render "$release/installer/nginx/site-https.conf" /etc/nginx/sites-available/proxmotion
     nginx -t -q || die "nginx refused the HTTPS configuration (nginx -t says why)."

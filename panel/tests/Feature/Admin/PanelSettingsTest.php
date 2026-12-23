@@ -32,6 +32,7 @@ class PanelSettingsTest extends AdminTestCase
             'backups_per_node' => 2,
             'backups_per_storage' => 3,
             'backup_downloads' => 3,
+            'download_url' => 'https://Mirror.example.com/',
             'backups_keep_terminated_days' => 14,
             'verify_dns_name' => 'Example.org',
             'panel_networks' => '',

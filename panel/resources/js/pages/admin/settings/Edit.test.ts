@@ -70,6 +70,7 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     backups_per_node: 1,
     backups_per_storage: 2,
     backup_downloads: 2,
+    download_url: null,
     backups_keep_terminated_days: 0,
     verify_dns_name: 'example.com',
     session_lifetime_minutes: 120,

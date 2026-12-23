@@ -2520,6 +2520,12 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [ ] **SM3** — A wrong password, a missing folder, a full share and a file server that is switched off
   fail with their reason.
 
+### 20.2m Download address (ADR 0086)
+
+- [ ] **DA1** — With a download address behind nginx: a customer's link on it delivers the archive,
+  every other path answers 404, and it works while the panel is limited to other addresses.
+- [ ] **DA2** — `install.sh --download-domain` on a native install, with and without Let's Encrypt.
+
 ### 20.2l Downloads from Proxmox Backup Server (ADR 0085)
 
 - [ ] **PD1** — A server backed up to a Proxmox Backup Server: the reader's test, a customer download

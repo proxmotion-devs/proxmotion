@@ -37,13 +37,14 @@ When it is done, sign in at the address it prints and set up two-factor authenti
 | Option | |
 |---|---|
 | `--domain NAME` | The panel's host name; without it, any name over HTTP |
-| `--letsencrypt` | A Let's Encrypt certificate for `--domain`, and HTTPS |
+| `--download-domain NAME` | A second host name for customers' [backup downloads](backup-exports.md#a-download-address-of-its-own) only |
+| `--letsencrypt` | A Let's Encrypt certificate for `--domain` and `--download-domain`, and HTTPS |
 | `--email ADDRESS` | Contact address for Let's Encrypt |
 | `--version X.Y.Z` | The release to install (fresh installs default to stable) |
 | `--archive FILE` | Install from a downloaded `proxmotion-X.Y.Z.tar.gz` |
 | `--admin-name`, `--admin-email` | The first administrator, without questions |
 
-`--domain`, `--letsencrypt` and `--email` are remembered for later runs.
+`--domain`, `--download-domain`, `--letsencrypt` and `--email` are remembered for later runs.
 
 ## Settings
 

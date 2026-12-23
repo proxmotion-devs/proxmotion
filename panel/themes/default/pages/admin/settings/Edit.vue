@@ -522,6 +522,18 @@ const {
                         />
                     </FormField>
                     <FormField
+                        label="Address for downloads"
+                        for="download_url"
+                        :error="form.errors.download_url"
+                        hint="A host name of its own for customers' download links. It has to lead to this panel and serves only downloads. Empty: the panel's address."
+                    >
+                        <Input
+                            id="download_url"
+                            v-model="form.download_url"
+                            placeholder="https://mirror.example.com"
+                        />
+                    </FormField>
+                    <FormField
                         label="Keep backups of terminated servers (days)"
                         for="backups_keep_terminated_days"
                         :error="form.errors.backups_keep_terminated_days"

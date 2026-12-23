@@ -74,7 +74,8 @@ server {
         fastcgi_buffers 16 16k;
     }
 
-    location = /backup-download {
+    # Single-use downloads of backups: /<server>/<backup> (docs/adr/0086).
+    location ~ "^/[0-9a-f]{8}-[0-9a-f-]{27}/[0-9a-f]{8}-[0-9a-f-]{27}$" {
         access_log off;
         error_log /dev/null;
         fastcgi_read_timeout 3700s;
