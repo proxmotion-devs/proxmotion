@@ -33,7 +33,6 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
-use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Middleware\TrustProxies as BaseTrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
@@ -98,8 +97,9 @@ return Application::configure(basePath: dirname(__DIR__))
             ThrottlePasswordReset::class,
             SetLocale::class,
             HandleAppearance::class,
+            // No Link header for preloaded assets: @vite writes the same tags into the page, and with it
+            // the headers outgrow the 4 KiB an nginx in front of the panel reads by default (502).
             HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
         ]);
 
         // Billing API: token, then its rate limit, then its scope — all before route
