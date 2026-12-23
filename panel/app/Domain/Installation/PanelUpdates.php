@@ -75,7 +75,7 @@ final class PanelUpdates
         return [
             'current' => $current, 'channel' => $this->channel(),
             'configured' => config('proxmotion.update_channel') !== null,
-            'automatic' => (bool) config('proxmotion.update_checks'),
+            'automatic' => (bool) PanelSettings::get('update_checks'),
             'compose' => self::inContainer(),
             'checked' => $state['checked'] ?? null, 'failed' => $state['failed'] ?? null,
             'channels' => $channels, 'history' => $state['history'] ?? [],

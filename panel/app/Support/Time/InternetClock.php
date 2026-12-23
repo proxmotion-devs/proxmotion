@@ -111,6 +111,13 @@ final class InternetClock
         self::forget();
     }
 
+    /** Back to the host's own clock: internet time was switched off. */
+    public static function erase(): void
+    {
+        @unlink(self::file());
+        self::forget();
+    }
+
     /** Read the file again at the next now(). */
     public static function forget(): void
     {

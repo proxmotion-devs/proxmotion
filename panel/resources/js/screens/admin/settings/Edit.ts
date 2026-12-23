@@ -32,6 +32,8 @@ export type Props = {
         require_admin_two_factor: boolean;
         console_proxy: boolean;
         mailer: string;
+        /** Whether this is an Owner, who may set up the mail server and backup targets and change the clock and session lifetime. */
+        can_connect: boolean;
         mail_from: string | null;
         panel_backup_key: boolean;
         panel_backup_mailer: boolean;
@@ -73,6 +75,10 @@ export function useEdit(props: Readonly<Props>) {
         backups_keep_terminated_days:
             props.settings.backups_keep_terminated_days,
         verify_dns_name: props.settings.verify_dns_name ?? '',
+        session_lifetime_minutes: props.settings.session_lifetime_minutes,
+        update_checks: props.settings.update_checks,
+        internet_time: props.settings.internet_time,
+        time_sources: props.settings.time_sources.join('\n'),
         panel_networks: props.settings.panel_networks.join('\n'),
         protected_networks: props.settings.protected_networks.join('\n'),
         drift_stopped_grace_minutes: props.settings.drift_stopped_grace_minutes,

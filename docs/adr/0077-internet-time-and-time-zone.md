@@ -27,7 +27,7 @@ The note also holds the host's steady clock. Once both clocks no longer moved on
 
 Pages carry the time they were written at. The browser compares it with when the answer arrived, so ages and gaps are right on a computer with a wrong clock (`serverNow()`). Pages from the browser's cache are not compared, and the difference is dropped once the computer's clock is set. The console proxy gets the seconds a session has left instead of only its end.
 
-`PROXMOTION_INTERNET_TIME=false` switches this off, `PROXMOTION_TIME_SOURCES` names other servers.
+*Panel settings → General → Time and updates* switches this off or names other servers (ADR 0081). `PROXMOTION_INTERNET_TIME` and `PROXMOTION_TIME_SOURCES` give the values until then.
 
 ### 3. Time zone
 

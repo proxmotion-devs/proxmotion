@@ -47,9 +47,9 @@ When it is done, sign in at the address it prints and set up two-factor authenti
 
 ## Settings
 
-The settings are in `/opt/proxmotion/shared/.env`, written once by the first install. Set the `MAIL_*` lines to your SMTP server for password resets and notifications. After changing the file, run the installer again: it rebuilds the cached configuration and restarts the services.
+The settings are in `/opt/proxmotion/shared/.env`, written once by the first install. It holds only what the panel needs to start. After changing the file, run the installer again: it rebuilds the cached configuration and restarts the services.
 
-Most other settings are on *Admin → Panel settings*.
+Everything else is on *Admin → Panel settings*. Start with *Notifications → Mail server*: until an Owner sets it up, password resets and notifications are only written to the log.
 
 ## Upgrades
 
@@ -61,8 +61,8 @@ Stable, Release candidate or Beta and copy the command for your installation.
 The page never executes it. Confirm the actual target on the host with
 `--check`. Version history records when checks first saw a change.
 
-Daily checks run at 04:15 in the scheduler timezone. To turn them off, set
-`PROXMOTION_UPDATE_CHECKS=false` and refresh the panel's cached configuration.
+Daily checks run at 04:15 in the scheduler timezone. Turn them off on
+*Panel settings → General → Time and updates*.
 Manual checks remain available. Refresh the panel configuration after changing
 `PROXMOTION_CHANNEL` so the panel and the host command see the same choice.
 The last successful catalog and observed version history live under

@@ -456,6 +456,15 @@ export const screens: readonly ScreenSpec[] = [
         ],
     },
     {
+        page: 'admin/settings/Connection',
+        phase: 8,
+        scope: 'Mail server and remote backup targets with secrets that are never shown.',
+        state: 'covered',
+        sdk: ['useConnection'],
+        fixture: 'themes/compass/pages/admin/settings/Connection.vue',
+        tests: ['resources/js/screens/admin/settings/Connection.test.ts'],
+    },
+    {
         page: 'admin/SystemHealth',
         phase: 8,
         scope: 'Panel runtime observations, heartbeat freshness and safe fix hints.',

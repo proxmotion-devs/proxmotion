@@ -99,14 +99,14 @@ class PanelNetworksTest extends TestCase
     {
         $this->actingAs($this->admin())->fromAddress(self::INSIDE);
         $url = route('admin.settings.update', 'security');
-        $values = ['panel_networks' => "203.0.113.0/24\n203.0.113.0/24", 'protected_networks' => ''];
+        $values = ['panel_networks' => "203.0.113.0/24\n203.0.113.0/24", 'protected_networks' => '', 'session_lifetime_minutes' => 120];
 
         $this->put($url, $values)->assertRedirect(route('password.confirm'));
         $this->assertSame([], PanelNetworks::list());
 
         $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
-        $this->put($url, ['panel_networks' => '192.0.2.0/24', 'protected_networks' => ''])->assertSessionHasErrors('panel_networks');
-        $this->put($url, ['panel_networks' => 'nonsense', 'protected_networks' => ''])->assertSessionHasErrors('panel_networks');
+        $this->put($url, ['panel_networks' => '192.0.2.0/24', 'protected_networks' => '', 'session_lifetime_minutes' => 120])->assertSessionHasErrors('panel_networks');
+        $this->put($url, ['panel_networks' => 'nonsense', 'protected_networks' => '', 'session_lifetime_minutes' => 120])->assertSessionHasErrors('panel_networks');
         $this->assertSame([], PanelNetworks::list());
 
         $this->put($url, $values)->assertSessionHasNoErrors();
@@ -121,8 +121,8 @@ class PanelNetworksTest extends TestCase
         $this->actingAs($user)->fromAddress(self::INSIDE)->withSession(['auth.password_confirmed_at' => now()->unix()]);
         $url = route('admin.settings.update', 'security');
 
-        $this->put($url, ['panel_networks' => '203.0.113.0/24', 'protected_networks' => ''])->assertSessionHasErrors('panel_networks');
-        $this->put($url, ['panel_networks' => '', 'protected_networks' => '192.0.2.0/24'])->assertSessionHasNoErrors();
+        $this->put($url, ['panel_networks' => '203.0.113.0/24', 'protected_networks' => '', 'session_lifetime_minutes' => 120])->assertSessionHasErrors('panel_networks');
+        $this->put($url, ['panel_networks' => '', 'protected_networks' => '192.0.2.0/24', 'session_lifetime_minutes' => 120])->assertSessionHasNoErrors();
         $this->assertSame([], PanelNetworks::list());
         $this->assertSame(['192.0.2.0/24'], PanelSettings::get('protected_networks'));
     }
@@ -135,11 +135,11 @@ class PanelNetworksTest extends TestCase
 
         foreach ([$manager, $this->admin()] as $user) {
             $this->actingAs($user)->fromAddress(self::INSIDE)->withSession(['auth.password_confirmed_at' => now()->unix()]);
-            $this->put($url, ['protected_networks' => '192.0.2.0/24'])->assertSessionHasNoErrors();
+            $this->put($url, ['protected_networks' => '192.0.2.0/24', 'session_lifetime_minutes' => 120])->assertSessionHasNoErrors();
             $this->assertSame(['203.0.113.0/24'], PanelNetworks::list());
         }
 
-        $this->actingAs($manager)->put($url, ['panel_networks' => '', 'protected_networks' => ''])->assertSessionHasErrors('panel_networks');
+        $this->actingAs($manager)->put($url, ['panel_networks' => '', 'protected_networks' => '', 'session_lifetime_minutes' => 120])->assertSessionHasErrors('panel_networks');
         $this->assertSame(['203.0.113.0/24'], PanelNetworks::list());
     }
 

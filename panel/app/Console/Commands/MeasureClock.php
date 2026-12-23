@@ -10,6 +10,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /** Compares this host's clock with internet time (docs/adr/0077). */
 #[Signature('clock:measure')]
@@ -25,7 +26,8 @@ class MeasureClock extends Command
     public function handle(): int
     {
         if (! InternetTime::enabled()) {
-            $this->components->info('Internet time is switched off (PROXMOTION_INTERNET_TIME).');
+            InternetClock::erase();
+            $this->components->info('Internet time is switched off on Panel settings. The panel follows this server\'s clock.');
 
             return self::SUCCESS;
         }
@@ -47,8 +49,16 @@ class MeasureClock extends Command
     /** Whether the scheduler measures now: after five minutes, or at once when the clock was set. */
     public static function due(): bool
     {
-        $age = InternetClock::age();
+        try {
+            if (! InternetTime::enabled()) {
+                return is_file(InternetClock::file()); // The last measurement goes once.
+            }
 
-        return InternetTime::enabled() && ($age === null || $age >= self::EVERY - 5) && ! Cache::has(self::FAILED);
+            $age = InternetClock::age();
+
+            return ($age === null || $age >= self::EVERY - 5) && ! Cache::has(self::FAILED);
+        } catch (Throwable) {
+            return false; // Without the database an exception here would stop the scheduler's other tasks too.
+        }
     }
 }

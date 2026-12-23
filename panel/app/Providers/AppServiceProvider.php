@@ -7,6 +7,8 @@ use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Errors\ErrorSubscriber;
 use App\Domain\Health\HealthSource;
 use App\Domain\Health\PanelHealthSource;
+use App\Domain\Settings\PanelMail;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
 use App\Http\Middleware\StartSession;
 use App\Models\ApiToken;
@@ -16,7 +18,6 @@ use App\Support\Broadcasting\ReverbFallback;
 use App\Support\Database\SqliteConnector;
 use App\Support\Time\ClockedGoogle2FA;
 use App\Support\Time\InternetClock;
-use App\Support\Time\InternetTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
@@ -25,6 +26,7 @@ use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Foundation\Events\MaintenanceModeDisabled;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Routing\Route as MatchedRoute;
 use Illuminate\Session\Middleware\StartSession as BaseStartSession;
 use Illuminate\Session\SessionManager;
@@ -38,6 +40,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use PragmaRX\Google2FA\Google2FA;
+use Throwable;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -74,6 +77,17 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        // The mail server saved on Panel settings (docs/adr/0081): when a request first sends mail,
+        // and before every job of a worker, which outlives a change.
+        $this->app->resolving('mail.manager', static fn () => PanelMail::apply());
+        Event::listen(JobProcessing::class, static fn () => PanelMail::apply());
+        // The session lifetime saved there. Without a database or cache the one of .env applies.
+        $this->app->resolving('session', static function (): void {
+            try {
+                config(['session.lifetime' => (int) PanelSettings::get('session_lifetime_minutes')]);
+            } catch (Throwable) {
+            }
+        });
         Event::subscribe(ErrorSubscriber::class);
         // Once open, the next maintenance mode is not the failed upgrade's any more, whoever sets it.
         Event::listen(MaintenanceModeDisabled::class, static function (): void {
@@ -147,7 +161,9 @@ class AppServiceProvider extends ServiceProvider
         Date::use(CarbonImmutable::class);
 
         // Tests set their own time.
-        if (InternetTime::enabled() && ! app()->runningUnitTests()) {
+        // Whether internet time is switched on is only asked where it is measured (clock:measure):
+        // booting must need neither the database nor the cache.
+        if (! app()->runningUnitTests()) {
             InternetClock::install();
         }
 

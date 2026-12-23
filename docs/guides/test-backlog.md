@@ -2367,6 +2367,17 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   1.0.8-beta.4 to 1.0.8-beta.6 at once with a local archive: backup, migration, history and the new check. Signatures
   and changed archives as in HA3. A jump to a published release remains open.
 
+### 20.2i Panel access and settings out of `.env` (1.0.8, ADR 0080, 0081)
+
+- [ ] **PN1** — Limit the panel to one address as an Owner. From another address check the sign-in page, password reset, admin pages, an open session, the live channel and the console proxy's internal route. Check that the customer console, the billing API, signed downloads and `/up` stay open.
+- [ ] **PN2** — Refuse a list without one's own address and a change by a non-Owner. Get back in with `panel:networks --allow` and `--clear` on a native and a Compose installation.
+- [ ] **PN3** — Repeat PN1 behind a TLS proxy with `TRUSTED_PROXIES` set, and with a forged `X-Forwarded-For` from an untrusted address.
+- [ ] **CN1** — Save an SMTP server in the panel. Receive the test mail, a password reset and a notification from a worker that was already running. Change the server and check that the worker follows. Refuse STARTTLS against a server without it.
+- [ ] **CN2** — Save the S3 and SFTP targets, test them, copy a backup to both, download and verify it. Change the server without typing the secret again, and use a wrong host key fingerprint.
+- [ ] **CN3** — Upgrade an installation with the variables in `.env`: mail and copies keep working until a connection is saved, and again after *Use the values of .env again*. Install fresh with the short `.env` and finish the setup in the browser.
+- [ ] **CN4** — Check the pages as a non-Owner with every other permission, without a recent password confirmation, and in the page source, audit log and activity export for secrets.
+- [ ] **CN5** — Change the session lifetime, the update check, internet time and its sources, and check that each takes effect without a restart.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

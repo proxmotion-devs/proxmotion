@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (built 2026-10-27)
 - **Date:** 2026-10-27
+- **Amended by:** ADR 0081 (§3: Owners set up the mail server in the panel)
 
 ## Context
 

@@ -38,6 +38,8 @@ class PanelSettingsRequest extends FormRequest
      */
     public function rules(): array
     {
+        $owner = $this->user()?->isOwner() === true;
+
         return array_intersect_key([
             'suspend_mode' => ['required', Rule::enum(SuspendMode::class)],
             'shutdown_timeout_seconds' => ['required', 'integer', 'min:10', 'max:3600'],
@@ -77,6 +79,26 @@ class PanelSettingsRequest extends FormRequest
             'verify_dns_name' => ['nullable', 'string', 'max:253', new Hostname],
             // Where the panel may be opened from (docs/adr/0080).
             'panel_networks' => ['nullable', 'string', 'max:4000', new NetworkList],
+            // Others send these three unchanged; withValidator() refuses anything else.
+            'session_lifetime_minutes' => ! $owner ? ['nullable'] : ['required', 'integer', 'min:5', 'max:10080'],
+            'update_checks' => ['required', 'boolean'],
+            'internet_time' => ! $owner ? ['nullable'] : ['required', 'boolean'],
+            // Two of them have to agree (docs/adr/0077). Switched off, the saved ones stay.
+            'time_sources' => ! $owner || ! $this->boolean('internet_time') ? ['nullable', 'string', 'max:1000'] : ['required', 'string', 'max:1000', function (string $attribute, mixed $value, Closure $fail) {
+                $sources = is_string($value) ? self::lines($value) : [];
+
+                if (count($sources) < 2 || count($sources) > 5) {
+                    $fail(__('Enter between 2 and 5 addresses.'));
+                }
+
+                foreach ($sources as $source) {
+                    if (preg_match('~\Ahttps://[a-z0-9.-]+(?::[0-9]{1,5})?\z~i', $source) !== 1) {
+                        $fail(__('Enter addresses like https://www.example.com, one per line.'));
+
+                        return;
+                    }
+                }
+            }],
             'protected_networks' => ['nullable', 'string', 'max:4000', new NetworkList],
             'drift_stopped_grace_minutes' => ['required', 'integer', 'min:0', 'max:10080'],
             // What administrators read; the database keeps UTC (docs/adr/0077).
@@ -171,6 +193,16 @@ class PanelSettingsRequest extends FormRequest
     }
 
     /**
+     * @return list<string>
+     */
+    private static function lines(string $value): array
+    {
+        $lines = preg_split('/[\s,]+/', $value, flags: PREG_SPLIT_NO_EMPTY);
+
+        return array_values(array_unique($lines === false ? [] : $lines));
+    }
+
+    /**
      * The settings of the page's category.
      *
      * @return list<string>
@@ -193,6 +225,20 @@ class PanelSettingsRequest extends FormRequest
             // Only Owners shorten or lengthen the audit trail (docs/adr/0067 §5.6).
             if (array_key_exists('audit_retention_days', $data) && (int) $data['audit_retention_days'] !== (int) PanelSettings::get('audit_retention_days') && ! $this->user()?->isOwner()) {
                 $validator->errors()->add('audit_retention_days', __('Only Owners may change how long the activity log is kept.'));
+            }
+
+            foreach ($this->user()?->isOwner() ? [] : PanelSettings::OWNERS_ONLY as $key) {
+                $sent = $data[$key] ?? null;
+                $same = match (true) {
+                    ! array_key_exists($key, $data) => true,
+                    $key === 'time_sources' => is_string($sent) && self::lines($sent) === PanelSettings::get($key),
+                    $key === 'internet_time' => $this->boolean($key) === (bool) PanelSettings::get($key),
+                    default => is_numeric($sent) && (int) $sent === (int) PanelSettings::get($key),
+                };
+
+                if (! $same) {
+                    $validator->errors()->add($key, __('Only Owners may change this.'));
+                }
             }
 
             // Who may lock others out, and never oneself (docs/adr/0080).
@@ -256,6 +302,10 @@ class PanelSettingsRequest extends FormRequest
             'backups_keep_terminated_days' => fn () => (int) $data['backups_keep_terminated_days'],
             'verify_dns_name' => fn () => ($name = $optionalString('verify_dns_name')) === null ? null : strtolower($name),
             'panel_networks' => fn () => NetworkList::canonical($optionalString('panel_networks')),
+            'session_lifetime_minutes' => fn () => (int) $data['session_lifetime_minutes'],
+            'update_checks' => fn () => (bool) $data['update_checks'],
+            'internet_time' => fn () => (bool) $data['internet_time'],
+            'time_sources' => fn () => self::lines((string) $data['time_sources']),
             'protected_networks' => fn () => NetworkList::canonical($optionalString('protected_networks')),
             'drift_stopped_grace_minutes' => fn () => (int) $data['drift_stopped_grace_minutes'],
             'timezone' => fn () => (string) $data['timezone'],
@@ -321,6 +371,12 @@ class PanelSettingsRequest extends FormRequest
         // Validation refused any change by others than Owners, so nothing of theirs is saved.
         if (! array_key_exists('panel_networks', $data) || ! $this->user()?->isOwner()) {
             unset($values['panel_networks']);
+        }
+
+        if (! $this->user()?->isOwner()) {
+            $values = array_diff_key($values, array_flip(PanelSettings::OWNERS_ONLY));
+        } elseif (! $this->boolean('internet_time')) {
+            unset($values['time_sources']);
         }
 
         // Only the page's category: the other settings keep their values.

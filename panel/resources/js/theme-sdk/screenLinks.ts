@@ -6,6 +6,7 @@ import {
     preview as panelBackupPreview,
 } from '@/routes/admin/panel-backups';
 import { edit as panelSettingsPage } from '@/routes/admin/settings';
+import { edit as connection } from '@/routes/admin/settings/connections';
 import { index as administrators } from '@/routes/admin/users';
 import {
     create as createBatch,
@@ -57,6 +58,8 @@ export const screenLinks = {
     panelBackupDownload: (uuid: string) => panelBackupDownload(uuid),
     panelBackupPreview: (uuid: string) => panelBackupPreview(uuid),
     panelBackupSettings: () => panelSettingsPage('backups'),
+    /** The mail server or a remote target of panel backups, for Owners. */
+    connection: (name: 'mail' | 's3' | 'sftp') => connection(name),
     billingSystems: () => billingSystems(),
     locations: () => locations(),
     createServer: () => createServer(),

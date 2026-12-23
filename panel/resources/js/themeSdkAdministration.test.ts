@@ -301,6 +301,7 @@ it('sends only the current settings fields and keeps test mail in notifications'
         category: 'branding',
         settings: {
             panel_networks: [],
+            time_sources: [],
             protected_networks: [],
             notification_recipients: [],
             panel_backup_targets: [],

@@ -26,6 +26,9 @@ final class PanelSettings
 
     public const array CONSOLE_KEYBOARDS = ['us', 'gb', 'tr-q', 'tr-f', 'de', 'fr'];
 
+    /** Whose clock the panel trusts and how long someone stays signed in: only Owners change these (docs/adr/0081). */
+    public const array OWNERS_ONLY = ['internet_time', 'time_sources', 'session_lifetime_minutes'];
+
     /**
      * Each setting and the config/proxmotion.php key it overrides.
      */
@@ -47,6 +50,10 @@ final class PanelSettings
         'backups_keep_terminated_days' => 'backups.keep_terminated_days',
         'verify_dns_name' => 'provisioning.verify_dns_name',
         'panel_networks' => 'panel_networks',
+        'session_lifetime_minutes' => 'session_lifetime_minutes',
+        'update_checks' => 'update_checks',
+        'internet_time' => 'time.internet',
+        'time_sources' => 'time.sources',
         'protected_networks' => 'protected_networks',
         'drift_stopped_grace_minutes' => 'drift.stopped_grace_minutes',
         'timezone' => 'time.zone',
@@ -112,9 +119,9 @@ final class PanelSettings
      * settings each one saves (resources/js/lib/settingsCategories.ts).
      */
     public const array CATEGORIES = [
-        'general' => ['timezone', 'console_max_minutes', 'console_idle_minutes', 'console_keyboard', 'drift_stopped_grace_minutes', 'storage_warning_percent', 'storage_critical_percent', 'docs_url', 'audit_retention_days', 'error_sample_retention_days', 'error_retention_days'],
+        'general' => ['timezone', 'internet_time', 'time_sources', 'update_checks', 'console_max_minutes', 'console_idle_minutes', 'console_keyboard', 'drift_stopped_grace_minutes', 'storage_warning_percent', 'storage_critical_percent', 'docs_url', 'audit_retention_days', 'error_sample_retention_days', 'error_retention_days'],
         'branding' => ['brand_name', 'brand_color', 'support_email', 'support_url'],
-        'security' => ['panel_networks', 'protected_networks'],
+        'security' => ['panel_networks', 'session_lifetime_minutes', 'protected_networks'],
         'servers' => [
             'suspend_mode',
             'shutdown_timeout_seconds',
@@ -169,6 +176,25 @@ final class PanelSettings
     public static function maintenance(): array
     {
         return self::saved()[CustomerMaintenance::KEY] ?? [];
+    }
+
+    /** A connection of the panel as saved, still encrypted (docs/adr/0081). */
+    public static function connection(string $name): ?string
+    {
+        $value = self::saved()['connection_'.$name] ?? null;
+
+        return is_string($value) ? $value : null;
+    }
+
+    public static function saveConnection(string $name, ?string $encrypted): void
+    {
+        if ($encrypted === null) {
+            DB::table('settings')->where('key', 'connection_'.$name)->delete();
+        } else {
+            DB::table('settings')->updateOrInsert(['key' => 'connection_'.$name], ['value' => json_encode($encrypted, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+        }
+
+        Cache::forget(self::CACHE_KEY);
     }
 
     public static function theme(): string

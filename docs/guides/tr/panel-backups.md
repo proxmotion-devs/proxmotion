@@ -43,9 +43,11 @@ Bunlar *Panel ayarları → Yedekler* sayfasında ayarlanır:
 
 - **Zamanlama:** yalnızca elle, her gün, her pazartesi ya da her ayın 1'inde, seçtiğiniz saatte. Saat panelin saat dilimindedir. Zamanlayıcı on dakikada bir baktığı için yedek o saatten sonraki on dakika içinde başlar.
 - **Tutulan zamanlanmış yedekler:** daha eski zamanlanmış yedekler hem yerelde hem uzak hedeflerde silinir. Elle alınan yedekler siz silene kadar kalır. En yeni üç güncelleme öncesi ve en yeni üç geri yükleme öncesi yedek tutulur.
-- **Uzak kopyalar:** S3 uyumlu depolama ve SFTP. Her yedek önce yerelde tutulur. İşaretli hedeflere ardından bir kopya gönderilir. Ayarları `.env` dosyasında eksik olan bir hedef işaretlenemez.
+- **Uzak kopyalar:** S3 uyumlu depolama ve SFTP. Her yedek önce yerelde tutulur. İşaretli hedeflere ardından bir kopya gönderilir. Henüz ayarlanmamış bir hedef işaretlenemez.
 
-Uzak hedefler yalnızca `.env` dosyasında yapılandırılır:
+Her hedefi bir Sahip, yanındaki *Ayarla* bağlantısından, parolasını doğruladıktan sonra ayarlar. *Hedefi dene* oraya küçük bir dosya yazar, geri okur ve siler. Parolalar ve anahtarlar şifreli saklanır ve bir daha gösterilmez. Sunucu ya da hesap değişirse yeniden yazılmaları gerekir.
+
+Bir felaketten sonra geri yükleme yaptığınız panel bunların hiçbirini bilmez. Değerleri `APP_KEY` ve yedek anahtarının kopyasıyla birlikte saklayın. `panel-backups:fetch` bunları `.env` dosyasından alır:
 
 ```dotenv
 PROXMOTION_BACKUP_S3_ENDPOINT=https://s3.example.com

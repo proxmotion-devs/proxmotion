@@ -259,6 +259,11 @@ final class RoutePermissions
             'admin.settings.update' => P::SettingsManage,
             'admin.settings.branding.store' => P::SettingsManage,
             'admin.settings.branding.destroy' => P::SettingsManage,
+            // Owners only, checked by the controller (docs/adr/0081).
+            'admin.settings.connections.edit' => P::SettingsManage,
+            'admin.settings.connections.update' => P::SettingsManage,
+            'admin.settings.connections.destroy' => P::SettingsManage,
+            'admin.settings.connections.test' => P::SettingsManage,
             'admin.settings.test-email' => P::SettingsManage,
             'admin.themes.index' => P::ThemesManage,
             'admin.themes.store' => P::ThemesManage,

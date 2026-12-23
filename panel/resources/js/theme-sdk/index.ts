@@ -543,6 +543,10 @@ export {
     type Props as PanelSettingsProps,
 } from '@/screens/admin/settings/Edit';
 export {
+    useConnection,
+    type ConnectionProps,
+} from '@/screens/admin/settings/Connection';
+export {
     useWebhookEditor,
     type WebhookEditorProps,
 } from '@/screens/admin/webhooks/Editor';

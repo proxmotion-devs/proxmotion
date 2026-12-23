@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { Link } from '@inertiajs/vue3';
 import {
+    screenLinks,
     useLocale,
     useMaintenanceControl,
     usePanelSettings,
@@ -27,6 +29,13 @@ const {
     panelBackupTargetLabels,
     togglePanelBackupTarget,
 } = usePanelSettings(props);
+const ownersOnly = [
+    'internet_time',
+    'time_sources',
+    'session_lifetime_minutes',
+];
+const locked = (key: string) =>
+    !props.environment.can_connect && ownersOnly.includes(key);
 type Field = keyof ReturnType<typeof form.data>;
 const fields = computed(() =>
     props.fields.filter((key): key is Field => Object.hasOwn(form.data(), key)),
@@ -238,18 +247,22 @@ function confirmStart() {
                 <input
                     v-else-if="typeof form[key] === 'boolean'"
                     type="checkbox"
+                    :disabled="locked(key)"
                     v-model="form[key]"
                 />
                 <textarea
                     v-else-if="
                         key === 'panel_networks' ||
+                        key === 'time_sources' ||
                         key === 'protected_networks' ||
                         key === 'notification_recipients'
                     "
                     v-model="form[key]"
+                    :disabled="locked(key)"
                 />
                 <input
                     v-else
+                    :disabled="locked(key)"
                     v-model="form[key]"
                     :type="
                         typeof settings[key] === 'number' ? 'number' : 'text'
@@ -264,6 +277,19 @@ function confirmStart() {
             }}</output>
             <button :disabled="form.processing">{{ $t('Save') }}</button>
         </form>
+        <p v-if="environment.can_connect && category === 'notifications'">
+            <Link :href="screenLinks.connection('mail')">{{
+                $t('Mail server')
+            }}</Link>
+        </p>
+        <p v-if="environment.can_connect && category === 'backups'">
+            <Link
+                v-for="(label, target) in panelBackupTargetLabels"
+                :key="target"
+                :href="screenLinks.connection(target)"
+                >{{ $t(label) }}
+            </Link>
+        </p>
         <button
             v-if="category === 'notifications'"
             :disabled="sendingTest"

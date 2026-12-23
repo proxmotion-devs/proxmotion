@@ -368,7 +368,7 @@ final class AdminNotifier
             null,
             'Test email',
             [],
-            [['This is a test email from the panel. If you can read it, the mail settings in .env work.']],
+            [['This is a test email from the panel. If you can read it, the mail server is set up correctly.']],
             route('admin.settings.edit', 'notifications'),
         ));
     }

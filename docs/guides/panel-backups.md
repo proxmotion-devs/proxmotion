@@ -43,9 +43,11 @@ Set these on *Panel settings → Backups*:
 
 - **Schedule:** only by hand, every day, every Monday, or on the 1st of every month, at the time you choose. The time is in the panel's time zone. The scheduler checks every ten minutes, so a backup starts within ten minutes of that time.
 - **Scheduled backups kept:** older scheduled backups are deleted, locally and on the remote targets. Manual backups stay until you delete them. The newest three pre-update and the newest three pre-restore backups are kept.
-- **Remote copies:** S3-compatible storage and SFTP. Every backup is kept locally first. Ticked targets then receive a copy. A target whose settings are missing from `.env` cannot be ticked.
+- **Remote copies:** S3-compatible storage and SFTP. Every backup is kept locally first. Ticked targets then receive a copy. A target that is not set up yet cannot be ticked.
 
-Remote targets are configured in `.env` only:
+An Owner sets up each target with *Set it up* next to it, after confirming their password. *Test the target* writes a small file there, reads it back and deletes it. Passwords and keys are stored encrypted and never shown again. When the server or account changes, they have to be typed again.
+
+After a disaster, the panel you restore on knows none of this. Keep the values with your copy of `APP_KEY` and the backup key. `panel-backups:fetch` takes them from `.env`:
 
 ```dotenv
 PROXMOTION_BACKUP_S3_ENDPOINT=https://s3.example.com

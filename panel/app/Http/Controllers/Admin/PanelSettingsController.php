@@ -9,6 +9,7 @@ use App\Domain\Notifications\AdminNotifier;
 use App\Domain\PanelBackups\BackupEmail;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\PanelBackupStore;
+use App\Domain\Settings\PanelMail;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
@@ -65,9 +66,10 @@ class PanelSettingsController extends Controller
                 'your_address' => (string) $request->ip(),
                 'require_admin_two_factor' => (bool) config('proxmotion.require_admin_two_factor'),
                 'console_proxy' => filled(config('proxmotion.console.proxy_secret')),
-                // The mail transport stays in .env (docs/adr/0044 §3); never its host's credentials.
-                'mailer' => (string) config('mail.default'),
+                // How mail leaves the panel (docs/adr/0081); never the server's credentials.
+                'mailer' => PanelMail::mailer(),
                 'mail_from' => config('mail.from.address'),
+                'can_connect' => $user->isOwner(),
                 // Panel backups (docs/adr/0068): whether the key and which remote targets are in .env, never their values.
                 'panel_backup_key' => BackupKeys::configured(),
                 'panel_backup_mailer' => BackupEmail::mailerReady(),

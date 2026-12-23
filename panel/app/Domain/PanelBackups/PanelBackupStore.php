@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\PanelBackups;
 
+use App\Domain\Backups\StorageConnection;
+use App\Domain\Settings\Connections;
 use App\Domain\Settings\PanelSettings;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
@@ -13,9 +15,9 @@ use Throwable;
 
 /**
  * Where panel backups are kept (docs/adr/0068 §3): always the local
- * directory, plus the remote targets configured in .env and chosen on Panel
- * settings. Remote targets are Laravel disks named panel-backup-<target>,
- * built from config/proxmotion.php when first used.
+ * directory, plus the remote targets set up and chosen on Panel settings
+ * (docs/adr/0081) or in .env. Remote targets are Laravel disks named panel-backup-<target>,
+ * built when first used.
  */
 final class PanelBackupStore
 {
@@ -51,7 +53,7 @@ final class PanelBackupStore
     }
 
     /**
-     * The targets that have what they need in .env.
+     * The targets that have what they need.
      *
      * @return list<string>
      */
@@ -73,13 +75,39 @@ final class PanelBackupStore
         return array_values(array_filter($this->configured(), fn (string $target): bool => in_array($target, $chosen, true)));
     }
 
+    /**
+     * Saved in the panel by an Owner (docs/adr/0081), else from .env.
+     *
+     * @return array<string, mixed>
+     */
+    private static function settings(string $target): array
+    {
+        if (! in_array($target, self::TARGETS, true)) {
+            return [];
+        }
+
+        $settings = self::saved($target) ?? config("proxmotion.panel_backups.{$target}");
+
+        return is_array($settings) ? $settings : [];
+    }
+
+    /**
+     * Without a database (fetching a backup onto a new panel) only .env is left.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function saved(string $target): ?array
+    {
+        try {
+            return Connections::saved($target);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     public function isConfigured(string $target): bool
     {
-        $settings = config("proxmotion.panel_backups.{$target}");
-
-        if (! is_array($settings)) {
-            return false;
-        }
+        $settings = self::settings($target);
 
         return match ($target) {
             's3' => filled($settings['bucket'] ?? null) && filled($settings['key'] ?? null) && filled($settings['secret'] ?? null),
@@ -162,7 +190,7 @@ final class PanelBackupStore
     public function test(string $target): ?array
     {
         if (! $this->isConfigured($target)) {
-            return ['key' => 'This target is not configured in .env.', 'replace' => []];
+            return ['key' => 'This target is not set up.', 'replace' => []];
         }
 
         $name = 'proxmotion-test-'.Str::random(12).'.txt';
@@ -193,8 +221,20 @@ final class PanelBackupStore
 
         $disk = 'panel-backup-'.$target;
 
-        if (config("filesystems.disks.{$disk}") === null) {
-            config(["filesystems.disks.{$disk}" => $this->diskConfig($target)]);
+        $known = config("filesystems.disks.{$disk}");
+        $built = "proxmotion.panel_backup_disks.{$target}";
+
+        // A worker outlives a change of the connection; a disk nobody built here is a test's.
+        if ($known === null || $known === config($built)) {
+            $config = $this->diskConfig($target);
+
+            if ($config !== $known) {
+                config(["filesystems.disks.{$disk}" => $config, $built => $config]);
+
+                if ($known !== null) {
+                    Storage::forgetDisk($disk);
+                }
+            }
         }
 
         return Storage::disk($disk);
@@ -205,30 +245,31 @@ final class PanelBackupStore
      */
     private function diskConfig(string $target): array
     {
-        /** @var array<string, mixed> $settings */
-        $settings = config("proxmotion.panel_backups.{$target}");
+        $settings = self::settings($target);
 
         return match ($target) {
             's3' => array_filter([
                 'driver' => 's3',
                 'key' => $settings['key'],
                 'secret' => $settings['secret'],
-                'region' => $settings['region'] ?: 'us-east-1',
+                'region' => ($settings['region'] ?? null) ?: 'us-east-1',
                 'bucket' => $settings['bucket'],
-                'endpoint' => $settings['endpoint'] ?: null,
-                'use_path_style_endpoint' => (bool) $settings['path_style'],
-                'root' => trim((string) $settings['prefix'], '/'),
+                'endpoint' => ($settings['endpoint'] ?? null) ?: null,
+                'use_path_style_endpoint' => (bool) ($settings['path_style'] ?? true),
+                'root' => trim((string) ($settings['prefix'] ?? ''), '/'),
                 'visibility' => 'private',
+                'http' => ['connect_timeout' => 10],
                 'throw' => true,
                 'report' => false,
             ], fn (mixed $value): bool => $value !== null && $value !== ''),
             'sftp' => array_filter([
                 'driver' => 'sftp',
-                'host' => $settings['host'],
+                // Checked and pinned at every use when an Owner entered it; .env is the installation's own.
+                'host' => self::saved('sftp') !== null ? StorageConnection::address((string) $settings['host']) : $settings['host'],
                 'port' => (int) $settings['port'],
                 'username' => $settings['username'],
-                'password' => $settings['password'] ?: null,
-                'privateKey' => $settings['private_key'] ?: null,
+                'password' => ($settings['password'] ?? null) ?: null,
+                'privateKey' => ($settings['private_key'] ?? null) ?: null,
                 'hostFingerprint' => $settings['host_fingerprint'],
                 'root' => (string) $settings['root'],
                 'timeout' => 30,
