@@ -219,7 +219,8 @@ class ActivityLogTest extends TestCase
 
         $this->actingAs($admin)->get('/admin/settings/general');
         $settings = collect(PanelSettings::CATEGORIES['general'])
-            ->mapWithKeys(fn (string $key) => [$key => PanelSettings::get($key)])->all();
+            ->mapWithKeys(fn (string $key) => [$key => PanelSettings::get($key)])
+            ->put('time_sources', implode("\n", PanelSettings::get('time_sources')))->all();
 
         $this->actingAs($admin)->put('/admin/settings/general', [...$settings, 'audit_retention_days' => 30])
             ->assertSessionHasErrors('audit_retention_days');

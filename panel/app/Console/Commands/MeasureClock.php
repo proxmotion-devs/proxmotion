@@ -25,7 +25,8 @@ class MeasureClock extends Command
     public function handle(): int
     {
         if (! InternetTime::enabled()) {
-            $this->components->info('Internet time is switched off (PROXMOTION_INTERNET_TIME).');
+            InternetClock::erase();
+            $this->components->info('Internet time is switched off on Panel settings. The panel follows this server\'s clock.');
 
             return self::SUCCESS;
         }
@@ -47,8 +48,12 @@ class MeasureClock extends Command
     /** Whether the scheduler measures now: after five minutes, or at once when the clock was set. */
     public static function due(): bool
     {
+        if (! InternetTime::enabled()) {
+            return is_file(InternetClock::file()); // The last measurement goes once.
+        }
+
         $age = InternetClock::age();
 
-        return InternetTime::enabled() && ($age === null || $age >= self::EVERY - 5) && ! Cache::has(self::FAILED);
+        return ($age === null || $age >= self::EVERY - 5) && ! Cache::has(self::FAILED);
     }
 }

@@ -6,6 +6,7 @@ namespace Tests\Feature\Time;
 
 use App\Console\Commands\MeasureClock;
 use App\Domain\Health\PanelHealthSource;
+use App\Domain\Settings\PanelSettings;
 use App\Support\Time\ClockedGoogle2FA;
 use App\Support\Time\InternetClock;
 use Carbon\CarbonImmutable;
@@ -23,7 +24,7 @@ class InternetClockTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const string SOURCES = 'https://a.example.com,https://b.example.com,https://c.example.com';
+    private const array SOURCES = ['https://a.example.com', 'https://b.example.com', 'https://c.example.com'];
 
     protected function setUp(): void
     {
@@ -141,6 +142,17 @@ class InternetClockTest extends TestCase
         $this->assertSame('disabled', app(PanelHealthSource::class)->clock()[0]->status);
     }
 
+    public function test_switching_internet_time_off_brings_the_servers_clock_back(): void
+    {
+        InternetClock::record(-600_000, 'a.example.com, b.example.com');
+        PanelSettings::save(['internet_time' => false]);
+
+        $this->assertTrue(MeasureClock::due());
+        $this->artisan('clock:measure')->assertSuccessful();
+        $this->assertSame(0, InternetClock::offsetMs());
+        $this->assertFalse(MeasureClock::due());
+    }
+
     public function test_two_factor_codes_follow_the_corrected_time(): void
     {
         $engine = app(Google2FA::class);
@@ -157,7 +169,7 @@ class InternetClockTest extends TestCase
 
     public function test_session_cookies_last_as_long_as_they_should_on_a_wrong_clock(): void
     {
-        config(['session.lifetime' => 120, 'session.expire_on_close' => false]);
+        config(['proxmotion.session_lifetime_minutes' => 120, 'session.expire_on_close' => false]);
 
         foreach ([0, -10_800_000, 10_800_000] as $offset) {
             InternetClock::record($offset, 'a.example.com, b.example.com');

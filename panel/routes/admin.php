@@ -3,6 +3,7 @@
 use App\Domain\Dashboard\Attention;
 use App\Domain\Reports\Reports;
 use App\Domain\Settings\Branding;
+use App\Domain\Settings\Connections;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\PowerAction;
 use App\Http\Controllers\Admin\ActivityLogController;
@@ -21,6 +22,7 @@ use App\Http\Controllers\Admin\BrandingImageController;
 use App\Http\Controllers\Admin\BrowserErrorController;
 use App\Http\Controllers\Admin\BulkTerminateController;
 use App\Http\Controllers\Admin\ClusterController;
+use App\Http\Controllers\Admin\ConnectionController;
 use App\Http\Controllers\Admin\ContainerTemplateController;
 use App\Http\Controllers\Admin\CustomerMaintenanceController;
 use App\Http\Controllers\Admin\CustomScriptController;
@@ -123,6 +125,13 @@ Route::post('settings/notifications/test', [PanelSettingsController::class, 'tes
 foreach (PanelSettings::MOVED as $old => $page) {
     Route::get("settings/{$old}", RedirectController::class)->defaults('destination', "/admin/settings/{$page}")->defaults('status', 302)->name("settings.moved.{$old}");
 }
+// The mail server and the remote targets of panel backups (docs/adr/0081), Owners only.
+Route::middleware('password.confirm')->prefix('settings/connections/{connection}')->name('settings.connections.')->whereIn('connection', array_keys(Connections::FIELDS))->group(function (): void {
+    Route::get('/', [ConnectionController::class, 'edit'])->name('edit');
+    Route::put('/', [ConnectionController::class, 'update'])->middleware('throttle:20,1')->name('update');
+    Route::delete('/', [ConnectionController::class, 'destroy'])->name('destroy');
+    Route::post('test', [ConnectionController::class, 'test'])->middleware('throttle:10,1')->name('test');
+});
 Route::get('settings/{category}', [PanelSettingsController::class, 'edit'])->name('settings.edit')
     ->whereIn('category', array_keys(PanelSettings::CATEGORIES));
 Route::put('settings/{category}', [PanelSettingsController::class, 'update'])->name('settings.update')

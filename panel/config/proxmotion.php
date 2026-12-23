@@ -15,7 +15,7 @@ return [
     'compose_version' => env('PROXMOTION_VERSION'),
     // Also true for the development stack, which sets no version.
     'container' => (bool) env('PROXMOTION_CONTAINER', is_file('/.dockerenv')),
-    'update_checks' => env('PROXMOTION_UPDATE_CHECKS', true),
+    'update_checks' => (bool) env('PROXMOTION_UPDATE_CHECKS', true),
     'theme' => env('PANEL_THEME', 'default'),
     'force_default' => env('PANEL_THEME_FORCE_DEFAULT', false),
     'theme_admins' => env('PANEL_THEME_ADMINS', '*'),
@@ -219,6 +219,9 @@ return [
     */
     'panel_networks' => [],
 
+    // Minutes without a request after which an administrator is signed out.
+    'session_lifetime_minutes' => (int) env('SESSION_LIFETIME', 120),
+
     /*
     |--------------------------------------------------------------------------
     | Drift reports (docs/adr/0005)
@@ -261,7 +264,7 @@ return [
     'time' => [
         'zone' => env('PROXMOTION_TIMEZONE') ?: 'Europe/Istanbul',
         'internet' => (bool) env('PROXMOTION_INTERNET_TIME', true),
-        'sources' => env('PROXMOTION_TIME_SOURCES') ?: 'https://www.cloudflare.com,https://www.google.com,https://github.com',
+        'sources' => array_values(array_filter(array_map('trim', explode(',', (string) env('PROXMOTION_TIME_SOURCES') ?: 'https://www.cloudflare.com,https://www.google.com,https://github.com')))),
     ],
 
     /*
@@ -440,7 +443,7 @@ return [
     | schedule is none, daily, weekly (Mondays) or monthly (the 1st) at time
     | (HH:MM, the panel's time zone); keep scheduled backups are kept. targets
     | lists the remote targets that get a copy (s3, sftp), each configured
-    | below and only here: their credentials never go to the database.
+    | below or, by an Owner, on Panel settings (docs/adr/0081).
     |
     */
 

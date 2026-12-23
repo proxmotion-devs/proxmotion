@@ -89,7 +89,7 @@ class RequirementsTest extends TestCase
 
         $results = $this->check();
 
-        foreach (['Debug mode off (APP_DEBUG)', 'HTTPS address (APP_URL)', 'Mail delivery (MAIL_MAILER)', 'Queue worker (QUEUE_CONNECTION)'] as $label) {
+        foreach (['Debug mode off (APP_DEBUG)', 'HTTPS address (APP_URL)', 'Mail delivery', 'Queue worker (QUEUE_CONNECTION)'] as $label) {
             $this->assertFalse($results[$label]->passed, $label);
             $this->assertFalse($results[$label]->required, $label);
         }

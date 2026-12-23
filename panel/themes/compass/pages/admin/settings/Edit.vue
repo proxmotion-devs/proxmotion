@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { Link } from '@inertiajs/vue3';
 import {
+    screenLinks,
     useLocale,
     useMaintenanceControl,
     usePanelSettings,
@@ -243,6 +245,7 @@ function confirmStart() {
                 <textarea
                     v-else-if="
                         key === 'panel_networks' ||
+                        key === 'time_sources' ||
                         key === 'protected_networks' ||
                         key === 'notification_recipients'
                     "
@@ -264,6 +267,19 @@ function confirmStart() {
             }}</output>
             <button :disabled="form.processing">{{ $t('Save') }}</button>
         </form>
+        <p v-if="environment.can_connect && category === 'notifications'">
+            <Link :href="screenLinks.connection('mail')">{{
+                $t('Mail server')
+            }}</Link>
+        </p>
+        <p v-if="environment.can_connect && category === 'backups'">
+            <Link
+                v-for="(label, target) in panelBackupTargetLabels"
+                :key="target"
+                :href="screenLinks.connection(target)"
+                >{{ $t(label) }}
+            </Link>
+        </p>
         <button
             v-if="category === 'notifications'"
             :disabled="sendingTest"

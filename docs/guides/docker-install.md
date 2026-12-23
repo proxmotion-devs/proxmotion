@@ -27,9 +27,10 @@ Fill in `.env`:
 | `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET` | Three random strings (`openssl rand -hex 16`); without them the server page polls instead of showing live figures |
 | `CONSOLE_PROXY_SECRET` | A random string (`openssl rand -hex 32`) |
 | `CONSOLE_PROXY_ALLOWED_ORIGINS` | Optional comma-separated browser origins for the console; defaults to `APP_URL` |
-| `MAIL_*` | Your SMTP server, for password resets and notifications |
 | `PROXMOTION_HTTP_BIND` | Where nginx listens: `80`, or `127.0.0.1:8080` when the TLS proxy runs on the same host |
 | `TRUSTED_PROXIES` | The TLS proxy's address or network (see below) |
+
+Everything else is set in the panel after the first sign-in. Start with *Panel settings → Notifications → Mail server*: until then, password resets and notifications are only written to the log.
 
 Keep `REVERB_PUBLIC_*` empty: browsers reach Reverb through nginx at `/app` on the panel's address.
 
@@ -85,9 +86,8 @@ bash install.sh upgrade --compose --beta --check
 
 Use the [Updates page](native-install.md#updates-page) to compare releases.
 Choose **Docker Compose** to copy commands for the project directory.
-Recreate the panel services after changing `PROXMOTION_CHANNEL` or
-`PROXMOTION_UPDATE_CHECKS` in the project environment so web and scheduler
-see the same values. Keep the storage volume across upgrades.
+Recreate the panel services after changing `PROXMOTION_CHANNEL` in the
+project environment so web and scheduler see the same value. Keep the storage volume across upgrades.
 
 The [channel rules](native-install.md#release-channels) also apply to Compose.
 By default the updater infers the channel from `PROXMOTION_VERSION`. Add

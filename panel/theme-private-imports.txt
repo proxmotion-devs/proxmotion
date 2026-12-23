@@ -1,4 +1,4 @@
-Pages: 51/51 covered, 0 partial, 0 private
+Pages: 52/52 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -206,7 +206,13 @@ Settings, branding uploads, customer maintenance, secrets and defaults.
 Inputs: category, fields, settings, unsaved, timezones, environment
 Controller routes: @/routes/admin/settings:edit,index,testEmail,update
 Page test: resources/js/pages/admin/settings/Edit.test.ts
-SDK imports: BrandingImageProps, PanelSettingsProps, StatusTone, mergeClasses, useBrandingImage, useMaintenanceControl, usePanelSettings
+SDK imports: BrandingImageProps, PanelSettingsProps, StatusTone, mergeClasses, screenLinks, useBrandingImage, useMaintenanceControl, usePanelSettings
+
+Phase 8 | pages/admin/settings/Connection.vue | covered
+Mail server and remote backup targets with secrets that are never shown.
+Inputs: shared context or local props
+Controller routes: @/routes/admin/settings/connections:destroy,test,update | @/routes/admin/settings/connections:edit | @/routes/admin/settings:edit,testEmail
+SDK imports: ConnectionProps, mergeClasses, useConnection
 
 Phase 8 | pages/admin/SystemHealth.vue | covered
 Panel runtime observations, heartbeat freshness and safe fix hints.

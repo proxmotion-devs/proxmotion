@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\PanelBackups;
 
 use App\Domain\Errors\OperationErrors;
+use App\Domain\Settings\PanelMail;
 use App\Domain\Settings\PanelSettings;
 use App\Jobs\PanelBackups\EmailPanelBackup;
 use App\Models\PanelBackup;
@@ -38,10 +39,7 @@ final class BackupEmail
     public static function mailerReady(): bool
     {
         // Only streaming transports. The bundled failover mailer falls back to the log.
-        $mailer = (string) config('mail.default');
-
-        return ! in_array($mailer, ['log', 'array'], true)
-            && in_array(config("mail.mailers.{$mailer}.transport"), ['smtp', 'sendmail'], true);
+        return in_array(PanelMail::transport(), ['smtp', 'sendmail'], true);
     }
 
     private static function limit(): int

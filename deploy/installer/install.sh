@@ -733,7 +733,7 @@ SQL
     umask 027
     cat > "$env" <<ENV
 # Proxmotion (docs/guides/native-install.md), written by install.sh on the first install and
-# never changed by it again. All variables: panel/.env.example of the release.
+# never changed by it again. Only what the panel needs to start: everything else is set in the panel.
 APP_NAME=Proxmotion
 APP_ENV=production
 APP_KEY=base64:$(head -c 32 /dev/urandom | base64)
@@ -758,7 +758,6 @@ DB_PASSWORD=$db_password
 
 SESSION_DRIVER=redis
 SESSION_ENCRYPT=true
-SESSION_LIFETIME=120
 SESSION_SECURE_COOKIE=$([ "$letsencrypt" = 1 ] && echo true || echo false)
 CACHE_STORE=redis
 QUEUE_CONNECTION=redis
@@ -784,15 +783,6 @@ REVERB_PUBLIC_SCHEME=
 CONSOLE_PROXY_SECRET=$(random 32)
 # Browser console origins (comma-separated). Defaults to APP_URL.
 # CONSOLE_PROXY_ALLOWED_ORIGINS=
-
-# Set your SMTP server for password resets and notifications (docs/adr/0044).
-MAIL_MAILER=log
-MAIL_HOST=
-MAIL_PORT=587
-MAIL_USERNAME=
-MAIL_PASSWORD=
-MAIL_FROM_ADDRESS=
-MAIL_FROM_NAME=Proxmotion
 
 PROXMOTION_REQUIRE_ADMIN_2FA=true
 ENV
@@ -1765,7 +1755,8 @@ main() {
 
     log "Proxmotion $version is ready at $(sed -n 's/^APP_URL=//p' "$PREFIX/shared/.env" | tail -n 1)"
     cat <<DONE
-Settings: $PREFIX/shared/.env. Set MAIL_* there for password resets and notifications, then
+Set up the mail server for password resets and notifications in the panel: Panel settings > Notifications.
+The settings the panel starts with are in $PREFIX/shared/.env. After changing them,
 run this installer again: it rebuilds the cached configuration and restarts the services.
 Logs: $PREFIX/shared/storage/logs and journalctl -u 'proxmotion-*'.
 DONE

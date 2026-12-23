@@ -15,6 +15,7 @@ vi.mock('@inertiajs/vue3', async () => {
     const { reactive } = await import('vue');
 
     return {
+        Link: { props: ['href'], template: '<a><slot /></a>' },
         Head: { template: '<div />' },
         setLayoutProps: layoutProps,
         router: { visit },
@@ -71,6 +72,10 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     backup_downloads: 2,
     backups_keep_terminated_days: 0,
     verify_dns_name: 'example.com',
+    session_lifetime_minutes: 120,
+    update_checks: true,
+    internet_time: true,
+    time_sources: ['https://a.example.com', 'https://b.example.com'],
     panel_networks: [],
     protected_networks: ['198.51.100.0/24', '203.0.113.7'],
     drift_stopped_grace_minutes: 60,
@@ -145,6 +150,7 @@ const mountPage = (
                 require_admin_two_factor: true,
                 console_proxy: false,
                 mailer: 'log',
+                can_connect: true,
                 mail_from: 'panel@example.com',
                 panel_backup_key: true,
                 panel_backup_mailer: false,

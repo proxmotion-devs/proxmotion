@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Installation;
 
+use App\Domain\Settings\PanelMail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Throwable;
@@ -139,7 +140,7 @@ class Requirements
             ...$results,
             new Requirement('Debug mode off (APP_DEBUG)', ! config('app.debug'), required: false, note: 'error pages would show code and settings'),
             new Requirement('HTTPS address (APP_URL)', str_starts_with(config()->string('app.url'), 'https://'), required: false),
-            new Requirement('Mail delivery (MAIL_MAILER)', ! in_array(config('mail.default'), ['log', 'array'], true), required: false, note: 'no notifications or password reset links are sent'),
+            new Requirement('Mail delivery', ! in_array(PanelMail::mailer(), ['log', 'array'], true), required: false, note: 'no notifications or password reset links are sent'),
             new Requirement('Queue worker (QUEUE_CONNECTION)', $this->queueDriver() !== 'sync', required: false, note: 'sync runs every Proxmox task inside the web request'),
         ];
     }

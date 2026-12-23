@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Time;
 
+use App\Domain\Settings\PanelSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -21,7 +22,7 @@ final class InternetTime
 
     public static function enabled(): bool
     {
-        return (bool) config('proxmotion.time.internet') && self::sources() !== [];
+        return (bool) PanelSettings::get('internet_time') && self::sources() !== [];
     }
 
     /**
@@ -85,8 +86,8 @@ final class InternetTime
     private static function sources(): array
     {
         return array_values(array_filter(
-            array_map(trim(...), explode(',', (string) config('proxmotion.time.sources'))),
-            fn (string $url) => str_starts_with($url, 'https://'),
+            (array) PanelSettings::get('time_sources'),
+            fn (mixed $url): bool => is_string($url) && str_starts_with($url, 'https://'),
         ));
     }
 

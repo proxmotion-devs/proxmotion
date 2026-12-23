@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (built 2026-10-22)
 - **Date:** 2026-10-22
+- **Amended by:** ADR 0081 (the mail server moved to the panel, for Owners)
 
 ## Context
 

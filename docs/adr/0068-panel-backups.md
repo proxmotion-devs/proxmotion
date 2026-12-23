@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-21
+- **Amended by:** ADR 0081 (§3: Owners set up the remote targets in the panel)
 
 ## Context
 

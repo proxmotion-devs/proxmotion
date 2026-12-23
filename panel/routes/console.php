@@ -6,6 +6,7 @@ use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\AdvanceProvisioningBatch;
@@ -56,7 +57,7 @@ Artisan::command('updates:check', function (PanelUpdates $updates): int {
     return 0;
 })->purpose('Check the panel release channel without installing an upgrade');
 
-Schedule::command('updates:check')->dailyAt('04:15')->when(fn (): bool => (bool) config('proxmotion.update_checks'))->withoutOverlapping(10)->onOneServer();
+Schedule::command('updates:check')->dailyAt('04:15')->when(fn (): bool => (bool) PanelSettings::get('update_checks'))->withoutOverlapping(10)->onOneServer();
 
 Artisan::command('components:check {--scheduled}', function (ComponentChecks $checks): int {
     if (! $checks->check()) {

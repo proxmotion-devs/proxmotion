@@ -77,6 +77,25 @@ class PanelSettingsRequest extends FormRequest
             'verify_dns_name' => ['nullable', 'string', 'max:253', new Hostname],
             // Where the panel may be opened from (docs/adr/0080).
             'panel_networks' => ['nullable', 'string', 'max:4000', new NetworkList],
+            'session_lifetime_minutes' => ['required', 'integer', 'min:5', 'max:10080'],
+            'update_checks' => ['required', 'boolean'],
+            'internet_time' => ['required', 'boolean'],
+            // Two of them have to agree (docs/adr/0077).
+            'time_sources' => ['required', 'string', 'max:1000', function (string $attribute, mixed $value, Closure $fail) {
+                $sources = is_string($value) ? self::lines($value) : [];
+
+                if (count($sources) < 2 || count($sources) > 5) {
+                    $fail(__('Enter between 2 and 5 addresses.'));
+                }
+
+                foreach ($sources as $source) {
+                    if (preg_match('~\Ahttps://[a-z0-9.-]+(?::[0-9]{1,5})?\z~i', $source) !== 1) {
+                        $fail(__('Enter addresses like https://www.example.com, one per line.'));
+
+                        return;
+                    }
+                }
+            }],
             'protected_networks' => ['nullable', 'string', 'max:4000', new NetworkList],
             'drift_stopped_grace_minutes' => ['required', 'integer', 'min:0', 'max:10080'],
             // What administrators read; the database keeps UTC (docs/adr/0077).
@@ -171,6 +190,16 @@ class PanelSettingsRequest extends FormRequest
     }
 
     /**
+     * @return list<string>
+     */
+    private static function lines(string $value): array
+    {
+        $lines = preg_split('/[\s,]+/', $value, flags: PREG_SPLIT_NO_EMPTY);
+
+        return array_values(array_unique($lines === false ? [] : $lines));
+    }
+
+    /**
      * The settings of the page's category.
      *
      * @return list<string>
@@ -256,6 +285,10 @@ class PanelSettingsRequest extends FormRequest
             'backups_keep_terminated_days' => fn () => (int) $data['backups_keep_terminated_days'],
             'verify_dns_name' => fn () => ($name = $optionalString('verify_dns_name')) === null ? null : strtolower($name),
             'panel_networks' => fn () => NetworkList::canonical($optionalString('panel_networks')),
+            'session_lifetime_minutes' => fn () => (int) $data['session_lifetime_minutes'],
+            'update_checks' => fn () => (bool) $data['update_checks'],
+            'internet_time' => fn () => (bool) $data['internet_time'],
+            'time_sources' => fn () => self::lines((string) $data['time_sources']),
             'protected_networks' => fn () => NetworkList::canonical($optionalString('protected_networks')),
             'drift_stopped_grace_minutes' => fn () => (int) $data['drift_stopped_grace_minutes'],
             'timezone' => fn () => (string) $data['timezone'],

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { Mail, Save } from '@lucide/vue';
 import BrandingImageField from '@/components/admin/BrandingImageField.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
+    screenLinks,
     useMaintenanceControl,
     usePanelSettings,
     type PanelSettingsProps as Props,
@@ -607,7 +608,7 @@ const {
                 <Heading
                     variant="small"
                     title="Remote copies"
-                    description="Every backup is kept on this server. Ticked targets also get a copy. Their addresses and credentials are set in .env only."
+                    description="Every backup is kept on this server. Ticked targets also get a copy. Owners set up their addresses and credentials."
                 />
                 <label
                     v-for="(label, target) in panelBackupTargetLabels"
@@ -631,9 +632,20 @@ const {
                         v-if="
                             !environment.panel_backup_targets.includes(target)
                         "
-                        label="Not configured in .env"
+                        label="Not set up yet"
                         tone="neutral"
                     />
+                    <Button
+                        v-if="environment.can_connect"
+                        variant="outline"
+                        size="sm"
+                        class="ml-auto"
+                        as-child
+                    >
+                        <Link :href="screenLinks.connection(target)">{{
+                            $t('Set it up')
+                        }}</Link>
+                    </Button>
                 </label>
                 <p
                     v-if="form.errors.panel_backup_targets"
@@ -710,6 +722,21 @@ const {
                         rows="4"
                         class="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
                         placeholder="203.0.113.0/24"
+                    />
+                </FormField>
+                <FormField
+                    label="Sign out after (minutes)"
+                    for="session_lifetime_minutes"
+                    :error="form.errors.session_lifetime_minutes"
+                    hint="An administrator who does nothing for this long signs in again. 5 to 10080."
+                    class="max-w-xs"
+                >
+                    <Input
+                        id="session_lifetime_minutes"
+                        v-model.number="form.session_lifetime_minutes"
+                        type="number"
+                        min="5"
+                        max="10080"
                     />
                 </FormField>
                 <p class="text-sm text-muted-foreground">
@@ -889,6 +916,65 @@ const {
         </template>
 
         <template v-if="category === 'general'">
+            <section :class="sectionClass" data-test="settings-internet">
+                <Heading
+                    variant="small"
+                    title="Time and updates"
+                    description="What the panel asks on the internet by itself."
+                />
+                <label class="flex items-start gap-2 text-sm">
+                    <Checkbox
+                        id="update_checks"
+                        :model-value="form.update_checks"
+                        @update:model-value="
+                            (checked) => (form.update_checks = checked === true)
+                        "
+                    />
+                    <span class="grid gap-1">
+                        <span class="font-medium">{{
+                            $t('Look for new versions every day')
+                        }}</span>
+                        <span class="text-xs text-muted-foreground">{{
+                            $t(
+                                'Nothing is installed by itself. You can always check by hand on Updates.',
+                            )
+                        }}</span>
+                    </span>
+                </label>
+                <label class="flex items-start gap-2 text-sm">
+                    <Checkbox
+                        id="internet_time"
+                        :model-value="form.internet_time"
+                        @update:model-value="
+                            (checked) => (form.internet_time = checked === true)
+                        "
+                    />
+                    <span class="grid gap-1">
+                        <span class="font-medium">{{
+                            $t('Correct the time with internet time')
+                        }}</span>
+                        <span class="text-xs text-muted-foreground">{{
+                            $t(
+                                "The panel keeps the right time even when this server's clock is wrong.",
+                            )
+                        }}</span>
+                    </span>
+                </label>
+                <FormField
+                    v-if="form.internet_time"
+                    label="Time sources"
+                    for="time_sources"
+                    :error="form.errors.time_sources"
+                    hint="HTTPS addresses, one per line, 2 to 5. Two of them have to agree."
+                >
+                    <textarea
+                        id="time_sources"
+                        v-model="form.time_sources"
+                        rows="3"
+                        class="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+                    />
+                </FormField>
+            </section>
             <section :class="sectionClass" data-test="settings-other">
                 <div class="grid gap-4 sm:grid-cols-2">
                     <FormField
@@ -1419,27 +1505,6 @@ const {
                             />
                         </dd>
                     </div>
-                    <div
-                        class="flex flex-wrap items-center justify-between gap-2"
-                        data-test="environment-mail"
-                    >
-                        <dt class="grid">
-                            <span>{{ $t('Mail') }}</span>
-                            <span
-                                class="font-mono text-xs text-muted-foreground"
-                                >MAIL_MAILER, MAIL_FROM_ADDRESS</span
-                            >
-                        </dt>
-                        <dd class="flex flex-wrap items-center gap-2">
-                            <span class="font-mono text-xs">{{
-                                environment.mail_from ?? '—'
-                            }}</span>
-                            <StatusBadge
-                                :tone="mailerDelivers ? 'success' : 'warning'"
-                                :label="environment.mailer"
-                            />
-                        </dd>
-                    </div>
                 </dl>
             </section>
         </template>
@@ -1448,11 +1513,37 @@ const {
             <Notice v-if="!mailerDelivers" data-test="mailer-not-delivering">
                 {{
                     $t(
-                        'The mailer in .env is ":mailer": mail is written to the log, not sent. Set MAIL_MAILER and the SMTP settings in .env to send it.',
-                        { mailer: environment.mailer },
+                        'No mail server is set up: mail is written to the log, not sent. An Owner sets one up below.',
                     )
                 }}
             </Notice>
+            <section :class="sectionClass" data-test="settings-mail-server">
+                <Heading
+                    variant="small"
+                    title="Mail server"
+                    description="Password resets, notifications and backups by email leave the panel through this server."
+                />
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                    <StatusBadge
+                        :tone="mailerDelivers ? 'success' : 'warning'"
+                        :label="environment.mailer"
+                    />
+                    <span class="font-mono text-xs">{{
+                        environment.mail_from ?? '—'
+                    }}</span>
+                    <Button
+                        v-if="environment.can_connect"
+                        variant="outline"
+                        size="sm"
+                        class="ml-auto"
+                        as-child
+                    >
+                        <Link :href="screenLinks.connection('mail')">{{
+                            $t('Set it up')
+                        }}</Link>
+                    </Button>
+                </div>
+            </section>
 
             <section :class="sectionClass" data-test="settings-notifications">
                 <label class="flex items-start gap-2 text-sm">
@@ -1470,7 +1561,7 @@ const {
                         }}</span>
                         <span class="text-xs text-muted-foreground">{{
                             $t(
-                                'Each administrator chooses the events they get under Settings > Notifications. Mail goes through the mail settings of .env.',
+                                'Each administrator chooses the events they get under Settings > Notifications. Mail goes through the mail server above.',
                             )
                         }}</span>
                     </span>

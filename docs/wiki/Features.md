@@ -893,8 +893,12 @@ The **scheduler** and a **queue worker** must run; `composer dev` starts both lo
 | Report stopped servers after | `PROXMOTION_DRIFT_STOPPED_GRACE_MINUTES` | How long a VM may be unexpectedly stopped before it is reported as drift (default 60) |
 | Console session limits | `CONSOLE_MAX_MINUTES`, `CONSOLE_IDLE_MINUTES` | Default 60 and 15 minutes |
 | [Panel backups by email](../guides/panel-backups.md#31-email-copies) | `PROXMOTION_BACKUP_EMAIL`, `PROXMOTION_BACKUP_EMAIL_MAX_MB` | One optional recipient for verified encrypted manual and scheduled panel backups. Above 15 MiB by default, send one notice without an attachment. *Panel backups* shows delivery results and lets managers resend. |
+| Session lifetime | `SESSION_LIFETIME` | Minutes without activity until an administrator has to sign in again (default 120) |
+| Daily update check, internet time and its sources | `PROXMOTION_UPDATE_CHECKS`, `PROXMOTION_INTERNET_TIME`, `PROXMOTION_TIME_SOURCES` | What the panel asks on the internet by itself (all on by default) |
 | Documentation address | `PROXMOTION_DOCS_URL` | Base URL of the published guides; *Help* links to them when set |
 | Generated root passwords | `PROXMOTION_PASSWORD_LENGTH`, `PROXMOTION_PASSWORD_CHARACTERS`, `PROXMOTION_PASSWORD_PREFIX`, `PROXMOTION_PASSWORD_SUFFIX` | Format of the root passwords the panel makes up for new servers, reinstalls and resets: a random part of 20 mixed characters by default, with an optional prefix and suffix; at least three kinds of characters, as Windows requires |
+
+**Connections** ([ADR 0081](../adr/0081-connections-and-settings-out-of-env.md)): Owners set up the mail server (*Notifications*) and the S3 and SFTP targets of the panel's own backups (*Backups*) after confirming their password. Each page has a test. Passwords and keys are stored encrypted, never shown again, and never sent to a changed server or account. Until one is saved, its `.env` variables count.
 
 **Only in `.env`** (they protect the panel or depend on the installation):
 
@@ -904,7 +908,7 @@ The **scheduler** and a **queue worker** must run; `composer dev` starts both lo
 | `CONSOLE_PROXY_SECRET`, `CONSOLE_WEBSOCKET_URL` | Shared secret and public address of the console proxy |
 | `BROADCAST_CONNECTION`, `REVERB_*`, `REVERB_PUBLIC_*` | `reverb` and its settings push live server figures (`REVERB_PUBLIC_*`: where browsers reach it, sent with each page, ADR 0054); `log` makes the server page poll instead |
 
-See `panel/.env.example` for the full list (database, Redis, mail, …).
+See `panel/.env.example` for the rest (keys, database, Redis, …).
 
 ### 18.3 Deployment
 
