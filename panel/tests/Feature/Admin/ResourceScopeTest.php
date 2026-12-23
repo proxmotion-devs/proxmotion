@@ -151,6 +151,20 @@ class ResourceScopeTest extends TestCase
         $this->assertNotSame($alerts, $all);
     }
 
+    public function test_refused_pages_carry_only_alerts_in_scope(): void
+    {
+        $this->onIst1->forceFill(['status' => ServerStatus::Error])->save();
+        $this->onBer1->forceFill(['status' => ServerStatus::Error])->save();
+        $user = $this->limited([[AccessScope::LOCATION, $this->istanbul->id, AccessScope::INCLUDE]]);
+
+        // Refused before the admin.scope middleware, and by it.
+        foreach ([route('admin.panel-backups.index') => 403, route('admin.servers.show', $this->onBer1) => 404] as $url => $status) {
+            $body = (string) $this->actingAs($user)->get($url)->assertStatus($status)->getContent();
+            $this->assertStringContainsString('alpha.example.com', $body);
+            $this->assertStringNotContainsString('charlie', $body);
+        }
+    }
+
     public function test_the_live_channel_refuses_servers_outside_the_scope(): void
     {
         $user = $this->limited([[AccessScope::NODE, $this->ist1->id, AccessScope::INCLUDE]]);
