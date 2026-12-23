@@ -25,6 +25,12 @@ final class UsageInterruptions
     public const int SPACING = 5;
 
     /**
+     * Seconds the start gate stays closed after a repair. An idle worker looks for delayed
+     * jobs every three seconds, so two of them SPACING apart may start only this far apart.
+     */
+    public const int GATE = 2;
+
+    /**
      * A stopped scheduler cannot log failures. Keep its last attempt in SQL, including
      * failed attempts, so a restart creates one bounded range per guest, not 8640 rows.
      *

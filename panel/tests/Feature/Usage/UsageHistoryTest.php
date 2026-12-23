@@ -373,6 +373,25 @@ class UsageHistoryTest extends TestCase
         Queue::assertPushed(RecoverUsage::class, fn ($job) => $job->delay === 245);
     }
 
+    public function test_repairs_a_worker_starts_early_are_not_skipped_but_a_burst_is(): void
+    {
+        $servers = Server::factory()->count(3)->for($this->node)->sequence(fn ($sequence) => ['vmid' => 200 + $sequence->index])->create();
+        UsageInterruptions::record($servers->all(), now()->toImmutable(), new ProxmoxUnreachable);
+        $this->travel(15)->minutes();
+        $tried = fn (int $index): bool => DB::table('usage_interruptions')->where('server_id', $servers[$index]->id)->whereNotNull('retry_at')->exists();
+        $repair = fn (int $index) => app()->call([(new RecoverUsage($servers[$index]->id))->withFakeQueueInteractions(), 'handle']);
+
+        $repair(0);
+        $repair(1);
+        $this->assertTrue($tried(0));
+        $this->assertFalse($tried(1));
+
+        // Five seconds apart in the queue, less the three an idle worker may sleep.
+        $this->travel(UsageInterruptions::SPACING - 3)->seconds();
+        $repair(2);
+        $this->assertTrue($tried(2));
+    }
+
     public function test_reused_vmid_cannot_contribute_a_half_hour_straddling_creation(): void
     {
         $this->server->forceFill(['provisioned_at' => null])->save();
