@@ -12,6 +12,7 @@ const props = defineProps<{
     storage?: number;
     reader?: string;
     target?: BackupDestination;
+    google?: boolean;
 }>();
 const { show, open, editing, save, form, pending, test } = useBackupDestination(
     props.storage,
@@ -74,8 +75,23 @@ const { show, open, editing, save, form, pending, test } = useBackupDestination(
                     </option>
                     <option v-else value="s3">S3</option>
                     <option value="sftp">SFTP</option>
+                    <option v-if="!storage" value="google">Google Drive</option>
                 </select>
             </FormField>
+            <p
+                v-if="form.type === 'google'"
+                class="text-sm text-muted-foreground"
+            >
+                {{
+                    google
+                        ? $t(
+                              'Copies go to the folder Proxmotion server backups of the Google account connected on Panel settings. They are not encrypted by the panel.',
+                          )
+                        : $t(
+                              'An Owner has to sign in to Google on Panel settings first.',
+                          )
+                }}
+            </p>
             <template v-if="form.type === 's3'">
                 <FormField label="S3 endpoint" :error="form.errors.endpoint"
                     ><Input v-model="form.endpoint" type="url" required

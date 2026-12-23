@@ -2512,6 +2512,14 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
 - [ ] **CH3** — Activity log on *Every entry* while many servers are created: one message a minute,
   no refusal for too many messages left in *Errors*.
 
+### 20.2j Google Drive (ADR 0083)
+
+- [ ] **GD1** — Connect a real Google account with a client of its own. The code is accepted, the test
+  of the target passes, a refused and an expired code are explained, and no log holds a token.
+- [ ] **GD2** — A panel backup and a server backup larger than one job run are copied, read back with
+  the right checksum and deleted after their retention. The worker is stopped during an upload.
+- [ ] **GD3** — A full Drive and an access withdrawn in the Google account fail with their reason.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

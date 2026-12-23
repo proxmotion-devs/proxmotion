@@ -52,6 +52,10 @@ final class ConnectionRequest extends FormRequest
                 'secret' => ['nullable', 'string', 'max:512'],
                 'path_style' => ['required', 'boolean'],
             ],
+            'google' => [
+                'client_id' => ['required', 'string', 'max:200', 'regex:/\A[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com\z/'],
+                'client_secret' => ['nullable', 'string', 'max:200', 'regex:/\A[\w.-]+\z/'],
+            ],
             'telegram' => [
                 'bot_token' => ['nullable', 'string', 'regex:/\A[0-9]{5,20}:[A-Za-z0-9_-]{30,100}\z/'],
                 'chat_id' => ['required', 'string', 'regex:/\A(?:-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{3,31})\z/'],
@@ -121,6 +125,10 @@ final class ConnectionRequest extends FormRequest
                 $validator->errors()->add('password', __('Enter the password.'));
             }
 
+            if ($name === 'google' && blank($values['client_secret'] ?? null)) {
+                $validator->errors()->add('client_secret', __('Enter the client secret.'));
+            }
+
             if ($name === 'telegram' && blank($values['bot_token'] ?? null)) {
                 $validator->errors()->add('bot_token', __('Enter the bot token.'));
             }
@@ -179,6 +187,15 @@ final class ConnectionRequest extends FormRequest
                 if (array_key_exists($field, $this->rules())) {
                     $values[$field] = $saved[$field] ?? null;
                 }
+            }
+        }
+
+        // The sign-in belongs to the client, whatever its secret; another one needs its own.
+        if ($name === 'google') {
+            $saved = Connections::saved($name) ?? [];
+
+            if (($saved['client_id'] ?? null) === ($values['client_id'] ?? '')) {
+                $values += array_intersect_key($saved, array_flip(['refresh_token', 'account_id', 'account_email']));
             }
         }
 

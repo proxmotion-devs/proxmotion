@@ -31,8 +31,20 @@ Open **Backup targets** with unrestricted scope and the manage backup targets pe
 
 * For **S3**, supply an HTTPS origin without a path, region, bucket, access key and secret key. Use a path-style endpoint supporting multipart writes, ranged reads, metadata, abort and delete. Allow HTTP only if you accept that anyone on the path may read or modify the archive. Set a bucket lifecycle rule to abort incomplete multipart uploads if a worker dies before recording the upload ID. Versioned buckets may retain old versions after deletion.
 * For **SFTP**, supply the same connection fields as above with a separate account allowed to write, read, list and delete files in an existing dedicated directory. Ensure enough space for the entire archive.
+* For **Google Drive**, an Owner connects the account first. See [Connect Google Drive](#connect-google-drive). Check that the Drive has room for whole archives: a full one fails the copy.
 
 Retention counts days from completion. Empty keeps the object indefinitely. Edits affect future copies. Disable a target to stop new use. Register a new target for a different connection. Keep the previous credentials usable until cleanup finishes. To offer exports to customers, enable the target for customers and select it under **Packages**. Empty package selections offer no targets.
+
+## Connect Google Drive
+
+1. In the [Google Cloud console](https://console.cloud.google.com/) create a project and switch on the **Google Drive API**.
+2. Set up the consent screen (**Google Auth Platform**) with the scope `https://www.googleapis.com/auth/drive.file`, then publish the app. While it is in *Testing*, Google ends the sign-in after seven days.
+3. Create an OAuth client of the type **TVs and Limited Input devices**.
+4. As an Owner open **Panel settings → Backups → Google Drive → Set it up**, enter the client ID and secret and save.
+5. Press **Sign in to Google**, open the page of Google, sign in with the account that will hold the copies and enter the code. Use an account of its own, not a personal one.
+6. Press **Test the target**.
+
+The panel sees only the files it made itself. Panel backups go to the folder *Proxmotion panel backups*, copies of server backups to *Proxmotion server backups*. A Drive target keeps its account: after signing in to another account, add a new target. To restore on a new server, connect the same client and account there first, or download the archive from Drive.
 
 ## Transfers and limits
 

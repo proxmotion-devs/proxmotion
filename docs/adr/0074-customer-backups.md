@@ -74,7 +74,7 @@ value in package administration, server overrides and API list responses.
 
 ### 3. Export targets and source transport
 
-**Release scope.** The panel uses a read-only mount or host-key-checked storage SFTP account and exports to S3 or SFTP. FTP, FTPS and Drive remain proposals. Providers enforce destination quotas. Copies use their own UUIDs, survive source deletion until expiry and then lose their remote object. Download access ends with the source. See the [operator guide](../guides/backup-exports.md) for limits and verification status.
+**Release scope.** The panel uses a read-only mount or host-key-checked storage SFTP account and exports to S3 or SFTP. FTP and FTPS remain proposals. Google Drive was added by [ADR 0083](0083-google-drive.md). Providers enforce destination quotas. Copies use their own UUIDs, survive source deletion until expiry and then lose their remote object. Download access ends with the source. See the [operator guide](../guides/backup-exports.md) for limits and verification status.
 
 Administrators register export destinations: S3-compatible storage,
 FTP/SFTP and Google Drive. Customers choose only a destination the provider

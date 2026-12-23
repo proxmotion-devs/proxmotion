@@ -31,8 +31,20 @@ Sınırsız kapsam ve yedek hedeflerini yönetme izniyle **Yedek hedefleri** say
 
 * **S3** için yol içermeyen HTTPS uç noktasını, bölgeyi, kovayı, erişim anahtarını ve gizli anahtarı girin. Yol tabanlı adreslemeyi, çok parçalı yazmayı, aralıklı okumayı, üst veri sorgulamayı, iptali ve silmeyi destekleyen bir uç nokta kullanın. HTTP üzerinden aktarılan arşivi ağdaki kişiler okuyabilir veya değiştirebilir. Çalışan yükleme kimliğini kaydedemeden durursa yarım yüklemeleri iptal edecek bir yaşam döngüsü kuralı tanımlayın. Sürüm tutan kovalar silme sonrasında eski sürümleri saklayabilir.
 * **SFTP** için yukarıdaki bağlantı alanlarını doldurun. Mevcut bir dizinde yazma, okuma, listeleme ve silme yetkileri olan ayrı bir hesap kullanın. Arşivin tamamı için yeterli alan ayırın.
+* **Google Drive** için önce bir Sahip hesabı bağlar. Bkz. [Google Drive'ı bağlama](#google-driveı-bağlama). Drive'da arşivlerin tamamına yetecek yer olduğunu denetleyin: dolu bir Drive kopyayı başarısız kılar.
 
 Saklama süresi tamamlanma gününden itibaren hesaplanır. Boş bırakılırsa kopya süresiz saklanır. Değişiklikler gelecekteki kopyalara uygulanır. Yeni kullanımı durdurmak için hedefi devre dışı bırakın. Bağlantıyı değiştirmek için yeni hedef ekleyin. Temizlik bitene kadar önceki kimlik bilgilerini geçerli tutun. Müşteriler için hedefi etkinleştirin ve **Paketler** altında seçin. Boş seçim müşteriye hedef sunmaz.
+
+## Google Drive'ı bağlama
+
+1. [Google Cloud konsolunda](https://console.cloud.google.com/) bir proje oluşturun ve **Google Drive API**'yi açın.
+2. İzin ekranını (**Google Auth Platform**) `https://www.googleapis.com/auth/drive.file` kapsamıyla ayarlayın, ardından uygulamayı yayımlayın. *Testing* durumunda kaldıkça Google girişi yedi gün sonra sonlandırır.
+3. **TVs and Limited Input devices** türünde bir OAuth istemcisi oluşturun.
+4. Sahip olarak **Panel ayarları → Yedekler → Google Drive → Ayarla** sayfasını açın, istemci kimliğini ve gizli anahtarını girip kaydedin.
+5. **Google ile giriş yap**'a basın, Google sayfasını açın, kopyaları tutacak hesapla giriş yapın ve kodu girin. Kişisel hesabınızı değil, buna ayrılmış bir hesabı kullanın.
+6. **Hedefi dene**'ye basın.
+
+Panel yalnızca kendi oluşturduğu dosyaları görür. Panel yedekleri *Proxmotion panel backups*, sunucu yedeklerinin kopyaları *Proxmotion server backups* klasörüne gider. Bir Drive hedefi hesabını korur: başka bir hesaba giriş yaptıktan sonra yeni bir hedef ekleyin. Yeni bir sunucuda geri yüklemek için önce orada aynı istemciyi ve hesabı bağlayın ya da arşivi Drive'dan indirin.
 
 ## Aktarımlar ve sınırlar
 

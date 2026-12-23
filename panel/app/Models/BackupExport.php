@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property int $size_bytes
  * @property string|null $error
  * @property string|null $sha256
+ * @property string|null $remote_id the ID of the copy in Google Drive
  * @property array<string,mixed>|null $checkpoint
  * @property Carbon|null $expires_at
  * @property Carbon|null $created_at
@@ -33,7 +34,7 @@ class BackupExport extends Model
 {
     use HasPublicUuid;
 
-    protected $hidden = ['checkpoint'];
+    protected $hidden = ['checkpoint', 'remote_id'];
 
     protected function casts(): array
     {

@@ -10,6 +10,7 @@ const {
     submit,
     pending,
     sendTest,
+    signIn,
     forget,
 } = useConnection(props);
 </script>
@@ -19,7 +20,7 @@ const {
         <p>{{ $t(heading.description) }}</p>
         <p v-if="source === 'unreadable'" role="alert">
             {{
-                isChat
+                isChat || google
                     ? $t(
                           'The saved connection was encrypted with another APP_KEY and cannot be read. Nothing is sent. Enter it again.',
                       )
@@ -119,11 +120,43 @@ const {
             >
             <button :disabled="form.processing">{{ $t('Save') }}</button>
         </form>
+        <div v-if="google">
+            <p v-if="google.account">
+                {{ $t('Signed in as :account.', { account: google.account }) }}
+            </p>
+            <p v-if="google.pending">
+                {{
+                    $t(
+                        'Open the page of Google, sign in and enter this code. This page notices it by itself.',
+                    )
+                }}
+                <code>{{ google.pending.code }}</code>
+                <a
+                    :href="google.pending.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >{{ $t('Open the page of Google') }}</a
+                >
+            </p>
+            <button
+                :disabled="
+                    pending !== null || form.isDirty || source !== 'panel'
+                "
+                @click="signIn"
+            >
+                {{
+                    google.account
+                        ? $t('Sign in again')
+                        : $t('Sign in to Google')
+                }}
+            </button>
+        </div>
         <button
             :disabled="
                 pending !== null ||
                 form.isDirty ||
-                (isChat && source !== 'panel')
+                (isChat && source !== 'panel') ||
+                (google !== null && !google.account)
             "
             @click="sendTest"
         >
@@ -141,7 +174,7 @@ const {
             @click="forget"
         >
             {{
-                isChat
+                isChat || google
                     ? $t('Remove the connection')
                     : $t('Use the values of .env again')
             }}

@@ -3,9 +3,10 @@ import { mount } from '@vue/test-utils';
 import { defineComponent } from 'vue';
 import { useConnection, type ConnectionProps } from './Connection';
 
-const { submit, visit } = vi.hoisted(() => ({
+const { submit, visit, post } = vi.hoisted(() => ({
     submit: vi.fn(),
     visit: vi.fn(),
+    post: vi.fn(),
 }));
 
 vi.mock('laravel-vue-i18n', () => ({
@@ -19,7 +20,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => {
     return {
         ...original,
         setLayoutProps: vi.fn(),
-        router: { visit },
+        router: { visit, post },
         useForm: (data: Record<string, unknown>) => {
             let transform = (values: Record<string, unknown>) => values;
             const form = {
@@ -62,6 +63,7 @@ const use = (props: Partial<ConnectionProps>) => {
                     secrets: [],
                     source: 'env',
                     events: [],
+                    google: null,
                     ...props,
                 });
 
@@ -116,6 +118,7 @@ it.each([
     ['mail', '/admin/settings/notifications/test'],
     ['s3', '/admin/settings/connections/s3/test'],
     ['sftp', '/admin/settings/connections/sftp/test'],
+    ['google', '/admin/settings/connections/google/test'],
     ['telegram', '/admin/settings/connections/telegram/test'],
     ['discord', '/admin/settings/connections/discord/test'],
 ] as const)('tests %s through its own route', (connection, url) => {
@@ -149,4 +152,34 @@ it('starts a chat with the default events and sends the chosen ones', () => {
         activity: 'none',
         events: ['drift_detected'],
     });
+});
+
+it('asks whether the code was entered only while one waits, one request at a time', () => {
+    vi.useFakeTimers();
+    use({ connection: 'google', google: { account: null, pending: null } });
+    vi.advanceTimersByTime(20_000);
+    expect(post).not.toHaveBeenCalled();
+
+    use({
+        connection: 'google',
+        google: {
+            account: null,
+            pending: {
+                code: 'GQVQ-JKEC',
+                url: 'https://www.google.com/device',
+                interval: 5,
+                until: '2026-12-23T12:00:00Z',
+            },
+        },
+    });
+    vi.advanceTimersByTime(20_000);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0][2]).toMatchObject({
+        async: true,
+        showProgress: false,
+    });
+    post.mock.calls[0][2].onFinish();
+    vi.advanceTimersByTime(6_000);
+    expect(post).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
 });

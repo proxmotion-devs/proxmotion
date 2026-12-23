@@ -211,7 +211,7 @@ SDK imports: BrandingImageProps, PanelSettingsProps, StatusTone, mergeClasses, s
 Phase 8 | pages/admin/settings/Connection.vue | covered
 Mail server and remote backup targets with secrets that are never shown.
 Inputs: shared context or local props
-Controller routes: @/routes/admin/settings/connections:destroy,test,update | @/routes/admin/settings/connections:edit | @/routes/admin/settings:edit,testEmail
+Controller routes: @/routes/admin/settings/connections:destroy,test,update | @/routes/admin/settings/connections:edit | @/routes/admin/settings/google:check,start | @/routes/admin/settings:edit,testEmail
 SDK imports: ConnectionProps, mergeClasses, useConnection
 
 Phase 8 | pages/admin/SystemHealth.vue | covered

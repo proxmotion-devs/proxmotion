@@ -34,6 +34,7 @@ use App\Http\Controllers\Admin\ErrorController;
 use App\Http\Controllers\Admin\FailedJobController;
 use App\Http\Controllers\Admin\FirewallRulesetController;
 use App\Http\Controllers\Admin\GlobalSearchController;
+use App\Http\Controllers\Admin\GoogleSignInController;
 use App\Http\Controllers\Admin\GuestScriptController;
 use App\Http\Controllers\Admin\HelpController;
 use App\Http\Controllers\Admin\IpAddressController;
@@ -125,6 +126,10 @@ Route::post('settings/notifications/test', [PanelSettingsController::class, 'tes
 foreach (PanelSettings::MOVED as $old => $page) {
     Route::get("settings/{$old}", RedirectController::class)->defaults('destination', "/admin/settings/{$page}")->defaults('status', 302)->name("settings.moved.{$old}");
 }
+Route::middleware('password.confirm')->prefix('settings/google')->name('settings.google.')->group(function (): void {
+    Route::post('start', [GoogleSignInController::class, 'start'])->middleware('throttle:5,1')->name('start');
+    Route::post('check', [GoogleSignInController::class, 'check'])->middleware('throttle:30,1')->name('check');
+});
 // The mail server and the remote targets of panel backups (docs/adr/0081), Owners only.
 Route::middleware('password.confirm')->prefix('settings/connections/{connection}')->name('settings.connections.')->whereIn('connection', array_keys(Connections::FIELDS))->group(function (): void {
     Route::get('/', [ConnectionController::class, 'edit'])->name('edit');
