@@ -4,8 +4,6 @@ Proxmotion can back up its own state: the database, the branding images and the 
 
 *Türkçe: [tr/panel-backups.md](tr/panel-backups.md)*
 
-> Tested so far with the test suite only: SQLite, a faked S3 disk and no real SFTP server. It has not run against MariaDB on a real installation yet.
-
 ## 1. What a backup holds
 
 Each backup is one file, `proxmotion-<UTC time>-<uuid>.pmxbackup`, in the backup directory. The default is `storage/app/private/panel-backups`: under `/opt/proxmotion/shared/storage` on a native install, and on the `storage` volume with Docker Compose.
@@ -64,7 +62,7 @@ PROXMOTION_BACKUP_SFTP_ROOT=proxmotion
 PROXMOTION_BACKUP_SFTP_HOST_FINGERPRINT=
 ```
 
-The SFTP host fingerprint is required, so a copy never goes to a server that only claims to be yours. Give the panel credentials that may write to one bucket or directory only. The archives are already encrypted, but the remote copy is what you fall back on when the panel's server is lost.
+The SFTP host fingerprint is required, so a copy never goes to a server that only claims to be yours. Give the panel credentials that may write to one bucket or directory only. The SFTP folder has to exist already. The archives are already encrypted, but the remote copy is what you fall back on when the panel's server is lost.
 
 ### 3.1 Email copies
 

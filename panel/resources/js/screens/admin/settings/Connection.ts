@@ -236,7 +236,12 @@ export function useConnection(props: Readonly<ConnectionProps>) {
             },
             { key: 'port', label: 'Port', type: 'number' },
             { key: 'username', label: 'User name', type: 'text' },
-            { key: 'root', label: 'Folder', type: 'text' },
+            {
+                key: 'root',
+                label: 'Folder',
+                type: 'text',
+                hint: 'It has to exist on the server, and the account must be able to write to it.',
+            },
             {
                 key: 'host_fingerprint',
                 label: 'Host key fingerprint',

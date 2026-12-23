@@ -9,6 +9,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
 use App\Models\AuditLog;
 use App\Models\User;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\Config;
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use League\Flysystem\UnableToWriteFile;
+use Mockery;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Tests\TestCase;
 
@@ -233,6 +236,19 @@ class ConnectionsTest extends TestCase
         $this->post(route('admin.settings.connections.test', 's3'))->assertInertiaFlash('toast.type', 'success');
         $this->post(route('admin.settings.connections.test', 'sftp'))->assertInertiaFlash('toast.type', 'error');
         $this->post(route('admin.settings.connections.test', 'mail'))->assertNotFound();
+    }
+
+    public function test_a_missing_sftp_folder_is_named(): void
+    {
+        $this->owner()->put_('sftp', self::SFTP);
+        $disk = Mockery::mock(FilesystemAdapter::class);
+        $disk->shouldReceive('put')->andThrow(UnableToWriteFile::atLocation('x', 'not able to write the file'));
+        $disk->shouldReceive('directoryExists')->with('')->andReturn(false, true);
+        Storage::set('panel-backup-sftp', $disk);
+        $store = app(PanelBackupStore::class);
+
+        $this->assertSame('The folder :folder does not exist on the SFTP server, or this account cannot open it.', $store->test('sftp')['key'] ?? null);
+        $this->assertSame('The target could not be reached: :error', $store->test('sftp')['key'] ?? null);
     }
 
     public function test_what_another_app_key_encrypted_is_not_used(): void
