@@ -57,16 +57,16 @@ SDK imports: ClusterEditorProps, ClusterListProps, StatusTone, infrastructureRem
 
 Phase 3 | pages/admin/clusters/Show.vue | covered
 Membership, health, sync feedback and node actions.
-Inputs: cluster, ha, haSyncError, diskTemperature, storageThresholds, locations, nodes, templates, templateCopies, permissionCheck, incomingPermissionCheck, range, refreshSeconds, live, history, thresholds
+Inputs: notes?, cluster, ha, haSyncError, diskTemperature, storageThresholds, locations, nodes, templates, templateCopies, permissionCheck, incomingPermissionCheck, range, refreshSeconds, live, history, thresholds
 Controller routes: @/routes/admin/clusters:index,overcommit,permissions,show | @/routes/admin/nodes:update | @/routes/admin/proxmox-templates/copies:store | @/routes/admin/storages:update
-SDK imports: BackupDestination, ClusterDetailsProps, ClusterEditorProps, ClusterHaSnapshot, DashboardRange, DashboardThresholds, HealthProblem, HistoryPoint, IncomingMovesProps, LiveNode, NodeDisk, NodeStatus, NodeStorage, OvercommitCapacity, PermissionCheck, StatusTone, forgetMissingDisk, infrastructureRemoval, mergeClasses, overview, screenLinks, serverNow, useBackupDestination, useClusterDetails, useClusterEditor, useFormatters, useIncomingMoves
+SDK imports: BackupDestination, ClusterDetailsProps, ClusterEditorProps, ClusterHaSnapshot, DashboardRange, DashboardThresholds, HealthProblem, HistoryPoint, IncomingMovesProps, InternalNotesProps, LiveNode, NodeDisk, NodeStatus, NodeStorage, OvercommitCapacity, PermissionCheck, StatusTone, forgetMissingDisk, infrastructureRemoval, mergeClasses, overview, screenLinks, serverNow, useBackupDestination, useClusterDetails, useClusterEditor, useFormatters, useIncomingMoves, useInternalNotes
 
 Phase 3 | pages/admin/nodes/Show.vue | covered
 Capacity, storage and disk health, maintenance and removal guards.
-Inputs: node, range, refreshSeconds, live, history, recentTasks, servers, disks, storages, thresholds, storageThresholds, evacuation
+Inputs: notes?, node, range, refreshSeconds, live, history, recentTasks, servers, disks, storages, thresholds, storageThresholds, evacuation
 Controller routes: @/routes/admin/clusters:index,show | @/routes/admin/nodes:show
 Page test: resources/js/pages/admin/nodes/Show.test.ts
-SDK imports: DashboardRange, HealthProblem, HistoryPoint, NodeDetailsProps, NodeDisk, NodeEvacuationProps, NodeStatus, NodeStorage, RecentTask, StatusTone, TaskType, TasksQuery, forgetMissingDisk, mergeClasses, overview, screenLinks, serverNow, useFormatters, useNodeDetails, useNodeEvacuation, useRecentTasks
+SDK imports: DashboardRange, HealthProblem, HistoryPoint, InternalNotesProps, NodeDetailsProps, NodeDisk, NodeEvacuationProps, NodeStatus, NodeStorage, RecentTask, StatusTone, TaskType, TasksQuery, forgetMissingDisk, mergeClasses, overview, screenLinks, serverNow, useFormatters, useInternalNotes, useNodeDetails, useNodeEvacuation, useRecentTasks
 
 Phase 3 | pages/admin/placement-groups/Index.vue | covered
 Membership, eligible nodes and storages, dependency checks.
@@ -155,7 +155,7 @@ SDK imports: AppInput, AppText, FitProblem, Ipv4FieldsProps, NewServerResources,
 
 Phase 6 | pages/admin/servers/Adopt.vue | covered
 Discovery, conflicts and adoption confirmation.
-Inputs: clusters, cluster, candidates, error, billingSystems, packages, addresses
+Inputs: clusters, cluster, candidates, error, billingSystems, packages, addresses, osTemplates?
 Controller routes: @/routes/admin/servers/adopt:store | @/routes/admin/servers:adopt
 SDK imports: ServerAdoptionProps, StatusTone, mergeClasses, screenLinks, useFormatters, useServerAdoption
 
@@ -173,15 +173,15 @@ SDK imports: ServerBatchProgressProps, screenLinks, useServerBatchProgress
 
 Phase 7 | pages/admin/servers/Show.vue | covered
 All VM tabs, notices, dialogs and lifecycle actions. See section 3.
-Inputs: server, tasks, revealedAppOutputs?, reinstallOptions, reinstallLimit, resourceOptions, moveOptions, diskMove, firewall, sshKeys, snapshots, backups, addressPools, drifts, usage, power?, vm?, agent?, apps, appOptions, unavailableApps, entitlements, entitlementOptions, scripts, scriptRuns
+Inputs: server, tasks, revealedAppOutputs?, reinstallOptions, reinstallLimit, resourceOptions, moveOptions, diskMove, firewall, sshKeys, snapshots, backups, addressPools, drifts, usage, power?, vm?, agent?, apps, appOptions, unavailableApps, entitlements, entitlementOptions, scripts, scriptRuns, notes?, limits?, observed?
 Controller routes: @/routes/admin/clusters:show | @/routes/admin/ip-pools:show | @/routes/admin/servers/moves:finish | @/routes/admin/servers:index,show,test,verify
-SDK imports: AntiSpoofingPromptProps, AppInput, AppLogProps, AppOutputsProps, AppText, Drift, FirewallRuleValues, GuestScriptRun, OptionalNumber, OrderedAppFieldsProps, PowerAction, ReapplyAddressesProps, RemoveAddressProps, ServerAddress, ServerAddressesProps, ServerAntiSpoofingProps, ServerAppsProps, ServerBackupsProps, ServerConfirmationProps, ServerDetailsProps, ServerDiskMoveProps, ServerDiskUsage, ServerEntitlementsProps, ServerFirewallProps, ServerHostnameProps, ServerMoveHistoryProps, ServerMoveProps, ServerPasswordResetProps, ServerPower, ServerRdnsProps, ServerReinstallLimitProps, ServerReinstallProps, ServerResourcesProps, ServerScriptsProps, ServerSnapshotsProps, ServerSshKeysProps, ServerStatsPoint, ServerStatus, ServerSuspendProps, ServerUnsuspendProps, ServerUsageProps, ServerVerification, StatusTone, TaskProgress, UsageHistoryProps, mergeClasses, overview, screenLinks, serverNow, serverStatsChart, toOptionalNumber, useAntiSpoofingPrompt, useAppLog, useAppOutputs, useDriftActions, useFirewallRuleEditor, useFormatters, useGuestScriptRuns, useLocale, useOrderedApp, useReapplyAddresses, useRemoveAddress, useServerAccess, useServerActions, useServerAddresses, useServerAntiSpoofing, useServerApps, useServerBackups, useServerConfirmation, useServerDetails, useServerDiskMove, useServerEntitlements, useServerFailure, useServerFirewall, useServerHostname, useServerMove, useServerMoveHistory, useServerPasswordReset, useServerPower, useServerRdns, useServerReinstall, useServerReinstallLimit, useServerResources, useServerRetry, useServerScripts, useServerSnapshots, useServerSshKeys, useServerStats, useServerSuspend, useServerTaskAnnouncements, useServerTaskHistory, useServerUnsuspend, useServerUsage, useUsageHistory
+SDK imports: AntiSpoofingPromptProps, AppInput, AppLogProps, AppOutputsProps, AppText, Drift, FirewallRuleValues, GuestScriptRun, InternalNotesProps, ObservedAddressesProps, OptionalNumber, OrderedAppFieldsProps, PowerAction, ReapplyAddressesProps, RemoveAddressProps, ServerAddress, ServerAddressesProps, ServerAntiSpoofingProps, ServerAppsProps, ServerBackupsProps, ServerConfirmationProps, ServerDetailsProps, ServerDiskMoveProps, ServerDiskUsage, ServerEntitlementsProps, ServerFirewallProps, ServerHostnameProps, ServerLimitsProps, ServerMoveHistoryProps, ServerMoveProps, ServerPasswordResetProps, ServerPower, ServerRdnsProps, ServerReinstallLimitProps, ServerReinstallProps, ServerResourcesProps, ServerScriptsProps, ServerSnapshotsProps, ServerSshKeysProps, ServerStatsPoint, ServerStatus, ServerSuspendProps, ServerUnsuspendProps, ServerUsageProps, ServerVerification, StatusTone, TaskProgress, UsageHistoryProps, mergeClasses, overview, screenLinks, serverNow, serverStatsChart, toOptionalNumber, useAntiSpoofingPrompt, useAppLog, useAppOutputs, useDriftActions, useFirewallRuleEditor, useFormatters, useGuestScriptRuns, useInternalNotes, useLocale, useObservedAddresses, useOrderedApp, useReapplyAddresses, useRemoveAddress, useServerAccess, useServerActions, useServerAddresses, useServerAntiSpoofing, useServerApps, useServerBackups, useServerConfirmation, useServerDetails, useServerDiskMove, useServerEntitlements, useServerFailure, useServerFirewall, useServerHostname, useServerLimits, useServerMove, useServerMoveHistory, useServerPasswordReset, useServerPower, useServerRdns, useServerReinstall, useServerReinstallLimit, useServerResources, useServerRetry, useServerScripts, useServerSnapshots, useServerSshKeys, useServerStats, useServerSuspend, useServerTaskAnnouncements, useServerTaskHistory, useServerUnsuspend, useServerUsage, useUsageHistory
 
 Phase 7 | pages/admin/servers/ShowContainer.vue | covered
 LXC resources, templates, power, credentials, tasks, recovery and terminal access.
-Inputs: server, tasks, containerTemplates, live?
+Inputs: notes?, server, tasks, containerTemplates, live?
 Controller routes: @/routes/admin/servers:index,show
-SDK imports: ContainerDetailsProps, ContainerReinstallProps, PowerAction, ServerConfirmationProps, ServerPower, ServerStatus, StatusTone, TaskProgress, mergeClasses, useContainerDetails, useContainerReinstall, useFormatters, useServerAccess, useServerConfirmation, useServerFailure, useServerPower, useServerRetry, useServerTaskAnnouncements, useServerTaskHistory
+SDK imports: ContainerDetailsProps, ContainerReinstallProps, InternalNotesProps, PowerAction, ServerConfirmationProps, ServerPower, ServerStatus, StatusTone, TaskProgress, mergeClasses, useContainerDetails, useContainerReinstall, useFormatters, useInternalNotes, useServerAccess, useServerConfirmation, useServerFailure, useServerPower, useServerRetry, useServerTaskAnnouncements, useServerTaskHistory
 
 Phase 8 | pages/admin/users/Index.vue | covered
 Staff management, account state and protected actions.

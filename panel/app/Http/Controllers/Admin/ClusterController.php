@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Dashboard\Overview;
 use App\Domain\Infrastructure\PermissionChecker;
+use App\Domain\Notes\InternalNotes;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
@@ -89,6 +90,7 @@ class ClusterController extends Controller
 
         return Inertia::render('admin/clusters/Show', [
             'cluster' => $this->clusterProps($cluster),
+            'notes' => fn () => InternalNotes::describe($cluster),
             'ha' => $cluster->ha_snapshot,
             'haSyncError' => $cluster->ha_sync_error,
             'range' => $range,
@@ -381,6 +383,7 @@ class ClusterController extends Controller
         }
 
         AuditLog::record('cluster.deleted', $request->user(), $cluster, self::auditedConnection($cluster), $request->ip());
+        InternalNotes::forget($cluster);
         $cluster->delete();
 
         $this->toast('success', 'Cluster removed from the panel. Nothing was changed on Proxmox.');

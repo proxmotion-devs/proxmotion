@@ -12,6 +12,7 @@ use App\Models\AuditLog;
 use App\Models\BillingSystem;
 use App\Models\Cluster;
 use App\Models\IpAddress;
+use App\Models\OsTemplate;
 use App\Models\Package;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
@@ -84,7 +85,19 @@ class AdoptionController extends Controller
                     return isset($protectedByPool[$address->ip_pool_id][$address->address]);
                 })
                 ->values()
-                ->map(fn (IpAddress $address) => ['value' => $address->id, 'label' => $address->address]),
+                ->map(fn (IpAddress $address) => [
+                    'value' => $address->id,
+                    'label' => $address->address,
+                    'pool' => $address->pool->name,
+                    'network_model' => $address->pool->network_model,
+                ]),
+            'osTemplates' => OsTemplate::query()->orderByDesc('is_active')->orderBy('sort_order')->orderBy('name')->get()
+                ->map(fn (OsTemplate $template) => [
+                    'value' => $template->uuid,
+                    'label' => $template->name,
+                    'active' => $template->is_active,
+                    'platform' => $template->platform,
+                ]),
         ]);
     }
 
@@ -102,6 +115,9 @@ class AdoptionController extends Controller
             'network_model' => ['required', Rule::enum(NetworkModel::class)->except([NetworkModel::Nat])],
             'addresses' => ['array'],
             'addresses.*' => ['integer', 'distinct'],
+            'os_template' => ['nullable', 'string', Rule::exists('os_templates', 'uuid')],
+            // Whatever the VM already has: no minimum length.
+            'root_password' => ['nullable', 'string', 'max:128', 'regex:/^[^\p{C}]+$/u'],
         ]);
 
         try {
@@ -115,6 +131,8 @@ class AdoptionController extends Controller
                 externalId: isset($validated['external_id']) ? trim($validated['external_id']) : null,
                 externalClientId: isset($validated['external_client_id']) ? trim($validated['external_client_id']) : null,
                 billingSystem: $billingSystem,
+                osTemplate: isset($validated['os_template']) ? OsTemplate::query()->where('uuid', $validated['os_template'])->firstOrFail() : null,
+                rootPassword: $validated['root_password'] ?? null,
             );
         } catch (ProvisioningException $e) {
             throw ValidationException::withMessages(['vmid' => $e->translatedMessage()]);
@@ -122,7 +140,7 @@ class AdoptionController extends Controller
             throw ValidationException::withMessages(['vmid' => __('Could not connect to Proxmox: :error', ['error' => $e->getMessage()])]);
         }
 
-        AuditLog::record('server.adopted', $admin, $server, ['hostname' => $server->hostname, 'vmid' => $server->vmid, 'external_id' => $server->external_id], $request->ip());
+        AuditLog::record('server.adopted', $admin, $server, ['hostname' => $server->hostname, 'vmid' => $server->vmid, 'external_id' => $server->external_id, 'os_template' => $server->osTemplate?->name, 'password_recorded' => $server->root_password !== null], $request->ip());
         $this->toast('success', 'VM :vmid is now managed by the panel.', ['vmid' => (string) $server->vmid]);
 
         return to_route('admin.servers.show', $server);

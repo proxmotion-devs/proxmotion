@@ -6,6 +6,8 @@ import { index, show } from '@/routes/admin/servers';
 import type { Option, ServerStatus, TaskProgress } from '@/types/admin';
 
 export type Props = {
+    /** Staff notes (docs/adr/0091). */
+    notes?: import('@/types/admin').InternalNote[];
     server: {
         uuid: string;
         hostname: string;
@@ -35,7 +37,7 @@ export type Props = {
     };
 };
 
-export type ContainerTab = 'overview' | 'tasks';
+export type ContainerTab = 'overview' | 'notes' | 'tasks';
 export function useContainerDetails(props: Readonly<Props>) {
     const uuid = computed(() => props.server.uuid);
     const title = computed(() => props.server.hostname);
@@ -54,12 +56,17 @@ export function useContainerDetails(props: Readonly<Props>) {
         () => uuid.value,
         'overview',
         (value): value is ContainerTab =>
-            value === 'overview' || value === 'tasks',
+            value === 'overview' ||
+            (value === 'notes' && props.notes !== undefined) ||
+            value === 'tasks',
     );
-    const tabs = [
+    const tabs: { value: ContainerTab; label: string }[] = [
         { value: 'overview', label: 'Overview' },
+        ...(props.notes
+            ? [{ value: 'notes' as ContainerTab, label: 'Notes' }]
+            : []),
         { value: 'tasks', label: 'Tasks' },
-    ] as const;
+    ];
     const { busy, busyReason, runningTasks } = useServerActivity(props);
     useTaskPolling(() => uuid.value, busy, [
         'server',

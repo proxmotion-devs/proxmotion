@@ -139,6 +139,7 @@ export const screens: readonly ScreenSpec[] = [
             'screenLinks',
             'infrastructureRemoval',
             'useClusterDetails',
+            'useInternalNotes',
             'useClusterEditor',
             'useIncomingMoves',
             'forgetMissingDisk',
@@ -154,6 +155,7 @@ export const screens: readonly ScreenSpec[] = [
         sdk: [
             'screenLinks',
             'useNodeDetails',
+            'useInternalNotes',
             'useNodeEvacuation',
             'forgetMissingDisk',
         ],
@@ -384,6 +386,9 @@ export const screens: readonly ScreenSpec[] = [
             'useUsageHistory',
             'useServerSnapshots',
             'useServerBackups',
+            'useServerLimits',
+            'useObservedAddresses',
+            'useInternalNotes',
         ],
         tests: [
             'resources/js/themeSdkLifecycle.test.ts',
@@ -406,6 +411,7 @@ export const screens: readonly ScreenSpec[] = [
             'useServerRetry',
             'useServerPower',
             'useContainerDetails',
+            'useInternalNotes',
             'useServerTaskHistory',
             'useServerTaskAnnouncements',
             'useServerFailure',

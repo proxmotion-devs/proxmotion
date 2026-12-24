@@ -43,6 +43,9 @@ import type {
     ServerVerification,
     Drift,
     GuestScriptRun,
+    InternalNote,
+    ObservedServer,
+    ServerLimits,
     ReinstallLimitState,
     ReinstallOptions,
     ResourceOptions,
@@ -80,6 +83,7 @@ export type Props = {
         throttled_mbps: number | null;
         traffic_bytes: number | null;
         has_password: boolean;
+        password_unverified?: boolean;
         busy: boolean;
         /** New CPU or memory wait for a restart. */
         reboot_required: boolean;
@@ -167,6 +171,12 @@ export type Props = {
     /** The template's manual scripts and the latest custom script runs here (docs/adr/0043). */
     scripts: { uuid: string; name: string }[];
     scriptRuns: GuestScriptRun[];
+    /** Staff notes (docs/adr/0091). */
+    notes?: InternalNote[];
+    /** docs/adr/0090 */
+    limits?: ServerLimits;
+    /** Deferred: undefined until loaded, null when the VM does not run (docs/adr/0089). */
+    observed?: ObservedServer | null;
 };
 
 // Overview, apps, firewall, SSH keys and tasks on their own tabs. The tab survives the
@@ -178,6 +188,8 @@ export type Tab =
     | 'firewall'
     | 'ssh-keys'
     | 'snapshots'
+    | 'limits'
+    | 'notes'
     | 'tasks';
 
 export function useServerDetails(props: Readonly<Props>) {
@@ -369,6 +381,8 @@ export function useServerDetails(props: Readonly<Props>) {
             value === 'overview' ||
             value === 'apps' ||
             value === 'tasks' ||
+            (value === 'limits' && props.limits !== undefined) ||
+            (value === 'notes' && props.notes !== undefined) ||
             (value === 'usage' && hasUsage.value) ||
             (value === 'firewall' && hasFirewall.value) ||
             (value === 'ssh-keys' && hasSshKeys.value) ||
@@ -411,6 +425,24 @@ export function useServerDetails(props: Readonly<Props>) {
                       count:
                           props.snapshots.items.length +
                           props.backups.items.length,
+                  },
+              ]
+            : []),
+        ...(props.limits
+            ? [
+                  {
+                      value: 'limits' as Tab,
+                      label: 'Rights and limits',
+                      count: null,
+                  },
+              ]
+            : []),
+        ...(props.notes
+            ? [
+                  {
+                      value: 'notes' as Tab,
+                      label: 'Notes',
+                      count: props.notes.length,
                   },
               ]
             : []),

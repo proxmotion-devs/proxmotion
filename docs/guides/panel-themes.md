@@ -521,6 +521,17 @@ in setup. Use `screenLinks` for destinations, including `createServer()`,
   `chooseCluster` for discovery. Confirm pool moves separately with
   `openPoolMove` and `submitPoolMove`. Use `openAdopt` and `submit` for an
   eligible VM. Show locks, pending moves, errors and the current VMID.
+- **Internal notes** — pass the record's kind, UUID and `notes` to
+  `useInternalNotes` on server, container, node and cluster pages. Render
+  bodies as text, never as HTML. `canWrite` and `canDelete` control buttons.
+- **Rights and limits** — pass the server UUID and `limits` to
+  `useServerLimits`. Confirm before `reset()`. Offer `follow(row.key)` only
+  where `row.canFollow` is true.
+- **Seen inside** — pass the deferred `observed` prop to
+  `useObservedAddresses`. `undefined` is still loading, `null` means the VM
+  does not run, and `available: false` that the agent was silent.
+- **Task details** — `useServerTaskHistory` also gives `actorLabel`,
+  `taskDuration`, `taskFacts` and `taskChanges`. Older tasks have none.
 - **Batch creation** — pass `ServerBatchCreateProps` to `useServerBatchCreate`.
   Call `review()` to check capacity. Show `summary`, `partial`, validation
   errors and preview failures. Request explicit confirmation before

@@ -62,6 +62,8 @@ enum Permission: string
     case ServersAppsEntitlements = 'servers.apps.entitlements';
     case TasksCancel = 'tasks.cancel';
     case TasksFail = 'tasks.fail';
+    case NotesManage = 'notes.manage';
+    case NotesDelete = 'notes.delete';
     case DriftView = 'drift.view';
     case DriftManage = 'drift.manage';
 
@@ -128,7 +130,7 @@ enum Permission: string
             str_starts_with($this->value, 'servers.resources.'), $this === self::ServersLimits => 'Resources and limits',
             in_array($this, [self::ServersAddresses, self::ServersRdns, self::ServersFirewall], true) => 'Server network',
             str_starts_with($this->value, 'servers.'), str_starts_with($this->value, 'tasks.'),
-            str_starts_with($this->value, 'drift.') => 'Servers',
+            str_starts_with($this->value, 'notes.'), str_starts_with($this->value, 'drift.') => 'Servers',
             in_array($this, [self::IpPoolsView, self::IpPoolsManage, self::DnsProvidersView, self::DnsProvidersManage, self::FirewallRulesetsView, self::FirewallRulesetsManage], true) => 'Networking',
             str_starts_with($this->value, 'locations.'), str_starts_with($this->value, 'clusters.'),
             str_starts_with($this->value, 'nodes.'), str_starts_with($this->value, 'storages.'),
@@ -196,6 +198,8 @@ enum Permission: string
             self::ServersAppsEntitlements => 'Grant and revoke paid apps',
             self::TasksCancel => 'Cancel tasks',
             self::TasksFail => 'Mark stuck tasks as failed',
+            self::NotesManage => 'Write and edit internal notes',
+            self::NotesDelete => 'Delete internal notes',
             self::DriftView => 'View the drift report',
             self::DriftManage => 'Act on drift',
             self::LocationsView => 'View locations',

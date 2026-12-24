@@ -55,7 +55,7 @@ final readonly class ServerFirewalls
                 self::ensureChangeable($current);
 
                 if ($policy === 'drop' && ! $current->blocksByDefault() && ! self::allowsAnything($rules)) {
-                    $rules = [...$rules, ...FirewallRule::defaultsFor($current->osTemplate?->platform)];
+                    $rules = [...$rules, ...FirewallRule::defaultsFor($current->platform())];
                 }
 
                 if (count($rules) > FirewallRule::MAX_RULES) {
@@ -130,7 +130,7 @@ final readonly class ServerFirewalls
      */
     public static function followPlatform(Server $server): ?string
     {
-        $platform = $server->osTemplate?->platform;
+        $platform = $server->platform();
 
         if ($platform === null) {
             return null;

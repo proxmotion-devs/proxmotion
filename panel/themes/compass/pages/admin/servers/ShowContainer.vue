@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
 import { computed, watch } from 'vue';
+import InternalNotes from '../../../components/InternalNotes.vue';
+import VmTaskDetails from '../../../components/servers/VmTaskDetails.vue';
 import {
     useServerAccess,
     useContainerDetails,
@@ -135,6 +137,7 @@ watch([tab, () => props.server.uuid], () => {
                     {{ t(TASK_STATUS_LABELS[task.status]) }}
                 </h2>
                 <p>{{ task.error }}</p>
+                <VmTaskDetails :task="task" />
                 <ol>
                     <li v-for="row in stepRows(task)" :key="row.key">
                         {{ stepLabel(row.key) }} · {{ t(stepState(task, row)) }}
@@ -143,6 +146,13 @@ watch([tab, () => props.server.uuid], () => {
                 </ol>
             </article>
         </section>
+        <InternalNotes
+            v-else-if="tab === 'notes' && notes"
+            :key="server.uuid + 'notes'"
+            subject="server"
+            :uuid="server.uuid"
+            :notes="notes"
+        />
         <template v-else>
             <div class="compass-metrics">
                 <div>

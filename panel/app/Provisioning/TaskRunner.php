@@ -29,18 +29,22 @@ final class TaskRunner
      * @param  array<string, mixed>|(Closure(Server): array<string, mixed>)|null  $input  plain inputs, optionally reserved under the server lock
      * @param  list<ServerStatus>|null  $allowedFrom
      * @param  (Closure(Server): void)|null  $guard  throws to refuse the task
+     * @param  array<string, scalar|list<string>|null>|null  $before  TaskDetails::snapshot() of before the caller wrote the server
      *
      * @throws TaskAlreadyRunning when another task is still running for the server
      */
-    public function start(Server $server, TaskType $type, User|ApiToken|null $actor = null, #[SensitiveParameter] ?string $secret = null, array|Closure|null $input = null, ?array $allowedFrom = null, bool $dispatch = true, ?Closure $guard = null): Task
+    public function start(Server $server, TaskType $type, User|ApiToken|null $actor = null, #[SensitiveParameter] ?string $secret = null, array|Closure|null $input = null, ?array $allowedFrom = null, bool $dispatch = true, ?Closure $guard = null, ?array $before = null): Task
     {
-        return DB::transaction(function () use ($server, $type, $actor, $secret, $input, $allowedFrom, $dispatch, $guard): Task {
+        return DB::transaction(function () use ($server, $type, $actor, $secret, $input, $allowedFrom, $dispatch, $guard, $before): Task {
             // Serialize task creation even when the server has no task rows yet.
             $current = Server::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
 
             if ($allowedFrom !== null && ! in_array($current->status, $allowedFrom, true)) {
                 throw ProvisioningException::notWhile($current);
             }
+
+            // Before the guard, which may write the server (a reinstall's new system).
+            $before ??= TaskDetails::snapshot($current);
 
             // A caller's own check (free slots, …) under the server's lock, so a task
             // that finished in the meantime is counted.
@@ -55,7 +59,7 @@ final class TaskRunner
             }
 
             $values = $input instanceof Closure ? $input($current) : $input;
-            $task = $this->queue($current, $type, $actor, $secret, $values, $dispatch);
+            $task = $this->queue($current, $type, $actor, $secret, $values, $dispatch, $before);
 
             if ($current->wasChanged('status')) {
                 $server->setAttribute('status', $current->status)->syncOriginalAttribute('status');
@@ -65,8 +69,11 @@ final class TaskRunner
         }, attempts: 3);
     }
 
-    /** @param array<string, mixed>|null $input */
-    private function queue(Server $server, TaskType $type, User|ApiToken|null $actor, #[SensitiveParameter] ?string $secret, ?array $input, bool $dispatch): Task
+    /**
+     * @param  array<string, mixed>|null  $input
+     * @param  array<string, scalar|list<string>|null>  $before
+     */
+    private function queue(Server $server, TaskType $type, User|ApiToken|null $actor, #[SensitiveParameter] ?string $secret, ?array $input, bool $dispatch, array $before): Task
     {
         if ($server->guest_type === GuestType::Lxc && ($actor instanceof ApiToken || ! in_array($type, [
             TaskType::Create, TaskType::Start, TaskType::Shutdown, TaskType::Stop, TaskType::Reboot, TaskType::Terminate, TaskType::Reinstall,
@@ -113,6 +120,7 @@ final class TaskRunner
             'dispatch_due_at' => $dispatch ? now() : null,
             'secret' => $secret,
             'input' => $input,
+            'details' => TaskDetails::begin($server, $type, $actor, $before, $input),
         ])->save();
 
         $status = match ($type) {

@@ -5,6 +5,10 @@ import VmRecovery from '../../../components/servers/VmRecovery.vue';
 import VmUsage from '../../../components/servers/VmUsage.vue';
 import VmFirewall from '../../../components/servers/VmFirewall.vue';
 import VmKeys from '../../../components/servers/VmKeys.vue';
+import VmLimits from '../../../components/servers/VmLimits.vue';
+import VmObserved from '../../../components/servers/VmObserved.vue';
+import VmTaskDetails from '../../../components/servers/VmTaskDetails.vue';
+import InternalNotes from '../../../components/InternalNotes.vue';
 import { Head } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import {
@@ -143,6 +147,7 @@ watch(
                     {{ t(history.TASK_STATUS_LABELS[task.status]) }}
                 </h2>
                 <p v-if="task.error">{{ task.error }}</p>
+                <VmTaskDetails :task="task" />
                 <p>{{ history.remaining(task) }}</p>
                 <ol>
                     <li v-for="row in history.stepRows(task)" :key="row.key">
@@ -178,7 +183,28 @@ watch(
             :page="props"
             :details="details"
         />
+        <VmLimits
+            v-else-if="tab === 'limits' && limits"
+            :key="server.uuid + 'limits'"
+            :server="server.uuid"
+            :limits="limits"
+            :disabled="details.vmBlocked.value || !details.active.value"
+        />
+        <InternalNotes
+            v-else-if="tab === 'notes' && notes"
+            :key="server.uuid + 'notes'"
+            subject="server"
+            :uuid="server.uuid"
+            :notes="notes"
+        />
         <template v-else>
+            <p
+                v-for="note in (notes ?? []).filter((n) => n.is_pinned)"
+                :key="note.uuid"
+                class="break-words whitespace-pre-wrap"
+            >
+                {{ note.body }} · {{ note.author }}
+            </p>
             <div class="compass-metrics">
                 <div>
                     {{ t('CPU')
@@ -242,12 +268,20 @@ watch(
                 <button v-else :disabled="revealing" @click="revealPassword">
                     {{ t('Show password') }}
                 </button>
+                <p v-if="server.password_unverified">
+                    {{ t('Entered when the VM was adopted, not checked.') }}
+                </p>
                 <p v-if="passwordFailed">
                     {{ t('Could not read the root password.') }}
                 </p>
             </div>
-            <VmOverview :key="server.uuid" :page="props" :details="details"
-        /></template>
+            <VmOverview :key="server.uuid" :page="props" :details="details" />
+            <VmObserved
+                v-if="details.active.value"
+                :key="server.uuid + 'observed'"
+                :observed="observed"
+            />
+        </template>
         <p v-if="failed" role="alert">{{ t('Something went wrong.') }}</p>
         <p
             v-else-if="!loaded && !vmAway && server.status === 'active'"

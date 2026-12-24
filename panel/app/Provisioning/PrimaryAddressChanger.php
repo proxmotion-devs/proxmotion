@@ -53,6 +53,7 @@ final readonly class PrimaryAddressChanger
         $address = $address === null ? null : self::normalize($address);
         $result = Cache::lock("provisioning:location:{$server->location_id}", 30)->block(15, function () use ($server, $version, $address, $actor) {
             return DB::transaction(function () use ($server, $version, $address, $actor) {
+                $before = TaskDetails::snapshot($server);
                 $current = $this->primaryOf($server, $version)
                     ?? throw new ProvisioningException('The server has no :version address.', ['version' => $version === IpVersion::V4 ? 'IPv4' : 'IPv6']);
 
@@ -81,7 +82,7 @@ final readonly class PrimaryAddressChanger
 
                 (new NetworkCards)->reserve($server, $release);
 
-                $task = $this->tasks->start($server, TaskType::ChangePrimaryAddress, $actor, input: ['release_address_ids' => array_values(array_unique([...$release, ...PendingReleases::of($server)]))], allowedFrom: [ServerStatus::Active]);
+                $task = $this->tasks->start($server, TaskType::ChangePrimaryAddress, $actor, input: ['release_address_ids' => array_values(array_unique([...$release, ...PendingReleases::of($server)]))], allowedFrom: [ServerStatus::Active], before: $before);
 
                 return ['task' => $task, 'before' => $current->address, 'after' => $new->address, 'released' => $release !== []];
             });

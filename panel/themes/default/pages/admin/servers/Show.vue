@@ -46,6 +46,9 @@ import ServerToolsSection from '@/components/servers/ServerToolsSection.vue';
 import ServerStatsCards from '@/components/servers/ServerStatsCards.vue';
 import SuspendDialog from '@/components/servers/SuspendDialog.vue';
 import TaskAnnouncer from '@/components/servers/TaskAnnouncer.vue';
+import InternalNotes from '@/components/admin/InternalNotes.vue';
+import ObservedAddressesCard from '@/components/servers/ObservedAddressesCard.vue';
+import ServerLimitsSection from '@/components/servers/ServerLimitsSection.vue';
 import TaskList from '@/components/servers/TaskList.vue';
 import UnsuspendDialog from '@/components/servers/UnsuspendDialog.vue';
 import UsageHistorySection from '@/components/servers/UsageHistorySection.vue';
@@ -427,6 +430,19 @@ const { choose, processing, submitting } = controller;
 
             <template v-if="tab === 'overview'">
                 <TaskList v-if="runningTasks.length" :tasks="runningTasks" />
+                <p
+                    v-for="note in (notes ?? []).filter((n) => n.is_pinned)"
+                    :key="note.uuid"
+                    class="rounded-xl border bg-muted/40 p-3 text-sm"
+                    data-test="pinned-note"
+                >
+                    <span class="break-words whitespace-pre-wrap">{{
+                        note.body
+                    }}</span>
+                    <span class="block text-xs text-muted-foreground">{{
+                        note.author
+                    }}</span>
+                </p>
 
                 <!-- What support work needs most often, first; why any is unavailable, right below them. -->
                 <section
@@ -637,6 +653,12 @@ const { choose, processing, submitting } = controller;
                     </ul>
                 </section>
 
+                <ObservedAddressesCard
+                    v-if="active"
+                    :key="server.uuid + '-ObservedAddressesCard'"
+                    :observed="observed"
+                />
+
                 <div class="grid gap-4 lg:grid-cols-3">
                     <section class="flex flex-col gap-3 rounded-xl border p-4">
                         <div class="flex items-center justify-between gap-2">
@@ -731,6 +753,15 @@ const { choose, processing, submitting } = controller;
                                         >{{
                                             $t(
                                                 'The password could not be shown.',
+                                            )
+                                        }}</span
+                                    >
+                                    <span
+                                        v-if="server.password_unverified"
+                                        class="text-xs text-muted-foreground"
+                                        >{{
+                                            $t(
+                                                'Entered when the VM was adopted, not checked.',
                                             )
                                         }}</span
                                     >
@@ -1177,6 +1208,20 @@ const { choose, processing, submitting } = controller;
                 />
             </div>
 
+            <ServerLimitsSection
+                v-else-if="tab === 'limits' && limits"
+                :key="server.uuid + '-ServerLimitsSection'"
+                :server="server.uuid"
+                :limits="limits"
+                :disabled="vmBlocked || !active"
+            />
+            <InternalNotes
+                v-else-if="tab === 'notes' && notes"
+                :key="server.uuid + '-InternalNotes'"
+                subject="server"
+                :uuid="server.uuid"
+                :notes="notes"
+            />
             <TaskList v-else-if="tab === 'tasks'" :tasks="tasks" />
         </div>
     </div>

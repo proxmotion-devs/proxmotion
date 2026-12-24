@@ -3,11 +3,13 @@
 namespace Tests\Feature\Admin;
 
 use App\Domain\Networking\GenerateIpAddresses;
+use App\Domain\Servers\GuestScripts;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\AppEntitlementSource;
 use App\Enums\AppInstallationStatus;
 use App\Enums\AppInstallMode;
 use App\Enums\NetworkModel;
+use App\Enums\OsPlatform;
 use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
 use App\Enums\SuspensionCause;
@@ -957,6 +959,64 @@ class ServerManagementTest extends AdminTestCase
         $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
             ->assertInertia(fn (Assert $page) => $page->has('candidates', 1)->where('candidates.0.vmid', 251));
         $this->assertSame([], $this->proxmox->writes);
+    }
+
+    public function test_an_adopted_vm_takes_its_system_password_and_addresses_as_chosen()
+    {
+        $this->proxmox->addVm(250, 'legacy-web');
+        $first = IpAddress::query()->where('address', '203.0.113.5')->sole();
+        $second = IpAddress::query()->where('address', '203.0.113.6')->sole();
+
+        $this->get(route('admin.servers.adopt', ['cluster' => $this->cluster->uuid]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('osTemplates.0.value', $this->osTemplate->uuid)
+                ->where('addresses.0.pool', $this->ipv4Pool->name)
+                ->where('addresses.0.network_model', 'bridged'));
+
+        $this->post(route('admin.servers.adopt.store'), [
+            'cluster' => $this->cluster->uuid,
+            'vmid' => 250,
+            'network_model' => 'bridged',
+            'os_template' => $this->osTemplate->uuid,
+            'root_password' => 'old-one',
+            // The first one chosen is the primary one, whatever its place in the pool.
+            'addresses' => [$second->id, $first->id],
+        ])->assertSessionHasNoErrors();
+
+        $server = Server::query()->sole();
+        $this->assertTrue($server->osTemplate?->is($this->osTemplate));
+        $this->assertSame('old-one', $server->root_password);
+        $this->assertTrue($server->root_password_unverified);
+        $this->assertFalse($server->root_password_unrevealed, 'The billing system is not handed a password nobody checked.');
+        $this->assertTrue($second->refresh()->is_primary);
+        $this->assertFalse($first->refresh()->is_primary);
+        $this->assertSame([], $this->proxmox->writes, 'Adoption must not change anything on Proxmox.');
+        $this->assertStringNotContainsString('old-one', (string) AuditLog::query()->get()->toJson());
+        $this->get(route('admin.servers.show', $server))
+            ->assertInertia(fn (Assert $page) => $page->where('server.has_password', true)->where('server.password_unverified', true));
+
+        // A password the panel sets is known to be right.
+        $server->forceFill(['root_password' => 'set-by-the-panel'])->save();
+        $this->assertFalse($server->refresh()->root_password_unverified);
+    }
+
+    public function test_an_adopted_windows_vm_is_never_taken_for_linux()
+    {
+        $this->proxmox->addVm(250, 'legacy-windows');
+        $this->proxmox->vms[250]['config']['ostype'] = 'win11';
+        $adopt = fn (array $fields) => $this->post(route('admin.servers.adopt.store'), [
+            'cluster' => $this->cluster->uuid, 'vmid' => 250, 'network_model' => 'bridged', ...$fields,
+        ]);
+
+        // A Linux template does not fit it.
+        $adopt(['os_template' => $this->osTemplate->uuid])->assertSessionHasErrors('vmid');
+        $this->assertDatabaseCount('servers', 0);
+
+        // Without a template the panel still knows that it runs Windows.
+        $adopt([])->assertSessionHasNoErrors();
+        $server = Server::query()->sole();
+        $this->assertNull($server->os_template_id);
+        $this->assertSame(OsPlatform::Windows, app(GuestScripts::class)->platform($server));
     }
 
     public function test_locked_vms_and_vms_without_a_disk_cannot_be_adopted()

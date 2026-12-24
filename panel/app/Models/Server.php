@@ -8,6 +8,7 @@ use App\Domain\Access\AccessScope;
 use App\Enums\BackupSchedule;
 use App\Enums\GuestType;
 use App\Enums\NetworkModel;
+use App\Enums\OsPlatform;
 use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
 use App\Enums\SuspendMode;
@@ -71,6 +72,8 @@ use Illuminate\Support\Carbon;
  * @property bool $disk_resize_pending a rollback or restore grew the disk: the disk_resized script runs with the next guest refresh
  * @property bool $guest_refresh_pending rolled back while stopped: addresses, hostname and SSH keys go into the guest at its next start (docs/adr/0051 §5)
  * @property string|null $root_password
+ * @property bool $root_password_unverified typed in by an administrator when the VM was adopted, never checked (docs/adr/0088)
+ * @property OsPlatform|null $adopted_platform of an adopted VM without an OS template, from its OS type on Proxmox
  * @property bool $root_password_unrevealed the billing system has not fetched the current root password yet
  * @property bool $reboot_required changed CPU or memory waits for the VM's next restart
  * @property string|null $ssh_keys
@@ -116,6 +119,22 @@ class Server extends Model
         'guest_type' => GuestType::Qemu->value,
     ];
 
+    protected static function booted(): void
+    {
+        static::saving(function (Server $server) {
+            // Any password the panel sets itself replaces the one typed in at adoption.
+            if ($server->isDirty('root_password') && ! $server->isDirty('root_password_unverified')) {
+                $server->root_password_unverified = false;
+            }
+        });
+    }
+
+    /** Windows or not: of its OS template, else of the adopted VM; null when the panel does not know. */
+    public function platform(): ?OsPlatform
+    {
+        return $this->osTemplate->platform ?? $this->adopted_platform;
+    }
+
     /**
      * @return array<string, string>
      */
@@ -147,6 +166,8 @@ class Server extends Model
             'disk_resize_pending' => 'boolean',
             'root_password' => 'encrypted',
             'root_password_unrevealed' => 'boolean',
+            'root_password_unverified' => 'boolean',
+            'adopted_platform' => OsPlatform::class,
             'reboot_required' => 'boolean',
             'is_test' => 'boolean',
             'provisioned_at' => 'datetime',

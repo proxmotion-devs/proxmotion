@@ -17,7 +17,10 @@ use App\Domain\Backups\ServerBackups;
 use App\Domain\Backups\ServerSnapshots;
 use App\Domain\Firewall\ServerFirewalls;
 use App\Domain\Infrastructure\ContainerCatalog;
+use App\Domain\Notes\InternalNotes;
+use App\Domain\Servers\EffectiveLimits;
 use App\Domain\Servers\GuestAgentProbe;
+use App\Domain\Servers\GuestObservation;
 use App\Domain\Servers\HostnameChanger;
 use App\Domain\Servers\ListedPowerStates;
 use App\Domain\Servers\MoveOptions;
@@ -104,6 +107,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -353,6 +357,8 @@ class ServerController extends Controller
                 'throttled_mbps' => $server->throttled_mbps,
                 'traffic_bytes' => $server->traffic_bytes,
                 'has_password' => $server->root_password !== null,
+                // Typed in when the VM was adopted, never checked (docs/adr/0088).
+                'password_unverified' => $server->root_password !== null && $server->root_password_unverified,
                 'busy' => $server->status->isBusy(),
                 'reboot_required' => $server->reboot_required,
                 // Drafts of apps may be tried on it (docs/adr/0018 §7).
@@ -373,7 +379,7 @@ class ServerController extends Controller
                 'location' => $server->location->name,
                 'package' => $server->package?->name,
                 'os_template' => $server->lxc_archive === null ? $server->osTemplate?->name : basename($server->lxc_archive),
-                'platform' => $server->osTemplate->platform->value ?? 'linux',
+                'platform' => $server->platform()->value ?? 'linux',
                 'addresses' => $server->ipAddresses->map(fn (IpAddress $address) => [
                     'address' => $address->address,
                     'version' => $address->pool->version,
@@ -392,6 +398,12 @@ class ServerController extends Controller
                 'created_at' => $server->created_at?->toIso8601String(),
             ],
             'tasks' => fn () => $this->recentTasks($server, $failer, $plan, $estimates),
+            // Staff notes (docs/adr/0091), never part of the billing API.
+            'notes' => fn () => InternalNotes::describe($server),
+            // Every limit with its package's value (docs/adr/0090).
+            'limits' => fn () => EffectiveLimits::describe($server),
+            // What the guest agent reports from inside, asked on its own as it may take long (docs/adr/0089).
+            'observed' => Inertia::defer(fn () => $liveState()['power'] === 'running' ? app(GuestObservation::class)->read($server) : null, 'observed'),
             // Outputs of one installed app, after Show details (AppController::outputs()).
             // Asked from Proxmox after the page has loaded, so a slow cluster does not block it.
             'power' => Inertia::defer(fn () => $liveState()['power']),
@@ -657,6 +669,7 @@ class ServerController extends Controller
                 'addresses' => $server->ipAddresses->pluck('address')->values(),
             ],
             'tasks' => fn () => $this->recentTasks($server, $failer, $plan, $estimates),
+            'notes' => fn () => InternalNotes::describe($server),
             'containerTemplates' => fn () => app(ContainerCatalog::class)->options($server->node()->firstOrFail()),
             'live' => Inertia::defer(fn () => $server->status === ServerStatus::Active
                 ? $state->read($server)
@@ -667,7 +680,7 @@ class ServerController extends Controller
     /** @return array<int, array<string, mixed>> */
     private function recentTasks(Server $server, TaskFailer $failer, TaskPlan $plan, TaskEstimates $estimates): array
     {
-        return $server->tasks()->with('move')->latest('id')->limit(10)->get()->map(function (Task $task) use ($server, $failer, $plan, $estimates) {
+        return $server->tasks()->with('move')->latest('id')->limit(25)->get()->map(function (Task $task) use ($server, $failer, $plan, $estimates) {
             $task->setRelation('server', $server);
             $planned = $task->status === TaskStatus::Succeeded ? [] : $plan->steps($task);
 
@@ -679,6 +692,8 @@ class ServerController extends Controller
                 'planned_steps' => $planned,
                 'estimate' => $estimates->remaining($task, $planned),
                 'error' => $task->error,
+                // Names and values of its time (docs/adr/0092); null for tasks before 1.0.9.
+                'details' => $task->details === null ? null : Arr::except($task->details, 'before'),
                 'created_at' => $task->created_at?->toIso8601String(),
                 'started_at' => $task->started_at?->toIso8601String(),
                 'finished_at' => $task->finished_at?->toIso8601String(),
@@ -996,6 +1011,32 @@ class ServerController extends Controller
     {
         try {
             $changer->request($server, $request->toChange(), $admin, $request->ip());
+        } catch (ProvisioningException $e) {
+            $this->toast('error', $e->getMessage(), $e->replacements() ?: ['status' => __(ucfirst($server->status->value))]);
+
+            return back();
+        }
+
+        $this->toast('info', 'Changing the resources…');
+
+        return back();
+    }
+
+    /**
+     * The package's resources again (docs/adr/0090); addresses are kept and the disk never shrinks.
+     */
+    public function resetLimits(Request $request, Server $server, #[CurrentUser] User $admin, ResourceChanger $changer): RedirectResponse
+    {
+        $change = EffectiveLimits::packageDefaults($server);
+
+        if ($change === null) {
+            $this->toast('error', 'The server has no package.');
+
+            return back();
+        }
+
+        try {
+            $changer->request($server, $change, $admin, $request->ip());
         } catch (ProvisioningException $e) {
             $this->toast('error', $e->getMessage(), $e->replacements() ?: ['status' => __(ucfirst($server->status->value))]);
 

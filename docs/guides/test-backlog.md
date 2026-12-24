@@ -2675,6 +2675,25 @@ After 1.0.8; not counted in the totals below.
   200 with its other card options kept; one limited to 50 Mbps stayed at 50.)
 - [ ] **TQ4** — The notices in a real WHMCS and WISECP.
 
+### 20.2p Server administration (ADR 0088–0092)
+
+After 1.0.8; not counted in the totals below. Run on 2026-12-24 on PVE 9.3.1 with an Ubuntu 24.04 VM made
+outside the panel, and in Chrome with the default and compass themes in Turkish.
+
+- [x] **SA1** — A VM in the pool adopted with an address picked from the list, its operating system and
+  today's password. (The password shows as not verified until the panel resets it, which worked. Not tried:
+  an adopted Windows VM, several addresses.)
+- [x] **SA2** — *Seen inside the server*. (The assigned address, one the panel had not assigned and one of
+  another server were each shown as such. Once the second was assigned to the server, it showed as its own.
+  IPv6 and Windows not tried.)
+- [x] **SA3** — *Rights and limits* and *Reset to the package*. (CPU, memory and port speed set to the
+  package's, the disk grown from 8 to 20 GiB with its file system while it ran, the address kept; CPU and
+  memory after a restart through the panel.)
+- [x] **SA4** — Notes on a server, a node and a cluster; added and deleted in the browser on a server, a pinned
+  one on the overview, HTML shown as text, no text in the activity log.
+- [x] **SA5** — Task details of an adoption, a change of resources and of addresses, a password reset (without
+  the password), a restart and a termination.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

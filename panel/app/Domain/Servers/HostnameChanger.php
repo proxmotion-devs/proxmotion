@@ -16,6 +16,7 @@ use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\TaskDetails;
 use App\Provisioning\TaskRunner;
 use Illuminate\Support\Facades\DB;
 
@@ -64,6 +65,7 @@ final readonly class HostnameChanger
                 && (! $address->pool->rdns_require_forward || $this->forwardDns->resolvesTo($hostname, $address->address)));
 
         $task = DB::transaction(function () use ($server, $hostname, $previous, $reboot, $actor, $ipAddress, $following) {
+            $before = TaskDetails::snapshot($server);
             $server->forceFill(['hostname' => $hostname])->save();
 
             foreach ($following as $address) {
@@ -71,7 +73,7 @@ final readonly class HostnameChanger
             }
 
             // Refuses while another task runs or the server is no longer active, which rolls the rename back.
-            return $this->tasks->start($server, TaskType::ChangeHostname, $actor, input: ['previous_hostname' => $previous, 'reboot' => $reboot], allowedFrom: [ServerStatus::Active]);
+            return $this->tasks->start($server, TaskType::ChangeHostname, $actor, input: ['previous_hostname' => $previous, 'reboot' => $reboot], allowedFrom: [ServerStatus::Active], before: $before);
         });
 
         AuditLog::record('server.hostname_changed', $actor, $server, ['from' => $previous, 'to' => $hostname], $ipAddress);

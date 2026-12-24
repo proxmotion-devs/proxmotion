@@ -53,6 +53,7 @@ final readonly class AddressChanger
         $result = Cache::lock("provisioning:location:{$server->location_id}", 30)->block(15, function () use ($server, $change, $actor) {
             return DB::transaction(function () use ($server, $change, $actor) {
                 $server->refresh();
+                $before = TaskDetails::snapshot($server);
                 /** @var EloquentCollection<int, IpAddress> $current */
                 $current = $server->ipAddresses()->with('pool')->get();
 
@@ -62,7 +63,7 @@ final readonly class AddressChanger
 
                 (new NetworkCards)->reserve($server, array_values(array_unique([...array_keys($remove), ...PendingReleases::of($server)])));
 
-                $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => array_values(array_unique([...array_keys($remove), ...PendingReleases::of($server)]))], allowedFrom: [ServerStatus::Active]);
+                $task = $this->tasks->start($server, TaskType::ChangeAddresses, $actor, input: ['release_address_ids' => array_values(array_unique([...array_keys($remove), ...PendingReleases::of($server)]))], allowedFrom: [ServerStatus::Active], before: $before);
 
                 return [
                     'task' => $task,

@@ -83,6 +83,7 @@ final class TaskFailer
             $task->save();
         }
 
+        rescue(fn () => TaskDetails::finish($task));
         $this->failQueuedApp($task, $message);
         $this->stopBackup($task);
         app(OperationErrors::class)->taskFailed($task, $message, $cause);
@@ -170,6 +171,7 @@ final class TaskFailer
 
         $task->refresh();
         $task->forceFill(['steps' => $task->stepsClosed()])->save();
+        rescue(fn () => TaskDetails::finish($task));
         $this->stopBackup($task);
         $this->notify($task);
 

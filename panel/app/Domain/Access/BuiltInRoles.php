@@ -42,7 +42,7 @@ final class BuiltInRoles
                 'permissions' => [
                     Permission::DashboardView, Permission::ServersView,
                     Permission::ServersPowerStart, Permission::ServersPowerReboot,
-                    Permission::TasksCancel,
+                    Permission::TasksCancel, Permission::NotesManage,
                     Permission::ErrorsView, Permission::ErrorsResolve,
                 ],
             ],
@@ -52,6 +52,7 @@ final class BuiltInRoles
                 'permissions' => [
                     Permission::DashboardView, Permission::ServersView,
                     Permission::ServersAddresses, Permission::ServersRdns, Permission::ServersFirewall,
+                    Permission::NotesManage,
                     Permission::IpPoolsView, Permission::IpPoolsManage,
                     Permission::DnsProvidersView, Permission::DnsProvidersManage,
                     Permission::FirewallRulesetsView,

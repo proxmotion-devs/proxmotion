@@ -9,6 +9,9 @@ import {
 import type { Props as Vm } from './Show';
 import type { Props as Container } from './ShowContainer';
 
+/** A shown password hides itself again. */
+const HIDE_AFTER_MS = 60_000;
+
 export function useServerAccess(
     props: Readonly<Vm | Container>,
     tab: Readonly<Ref<string>>,
@@ -50,7 +53,9 @@ export function useServerAccess(
             : null,
     );
     let generation = 0;
+    let hideTimer: ReturnType<typeof setTimeout> | undefined;
     function hidePassword() {
+        clearTimeout(hideTimer);
         generation++;
         revealedPassword.value = null;
         passwordFailed.value = false;
@@ -85,6 +90,8 @@ export function useServerAccess(
             )) as { password: string | null };
             if (id === generation) {
                 revealedPassword.value = result.password;
+                if (result.password)
+                    hideTimer = setTimeout(hidePassword, HIDE_AFTER_MS);
                 passwordFailed.value = !result.password;
             }
         } catch {

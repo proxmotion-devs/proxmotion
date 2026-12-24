@@ -8,6 +8,7 @@ use App\Proxmox\Data\GuestExecStatus;
 use App\Proxmox\Data\GuestFile;
 use App\Proxmox\Data\GuestFileSystem;
 use App\Proxmox\Data\GuestNetworkInterface;
+use App\Proxmox\Data\GuestOsInfo;
 use App\Proxmox\Exceptions\GuestAgentException;
 use App\Proxmox\Exceptions\GuestCommandCancelled;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
@@ -217,6 +218,26 @@ final readonly class GuestAgentResource
             fn (array $interface) => GuestNetworkInterface::fromApi($interface),
             array_filter($interfaces, is_array(...)),
         ));
+    }
+
+    /**
+     * The name the system calls itself (guest-get-host-name).
+     */
+    public function hostName(int $vmid): ?string
+    {
+        $data = $this->get($vmid, 'get-host-name', []);
+
+        return GuestOsInfo::text(is_array($data) ? ($data['result']['host-name'] ?? null) : null);
+    }
+
+    /**
+     * The operating system (guest-get-osinfo).
+     */
+    public function osInfo(int $vmid): GuestOsInfo
+    {
+        $data = $this->get($vmid, 'get-osinfo', []);
+
+        return GuestOsInfo::fromApi(is_array($data) && is_array($data['result'] ?? null) ? $data['result'] : []);
     }
 
     /**
