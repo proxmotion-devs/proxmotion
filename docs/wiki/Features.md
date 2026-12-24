@@ -902,6 +902,13 @@ system and password, compared from inside, reset to its package and terminated, 
 208 of 232 checks are verified. See
 [backlog §20.2p](../guides/test-backlog.md#202p-server-administration-adr-00880092).
 
+Later still (1.0.9-beta.3 candidate, PVE 9.3.1, a three-node cluster): servers moved, shut down and started
+together, a node emptied with a pause, disks moved to Ceph with a cancel and a retry; an address taken over from
+inside a server; an outage reported, reminded of and ended by email and webhook; advisories of the running
+services. Fixed: a server without an address offered none seen inside, a shut-down server was reported at once,
+and the images held an nginx out of support. See
+[backlog §20.2q](../guides/test-backlog.md#202q-many-servers-capacity-and-notifications-adr-00930097).
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
