@@ -119,6 +119,7 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     notifications_enabled: false,
     notification_recipients: [],
     notification_throttle_minutes: 60,
+    notification_reminder_hours: 24,
     brand_name: null,
     brand_color: null,
     support_email: null,
@@ -154,7 +155,7 @@ const mountPage = (
                 console_proxy: false,
                 mailer: 'log',
                 can_connect: true,
-                chats: { telegram: true, discord: false },
+                chats: { telegram: true, discord: false, webhook: false },
                 mail_from: 'panel@example.com',
                 panel_backup_key: true,
                 panel_backup_mailer: false,
@@ -301,6 +302,7 @@ describe('Panel settings page', () => {
             'notifications_enabled',
             'notification_recipients',
             'notification_throttle_minutes',
+            'notification_reminder_hours',
         ]);
 
         // The mailer of the fixture only logs.
@@ -320,6 +322,7 @@ describe('Panel settings page', () => {
             notifications_enabled: false,
             notification_recipients: 'ops@example.com\nnoc@example.com',
             notification_throttle_minutes: 60,
+            notification_reminder_hours: 24,
         });
 
         await wrapper.find('[data-test="send-test-email"]').trigger('click');

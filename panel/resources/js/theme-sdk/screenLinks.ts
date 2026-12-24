@@ -30,6 +30,7 @@ import { dashboard } from '@/routes/admin';
 import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
+import { index as notices } from '@/routes/admin/notices';
 import { index as activity } from '@/routes/admin/activity';
 import { index as errors, show as showError } from '@/routes/admin/errors';
 import { adopt } from '@/routes/admin/servers';
@@ -82,7 +83,8 @@ export const screenLinks = {
             | 'smb'
             | 'google'
             | 'telegram'
-            | 'discord',
+            | 'discord'
+            | 'webhook',
     ) => connection(name),
     billingSystems: () => billingSystems(),
     locations: () => locations(),
@@ -94,6 +96,7 @@ export const screenLinks = {
     ipPools: () => ipPools(),
     drifts: () => drifts(),
     activity: () => activity(),
+    notices: () => notices(),
     errors: () => errors(),
     showError: (uuid: string) => showError(uuid),
     adopt: () => adopt(),

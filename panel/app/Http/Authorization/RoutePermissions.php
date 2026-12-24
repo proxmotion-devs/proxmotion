@@ -257,6 +257,9 @@ final class RoutePermissions
             'admin.reports.index' => P::ReportsView,
             'admin.reports.show' => P::ReportsView,
             'admin.reports.csv' => P::ReportsExport,
+            // Each reads only those about records they may see.
+            'admin.notices.index' => self::ANYONE,
+            'admin.notices.acknowledge' => P::ErrorsResolve,
             'admin.activity.index' => P::AuditView,
             'admin.activity.export' => P::AuditExport,
             'admin.errors.index' => P::ErrorsView,

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Installation\AgentClient;
 use App\Domain\Installation\ComponentChecks;
+use App\Domain\Installation\HostAdvisories;
 use App\Domain\Installation\ManagedUpgrades;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
@@ -20,6 +21,7 @@ use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,7 +31,7 @@ final class UpdateController extends Controller
      * The Update Center (docs/adr/0069): versions, the checks before an
      * upgrade to the chosen one, the command and the upgrade history.
      */
-    public function index(Request $request, #[CurrentUser] User $user, PanelUpdates $updates, UpgradePreflight $preflight, AgentClient $agent): Response
+    public function index(Request $request, #[CurrentUser] User $user, PanelUpdates $updates, UpgradePreflight $preflight, AgentClient $agent, HostAdvisories $host): Response
     {
         $page = $updates->page();
         $channel = $request->query('channel');
@@ -41,6 +43,7 @@ final class UpdateController extends Controller
         return Inertia::render('admin/Updates', [
             ...$page,
             'vulnerabilities' => app(ComponentChecks::class)->page(),
+            'hostSoftware' => $host->page($request),
             'target' => $target,
             'agentPlan' => Inertia::defer(fn (): array => $agent->plan($target)),
             'hostUpgrade' => HostUpgrade::query()->latest('id')->first(['target', 'status', 'observation']),
@@ -72,6 +75,8 @@ final class UpdateController extends Controller
     {
         $releases = $updates->check();
         $ok = app(ComponentChecks::class)->check() && $releases;
+        // May take a minute the first time, so in the queue.
+        Artisan::queue('advisories:check');
         AuditLog::record('panel.updates_checked', $user, null, ['success' => $ok], $request->ip());
         if ($ok) {
             $this->toast('success', 'Update check complete.');

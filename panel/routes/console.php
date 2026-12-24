@@ -3,10 +3,12 @@
 use App\Console\Commands\MeasureClock;
 use App\Domain\Health\Heartbeats;
 use App\Domain\Installation\ComponentChecks;
+use App\Domain\Installation\HostAdvisories;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
 use App\Domain\Notifications\Chats;
+use App\Domain\Notifications\Notices;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\BulkItemStatus;
 use App\Enums\BulkOperationStatus;
@@ -25,6 +27,7 @@ use App\Models\BulkOperation;
 use App\Models\CapacitySample;
 use App\Models\GuestScriptLog;
 use App\Models\IdempotencyKey;
+use App\Models\Notice;
 use App\Models\ProvisioningBatch;
 use App\Models\ServerDrift;
 use App\Models\ServerMove;
@@ -82,7 +85,26 @@ Artisan::command('chats:activity', function (Chats $chats): int {
     return 0;
 })->purpose('Queue what is new in the activity log for Telegram and Discord');
 
+// What still lasts and nobody has acknowledged (docs/adr/0096); notices are kept 90 days.
+Artisan::command('notifications:remind', function (Notices $notices): void {
+    $notices->remind();
+})->purpose('Send reminders of lasting problems nobody has acknowledged');
+Schedule::command('notifications:remind')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
+Schedule::command('model:prune', ['--model' => [Notice::class]])->daily()->withoutOverlapping(60)->onOneServer();
+
 Schedule::command('chats:activity')->everyMinute()->when(fn (): bool => Chats::followActivity())->withoutOverlapping(5)->onOneServer();
+
+// Advisories and support periods of PHP, the database, Redis, nginx and the rest of the host (docs/adr/0095).
+Artisan::command('advisories:check', function (HostAdvisories $advisories): int {
+    if (! $advisories->check()) {
+        $this->error('Advisory check failed or already running.');
+
+        return 1;
+    }
+
+    return 0;
+})->purpose('Check the host software against public advisories and support periods');
+Schedule::command('advisories:check')->dailyAt('04:25')->withoutOverlapping(10)->onOneServer();
 
 Schedule::command('components:check --scheduled')->dailyAt('04:20')->withoutOverlapping(10)->onOneServer();
 

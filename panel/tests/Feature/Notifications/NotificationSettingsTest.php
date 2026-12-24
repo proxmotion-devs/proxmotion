@@ -23,6 +23,7 @@ class NotificationSettingsTest extends AdminTestCase
             'notifications_enabled' => true,
             'notification_recipients' => "Ops@example.com\nnoc@example.com, ops@example.com",
             'notification_throttle_minutes' => 30,
+            'notification_reminder_hours' => 24,
         ])->assertSessionHasNoErrors();
 
         $this->assertTrue(PanelSettings::get('notifications_enabled'));
@@ -36,6 +37,7 @@ class NotificationSettingsTest extends AdminTestCase
             'notifications_enabled' => true,
             'notification_recipients' => "ops@example.com\nnot-an-address",
             'notification_throttle_minutes' => 1,
+            'notification_reminder_hours' => 24,
         ])->assertSessionHasErrors(['notification_recipients', 'notification_throttle_minutes']);
 
         $eleven = implode("\n", array_map(fn (int $i) => "ops{$i}@example.com", range(1, 11)));
@@ -44,6 +46,7 @@ class NotificationSettingsTest extends AdminTestCase
             'notifications_enabled' => true,
             'notification_recipients' => $eleven,
             'notification_throttle_minutes' => 60,
+            'notification_reminder_hours' => 24,
         ])->assertSessionHasErrors(['notification_recipients']);
 
         $this->assertSame([], PanelSettings::get('notification_recipients'));

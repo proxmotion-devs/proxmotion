@@ -1,5 +1,6 @@
 import {
     Activity,
+    Bell,
     AppWindow,
     CircleAlert,
     DatabaseBackup,
@@ -36,6 +37,7 @@ const icons: Record<string, NavItem['icon']> = {
     Reports: ChartColumn,
     Errors: CircleAlert,
     'System health': HeartPulse,
+    Notifications: Bell,
     'Activity log': Activity,
     Locations: MapPin,
     Clusters: Boxes,

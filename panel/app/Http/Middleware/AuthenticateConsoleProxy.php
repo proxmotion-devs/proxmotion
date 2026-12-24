@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Domain\Installation\HostSoftware;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -35,6 +36,8 @@ class AuthenticateConsoleProxy
         if (! is_string($given) || ! hash_equals($secret, $given)) {
             abort(401);
         }
+
+        HostSoftware::proxySeen($request);
 
         return $next($request);
     }

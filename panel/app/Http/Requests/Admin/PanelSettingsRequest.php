@@ -174,6 +174,7 @@ class PanelSettingsRequest extends FormRequest
                 }
             }],
             'notification_throttle_minutes' => ['required', 'integer', 'min:5', 'max:1440'],
+            'notification_reminder_hours' => ['required', 'integer', 'min:0', 'max:720'],
             // Branding (docs/adr/0053); empty: APP_NAME, the default theme, no support contact.
             'brand_name' => ['nullable', 'string', 'max:60'],
             'brand_color' => ['nullable', 'string', Rule::regex('/^#[0-9a-fA-F]{6}$/')],
@@ -359,6 +360,7 @@ class PanelSettingsRequest extends FormRequest
             'notifications_enabled' => fn () => (bool) $data['notifications_enabled'],
             'notification_recipients' => fn () => self::addresses((string) ($data['notification_recipients'] ?? '')),
             'notification_throttle_minutes' => fn () => (int) $data['notification_throttle_minutes'],
+            'notification_reminder_hours' => fn () => (int) $data['notification_reminder_hours'],
             'brand_name' => fn () => $optionalString('brand_name'),
             'brand_color' => fn () => ($color = $optionalString('brand_color')) === null ? null : strtolower($color),
             'support_email' => fn () => ($email = $optionalString('support_email')) === null ? null : strtolower($email),

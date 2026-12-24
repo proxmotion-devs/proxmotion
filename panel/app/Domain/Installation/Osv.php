@@ -11,13 +11,13 @@ use RuntimeException;
 /**
  * @phpstan-import-type Package from Components
  *
- * @phpstan-type Finding array{id:string,ids:list<string>,summary:string,severity:string,packages:list<Package>,fixed:?string}
+ * @phpstan-type Finding array{id:string,ids:list<string>,summary:string,severity:string,packages:list<Package>,fixed:?string,published:?string,fixes:list<string>}
  */
 final class Osv
 {
     private const LEVELS = ['unknown', 'low', 'medium', 'high', 'critical'];
 
-    /** @var array<string, array{ids:list<string>,summary:string,severity:string}|null> */
+    /** @var array<string, array{ids:list<string>,summary:string,severity:string,published:?string,fixes:list<string>}|null> */
     private array $details = [];
 
     public function __construct(private ComponentFeed $feed) {}
@@ -105,7 +105,7 @@ final class Osv
                             }
                             // Kept, so a check of many advisories goes on where the previous one ran out of time.
                             $modified = is_string($hit->modified ?? null) ? $hit->modified : '';
-                            $this->details[$id] = Cache::remember('components:advisory:'.hash('xxh128', $id.' '.$modified), now()->addDays($modified === '' ? 1 : 30), fn (): array => [$this->detail($id)])[0];
+                            $this->details[$id] = Cache::remember('components:advisory2:'.hash('xxh128', $id.' '.$modified), now()->addDays($modified === '' ? 1 : 30), fn (): array => [$this->detail($id)])[0];
                         }
                         if (($detail = $this->details[$id]) === null) {
                             continue;
@@ -140,6 +140,9 @@ final class Osv
         foreach ($groups as $key => $group) {
             if (array_intersect($row['ids'], $group['ids'])) {
                 $row['ids'] = array_values(array_unique([...$row['ids'], ...$group['ids']]));
+                $dates = array_filter([$row['published'], $group['published']]);
+                $row['published'] = $dates === [] ? null : min($dates);
+                $row['fixes'] = array_values(array_unique([...$row['fixes'], ...$group['fixes']]));
                 $row['packages'] = array_values(array_unique([...$row['packages'], ...$group['packages']], SORT_REGULAR));
                 if (array_search($group['severity'], self::LEVELS, true) >= array_search($row['severity'], self::LEVELS, true)) {
                     $row['severity'] = $group['severity'];
@@ -161,7 +164,7 @@ final class Osv
         return $value;
     }
 
-    /** @return array{ids:list<string>,summary:string,severity:string}|null */
+    /** @return array{ids:list<string>,summary:string,severity:string,published:?string,fixes:list<string>}|null */
     private function detail(string $id): ?array
     {
         $data = $this->feed->osv('vulns/'.$id);
@@ -192,6 +195,33 @@ final class Osv
             'ids' => [$id, ...array_values(array_map(self::id(...), $aliases))],
             'summary' => Str::limit(trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $summary)), 240),
             'severity' => $severity,
+            'published' => is_string($data->published ?? null) && preg_match('/\A\d{4}-\d\d-\d\d/', $data->published, $day) ? $day[0] : null,
+            'fixes' => self::fixes($data->affected ?? []),
         ];
+    }
+
+    /**
+     * The versions that end the affected ranges of host software (docs/adr/0095);
+     * for packages the panel offers its own releases instead.
+     *
+     * @return list<string>
+     */
+    private static function fixes(mixed $affected): array
+    {
+        $fixes = [];
+        foreach (is_array($affected) ? $affected : [] as $entry) {
+            if (($entry->package->ecosystem ?? null) !== 'Bitnami' || ! is_array($entry->ranges ?? null)) {
+                continue;
+            }
+            foreach ($entry->ranges as $range) {
+                foreach (is_array($range->events ?? null) ? $range->events : [] as $event) {
+                    if (is_string($event->fixed ?? null) && preg_match('/\A\d[0-9.]{0,30}\z/', $event->fixed)) {
+                        $fixes[] = $event->fixed;
+                    }
+                }
+            }
+        }
+
+        return array_slice(array_values(array_unique($fixes)), 0, 64);
     }
 }

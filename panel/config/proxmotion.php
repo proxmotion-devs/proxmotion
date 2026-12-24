@@ -434,6 +434,8 @@ return [
         'enabled' => (bool) env('PROXMOTION_NOTIFICATIONS', false),
         'recipients' => array_values(array_filter(array_map('trim', explode(',', (string) env('PROXMOTION_NOTIFICATION_RECIPIENTS', ''))))),
         'throttle_minutes' => (int) env('PROXMOTION_NOTIFICATION_THROTTLE_MINUTES', 60),
+        // Hours after which something that still lasts and nobody acknowledged is sent again; 0 never (docs/adr/0096).
+        'reminder_hours' => (int) env('PROXMOTION_NOTIFICATION_REMINDER_HOURS', 24),
     ],
 
     /*

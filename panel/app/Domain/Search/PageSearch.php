@@ -13,7 +13,7 @@ final class PageSearch
         'dashboard' => 'Dashboard', 'servers' => 'Servers', 'create' => 'Create server',
         'clusters' => 'Clusters', 'locations' => 'Locations', 'pools' => 'IP pools',
         'packages' => 'Packages', 'templates' => 'OS templates', 'apps' => 'Apps',
-        'users' => 'Administrators', 'reports' => 'Reports', 'activity' => 'Activity log', 'drifts' => 'Drift report',
+        'users' => 'Administrators', 'reports' => 'Reports', 'notices' => 'Notifications', 'activity' => 'Activity log', 'drifts' => 'Drift report',
         'placements' => 'Placement groups', 'dns' => 'DNS providers', 'firewalls' => 'Firewall rule sets',
         'billing' => 'Billing systems', 'themes' => 'Themes', 'updates' => 'Updates', 'panel-backups' => 'Panel backups', 'help' => 'Help',
         'settings' => 'Panel settings', 'settings.servers' => 'Servers', 'settings.backups' => 'Backups',
@@ -62,7 +62,7 @@ final class PageSearch
     private static function allowed(User $admin, string $key): bool
     {
         $permission = match (true) {
-            $key === 'help' => null,
+            in_array($key, ['help', 'notices'], true) => null,
             $key === 'dashboard' => P::DashboardView,
             $key === 'servers' => P::ServersView,
             $key === 'create' => P::ServersCreate,

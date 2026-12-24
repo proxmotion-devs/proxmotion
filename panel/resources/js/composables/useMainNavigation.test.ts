@@ -57,6 +57,7 @@ describe('useMainNavigation', () => {
             '/admin/os-templates',
             '/admin/apps',
             '/admin/firewall-rulesets',
+            '/admin/notifications',
             '/admin/errors',
             '/admin/system-health',
             '/admin/drifts',
@@ -100,6 +101,8 @@ describe('useMainNavigation', () => {
 
         expect(reports?.items?.map((item) => toUrl(item.href))).toEqual([
             '/admin/reports/capacity',
+            '/admin/reports/sellable',
+            '/admin/reports/forecast',
             '/admin/reports/traffic',
             '/admin/reports/servers',
             '/admin/reports/operations',
@@ -147,6 +150,7 @@ describe('useMainNavigation', () => {
                 })),
             ).toEqual([
                 { title: 'Operate', items: ['Servers'] },
+                { title: 'Monitoring', items: ['Notifications'] },
                 { title: 'Administration', items: ['Help'] },
             ]);
         } finally {

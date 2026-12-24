@@ -8,6 +8,7 @@ use App\Domain\Access\AccessScope;
 use App\Domain\Capacity\CapacityForecasts;
 use App\Domain\Errors\ErrorCatalog;
 use App\Domain\Installation\ComponentChecks;
+use App\Domain\Installation\HostAdvisories;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NodeStatus;
@@ -42,7 +43,7 @@ use Illuminate\Support\Str;
 final class Attention
 {
     /** The items, most urgent first. */
-    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'forecast', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update', 'vulnerabilities', 'errors'];
+    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'forecast', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update', 'vulnerabilities', 'host-software', 'errors'];
 
     /** How many things of an item are named. */
     private const int SUBJECTS = 5;
@@ -52,7 +53,7 @@ final class Attention
      */
     public function signatures(User $user): array
     {
-        return array_map(fn (?array $item) => $item['signature'] ?? null, [...$this->scan(), 'errors' => self::errors($user), 'vulnerabilities' => self::vulnerabilities($user)]);
+        return array_map(fn (?array $item) => $item['signature'] ?? null, [...$this->scan(), 'errors' => self::errors($user), 'vulnerabilities' => self::vulnerabilities($user), 'host-software' => self::hostSoftware($user)]);
     }
 
     /**
@@ -68,6 +69,7 @@ final class Attention
             : Cache::remember('dashboard.attention.scan.'.self::scopeKey(), 15, fn (): array => $this->scan());
         // Which errors are resolved differs per administrator, so they are never in the shared scan.
         $scan['vulnerabilities'] = self::vulnerabilities($user);
+        $scan['host-software'] = self::hostSoftware($user);
         $scan['errors'] = self::errors($user);
         $dismissed = $this->dismissed($user, array_map(fn (?array $item) => $item['signature'] ?? null, $scan));
         $items = [];
@@ -196,6 +198,27 @@ final class Attention
 
         return self::item(array_column($rows, 'id'), 'critical', $url, array_map(static fn (array $row): array => [
             'name' => $row['id'], 'detail' => $row['packages'][0]['name'], 'href' => $url,
+        ], $rows));
+    }
+
+    /**
+     * Serious advisories that apply to the software the panel runs on, and
+     * software its makers no longer support (docs/adr/0095). What only may
+     * apply (distribution packages with backported fixes) is never an alert.
+     *
+     * @return array{signature: string, level: 'critical'|'warning', count: int, value: int|null, href: string|null, subjects: list<array{name: string, detail: string|null, href: string|null}>}|null
+     */
+    private static function hostSoftware(User $user): ?array
+    {
+        if (! $user->hasPermission(Permission::UpdatesManage)) {
+            return null;
+        }
+
+        $rows = app(HostAdvisories::class)->serious();
+        $url = route('admin.updates.index');
+
+        return self::item(array_column($rows, 'key'), array_filter($rows, static fn (array $row): bool => $row['critical']) === [] ? 'warning' : 'critical', $url, array_map(static fn (array $row): array => [
+            'name' => $row['name'], 'detail' => $row['detail'] === null ? null : (string) __($row['detail']), 'href' => $url,
         ], $rows));
     }
 

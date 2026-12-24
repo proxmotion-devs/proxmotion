@@ -35,7 +35,7 @@ export type Props = {
         /** Whether this is an Owner, who may set up the mail server and backup targets and change the clock and session lifetime. */
         can_connect: boolean;
         /** Whether each chat is set up (docs/adr/0082). */
-        chats: Record<'telegram' | 'discord', boolean>;
+        chats: Record<'telegram' | 'discord' | 'webhook', boolean>;
         mail_from: string | null;
         panel_backup_key: boolean;
         panel_backup_mailer: boolean;
@@ -130,6 +130,7 @@ export function useEdit(props: Readonly<Props>) {
             props.settings.notification_recipients.join('\n'),
         notification_throttle_minutes:
             props.settings.notification_throttle_minutes,
+        notification_reminder_hours: props.settings.notification_reminder_hours,
         brand_name: props.settings.brand_name ?? '',
         brand_color: props.settings.brand_color ?? '',
         support_email: props.settings.support_email ?? '',
@@ -228,7 +229,11 @@ export function useEdit(props: Readonly<Props>) {
         smb: 'Windows or NAS share (SMB)',
         google: 'Google Drive',
     } as const;
-    const chatLabels = { telegram: 'Telegram', discord: 'Discord' } as const;
+    const chatLabels = {
+        telegram: 'Telegram',
+        discord: 'Discord',
+        webhook: 'Webhook',
+    } as const;
     const togglePanelBackupTarget = (
         target: 's3' | 'sftp' | 'smb' | 'google',
         on: boolean,

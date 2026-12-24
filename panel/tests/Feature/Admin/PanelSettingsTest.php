@@ -87,6 +87,7 @@ class PanelSettingsTest extends AdminTestCase
             'notifications_enabled' => true,
             'notification_recipients' => 'ops@example.com',
             'notification_throttle_minutes' => 30,
+            'notification_reminder_hours' => 12,
             'brand_name' => 'Example Cloud',
             'brand_color' => '#2563EB',
             'support_email' => 'Support@Example.com',

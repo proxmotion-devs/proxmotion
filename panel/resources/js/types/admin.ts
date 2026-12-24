@@ -104,6 +104,7 @@ export type PanelSettings = {
     notifications_enabled: boolean;
     notification_recipients: string[];
     notification_throttle_minutes: number;
+    notification_reminder_hours: number;
     /** Branding (docs/adr/0053); the images are file names, shown through the shared branding prop. */
     brand_name: string | null;
     brand_color: string | null;

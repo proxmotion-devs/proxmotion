@@ -1,4 +1,4 @@
-Pages: 55/55 covered, 0 partial, 0 private
+Pages: 56/56 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -240,10 +240,16 @@ SDK imports: StatusTone, SystemHealthProps, mergeClasses, screenLinks, useSystem
 
 Phase 8 | pages/admin/Updates.vue | covered
 Known vulnerabilities, fixed releases, release channels and upgrade instructions.
-Inputs: vulnerabilities?, current, channel, configured, automatic, compose, checked, failed, channels, history, target?, preflight?, upgrades?, can?, agentPlan?, hostUpgrade?
+Inputs: hostSoftware?, vulnerabilities?, current, channel, configured, automatic, compose, checked, failed, channels, history, target?, preflight?, upgrades?, can?, agentPlan?, hostUpgrade?
 Controller routes: @/routes/admin/updates:check,install
 Page test: resources/js/pages/admin/Updates.test.ts
-SDK imports: StatusTone, UpdatesProps, mergeClasses, screenLinks, useUpdates
+SDK imports: HostSoftwareView, RemediatedAdvisory, StatusTone, UpdatesProps, mergeClasses, screenLinks, useFormatters, useUpdates
+
+Phase 8 | pages/admin/notices/Index.vue | covered
+Notifications the reader may see, filters, acknowledging and where each was sent.
+Inputs: notices, filters, severities, categories, canAcknowledge
+Controller routes: @/routes/admin/notices:acknowledge,index
+SDK imports: NoticesProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useFormatters, useNotices, usePagination
 
 Phase 8 | pages/admin/activity/Index.vue | covered
 Activity log entries the reader may see, filters, paging and CSV export.

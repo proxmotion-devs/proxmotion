@@ -45,6 +45,7 @@ use App\Http\Controllers\Admin\IpPoolRdnsController;
 use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\Admin\NodeController;
 use App\Http\Controllers\Admin\NodeDiskController;
+use App\Http\Controllers\Admin\NoticeController;
 use App\Http\Controllers\Admin\OperatingSystemController;
 use App\Http\Controllers\Admin\OsTemplateController;
 use App\Http\Controllers\Admin\PackageController;
@@ -150,6 +151,8 @@ Route::delete('settings/branding/images/{image}', [BrandingImageController::clas
     ->whereIn('image', array_keys(Branding::IMAGES));
 
 // Reports (docs/adr/0046): each table also as CSV.
+Route::get('notifications', [NoticeController::class, 'index'])->name('notices.index');
+Route::post('notifications/acknowledge', [NoticeController::class, 'acknowledge'])->name('notices.acknowledge');
 Route::get('activity', [ActivityLogController::class, 'index'])->name('activity.index');
 Route::get('activity/export.csv', [ActivityLogController::class, 'export'])->name('activity.export');
 Route::get('reports', [ReportController::class, 'index'])->name('reports.index');

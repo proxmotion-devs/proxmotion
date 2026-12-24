@@ -114,6 +114,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useNavigation',
         'useNodeDetails',
         'useNodeEvacuation',
+        'useNotices',
         'useNotifications',
         'useObservedAddresses',
         'useOperatingSystems',

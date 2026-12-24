@@ -9,6 +9,7 @@ use App\Domain\Networking\ProtectedAddresses;
 use App\Domain\Notifications\AdminNotifier;
 use App\Enums\ClusterType;
 use App\Enums\NodeStatus;
+use App\Enums\NotificationEvent;
 use App\Models\Cluster;
 use App\Models\IpAddress;
 use App\Models\NetworkBridge;
@@ -144,6 +145,7 @@ final readonly class ClusterSynchronizer
             return $nodeModels;
         });
         app(OperationErrors::class)->clusterSynced($cluster);
+        $this->notifier->recovered(NotificationEvent::ClusterUnreachable, "cluster:{$cluster->id}");
 
         if ($status->isCluster()) {
             try {

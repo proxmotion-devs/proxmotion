@@ -370,6 +370,8 @@ return [
         'node_ids' => 'node\'lar',
         'notes' => 'notlar',
         'notification_recipients' => 'bildirim alıcıları',
+        'notification_reminder_hours' => 'bildirim hatırlatma aralığı',
+        'signing_secret' => 'imza anahtarı',
         'notification_throttle_minutes' => 'bildirim tekrar aralığı',
         'notifications_enabled' => 'bildirimler',
         'number' => 'sayı',

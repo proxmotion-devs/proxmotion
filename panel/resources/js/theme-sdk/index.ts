@@ -501,13 +501,21 @@ export {
     type ScopeType,
 } from '@/screens/admin/users/Index';
 
+export {
+    useNotices,
+    type Notice,
+    type Props as NoticesProps,
+} from '@/screens/admin/notices/Index';
+
 export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
 
 export {
     useUpdates,
     type Props as UpdatesProps,
+    type HostSoftwareView,
     type PreflightCheck,
     type PanelUpgradeRow,
+    type RemediatedAdvisory,
 } from '@/screens/admin/Updates';
 
 export {

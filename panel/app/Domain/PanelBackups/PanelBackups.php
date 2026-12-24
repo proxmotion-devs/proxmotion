@@ -8,6 +8,7 @@ use App\Console\Commands\UpgradePanel;
 use App\Domain\Errors\OperationErrors;
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\NotificationEvent;
 use App\Models\AuditLog;
 use App\Models\PanelBackup;
 use App\Models\User;
@@ -107,6 +108,7 @@ final class PanelBackups
         }
 
         app(OperationErrors::class)->panelBackupSucceeded('create');
+        app(AdminNotifier::class)->recovered(NotificationEvent::PanelBackupFailed);
         $this->copy($backup);
         $this->prune();
 

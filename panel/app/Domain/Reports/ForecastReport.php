@@ -65,9 +65,9 @@ final class ForecastReport implements Report
                 'full_on' => $forecast->daysLeft === null ? null : $today->addDays($forecast->daysLeft)->toDateString(),
                 'confidence' => match ($forecast->confidence) {
                     null => null,
-                    'low' => __('Low'),
-                    'medium' => __('Medium'),
-                    'high' => __('High'),
+                    'low' => (string) __('Low'),
+                    'medium' => (string) __('Medium'),
+                    'high' => (string) __('High'),
                 },
                 'days_measured' => $forecast->samples,
             ];
@@ -78,8 +78,8 @@ final class ForecastReport implements Report
             (string) __($resource->label()),
             match ($resource) {
                 CapacityResource::Memory => (string) __('An estimate from the last 90 days, not a promise: it assumes the growth goes on as it was. The panel measures once a day and needs at least :days days between its first and last measurement.', ['days' => (string) Forecast::MIN_SPAN]),
-                CapacityResource::DiskUsed => __('What Proxmox reports as used, against the real size of the storage. Backup storages are listed here too.'),
-                CapacityResource::Addresses => __('Assigned, held and reserved addresses of each IPv4 pool.'),
+                CapacityResource::DiskUsed => (string) __('What Proxmox reports as used, against the real size of the storage. Backup storages are listed here too.'),
+                CapacityResource::Addresses => (string) __('Assigned, held and reserved addresses of each IPv4 pool.'),
                 default => null,
             },
             [
