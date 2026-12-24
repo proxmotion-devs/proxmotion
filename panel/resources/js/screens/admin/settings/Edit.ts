@@ -96,6 +96,7 @@ export function useEdit(props: Readonly<Props>) {
         alert_iowait_percent: props.settings.alert_iowait_percent,
         alert_memory_percent: props.settings.alert_memory_percent,
         alert_ip_pool_percent: props.settings.alert_ip_pool_percent,
+        alert_forecast_days: props.settings.alert_forecast_days,
         disk_read_minutes: props.settings.disk_read_minutes,
         disk_life_warning_percent: props.settings.disk_life_warning_percent,
         disk_life_critical_percent: props.settings.disk_life_critical_percent,

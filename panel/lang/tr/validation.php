@@ -167,6 +167,7 @@ return [
         'addresses' => 'adresler',
         'affiliate_url' => 'bağlı kuruluş URL\'si',
         'age' => 'yaş',
+        'alert_forecast_days' => 'doluluk tahmini uyarısı',
         'alert_iowait_percent' => 'IO bekleme uyarı eşiği',
         'alert_ip_pool_percent' => 'IP havuzu uyarı eşiği',
         'alert_memory_percent' => 'bellek uyarı eşiği',

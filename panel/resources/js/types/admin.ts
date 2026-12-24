@@ -74,6 +74,7 @@ export type PanelSettings = {
     alert_iowait_percent: number;
     alert_memory_percent: number;
     alert_ip_pool_percent: number;
+    alert_forecast_days: number;
     disk_read_minutes: number;
     disk_life_warning_percent: number;
     disk_life_critical_percent: number;

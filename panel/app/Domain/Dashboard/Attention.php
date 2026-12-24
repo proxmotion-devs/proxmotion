@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Dashboard;
 
 use App\Domain\Access\AccessScope;
+use App\Domain\Capacity\CapacityForecasts;
 use App\Domain\Errors\ErrorCatalog;
 use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\PanelUpdates;
@@ -41,7 +42,7 @@ use Illuminate\Support\Str;
 final class Attention
 {
     /** The items, most urgent first. */
-    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update', 'vulnerabilities', 'errors'];
+    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'forecast', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update', 'vulnerabilities', 'errors'];
 
     /** How many things of an item are named. */
     private const int SUBJECTS = 5;
@@ -139,6 +140,7 @@ final class Attention
             'iowait' => self::item(array_map(fn (array $row) => $row['uuid'], $iowait), 'warning', null,
                 array_map(fn (array $row) => $node($row, round((float) $row['iowait'], 1).'%'), $iowait)),
             'ip-pool' => $ipFull ? self::item([(string) $ip['percent']], 'warning', route('admin.ip-pools.index'), [], (int) $ip['percent']) : null,
+            'forecast' => $this->forecast(),
             'clusters-failing' => self::item($clusters->pluck('id'), 'warning', route('admin.clusters.index'),
                 $clusters->map(fn (Cluster $cluster) => ['name' => $cluster->name, 'detail' => Str::limit((string) $cluster->last_sync_error, 120), 'href' => route('admin.clusters.show', $cluster)])),
             'drift' => self::item($drifts, 'warning', route('admin.drifts.index'), []),
@@ -195,6 +197,32 @@ final class Attention
         return self::item(array_column($rows, 'id'), 'critical', $url, array_map(static fn (array $row): array => [
             'name' => $row['id'], 'detail' => $row['packages'][0]['name'], 'href' => $url,
         ], $rows));
+    }
+
+    /**
+     * What is forecast to be full within the days of Panel settings, with at
+     * least medium confidence (docs/adr/0094 §4). What is full already has
+     * alerts of its own.
+     *
+     * @return array{signature: string, level: 'critical'|'warning', count: int, value: int|null, href: string|null, subjects: list<array{name: string, detail: string|null, href: string|null}>}|null
+     */
+    private function forecast(): ?array
+    {
+        $days = (int) PanelSettings::get('alert_forecast_days');
+
+        if ($days <= 0) {
+            return null;
+        }
+
+        $soon = array_values(array_filter(app(CapacityForecasts::class)->visible(), fn (array $row) => $row['forecast']->daysLeft !== null
+            && $row['forecast']->daysLeft <= $days && $row['forecast']->confidence !== 'low'));
+
+        return self::item(array_map(fn (array $row) => "{$row['forecast']->resource->value}:{$row['forecast']->subjectId}", $soon), 'warning', route('admin.reports.show', 'forecast'),
+            array_map(fn (array $row) => [
+                'name' => "{$row['name']} · ".__($row['forecast']->resource->label()),
+                'detail' => __('About :days days', ['days' => (string) $row['forecast']->daysLeft]),
+                'href' => $row['url'],
+            ], $soon));
     }
 
     private static function scopeKey(): string

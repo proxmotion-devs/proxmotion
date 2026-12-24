@@ -11,6 +11,18 @@ export const REPORTS = [
             'What nodes, storages and IP pools hold and can still take, counted like placement counts it.',
     },
     {
+        key: 'sellable',
+        title: 'Sellable capacity',
+        description:
+            'How many more servers of each package can be sold, and what runs out first.',
+    },
+    {
+        key: 'forecast',
+        title: 'Forecast',
+        description:
+            'When memory, CPU, storages and IPv4 pools fill up if they keep growing as they did.',
+    },
+    {
         key: 'traffic',
         title: 'Traffic and usage',
         description:

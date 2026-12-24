@@ -22,6 +22,7 @@ use App\Models\AppLog;
 use App\Models\AppRun;
 use App\Models\AuditLog;
 use App\Models\BulkOperation;
+use App\Models\CapacitySample;
 use App\Models\GuestScriptLog;
 use App\Models\IdempotencyKey;
 use App\Models\ProvisioningBatch;
@@ -118,6 +119,9 @@ Schedule::command('model:prune', ['--model' => [Task::class, ServerMove::class, 
 Schedule::command('nodes:stats')->everyTenSeconds()->withoutOverlapping(2)->onOneServer();
 
 Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+// What nodes, storages and IPv4 pools hold, once a day kept (docs/adr/0094); the last run of a day counts.
+Schedule::command('capacity:record')->everySixHours(20)->withoutOverlapping(10)->onOneServer();
+Schedule::command('model:prune', ['--model' => [CapacitySample::class]])->daily()->withoutOverlapping(60)->onOneServer();
 Schedule::command('model:prune', ['--model' => [UsageSample::class]])->hourly()->withoutOverlapping(30)->onOneServer();
 Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRollup::class]])->daily()->withoutOverlapping(60)->onOneServer();
 

@@ -91,6 +91,7 @@ const settings = (overrides: Partial<PanelSettings> = {}): PanelSettings => ({
     alert_iowait_percent: 30,
     alert_memory_percent: 85,
     alert_ip_pool_percent: 90,
+    alert_forecast_days: 30,
     disk_read_minutes: 10,
     disk_life_warning_percent: 20,
     disk_life_critical_percent: 10,

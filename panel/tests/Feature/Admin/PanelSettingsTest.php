@@ -53,6 +53,7 @@ class PanelSettingsTest extends AdminTestCase
             'alert_iowait_percent' => 25,
             'alert_memory_percent' => 80,
             'alert_ip_pool_percent' => 95,
+            'alert_forecast_days' => 45,
             'disk_read_minutes' => 15,
             'disk_life_warning_percent' => 25,
             'disk_life_critical_percent' => 5,

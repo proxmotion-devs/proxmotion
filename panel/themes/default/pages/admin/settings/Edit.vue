@@ -1247,6 +1247,20 @@ const {
                         />
                     </FormField>
                     <FormField
+                        label="Forecast alert within (days)"
+                        for="alert_forecast_days"
+                        :error="form.errors.alert_forecast_days"
+                        hint="A node, storage or IP pool expected to be full within this many days is shown as an alert. 0 turns it off."
+                    >
+                        <Input
+                            id="alert_forecast_days"
+                            v-model.number="form.alert_forecast_days"
+                            type="number"
+                            min="0"
+                            max="365"
+                        />
+                    </FormField>
+                    <FormField
                         label="Read disks every (minutes)"
                         for="disk_read_minutes"
                         :error="form.errors.disk_read_minutes"
