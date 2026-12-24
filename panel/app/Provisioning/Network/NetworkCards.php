@@ -11,6 +11,7 @@ use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Models\Server;
 use App\Provisioning\Exceptions\ProvisioningException;
+use Illuminate\Database\Eloquent\Collection;
 
 /** Stable network identities, independent of a clone's or snapshot's configuration (ADR 0076). */
 final class NetworkCards
@@ -27,11 +28,12 @@ final class NetworkCards
 
     /**
      * @param  list<int>  $except  addresses being released, still reserved until the firewall is updated
+     * @param  Collection<int, IpAddress>|null  $addresses  the addresses with their pools when they were just read, else read here
      * @return array<int, array{bridge: string, vlan_tag: int|null, mac: string|null, addresses: list<IpAddress>}>
      */
-    public function cards(Server $server, array $except = []): array
+    public function cards(Server $server, array $except = [], ?Collection $addresses = null): array
     {
-        $addresses = $server->ipAddresses()->with('pool')->whereNotIn('id', $except)->get();
+        $addresses ??= $server->ipAddresses()->with('pool')->whereNotIn('id', $except)->get();
         $primary = $addresses->first(fn (IpAddress $ip) => $ip->pool->version === IpVersion::V4) ?? $addresses->first();
         if ($primary === null) {
             return [];

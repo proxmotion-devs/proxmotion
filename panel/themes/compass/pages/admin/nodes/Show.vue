@@ -6,7 +6,7 @@ import {
     screenLinks,
     overview,
     useNodeDetails,
-    useNodeEvacuation,
+    usePermissions,
     forgetMissingDisk,
 } from '@proxmotion/theme-sdk';
 import { ref } from 'vue';
@@ -23,28 +23,7 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
 const { t: $tConfirm } = useLocale();
 const props = defineProps<NodeDetailsProps>();
 const { reload, reloading, showRange, memoryPercent } = useNodeDetails(props);
-const {
-    open: dialogOpen,
-    form,
-    start,
-    submit,
-    toggle,
-    results,
-    targetOptions,
-    storageOptions,
-    routedChosen,
-    canSubmit,
-} = useNodeEvacuation({
-    get node() {
-        return props.node;
-    },
-    get servers() {
-        return props.evacuation.servers;
-    },
-    get targets() {
-        return props.evacuation.targets;
-    },
-});
+const { can } = usePermissions();
 </script>
 <template>
     <Head :title="node.name" />
@@ -98,90 +77,22 @@ const {
                 >{{ task.server.hostname }}</Link
             >
         </p>
-        <button
-            :disabled="!evacuation.servers.length || !evacuation.targets.length"
-            @click="start"
+        <Link
+            v-if="evacuation.servers.length && can('nodes.evacuate')"
+            :href="screenLinks.emptyNode(node.uuid)"
+            >{{ $t('Move all servers off this node') }}</Link
         >
-            {{ $t('Move servers to another node') }}
-        </button>
-        <form v-if="dialogOpen" class="grid gap-2" @submit.prevent="submit">
-            <label
-                >{{ $t('Node')
-                }}<select v-model="form.target_node">
-                    <option
-                        v-for="o in targetOptions"
-                        :key="o.value"
-                        :value="o.value"
-                        :disabled="o.disabled"
-                    >
-                        {{ o.label }}
-                    </option>
-                </select></label
-            >
-            <label
-                >{{ $t('Storage')
-                }}<select v-model="form.storage">
-                    <option
-                        v-for="o in storageOptions"
-                        :key="o.value"
-                        :value="o.value"
-                    >
-                        {{ o.label }}
-                    </option>
-                </select></label
-            >
-            <label v-for="vm in evacuation.servers" :key="vm.uuid"
-                ><input
-                    type="checkbox"
-                    :disabled="vm.refusal !== null"
-                    :checked="form.servers.includes(vm.uuid)"
-                    @change="
-                        toggle(
-                            vm.uuid,
-                            ($event.target as HTMLInputElement).checked,
-                        )
-                    "
-                />{{ vm.hostname }} ·
-                {{
-                    $t(
-                        vm.power === 'running'
-                            ? 'Powered on'
-                            : vm.power === 'stopped'
-                              ? 'Powered off'
-                              : 'Power state unknown',
-                    )
-                }}
-                <span v-if="vm.refusal">· {{ vm.refusal }}</span></label
-            >
-            <label v-if="routedChosen"
-                ><input type="checkbox" v-model="form.routed_confirmed" />{{
-                    $t(
-                        'The provider routes the routed addresses of these servers to the new node.',
-                    )
-                }}</label
-            >
-            <label v-if="!node.is_maintenance"
-                ><input type="checkbox" v-model="form.maintenance" />{{
-                    $t('Maintenance')
-                }}</label
-            >
-            <p v-for="(msg, key) in form.errors" :key="key" role="alert">
-                {{ msg }}
-            </p>
-            <button :disabled="!canSubmit">
-                {{ $t('Move servers to another node') }}</button
-            ><button
-                type="button"
-                :disabled="form.processing"
-                @click="dialogOpen = false"
-            >
-                {{ $t('Cancel') }}
-            </button>
-        </form>
-        <p v-for="result in results" :key="result.uuid">
-            {{ result.hostname }} ·
-            {{ result.move === null ? result.reason : $t('Queued') }}
-        </p>
+        <template v-if="can('servers.disk_move')">
+            <template v-for="s in storages" :key="s.id">
+                <Link
+                    v-if="s.servers?.length"
+                    :href="screenLinks.emptyStorage(node.uuid, s.name)"
+                    >{{
+                        $t('Move all disks off :storage', { storage: s.name })
+                    }}</Link
+                >
+            </template>
+        </template>
         <InternalNotes
             v-if="notes"
             :key="node.uuid"

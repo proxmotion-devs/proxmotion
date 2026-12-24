@@ -3,13 +3,18 @@
 use App\Console\Commands\MeasureClock;
 use App\Domain\Health\Heartbeats;
 use App\Domain\Installation\ComponentChecks;
+use App\Domain\Installation\HostAdvisories;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
 use App\Domain\Notifications\Chats;
+use App\Domain\Notifications\Notices;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\BulkItemStatus;
+use App\Enums\BulkOperationStatus;
 use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
+use App\Jobs\AdvanceBulkOperation;
 use App\Jobs\AdvanceProvisioningBatch;
 use App\Jobs\CopyTemplate;
 use App\Jobs\HealthHeartbeat;
@@ -18,8 +23,11 @@ use App\Jobs\StopMoveMigration;
 use App\Models\AppLog;
 use App\Models\AppRun;
 use App\Models\AuditLog;
+use App\Models\BulkOperation;
+use App\Models\CapacitySample;
 use App\Models\GuestScriptLog;
 use App\Models\IdempotencyKey;
+use App\Models\Notice;
 use App\Models\ProvisioningBatch;
 use App\Models\ServerDrift;
 use App\Models\ServerMove;
@@ -77,7 +85,26 @@ Artisan::command('chats:activity', function (Chats $chats): int {
     return 0;
 })->purpose('Queue what is new in the activity log for Telegram and Discord');
 
+// What still lasts and nobody has acknowledged (docs/adr/0096); notices are kept 90 days.
+Artisan::command('notifications:remind', function (Notices $notices): void {
+    $notices->remind();
+})->purpose('Send reminders of lasting problems nobody has acknowledged');
+Schedule::command('notifications:remind')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
+Schedule::command('model:prune', ['--model' => [Notice::class]])->daily()->withoutOverlapping(60)->onOneServer();
+
 Schedule::command('chats:activity')->everyMinute()->when(fn (): bool => Chats::followActivity())->withoutOverlapping(5)->onOneServer();
+
+// Advisories and support periods of PHP, the database, Redis, nginx and the rest of the host (docs/adr/0095).
+Artisan::command('advisories:check', function (HostAdvisories $advisories): int {
+    if (! $advisories->check()) {
+        $this->error('Advisory check failed or already running.');
+
+        return 1;
+    }
+
+    return 0;
+})->purpose('Check the host software against public advisories and support periods');
+Schedule::command('advisories:check')->dailyAt('04:25')->withoutOverlapping(10)->onOneServer();
 
 Schedule::command('components:check --scheduled')->dailyAt('04:20')->withoutOverlapping(10)->onOneServer();
 
@@ -106,7 +133,7 @@ Schedule::command('model:prune', ['--model' => [WebhookDelivery::class]])->daily
 Schedule::command('model:prune', ['--model' => [AppLog::class, GuestScriptLog::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
 // Drop terminal operational history (finished tasks, settled moves, resolved drifts, completed batches, finished app runs) after 180 days.
-Schedule::command('model:prune', ['--model' => [Task::class, ServerMove::class, ServerDrift::class, ProvisioningBatch::class, AppRun::class]])->daily()->withoutOverlapping(60)->onOneServer();
+Schedule::command('model:prune', ['--model' => [Task::class, ServerMove::class, ServerDrift::class, ProvisioningBatch::class, BulkOperation::class, AppRun::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
 // Count traffic and act on traffic quotas and usage limits (docs/adr/0039); samples are kept 48 hours,
 // their hours 35 days and days 400 days (docs/adr/0050).
@@ -114,6 +141,9 @@ Schedule::command('model:prune', ['--model' => [Task::class, ServerMove::class, 
 Schedule::command('nodes:stats')->everyTenSeconds()->withoutOverlapping(2)->onOneServer();
 
 Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+// What nodes, storages and IPv4 pools hold, once a day kept (docs/adr/0094); the last run of a day counts.
+Schedule::command('capacity:record')->everySixHours(20)->withoutOverlapping(10)->onOneServer();
+Schedule::command('model:prune', ['--model' => [CapacitySample::class]])->daily()->withoutOverlapping(60)->onOneServer();
 Schedule::command('model:prune', ['--model' => [UsageSample::class]])->hourly()->withoutOverlapping(30)->onOneServer();
 Schedule::command('model:prune', ['--model' => [UsageViolation::class, UsageRollup::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
@@ -154,6 +184,14 @@ Schedule::call(function (): void {
         })
         ->eachById(fn (ProvisioningBatch $batch) => AdvanceProvisioningBatch::dispatch($batch->id));
 })->name('servers:advance-bulk')->everyTenSeconds()->withoutOverlapping(1)->onOneServer();
+
+// See how the servers of bulk operations are doing and start the next ones (docs/adr/0093).
+Schedule::call(function (): void {
+    BulkOperation::query()->whereNull('finished_at')
+        ->where(fn ($query) => $query->where('status', '!=', BulkOperationStatus::Paused)
+            ->orWhereHas('items', fn ($query) => $query->whereIn('status', BulkItemStatus::active())))
+        ->eachById(fn (BulkOperation $operation) => AdvanceBulkOperation::dispatch($operation->id));
+})->name('servers:advance-operations')->everyTenSeconds()->withoutOverlapping(1)->onOneServer();
 
 // Recover template copies whose next queue delivery was lost.
 Artisan::command('templates:recheck-copies', function (): void {

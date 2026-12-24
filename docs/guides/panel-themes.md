@@ -289,6 +289,18 @@ exercise six more page contracts. Use a matching source checkout. The API
 | `PlacementGroupsProps` | Call `usePlacementGroups(props)` and bind the editor to `form`. Select from `locationNodes` and the storages of `chosenNodes`. Changing location or node membership drops invalid selections. |
 | `DriftsProps` | Pass the visible list and its ignored flag to `useDriftActions`. Use `choices(row)` and `resolve(row, action)`, disable actions while pending, and confirm the expected addresses before enabling anti-spoofing. Use `usePagination` on the open list. Compass filters the current page locally. |
 
+The bundled themes no longer use `useNodeEvacuation`: their node page links to the evacuation
+plan with `screenLinks.emptyNode(node)` and `screenLinks.emptyStorage(node, storage)`. The
+composable stays for themes that kept their own dialog.
+
+| Props | What the view owns and how to call the SDK |
+| --- | --- |
+| `BulkOperationListProps` | Call `useBulkOperationList(props)` for titles, status labels and pagination. |
+| `BulkOperationPlanProps` | Call `useBulkOperationPlan(props)`. Show every refusal, bind `target`, `storage` and `routedConfirmed` (each plans again), ask for `phrase` when `needsPhrase` is true and submit only when `canSubmit` is true. |
+| `BulkOperationProgressProps` | Call `useBulkOperationProgress(props)` once; it polls until nothing runs. Offer pause, continue, cancel and retry only when its flags allow them, and show `remaining` for an emptied node or storage. |
+
+In the server list, `useBulkActions(list)` gives the links to those plans for the selected servers.
+
 Use reactive getters when a parent replaces a nested prop during polling.
 For example, a node override can connect the evacuation form as follows.
 

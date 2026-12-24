@@ -10,6 +10,7 @@ import {
     Trash2,
 } from '@lucide/vue';
 
+import { ref } from 'vue';
 import CopyButton from '@/components/admin/CopyButton.vue';
 import ServerConfirmation from '@/components/servers/ServerConfirmation.vue';
 import Notice from '@/components/admin/Notice.vue';
@@ -56,6 +57,7 @@ import UsageSection from '@/components/servers/UsageSection.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import {
+    screenLinks,
     useServerActions,
     useServerAccess,
     useServerDetails,
@@ -113,6 +115,7 @@ const {
     vmBadge,
     agentDown,
     everydayBlocked,
+    applyingAddresses,
     firewallDrift,
     cardDrift,
     offerAntiSpoofing,
@@ -120,6 +123,7 @@ const {
     toggleTestServer,
     revealedAppOutputs,
 } = { ...useServerDetails(props), ...useServerActions(props) };
+const addressesDialog = ref<InstanceType<typeof AddressesDialog>>();
 const {
     consoleUrl,
     revealedPassword,
@@ -561,9 +565,19 @@ const { choose, processing, submitting } = controller;
                             <AddressesDialog
                                 :key="server.uuid + '-AddressesDialog'"
                                 v-if="active"
+                                ref="addressesDialog"
                                 :server="server.uuid"
                                 :addresses="server.addresses"
                                 :pools="addressPools"
+                                :refused="refusedPools"
+                                :firewall-note="server.firewall_note"
+                                :guest="
+                                    vmStopped
+                                        ? 'stopped'
+                                        : agentDown
+                                          ? 'silent'
+                                          : null
+                                "
                                 :disabled="vmBlocked"
                             />
                         </div>
@@ -651,12 +665,48 @@ const { choose, processing, submitting } = controller;
                             {{ $t('No IP addresses.') }}
                         </li>
                     </ul>
+                    <Notice
+                        v-if="server.addresses.length === 0 && active"
+                        tone="warning"
+                        data-test="no-address"
+                    >
+                        {{
+                            $t(
+                                'Without an address the network inside the server does not work, and the firewall lets none of its traffic through. Add one from a pool of the location.',
+                            )
+                        }}
+                        <ul
+                            v-if="addressPools.length === 0"
+                            class="mt-2 flex list-disc flex-col gap-1 pl-4"
+                        >
+                            <li v-for="pool in refusedPools" :key="pool.label">
+                                {{ pool.label }}: {{ pool.reason }}
+                            </li>
+                            <li v-if="!refusedPools?.length">
+                                {{ $t('The location has no IP pool.') }}
+                            </li>
+                        </ul>
+                    </Notice>
+                    <p
+                        v-if="applyingAddresses"
+                        class="text-sm text-muted-foreground"
+                        role="status"
+                        data-test="applying-addresses"
+                    >
+                        {{
+                            $t(
+                                'The addresses are being applied: firewall first, then inside the server. The task list shows each step.',
+                            )
+                        }}
+                    </p>
                 </section>
 
                 <ObservedAddressesCard
                     v-if="active"
                     :key="server.uuid + '-ObservedAddressesCard'"
                     :observed="observed"
+                    :can-assign="!vmBlocked"
+                    @assign="addressesDialog?.openDialog($event)"
                 />
 
                 <div class="grid gap-4 lg:grid-cols-3">
@@ -1222,7 +1272,15 @@ const { choose, processing, submitting } = controller;
                 :uuid="server.uuid"
                 :notes="notes"
             />
-            <TaskList v-else-if="tab === 'tasks'" :tasks="tasks" />
+            <template v-else-if="tab === 'tasks'">
+                <TaskList :tasks="tasks" />
+                <Link
+                    v-if="tasks.length >= 25"
+                    :href="screenLinks.allServerTasks(server.uuid)"
+                    class="w-fit text-sm underline underline-offset-4"
+                    >{{ $t('All tasks of this server') }}</Link
+                >
+            </template>
         </div>
     </div>
 </template>

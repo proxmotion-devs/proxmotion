@@ -311,6 +311,8 @@ return [
         'iowait_percent' => (int) env('PROXMOTION_ALERT_IOWAIT_PERCENT', 30),
         'memory_percent' => (int) env('PROXMOTION_ALERT_MEMORY_PERCENT', 85),
         'ip_pool_percent' => (int) env('PROXMOTION_ALERT_IP_POOL_PERCENT', 90),
+        // Shown as an alert when a node, storage or IP pool is forecast to be full within this many days; 0: off (docs/adr/0094).
+        'forecast_days' => (int) env('PROXMOTION_ALERT_FORECAST_DAYS', 30),
         // Physical disks (docs/adr/0059 §2): read at most this often; life left is Proxmox's wearout.
         'disk_read_minutes' => (int) env('PROXMOTION_DISK_READ_MINUTES', 10),
         'disk_life_warning_percent' => (int) env('PROXMOTION_DISK_LIFE_WARNING_PERCENT', 20),
@@ -432,6 +434,8 @@ return [
         'enabled' => (bool) env('PROXMOTION_NOTIFICATIONS', false),
         'recipients' => array_values(array_filter(array_map('trim', explode(',', (string) env('PROXMOTION_NOTIFICATION_RECIPIENTS', ''))))),
         'throttle_minutes' => (int) env('PROXMOTION_NOTIFICATION_THROTTLE_MINUTES', 60),
+        // Hours after which something that still lasts and nobody acknowledged is sent again; 0 never (docs/adr/0096).
+        'reminder_hours' => (int) env('PROXMOTION_NOTIFICATION_REMINDER_HOURS', 24),
     ],
 
     /*

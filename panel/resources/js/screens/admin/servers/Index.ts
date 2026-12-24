@@ -4,8 +4,10 @@ import { computed, reactive, readonly, ref, toRef, watch } from 'vue';
 import { actionErrors } from '@/lib/actionErrors';
 import { useTypedConfirmation } from '@/composables/useTypedConfirmation';
 import { useDataTable } from '@/composables/useDataTable';
+import { usePermissions } from '@/composables/usePanelContext';
 import { usePagination } from '@/composables/usePagination';
 import type { ThemeFilters } from '@/types/theme';
+import { create as planBulkOperation } from '@/routes/admin/bulk-operations';
 import { bulkTerminate, index, show } from '@/routes/admin/servers';
 import type { Paginated, ServerListItem, ServerStatus } from '@/types/admin';
 
@@ -231,6 +233,62 @@ export function useBulkTermination(list: ServerList) {
     };
 }
 export type BulkTermination = ReturnType<typeof useBulkTermination>;
+
+export type BulkActionLink = {
+    key: string;
+    /** An English key. */
+    label: string;
+    href: { url: string; method: 'get' };
+};
+
+/** What can be done with the selected servers besides deleting them: each opens its plan first (docs/adr/0093). */
+export function useBulkActions(list: ServerList) {
+    const { can } = usePermissions();
+    const { selected } = list.table.selection;
+    const link = (
+        key: string,
+        label: string,
+        permission: string,
+        query: Record<string, string>,
+    ) =>
+        can(permission)
+            ? [
+                  {
+                      key,
+                      label,
+                      href: planBulkOperation({
+                          query: {
+                              ...query,
+                              servers: selected.value.join(','),
+                          },
+                      }),
+                  },
+              ]
+            : [];
+    const actions = computed<BulkActionLink[]>(() =>
+        selected.value.length === 0
+            ? []
+            : [
+                  ...link('start', 'Start', 'servers.power.start', {
+                      kind: 'power',
+                      action: 'start',
+                  }),
+                  ...link('shutdown', 'Shut down', 'servers.power.shutdown', {
+                      kind: 'power',
+                      action: 'shutdown',
+                  }),
+                  ...link('reboot', 'Restart', 'servers.power.reboot', {
+                      kind: 'power',
+                      action: 'reboot',
+                  }),
+                  ...link('move', 'Move', 'servers.move', { kind: 'move' }),
+                  ...link('move_disk', 'Move disks', 'servers.disk_move', {
+                      kind: 'move_disk',
+                  }),
+              ],
+    );
+    return { actions };
+}
 
 /** Reuse the page's filter draft and current-page selection without starting a second list. */
 export function useServerListToolbar(list: ServerList) {

@@ -1247,6 +1247,20 @@ const {
                         />
                     </FormField>
                     <FormField
+                        label="Forecast alert within (days)"
+                        for="alert_forecast_days"
+                        :error="form.errors.alert_forecast_days"
+                        hint="A node, storage or IP pool expected to be full within this many days is shown as an alert. 0 turns it off."
+                    >
+                        <Input
+                            id="alert_forecast_days"
+                            v-model.number="form.alert_forecast_days"
+                            type="number"
+                            min="0"
+                            max="365"
+                        />
+                    </FormField>
+                    <FormField
                         label="Read disks every (minutes)"
                         for="disk_read_minutes"
                         :error="form.errors.disk_read_minutes"
@@ -1586,8 +1600,8 @@ const {
             <section :class="sectionClass" data-test="settings-chats">
                 <Heading
                     variant="small"
-                    title="Telegram and Discord"
-                    description="Send events and the activity log to a chat. Each has its own choice of events and works without the email switch below."
+                    title="Telegram, Discord and webhook"
+                    description="Send events and the activity log to a chat or to a receiver of your own. Each has its own choice of events and works without the email switch below."
                 />
                 <div
                     v-for="(label, chat) in chatLabels"
@@ -1665,6 +1679,20 @@ const {
                             type="number"
                             min="5"
                             max="1440"
+                        />
+                    </FormField>
+                    <FormField
+                        label="Remind after (hours)"
+                        for="notification_reminder_hours"
+                        :error="form.errors.notification_reminder_hours"
+                        hint="Sent again while a cluster stays unreachable, a storage unhealthy, a webhook or panel backup failing, until someone marks it as taken care of. 0 sends no reminders."
+                    >
+                        <Input
+                            id="notification_reminder_hours"
+                            v-model.number="form.notification_reminder_hours"
+                            type="number"
+                            min="0"
+                            max="720"
                         />
                     </FormField>
                 </div>

@@ -10,6 +10,7 @@ const props = defineProps<ObservedAddressesProps>();
 const { t } = useLocale();
 const { loading, reload, stateLabels, formatDateTime } =
     useObservedAddresses(props);
+defineEmits<{ assign: [address: string] }>();
 </script>
 <template>
     <section class="grid gap-2" data-test="observed-addresses">
@@ -17,7 +18,7 @@ const { loading, reload, stateLabels, formatDateTime } =
         <p>
             {{
                 t(
-                    'What the guest agent reports. For comparison only: nothing here is assigned or changed.',
+                    'What the guest agent reports, for comparison. Nothing is assigned or changed until you do it.',
                 )
             }}
         </p>
@@ -59,6 +60,16 @@ const { loading, reload, stateLabels, formatDateTime } =
                         >{{ address.server.hostname }}</Link
                     >
                     <span v-else>{{ address.pool }}</span>
+                    <button
+                        v-if="
+                            canAssign &&
+                            address.pool &&
+                            address.state === 'unmanaged'
+                        "
+                        @click="$emit('assign', address.address)"
+                    >
+                        {{ t('Assign…') }}
+                    </button>
                 </p>
             </template>
         </template>

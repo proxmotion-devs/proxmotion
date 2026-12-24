@@ -15,7 +15,8 @@ export type ConnectionName =
     | 'smb'
     | 'google'
     | 'telegram'
-    | 'discord';
+    | 'discord'
+    | 'webhook';
 
 type Value = string | number | boolean | string[] | null;
 
@@ -99,6 +100,12 @@ const HEADINGS = {
             'The events you choose are written into a Discord channel through its webhook.',
         back: 'notifications',
     },
+    webhook: {
+        title: 'Webhook',
+        description:
+            'The events you choose are sent as JSON to a receiver of your own, signed with a secret.',
+        back: 'notifications',
+    },
 } as const;
 
 /** Languages the panel is translated into, each in its own name. */
@@ -107,7 +114,7 @@ const LANGUAGES = [
     ['tr', 'Türkçe'],
 ];
 
-const CHATS: ConnectionName[] = ['telegram', 'discord'];
+const CHATS: ConnectionName[] = ['telegram', 'discord', 'webhook'];
 
 const text = (value: Value | undefined, fallback = '') =>
     value === null || value === undefined || value === ''
@@ -128,7 +135,9 @@ function initial(
                       chat_id: text(values.chat_id),
                       thread_id: text(values.thread_id),
                   }
-                : { webhook_url: '' }),
+                : connection === 'discord'
+                  ? { webhook_url: '' }
+                  : { url: '', signing_secret: '' }),
             locale: text(values.locale, getActiveLanguage()),
             events: Array.isArray(values.events)
                 ? [...values.events]
@@ -323,17 +332,34 @@ export function useConnection(props: Readonly<ConnectionProps>) {
                               hint: 'Only for groups with topics.',
                           },
                       ]
-                    : [
-                          {
-                              key: 'webhook_url',
-                              label: 'Webhook address',
-                              type: 'password',
-                              hint: secretHint(
-                                  'webhook_url',
-                                  'In Discord: channel settings, Integrations, Webhooks, Copy webhook URL.',
-                              ),
-                          },
-                      ];
+                    : props.connection === 'webhook'
+                      ? [
+                            {
+                                key: 'url',
+                                label: 'Webhook address',
+                                type: 'password',
+                                hint: props.secrets.includes('url')
+                                    ? 'Saved. Leave both empty to keep them; a new address needs its secret too.'
+                                    : 'An HTTPS address that answers with a 2xx status.',
+                            },
+                            {
+                                key: 'signing_secret',
+                                label: 'Signing secret',
+                                type: 'password',
+                                hint: 'At least 24 characters. The receiver checks the Proxmotion-Signature header with it.',
+                            },
+                        ]
+                      : [
+                            {
+                                key: 'webhook_url',
+                                label: 'Webhook address',
+                                type: 'password',
+                                hint: secretHint(
+                                    'webhook_url',
+                                    'In Discord: channel settings, Integrations, Webhooks, Copy webhook URL.',
+                                ),
+                            },
+                        ];
 
             return [
                 ...service,

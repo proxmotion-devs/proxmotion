@@ -6,6 +6,7 @@ namespace App\Notifications;
 
 use App\Domain\Settings\Branding;
 use App\Enums\NotificationEvent;
+use App\Models\NoticeDelivery;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -22,6 +23,14 @@ class AdminAlert extends Notification implements ShouldQueue
     use Queueable;
 
     public int $tries = 3;
+
+    /** new, reminder or recovered; with defaults, so alerts queued by an older release still work. */
+    public string $kind = 'new';
+
+    /** Its notice's uuid and the row that says how this message ended (docs/adr/0096). */
+    public ?string $notice = null;
+
+    public ?int $delivery = null;
 
     /** @var list<int> */
     public array $backoff = [60, 300];
@@ -52,7 +61,11 @@ class AdminAlert extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         $mail = (new MailMessage)
-            ->subject('['.Branding::name().'] '.__($this->subject, self::translated($this->replace)));
+            ->subject('['.Branding::name().'] '.$this->title());
+
+        if ($this->kind === 'recovered') {
+            $mail->line(__('This is over.'));
+        }
 
         foreach ($this->lines as $line) {
             $mail->line(__($line[0], self::literal(self::translated($line[1] ?? []))));
@@ -77,9 +90,33 @@ class AdminAlert extends Notification implements ShouldQueue
     public function text(string $locale): array
     {
         return [
-            '['.Branding::name().'] '.__($this->subject, self::translated($this->replace, $locale), $locale),
-            ...array_map(fn (array $line): string => __($line[0], self::translated($line[1] ?? [], $locale), $locale), $this->lines),
+            '['.Branding::name().'] '.$this->title($locale),
+            ...$this->paragraphs($locale),
         ];
+    }
+
+    /** What it is about, saying so when it is a reminder or over. */
+    public function title(?string $locale = null): string
+    {
+        $subject = (string) __($this->subject, self::translated($this->replace, $locale), $locale);
+
+        return match ($this->kind) {
+            'reminder' => (string) __('Still open: :subject', ['subject' => $subject], $locale),
+            'recovered' => (string) __('Over: :subject', ['subject' => $subject], $locale),
+            default => $subject,
+        };
+    }
+
+    /** @return list<string> */
+    public function paragraphs(?string $locale = null): array
+    {
+        return array_map(fn (array $line): string => (string) __($line[0], self::translated($line[1] ?? [], $locale), $locale), $this->lines);
+    }
+
+    /** Given up after its last attempt; the queue keeps the details. */
+    public function failed(): void
+    {
+        NoticeDelivery::finish($this->delivery, 'The mail server did not take it.');
     }
 
     /**

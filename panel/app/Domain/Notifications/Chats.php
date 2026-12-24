@@ -6,6 +6,7 @@ namespace App\Domain\Notifications;
 
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\Connections;
+use App\Domain\Webhooks\WebhookSignature;
 use App\Enums\NotificationEvent;
 use App\Jobs\SendChatMessage;
 use App\Models\AuditLog;
@@ -23,7 +24,8 @@ use Throwable;
 
 /**
  * Sends notifications and the activity log to one Telegram chat and one
- * Discord channel (docs/adr/0082). Both are for the whole installation, like
+ * Discord channel (docs/adr/0082), and to a webhook of the provider's own
+ * (docs/adr/0096). All are for the whole installation, like
  * the further mail recipients: nobody's permissions or scope apply, so only
  * Owners set them up.
  */
@@ -69,6 +71,22 @@ final readonly class Chats
 
         // Removed since it was queued.
         if ($settings === null) {
+            return;
+        }
+
+        if ($chat === 'webhook') {
+            $locale = self::locale($settings);
+            $this->call($settings, [
+                'id' => $alert->notice ?? (string) Str::uuid(),
+                'type' => $alert->event->value ?? 'test',
+                'kind' => $alert->kind,
+                'severity' => $alert->event?->severity() ?? 'info',
+                'category' => $alert->event?->category() ?? 'panel',
+                'subject' => $alert->title($locale),
+                'lines' => $alert->paragraphs($locale),
+                'url' => $alert->url,
+            ]);
+
             return;
         }
 
@@ -186,6 +204,12 @@ final readonly class Chats
     {
         $text = Str::limit($text, self::TEXT_LENGTH);
 
+        if ($chat === 'webhook') {
+            $this->call($settings, ['id' => (string) Str::uuid(), 'type' => 'activity', 'kind' => 'new', 'severity' => 'info', 'category' => 'security', 'subject' => Str::before($text, "\n"), 'lines' => array_slice(explode("\n", $text), 1), 'url' => $url]);
+
+            return;
+        }
+
         if ($chat === 'telegram') {
             $secret = (string) ($settings['bot_token'] ?? '');
             $address = "https://api.telegram.org/bot{$secret}/sendMessage";
@@ -206,15 +230,33 @@ final readonly class Chats
             ];
         }
 
-        $this->post($address, $body, $secret);
+        $this->post($address, json_encode($body, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), $secret);
     }
 
     /**
-     * @param  array<string, mixed>  $body
+     * The provider's own receiver, signed like the billing webhooks (docs/adr/0013, 0096 §6).
+     *
+     * @param  array<string, mixed>  $settings
+     * @param  array<string, mixed>  $message
      *
      * @throws ChatNotSent
      */
-    private function post(string $address, array $body, string $secret): void
+    private function call(array $settings, array $message): void
+    {
+        $body = json_encode(['panel' => Branding::name(), 'sent_at' => now()->toIso8601String(), ...$message], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        $address = (string) ($settings['url'] ?? '');
+
+        $this->post($address, $body, $address, [
+            WebhookSignature::HEADER => WebhookSignature::header((string) ($settings['signing_secret'] ?? ''), $body, now()->getTimestamp()),
+        ]);
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     *
+     * @throws ChatNotSent
+     */
+    private function post(string $address, string $body, string $secret, array $headers = []): void
     {
         $target = $this->target->connectTo($address);
 
@@ -228,14 +270,17 @@ final readonly class Chats
                 ->withoutRedirecting()
                 ->withOptions(['proxy' => '', 'curl' => [CURLOPT_CONNECT_TO => [$target]]])
                 ->withUserAgent('Proxmotion/1.0')
-                ->post($address, $body);
+                ->withHeaders($headers)
+                ->withBody($body, 'application/json')
+                ->post($address);
         } catch (Throwable) {
             // The error names the address, and with it the secret.
             throw new ChatNotSent('The service could not be reached.');
         }
 
         if (! $response->successful()) {
-            throw new ChatNotSent(self::reason($response, $secret), self::retryAfter($response));
+            // What an unknown receiver answers may repeat parts of its address or our message.
+            throw new ChatNotSent($headers === [] ? self::reason($response, $secret) : "HTTP {$response->status()}", self::retryAfter($response));
         }
     }
 

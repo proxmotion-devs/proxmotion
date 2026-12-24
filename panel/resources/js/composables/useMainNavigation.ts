@@ -1,5 +1,6 @@
 import {
     Activity,
+    Bell,
     AppWindow,
     CircleAlert,
     DatabaseBackup,
@@ -13,6 +14,7 @@ import {
     LayoutDashboard,
     LayoutGrid,
     LifeBuoy,
+    ListChecks,
     MapPin,
     Network,
     Package,
@@ -32,10 +34,12 @@ export type NavGroup = { title: string; items: NavItem[] };
 const icons: Record<string, NavItem['icon']> = {
     Dashboard: LayoutGrid,
     Servers: Server,
+    Tasks: ListChecks,
     'Drift report': TriangleAlert,
     Reports: ChartColumn,
     Errors: CircleAlert,
     'System health': HeartPulse,
+    Notifications: Bell,
     'Activity log': Activity,
     Locations: MapPin,
     Clusters: Boxes,

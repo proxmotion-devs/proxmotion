@@ -121,6 +121,7 @@ it.each([
     ['google', '/admin/settings/connections/google/test'],
     ['telegram', '/admin/settings/connections/telegram/test'],
     ['discord', '/admin/settings/connections/discord/test'],
+    ['webhook', '/admin/settings/connections/webhook/test'],
 ] as const)('tests %s through its own route', (connection, url) => {
     use({ connection }).sendTest();
 

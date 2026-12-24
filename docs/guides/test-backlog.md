@@ -2703,6 +2703,33 @@ outside the panel, and in Chrome with the default and compass themes in Turkish.
 - [x] **SA5** — Task details of an adoption, a change of resources and of addresses, a password reset (without
   the password), a restart and a termination.
 
+### 20.2q Many servers, capacity and notifications (ADR 0093–0097)
+
+Outside the 232 counted checks. All on 2026-12-24, 1.0.9-beta.3 candidate, development panel, PVE 9.3.1,
+three-node cluster, unless noted.
+
+- [x] **BO1** — Three running servers moved to another node in one operation, two at a time, addresses kept.
+- [x] **BO2** — Shut down and started together. A server busy with another task was refused in the plan with the
+  reason, and failed in the operation without stopping the others.
+- [x] **BO3** — A node emptied with maintenance on: paused after the first server, continued, each server sent to
+  a node with room.
+- [x] **BO4** — Disks moved from LVM-thin to Ceph: cancelled during the first (which finished, the others never
+  started), the other two done by *Try again*.
+- [ ] **BO5** — Emptying a storage from the node's page with ten or more servers.
+- [x] **CF1** — Sellable capacity of the lab per location, cluster, group and node, with what stops the next
+  server. (Read against free capacity only; not filled until placement refuses.)
+- [ ] **CF2** — A forecast from several weeks of real figures.
+- [x] **NC-1** — A cluster out of reach: message, reminder and end of it by email (English and Turkish) and signed
+  webhook, all kept on *Notifications*. (The connection was broken and repaired in the panel, the last message
+  dated back a day for the reminder.)
+- [x] **HA1** — Advisories and support periods of the development stack from OSV and endoflife.date. (Found nginx
+  1.29 in the images out of support; now 1.30.)
+- [x] **AR1** — A server's address taken away in the panel: seen inside it, assigned again with *Assign…*'s
+  request, known as its own afterwards. (Fixed: without any address it was shown as internal.)
+- [x] **UX1** — Every admin page in Turkish at 375 and 1400 pixels in Default and Compass, the new ones at 375 in
+  Harbor in English: no sideways scrolling, no unnamed buttons, no page errors. (Fixed: Compass scrolled sideways
+  on several pages. A screen reader was not tried.)
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

@@ -121,7 +121,7 @@ class ChatNotificationTest extends TestCase
             $this->assertStringNotContainsString($secret, AuditLog::query()->get()->toJson());
         }
 
-        $this->get(route('admin.settings.edit', 'notifications'))->assertInertia(fn (Assert $page) => $page->where('environment.chats', ['telegram' => true, 'discord' => true]));
+        $this->get(route('admin.settings.edit', 'notifications'))->assertInertia(fn (Assert $page) => $page->where('environment.chats', ['telegram' => true, 'discord' => true, 'webhook' => false]));
         $this->delete(route('admin.settings.connections.destroy', 'discord'))->assertInertiaFlash('toast.message', __('Connection removed.'));
         $this->assertNull(Connections::saved('discord'));
     }

@@ -10,6 +10,7 @@ use App\Domain\Errors\ErrorEvent;
 use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\NotificationEvent;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -79,10 +80,15 @@ final class ComponentChecks
             $this->save([
                 'checked' => now()->toIso8601String(), 'version' => config('proxmotion.version'),
                 'findings' => $findings, 'announced' => array_values($announced),
+                'remediated' => Remediated::after($state, $findings),
             ]);
             $this->errors->recover('upgrade', 'components');
             if ($mail !== []) {
                 app(AdminNotifier::class)->componentVulnerabilities($mail);
+            }
+
+            if ($this->serious() === []) {
+                app(AdminNotifier::class)->recovered(NotificationEvent::ComponentVulnerability, 'packages');
             }
 
             return true;
@@ -108,7 +114,8 @@ final class ComponentChecks
         $findings = $current ? $state['findings'] : [];
         $targets = $this->updates->newerVersions($this->updates->channel() ?? '');
         foreach ($findings as $i => $row) {
-            unset($findings[$i]['ids']);
+            $findings[$i]['cve'] = HostAdvisories::cve($row['ids']);
+            unset($findings[$i]['ids'], $findings[$i]['fixes']);
             if (! in_array($row['fixed'], $targets, true)) {
                 $findings[$i]['fixed'] = null;
             }
@@ -119,6 +126,7 @@ final class ComponentChecks
             'checked' => $current ? $state['checked'] : null,
             'unknown' => $state['unknown'] ?? false, 'failed' => ! empty($state['failures']),
             'findings' => $findings,
+            'remediated' => Remediated::page($state),
         ];
     }
 }

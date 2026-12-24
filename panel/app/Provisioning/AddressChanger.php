@@ -16,6 +16,7 @@ use App\Models\Server;
 use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
+use App\Provisioning\Network\AddressPools;
 use App\Provisioning\Network\NetworkCards;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Cache;
@@ -35,6 +36,7 @@ final readonly class AddressChanger
     public function __construct(
         private IpAllocator $ips,
         private TaskRunner $tasks,
+        private AddressPools $pools,
     ) {}
 
     /**
@@ -153,12 +155,39 @@ final readonly class AddressChanger
                     }
                 }
             }
-            $new = $this->ips->freeAddress($server->location, $server->network_model, $addition->version, $address, pool: $addition->pool, compatibleWith: $compatibleMac);
+            $new = $this->freeAddress($server, $addition, $address, $compatibleMac);
             $new->forceFill(['server_id' => $server->id, 'is_primary' => false, 'assigned_at' => now()])->save();
             $added[] = $new->loadMissing('pool');
         }
 
         return $added;
+    }
+
+    /**
+     * Without a chosen pool, only pools whose bridge the server's node has are
+     * tried, so the next free address is never one the server cannot use.
+     *
+     * @throws ProvisioningException
+     */
+    private function freeAddress(Server $server, AddressAddition $addition, ?string $address, ?string $compatibleMac): IpAddress
+    {
+        $free = fn (?IpPool $pool): IpAddress => $this->ips->freeAddress($server->location, $server->network_model, $addition->version, $address, pool: $pool, compatibleWith: $compatibleMac);
+
+        if ($addition->pool !== null || $address !== null) {
+            return $free($addition->pool);
+        }
+
+        $refusal = null;
+
+        foreach ($this->pools->usable($server, $addition->version) as $pool) {
+            try {
+                return $free($pool);
+            } catch (ProvisioningException $exception) {
+                $refusal = $exception;
+            }
+        }
+
+        throw $refusal ?? ProvisioningException::noAddresses($addition->version === IpVersion::V4 ? 'IPv4' : 'IPv6');
     }
 
     private function usable(Server $server, IpVersion $version, ?IpPool $network, IpPool $pool): bool

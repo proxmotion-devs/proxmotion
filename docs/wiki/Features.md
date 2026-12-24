@@ -142,9 +142,11 @@ Use the arrow keys and Enter to open a result. With no selection, Enter searches
 | **OS templates** | Templates, guest script overrides, *Check against a server* |
 | **Packages** | Plans |
 | **Apps** | App Marketplace catalog and the recipe editor |
-| **Servers** | List, create wizard, adopt existing VMs, server page with every operation |
+| **Servers** | List, create wizard, adopt existing VMs, server page with every operation, operations on many servers |
+| **Tasks** | Every task of the servers you may see, filtered by state, kind, who started it, period and cluster, with a search |
 | **Drifts** | Differences between the panel and Proxmox |
-| **Reports** | Capacity (nodes, storages, IP pools after over-commit), traffic and usage of a monthly period (per server, location, package, billing system; usage violations), server inventory (by status, location, package, OS template, billing system; created and deleted per month), operations (tasks and app installations of the last 7–365 days with failure rates and median durations, failed tasks); every table as CSV (ADR 0046) |
+| **Notifications** | Every notification of the last 90 days with its delivery, whether it still lasts and who took care of it ([ADR 0096](../adr/0096-notification-centre.md)) |
+| **Reports** | Capacity (nodes, storages, IP pools after over-commit), sellable capacity (how many more servers of each package fit and what stops the next one), forecast (when memory, vCPU, storage and IPv4 pools run out, [ADR 0094](../adr/0094-sellable-capacity-and-forecasts.md)), traffic and usage of a monthly period (per server, location, package, billing system; usage violations), server inventory (by status, location, package, OS template, billing system; created and deleted per month), operations (tasks and app installations of the last 7–365 days with failure rates and median durations, failed tasks, work per day or week, moves, backups kept); every table as CSV (ADR 0046) |
 | **Billing systems** | Billing systems, API tokens, webhook endpoints and delivery log |
 | **Users** | Administrators |
 | **Panel settings** | Panel-wide settings: cross-cluster moves, deadlines, lowest VMID, DNS check name, protected networks, drift grace period, storage health thresholds, console limits, documentation address, format of generated root passwords (ADR 0038), the backup window and how many backups run at once, how long backups of terminated servers are kept (ADR 0051 §6), branding: the panel's name, colour, logo, dark-mode logo, favicon and the support email and page customers see on the console page (ADR 0053); shows the `.env`-only security settings read-only |
@@ -526,6 +528,18 @@ Moves to other clusters need *Allow moves to other clusters and locations* on *P
 - **Internal notes** ([ADR 0091](../adr/0091-internal-notes.md)) on servers, nodes and clusters, with permissions of their own; never shown to customers or billing systems.
 - **Task details** ([ADR 0092](../adr/0092-details-of-the-task-history.md)): who started a task, how long it took, where the server was and what changed.
 
+#### Operations on many servers (1.0.9)
+
+Tick servers in the list and start, shut down, restart, move or give them another storage in one operation, or empty a whole node or storage from the node's page ([ADR 0093](../adr/0093-operations-on-many-servers.md)):
+
+- A **plan** comes first: where each server goes, whether its disk is copied, and why one cannot be done now. Without a chosen node every server gets one with room.
+- **A few at a time** (1 to 10). The operation can be paused, continued and cancelled; failed servers can be tried again.
+- Every server goes through the checks of its own page, with the rights of the administrator who started it.
+
+#### Giving a server an address back (1.0.9)
+
+*Edit IP addresses* also works for a server without any address. It lists the pools of the location that cannot be used with the reason, and shows the addresses after the change. *Assign…* takes over a free pool address that was seen inside the server ([ADR 0097](../adr/0097-address-recovery.md)).
+
 ### 9.5 Windows guests
 
 Windows templates are supported by the data model and default guest scripts exist (`addresses.ps1`, `disk.ps1`, `hostname.ps1`, password for `Administrator`), with a [Windows template guide](../guides/windows-templates.md). They have **not run on a real Windows guest yet**.
@@ -888,6 +902,13 @@ system and password, compared from inside, reset to its package and terminated, 
 208 of 232 checks are verified. See
 [backlog §20.2p](../guides/test-backlog.md#202p-server-administration-adr-00880092).
 
+Later still (1.0.9-beta.3 candidate, PVE 9.3.1, a three-node cluster): servers moved, shut down and started
+together, a node emptied with a pause, disks moved to Ceph with a cancel and a retry; an address taken over from
+inside a server; an outage reported, reminded of and ended by email and webhook; advisories of the running
+services. Fixed: a server without an address offered none seen inside, a shut-down server was reported at once,
+and the images held an nginx out of support. See
+[backlog §20.2q](../guides/test-backlog.md#202q-many-servers-capacity-and-notifications-adr-00930097).
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
@@ -911,6 +932,10 @@ On 17 and 18 December (1.0.4-beta.1 to beta.3) a three-node cluster with Ceph RB
 | `php artisan apps:pack --path=<sources> --out=<repo>` | Validate recipe sources and pack them into a recipes repository (ADR 0042) |
 | `php artisan apps:make <slug>` | Create a format 2 recipe skeleton |
 | `php artisan servers:stats` | Send live figures of the servers whose page is open (every 10 seconds; only with `BROADCAST_CONNECTION=reverb`) |
+| `php artisan servers:advance-operations` | Start the next servers of operations on many servers (every 10 seconds) |
+| `php artisan capacity:record` | Today's capacity figures for the forecast (every 6 hours) |
+| `php artisan advisories:check` | Security advisories and support periods of the host software (daily) |
+| `php artisan notifications:remind` | Remind of lasting troubles nobody took care of (every 10 minutes) |
 | `php artisan reverb:start` | WebSocket server for live figures |
 
 The **scheduler** and a **queue worker** must run; `composer dev` starts both locally.
@@ -937,6 +962,8 @@ The **scheduler** and a **queue worker** must run; `composer dev` starts both lo
 
 **Connections** ([ADR 0081](../adr/0081-connections-and-settings-out-of-env.md)): Owners set up the mail server (*Notifications*) and the S3 and SFTP targets of the panel's own backups, and the account for copies in Google Drive ([ADR 0083](../adr/0083-google-drive.md)) (*Backups*) after confirming their password. Each page has a test. Passwords and keys are stored encrypted, never shown again, and never sent to a changed server or account. Until one is saved, its `.env` variables count.
 
+**Webhook for notifications** ([ADR 0096](../adr/0096-notification-centre.md)): a third channel next to Telegram and Discord, one signed HTTPS address set up by Owners.
+
 **Telegram and Discord** ([ADR 0082](../adr/0082-telegram-and-discord.md), [guide](../guides/chat-notifications.md)): Owners connect one Telegram chat and one Discord channel under *Panel settings → Notifications*. Each gets the events chosen for it in its own language, and optionally the activity log, collected once a minute. A test message shows the answer of the service.
 
 **Only in `.env`** (they protect the panel or depend on the installation):
@@ -950,6 +977,8 @@ The **scheduler** and a **queue worker** must run; `composer dev` starts both lo
 See `panel/.env.example` for the rest (keys, database, Redis, …).
 
 ### 18.3 Deployment
+
+**Host software** (1.0.9, [ADR 0095](../adr/0095-host-software-advisories.md)). *Updates* also shows the versions of PHP, the database, Redis, nginx, Node.js, the operating system and Proxmox VE the panel can read, with published advisories and the end of their support. It scans nothing and updates nothing on the host.
 
 **Known vulnerabilities** (1.0.8-beta.6, [ADR 0079](../adr/0079-component-vulnerabilities.md)).
 Administrators with `updates.manage` can check production PHP and console proxy

@@ -13,6 +13,8 @@ final class Reports
     /** @var array<string, class-string<Report>> */
     public const array PAGES = [
         'capacity' => CapacityReport::class,
+        'sellable' => SellableReport::class,
+        'forecast' => ForecastReport::class,
         'traffic' => TrafficReport::class,
         'servers' => ServerInventoryReport::class,
         'operations' => OperationsReport::class,

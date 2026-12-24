@@ -33,6 +33,43 @@ enum NotificationEvent: string
         return [self::TaskFailed, self::BackupFailed, self::PanelBackupFailed, self::ClusterUnreachable, self::StorageUnhealthy, self::WebhookFailed, self::AdminCreated, self::ErrorRecorded];
     }
 
+    /** Most urgent first. */
+    public const array SEVERITIES = ['critical', 'warning', 'info'];
+
+    public const array CATEGORIES = ['infrastructure', 'servers', 'billing', 'security', 'panel'];
+
+    public function severity(): string
+    {
+        return match ($this) {
+            self::ClusterUnreachable, self::StorageUnhealthy, self::PanelBackupFailed, self::ComponentVulnerability => 'critical',
+            self::PanelUpdate, self::AdminCreated => 'info',
+            default => 'warning',
+        };
+    }
+
+    public function category(): string
+    {
+        return match ($this) {
+            self::ClusterUnreachable, self::StorageUnhealthy, self::DriftDetected => 'infrastructure',
+            self::TaskFailed, self::BackupFailed, self::AppFailed, self::UsageExceeded => 'servers',
+            self::WebhookFailed => 'billing',
+            self::ComponentVulnerability, self::AdminCreated => 'security',
+            self::PanelBackupFailed, self::PanelUpdate, self::ErrorRecorded => 'panel',
+        };
+    }
+
+    /** Whether it is a state the panel notices the end of (docs/adr/0096 §3). */
+    public function lasts(): bool
+    {
+        return in_array($this, [self::ClusterUnreachable, self::StorageUnhealthy, self::WebhookFailed, self::PanelBackupFailed, self::ComponentVulnerability, self::PanelUpdate], true);
+    }
+
+    /** Whether its end is news, and worth reminders until then. */
+    public function tellsRecovery(): bool
+    {
+        return $this->lasts() && ! in_array($this, [self::ComponentVulnerability, self::PanelUpdate], true);
+    }
+
     /**
      * Admin label (English key).
      */

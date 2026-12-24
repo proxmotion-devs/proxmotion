@@ -9,6 +9,7 @@ import {
 const props = defineProps<UpdatesProps>();
 const {
     findings,
+    hostSoftware,
     vulnerabilityStatus,
     reviewFix,
     canInstall,
@@ -138,7 +139,12 @@ const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
                             target="_blank"
                             rel="noopener noreferrer"
                             class="underline"
-                            >{{ row.id }}</a
+                            >{{ row.cve ?? row.id }}</a
+                        >
+                        <span
+                            v-if="row.published"
+                            class="text-muted-foreground"
+                            >{{ row.published }}</span
                         >
                     </div>
                     <p
@@ -164,6 +170,34 @@ const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
                     {{ $t('No fixed release known yet.') }}
                 </p>
             </article>
+        </section>
+        <section v-if="hostSoftware">
+            <h2>{{ $t('Host software and security notices') }}</h2>
+            <p v-if="hostSoftware.status">{{ $t(hostSoftware.status) }}</p>
+            <p
+                v-for="row in hostSoftware.software"
+                :key="row.product + row.version"
+            >
+                {{ row.name }} {{ row.version ?? $t('Unknown') }} ·
+                {{ $t(row.support.label) }} {{ row.support.ends }} ·
+                <a :href="row.guidance" rel="noopener noreferrer">{{
+                    $t('Guidance')
+                }}</a>
+            </p>
+            <p v-for="row in hostSoftware.findings" :key="row.id">
+                {{ $t(row.label) }} · {{ $t(row.appliesLabel) }} ·
+                <a :href="row.url" rel="noopener noreferrer">{{
+                    row.cve ?? row.id
+                }}</a>
+                · {{ row.name }} · {{ row.summary }}
+                <template v-if="row.fixed">
+                    · {{ $t('Fixed in :version', { version: row.fixed }) }}
+                </template>
+            </p>
+            <p v-for="row in hostSoftware.offered" :key="row.name">
+                {{ row.name }} · {{ $t(row.support.label) }}
+                {{ row.support.ends }}
+            </p>
         </section>
         <select v-model="selected" :aria-label="$t('Updates')">
             <option v-for="(label, key) in labels" :key="key" :value="key">
