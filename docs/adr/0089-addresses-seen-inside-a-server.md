@@ -18,7 +18,7 @@ one left over from another provider or one that belongs to another server was on
    elsewhere. Addresses of bridges and tunnels inside the guest are *internal*. Loopback and link-local
    addresses are left out. Assigned addresses that no interface has are named as missing.
 3. The other server is named only when it is in the administrator's resource scope.
-4. It is **shown only**. Nothing is stored, assigned or released: whoever controls the guest decides what
+4. It is **shown only** (since [ADR 0097](0097-address-recovery.md) *Assign…* next to a free pool address opens the address dialog with it; the administrator still decides). Nothing is stored, assigned or released: whoever controls the guest decides what
    its agent answers. Texts are limited in length and shown as text.
 5. It is read when the page opens and with *Read again*, as a request of its own, only while the VM runs.
 
