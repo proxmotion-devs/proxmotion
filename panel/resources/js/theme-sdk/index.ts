@@ -314,6 +314,18 @@ export {
     useServerTaskAnnouncements,
     useServerFailure,
 } from '@/screens/admin/servers/TaskHistory';
+export {
+    useInternalNotes,
+    type InternalNotesProps,
+} from '@/screens/admin/InternalNotes';
+export {
+    useObservedAddresses,
+    type ObservedAddressesProps,
+} from '@/screens/admin/servers/ObservedAddresses';
+export {
+    useServerLimits,
+    type ServerLimitsProps,
+} from '@/screens/admin/servers/ServerLimits';
 export { serverStatsChart } from '@/screens/admin/servers/statsChart';
 export type {
     TaskProgress,

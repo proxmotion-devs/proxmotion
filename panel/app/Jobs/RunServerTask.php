@@ -40,6 +40,7 @@ use App\Provisioning\Pipelines\TerminateServerPipeline;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
 use App\Provisioning\Stages\TaskDeadlineExceeded;
+use App\Provisioning\TaskDetails;
 use App\Provisioning\TaskFailer;
 use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
@@ -181,6 +182,7 @@ class RunServerTask implements ShouldQueue
         }
 
         $task->refresh();
+        rescue(fn () => TaskDetails::finish($task));
         $failer->notify($task);
         app(OperationErrors::class)->taskSucceeded($task);
     }

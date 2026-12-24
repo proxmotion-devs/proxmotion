@@ -12,6 +12,7 @@ import {
     overview,
 } from '@proxmotion/theme-sdk';
 import { ref } from 'vue';
+import InternalNotes from '../../../components/InternalNotes.vue';
 const removing = ref(false);
 function confirmRemoval(name: string, submit: (finish: () => void) => void) {
     if (removing.value || !window.confirm($tConfirm('Delete :name?', { name })))
@@ -424,5 +425,12 @@ const remove = infrastructureRemoval;
             {{ copy.vmid }} · {{ copy.to }} · {{ $t(copyStatusLabel(copy)) }}
             {{ copy.error }}
         </p>
+        <InternalNotes
+            v-if="notes"
+            :key="cluster.uuid"
+            subject="cluster"
+            :uuid="cluster.uuid"
+            :notes="notes"
+        />
     </section>
 </template>

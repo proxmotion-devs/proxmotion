@@ -519,6 +519,13 @@ Moves to other clusters need *Allow moves to other clusters and locations* on *P
 
 **[Server backup exports and downloads](../guides/backup-exports.md)** (ADR 0074). Configure a read-only mount, SFTP or SMB reader per storage. Administrators can download archives or export verified copies to S3, SFTP, Windows or NAS shares (SMB, ADR 0084) and Google Drive. Packages control customer destinations. The API issues single-use links lasting 60 seconds. Backups on a Proxmox Backup Server are downloaded as a `.tar.gz` of the disk images, not exported (ADR 0085). Real storage verification and billing module delivery remain open.
 
+#### What administrators see besides (1.0.9)
+
+- **Seen inside the server** ([ADR 0089](../adr/0089-addresses-seen-inside-a-server.md)): the addresses, host name and system the guest agent reports, each address marked as assigned here, not assigned, or belonging to another server. For comparison only.
+- **Rights and limits** ([ADR 0090](../adr/0090-rights-and-limits-of-a-server.md)): every limit next to the package's, *Reset to the package* and *Follow the package*.
+- **Internal notes** ([ADR 0091](../adr/0091-internal-notes.md)) on servers, nodes and clusters, with permissions of their own; never shown to customers or billing systems.
+- **Task details** ([ADR 0092](../adr/0092-details-of-the-task-history.md)): who started a task, how long it took, where the server was and what changed.
+
 ### 9.5 Windows guests
 
 Windows templates are supported by the data model and default guest scripts exist (`addresses.ps1`, `disk.ps1`, `hostname.ps1`, password for `Administrator`), with a [Windows template guide](../guides/windows-templates.md). They have **not run on a real Windows guest yet**.

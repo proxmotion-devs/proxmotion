@@ -20,6 +20,7 @@ import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import HealthProblems from '@/components/admin/HealthProblems.vue';
+import InternalNotes from '@/components/admin/InternalNotes.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
 import OvercommitFields from '@/components/admin/OvercommitFields.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
@@ -908,6 +909,13 @@ const removeNode = infrastructureRemoval.node;
                     </div>
                 </template>
             </section>
+            <InternalNotes
+                v-if="notes"
+                :key="cluster.uuid"
+                subject="cluster"
+                :uuid="cluster.uuid"
+                :notes="notes"
+            />
         </TabsContent>
     </TabsRoot>
 

@@ -10,6 +10,7 @@ import {
     forgetMissingDisk,
 } from '@proxmotion/theme-sdk';
 import { ref } from 'vue';
+import InternalNotes from '../../../components/InternalNotes.vue';
 const removing = ref(false);
 function confirmRemoval(name: string, submit: (finish: () => void) => void) {
     if (removing.value || !window.confirm($tConfirm('Delete :name?', { name })))
@@ -181,5 +182,12 @@ const {
             {{ result.hostname }} ·
             {{ result.move === null ? result.reason : $t('Queued') }}
         </p>
+        <InternalNotes
+            v-if="notes"
+            :key="node.uuid"
+            subject="node"
+            :uuid="node.uuid"
+            :notes="notes"
+        />
     </section>
 </template>

@@ -20,6 +20,8 @@ import type {
 } from '@/types/dashboard';
 
 export type Props = {
+    /** Staff notes (docs/adr/0091). */
+    notes?: import('@/types/admin').InternalNote[];
     node: {
         uuid: string;
         name: string;

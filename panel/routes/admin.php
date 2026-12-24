@@ -37,6 +37,7 @@ use App\Http\Controllers\Admin\GlobalSearchController;
 use App\Http\Controllers\Admin\GoogleSignInController;
 use App\Http\Controllers\Admin\GuestScriptController;
 use App\Http\Controllers\Admin\HelpController;
+use App\Http\Controllers\Admin\InternalNoteController;
 use App\Http\Controllers\Admin\IpAddressController;
 use App\Http\Controllers\Admin\IpPoolController;
 use App\Http\Controllers\Admin\IpPoolRdnsController;
@@ -349,6 +350,13 @@ Route::post('servers/{server}/moves/{move}/finish', [ServerMoveController::class
 Route::put('servers/{server}/test', [AppController::class, 'testServer'])->middleware('can:manageQemu,server')->name('servers.test');
 // Violations of traffic quotas and usage limits are recorded but never acted on (docs/adr/0039).
 Route::put('servers/{server}/usage-exempt', [ServerController::class, 'usageExempt'])->middleware('can:manageQemu,server')->name('servers.usage-exempt');
+Route::post('servers/{server}/limits/reset', [ServerController::class, 'resetLimits'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.limits.reset');
+// Staff notes (docs/adr/0091).
+Route::post('servers/{server}/notes', [InternalNoteController::class, 'storeForServer'])->middleware('throttle:30,1')->name('servers.notes.store');
+Route::post('nodes/{node}/notes', [InternalNoteController::class, 'storeForNode'])->middleware('throttle:30,1')->name('nodes.notes.store');
+Route::post('clusters/{cluster}/notes', [InternalNoteController::class, 'storeForCluster'])->middleware('throttle:30,1')->name('clusters.notes.store');
+Route::put('notes/{internalNote}', [InternalNoteController::class, 'update'])->middleware('throttle:30,1')->name('notes.update');
+Route::delete('notes/{internalNote}', [InternalNoteController::class, 'destroy'])->middleware('throttle:30,1')->name('notes.destroy');
 Route::put('servers/{server}/reinstall-limit', [ServerReinstallLimitController::class, 'update'])->middleware('can:manageQemu,server')->name('servers.reinstall-limit');
 Route::post('servers/{server}/reinstall-limit/reset', [ServerReinstallLimitController::class, 'reset'])->middleware('can:manageQemu,server')->name('servers.reinstall-limit.reset');
 Route::post('servers/{server}/trial-reset', [AppController::class, 'resetTestServer'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.trial-reset');

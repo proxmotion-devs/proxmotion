@@ -31,6 +31,10 @@ const {
     stepLabel,
     stepRows,
     remaining,
+    taskDuration,
+    actorLabel,
+    taskFacts,
+    taskChanges,
     formatDateTime,
     TASK_STATUS_LABELS,
     TASK_TYPE_LABELS,
@@ -97,6 +101,30 @@ const {
                 </div>
             </div>
 
+            <p
+                v-if="actorLabel(task) || taskDuration(task)"
+                class="flex flex-wrap gap-x-3 text-xs text-muted-foreground"
+                data-test="task-actor"
+            >
+                <span v-if="actorLabel(task)">{{ actorLabel(task) }}</span>
+                <span v-if="taskDuration(task)">{{
+                    $t('took :time', { time: taskDuration(task) ?? '' })
+                }}</span>
+            </p>
+
+            <ul
+                v-if="taskChanges(task).length"
+                class="flex flex-col gap-1 text-sm"
+                data-test="task-changes"
+            >
+                <li v-for="change in taskChanges(task)" :key="change.field">
+                    <span class="text-muted-foreground"
+                        >{{ change.label }}:</span
+                    >
+                    {{ change.from }} → {{ change.to }}
+                </li>
+            </ul>
+
             <ol class="flex flex-col gap-1 text-sm">
                 <li
                     v-for="row in stepRows(task)"
@@ -154,6 +182,27 @@ const {
                     >
                 </li>
             </ol>
+
+            <details v-if="taskFacts(task).length" class="text-sm">
+                <summary
+                    class="w-fit cursor-pointer text-xs text-muted-foreground"
+                >
+                    {{ $t('Details') }}
+                </summary>
+                <dl
+                    class="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2"
+                    data-test="task-details"
+                >
+                    <div
+                        v-for="fact in taskFacts(task)"
+                        :key="fact.field"
+                        class="flex flex-wrap gap-x-2"
+                    >
+                        <dt class="text-muted-foreground">{{ fact.label }}:</dt>
+                        <dd class="min-w-0 break-words">{{ fact.value }}</dd>
+                    </div>
+                </dl>
+            </details>
 
             <Notice v-if="task.error" tone="danger">
                 {{ task.error }}

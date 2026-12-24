@@ -39,6 +39,8 @@ import type {
 } from '@/types/admin';
 
 export type Props = {
+    /** Staff notes (docs/adr/0091). */
+    notes?: import('@/types/admin').InternalNote[];
     cluster: Cluster;
     ha: ClusterHaSnapshot | null;
     haSyncError: string | null;

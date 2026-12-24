@@ -51,6 +51,7 @@ final readonly class ResourceChanger
             return DB::transaction(function () use ($server, $change, $actor) {
                 $server->refresh();
                 $target = $this->target($server, $change->spec);
+                $before = TaskDetails::snapshot($server);
 
                 if (! $this->placer->fitsChange($server, $target)) {
                     throw new ProvisioningException("The server's node does not have enough free capacity for these resources.");
@@ -88,7 +89,7 @@ final readonly class ResourceChanger
                     'reboot' => $change->reboot,
                     'grow_disk' => $growsDisk,
                     'target_disk_mib' => $target->diskMib,
-                ], allowedFrom: [ServerStatus::Active]);
+                ], allowedFrom: [ServerStatus::Active], before: $before);
             });
         });
 

@@ -27,6 +27,7 @@ use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\ResourceLimits;
+use App\Provisioning\TaskDetails;
 use App\Proxmox\Data\BootDisk;
 use App\Proxmox\Data\VmResource;
 use App\Proxmox\ProxmoxClientFactory;
@@ -244,6 +245,7 @@ final readonly class AdoptServer
                     'node_id' => $server->node_id,
                     'user_id' => $actor?->id,
                     'type' => TaskType::Adopt,
+                    'details' => array_diff_key(TaskDetails::begin($server, TaskType::Adopt, $actor, TaskDetails::snapshot($server), null), ['before' => true]),
                     'status' => TaskStatus::Succeeded,
                     'steps' => [['key' => 'adopt', 'status' => 'done', 'message' => null, 'finished_at' => now()->toIso8601String()]],
                     'started_at' => now(),

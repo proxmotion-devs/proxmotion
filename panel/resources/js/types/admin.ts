@@ -836,6 +836,73 @@ export type ServerStatsPoint = Pick<
     | 'disk_write'
 >;
 
+/** A staff note on a server, node or cluster (docs/adr/0091). */
+export type InternalNote = {
+    uuid: string;
+    author: string;
+    /** Plain text. */
+    body: string;
+    is_pinned: boolean;
+    edited_by: string | null;
+    edited_at: string | null;
+    created_at: string | null;
+};
+
+export type ObservedAddressState =
+    | 'managed'
+    | 'unmanaged'
+    | 'conflict'
+    | 'internal';
+
+/** What the guest agent reports from inside a server (docs/adr/0089). */
+export type ObservedServer = {
+    /** Whether the guest agent answered. */
+    available: boolean;
+    observed_at: string;
+    hostname: string | null;
+    system: string | null;
+    interfaces: {
+        name: string;
+        mac: string | null;
+        /** The network card (netN) it belongs to; null for bridges and tunnels inside. */
+        card: number | null;
+        addresses: {
+            address: string;
+            state: ObservedAddressState;
+            pool: string | null;
+            server: { uuid: string; hostname: string } | null;
+        }[];
+    }[];
+    /** Assigned addresses no interface has. */
+    missing: string[];
+};
+
+/** Every limit of a server with its package's value (docs/adr/0090). */
+export type ServerLimits = {
+    package: string | null;
+    billing_system: string | null;
+    external_id: string | null;
+    /** Whether the package's resources differ in a way that can be taken back. */
+    can_reset: boolean;
+    rows: {
+        key: string;
+        value: string | number | null;
+        package: string | number | null;
+        source: 'package' | 'custom';
+    }[];
+};
+
+type TaskDetailValue = string | number | boolean | string[] | null;
+
+/** Names and values of a task's time (docs/adr/0092). */
+export type TaskDetails = {
+    actor: string | null;
+    actor_type: 'user' | 'api' | 'panel';
+    place: Record<string, TaskDetailValue>;
+    facts: Record<string, TaskDetailValue>;
+    changes: { field: string; from: TaskDetailValue; to: TaskDetailValue }[];
+};
+
 /** What TaskList needs. */
 export type TaskProgress = {
     uuid: string;
@@ -854,7 +921,10 @@ export type TaskProgress = {
     /** How long a running create or reinstall still takes, from earlier runs with its OS template. */
     estimate?: { remaining_seconds: number; based_on: number } | null;
     error?: string | null;
+    /** Null for tasks before 1.0.9. */
+    details?: TaskDetails | null;
     created_at: string | null;
+    started_at?: string | null;
     /** When it succeeded or failed; null while it runs. */
     finished_at?: string | null;
     /** Stuck (queued, or running past its time limit): an administrator may end it. */

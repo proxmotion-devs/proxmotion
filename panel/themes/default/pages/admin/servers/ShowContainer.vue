@@ -10,6 +10,7 @@ import Heading from '@/components/Heading.vue';
 import FailedTaskNotice from '@/components/servers/FailedTaskNotice.vue';
 import PowerControls from '@/components/servers/PowerControls.vue';
 import PowerStateBadge from '@/components/servers/PowerStateBadge.vue';
+import InternalNotes from '@/components/admin/InternalNotes.vue';
 import TaskList from '@/components/servers/TaskList.vue';
 import TaskAnnouncer from '@/components/servers/TaskAnnouncer.vue';
 import ReinstallContainerDialog from '@/components/servers/ReinstallContainerDialog.vue';
@@ -281,6 +282,14 @@ const controller = useServerPower(() => ({
                         data-test="server-delete"
                     />
                 </section>
+            </TabsContent>
+            <TabsContent v-if="notes" value="notes" class="mt-4">
+                <InternalNotes
+                    :key="server.uuid"
+                    subject="server"
+                    :uuid="server.uuid"
+                    :notes="notes"
+                />
             </TabsContent>
             <TabsContent value="tasks" class="mt-4">
                 <TaskList :tasks="tasks" />

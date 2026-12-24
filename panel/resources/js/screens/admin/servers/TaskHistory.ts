@@ -2,6 +2,7 @@ import { router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch, readonly } from 'vue';
 import { useDateTime } from '@/composables/useDateTime';
+import { formatServerField, serverFieldLabel } from '@/lib/serverFields';
 import { TASK_STATUS_LABELS, TASK_TYPE_LABELS } from '@/lib/taskTypes';
 import { cancel, fail } from '@/routes/admin/tasks';
 import type {
@@ -259,8 +260,54 @@ const stepRows = (task: TaskProgress) => {
     return rows;
 };
 
+// How long the whole task took, once it has ended.
+const taskDuration = (task: TaskProgress): string | null => {
+    const start = Date.parse(task.started_at ?? '');
+    const end = Date.parse(task.finished_at ?? '');
+
+    return Number.isNaN(start) || Number.isNaN(end) || end < start
+        ? null
+        : formatDuration((end - start) / 1000);
+};
+
+const actorLabel = (task: TaskProgress): string | null => {
+    const details = task.details;
+
+    if (!details) {
+        return null;
+    }
+
+    return details.actor_type === 'panel'
+        ? trans('Started by the panel')
+        : details.actor_type === 'api'
+          ? trans('Started through the API (:name)', {
+                name: details.actor ?? '?',
+            })
+          : trans('Started by :name', { name: details.actor ?? '?' });
+};
+
 export function useServerTaskHistory(props: History) {
     const { formatDateTime } = useDateTime();
+    // Where the server was and what the operation was about, then what it changed.
+    const taskFacts = (task: TaskProgress) =>
+        Object.entries({
+            ...task.details?.place,
+            ...task.details?.facts,
+        }).map(([field, value]) => ({
+            field,
+            label: serverFieldLabel(field),
+            value:
+                field === 'backup_taken_at'
+                    ? formatDateTime(String(value))
+                    : formatServerField(field, value),
+        }));
+    const taskChanges = (task: TaskProgress) =>
+        (task.details?.changes ?? []).map(({ field, from, to }) => ({
+            field,
+            label: serverFieldLabel(field),
+            from: formatServerField(field, from),
+            to: formatServerField(field, to),
+        }));
     const failing = ref<TaskProgress | null>(null);
     const cancelling = ref<TaskProgress | null>(null);
     const processing = ref(false);
@@ -323,6 +370,10 @@ export function useServerTaskHistory(props: History) {
         stepLabel,
         stepRows,
         remaining,
+        taskDuration,
+        actorLabel,
+        taskFacts,
+        taskChanges,
         formatDateTime,
         TASK_STATUS_LABELS,
         TASK_TYPE_LABELS,

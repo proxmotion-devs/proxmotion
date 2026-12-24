@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property TaskStatus $status
  * @property list<array{key: string, status: string, message: string|null, started_at?: string|null, finished_at: string|null}> $steps started_at is missing on steps recorded before 2026-10-20
  * @property array<string, mixed>|null $input plain inputs of the task, e.g. addresses to release
+ * @property array{actor: string|null, actor_type: string, place: array<string, scalar|list<string>|null>, facts: array<string, scalar|list<string>|null>, before?: array<string, scalar|list<string>|null>, changes: list<array{field: string, from: scalar|list<string>|null, to: scalar|list<string>|null}>}|null $details names and values of its time (TaskDetails); null for tasks before 1.0.9
  * @property string|null $secret encrypted input of the task (a chosen root password); cleared once used
  * @property string|null $stage the stage a staged task (create, reinstall) is in (docs/adr/0032)
  * @property array<string, mixed>|null $stage_state what the current stage remembers between runs
@@ -93,6 +94,7 @@ class Task extends Model
             'steps' => 'array',
             'secret' => 'encrypted',
             'input' => 'array',
+            'details' => 'array',
             'stage_state' => 'array',
             'dispatch' => 'integer',
             'claimed_dispatch' => 'integer',

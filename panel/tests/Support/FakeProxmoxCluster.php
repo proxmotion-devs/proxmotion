@@ -800,6 +800,10 @@ class FakeProxmoxCluster
                 ], fn ($value) => $value !== '' && $value !== null));
             case 'network-get-interfaces':
                 return $this->ok(['result' => $this->guestInterfaces[$vmid] ?? $this->defaultInterfaces($vmid)]);
+            case 'get-host-name':
+                return $this->ok(['result' => ['host-name' => (string) ($this->vms[$vmid]['config']['name'] ?? 'localhost')]]);
+            case 'get-osinfo':
+                return $this->ok(['result' => ['id' => 'debian', 'pretty-name' => 'Debian GNU/Linux 13 (trixie)', 'version-id' => '13']]);
             case 'get-fsinfo':
                 if ($this->unsupportedFsInfo) {
                     return $this->ok(['result' => ['error' => ['class' => 'CommandNotFound']]]);

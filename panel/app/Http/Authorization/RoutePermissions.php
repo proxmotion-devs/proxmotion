@@ -67,6 +67,12 @@ final class RoutePermissions
             'admin.servers.ssh-keys.guest' => P::ServersSshKeys,
             'admin.servers.hostname' => P::ServersHostname,
             'admin.servers.resources' => $resources,
+            'admin.servers.limits.reset' => ['all' => $resources['any']], // all of them: it sets every resource
+            'admin.servers.notes.store' => P::NotesManage,
+            'admin.nodes.notes.store' => P::NotesManage,
+            'admin.clusters.notes.store' => P::NotesManage,
+            'admin.notes.update' => P::NotesManage,
+            'admin.notes.destroy' => P::NotesDelete,
             'admin.servers.usage-exempt' => P::ServersLimits,
             'admin.servers.reinstall-limit' => P::ServersLimits,
             'admin.servers.reinstall-limit.reset' => P::ServersLimits,
