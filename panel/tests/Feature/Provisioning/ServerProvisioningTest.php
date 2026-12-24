@@ -49,6 +49,18 @@ class ServerProvisioningTest extends TestCase
         $this->proxmox = (new FakeProxmoxCluster)->addTemplate(9000)->install();
     }
 
+    public function test_a_disconnected_card_of_the_template_does_not_reach_the_new_server()
+    {
+        $this->proxmox->vms[9000]['config']['net0'] = 'virtio=BC:24:11:00:00:01,bridge=vmbr0,link_down=1,mtu=1400';
+
+        $server = app(ServerCreator::class)->create($this->order())->refresh();
+
+        $this->assertSame(ServerStatus::Active, $server->status);
+        $net0 = (string) $this->proxmox->vms[$server->vmid]['config']['net0'];
+        $this->assertStringNotContainsString('link_down', $net0);
+        $this->assertStringContainsString('mtu=1400', $net0, 'Other options of the template are kept.');
+    }
+
     public function test_a_server_is_cloned_configured_resized_protected_and_started()
     {
         $server = app(ServerCreator::class)->create($this->order(['sshKeys' => 'ssh-ed25519 AAAAC3Nza test@example']));

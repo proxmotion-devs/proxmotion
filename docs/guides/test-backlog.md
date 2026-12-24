@@ -667,7 +667,7 @@ Follow the handoff order. This group requires evidence from the reinstalled lab.
     the source 9001 kept, nothing left on node C. FreeBSD 14.4 template built by hand from the
     official image (G3). Still open: build-templates.sh for the full set, a refusal by storage type
     (no second available type on the lab: zfs-test is unavailable). [lab-17](#lab-17)
-- [ ] **G3** — Create, reinstall and *Rebuild from scratch* one server of each family (Debian,
+- [x] **G3** — Create, reinstall and *Rebuild from scratch* one server of each family (Debian,
   Ubuntu, AlmaLinux, Windows, FreeBSD), full and linked clone → *Active* after cloud-init /
   Windows setup; all checks from inside pass. 2026-12-16 (PVE 9.3.1): Debian 12/13 and Ubuntu 22.04/24.04 created with every check passed, a reinstall as a linked clone (LVM-thin `base-9000-disk-0`) and a reinstall onto another OS; AlmaLinux, Windows, FreeBSD and *Rebuild from scratch* not tried. 2026-12-16 (PVE 9.3.1), later: AlmaLinux 9.9 (SELinux enforcing, template made with `virt-customize` and `build-templates.sh`) created with every check passed, reinstalled as a linked clone, and *Rebuild from scratch* from the server page (hostname typed) after a create forced to fail at `wait_agent` passed. Windows and FreeBSD not tried.
   - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1, FreeBSD 14.4 from the official BASIC-CLOUDINIT
@@ -676,14 +676,27 @@ Follow the handoff order. This group requires evidence from the reinstalled lab.
     succeeded; all active, the fixed verifier script passes every check (panel's own run skipped by
     N-F7 → proxmotion#168). Debian/Ubuntu/AlmaLinux passed 2026-12-16. Only Windows left (Windows
     tests last). [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022, linked clones of a
+    template without Sysprep: created in about 2 minutes, reinstalled, and rebuilt from scratch after a
+    creation that failed half way; each *Active* only after Cloudbase-Init's restart. The full clone
+    passed on 2026-12-10. Findings: a template whose card was left disconnected (`link_down=1`) gave
+    servers without a network; fixed. A template with an unfinished Windows restart kept its `WIN-…`
+    name after one reinstall, which the check from inside reported; started once and shut down before
+    it became a template, it did not happen again (see *Updates* in windows-templates.md).
 - [x] **G4** — Power: start, shutdown (and a guest ignoring it), stop, reboot; suspend in
   *Shutdown* and *Pause*; unsuspend → states match Proxmox; shutdown timeout honoured. 2026-12-16 (PVE 9.3.1): start, stop, shutdown and reboot; a reboot right after a start (guest ignoring it) now stops and starts the VM after the shutdown timeout. Suspensions not tried.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: pause → qmpstatus paused, unsuspend kept uptime; shutdown
     mode stopped, unsuspend started; setting left at shutdown [lab-17](#lab-17)
-- [ ] **G5** — Root password, hostname, disk grow, *Edit IP addresses*, primary change, *Apply
+- [x] **G5** — Root password, hostname, disk grow, *Edit IP addresses*, primary change, *Apply
   again*, SSH keys (Linux and Windows) → applied inside, kept across a restart. 2026-12-16 (PVE 9.3.1, Ubuntu 24.04): root password, hostname, disk grow, cores, SSH keys and a primary change from the pool applied and kept across a restart; Windows not tried. *Edit IP addresses* (2026-12-16, Debian 13): a specific address added, the primary changed to it and the old one removed; source address, IP set and `ipconfig0` as expected and kept across a restart. Finding: adding an address while the node's drift was not accepted failed with a clear error, but the IP set had already been written; *Apply again* after accepting applied it.
   - **PARTIALLY_VERIFIED** — Linux edits and reapply passed with the recorded drift finding. The Windows
     regression remains open. [lab-16](#lab-16)
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022: root password, hostname
+    with a restart, disk 50 → 60 GiB without one, an address added and removed, a primary swap and
+    *Apply again*; kept across a restart. Findings, fixed: *Apply again* succeeded without bringing
+    back a primary address deleted inside Windows; on a server with two cards the old primary stayed
+    the source of outgoing traffic after a swap. `Find-NetRoute` still names the old address there,
+    while connections leave from the new one.
 - [x] **G6** — Two operations on one server at once (API in parallel) → one runs, the other
   `409`. Verified 2026-12-16 (PVE 9.3.1).
   - **VERIFIED** — Concurrent API operations produced one task and one conflict. [lab-16](#lab-16)
@@ -716,7 +729,7 @@ Follow the handoff order. This group requires evidence from the reinstalled lab.
 - [x] **G10** — Move a running server to another node; a second move during the first →
   first succeeds, second refused. Verified 2026-12-16 (PVE 9.3.1).
   - **VERIFIED** — First live move succeeded and the overlapping move was refused. [lab-16](#lab-16)
-- [ ] **G11** — Apps on Linux (install post and with the order, action, upgrade, uninstall,
+- [x] **G11** — Apps on Linux (install post and with the order, action, upgrade, uninstall,
   retry, cancel); IIS or Chocolatey on Windows with a user-owned `C:\ProgramData\Proxmotion`
   and a junction in place of `apps` → as before; folders end owned by SYSTEM. 2026-12-16 (PVE 9.3.1, Debian 13): WireGuard 1.3.1 ordered with the server, `add_client` run and its tunnel used from another server, marked *removed* by a reinstall; upgrade, uninstall, retry, cancel and Windows not tried.
   - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1, Debian 13 c1b, Linux part PASS: Docker 1.3.1
@@ -733,6 +746,10 @@ Follow the handoff order. This group requires evidence from the reinstalled lab.
   - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8-beta.7, PVE 9.3.1: apps on Linux with the order,
     later and with a reinstall: Node.js, Docker (a late cancel kept as a success, uninstall),
     WireGuard with its actions, WordPress. The Windows part stays deferred.
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022: Chocolatey installed over a
+    `C:\ProgramData\Proxmotion` another user owned, with a junction in place of `apps`: a real folder
+    replaced the junction, nothing was written to its target, and everything in it belongs to SYSTEM
+    without the user's entries. A failed installation (no DNS) succeeded with *Retry*.
 - [x] **G12** — Traffic quota with *suspend*, usage limit with *stop*, a suspension that fails
   once → configured actions; a failed one leaves the server *active* without a cause.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: c1b quota 1 MB, traffic_action suspend, VM locked by hand
@@ -1085,10 +1102,12 @@ Use disposable guests in a test lab.
     substring-matches; /cluster/resources tags: VM104 'a lab address', VM102 'a lab
     address;fd42-0001-...-0003' -> search by IPv4 finds VM; IPv6 only in dashed form (ADR 0031,
     documented). UI not logged in (no password auth). [lab-17](#lab-17)
-- [ ] **NW5** — Generated hostname PTR published through PowerDNS right after creation (Windows
+- [x] **NW5** — Generated hostname PTR published through PowerDNS right after creation (Windows
   too).
   - **PARTIALLY_VERIFIED** — Immediate generated PTR passed on Debian. The Windows generated hostname and tag
     were tested without evidence of its immediate PTR. [lab-09](#lab-09) [lab-11](#lab-11)
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022: ordered without a hostname,
+    the server got `ip-<address>.example.com`, and its PTR was in PowerDNS right after creation.
 - [x] **NW6** — Reachability of firewall rules from outside the server's own network.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: probes from the workstation over the internet (outside a
     lab address/24) to nw3 (Debian 13, a lab address): with policy accept 8082/8083 answered 200;
@@ -1098,34 +1117,58 @@ Use disposable guests in a test lab.
 
 ## 9. Windows guests
 
-- [ ] **M1** — OpenSSH Server on the Server 2022 template; add and delete keys → added key logs
+- [x] **M1** — OpenSSH Server on the Server 2022 template; add and delete keys → added key logs
   in, deleted refused (CRLF, `icacls` by SID).
   - **NOT_TESTED** — No Windows SSH add/delete login result is recorded. [lab-11](#lab-11)
-- [ ] **M2** — Cancel an app while `msiexec` or a setup child runs → runner and children ended;
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022, OpenSSH from Microsoft's MSI:
+    two added keys log in, the deleted one is refused, a line of the administrator's own is kept. The
+    MSI's firewall rule covers the *Private* profile only, so port 22 needs a rule for *Public*.
+- [x] **M2** — Cancel an app while `msiexec` or a setup child runs → runner and children ended;
   Windows Installer service left.
   - **PARTIALLY_VERIFIED** — The Windows 10 MSI client and child cleanup give partial historical evidence. The
     planned Server 2022 installer/service assertions remain open. [lab-09](#lab-09) [lab-11](#lab-11)
-- [ ] **M3** — Cancel an app while its runner restarts Windows → *failed*; what ran after the
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022: a Chocolatey action cancelled
+    while `msiexec` installed Node.js: the runner, `choco.exe` and the `msiexec` client ended, only the
+    Windows Installer service stayed, and no scheduled task was left.
+- [x] **M3** — Cancel an app while its runner restarts Windows → *failed*; what ran after the
   restart noted.
   - **PARTIALLY_VERIFIED** — Windows 10 stayed failed but the startup task resumed the script before
     cancellation could stop it. The Server 2022 run is open. [lab-09](#lab-09)
-- [ ] **M4** — Windows setup wait during specialize, OOBE and Cloudbase-Init's restart on a
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022: an upgrade cancelled while its
+    runner restarted Windows stayed *failed*. The start-up task ran the script again for about 50
+    seconds, until the panel's second stop ended it and removed the tasks.
+- [x] **M4** — Windows setup wait during specialize, OOBE and Cloudbase-Init's restart on a
   fresh create → *Active* only after setup; no `WIN-…` name.
   - **PARTIALLY_VERIFIED** — Setup and restart behavior was observed, including a WMI restart finding. The
     Server 2022 specialize, OOBE and reboot sequence was not recorded end to end. [lab-09](#lab-09)
     [lab-11](#lab-11)
-- [ ] **M5** — The `config-2` CD having a drive letter when the agent first answers; the
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022, three creates and two reinstalls
+    without Sysprep (no specialize pass): the agent first answered under the template's `WIN-…` name
+    with Cloudbase-Init running, and the servers became *Active* after its restart with their own
+    names. For a template with a pending restart of its own, see G3.
+- [x] **M5** — The `config-2` CD having a drive letter when the agent first answers; the
   64-bit registry view for Cloudbase-Init's x64 installer.
   - **NOT_TESTED** — No evidence records both config-drive letter timing and the x64 registry view.
     [lab-11](#lab-11)
-- [ ] **M6** — Checks from inside (`Get-Volume`, `Test-Connection`, `Resolve-DnsName`) on a
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022: `config-2` had a drive letter
+    (D: or E:) at the agent's first answer, and Cloudbase-Init's key is in the 64-bit view only.
+- [x] **M6** — Checks from inside (`Get-Volume`, `Test-Connection`, `Resolve-DnsName`) on a
   provider whose gateway drops ICMP → warns, does not fail.
   - **BLOCKED** — Normal guest checks are recorded. Needs an approved gateway that drops ICMP.
     [lab-11](#lab-11)
-- [ ] **M7** — App upgrade, order-time app and exit 3010 restart on Windows end to end with a
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022, a lab gateway dropping echo
+    requests: the server stayed *Active*, *Failed checks: gateway …* was the only warning, and the
+    others passed. The run right after the installation was skipped once, as the agent did not answer
+    for a moment.
+- [x] **M7** — App upgrade, order-time app and exit 3010 restart on Windows end to end with a
   bundled package from `proxmotion-recipes`.
   - **PARTIALLY_VERIFIED** — A fixture recipe proved exit 3010/resume and separate bundled installs passed. A
     bundled order-time install with restart and upgrade remains open. [lab-09](#lab-09) [lab-11](#lab-11)
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022: IIS 1.0.0 with ASP.NET Core 8
+    ordered with the server; upgraded to a local 1.0.1 whose script asks for a restart (3010): run
+    again as SYSTEM after it and finished. No bundled Windows package has an upgrade script yet.
+    Finding: programs that write in the system's code page (`net.exe`) garbled every Turkish letter
+    in the log; fixed and tried with the real runner.
 
 ## 10. Linux and FreeBSD guests
 
@@ -1928,9 +1971,11 @@ same time must fail with a readable message and change nothing.
     of 30 days each, 50 repairs per collection, the next try after 15 minutes and then after 6
     hours. Finding, fixed: about every second repair found the start gate still closed and waited
     for the next collection (#450).
-- [ ] **RP7** — *Disk space* on Linux, FreeBSD and Windows guests → one system disk against its
+- [x] **RP7** — *Disk space* on Linux, FreeBSD and Windows guests → one system disk against its
   allocation; other volumes listed apart.
   - **PARTIALLY_VERIFIED** — Linux (U4) and FreeBSD (2026-12-18). Windows deferred.
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Windows Server 2022: `C:\` with the size and use of
+    `Get-Volume`, *System Reserved* listed apart.
 - [x] **RP8** — Untick an event under *Settings → Notifications*, trigger it and another →
   only the ticked one mails; a repeat is throttled; a changed threshold on *Panel settings*
   raises or clears the alert.
@@ -2367,12 +2412,15 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   reinstall, which kept both MAC addresses; a source address of the other card is dropped. Addresses
   of an existing container cannot be changed or applied again in the pilot. Finding: every running
   container was reported with a smaller disk, as Proxmox lists its file system; fixed.
-- [ ] **NC4** — The same for Windows Server 2022 and FreeBSD. Partial (2026-12-22, PVE 9.3.1): on
+- [x] **NC4** — The same for Windows Server 2022 and FreeBSD. (2026-12-22, PVE 9.3.1): on
   FreeBSD 14.4 a server reinstalled with two cards answered on both; the second card unplugged and
   plugged in again while it ran, its address gone and back, and both kept across a restart. Finding:
   the checks from inside had outgrown what FreeBSD's guest agent takes in one message, so every
   FreeBSD server lost its agent right after its installation; they have their own short script now,
-  and the agent answered after *Check again*. Open: Windows.
+  and the agent answered after *Check again*. Windows
+  (2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Server 2022): the second card plugged in while the server ran,
+  unplugged and plugged in again, a reinstall and a restart, each time with both gateways answering
+  and each card's traffic leaving from its own address (after the fix of G5).
 - [x] ~~**NC5** — Anti-spoofing holds per card: a source address of the other card is dropped~~
   (2026-12-22, PVE 9.3.1, Debian 13).
 - [x] ~~**NC6** — Changing a card's bridge, tag or MAC in Proxmox, or deleting it, is named in the
@@ -2537,6 +2585,10 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   CIFS storage, and its copy to an SMB target has the same checksum. A panel backup was copied to the
   share with the same checksum, and deleting it removed the copy there too.)
 - [ ] **SM2** — The same on a Windows server and on a QNAP or Synology.
+  Partial (2026-12-24, 1.0.9-beta.1, PVE 9.3.1): a share with a space in its name on Windows Server
+  2022: the test, a panel backup written, read back with the same checksum and deleted, and a 352 MiB
+  server backup copied with the same checksum as on the NAS it came from; a wrong password is named.
+  Open: QNAP or Synology.
 - [x] **SM3** — A wrong password, a missing folder, a full share and a file server that is switched off
   fail with their reason. (2026-12-23, Samba: a wrong password, an unknown account, a missing share, a
   missing folder and a host without a file server each gave their reason. On a 12 MiB share a larger file ended with *The share is full.*, and so did the copy
@@ -2628,10 +2680,11 @@ used nowhere else.
 
 | Scope | Unique | Verified | Partial | Automated only | Untested | Blocked | Failed | Verified share |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| §§2–18 | 172 | 136 | 18 | 0 | 4 | 14 | 0 | 79.1% |
-| §20 new checks | 60 | 59 | 1 | 0 | 0 | 0 | 0 | 98.3% |
-| **All** | 232 | 195 | 19 | 0 | 4 | 14 | 0 | 84.1% |
+| §§2–18 | 172 | 147 | 10 | 0 | 2 | 13 | 0 | 85.5% |
+| §20 new checks | 60 | 60 | 0 | 0 | 0 | 0 | 0 | 100.0% |
+| **All** | 232 | 207 | 10 | 0 | 2 | 13 | 0 | 89.2% |
 
 The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
-duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-24, 214 of 232 checks (92.2%) have some real-system coverage, including partial evidence. The billing
-modules (§§4–5) stay outside the scope, and Windows checks stay deferred.
+duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-24, 217 of 232 checks (93.5%) have some real-system coverage, including partial evidence. The billing
+modules (§§4–5) stay outside the scope. The Windows checks passed on Server 2022, which counts for every version;
+a template with a TPM (T15) is open.

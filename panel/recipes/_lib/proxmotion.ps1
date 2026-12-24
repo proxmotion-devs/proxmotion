@@ -20,6 +20,66 @@ if (-not $env:PROXMOTION_RUN_DIR) {
 }
 
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+
+# Windows' own older programs (net.exe, sc.exe, ...) write in the system's OEM
+# code page whatever the console says, which garbled every letter outside ASCII
+# on localized systems: bytes that are not UTF-8 are read in that code page.
+try {
+    Add-Type -TypeDefinition @'
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Proxmotion
+{
+    public sealed class OemFallback : DecoderFallback
+    {
+        [DllImport("kernel32.dll")]
+        private static extern int GetOEMCP();
+
+        internal readonly Encoding Oem = Encoding.GetEncoding(GetOEMCP());
+
+        public override int MaxCharCount { get { return 4; } }
+
+        public override DecoderFallbackBuffer CreateFallbackBuffer() { return new OemFallbackBuffer(Oem); }
+    }
+
+    public sealed class OemFallbackBuffer : DecoderFallbackBuffer
+    {
+        private readonly Encoding oem;
+        private string text = "";
+        private int next;
+
+        public OemFallbackBuffer(Encoding encoding) { oem = encoding; }
+
+        public override int Remaining { get { return text.Length - next; } }
+
+        public override bool Fallback(byte[] bytesUnknown, int index)
+        {
+            text = oem.GetString(bytesUnknown);
+            next = 0;
+            return text.Length > 0;
+        }
+
+        public override char GetNextChar() { return next < text.Length ? text[next++] : '\0'; }
+
+        public override bool MovePrevious()
+        {
+            if (next == 0) { return false; }
+            next--;
+            return true;
+        }
+
+        public override void Reset() { text = ""; next = 0; }
+    }
+}
+'@
+    $encoding = (New-Object System.Text.UTF8Encoding $false).Clone()
+    $encoding.DecoderFallback = New-Object Proxmotion.OemFallback
+    [Console]::OutputEncoding = $encoding
+} catch {
+    # Without the C# compiler the output stays readable except for such letters.
+}
+
 $OutputEncoding = [Console]::OutputEncoding
 
 # The exit code that asks the runner for a restart (Windows Installer's "restart required").

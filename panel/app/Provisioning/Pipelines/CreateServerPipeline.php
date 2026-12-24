@@ -483,7 +483,9 @@ final readonly class CreateServerPipeline implements StagedPipeline
         $preservedNet0 = ($task->type === TaskType::Reinstall || ($task->input['fresh'] ?? false) === true) && $server->mac_address !== null
             ? "virtio={$server->mac_address}"
             : null;
-        $net0 = $previousNet0 ?? $preservedNet0 ?? (is_string($current['net0'] ?? null) ? $current['net0'] : null);
+        // A template whose card was left disconnected must not give a server without a network.
+        $templateNet0 = is_string($current['net0'] ?? null) ? preg_replace('/,\s*link_down=[^,]*/i', '', $current['net0']) : null;
+        $net0 = $previousNet0 ?? $preservedNet0 ?? $templateNet0;
 
         // The deleted VM's real net0 MAC wins over the one stored for card 0: an
         // administrator may have changed it in Proxmox, and licences or DHCP leases
