@@ -881,6 +881,12 @@ three Linux distributions with two cards; a detached node disk. Of three daily s
 sped-up days, the third deleted the oldest once both slots were full. See
 [backlog §20.2o](../guides/test-backlog.md#202o-lower-speed-over-the-traffic-quota-adr-0087).
 
+Later that day (1.0.9-beta.2 candidate, PVE 9.3.1): the open Windows checks on Windows Server 2022, among them
+additional addresses, two network cards and app logs (fixed: see the release notes); a node taken out of a
+cluster of its own with a server left on it; and a VM made outside the panel adopted with a chosen address,
+system and password, compared from inside, reset to its package and terminated. 208 of 232 checks are verified. See
+[backlog §20.2p](../guides/test-backlog.md#202p-server-administration-adr-00880092).
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
