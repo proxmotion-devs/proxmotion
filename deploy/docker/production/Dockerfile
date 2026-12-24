@@ -114,7 +114,7 @@ ENTRYPOINT ["proxmotion-entrypoint"]
 CMD ["web"]
 
 # nginx with the public files, in front of php-fpm, Reverb and the console proxy.
-FROM nginx:1.29-alpine AS nginx
+FROM nginx:1.30-alpine AS nginx
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Proxmotion nginx" \

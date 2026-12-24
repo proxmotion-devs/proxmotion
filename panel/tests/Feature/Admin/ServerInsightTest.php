@@ -67,6 +67,18 @@ class ServerInsightTest extends AdminTestCase
         ])->assertOk()->json("props.{$name}");
     }
 
+    public function test_a_server_without_an_address_shows_the_free_pool_address_seen_inside_to_take_over()
+    {
+        $address = $this->server->ipAddresses()->firstOrFail();
+        // The agent's answer of the fake follows the firewall, which keeps the address.
+        $address->forceFill(['server_id' => null, 'is_primary' => false])->save();
+
+        $seen = collect($this->prop('observed')['interfaces'])->flatMap(fn (array $interface): array => $interface['addresses'])->firstWhere('address', $address->address);
+
+        $this->assertSame('unmanaged', $seen['state']);
+        $this->assertSame($address->pool->name, $seen['pool']);
+    }
+
     public function test_notes_are_kept_on_servers_nodes_and_clusters_and_their_text_stays_out_of_the_log()
     {
         foreach ([[$this->server, 'servers'], [$this->node, 'nodes'], [$this->cluster, 'clusters']] as [$subject, $kind]) {
