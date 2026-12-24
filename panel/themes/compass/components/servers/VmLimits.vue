@@ -24,7 +24,7 @@ const { rows, follow, pending, open, form, canReset, reset } =
             <p>
                 {{
                     t(
-                        "The server gets the package's CPU, memory, speeds, traffic, limits and slots again. Its IP addresses are kept, the disk never shrinks, and no snapshot or backup is deleted. CPU and memory change at the next restart.",
+                        "The server gets the package's CPU, memory, speeds, traffic, limits and slots again. Its IP addresses are kept, a smaller disk grows for good while a larger one stays, and no snapshot or backup is deleted. CPU and memory change at the next restart.",
                     )
                 }}
             </p>

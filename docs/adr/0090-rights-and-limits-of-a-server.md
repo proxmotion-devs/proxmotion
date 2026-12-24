@@ -15,8 +15,8 @@ differs from the package.
 1. The tab *Rights and limits* lists every limit with the server's value, the package's value and whether
    it comes from the package or is custom. Rights to paid apps stay on the *Apps* tab.
 2. **Reset to the package** starts the usual change of resources with the package's values. Addresses are
-   kept, the disk never shrinks and no snapshot or backup is deleted. It needs every resource permission,
-   because it sets every resource.
+   kept, a smaller disk grows, a larger one stays, and no snapshot or backup is deleted. It needs every
+   resource permission, because it sets every resource.
 3. *Follow the package* removes the server's own reinstall limit or backup schedule, with the permission
    and the audit entry these already have.
 

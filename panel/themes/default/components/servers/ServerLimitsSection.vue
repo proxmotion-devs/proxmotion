@@ -99,7 +99,7 @@ const { rows, follow, pending, busy, open, form, canReset, reset } =
         <FormDialog
             v-model:open="open"
             title="Reset to the package?"
-            description="The server gets the package's CPU, memory, speeds, traffic, limits and slots again. Its IP addresses are kept, the disk never shrinks, and no snapshot or backup is deleted. CPU and memory change at the next restart."
+            description="The server gets the package's CPU, memory, speeds, traffic, limits and slots again. Its IP addresses are kept, a smaller disk grows for good while a larger one stays, and no snapshot or backup is deleted. CPU and memory change at the next restart."
             submit-label="Reset to the package"
             :processing="form.processing"
             :submit-disabled="disabled"

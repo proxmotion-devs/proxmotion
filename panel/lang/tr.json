@@ -4534,6 +4534,6 @@
     "This server": "Bu sunucu",
     "Follow the package": "Paketi izle",
     "Reset to the package?": "Pakete döndürülsün mü?",
-    "The server gets the package's CPU, memory, speeds, traffic, limits and slots again. Its IP addresses are kept, the disk never shrinks, and no snapshot or backup is deleted. CPU and memory change at the next restart.": "Sunucu paketin CPU, bellek, hız, trafik, sınır ve haklarını yeniden alır. IP adresleri korunur, disk küçülmez, hiçbir anlık görüntü veya yedek silinmez. CPU ve bellek bir sonraki yeniden başlatmada değişir.",
+    "The server gets the package's CPU, memory, speeds, traffic, limits and slots again. Its IP addresses are kept, a smaller disk grows for good while a larger one stays, and no snapshot or backup is deleted. CPU and memory change at the next restart.": "Sunucu paketin CPU, bellek, hız, trafik, sınır ve haklarını yeniden alır. IP adresleri korunur, daha küçük disk kalıcı olarak büyütülür, daha büyüğü olduğu gibi kalır, hiçbir anlık görüntü veya yedek silinmez. CPU ve bellek bir sonraki yeniden başlatmada değişir.",
     "The server has no package.": "Sunucunun paketi yok."
 }
