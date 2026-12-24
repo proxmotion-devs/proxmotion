@@ -35,7 +35,22 @@ import { index as errors, show as showError } from '@/routes/admin/errors';
 import { adopt } from '@/routes/admin/servers';
 import { index as servers } from '@/routes/admin/servers';
 import { index as reportsIndex } from '@/routes/admin/reports';
+import {
+    create as planBulkOperation,
+    index as bulkOperations,
+    show as showBulkOperation,
+} from '@/routes/admin/bulk-operations';
 export const screenLinks = {
+    bulkOperations: () => bulkOperations(),
+    showBulkOperation: (uuid: string) => showBulkOperation(uuid),
+    /** The plan for moving every server off a node. */
+    emptyNode: (node: string) =>
+        planBulkOperation({ query: { kind: 'move', node } }),
+    /** The plan for moving every disk off a storage of a node. */
+    emptyStorage: (node: string, storage: string) =>
+        planBulkOperation({
+            query: { kind: 'move_disk', node, source_storage: storage },
+        }),
     createBatch: () => createBatch(),
     showBatch: (uuid: string) => showBatch(uuid),
     serverTasks: (uuid: string) =>

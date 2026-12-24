@@ -8,8 +8,11 @@ use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
 use App\Domain\Notifications\Chats;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\BulkItemStatus;
+use App\Enums\BulkOperationStatus;
 use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
+use App\Jobs\AdvanceBulkOperation;
 use App\Jobs\AdvanceProvisioningBatch;
 use App\Jobs\CopyTemplate;
 use App\Jobs\HealthHeartbeat;
@@ -18,6 +21,7 @@ use App\Jobs\StopMoveMigration;
 use App\Models\AppLog;
 use App\Models\AppRun;
 use App\Models\AuditLog;
+use App\Models\BulkOperation;
 use App\Models\GuestScriptLog;
 use App\Models\IdempotencyKey;
 use App\Models\ProvisioningBatch;
@@ -106,7 +110,7 @@ Schedule::command('model:prune', ['--model' => [WebhookDelivery::class]])->daily
 Schedule::command('model:prune', ['--model' => [AppLog::class, GuestScriptLog::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
 // Drop terminal operational history (finished tasks, settled moves, resolved drifts, completed batches, finished app runs) after 180 days.
-Schedule::command('model:prune', ['--model' => [Task::class, ServerMove::class, ServerDrift::class, ProvisioningBatch::class, AppRun::class]])->daily()->withoutOverlapping(60)->onOneServer();
+Schedule::command('model:prune', ['--model' => [Task::class, ServerMove::class, ServerDrift::class, ProvisioningBatch::class, BulkOperation::class, AppRun::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
 // Count traffic and act on traffic quotas and usage limits (docs/adr/0039); samples are kept 48 hours,
 // their hours 35 days and days 400 days (docs/adr/0050).
@@ -154,6 +158,14 @@ Schedule::call(function (): void {
         })
         ->eachById(fn (ProvisioningBatch $batch) => AdvanceProvisioningBatch::dispatch($batch->id));
 })->name('servers:advance-bulk')->everyTenSeconds()->withoutOverlapping(1)->onOneServer();
+
+// See how the servers of bulk operations are doing and start the next ones (docs/adr/0093).
+Schedule::call(function (): void {
+    BulkOperation::query()->whereNull('finished_at')
+        ->where(fn ($query) => $query->where('status', '!=', BulkOperationStatus::Paused)
+            ->orWhereHas('items', fn ($query) => $query->whereIn('status', BulkItemStatus::active())))
+        ->eachById(fn (BulkOperation $operation) => AdvanceBulkOperation::dispatch($operation->id));
+})->name('servers:advance-operations')->everyTenSeconds()->withoutOverlapping(1)->onOneServer();
 
 // Recover template copies whose next queue delivery was lost.
 Artisan::command('templates:recheck-copies', function (): void {

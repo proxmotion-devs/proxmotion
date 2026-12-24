@@ -5,7 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useServerListToolbar, type ServerList } from '@proxmotion/theme-sdk';
+import { Link } from '@inertiajs/vue3';
+import {
+    useBulkActions,
+    useServerListToolbar,
+    type ServerList,
+} from '@proxmotion/theme-sdk';
 const props = defineProps<{ list: ServerList }>();
 const emit = defineEmits<{ choose: [] }>();
 const {
@@ -20,6 +25,7 @@ const {
     toggleAll,
 } = useServerListToolbar(props.list);
 const { applied } = filters;
+const { actions } = useBulkActions(props.list);
 </script>
 <template>
     <div class="flex flex-wrap items-center gap-4">
@@ -77,6 +83,16 @@ const { applied } = filters;
             />
             {{ $t('Select eligible servers on this page') }}
         </Label>
+        <Button
+            v-for="action in actions"
+            :key="action.key"
+            variant="outline"
+            as-child
+        >
+            <Link :href="action.href" :data-test="`bulk-${action.key}`">{{
+                $t(action.label)
+            }}</Link>
+        </Button>
         <Button
             v-if="selected.length"
             variant="destructive"

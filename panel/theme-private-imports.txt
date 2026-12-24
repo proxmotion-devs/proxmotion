@@ -1,4 +1,4 @@
-Pages: 52/52 covered, 0 partial, 0 private
+Pages: 55/55 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -66,7 +66,7 @@ Capacity, storage and disk health, maintenance and removal guards.
 Inputs: notes?, node, range, refreshSeconds, live, history, recentTasks, servers, disks, storages, thresholds, storageThresholds, evacuation
 Controller routes: @/routes/admin/clusters:index,show | @/routes/admin/nodes:show
 Page test: resources/js/pages/admin/nodes/Show.test.ts
-SDK imports: DashboardRange, HealthProblem, HistoryPoint, InternalNotesProps, NodeDetailsProps, NodeDisk, NodeEvacuationProps, NodeStatus, NodeStorage, RecentTask, StatusTone, TaskType, TasksQuery, forgetMissingDisk, mergeClasses, overview, screenLinks, serverNow, useFormatters, useInternalNotes, useNodeDetails, useNodeEvacuation, useRecentTasks
+SDK imports: DashboardRange, HealthProblem, HistoryPoint, InternalNotesProps, NodeDetailsProps, NodeDisk, NodeStatus, NodeStorage, RecentTask, StatusTone, TaskType, TasksQuery, forgetMissingDisk, mergeClasses, overview, screenLinks, serverNow, useFormatters, useInternalNotes, useNodeDetails, usePermissions, useRecentTasks
 
 Phase 3 | pages/admin/placement-groups/Index.vue | covered
 Membership, eligible nodes and storages, dependency checks.
@@ -143,9 +143,9 @@ SDK imports: AppPackageProps, StatusTone, mergeClasses, screenLinks, useAppPacka
 Phase 6 | pages/admin/servers/Index.vue | covered
 Finish filters, power reads, selection, individual links and bulk outcomes.
 Inputs: servers, showTerminated, status, search, power?
-Controller routes: @/routes/admin/servers:bulkTerminate,index,show
+Controller routes: @/routes/admin/bulk-operations:create | @/routes/admin/servers:bulkTerminate,index,show
 Page test: resources/js/pages/admin/servers/Index.test.ts
-SDK imports: ServerList, ServerListProps, ServerStatus, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBulkTermination, usePagination, useServerList, useServerListToolbar
+SDK imports: ServerList, ServerListProps, ServerStatus, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBulkActions, useBulkTermination, usePagination, useServerList, useServerListToolbar
 
 Phase 6 | pages/admin/servers/Create.vue | covered
 Placement, guest type, resources, networking, apps and validation.
@@ -170,6 +170,23 @@ Progress, per-item results, available retries and server links.
 Inputs: batch, items
 Controller routes: @/routes/admin/server-batches:retry
 SDK imports: ServerBatchProgressProps, screenLinks, useServerBatchProgress
+
+Phase 6 | pages/admin/bulk-operations/Index.vue | covered
+Recent operations on many servers.
+Inputs: operations
+SDK imports: BulkOperationListProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBulkOperationList, usePagination
+
+Phase 6 | pages/admin/bulk-operations/Create.vue | covered
+The plan per server, destinations, refusals and confirmation.
+Inputs: requestUuid, spec, source, actions, plan, targets, storages, maxConcurrency, maxServers
+Controller routes: @/routes/admin/bulk-operations:create,store
+SDK imports: BulkOperationPlanProps, mergeClasses, screenLinks, useBulkOperationPlan, useFormatters
+
+Phase 6 | pages/admin/bulk-operations/Show.vue | covered
+Progress, pause, cancel, retries and what is left on a source.
+Inputs: operation, items, remaining
+Controller routes: @/routes/admin/bulk-operations:cancel,pause,resume,retry
+SDK imports: BulkOperationProgressProps, StatusTone, mergeClasses, screenLinks, useBulkOperationProgress
 
 Phase 7 | pages/admin/servers/Show.vue | covered
 All VM tabs, notices, dialogs and lifecycle actions. See section 3.
@@ -335,7 +352,7 @@ SDK imports: ALERT_LABELS, AlertItem, alertDetailKey, useAdminAlerts
 
 Shared | components/admin/ServerListToolbar.vue | covered
 Server filters and selection on the current page
-SDK imports: ServerList, mergeClasses, useServerListToolbar
+SDK imports: ServerList, mergeClasses, useBulkActions, useServerListToolbar
 
 Shared | components/admin/Pagination.vue | covered
 Page destinations, disabled links and translated labels

@@ -166,14 +166,8 @@ it('mounts the selected detail views with empty live data and disposes updates',
     expect(detail.get('a[href="/admin/clusters/c1"]').text()).toContain(
         cluster.name,
     );
-    expect(
-        detail
-            .findAll('button')
-            .find((button) =>
-                button.text().includes('Move servers to another node'),
-            )
-            ?.attributes('disabled'),
-    ).toBeDefined();
+    // Nothing to move off an empty node.
+    expect(detail.text()).not.toContain('Move all servers off this node');
     detail.unmount();
 });
 it('restricts template copies to compatible targets and rejects unavailable storage', async () => {

@@ -17,10 +17,12 @@ export type { ThemePagination } from '@/composables/usePagination';
 export {
     useServerList,
     useBulkTermination,
+    useBulkActions,
 } from '@/screens/admin/servers/Index';
 export type {
     Props as ServerListProps,
     BulkTermination,
+    BulkActionLink,
     TerminationResult,
     ServerFilters,
     ServerList,
@@ -616,3 +618,17 @@ export type { NavGroup } from '@/composables/useMainNavigation';
 export type { AppVariant } from '@/types';
 export { useUnsavedChanges } from '@/lib/unsavedChanges';
 export { useServerListToolbar } from '@/screens/admin/servers/Index';
+export {
+    useIndex as useBulkOperationList,
+    type Props as BulkOperationListProps,
+} from '@/screens/admin/bulk-operations/Index';
+export {
+    useCreate as useBulkOperationPlan,
+    type Props as BulkOperationPlanProps,
+    type PlannedServer,
+} from '@/screens/admin/bulk-operations/Create';
+export {
+    useShow as useBulkOperationProgress,
+    type Props as BulkOperationProgressProps,
+    type BulkItem,
+} from '@/screens/admin/bulk-operations/Show';

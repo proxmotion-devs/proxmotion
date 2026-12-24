@@ -26,6 +26,8 @@ final class RoutePermissions
     public static function map(): array
     {
         $resources = ['any' => [P::ServersResourcesCpu, P::ServersResourcesMemory, P::ServersResourcesDisk, P::ServersResourcesTraffic, P::ServersResourcesPackage]];
+        // The controller asks for the permission of the operation's own kind.
+        $bulk = ['any' => [P::ServersPowerStart, P::ServersPowerShutdown, P::ServersPowerReboot, P::ServersMove, P::ServersDiskMove, P::NodesEvacuate]];
 
         return [
             // Dashboard, search and help
@@ -52,6 +54,14 @@ final class RoutePermissions
             'admin.servers.adopt.store' => P::ServersAdopt,
             'admin.servers.destroy' => P::ServersTerminate,
             'admin.servers.bulk-terminate' => P::ServersTerminate,
+            'admin.bulk-operations.index' => P::ServersView,
+            'admin.bulk-operations.show' => P::ServersView,
+            'admin.bulk-operations.create' => $bulk,
+            'admin.bulk-operations.store' => $bulk,
+            'admin.bulk-operations.pause' => $bulk,
+            'admin.bulk-operations.resume' => $bulk,
+            'admin.bulk-operations.cancel' => $bulk,
+            'admin.bulk-operations.retry' => $bulk,
             'admin.servers.power' => self::power(...),
             'admin.servers.suspend' => P::ServersSuspend,
             'admin.servers.unsuspend' => P::ServersSuspend,

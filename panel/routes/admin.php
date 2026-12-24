@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\BackupTransferController;
 use App\Http\Controllers\Admin\BillingSystemController;
 use App\Http\Controllers\Admin\BrandingImageController;
 use App\Http\Controllers\Admin\BrowserErrorController;
+use App\Http\Controllers\Admin\BulkOperationController;
 use App\Http\Controllers\Admin\BulkTerminateController;
 use App\Http\Controllers\Admin\ClusterController;
 use App\Http\Controllers\Admin\ConnectionController;
@@ -300,6 +301,15 @@ Route::get('servers/bulk/preview', [ProvisioningBatchController::class, 'preview
 Route::get('servers/bulk/{batch}', [ProvisioningBatchController::class, 'show'])->name('server-batches.show');
 Route::post('servers/bulk/{batch}/items/{position}/retry', [ProvisioningBatchController::class, 'retry'])
     ->whereNumber('position')->name('server-batches.retry');
+// Operations on many servers (docs/adr/0093); the controller checks the permission of their kind.
+Route::get('servers/operations', [BulkOperationController::class, 'index'])->name('bulk-operations.index');
+Route::get('servers/operations/create', [BulkOperationController::class, 'create'])->name('bulk-operations.create');
+Route::post('servers/operations', [BulkOperationController::class, 'store'])->middleware('throttle:20,1')->name('bulk-operations.store');
+Route::get('servers/operations/{operation}', [BulkOperationController::class, 'show'])->name('bulk-operations.show');
+Route::post('servers/operations/{operation}/pause', [BulkOperationController::class, 'pause'])->name('bulk-operations.pause');
+Route::post('servers/operations/{operation}/resume', [BulkOperationController::class, 'resume'])->name('bulk-operations.resume');
+Route::post('servers/operations/{operation}/cancel', [BulkOperationController::class, 'cancel'])->name('bulk-operations.cancel');
+Route::post('servers/operations/{operation}/retry', [BulkOperationController::class, 'retry'])->name('bulk-operations.retry');
 Route::post('servers/adopt', [AdoptionController::class, 'store'])->name('servers.adopt.store');
 Route::post('servers/bulk-terminate', BulkTerminateController::class)->middleware('throttle:10,1')->name('servers.bulk-terminate');
 Route::get('search', GlobalSearchController::class)->middleware('throttle:admin-search')->name('search');
