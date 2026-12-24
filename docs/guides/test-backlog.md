@@ -680,9 +680,12 @@ Follow the handoff order. This group requires evidence from the reinstalled lab.
     template without Sysprep: created in about 2 minutes, reinstalled, and rebuilt from scratch after a
     creation that failed half way; each *Active* only after Cloudbase-Init's restart. The full clone
     passed on 2026-12-10. Findings: a template whose card was left disconnected (`link_down=1`) gave
-    servers without a network; fixed. A template with an unfinished Windows restart kept its `WIN-…`
-    name after one reinstall, which the check from inside reported; started once and shut down before
-    it became a template, it did not happen again (see *Updates* in windows-templates.md).
+    servers without a network; fixed, and tried with Ubuntu 24.04 and Windows servers created from such
+    templates and with a rebuild after a creation that failed before its configuration. One reinstall
+    kept the template's `WIN-…` name, as Windows restarted by itself during Cloudbase-Init's first run.
+    The lab's copy of the template caused it: its machine type had been changed for the nested lab. The
+    maintainer's unchanged template had no pending update or restart, and Cloudbase-Init's own restart
+    was the only one of its first boot.
 - [x] **G4** — Power: start, shutdown (and a guest ignoring it), stop, reboot; suspend in
   *Shutdown* and *Pause*; unsuspend → states match Proxmox; shutdown timeout honoured. 2026-12-16 (PVE 9.3.1): start, stop, shutdown and reboot; a reboot right after a start (guest ignoring it) now stops and starts the VM after the shutdown timeout. Suspensions not tried.
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: pause → qmpstatus paused, unsuspend kept uptime; shutdown
@@ -974,10 +977,12 @@ Use disposable guests in a test lab.
   (believed: `VM.Allocate` missing).
   - **VERIFIED** — [PR #139](https://github.com/proxmotion-devs/proxmotion/pull/139) confirms the
     limited-token 403 next to the VM and the unchanged resource pool. [lab-16](#lab-16)
-- [ ] **T15** — Linked clone across nodes on Ceph with `target`; a template with
+- [x] **T15** — Linked clone across nodes on Ceph with `target`; a template with
   `tpmstate0`.
   - **PARTIALLY_VERIFIED** — Ceph linked clone across nodes with target covered by T2 (2026-12-16).
     tpmstate0 template open: Windows 11 template, Windows tests last. [lab-17](#lab-17)
+  - **VERIFIED** — The Ceph part (T2). The TPM part was dropped on 2026-12-24 (maintainers' decision): their
+    templates have no TPM.
 - [x] **T16** — The source copy after `delete=0` locked for non-root tokens (reason for
   `delete=1`).
   - **VERIFIED** — 2026-12-17 PVE 9.3.1: offline remote_migrate of a 1 GiB VM 130 (cluster node A)
@@ -2680,11 +2685,10 @@ used nowhere else.
 
 | Scope | Unique | Verified | Partial | Automated only | Untested | Blocked | Failed | Verified share |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| §§2–18 | 172 | 147 | 10 | 0 | 2 | 13 | 0 | 85.5% |
+| §§2–18 | 172 | 148 | 9 | 0 | 2 | 13 | 0 | 86.0% |
 | §20 new checks | 60 | 60 | 0 | 0 | 0 | 0 | 0 | 100.0% |
-| **All** | 232 | 207 | 10 | 0 | 2 | 13 | 0 | 89.2% |
+| **All** | 232 | 208 | 9 | 0 | 2 | 13 | 0 | 89.7% |
 
 The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
 duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-24, 217 of 232 checks (93.5%) have some real-system coverage, including partial evidence. The billing
-modules (§§4–5) stay outside the scope. The Windows checks passed on Server 2022, which counts for every version;
-a template with a TPM (T15) is open.
+modules (§§4–5) stay outside the scope. The Windows checks passed on Server 2022, which counts for every version.

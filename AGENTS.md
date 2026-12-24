@@ -605,7 +605,7 @@ The [2026-12-18 coverage audit](docs/guides/test-backlog.md#20-coverage-audit-20
 route, job, scheduled command and ADR against the backlog and added 60 checks for features it
 had missed (administration, API tokens, bulk operations, reports, the recipe editor, settings,
 themes and background work). Through 2026-12-23, 192 of 232 in-scope checks are verified, 20 partly.
-SV11, SV10 and T7 followed on 2026-12-24 (195), then the Windows checks on Server 2022 (207): M1–M7, G3, G5, G11, NW5, RP7 and NC4. The checks of 1.0.7 and 1.0.8 (backlog §20.2a–20.2i) passed on 2026-12-22 and 2026-12-23 except those still unticked there.
+SV11, SV10 and T7 followed on 2026-12-24 (195), then the Windows checks on Server 2022 (208): M1–M7, G3, G5, G11, NW5, RP7 and NC4; T15 closed without its TPM part. The checks of 1.0.7 and 1.0.8 (backlog §20.2a–20.2i) passed on 2026-12-22 and 2026-12-23 except those still unticked there.
 
 **Windows round (2026-12-24, 1.0.9-beta.1, PVE 9.3.1, Server 2022)** — details in the backlog under the IDs above.
 Findings, fixed: *Apply again* did not bring back a primary address deleted inside Windows; with two cards the old

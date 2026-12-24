@@ -98,7 +98,7 @@ prerequisites of each open item.
    - Reverb over `wss://` with 2FA;
    - IPv6 V1–V7 (needs an IPv6 block on the lab).
 3. **Windows:** M1–M7 and the Windows portions of earlier groups passed on Server 2022 on 2026-12-24
-   (1.0.9-beta.1); only a template with a TPM (T15) is open.
+   (1.0.9-beta.1). Templates with a TPM are not tested (maintainers' decision, T15).
 4. **Needs systems or decisions the maintainers must provide:**
    - WHMCS W1–W11 (a real WHMCS 8/9; this decides production readiness);
    - WISECP P1–P6;
