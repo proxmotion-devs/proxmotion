@@ -57,6 +57,18 @@ class RebuildTest extends TestCase
             ->post(route('admin.servers.rebuild', $this->server), ['confirm_hostname' => $hostname ?? $this->server->hostname]);
     }
 
+    public function test_a_rebuild_connects_a_card_the_template_left_disconnected()
+    {
+        $this->proxmox->vms[$this->server->vmid]['config']['net0'] = 'virtio=BC:24:11:AA:BB:CC,bridge=vmbr0,link_down=1';
+
+        $this->rebuild()->assertRedirect(route('admin.servers.show', $this->server));
+
+        $this->assertSame(ServerStatus::Active, $this->server->refresh()->status);
+        $net0 = (string) $this->proxmox->vms[$this->server->vmid]['config']['net0'];
+        $this->assertStringNotContainsString('link_down', $net0);
+        $this->assertStringContainsStringIgnoringCase('BC:24:11:AA:BB:CC', $net0);
+    }
+
     public function test_a_failed_creation_is_rebuilt_without_its_broken_vm()
     {
         $this->assertSame(ServerStatus::Error, $this->server->status);
