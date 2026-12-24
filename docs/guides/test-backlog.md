@@ -1852,9 +1852,11 @@ same time must fail with a readable message and change nothing.
   server is on it and allowed after; a later sync restores it if Proxmox lists it again.
   *Needs:* a disposable node (the current lab must be kept).
   - **AUTOMATED_ONLY** — `NodeRemovalTest`.
-- [ ] **SV11** — Detach a physical disk from a node → the disk is kept as not present until an
+- [x] **SV11** — Detach a physical disk from a node → the disk is kept as not present until an
   administrator deletes it. *Needs:* a node disk that can be detached.
-  - **AUTOMATED_ONLY** — `StorageHealthTest`.
+  - **VERIFIED** — 2026-12-24, PVE 9.3.1, with a disk made by the kernel module `scsi_debug` on the
+    standalone node: listed after a sync, *Delete* refused while Proxmox reported it; once detached it
+    stayed as not present over two syncs, until it was deleted.
 - [x] **SV12** — Open a second console for a server while one is open, leave one idle for 15
   minutes, keep one open past 60 minutes → the limits close them as designed.
   - **VERIFIED** — 2026-12-20 and 2026-12-22, PVE 9.3.1. On v1.0.6-beta.5, two real noVNC browser tabs
@@ -2593,8 +2595,13 @@ After 1.0.8; not counted in the totals below.
   quota and an exemption. (Same run: each kept the lower speed or gave it back as ADR 0087 says.)
 - [x] **TQ3** — A server with two network cards, and a reinstall while slowed down. (2026-12-24, PVE 9.3.1,
   Ubuntu 24.04: both cards got `rate=12.5`, and still had it after the reinstall wrote them again.)
-- [ ] **TQ5** — A failed change tried again after an hour; a move and a restore while slowed down; an
-  adopted server with a limit of its own. (Automated only, `SpeedOverQuotaTest`.)
+- [x] **TQ5** — A failed change tried again after an hour; a move and a restore while slowed down; an
+  adopted server with a limit of its own. (2026-12-24, PVE 9.3.1, Debian 13: with the VM locked by hand
+  the change failed with *VM is locked (backup)*; it was not repeated within the hour and succeeded after
+  it, with the failure's time set back in the database instead of waiting. A restored server kept
+  `rate=12.5` and had the file of the backup's time; so did a live move to another node, where the
+  traffic shaper showed the lower rate. An adopted VM limited to 200 Mbps by hand went to 100 and back to
+  200 with its other card options kept; one limited to 50 Mbps stayed at 50.)
 - [ ] **TQ4** — The notices in a real WHMCS and WISECP.
 
 ### 20.3 Totals with the audit
@@ -2608,9 +2615,9 @@ used nowhere else.
 | Scope | Unique | Verified | Partial | Automated only | Untested | Blocked | Failed | Verified share |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | §§2–18 | 172 | 135 | 19 | 0 | 4 | 14 | 0 | 78.5% |
-| §20 new checks | 60 | 57 | 1 | 2 | 0 | 0 | 0 | 95.0% |
-| **All** | 232 | 192 | 20 | 2 | 4 | 14 | 0 | 82.8% |
+| §20 new checks | 60 | 58 | 1 | 1 | 0 | 0 | 0 | 96.7% |
+| **All** | 232 | 193 | 20 | 1 | 4 | 14 | 0 | 83.2% |
 
 The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
-duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-23, 212 of 232 checks (91.4%) have some real-system coverage, including partial evidence. The billing
+duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-24, 213 of 232 checks (91.8%) have some real-system coverage, including partial evidence. The billing
 modules (§§4–5) stay outside the scope, and Windows checks stay deferred.
