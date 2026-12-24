@@ -2542,6 +2542,12 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   used twice was refused, and other paths answered 404. With the panel limited to another address, its
   sign-in page answered 403 while the link still delivered the archive with the same checksum.)
 - [ ] **DA2** — `install.sh --download-domain` on a native install, with and without Let's Encrypt.
+  Partial (2026-12-24, Debian 13 systemd container, without Let's Encrypt): 1.0.8 upgraded to the
+  published 1.0.9-beta.1 with `--archive` and `--download-domain` in 28 s (both migrations, seven services
+  active, the `smbclient` extension loaded). Once the address was saved on *Panel settings*, the sign-in
+  page, `/admin` and the API answered 404 under it and a link without its signature 403; before that the
+  panel opened there too. `proxmotion rollback --to 1.0.8` restored the pre-update backup. Still open:
+  Let's Encrypt.
 
 ### 20.2l Downloads from Proxmox Backup Server (ADR 0085)
 
