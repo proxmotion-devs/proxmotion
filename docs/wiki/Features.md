@@ -867,6 +867,13 @@ through a TLS proxy. Fixed: a server stayed off when the panel refused a copy af
 repairs of the usage history were skipped (#450), and native hosts got the root-owned host agent
 without asking for it (#452). The backlog counts 192 of 232 checks as verified.
 
+On 24 December (1.0.9-beta.1 candidate, PVE 9.3.1): the lower port speed over the traffic quota with real
+traffic, on two network cards, through a restart, a reinstall, a rollback, a restore and a live move, for
+an adopted VM with a limit of its own, and after a failed change; IPv6 on a server without IPv4 and on
+three Linux distributions with two cards; a detached node disk. Of three daily scheduled backups, two of them on
+sped-up days, the third deleted the oldest once both slots were full. See
+[backlog §20.2o](../guides/test-backlog.md#202o-lower-speed-over-the-traffic-quota-adr-0087).
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
