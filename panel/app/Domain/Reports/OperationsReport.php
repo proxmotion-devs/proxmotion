@@ -86,8 +86,8 @@ final class OperationsReport implements Report
             ->cursor() as $task) {
             $durations[(string) $task->type][] = max(
                 0,
-                CarbonImmutable::parse((string) $task->finished_at)->getTimestamp()
-                    - CarbonImmutable::parse((string) $task->started_at)->getTimestamp(),
+                self::time((string) $task->finished_at)
+                    - self::time((string) $task->started_at),
             );
         }
 
@@ -147,6 +147,7 @@ final class OperationsReport implements Report
         $period = fn (CarbonInterface $time): string => ($weekly ? PanelTime::local($time)->startOfWeek(CarbonInterface::MONDAY) : PanelTime::local($time))->format('Y-m-d');
         $empty = ['created' => 0, 'create_failed' => 0, 'reinstalled' => 0, 'moved' => 0, 'backups' => 0, 'terminated' => 0, 'failed' => 0];
         $rows = [];
+        $periods = [];
 
         for ($day = PanelTime::local($since)->startOfDay(), $end = PanelTime::local(now()); $day <= $end; $day = $day->addDay()) {
             $rows[$period($day)] ??= ['period' => $period($day), ...$empty];
@@ -154,7 +155,9 @@ final class OperationsReport implements Report
 
         foreach (Task::query()->inScope()->where('created_at', '>=', $since)->whereIn('status', [TaskStatus::Succeeded, TaskStatus::Failed])
             ->select(['type', 'status', 'created_at'])->toBase()->cursor() as $task) {
-            $key = $period(CarbonImmutable::parse((string) $task->created_at, 'UTC'));
+            // Tens of thousands of tasks share a few thousand quarters of an hour, the finest offset of a time zone.
+            $quarter = intdiv(self::time((string) $task->created_at), 900);
+            $key = $periods[$quarter] ??= $period(CarbonImmutable::createFromTimestampUTC($quarter * 900));
             $failed = $task->status === TaskStatus::Failed->value;
             $column = match (TaskType::tryFrom((string) $task->type)) {
                 TaskType::Create => $failed ? 'create_failed' : 'created',
@@ -218,7 +221,7 @@ final class OperationsReport implements Report
             }]++;
 
             if ($move->status === ServerMoveStatus::Succeeded->value && $move->finished_at !== null) {
-                $durations[$kind][] = max(0, CarbonImmutable::parse((string) $move->finished_at)->getTimestamp() - CarbonImmutable::parse((string) $move->created_at)->getTimestamp());
+                $durations[$kind][] = max(0, self::time((string) $move->finished_at) - self::time((string) $move->created_at));
             }
         }
 
@@ -367,5 +370,11 @@ final class OperationsReport implements Report
                 'other' => Reports::sum($rows, 'other'),
             ],
         );
+    }
+
+    /** The Unix time of a stored time (UTC), without a Carbon object for every task of a year. */
+    private static function time(string $stored): int
+    {
+        return (int) strtotime($stored.' UTC');
     }
 }

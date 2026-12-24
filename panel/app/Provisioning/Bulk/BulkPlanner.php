@@ -10,11 +10,11 @@ use App\Enums\NetworkModel;
 use App\Enums\NodeStatus;
 use App\Enums\PowerAction;
 use App\Enums\ServerStatus;
-use App\Enums\TaskStatus;
 use App\Models\Node;
 use App\Models\Server;
 use App\Models\Storage;
 use App\Provisioning\Moves\DiskMover;
+use App\Provisioning\Moves\OpenWork;
 use App\Provisioning\Moves\ServerMover;
 use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Placement\NodePlacer;
@@ -47,9 +47,10 @@ final class BulkPlanner
     {
         $servers->loadMissing(['node.storages', 'cluster', 'storage.node', 'ipAddresses.pool']);
         $power = $this->powerStates->read($servers);
+        $work = OpenWork::of($servers);
 
         if ($spec->kind === BulkOperationKind::Power) {
-            return array_values($servers->map(fn (Server $server) => $this->planPower($spec, $server, $power[$server->uuid] ?? null))->all());
+            return array_values($servers->map(fn (Server $server) => $this->planPower($spec, $server, $power[$server->uuid] ?? null, $work))->all());
         }
 
         $nodes = $spec->kind === BulkOperationKind::Move ? self::destinations($spec, $servers) : new Collection;
@@ -69,8 +70,8 @@ final class BulkPlanner
         foreach ($servers->sortByDesc(fn (Server $server) => [$server->memory_mib, $server->disk_mib]) as $server) {
             $state = $power[$server->uuid] ?? null;
             $planned[$server->id] = $spec->kind === BulkOperationKind::Move
-                ? $this->planMove($spec, $server, $state, $nodes)
-                : $this->planDisk($spec, $server, $state);
+                ? $this->planMove($spec, $server, $state, $nodes, $work)
+                : $this->planDisk($spec, $server, $state, $work);
         }
 
         return array_values($servers->map(fn (Server $server) => $planned[$server->id])->all());
@@ -99,11 +100,11 @@ final class BulkPlanner
             ->get();
     }
 
-    private function planPower(BulkSpec $spec, Server $server, ?string $power): PlannedItem
+    private function planPower(BulkSpec $spec, Server $server, ?string $power, OpenWork $work): PlannedItem
     {
         $refusal = match (true) {
             $server->status !== ServerStatus::Active => 'Only an active server takes power actions.',
-            self::isBusy($server) => 'Another task is still running for this server.',
+            $work->hasTask($server) => 'Another task is still running for this server.',
             $spec->action === PowerAction::Start && $power === 'running' => 'The server is already running.',
             $spec->action !== PowerAction::Start && $power === 'stopped' => 'The server is already off.',
             default => null,
@@ -113,14 +114,14 @@ final class BulkPlanner
     }
 
     /** @param Collection<int, Node> $nodes */
-    private function planMove(BulkSpec $spec, Server $server, ?string $power, Collection $nodes): PlannedItem
+    private function planMove(BulkSpec $spec, Server $server, ?string $power, Collection $nodes, OpenWork $work): PlannedItem
     {
         $refusal = match (true) {
             $server->network_model === NetworkModel::Nat => 'Servers with this network model cannot be moved.',
-            default => ServerMover::serverRefusal($server),
+            default => ServerMover::serverRefusal($server, $work),
         };
 
-        if ($refusal === null && ! $spec->routedConfirmed && ServerMover::hasRoutedAddresses($server)) {
+        if ($refusal === null && ! $spec->routedConfirmed && $work->hasRoutedAddresses($server)) {
             $refusal = 'Confirm that the provider routes the addresses of this server to the new node.';
         }
 
@@ -128,7 +129,7 @@ final class BulkPlanner
             return new PlannedItem($server, $power, $refusal);
         }
 
-        $bridges = array_values(array_unique(array_map(strval(...), array_column((new NetworkCards)->cards($server), 'bridge'))));
+        $bridges = array_values(array_unique(array_map(strval(...), array_column((new NetworkCards)->cards($server, addresses: $server->ipAddresses), 'bridge'))));
         $best = null;
         $reason = null;
 
@@ -234,11 +235,11 @@ final class BulkPlanner
         return $storage ?? ['No storage of the chosen node takes this server\'s disk: it needs :size GB on a storage of a matching type.', ['size' => (string) (int) ceil($server->disk_mib / 1024)]];
     }
 
-    private function planDisk(BulkSpec $spec, Server $server, ?string $power): PlannedItem
+    private function planDisk(BulkSpec $spec, Server $server, ?string $power, OpenWork $work): PlannedItem
     {
         $refusal = DiskMover::unavailable($server);
 
-        if ($refusal !== null || self::isBusy($server)) {
+        if ($refusal !== null || $work->hasTask($server)) {
             return new PlannedItem($server, $power, $refusal?->getMessage() ?? 'Another task is still running for this server.', $refusal?->replacements() ?? []);
         }
 
@@ -300,10 +301,5 @@ final class BulkPlanner
     private static function key(Storage $storage, Node $node): string
     {
         return $storage->is_shared ? "shared:{$node->cluster_id}:{$storage->name}" : "local:{$storage->id}";
-    }
-
-    private static function isBusy(Server $server): bool
-    {
-        return $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists();
     }
 }

@@ -92,9 +92,10 @@ final readonly class ServerMover
     }
 
     /**
-     * Why the server cannot be moved right now, or null.
+     * Why the server cannot be moved right now, or null. Lists of servers pass
+     * what they read of all of them at once.
      */
-    public static function serverRefusal(Server $server): ?string
+    public static function serverRefusal(Server $server, ?OpenWork $work = null): ?string
     {
         // Containers have no QEMU configuration to migrate; the mover would only
         // report their VM missing from its node (PVE 9.3.1, 2026-12-17).
@@ -111,11 +112,11 @@ final readonly class ServerMover
             return 'The server is suspended paused: unsuspend it before moving it.';
         }
 
-        if ($server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
+        if ($work?->hasTask($server) ?? $server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()) {
             return 'Another task is still running for this server.';
         }
 
-        return AppInstallations::scriptRunning($server) ? 'An app script is running on this server: wait until it has finished.' : null;
+        return ($work?->hasScript($server) ?? AppInstallations::scriptRunning($server)) ? 'An app script is running on this server: wait until it has finished.' : null;
     }
 
     /**
