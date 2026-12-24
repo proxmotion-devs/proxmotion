@@ -1,10 +1,13 @@
-import { router } from '@inertiajs/vue3';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { useTasks, type Props } from './Index';
 
-const { start, stop } = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
+const { start, stop, visit } = vi.hoisted(() => ({
+    start: vi.fn(),
+    stop: vi.fn(),
+    visit: vi.fn(),
+}));
 vi.mock('@inertiajs/vue3', () => ({
-    router: { visit: vi.fn() },
+    router: { visit },
     usePoll: () => ({ start, stop }),
 }));
 
@@ -38,7 +41,7 @@ it('sends only the filters that are set', () => {
     tasks.form.days = '7';
     tasks.apply();
 
-    expect(router.visit).toHaveBeenCalledWith(
+    expect(visit).toHaveBeenCalledWith(
         expect.objectContaining({ url: '/admin/tasks?days=7&search=vps' }),
         expect.anything(),
     );
@@ -49,7 +52,7 @@ it('clears every filter at once', () => {
     expect(tasks.filtered.value).toBe(true);
     tasks.clear();
 
-    expect(router.visit).toHaveBeenCalledWith(
+    expect(visit).toHaveBeenCalledWith(
         expect.objectContaining({ url: '/admin/tasks' }),
         expect.anything(),
     );

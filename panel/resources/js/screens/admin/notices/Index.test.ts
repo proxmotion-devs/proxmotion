@@ -1,8 +1,8 @@
-import { router } from '@inertiajs/vue3';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { useNotices, type Notice, type Props } from './Index';
 
-vi.mock('@inertiajs/vue3', () => ({ router: { visit: vi.fn() } }));
+const { visit } = vi.hoisted(() => ({ visit: vi.fn() }));
+vi.mock('@inertiajs/vue3', () => ({ router: { visit } }));
 
 const notice = (values: Partial<Notice> = {}): Notice => ({
     uuid: 'a',
@@ -32,7 +32,7 @@ const use = (data: Notice[], values: Partial<Props> = {}) =>
         ...values,
     });
 
-beforeEach(() => vi.mocked(router.visit).mockReset());
+beforeEach(() => visit.mockReset());
 
 it('acknowledges only what is open', () => {
     use([
@@ -42,7 +42,7 @@ it('acknowledges only what is open', () => {
         notice({ uuid: 'd' }),
     ]).acknowledgeAll();
 
-    expect(router.visit).toHaveBeenCalledWith(
+    expect(visit).toHaveBeenCalledWith(
         expect.objectContaining({
             url: '/admin/notifications/acknowledge',
             method: 'post',
@@ -56,13 +56,13 @@ it('sends nothing without the permission or for what ended', () => {
     const ended = notice({ resolved_at: '2026-01-01T00:00:00Z' });
     use([ended]).acknowledge(ended);
 
-    expect(router.visit).not.toHaveBeenCalled();
+    expect(visit).not.toHaveBeenCalled();
 });
 
 it('leaves empty filters out of the address', () => {
     use([]).show('all');
 
-    expect(vi.mocked(router.visit).mock.calls[0]?.[0]).toMatchObject({
+    expect(visit.mock.calls[0]?.[0]).toMatchObject({
         url: '/admin/notifications?state=all',
     });
 });
