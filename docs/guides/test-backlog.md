@@ -1035,8 +1035,10 @@ Use disposable guests in a test lab.
     two IPv6 addresses each. All eight addresses answered from a host in another ULA network behind
     a router, every server reached that host with the route from its create task, and an unassigned
     source address was dropped. DNS failed inside as expected (no resolver on the private network).
-    **Closed for the lab:** only Windows (no template there) and reachability from the internet (no
-    IPv6 uplink) are left.
+  - 2026-12-24 PVE 9.3.1, panel 1.0.9-beta.2: Windows Server 2022 with IPv4 on net0 and IPv6 on net1, two
+    IPv6 addresses, set up by a reinstall from the panel: both addresses reached the gateway, the default
+    route was there, the IPv6 checks from inside passed and an unassigned source address was dropped.
+    **Closed for the lab:** only reachability from the internet (no IPv6 uplink) is left.
 - [ ] **V2** — Routed /64 per server → address from the /64; reachable from outside.
   - **BLOCKED** — 2026-12-18: not implemented in the panel. IpAllocator gives single IPv6 addresses
     (next offset) from the pool's shared prefix, and NetworkConfig writes ip6=<address>/<pool
@@ -1303,6 +1305,8 @@ Use disposable guests in a test lab.
   five per node, two on each storage and the fifth only once one had ended; nothing was queued
   twice in the window. A monthly server took its one backup on its day and is next due on that
   day of the next month. Several days on a native install remain open.
+  - **RUNNING** — since 2026-12-24 on the development panel: a daily server with two slots. The first
+  scheduled backups ran on 24 December; the rest is read after a few nights.
 
 ## 13. Usage, live figures and the dashboard
 
@@ -2681,11 +2685,16 @@ After 1.0.8; not counted in the totals below. Run on 2026-12-24 on PVE 9.3.1 wit
 outside the panel, and in Chrome with the default and compass themes in Turkish.
 
 - [x] **SA1** — A VM in the pool adopted with an address picked from the list, its operating system and
-  today's password. (The password shows as not verified until the panel resets it, which worked. Not tried:
-  an adopted Windows VM, several addresses.)
+  today's password. (The password shows as not verified until the panel resets it, which worked. The
+  same day a Windows Server 2022 VM with two network cards, an IPv4 and an IPv6 address and its password: an
+  Ubuntu template and a choice without the second card's address were refused with the reason,
+  the stored password was the one Windows accepts, and after the reset only the new one worked.
+  Reset to the package, a restart, a reinstall from the panel in 2 min 24 s and the termination passed too.)
 - [x] **SA2** — *Seen inside the server*. (The assigned address, one the panel had not assigned and one of
   another server were each shown as such. Once the second was assigned to the server, it showed as its own.
-  IPv6 and Windows not tried.)
+  On Windows Server 2022: both cards with their IPv4 and IPv6 addresses, an IPv4 and an IPv6 address added by
+  hand shown as not assigned, then as the server's own once assigned, also after a restart and a reinstall;
+  link-local addresses left out.)
 - [x] **SA3** — *Rights and limits* and *Reset to the package*. (CPU, memory and port speed set to the
   package's, the disk grown from 8 to 20 GiB with its file system while it ran, the address kept; CPU and
   memory after a restart through the panel.)

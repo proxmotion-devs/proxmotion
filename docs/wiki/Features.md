@@ -898,7 +898,8 @@ sped-up days, the third deleted the oldest once both slots were full. See
 Later that day (1.0.9-beta.2 candidate, PVE 9.3.1): the open Windows checks on Windows Server 2022, among them
 additional addresses, two network cards and app logs (fixed: see the release notes); a node taken out of a
 cluster of its own with a server left on it; and a VM made outside the panel adopted with a chosen address,
-system and password, compared from inside, reset to its package and terminated. 208 of 232 checks are verified. See
+system and password, compared from inside, reset to its package and terminated, then the same with a Windows Server 2022 VM with IPv4 and IPv6 on two cards.
+208 of 232 checks are verified. See
 [backlog §20.2p](../guides/test-backlog.md#202p-server-administration-adr-00880092).
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
