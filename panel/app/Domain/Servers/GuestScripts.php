@@ -248,7 +248,7 @@ final readonly class GuestScripts
 
     public function platform(Server $server): OsPlatform
     {
-        return $server->osTemplate->platform ?? OsPlatform::Linux;
+        return $server->platform() ?? OsPlatform::Linux;
     }
 
     /**

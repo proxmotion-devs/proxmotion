@@ -772,7 +772,6 @@
     "No Content": "İçerik Yok",
     "No DNS providers yet. Reverse DNS is recorded in the panel until you add one.": "Henüz DNS sağlayıcısı yok. Bir tane ekleyene kadar ters DNS panelde kaydedilir.",
     "No free :version addresses are left in this location for the chosen network model.": "Bu lokasyonda seçilen ağ modeli için boş :version adresi kalmadı.",
-    "No free addresses in this location.": "Bu lokasyonda boş adres yok.",
     "No free VMID found on the cluster.": "Cluster'da boş bir VMID bulunamadı.",
     "No IP pools yet.": "Henüz IP havuzu yok.",
     "No limit": "Sınırsız",
@@ -4470,5 +4469,14 @@
     "Address for downloads": "İndirme adresi",
     "A host name of its own for customers' download links. It has to lead to this panel and serves only downloads. Empty: the panel's address.": "Müşterilerin indirme bağlantıları için ayrı bir alan adı. Bu panele yönlenmelidir ve yalnızca indirme sunar. Boş: panelin adresi.",
     "Use another host name than the panel has. Nothing else is served there.": "Panelinkinden farklı bir alan adı girin. Orada başka hiçbir şey sunulmaz.",
-    "Not found.": "Bulunamadı."
+    "Not found.": "Bulunamadı.",
+    "Not in the list": "Listede yok",
+    ":name (inactive)": ":name (pasif)",
+    "Make primary": "Birincil yap",
+    "The OS template closest to what the VM runs. Scripts, apps and password resets follow it; nothing is installed.": "VM'de çalışan sisteme en yakın işletim sistemi şablonu. Betikler, uygulamalar ve parola sıfırlama buna göre çalışır; hiçbir şey kurulmaz.",
+    "Optional: the root or Administrator password the VM has today. Stored encrypted; it is not checked or changed.": "İsteğe bağlı: VM'nin bugünkü root veya Administrator parolası. Şifreli saklanır; denenmez ve değiştirilmez.",
+    "Search by address or pool": "Adrese veya havuza göre ara",
+    "No free addresses for this network model in this location.": "Bu lokasyonda bu ağ modeli için boş adres yok.",
+    "Entered when the VM was adopted, not checked.": "VM devralınırken girildi, doğrulanmadı.",
+    "The OS template :template does not fit VM :vmid: its OS type on Proxmox is of another platform.": ":template işletim sistemi şablonu VM :vmid ile uyuşmuyor: Proxmox'taki işletim sistemi türü başka bir platforma ait."
 }

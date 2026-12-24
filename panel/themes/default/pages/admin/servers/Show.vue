@@ -734,6 +734,15 @@ const { choose, processing, submitting } = controller;
                                             )
                                         }}</span
                                     >
+                                    <span
+                                        v-if="server.password_unverified"
+                                        class="text-xs text-muted-foreground"
+                                        >{{
+                                            $t(
+                                                'Entered when the VM was adopted, not checked.',
+                                            )
+                                        }}</span
+                                    >
                                 </dd>
                                 <dd v-else>—</dd>
                             </div>

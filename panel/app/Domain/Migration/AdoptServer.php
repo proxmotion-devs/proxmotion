@@ -6,6 +6,7 @@ namespace App\Domain\Migration;
 
 use App\Domain\Networking\ProtectedAddresses;
 use App\Enums\NetworkModel;
+use App\Enums\OsPlatform;
 use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
@@ -14,6 +15,7 @@ use App\Models\BillingSystem;
 use App\Models\Cluster;
 use App\Models\IpAddress;
 use App\Models\Node;
+use App\Models\OsTemplate;
 use App\Models\Package;
 use App\Models\Server;
 use App\Models\ServerMove;
@@ -31,6 +33,7 @@ use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use SensitiveParameter;
 
 /**
  * Takes over an existing Proxmox VM: records it as a server managed by the panel.
@@ -66,11 +69,12 @@ final readonly class AdoptServer
     }
 
     /**
-     * @param  list<int>  $ipAddressIds  free addresses of the cluster's location the VM already uses
+     * @param  list<int>  $ipAddressIds  free addresses of the cluster's location the VM already uses; the first of each version is the primary one
+     * @param  string|null  $rootPassword  its password today as the administrator knows it: stored, never tried or set
      *
      * @throws ProvisioningException
      */
-    public function adopt(Cluster $cluster, int $vmid, ?Package $package, NetworkModel $networkModel, array $ipAddressIds, ?User $actor = null, ?string $externalId = null, ?string $externalClientId = null, ?BillingSystem $billingSystem = null): Server
+    public function adopt(Cluster $cluster, int $vmid, ?Package $package, NetworkModel $networkModel, array $ipAddressIds, ?User $actor = null, ?string $externalId = null, ?string $externalClientId = null, ?BillingSystem $billingSystem = null, ?OsTemplate $osTemplate = null, #[SensitiveParameter] ?string $rootPassword = null): Server
     {
         // NAT servers need the panel's NAT gateway, which does not exist yet.
         if ($networkModel === NetworkModel::Nat) {
@@ -86,6 +90,12 @@ final readonly class AdoptServer
         // /cluster/resources does not always know the disk size; the config does (read only).
         $config = $this->clients->forCluster($cluster)->qemu($vm->node)->config($vm->vmid) ?? [];
         $bootDisk = BootDisk::fromConfig($config);
+        $platform = self::platform($config);
+
+        // Its scripts, apps and administrator account follow the template: never the other platform's.
+        if ($osTemplate !== null && $platform !== null && $osTemplate->platform !== $platform) {
+            throw new ProvisioningException('The OS template :template does not fit VM :vmid: its OS type on Proxmox is of another platform.', ['template' => $osTemplate->name, 'vmid' => (string) $vm->vmid]);
+        }
 
         // A locked VM is busy or half-made: an unfinished clone has no disk yet,
         // and only root may remove the lock (`qm unlock`).
@@ -124,8 +134,8 @@ final readonly class AdoptServer
             throw new ProvisioningException('VM :vmid has no network interface (net0) with a MAC address, so it cannot be adopted.', ['vmid' => (string) $vm->vmid]);
         }
 
-        return Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem, $config) {
-            return DB::transaction(function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem, $config) {
+        return Cache::lock("provisioning:location:{$cluster->location_id}", 30)->block(15, function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem, $config, $osTemplate, $platform, $rootPassword) {
+            return DB::transaction(function () use ($cluster, $vm, $node, $storageId, $package, $networkModel, $ipAddressIds, $actor, $externalId, $externalClientId, $diskMib, $memoryMib, $macAddress, $billingSystem, $config, $osTemplate, $platform, $rootPassword) {
                 Cluster::query()->whereKey($cluster->id)->lockForUpdate()->firstOrFail();
 
                 $taken = Server::query()->occupying()->where('cluster_id', $cluster->id)->where('vmid', $vm->vmid)->exists()
@@ -152,12 +162,21 @@ final readonly class AdoptServer
 
                 $this->checkAddresses($addresses, $networkModel);
 
+                // In the order they were given: the first of each version is the primary one.
+                $order = array_flip(array_values(array_unique($ipAddressIds)));
+                $addresses = $addresses->sortBy(fn (IpAddress $address) => $order[$address->id])->values();
+
                 $server = new Server;
                 $server->forceFill([
                     'billing_system_id' => $billingSystem?->id,
                     'external_id' => $externalId,
                     'external_client_id' => $externalClientId,
                     'package_id' => $package?->id,
+                    'os_template_id' => $osTemplate?->id,
+                    'adopted_platform' => $osTemplate === null ? $platform : null,
+                    'root_password' => $rootPassword,
+                    'root_password_unrevealed' => false,
+                    'root_password_unverified' => $rootPassword !== null,
                     'location_id' => $cluster->location_id,
                     'cluster_id' => $cluster->id,
                     'node_id' => $node->id,
@@ -262,6 +281,22 @@ final readonly class AdoptServer
             }
 
         }
+    }
+
+    /**
+     * Windows or not, from the VM's OS type on Proxmox; null when that says nothing.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private static function platform(array $config): ?OsPlatform
+    {
+        $type = is_string($config['ostype'] ?? null) ? $config['ostype'] : '';
+
+        return match (true) {
+            preg_match('/^(win\d+|w2k\d*|wxp|wvista)$/', $type) === 1 => OsPlatform::Windows,
+            preg_match('/^l\d+$/', $type) === 1 => OsPlatform::Linux,
+            default => null,
+        };
     }
 
     /**

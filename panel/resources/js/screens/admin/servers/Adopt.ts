@@ -28,7 +28,15 @@ export type Props = {
     error: string | null;
     billingSystems: Option[];
     packages: Option[];
-    addresses: Option<number>[];
+    /** Free addresses of the pools of the cluster's location. */
+    addresses: (Option<number> & {
+        pool?: string;
+        network_model?: NetworkModel;
+    })[];
+    osTemplates?: (Option & {
+        active: boolean;
+        platform: 'linux' | 'windows';
+    })[];
 };
 
 export function useAdopt(props: Readonly<Props>) {
@@ -61,6 +69,17 @@ export function useAdopt(props: Readonly<Props>) {
         ...props.packages,
     ]);
 
+    // "" = not said: the panel only knows Windows or not, from the VM's OS type.
+    const osTemplateOptions = computed(() => [
+        { value: '', label: trans('Not in the list') },
+        ...(props.osTemplates ?? []).map((template) => ({
+            value: template.value,
+            label: template.active
+                ? template.label
+                : trans(':name (inactive)', { name: template.label }),
+        })),
+    ]);
+
     const modelOptions = NETWORK_MODELS.map((model) => ({
         value: model.value,
         label: trans(model.label),
@@ -78,14 +97,56 @@ export function useAdopt(props: Readonly<Props>) {
         package: '' as string | null,
         network_model: 'bridged' as NetworkModel | null,
         addresses: [] as number[],
+        os_template: '' as string | null,
+        root_password: '',
     });
 
+    // Only addresses of the chosen network model's pools can be given to the VM.
+    const usableAddresses = computed(() =>
+        props.addresses.filter(
+            (address) =>
+                !address.network_model ||
+                address.network_model === form.network_model,
+        ),
+    );
+
     const filteredAddresses = computed(() =>
-        props.addresses
-            .filter((address) =>
-                address.label.includes(addressFilter.value.trim()),
+        usableAddresses.value
+            .filter(
+                (address) =>
+                    address.label.includes(addressFilter.value.trim()) ||
+                    (address.pool ?? '')
+                        .toLowerCase()
+                        .includes(addressFilter.value.trim().toLowerCase()),
             )
             .slice(0, 50),
+    );
+
+    // In the order they were chosen: the first of each IP version is the primary one.
+    const selectedAddresses = computed(() => {
+        const seen = new Set<boolean>();
+        return form.addresses.flatMap((id) => {
+            const address = props.addresses.find((item) => item.value === id);
+            if (!address) return [];
+            const v6 = address.label.includes(':');
+            const primary = !seen.has(v6);
+            seen.add(v6);
+            return [{ ...address, primary }];
+        });
+    });
+    const makePrimary = (id: number) => {
+        if (!form.addresses.includes(id)) return;
+        form.addresses = [id, ...form.addresses.filter((item) => item !== id)];
+    };
+    watch(
+        () => form.network_model,
+        () => {
+            const usable = new Set(
+                usableAddresses.value.map((address) => address.value),
+            );
+            if (form.addresses.some((id) => !usable.has(id)))
+                form.addresses = form.addresses.filter((id) => usable.has(id));
+        },
     );
 
     const openAdopt = (vm: Candidate) => {
@@ -103,7 +164,7 @@ export function useAdopt(props: Readonly<Props>) {
     const toggleAddress = (id: number, value: boolean | 'indeterminate') => {
         form.addresses =
             value === true
-                ? [...form.addresses, id]
+                ? [...form.addresses.filter((item) => item !== id), id]
                 : form.addresses.filter((existing) => existing !== id);
     };
 
@@ -114,6 +175,14 @@ export function useAdopt(props: Readonly<Props>) {
             dialogOpen.value = false;
             candidate.value = null;
             form.reset();
+        },
+        { flush: 'sync' },
+    );
+    // A typed password never outlives its dialog.
+    watch(
+        dialogOpen,
+        (open) => {
+            if (!open) form.root_password = '';
         },
         { flush: 'sync' },
     );
@@ -155,8 +224,13 @@ export function useAdopt(props: Readonly<Props>) {
             'package',
             'network_model',
             'addresses',
+            'os_template',
+            'root_password',
         ]),
+        osTemplateOptions,
         filteredAddresses,
+        selectedAddresses,
+        makePrimary,
         openAdopt,
         toggleAddress,
         submit,

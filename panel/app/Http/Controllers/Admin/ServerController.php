@@ -353,6 +353,8 @@ class ServerController extends Controller
                 'throttled_mbps' => $server->throttled_mbps,
                 'traffic_bytes' => $server->traffic_bytes,
                 'has_password' => $server->root_password !== null,
+                // Typed in when the VM was adopted, never checked (docs/adr/0088).
+                'password_unverified' => $server->root_password !== null && $server->root_password_unverified,
                 'busy' => $server->status->isBusy(),
                 'reboot_required' => $server->reboot_required,
                 // Drafts of apps may be tried on it (docs/adr/0018 §7).
@@ -373,7 +375,7 @@ class ServerController extends Controller
                 'location' => $server->location->name,
                 'package' => $server->package?->name,
                 'os_template' => $server->lxc_archive === null ? $server->osTemplate?->name : basename($server->lxc_archive),
-                'platform' => $server->osTemplate->platform->value ?? 'linux',
+                'platform' => $server->platform()->value ?? 'linux',
                 'addresses' => $server->ipAddresses->map(fn (IpAddress $address) => [
                     'address' => $address->address,
                     'version' => $address->pool->version,

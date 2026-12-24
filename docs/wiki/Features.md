@@ -755,7 +755,7 @@ Blesta, HostBill, Paymenter and FOSSBilling modules **(planned, Phase 9)**.
 
 ### 15.1 Adopting existing Proxmox VMs
 
-*Servers → Adopt* lists VMs in the panel's resource pool that the panel does not manage. An administrator assigns a package, IP addresses (matched to pools) and optionally a billing system and service id. Adoption **only records** the VM (`origin: adopted`): it does not reconfigure, restart or resize it.
+*Servers → Adopt* lists VMs in the panel's resource pool that the panel does not manage. An administrator assigns a package, IP addresses (chosen from the free addresses of the pools; the first of each version is the primary one) and optionally the operating system (one of the OS templates; without one the panel still tells Windows from Linux by the VM's OS type), the current root password (stored encrypted, shown as *not checked*, [ADR 0088](../adr/0088-details-of-adopted-servers.md)) and a billing system and service id. Adoption **only records** the VM (`origin: adopted`): it does not reconfigure, restart or resize it.
 
 ### 15.2 Drift reports
 

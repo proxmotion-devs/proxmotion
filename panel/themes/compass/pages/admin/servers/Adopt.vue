@@ -101,6 +101,31 @@ const { formatBytes } = useFormatters();
                 </select></label
             >
             <label
+                >{{ $t('Operating system')
+                }}<select v-model="form.os_template">
+                    <option
+                        v-for="o in ui.osTemplateOptions"
+                        :key="o.value"
+                        :value="o.value"
+                    >
+                        {{ o.label }}
+                    </option>
+                </select></label
+            ><label
+                >{{ $t('Current password')
+                }}<input
+                    v-model="form.root_password"
+                    type="password"
+                    autocomplete="new-password"
+            /></label>
+            <p v-for="a in ui.selectedAddresses" :key="a.value">
+                {{ a.label }}
+                <span v-if="a.primary">{{ $t('Primary') }}</span
+                ><button v-else type="button" @click="ui.makePrimary(a.value)">
+                    {{ $t('Make primary') }}
+                </button>
+            </p>
+            <label
                 >{{ $t('IP addresses the VM already uses')
                 }}<input v-model="ui.addressFilter"
             /></label>
@@ -109,7 +134,7 @@ const { formatBytes } = useFormatters();
                     type="checkbox"
                     v-model="form.addresses"
                     :value="a.value"
-                />{{ a.label }}</label
+                />{{ a.label }} {{ a.pool }}</label
             >
             <p v-for="(message, key) in form.errors" :key="key" role="alert">
                 {{ message }}

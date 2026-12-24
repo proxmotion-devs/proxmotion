@@ -134,7 +134,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['private_key', 'secret', 'key', 'password']);
+        $exceptions->dontFlash(['private_key', 'secret', 'key', 'password', 'root_password']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

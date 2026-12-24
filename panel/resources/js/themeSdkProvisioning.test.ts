@@ -202,6 +202,40 @@ it('ignores an older LXC node response and submits only container settings', asy
     });
     scope.stop();
 });
+it('adopts with the addresses in the chosen order and forgets the password', async () => {
+    const scope = effectScope();
+    const data = reactive({
+        ...structuredClone(adoption),
+        addresses: [
+            { value: 1, label: '192.0.2.1', network_model: 'bridged' as const },
+            { value: 2, label: '192.0.2.2', network_model: 'bridged' as const },
+            {
+                value: 3,
+                label: '198.51.100.3',
+                network_model: 'routed' as const,
+            },
+        ],
+    });
+    const api = scope.run(() => useServerAdoption(data))!;
+    api.openAdopt(data.candidates[0]);
+    expect(api.filteredAddresses.value.map((a) => a.value)).toEqual([1, 2]);
+    api.toggleAddress(1, true);
+    api.toggleAddress(2, true);
+    api.makePrimary(2);
+    expect(
+        api.selectedAddresses.value.map((a) => [a.value, a.primary]),
+    ).toEqual([
+        [2, true],
+        [1, false],
+    ]);
+    api.form.root_password = 'secret';
+    api.form.network_model = 'routed';
+    await nextTick();
+    expect(api.form.addresses).toEqual([]);
+    api.dialogOpen.value = false;
+    expect(api.form.root_password).toBe('');
+    scope.stop();
+});
 it('submits only a confirmed VM of the resource pool', () => {
     const scope = effectScope();
     const data = reactive(structuredClone(adoption));

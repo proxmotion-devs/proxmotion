@@ -242,6 +242,9 @@ watch(
                 <button v-else :disabled="revealing" @click="revealPassword">
                     {{ t('Show password') }}
                 </button>
+                <p v-if="server.password_unverified">
+                    {{ t('Entered when the VM was adopted, not checked.') }}
+                </p>
                 <p v-if="passwordFailed">
                     {{ t('Could not read the root password.') }}
                 </p>

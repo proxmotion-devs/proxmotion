@@ -9,6 +9,7 @@ import { Head } from '@inertiajs/vue3';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import Notice from '@/components/admin/Notice.vue';
 import FormField from '@/components/admin/FormField.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
@@ -38,7 +39,10 @@ const {
     candidate,
     addressFilter,
     form,
+    osTemplateOptions,
     filteredAddresses,
+    selectedAddresses,
+    makePrimary,
     openAdopt,
     toggleAddress,
     submit,
@@ -227,12 +231,72 @@ const { formatBytes } = useFormatters();
                 />
             </FormField>
         </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+            <FormField
+                label="Operating system"
+                for="adopt_os_template"
+                :error="form.errors.os_template"
+                hint="The OS template closest to what the VM runs. Scripts, apps and password resets follow it; nothing is installed."
+            >
+                <NativeSelect
+                    id="adopt_os_template"
+                    v-model="form.os_template"
+                    :options="osTemplateOptions"
+                />
+            </FormField>
+            <FormField
+                label="Current password"
+                for="adopt_root_password"
+                :error="form.errors.root_password"
+                hint="Optional: the root or Administrator password the VM has today. Stored encrypted; it is not checked or changed."
+            >
+                <PasswordInput
+                    id="adopt_root_password"
+                    v-model="form.root_password"
+                    autocomplete="new-password"
+                />
+            </FormField>
+        </div>
         <div class="grid gap-2">
             <Label>{{ $t('IP addresses the VM already uses') }}</Label>
+            <ul
+                v-if="selectedAddresses.length > 0"
+                class="grid gap-1 rounded-md border p-2"
+                data-test="adopt-selected-addresses"
+            >
+                <li
+                    v-for="address in selectedAddresses"
+                    :key="address.value"
+                    class="flex flex-wrap items-center gap-2 text-xs"
+                >
+                    <span class="font-mono">{{ address.label }}</span>
+                    <StatusBadge
+                        v-if="address.primary"
+                        tone="success"
+                        label="Primary"
+                    />
+                    <Button
+                        v-else
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        @click="makePrimary(address.value)"
+                        >{{ $t('Make primary') }}</Button
+                    >
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        class="ml-auto"
+                        @click="toggleAddress(address.value, false)"
+                        >{{ $t('Remove') }}</Button
+                    >
+                </li>
+            </ul>
             <Input
                 v-model="addressFilter"
                 class="font-mono"
-                :placeholder="$t('Filter')"
+                :placeholder="$t('Search by address or pool')"
             />
             <div class="max-h-48 overflow-y-auto rounded-md border p-2">
                 <Label
@@ -247,12 +311,21 @@ const { formatBytes } = useFormatters();
                         "
                     />
                     {{ address.label }}
+                    <span
+                        v-if="address.pool"
+                        class="ml-auto font-sans text-muted-foreground"
+                        >{{ address.pool }}</span
+                    >
                 </Label>
                 <p
                     v-if="filteredAddresses.length === 0"
                     class="text-xs text-muted-foreground"
                 >
-                    {{ $t('No free addresses in this location.') }}
+                    {{
+                        $t(
+                            'No free addresses for this network model in this location.',
+                        )
+                    }}
                 </p>
             </div>
             <p class="text-xs text-muted-foreground">

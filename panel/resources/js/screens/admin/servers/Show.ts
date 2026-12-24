@@ -80,6 +80,7 @@ export type Props = {
         throttled_mbps: number | null;
         traffic_bytes: number | null;
         has_password: boolean;
+        password_unverified?: boolean;
         busy: boolean;
         /** New CPU or memory wait for a restart. */
         reboot_required: boolean;
