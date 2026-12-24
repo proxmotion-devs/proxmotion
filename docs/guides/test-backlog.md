@@ -342,10 +342,12 @@ download), and node shell access for the administrator to compare.
     /admin/servers/<uuid>, and that page opens (200, status Silindi/Terminated, VMID 100, node B).
     Proxmox-side tasks deliberately link only servers that are not terminated (VMID may be reused).
     [lab-17](#lab-17)
-- [ ] **T7** — The running spinner turns with the OS's *reduce motion* on (slower) and off.
+- [x] **T7** — The running spinner turns with the OS's *reduce motion* on (slower) and off.
   - **PARTIALLY_VERIFIED** — 2026-12-17: browser pane has reduce motion ON: StatusBadge spinner
     computed animation spin, 2.5 s, infinite (base-layer animation:none overridden by the utility);
     motion-off state not switchable in the pane [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-24, 1.0.9-beta.1's built stylesheet in headless Chrome: a turn takes 2.5 s
+    with *reduce motion* on and 1 s with it off.
 
 ### 2.5 Banner alerts and the terminated list window
 
@@ -1514,7 +1516,7 @@ behaviour is pure panel logic that faked tests prove completely, so no real run 
 | Operating systems and versions page (ADR 0026) | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `OperatingSystemManagementTest` | SV7 |
 | *Check against a server* (os-release) | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `OsReleaseCheckTest` | SV8 |
 | IP pools: generate, reserve, per-address MAC, search | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `IpPoolManagementTest`, `GenerateIpAddressesTest` | SV9 |
-| Removing a node Proxmox no longer lists (ADR 0057) | AUTOMATED_ONLY | — | `NodeRemovalTest` | SV10 |
+| Removing a node Proxmox no longer lists (ADR 0057) | VERIFIED | 2026-12-24 | `NodeRemovalTest` | SV10 |
 | Deleting a node disk Proxmox no longer reports | AUTOMATED_ONLY | — | `StorageHealthTest` | SV11 |
 | Console session limits (one per server, idle, cap) | VERIFIED | 2026-12-22, 1.0.8-beta.5 candidate | `deploy/console-proxy` `proxy.test.js` | SV12 |
 | Create wizard: custom placement, maintenance node, inactive template | VERIFIED | 2026-12-20, 1.0.6-beta.5 | `ServerManagementTest` | SV13 |
@@ -1848,10 +1850,16 @@ same time must fail with a readable message and change nothing.
     422, and the reserved address stayed unassigned. An address with a per-address MAC was
     assigned to a real guest, and Proxmox's `net0` carried that MAC. A `%` search matched
     literally. The fixtures were removed.
-- [ ] **SV10** — A node leaves its cluster → *Not reported*; *Delete* is refused while a live
+- [x] **SV10** — A node leaves its cluster → *Not reported*; *Delete* is refused while a live
   server is on it and allowed after; a later sync restores it if Proxmox lists it again.
   *Needs:* a disposable node (the current lab must be kept).
   - **AUTOMATED_ONLY** — `NodeRemovalTest`.
+  - **VERIFIED** — 2026-12-24, PVE 9.3.1, on a disposable nested two-node cluster: a switched-off node
+    stayed *offline* and was not removable; after `pvecm delnode` it became *Not reported*, and *Delete*
+    was refused while its adopted server was live. Finding, fixed: that server could not be terminated
+    (`hostname lookup … failed`), so the node could never be deleted either; a server whose node has
+    left the cluster can be terminated now. Then the node was deleted, and once it had joined again the
+    sync restored the same record with its storage.
 - [x] **SV11** — Detach a physical disk from a node → the disk is kept as not present until an
   administrator deletes it. *Needs:* a node disk that can be detached.
   - **VERIFIED** — 2026-12-24, PVE 9.3.1, with a disk made by the kernel module `scsi_debug` on the
@@ -2620,10 +2628,10 @@ used nowhere else.
 
 | Scope | Unique | Verified | Partial | Automated only | Untested | Blocked | Failed | Verified share |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| §§2–18 | 172 | 135 | 19 | 0 | 4 | 14 | 0 | 78.5% |
-| §20 new checks | 60 | 58 | 1 | 1 | 0 | 0 | 0 | 96.7% |
-| **All** | 232 | 193 | 20 | 1 | 4 | 14 | 0 | 83.2% |
+| §§2–18 | 172 | 136 | 18 | 0 | 4 | 14 | 0 | 79.1% |
+| §20 new checks | 60 | 59 | 1 | 0 | 0 | 0 | 0 | 98.3% |
+| **All** | 232 | 195 | 19 | 0 | 4 | 14 | 0 | 84.1% |
 
 The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
-duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-24, 213 of 232 checks (91.8%) have some real-system coverage, including partial evidence. The billing
+duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-24, 214 of 232 checks (92.2%) have some real-system coverage, including partial evidence. The billing
 modules (§§4–5) stay outside the scope, and Windows checks stay deferred.

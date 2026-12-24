@@ -353,8 +353,11 @@ class FakeProxmoxCluster
     /** @var array<string, self> the clusters by API host, when several are installed (installAll()) */
     private array $network = [];
 
-    /** @var list<string> nodes of the cluster, for /cluster/status */
+    /** @var list<string> nodes of the cluster, for /cluster/status and /nodes */
     public array $nodes = ['pve1'];
+
+    /** @var list<string> nodes that left the cluster: every request to them fails */
+    public array $departedNodes = [];
 
     /**
      * Fake several clusters at once, each answering on its own API host:
@@ -470,6 +473,8 @@ class FakeProxmoxCluster
         }
 
         return match (true) {
+            preg_match('#^/nodes/([^/]+)/#', $path, $m) === 1 && in_array(urldecode($m[1]), $this->departedNodes, true) => Http::response(['data' => null, 'message' => "hostname lookup '{$m[1]}' failed - failed to get address info for: {$m[1]}: Name or service not known\n"], 500),
+            $path === '/nodes' => $this->ok(array_map(fn (string $node) => ['type' => 'node', 'node' => $node, 'status' => 'online'], $this->nodes)),
             $path === '/version' => $this->ok(['version' => '9.2.2']),
             $path === '/cluster/nextid' => $this->nextId($query),
             // Proxmox maps each privilege to its propagate flag.

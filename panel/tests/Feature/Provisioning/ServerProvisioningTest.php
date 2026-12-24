@@ -5,6 +5,7 @@ namespace Tests\Feature\Provisioning;
 use App\Domain\Servers\ServerReinstaller;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NetworkModel;
+use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
 use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
@@ -541,6 +542,44 @@ class ServerProvisioningTest extends TestCase
         $this->assertArrayNotHasKey($server->vmid, $this->proxmox->vms);
         $this->assertSame(0, $server->ipAddresses()->count());
         $this->assertSame(0, IpAddress::query()->whereNotNull('server_id')->count());
+    }
+
+    public function test_a_server_on_a_node_that_left_the_cluster_can_be_terminated()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        $name = $server->node->name;
+        $this->proxmox->nodes = ['other'];
+        $this->proxmox->departedNodes = [$name];
+        unset($this->proxmox->vms[$server->vmid]);
+
+        // Not before the sync has noticed it: until then it may only be a wrong answer.
+        app(TaskRunner::class)->start($server, TaskType::Terminate);
+        $this->assertSame(ServerStatus::Error, $server->refresh()->status);
+
+        $server->node->forceFill(['status' => NodeStatus::Unknown])->save();
+        app(TaskRunner::class)->start($server->refresh(), TaskType::Terminate, allowedFrom: ServerStatus::terminatable());
+
+        $this->assertSame(ServerStatus::Terminated, $server->refresh()->status);
+        $this->assertSame(0, $server->ipAddresses()->count());
+        $this->assertStringContainsString("{$name} has left the cluster", (string) collect($server->tasks()->latest('id')->first()->steps)->firstWhere('key', 'destroy')['message']);
+    }
+
+    public function test_a_node_proxmox_still_lists_or_a_vmid_in_use_keeps_the_server()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        $name = $server->node->name;
+        $server->node->forceFill(['status' => NodeStatus::Unknown])->save();
+        $this->proxmox->departedNodes = [$name];
+
+        foreach ([[$name, 'other'], ['other']] as $nodes) {
+            $this->proxmox->nodes = $nodes;
+            app(TaskRunner::class)->start($server->refresh(), TaskType::Terminate, allowedFrom: ServerStatus::terminatable());
+
+            $this->assertSame(ServerStatus::Error, $server->refresh()->status);
+            $this->assertGreaterThan(0, $server->ipAddresses()->count());
+        }
+
+        $this->assertStringContainsString('VMID is still in use', (string) $server->tasks()->latest('id')->first()->error);
     }
 
     public function test_terminating_resolves_the_servers_open_violations()
