@@ -48,6 +48,41 @@ fi
     rm -rf -- "$PREFIX" "$AGENT_SIGNERS"
 )
 
+# A connection that stops is ended and the download goes on where it was; a refused one is not repeated.
+# shellcheck disable=SC2034,SC2329
+(
+    fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+    DOWNLOAD_RETRY_DELAY=0
+    archive_file="$suite/archive" archive_calls="$suite/archive-calls"
+    reset() { rm -f -- "$archive_file"; : > "$archive_calls"; }
+    calls() { wc -l < "$archive_calls" | tr -d ' '; }
+    release_curl() {
+        printf '%s\n' "$*" >> "$archive_calls"
+        answer "$(calls)"
+    }
+
+    reset
+    answer() { printf 'part%s' "$1" >> "$archive_file"; [ "$1" = 3 ] || return 28; }
+    download_archive "$archive_file" https://example.com/a 2>/dev/null || fail "A stalled download was given up"
+    [ "$(cat "$archive_file")" = part1part2part3 ] || fail "A stalled download was not continued"
+    grep -q -- '--speed-time 30 --continue-at -' "$archive_calls" || fail "A stalled download is not noticed"
+
+    reset
+    answer() { [ "$1" = 1 ] && { printf old > "$archive_file"; return 18; }; [ ! -e "$archive_file" ] || return 33; printf whole > "$archive_file"; }
+    download_archive "$archive_file" https://example.com/a 2>/dev/null || fail "A server without ranges ended the download"
+    [ "$(cat "$archive_file")" = whole ] || fail "A server without ranges left the old part"
+
+    reset
+    answer() { return 22; }
+    if download_archive "$archive_file" https://example.com/a 2>/dev/null; then fail "A missing release was accepted"; fi
+    [ "$(calls)" = 1 ] || fail "A missing release was asked for again"
+
+    reset
+    answer() { return 7; }
+    if download_archive "$archive_file" https://example.com/a 2>/dev/null; then fail "An unreachable server was accepted"; fi
+    [ "$(calls)" = 10 ] || fail "An unreachable server was not given up after ten attempts"
+)
+
 # Existing archive/handover fixtures exercise checksum and lock handling.
 # Agent signature policy is exercised separately and never trusts fixture keys.
 verify_release_signature() { :; }
@@ -184,7 +219,7 @@ release_curl() {
         printf '{"draft":true}]'
         return
     fi
-    if [ "$1" = --max-time ]; then shift 2; fi
+    while [ "$1" != -o ] && [ "$#" -gt 3 ]; do shift; done
     [ "$1" = -o ] || fail "Missing download path"
     case "$3" in
         *.sha256) [ "${missing_checksum:-0}" = 0 ] || return 22; cp "$suite/checksum" "$2" ;;

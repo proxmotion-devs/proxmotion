@@ -149,6 +149,30 @@ release_curl() {
         --proto-redir '=https' --connect-timeout 15 "$@"
 }
 
+# The release archive, which takes too long for a fixed time limit: a connection that stops sending
+# (under 1 KB/s for 30 seconds) is ended, and the next attempt goes on where it stopped, or from the
+# start when the server does not continue a file. The checksum decides whether the file is whole.
+download_archive() {
+    local file="$1" url="$2" attempt=1 status have
+    while :; do
+        have="$(stat -c %s "$file" 2>/dev/null || printf 0)"
+        status=0
+        release_curl --speed-limit 1024 --speed-time 30 --continue-at - -o "$file" "$url" || status=$?
+        [ "$status" != 0 ] || return 0
+        # 22: refused (no such release, or nothing left to continue). 23: the disk is full.
+        case "$status" in 22|23) return "$status" ;; esac
+        [ "$attempt" -lt 10 ] || return "$status"
+        [ "$status" != 33 ] || rm -f -- "$file"
+        if [ "$(stat -c %s "$file" 2>/dev/null || printf 0)" -gt "$have" ]; then
+            printf 'The connection ended. Continuing the download.\n' >&2
+        else
+            printf 'The connection ended. Trying again.\n' >&2
+        fi
+        attempt=$((attempt + 1))
+        sleep "${DOWNLOAD_RETRY_DELAY:-3}"
+    done
+}
+
 # ADR 0061. A tag's suffix wins over the historical GitHub Latest label.
 release_channel() {
     case "$1" in
@@ -611,7 +635,8 @@ fetch_release() {
 
         local base="https://github.com/$REPOSITORY/releases/download/v$version/proxmotion-$version.tar.gz"
         log "Downloading Proxmotion $version"
-        release_curl -o "$work/proxmotion-$version.tar.gz" "$base" || die "Could not download Proxmotion $version."
+        download_archive "$work/proxmotion-$version.tar.gz" "$base" \
+            || die "Could not download Proxmotion $version."
         release_curl --max-time 60 -o "$work/proxmotion-$version.tar.gz.sha256" "$base.sha256" \
             || die "Could not download the checksum for Proxmotion $version."
         local expected actual
