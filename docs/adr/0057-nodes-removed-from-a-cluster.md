@@ -25,5 +25,6 @@ Two related fixes of the sync come with it: an empty `GET /nodes` answer fails t
 ## Consequences
 
 - A node removed by mistake while Proxmox does not list it comes back by itself once Proxmox lists it again.
+- A server left on such a node can be terminated (2026-12-24): Proxmox fails every request to the node, so the panel deletes nothing there and only frees the addresses, once the sync has marked the node `unknown`, Proxmox does not list it and the VMID is free in the cluster. If the machine still runs outside the cluster, its VM has to be deleted there.
 - Servers left on a node Proxmox no longer lists (moved in Proxmox by hand, drift `node_mismatch`) block its removal until an administrator resolves them.
 - Not done: a node renamed in Proxmox is a new node; its servers are not moved to it.

@@ -605,7 +605,7 @@ The [2026-12-18 coverage audit](docs/guides/test-backlog.md#20-coverage-audit-20
 route, job, scheduled command and ADR against the backlog and added 60 checks for features it
 had missed (administration, API tokens, bulk operations, reports, the recipe editor, settings,
 themes and background work). Through 2026-12-23, 192 of 232 in-scope checks are verified, 20 partly.
-SV11 followed on 2026-12-24 (193). The checks of 1.0.7 and 1.0.8 (backlog §20.2a–20.2i) passed on 2026-12-22 and 2026-12-23 except those still unticked there.
+SV11, SV10 and T7 followed on 2026-12-24 (195). The checks of 1.0.7 and 1.0.8 (backlog §20.2a–20.2i) passed on 2026-12-22 and 2026-12-23 except those still unticked there.
 
 **1.0.8 lab round (2026-12-23, 1.0.8-beta.7, PVE 9.3.1)** — on a three-node cluster with Ceph and a
 standalone node, everything but Windows: K5, K14, K15, K17, K28, K30, K32, G8, TM1, T11, R3, B3, I7,

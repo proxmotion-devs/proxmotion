@@ -7,6 +7,7 @@ namespace App\Provisioning\Pipelines;
 use App\Domain\Apps\AppInstallations;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\GuestType;
+use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
 use App\Jobs\DeleteBackupVolume;
 use App\Models\Backup;
@@ -17,6 +18,8 @@ use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\IpAllocator;
 use App\Provisioning\StaleVolumes;
 use App\Provisioning\VmOwnership;
+use App\Proxmox\Data\NodeInfo;
+use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxTaskFailed;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
@@ -106,7 +109,18 @@ final readonly class TerminateServerPipeline
         $server = $task->server;
         $client = $this->clients->forCluster($server->cluster);
         $guest = $server->guest_type === GuestType::Lxc ? $client->lxc($server->node->name) : $client->qemu($server->node->name);
-        $config = $guest instanceof LxcResource ? CreateContainerPipeline::ownedConfig($guest, $server) : $guest->config($server->vmid);
+        $nodeLeft = false;
+
+        try {
+            $config = $guest instanceof LxcResource ? CreateContainerPipeline::ownedConfig($guest, $server) : $guest->config($server->vmid);
+        } catch (ProxmoxException $e) {
+            if (! $this->nodeLeft($client, $server)) {
+                throw $e;
+            }
+
+            $config = null;
+            $nodeLeft = true;
+        }
 
         // Another server's VM, one the panel never made (another MAC) or, before the server
         // was provisioned, one that is not its clone: never deleted in this server's name.
@@ -162,7 +176,9 @@ final readonly class TerminateServerPipeline
         $server->snapshots()->delete();
         // Old disk copies of a disk move are no part of the VM's config, so Proxmox leaves them.
         $this->staleVolumes->clean($server, vmDeleted: true);
-        $task->completeStep('destroy');
+        $task->completeStep('destroy', $nodeLeft
+            ? "The node {$server->node->name} has left the cluster, so nothing was deleted there. If it still runs, delete the VM on it."
+            : null);
 
         if ($config === null) {
             $this->deleteBackups($task, $server, vmPresent: false);
@@ -180,6 +196,23 @@ final readonly class TerminateServerPipeline
         // A terminated server's violations are over: left open they stayed on the dashboard
         // and were never pruned (resolved ones go after 90 days, docs/adr/0039).
         $server->usageViolations()->open()->update(['resolved_at' => now()]);
+    }
+
+    /**
+     * Whether the server's node is no longer part of its cluster: Proxmox then fails every
+     * request to it ("hostname lookup '<node>' failed", PVE 9.3.1, 2026-12-24), so its servers
+     * could not be terminated, nor the node removed while they were on it (docs/adr/0057).
+     * Both the last sync and Proxmox now have to say so; an offline node is still listed.
+     */
+    private function nodeLeft(ProxmoxClient $client, Server $server): bool
+    {
+        if ($server->node->status !== NodeStatus::Unknown) {
+            return false;
+        }
+
+        $names = array_map(static fn (NodeInfo $node): string => $node->name, $client->nodes()->list());
+
+        return $names !== [] && ! in_array($server->node->name, $names, true);
     }
 
     /**
