@@ -118,6 +118,7 @@ final class RoutePermissions
             'admin.app-installations.outputs' => P::ServersAppsSecrets,
             'admin.servers.app-entitlements' => P::ServersAppsEntitlements,
             'admin.app-entitlements.destroy' => P::ServersAppsEntitlements,
+            'admin.tasks.index' => P::ServersView,
             'admin.tasks.cancel' => P::TasksCancel,
             'admin.tasks.fail' => P::TasksFail,
             'admin.drifts.index' => P::DriftView,

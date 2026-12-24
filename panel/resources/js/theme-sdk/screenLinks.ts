@@ -31,6 +31,7 @@ import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as notices } from '@/routes/admin/notices';
+import { index as tasks } from '@/routes/admin/tasks';
 import { index as activity } from '@/routes/admin/activity';
 import { index as errors, show as showError } from '@/routes/admin/errors';
 import { adopt } from '@/routes/admin/servers';
@@ -97,6 +98,9 @@ export const screenLinks = {
     drifts: () => drifts(),
     activity: () => activity(),
     notices: () => notices(),
+    tasks: () => tasks(),
+    /** Every task of one server on the Tasks page. */
+    allServerTasks: (server: string) => tasks({ query: { server } }),
     errors: () => errors(),
     showError: (uuid: string) => showError(uuid),
     adopt: () => adopt(),

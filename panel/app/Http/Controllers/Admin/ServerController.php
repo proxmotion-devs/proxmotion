@@ -90,6 +90,7 @@ use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Exceptions\TaskAlreadyRunning;
 use App\Provisioning\IpAllocator;
 use App\Provisioning\Moves\DiskMover;
+use App\Provisioning\Network\AddressPools;
 use App\Provisioning\Network\NetworkCards;
 use App\Provisioning\Network\NetworkConfig;
 use App\Provisioning\Placement\NodePlacer;
@@ -307,7 +308,7 @@ class ServerController extends Controller
             return $this->showContainer($server, $state, $failer, $plan, $estimates);
         }
 
-        $server->load(['node:id,uuid,name', 'cluster:id,uuid,name', 'location:id,uuid,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform', 'storage:id,node_id,name,type,is_shared,disk_backing,disk_devpaths,disk_guessed', 'ipAddresses.pool:id,uuid,name,version,network_model,bridge,vlan_tag']);
+        $server->load(['node:id,uuid,name', 'cluster:id,uuid,name,firewall_enabled,firewall_ebtables', 'location:id,uuid,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform', 'storage:id,node_id,name,type,is_shared,disk_backing,disk_devpaths,disk_guessed', 'ipAddresses.pool:id,uuid,name,version,network_model,bridge,vlan_tag']);
 
         // The page's refreshes while an app script runs ask the guest, so step and progress show live (docs/adr/0021).
         if (in_array('apps', explode(',', (string) $request->header('X-Inertia-Partial-Data')), true)) {
@@ -373,6 +374,7 @@ class ServerController extends Controller
                 'external_id' => $server->external_id,
                 'external_client_id' => $server->external_client_id,
                 'cluster' => ['uuid' => $server->cluster->uuid, 'name' => $server->cluster->name],
+                'firewall_note' => ($problem = $server->cluster->guestFirewallProblem()) === null ? null : __($problem),
                 'node' => $server->node->name,
                 'storage' => $server->storage?->name,
                 'storage_disks' => $this->storageDisks($server),
@@ -473,24 +475,9 @@ class ServerController extends Controller
                     ],
                 ];
             },
-            // Pools addresses may be added from: same location, network model, bridge and VLAN (docs/adr/0028).
-            'addressPools' => function () use ($server, $ips, $cardNetworks) {
-                $pools = collect(IpVersion::cases())
-                    ->flatMap(fn (IpVersion $version) => $ips->sameNetworkPools($server->location, $server->network_model, $version));
-                $summaries = $ips->freeIpv4Summaries($pools, self::CHOOSABLE_ADDRESSES);
-
-                return $pools->map(fn (IpPool $pool) => [
-                    'value' => $pool->uuid,
-                    'label' => "{$pool->name} ({$pool->network})",
-                    'bridge' => $pool->bridge,
-                    'vlan_tag' => $pool->vlan_tag,
-                    'version' => $pool->version,
-                    'card' => array_search(NetworkCards::key($pool), $cardNetworks, true),
-                    // IPv6 pools make new addresses inside their network on demand.
-                    'free' => $pool->version === IpVersion::V4 ? ($summaries[$pool->id]['free'] ?? 0) : null,
-                    'addresses' => $pool->version === IpVersion::V4 ? ($summaries[$pool->id]['addresses'] ?? []) : [],
-                ])->values();
-            },
+            // The location's pools: those addresses may be added from, and why not from the others (docs/adr/0028, 0097).
+            'addressPools' => fn () => $this->addressPools($server, $ips, $cardNetworks)['usable'],
+            'refusedPools' => fn () => $this->addressPools($server, $ips, $cardNetworks)['refused'],
             // Traffic of the current period and the latest violations (docs/adr/0039).
             'usage' => fn () => [
                 'traffic' => TrafficPeriods::usage($server),
@@ -1099,5 +1086,35 @@ class ServerController extends Controller
         $this->toast('info', $message);
 
         return $redirect;
+    }
+
+    /**
+     * @param  array<int, string>  $cardNetworks  "bridge|vlan" of each card, by its index
+     * @return array{usable: list<array<string, mixed>>, refused: list<array{label: string, reason: string}>}
+     */
+    private function addressPools(Server $server, IpAllocator $ips, array $cardNetworks): array
+    {
+        return once(function () use ($server, $ips, $cardNetworks): array {
+            ['usable' => $usable, 'refused' => $refused] = app(AddressPools::class)->for($server);
+            $summaries = $ips->freeIpv4Summaries($usable, self::CHOOSABLE_ADDRESSES);
+
+            return [
+                'usable' => array_map(fn (IpPool $pool) => [
+                    'value' => $pool->uuid,
+                    'label' => "{$pool->name} ({$pool->network})",
+                    'bridge' => $pool->bridge,
+                    'vlan_tag' => $pool->vlan_tag,
+                    'version' => $pool->version,
+                    'card' => array_search(NetworkCards::key($pool), $cardNetworks, true),
+                    // IPv6 pools make new addresses inside their network on demand.
+                    'free' => $pool->version === IpVersion::V4 ? ($summaries[$pool->id]['free'] ?? 0) : null,
+                    'addresses' => $pool->version === IpVersion::V4 ? ($summaries[$pool->id]['addresses'] ?? []) : [],
+                ], $usable),
+                'refused' => array_map(fn (array $entry) => [
+                    'label' => "{$entry['pool']->name} ({$entry['pool']->network})",
+                    'reason' => $entry['reason']->translatedMessage(),
+                ], $refused),
+            ];
+        });
     }
 }

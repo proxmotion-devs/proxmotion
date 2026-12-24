@@ -516,6 +516,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/themeSdkAdministration.test.ts'],
     },
     {
+        page: 'admin/tasks/Index',
+        phase: 8,
+        scope: 'Tasks of every server the reader may see, filters, paging, stopping and ending stuck ones.',
+        state: 'covered',
+        sdk: ['useTasks', 'useServerTaskHistory'],
+        fixture: 'themes/compass/pages/admin/tasks/Index.vue',
+        tests: ['resources/js/screens/admin/tasks/Index.test.ts'],
+    },
+    {
         page: 'admin/notices/Index',
         phase: 8,
         scope: 'Notifications the reader may see, filters, acknowledging and where each was sent.',

@@ -678,6 +678,9 @@ export type AddressPoolOption = Option & {
     addresses: string[];
 };
 
+/** A pool of the location the server cannot take addresses from, with the reason (docs/adr/0097). */
+export type RefusedPool = { label: string; reason: string };
+
 /** Choices for ReinstallDialog: OS templates of the server's cluster and the apps that can come with them. */
 export type ReinstallOptions = {
     osTemplates: Option[];

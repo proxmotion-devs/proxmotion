@@ -18,8 +18,22 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
-import { useServerTaskHistory, type TaskProgress } from '@proxmotion/theme-sdk';
-const props = defineProps<{ tasks: TaskProgress[] }>();
+import { Link } from '@inertiajs/vue3';
+import {
+    screenLinks,
+    useServerTaskHistory,
+    type ListedTask,
+    type TaskProgress,
+} from '@proxmotion/theme-sdk';
+const props = defineProps<{
+    tasks: (TaskProgress & { server?: ListedTask['server'] })[];
+    /** Finished tasks show their steps on request, for long lists. */
+    compact?: boolean;
+}>();
+const collapsed = (task: TaskProgress) =>
+    props.compact &&
+    task.steps.length > 0 &&
+    (task.status === 'succeeded' || task.status === 'failed');
 const {
     failing,
     cancelling,
@@ -102,6 +116,21 @@ const {
             </div>
 
             <p
+                v-if="task.server"
+                class="flex flex-wrap gap-x-2 text-sm"
+                data-test="task-server"
+            >
+                <Link
+                    :href="screenLinks.showServer(task.server.uuid)"
+                    class="font-medium wrap-anywhere underline-offset-4 hover:underline"
+                    >{{ task.server.hostname }}</Link
+                >
+                <span class="text-muted-foreground"
+                    >VM {{ task.server.vmid }} · {{ task.server.cluster }}</span
+                >
+            </p>
+
+            <p
                 v-if="actorLabel(task) || taskDuration(task)"
                 class="flex flex-wrap gap-x-3 text-xs text-muted-foreground"
                 data-test="task-actor"
@@ -125,63 +154,79 @@ const {
                 </li>
             </ul>
 
-            <ol class="flex flex-col gap-1 text-sm">
-                <li
-                    v-for="row in stepRows(task)"
-                    :key="row.key"
-                    class="flex items-center gap-2"
+            <component
+                :is="collapsed(task) ? 'details' : 'div'"
+                class="text-sm"
+            >
+                <summary
+                    v-if="collapsed(task)"
+                    class="w-fit cursor-pointer text-xs text-muted-foreground"
                 >
-                    <CircleCheck
-                        v-if="row.step?.status === 'done'"
-                        class="h-4 w-4 text-status-success-foreground"
-                        aria-hidden="true"
-                    />
-                    <CircleX
-                        v-else-if="row.step?.status === 'failed'"
-                        class="h-4 w-4 text-status-danger-foreground"
-                        aria-hidden="true"
-                    />
-                    <LoaderCircle
-                        v-else-if="row.active"
-                        class="h-4 w-4 animate-spin text-muted-foreground"
-                        aria-hidden="true"
-                    />
-                    <CircleX
-                        v-else-if="task.status === 'failed'"
-                        class="h-4 w-4 text-muted-foreground/50"
-                        aria-hidden="true"
-                    />
-                    <CircleDashed
-                        v-else
-                        class="h-4 w-4 text-muted-foreground/50"
-                        aria-hidden="true"
-                    />
-                    <span class="sr-only">{{
-                        `${$t(stepState(task, row))}: `
-                    }}</span>
-                    <span
-                        :class="{
-                            'text-muted-foreground':
-                                row.step?.status !== 'done' &&
-                                row.step?.status !== 'failed' &&
-                                !row.active,
-                        }"
+                    {{ $t('Steps') }} ({{ stepRows(task).length }})
+                </summary>
+                <ol
+                    :class="[
+                        'flex flex-col gap-1',
+                        { 'mt-2': collapsed(task) },
+                    ]"
+                >
+                    <li
+                        v-for="row in stepRows(task)"
+                        :key="row.key"
+                        class="flex items-center gap-2"
                     >
-                        {{ stepLabel(row.key) }}
-                    </span>
-                    <span
-                        v-if="row.duration"
-                        class="text-xs text-muted-foreground tabular-nums"
-                        data-test="step-duration"
-                        >{{ row.duration }}</span
-                    >
-                    <span
-                        v-if="row.step?.message"
-                        class="text-xs text-muted-foreground"
-                        >({{ row.step.message }})</span
-                    >
-                </li>
-            </ol>
+                        <CircleCheck
+                            v-if="row.step?.status === 'done'"
+                            class="h-4 w-4 text-status-success-foreground"
+                            aria-hidden="true"
+                        />
+                        <CircleX
+                            v-else-if="row.step?.status === 'failed'"
+                            class="h-4 w-4 text-status-danger-foreground"
+                            aria-hidden="true"
+                        />
+                        <LoaderCircle
+                            v-else-if="row.active"
+                            class="h-4 w-4 animate-spin text-muted-foreground"
+                            aria-hidden="true"
+                        />
+                        <CircleX
+                            v-else-if="task.status === 'failed'"
+                            class="h-4 w-4 text-muted-foreground/50"
+                            aria-hidden="true"
+                        />
+                        <CircleDashed
+                            v-else
+                            class="h-4 w-4 text-muted-foreground/50"
+                            aria-hidden="true"
+                        />
+                        <span class="sr-only">{{
+                            `${$t(stepState(task, row))}: `
+                        }}</span>
+                        <span
+                            :class="{
+                                'text-muted-foreground':
+                                    row.step?.status !== 'done' &&
+                                    row.step?.status !== 'failed' &&
+                                    !row.active,
+                            }"
+                        >
+                            {{ stepLabel(row.key) }}
+                        </span>
+                        <span
+                            v-if="row.duration"
+                            class="text-xs text-muted-foreground tabular-nums"
+                            data-test="step-duration"
+                            >{{ row.duration }}</span
+                        >
+                        <span
+                            v-if="row.step?.message"
+                            class="text-xs text-muted-foreground"
+                            >({{ row.step.message }})</span
+                        >
+                    </li>
+                </ol>
+            </component>
 
             <details v-if="taskFacts(task).length" class="text-sm">
                 <summary

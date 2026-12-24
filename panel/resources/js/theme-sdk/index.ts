@@ -502,6 +502,12 @@ export {
 } from '@/screens/admin/users/Index';
 
 export {
+    useTasks,
+    type ListedTask,
+    type Props as TasksProps,
+} from '@/screens/admin/tasks/Index';
+
+export {
     useNotices,
     type Notice,
     type Props as NoticesProps,

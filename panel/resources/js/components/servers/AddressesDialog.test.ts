@@ -45,7 +45,7 @@ const pools: AddressPoolOption[] = [
     },
 ];
 
-const mountDialog = () =>
+const mountDialog = (props: Record<string, unknown> = {}) =>
     mount(AddressesDialog, {
         props: {
             server: 'x',
@@ -54,6 +54,7 @@ const mountDialog = () =>
                 address('203.0.113.3'),
             ],
             pools,
+            ...props,
         },
         global: {
             mocks: {
@@ -78,6 +79,64 @@ const open = async (wrapper: ReturnType<typeof mountDialog>) => {
 
 describe('AddressesDialog', () => {
     beforeEach(() => submit.mockReset());
+
+    it('gives a server without addresses its first one', async () => {
+        const wrapper = mountDialog({ addresses: [], guest: 'stopped' });
+        await open(wrapper);
+
+        expect(wrapper.find('[data-test="add-row-0"]').exists()).toBe(true);
+        expect(wrapper.find('[data-test="address-preview"]').text()).toContain(
+            'Next free IPv:version address',
+        );
+        expect(wrapper.find('[data-test="guest-note"]').exists()).toBe(true);
+
+        await wrapper.find('form').trigger('submit');
+        const form = submit.mock.contexts.at(-1) as Record<string, unknown>;
+        expect(form.add).toEqual([
+            { ip_version: 4, pool: null, address: null, primary: true },
+        ]);
+    });
+
+    it('starts with the address seen inside the server', async () => {
+        const wrapper = mountDialog();
+        (
+            wrapper.vm as unknown as { openDialog: (address: string) => void }
+        ).openDialog('203.0.113.6');
+        await flushPromises();
+        await wrapper.find('form').trigger('submit');
+
+        const form = submit.mock.contexts.at(-1) as Record<string, unknown>;
+        expect(form.add).toEqual([
+            {
+                ip_version: 4,
+                pool: null,
+                address: '203.0.113.6',
+                primary: false,
+            },
+        ]);
+    });
+
+    it('says why no address can be added', async () => {
+        const full = [{ ...pools[0], free: 0, addresses: [] }];
+
+        expect(
+            mountDialog({ addresses: [], pools: full })
+                .find('button')
+                .attributes('disabled'),
+        ).toBeDefined();
+
+        const wrapper = mountDialog({
+            pools: full,
+            refused: [{ label: 'Old', reason: 'The pool is not active.' }],
+        });
+        await open(wrapper);
+        expect(wrapper.find('[data-test="exhausted-pools"]').exists()).toBe(
+            true,
+        );
+        expect(wrapper.find('[data-test="refused-pools"]').text()).toContain(
+            'The pool is not active.',
+        );
+    });
 
     it('asks for a new primary before the primary is removed', async () => {
         const wrapper = mountDialog();

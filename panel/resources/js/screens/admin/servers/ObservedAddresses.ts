@@ -10,6 +10,8 @@ import type {
 export type ObservedAddressesProps = {
     /** Undefined while the guest agent is asked, null when it was not. */
     observed?: ObservedServer | null;
+    /** Whether an address of a pool may be assigned now. */
+    canAssign?: boolean;
 };
 
 const stateLabels: Record<ObservedAddressState, string> = {

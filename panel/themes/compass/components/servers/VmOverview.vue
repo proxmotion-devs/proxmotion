@@ -72,10 +72,19 @@ const ips = useServerAddresses({
     get pools() {
         return props.page.addressPools;
     },
+    get refused() {
+        return props.page.refusedPools;
+    },
     get disabled() {
         return !active.value;
     },
 });
+const addressSection = ref<HTMLDetailsElement>();
+function assignAddress(address: string) {
+    if (addressSection.value) addressSection.value.open = true;
+    ips.openDialog(address);
+}
+defineExpose({ assignAddress });
 const apply = useReapplyAddresses({
     server,
     get disabled() {
@@ -316,8 +325,28 @@ function ask(op: ServerConfirmationProps['operation']) {
                 >{{ host.form.errors.hostname }}
             </form>
         </details>
-        <details>
+        <details ref="addressSection" :open="!page.server.addresses.length">
             <summary>{{ t('IP addresses') }}</summary>
+            <p v-if="!page.server.addresses.length" role="alert">
+                {{
+                    t(
+                        'Without an address the network inside the server does not work, and the firewall lets none of its traffic through. Add one from a pool of the location.',
+                    )
+                }}
+            </p>
+            <p v-if="details.applyingAddresses.value" role="status">
+                {{
+                    t(
+                        'The addresses are being applied: firewall first, then inside the server. The task list shows each step.',
+                    )
+                }}
+            </p>
+            <p v-for="pool in page.refusedPools" :key="pool.label">
+                {{ pool.label }}: {{ pool.reason }}
+            </p>
+            <p v-if="ips.blockedReason.value">
+                {{ t(ips.blockedReason.value) }}
+            </p>
             <VmAddress
                 v-for="item in page.server.addresses"
                 :key="item.address"
@@ -327,31 +356,48 @@ function ask(op: ServerConfirmationProps['operation']) {
                 :rdns="details.canEditRdns(item)"
             />
             <button
-                v-if="active && page.addressPools.length"
+                v-if="active && ips.canAdd.value"
                 @click="
                     ips.openDialog();
-                    ips.addRow();
+                    if (!ips.rows.value.length) ips.addRow();
                 "
             >
                 {{ t('Add') }}
             </button>
             <form v-if="ips.open.value" @submit.prevent="ips.submit">
-                <select
-                    v-for="row in ips.rows.value"
-                    :key="row.id"
-                    v-model="row.pool"
-                    :aria-label="t('IP pool')"
-                >
-                    <option
-                        v-for="item in ips.poolOptions(row.ip_version)"
-                        :key="item.value"
-                        :value="item.value"
-                    >
-                        {{ item.label }}
-                    </option>
-                </select>
+                <p v-if="page.server.firewall_note" role="alert">
+                    {{ page.server.firewall_note }}
+                </p>
+                <template v-for="row in ips.rows.value" :key="row.id"
+                    ><select v-model="row.pool" :aria-label="t('IP pool')">
+                        <option
+                            v-for="item in ips.poolOptions(row.ip_version)"
+                            :key="item.value"
+                            :value="item.value"
+                        >
+                            {{ item.label }}
+                        </option>
+                    </select>
+                    <input
+                        v-if="row.specific"
+                        v-model="row.address"
+                        :aria-label="t('Address')"
+                        required
+                /></template>
+                <p>{{ t('After this change') }}</p>
+                <ul>
+                    <li v-for="item in ips.preview.value" :key="item.key">
+                        <code>{{ item.label }}</code>
+                        <template v-if="item.primary"
+                            >· {{ t('Primary') }}</template
+                        >
+                        <template v-if="item.state === 'added'"
+                            >· {{ t('Added') }}</template
+                        >
+                    </li>
+                </ul>
                 <button :disabled="!active">{{ t('Save') }}</button
-                >{{ ips.errors.value.addresses }}
+                >{{ Object.values(ips.errors.value).join(' ') }}
             </form>
             <button
                 v-if="

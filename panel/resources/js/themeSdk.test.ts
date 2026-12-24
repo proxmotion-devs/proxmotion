@@ -182,6 +182,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useServerUsage',
         'useSetupSteps',
         'useSystemHealth',
+        'useTasks',
         'useTemplateGuide',
         'useTemplateScripts',
         'useThemeChoice',

@@ -10,7 +10,7 @@ use App\Models\User;
 final class PageSearch
 {
     private const PAGES = [
-        'dashboard' => 'Dashboard', 'servers' => 'Servers', 'create' => 'Create server',
+        'dashboard' => 'Dashboard', 'servers' => 'Servers', 'tasks' => 'Tasks', 'create' => 'Create server',
         'clusters' => 'Clusters', 'locations' => 'Locations', 'pools' => 'IP pools',
         'packages' => 'Packages', 'templates' => 'OS templates', 'apps' => 'Apps',
         'users' => 'Administrators', 'reports' => 'Reports', 'notices' => 'Notifications', 'activity' => 'Activity log', 'drifts' => 'Drift report',
@@ -64,7 +64,7 @@ final class PageSearch
         $permission = match (true) {
             in_array($key, ['help', 'notices'], true) => null,
             $key === 'dashboard' => P::DashboardView,
-            $key === 'servers' => P::ServersView,
+            in_array($key, ['servers', 'tasks'], true) => P::ServersView,
             $key === 'create' => P::ServersCreate,
             $key === 'clusters' => P::ClustersView,
             $key === 'locations' => P::LocationsView,

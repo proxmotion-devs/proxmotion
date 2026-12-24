@@ -345,6 +345,7 @@ Route::post('servers/{server}/backups/{backup}/restore', [ServerBackupController
 Route::delete('servers/{server}/backups/{backup}', [ServerBackupController::class, 'destroy'])->middleware('throttle:20,1')->middleware('can:manageQemu,server')->name('servers.backups.destroy');
 Route::put('servers/{server}/backup-schedule', [ServerBackupController::class, 'schedule'])->middleware('can:manageQemu,server')->name('servers.backup-schedule');
 Route::post('servers/{server}/anti-spoofing', [ServerController::class, 'enableAntiSpoofing'])->middleware('throttle:10,1')->middleware('can:manageQemu,server')->name('servers.enable-anti-spoofing');
+Route::get('tasks', [TaskController::class, 'index'])->name('tasks.index');
 Route::post('tasks/{task}/fail', [TaskController::class, 'fail'])->name('tasks.fail');
 Route::post('tasks/{task}/cancel', [TaskController::class, 'cancel'])->name('tasks.cancel');
 Route::post('servers/{server}/password', [ServerController::class, 'revealPassword'])->middleware('throttle:20,1')->name('servers.password');

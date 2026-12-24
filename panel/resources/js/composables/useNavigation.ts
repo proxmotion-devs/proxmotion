@@ -20,6 +20,7 @@ import { index as osTemplates } from '@/routes/admin/os-templates';
 import { index as packages } from '@/routes/admin/packages';
 import { index as placementGroups } from '@/routes/admin/placement-groups';
 import { index as notices } from '@/routes/admin/notices';
+import { index as tasks } from '@/routes/admin/tasks';
 import { index as activity } from '@/routes/admin/activity';
 import { index as errors } from '@/routes/admin/errors';
 import { index as reports, show as reportPage } from '@/routes/admin/reports';
@@ -87,6 +88,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                     {
                         title: 'Servers',
                         href: servers(),
+                        permission: 'servers.view',
+                    },
+                    {
+                        title: 'Tasks',
+                        href: tasks(),
                         permission: 'servers.view',
                     },
                     {

@@ -32,6 +32,7 @@ import { show as showPool } from '@/routes/admin/ip-pools';
 import { NETWORK_MODELS } from '@/types/admin';
 import type {
     AddressPoolOption,
+    RefusedPool,
     AppEntitlement,
     AppInstallation,
     AppOption,
@@ -118,6 +119,8 @@ export type Props = {
         os_template: string | null;
         platform: OsPlatform;
         addresses: ServerAddress[];
+        /** Why anti-spoofing cannot work on its cluster (docs/adr/0033). */
+        firewall_note?: string | null;
         provisioned_at: string | null;
         verification: ServerVerification | null;
         /** When the VM firewall was last compared with what anti-spoofing needs (docs/adr/0033). */
@@ -150,6 +153,8 @@ export type Props = {
     backups: ServerBackups;
     /** Pools addresses may be added from (docs/adr/0028). */
     addressPools: AddressPoolOption[];
+    /** The location's other pools, with why not (docs/adr/0097). */
+    refusedPools?: RefusedPool[];
     drifts: Drift[];
     /** docs/adr/0039 */
     usage: ServerUsage;
@@ -565,6 +570,11 @@ export function useServerDetails(props: Readonly<Props>) {
     );
     // Operations on the VM are refused while a task runs or the VM is not where the panel recorded it.
     const vmBlocked = computed(() => busy.value || vmAway.value);
+    const applyingAddresses = computed(() =>
+        runningTasks.value.some((task) =>
+            ['change_addresses', 'change_primary_address'].includes(task.type),
+        ),
+    );
     const verifying = ref(false);
     let verification = 0;
     watch(
@@ -670,6 +680,7 @@ export function useServerDetails(props: Readonly<Props>) {
         measureTabs,
         tabMask,
         runningTasks,
+        applyingAddresses,
         changingSshKeys,
         snapshotBusy,
         backupBusy,
