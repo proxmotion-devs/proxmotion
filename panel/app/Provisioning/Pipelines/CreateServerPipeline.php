@@ -485,6 +485,13 @@ final readonly class CreateServerPipeline implements StagedPipeline
             : null;
         $net0 = $previousNet0 ?? $preservedNet0 ?? (is_string($current['net0'] ?? null) ? $current['net0'] : null);
 
+        // A template whose card was left disconnected must not give a server without a
+        // network, also when a failed creation is rebuilt: its VM may still have the
+        // template's card. A reinstall keeps a card an administrator disconnected.
+        if ($net0 !== null && $task->type === TaskType::Create) {
+            $net0 = preg_replace('/,\s*link_down=[^,]*/i', '', $net0);
+        }
+
         // The deleted VM's real net0 MAC wins over the one stored for card 0: an
         // administrator may have changed it in Proxmox, and licences or DHCP leases
         // follow it (ADR 0076).

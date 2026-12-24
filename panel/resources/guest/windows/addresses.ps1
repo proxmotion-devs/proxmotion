@@ -203,7 +203,9 @@ function Set-Primary([string]$family) {
     $cloudAddress = Split-Address $cloud
     $isCloud = $cloudAddress -and $cloudAddress.Address -eq $primary.Address
 
-    if ($isCloud -and -not $previous) {
+    # Nothing to do, unless the address was removed inside Windows: then it is
+    # added again with its route (Apply again).
+    if ($isCloud -and -not $previous -and (Has-Address $primary.Address)) {
         return
     }
 
@@ -228,7 +230,7 @@ function Set-Primary([string]$family) {
     }
 
     if ($isCloud) {
-        Remove-Item -Path $file
+        Remove-Item -Path $file -ErrorAction SilentlyContinue
     } else {
         Set-Content -Path $file -Value $text -Encoding ASCII
     }
@@ -239,8 +241,12 @@ Set-Primary '6'
 
 # A secondary adapter needs an eligible source for its connected networks;
 # SkipAsSource on every address would force traffic to use net0's address.
+# Not a card with a primary address: that one is its source, and an additional
+# address marked eligible as well was used for outgoing traffic instead.
 if ($Card) {
     foreach ($family in @('InterNetwork', 'InterNetworkV6')) {
+        $primary = if ($family -eq 'InterNetwork') { $config.primary_ipv4 } else { $config.primary_ipv6 }
+        if ($primary) { continue }
         $first = $wanted | ForEach-Object { Split-Address $_ } | Where-Object { $_ -and ([System.Net.IPAddress]::Parse($_.Address)).AddressFamily.ToString() -eq $family } | Select-Object -First 1
         if ($first) { Set-NetIPAddress -InterfaceIndex $index -IPAddress $first.Address -SkipAsSource $false }
     }

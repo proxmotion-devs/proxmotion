@@ -20,7 +20,7 @@ NAS shares (#456), downloads from Proxmox Backup Server (#457) and the download 
 release yet. Real archives went through the last three on the lab, and SM1, SM3, PD1, PD2 and DA1 of backlog
 §20.2k–20.2m and the security round (§20.2n) passed. The billing modules cover 1.0.8 in proxmotion-WHMCS
 (pull request 10 left) and proxmotion-WISECP (pull request 1); neither ran in a real installation. GD1–GD3,
-SM2 and DA2 with Let's Encrypt wait for accounts, devices and a domain of the maintainers.
+SM2 on a QNAP or Synology and DA2 with Let's Encrypt wait for accounts, devices and a domain of the maintainers.
 
 **2026-12-20 second round:** on v1.0.6-beta.5 plus PRs #359 (locale per page) and #360
 (Harbor on narrow screens), SV9, SV13, RP1, RP2, RP4, RP5, MP2–MP7, PS1–PS3 and PS5–PS7 passed.
@@ -97,8 +97,8 @@ prerequisites of each open item.
      published, Let's Encrypt and the console through TLS;
    - Reverb over `wss://` with 2FA;
    - IPv6 V1–V7 (needs an IPv6 block on the lab).
-3. **Windows, last** (the maintainers want it done last): M1–M7 on the Server 2022 template
-   and Windows portions of earlier groups, including NW5.
+3. **Windows:** M1–M7 and the Windows portions of earlier groups passed on Server 2022 on 2026-12-24
+   (1.0.9-beta.1). Templates with a TPM are not tested (maintainers' decision, T15).
 4. **Needs systems or decisions the maintainers must provide:**
    - WHMCS W1–W11 (a real WHMCS 8/9; this decides production readiness);
    - WISECP P1–P6;

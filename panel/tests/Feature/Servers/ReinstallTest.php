@@ -140,6 +140,15 @@ class ReinstallTest extends TestCase
         $this->assertStringContainsString('BC:24:11:AA:BB:CC', (string) $this->proxmox->vms[$vmid]['config']['net0'], 'The MAC address is kept.');
     }
 
+    public function test_a_reinstall_keeps_a_card_an_administrator_disconnected()
+    {
+        $this->proxmox->vms[$this->server->vmid]['config']['net0'] .= ',link_down=1';
+
+        $this->reinstall()->assertRedirect();
+
+        $this->assertStringContainsString('link_down=1', (string) $this->proxmox->vms[$this->server->vmid]['config']['net0']);
+    }
+
     public function test_reinstalls_are_audited_without_secrets()
     {
         $this->reinstall(['ssh_keys' => PublicKeyTest::ED25519]);
