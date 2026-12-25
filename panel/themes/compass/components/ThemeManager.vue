@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ThemePublisherList from '@/ThemePublisherList.vue';
 import { useThemes, type ThemesProps } from '@proxmotion/theme-sdk';
 const props = defineProps<ThemesProps>();
 const { form, inspect, input, publisherKey, submit } = useThemes(props);
@@ -81,10 +80,39 @@ const { form, inspect, input, publisherKey, submit } = useThemes(props);
         <p role="alert" v-for="(error, key) in form.errors" :key="key">
             {{ error }}
         </p>
-        <ThemePublisherList
-            :publishers="publishers"
-            :processing="form.processing"
-            @change="submit"
-        />
+        <section v-if="publishers?.length" class="space-y-3">
+            <h2 class="text-lg font-semibold">{{ $t('Theme publishers') }}</h2>
+            <div
+                v-for="publisher in publishers"
+                :key="publisher.id"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
+            >
+                <div class="min-w-0">
+                    <p>{{ publisher.id }}</p>
+                    <code class="text-xs break-all"
+                        >SHA-256 {{ publisher.fingerprint }}</code
+                    >
+                </div>
+                <button
+                    :disabled="form.processing"
+                    @click="
+                        submit(
+                            publisher.enabled
+                                ? 'revoke-publisher'
+                                : 'restore-publisher',
+                            publisher.id,
+                        )
+                    "
+                >
+                    {{
+                        $t(
+                            publisher.enabled
+                                ? 'Revoke publisher trust'
+                                : 'Restore publisher trust',
+                        )
+                    }}
+                </button>
+            </div>
+        </section>
     </section>
 </template>

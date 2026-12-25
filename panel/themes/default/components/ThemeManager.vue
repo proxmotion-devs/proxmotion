@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Check, RefreshCw, Trash2, Upload } from '@lucide/vue';
-import ThemePublisherList from '@/ThemePublisherList.vue';
 import { Button } from '@/components/ui/button';
 import { useThemes, type ThemesProps as Props } from '@proxmotion/theme-sdk';
 
@@ -157,10 +156,40 @@ const { form, inspect, input, publisherKey, submit } = useThemes(props);
                 >
             </li>
         </ul>
-        <ThemePublisherList
-            :publishers="publishers"
-            :processing="form.processing"
-            @change="submit"
-        />
+        <section v-if="publishers?.length" class="space-y-3">
+            <h2 class="text-lg font-semibold">{{ $t('Theme publishers') }}</h2>
+            <div
+                v-for="publisher in publishers"
+                :key="publisher.id"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
+            >
+                <div class="min-w-0">
+                    <p>{{ publisher.id }}</p>
+                    <code class="text-xs break-all"
+                        >SHA-256 {{ publisher.fingerprint }}</code
+                    >
+                </div>
+                <Button
+                    variant="outline"
+                    :disabled="form.processing"
+                    @click="
+                        submit(
+                            publisher.enabled
+                                ? 'revoke-publisher'
+                                : 'restore-publisher',
+                            publisher.id,
+                        )
+                    "
+                >
+                    {{
+                        $t(
+                            publisher.enabled
+                                ? 'Revoke publisher trust'
+                                : 'Restore publisher trust',
+                        )
+                    }}
+                </Button>
+            </div>
+        </section>
     </div>
 </template>
