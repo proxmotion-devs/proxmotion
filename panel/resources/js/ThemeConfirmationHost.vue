@@ -34,7 +34,32 @@ const inspection = computed(() => pending.value?.inspection);
                 >{{ inspection.name }} ·
                 {{ Math.ceil(inspection.size / 1024) }} KiB</strong
             >
-            <p>{{ $t('Verified publisher') }} · {{ inspection.publisher }}</p>
+            <p v-if="inspection.appearance">
+                {{ $t('Appearance theme') }}
+            </p>
+            <div v-else-if="inspection.newPublisherFingerprint">
+                <p>
+                    {{ $t('New theme publisher') }} · {{ inspection.publisher }}
+                </p>
+                <p>
+                    {{
+                        $t(
+                            'Compare this SHA-256 fingerprint with one published through a separate trusted channel before you approve.',
+                        )
+                    }}
+                </p>
+                <code class="text-xs">{{
+                    inspection.newPublisherFingerprint
+                }}</code>
+            </div>
+            <p v-else>
+                {{
+                    inspection.official
+                        ? $t('Official Proxmotion theme')
+                        : $t('Verified publisher')
+                }}
+                · {{ inspection.publisher }}
+            </p>
             <code class="text-xs">{{ inspection.digest }}</code>
             <p v-if="inspection.replaces" class="font-medium text-destructive">
                 {{

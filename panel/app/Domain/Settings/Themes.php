@@ -85,12 +85,15 @@ final class Themes
         return $choices;
     }
 
-    /** @return array{styles:list<string>,script:string,digest:string}|null */
+    /** @return array{digest:string,appearance:string}|array{styles:list<string>,script:string,digest:string}|null */
     public function entries(string $key): ?array
     {
         $data = $this->packages->installed($key);
         if (! $data) {
             return null;
+        }
+        if ($data['format'] === AppearanceTheme::FORMAT) {
+            return ['digest' => $data['digest'], 'appearance' => AppearanceTheme::css($data['appearance'])];
         }
         $url = fn (string $file): string => route('theme.asset', [$data['id'], $data['version'], $data['digest'], $file], false);
 

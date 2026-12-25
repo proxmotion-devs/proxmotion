@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Domain\Settings\PanelSettings;
+use App\Domain\Settings\ThemePackages;
 use App\Domain\Settings\Themes;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
@@ -25,7 +26,7 @@ use Inertia\Response;
  */
 class AppearanceController extends Controller
 {
-    public function edit(Request $request, Themes $themes): Response
+    public function edit(Request $request, Themes $themes, ThemePackages $packages): Response
     {
         /** @var User $user */
         $user = $request->user();
@@ -37,7 +38,7 @@ class AppearanceController extends Controller
             'theme' => $user->theme !== null && in_array($user->theme, array_column($choices, 'key'), true) ? $user->theme : null,
             'panelTheme' => collect($choices)->firstWhere('key', $panel)['name'] ?? 'Default',
             'themeLocked' => (bool) config('proxmotion.force_default'),
-            'manage' => Gate::forUser($user)->allows('manage-themes') && EnsureTwoFactorIsEnabled::satisfiedBy($user) ? $this->manage($request, $themes) : null,
+            'manage' => Gate::forUser($user)->allows('manage-themes') && EnsureTwoFactorIsEnabled::satisfiedBy($user) ? $this->manage($request, $themes, $packages) : null,
         ]);
     }
 
@@ -47,7 +48,7 @@ class AppearanceController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function manage(Request $request, Themes $themes): array
+    private function manage(Request $request, Themes $themes, ThemePackages $packages): array
     {
         return [
             'themes' => $themes->listing(), 'active' => $themes->active(), 'selected' => PanelSettings::theme(),
@@ -56,6 +57,7 @@ class AppearanceController extends Controller
             // A Vite development server (public/hot) serves the theme it was started with.
             'devServer' => Vite::isRunningHot(),
             'inspection' => $request->session()->get('themeInspection'),
+            'publishers' => $packages->publishers(),
             'updates' => $request->session()->get('themeUpdates'),
         ];
     }

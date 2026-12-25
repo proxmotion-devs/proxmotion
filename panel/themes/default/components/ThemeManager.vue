@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Check, RefreshCw, Trash2, Upload } from '@lucide/vue';
+import ThemePublisherList from '@/ThemePublisherList.vue';
 import { Button } from '@/components/ui/button';
 import { useThemes, type ThemesProps as Props } from '@proxmotion/theme-sdk';
 
@@ -8,7 +9,7 @@ import { useThemes, type ThemesProps as Props } from '@proxmotion/theme-sdk';
  * installed packages: only for administrators who may manage themes.
  */
 const props = defineProps<Props>();
-const { form, inspect, input, submit } = useThemes(props);
+const { form, inspect, input, publisherKey, submit } = useThemes(props);
 </script>
 
 <template>
@@ -42,6 +43,20 @@ const { form, inspect, input, submit } = useThemes(props);
                 >{{ $t('Restore default') }}</Button
             >
         </div>
+        <details class="text-sm">
+            <summary>
+                {{ $t('Install a package with a separate public key') }}
+            </summary>
+            <label class="mt-2 grid gap-1">
+                {{ $t('Publisher public key') }}
+                <input
+                    v-model="publisherKey"
+                    type="text"
+                    autocomplete="off"
+                    class="max-w-md rounded border bg-background p-2 font-mono"
+                />
+            </label>
+        </details>
         <p
             v-for="message in form.errors"
             :key="message"
@@ -142,5 +157,10 @@ const { form, inspect, input, submit } = useThemes(props);
                 >
             </li>
         </ul>
+        <ThemePublisherList
+            :publishers="publishers"
+            :processing="form.processing"
+            @change="submit"
+        />
     </div>
 </template>

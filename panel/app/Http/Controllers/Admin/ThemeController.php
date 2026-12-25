@@ -40,20 +40,36 @@ final class ThemeController extends Controller
             } else {
                 Cache::lock('manage-themes', 120)->block(5, function () use ($action, $key, $packages, $request, $themes, &$audit) {
                     $audit['previous'] = PanelSettings::theme();
-                    if ($action === 'inspect' || $action === 'install') {
+                    if (in_array($action, ['revoke-publisher', 'restore-publisher'], true)) {
+                        $audit['publisher'] = (string) $request->string('publisher');
+                        $audit['fingerprint'] = (string) $request->string('publisher_fingerprint');
+                        $selected = $packages->installed($audit['previous']);
+                        $packages->setPublisherTrust($audit['publisher'], $audit['fingerprint'], $action === 'restore-publisher');
+                        if ($action === 'revoke-publisher' && ($selected['publisher'] ?? null) === $audit['publisher']) {
+                            PanelSettings::selectTheme('default');
+                        }
+                    } elseif ($action === 'inspect' || $action === 'install') {
                         $file = $request->file('package');
                         if (! $file instanceof UploadedFile) {
                             abort(422);
+                        }
+                        $fingerprint = $request->filled('publisher_fingerprint') ? (string) $request->string('publisher_fingerprint') : null;
+                        if ($action === 'install' && $fingerprint !== null) {
+                            $audit['approvedFingerprint'] = $fingerprint;
                         }
                         $details = $packages->upload(
                             $file->getPathname(),
                             $action === 'install' ? (string) $request->string('digest') : null,
                             $request->filled('replaces') ? (string) $request->string('replaces') : null,
+                            $request->filled('publisher_key') ? (string) $request->string('publisher_key') : null,
+                            $fingerprint,
+                            allowNew: true,
                         );
                         $audit['digest'] = $details['digest'];
                         $audit['replaces'] = $details['replaces'];
                         $audit['key'] = $details['key'];
                         $audit['publisher'] = $details['publisher'];
+                        $audit['newPublisherFingerprint'] = $details['newPublisherFingerprint'];
                         if ($action === 'inspect') {
                             $request->session()->flash('themeInspection', $details);
                         }
@@ -74,7 +90,7 @@ final class ThemeController extends Controller
             throw $error;
         }
         AuditLog::record('theme.'.$action, $user, null, $audit, $request->ip());
-        if (in_array($action, ['activate', 'install', 'remove'], true)) {
+        if (in_array($action, ['activate', 'install', 'remove', 'revoke-publisher', 'restore-publisher'], true)) {
             $this->toast('success', 'Themes updated.');
         }
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import ThemePublisherList from '@/ThemePublisherList.vue';
 import { useThemes, type ThemesProps } from '@proxmotion/theme-sdk';
 const props = defineProps<ThemesProps>();
-const { form, inspect, input, submit } = useThemes(props);
+const { form, inspect, input, publisherKey, submit } = useThemes(props);
 </script>
 <template>
     <section>
@@ -59,6 +60,15 @@ const { form, inspect, input, submit } = useThemes(props);
                 {{ $t('Uninstall') }}
             </button>
         </article>
+        <details>
+            <summary>
+                {{ $t('Install a package with a separate public key') }}
+            </summary>
+            <label>
+                {{ $t('Publisher public key') }}
+                <input v-model="publisherKey" type="text" autocomplete="off" />
+            </label>
+        </details>
         <label
             >{{ $t('Install theme')
             }}<input
@@ -71,5 +81,10 @@ const { form, inspect, input, submit } = useThemes(props);
         <p role="alert" v-for="(error, key) in form.errors" :key="key">
             {{ error }}
         </p>
+        <ThemePublisherList
+            :publishers="publishers"
+            :processing="form.processing"
+            @change="submit"
+        />
     </section>
 </template>
