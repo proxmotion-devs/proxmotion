@@ -116,6 +116,10 @@ Turkish labels, confirmations and validation errors throughout.
 
 Signed package asset URLs include the SHA-256 digest of the verified manifest. Reinstalling the same version with different signed contents gives the browser new URLs. Relative imports keep the digest path segment. Include the digest in the Inertia asset version so sessions reload even when the theme key is unchanged.
 
+Personal theme assets use a separate session-aware route with private,
+non-cacheable responses. The panel-wide theme keeps a sessionless route for
+sign-in and guest pages. Both routes verify the signed manifest and file digest.
+
 Persist the package registry and immutable versioned assets across native
 and Docker upgrades. Serve only registered assets at versioned URLs with
 fixed content types and no server-side execution. Keep staged files private.

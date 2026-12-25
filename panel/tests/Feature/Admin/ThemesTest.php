@@ -452,6 +452,17 @@ class ThemesTest extends AdminTestCase
                     ->where('manage.themes', fn ($items) => $items->firstWhere('key', $id.'@'.$version)['preview'] === 'data:image/png;base64,'.base64_encode($preview)));
                 $this->get("/theme-assets/$id/$version/$digest/preview.png")->assertNotFound();
                 $this->get("/theme-assets/$id/$version/$digest/assets/app.js")->assertNotFound()->assertDontSee('data-page');
+                if ($version === '1.0.0') {
+                    $personal = "/theme-assets/personal/$id/$version/$digest/assets/app.js";
+                    $this->get($personal)->assertNotFound();
+                    $this->put('/settings/appearance/theme', ['theme' => $id.'@'.$version])->assertSessionHasNoErrors();
+                    $this->get('/settings/appearance')->assertSee($personal, false);
+                    $this->get($personal)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+                    $this->get("/theme-assets/$id/$version/$digest/assets/app.js")->assertNotFound();
+                    auth()->logout();
+                    $this->get($personal)->assertNotFound();
+                    $this->actingAs($this->admin)->put('/settings/appearance/theme', ['theme' => null])->assertSessionHasNoErrors();
+                }
                 $this->post('/admin/themes', ['action' => 'activate', 'key' => $id.'@'.$version])->assertSessionHasNoErrors();
                 $this->get('/settings/appearance')->assertSee("/theme-assets/$id/$version/$digest/assets/app.js", false);
                 auth()->logout();

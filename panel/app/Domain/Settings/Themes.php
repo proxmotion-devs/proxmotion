@@ -86,7 +86,7 @@ final class Themes
     }
 
     /** @return array{digest:string,appearance:string}|array{styles:list<string>,script:string,digest:string}|null */
-    public function entries(string $key): ?array
+    public function entries(string $key, bool $personal = false): ?array
     {
         $data = $this->packages->installed($key);
         if (! $data) {
@@ -95,7 +95,8 @@ final class Themes
         if ($data['format'] === AppearanceTheme::FORMAT) {
             return ['digest' => $data['digest'], 'appearance' => AppearanceTheme::css($data['appearance'])];
         }
-        $url = fn (string $file): string => route('theme.asset', [$data['id'], $data['version'], $data['digest'], $file], false);
+        $route = $personal ? 'theme.personal-asset' : 'theme.asset';
+        $url = fn (string $file): string => route($route, [$data['id'], $data['version'], $data['digest'], $file], false);
 
         return ['digest' => $data['digest'], 'styles' => array_values(array_map($url, $data['styles'])), 'script' => $url($data['script'])];
     }
