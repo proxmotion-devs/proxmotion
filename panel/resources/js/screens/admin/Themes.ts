@@ -21,6 +21,7 @@ export type Theme = {
     available: boolean;
     preview: string | null;
 };
+export type Publisher = { id: string; fingerprint: string; enabled: boolean };
 export type Props = {
     themes: Theme[];
     selected: string;
@@ -28,10 +29,14 @@ export type Props = {
     forced: boolean;
     feed: boolean;
     devServer?: boolean;
+    publishers?: Publisher[];
     inspection: {
         key: string;
         name: string;
-        publisher: string;
+        publisher: string | null;
+        appearance?: boolean;
+        official?: boolean;
+        newPublisherFingerprint?: string | null;
         size: number;
         digest: string;
         replaces?: string | null;
@@ -39,10 +44,17 @@ export type Props = {
     } | null;
     updates: { name: string; version: string; notes: string }[] | null;
 };
-type Action = 'inspect' | 'install' | 'activate' | 'updates' | 'remove';
+type PublisherAction = 'revoke-publisher' | 'restore-publisher';
+type Action =
+    | 'inspect'
+    | 'install'
+    | 'activate'
+    | 'updates'
+    | 'remove'
+    | PublisherAction;
 
 export type Pending = {
-    action: 'install' | 'activate' | 'remove';
+    action: 'install' | 'activate' | 'remove' | PublisherAction;
     key: string;
     title: string;
     description: string;
@@ -60,9 +72,13 @@ export function useThemes(props: Props) {
         digest: '',
         trusted: false,
         replaces: '',
+        publisher: '',
+        publisher_key: '',
+        publisher_fingerprint: '',
     });
     const inspecting = ref(false);
     const input = ref<HTMLInputElement>();
+    const publisherKey = ref('');
     let reviewed: { file: File; digest: string } | undefined;
     const pending = inject(
         themeConfirmation,
@@ -89,6 +105,9 @@ export function useThemes(props: Props) {
             digest: '',
             trusted: false,
             replaces: '',
+            publisher: '',
+            publisher_key: '',
+            publisher_fingerprint: '',
         });
         form.reset();
         form.clearErrors();
@@ -104,6 +123,7 @@ export function useThemes(props: Props) {
     function send(action: Action, key: string, confirmed: boolean) {
         if (form.processing && !(action === 'install' && !confirmed)) return;
         const theme = props.themes.find((item) => item.key === key);
+        const publisher = props.publishers?.find((item) => item.id === key);
         switch (action) {
             case 'inspect':
                 if (!form.package) return;
@@ -135,6 +155,14 @@ export function useThemes(props: Props) {
                 )
                     return;
                 break;
+            case 'revoke-publisher':
+            case 'restore-publisher':
+                if (
+                    !publisher ||
+                    publisher.enabled !== (action === 'revoke-publisher')
+                )
+                    return;
+                break;
             default:
                 return;
         }
@@ -143,27 +171,49 @@ export function useThemes(props: Props) {
             !confirmed &&
             (action === 'install' ||
                 action === 'activate' ||
-                action === 'remove')
+                action === 'remove' ||
+                action === 'revoke-publisher' ||
+                action === 'restore-publisher')
         ) {
             const labels = {
-                install: 'Confirm installation',
+                install: props.inspection?.newPublisherFingerprint
+                    ? 'Trust publisher and install'
+                    : 'Confirm installation',
                 activate: key === 'default' ? 'Restore default' : 'Activate',
                 remove: 'Uninstall',
+                'revoke-publisher': 'Revoke publisher trust',
+                'restore-publisher': 'Restore publisher trust',
             };
             const message =
                 action === 'install'
-                    ? trans(
-                          'Do you trust this publisher and the theme code with access to administrator data?',
-                      )
+                    ? props.inspection?.appearance
+                        ? trans(
+                              'Install this appearance theme? You can activate it after installation.',
+                          )
+                        : trans(
+                              'Do you trust this publisher and the theme code with access to administrator data?',
+                          )
                     : action === 'activate'
                       ? trans(
                             'Switch the theme for everyone, including the sign-in page?',
                         )
-                      : trans('Uninstall this theme version?');
+                      : action === 'revoke-publisher'
+                        ? trans('Disable all packages from this publisher?')
+                        : action === 'restore-publisher'
+                          ? trans(
+                                'Trust packages signed with this publisher key again?',
+                            )
+                          : trans('Uninstall this theme version?');
             const target =
                 action === 'install'
-                    ? `${props.inspection?.key} · ${props.inspection?.publisher}`
-                    : key;
+                    ? [props.inspection?.key, props.inspection?.publisher]
+                          .filter(Boolean)
+                          .join(' · ')
+                    : publisher &&
+                        (action === 'revoke-publisher' ||
+                            action === 'restore-publisher')
+                      ? String(key) + ' · SHA-256 ' + publisher.fingerprint
+                      : key;
             const review = reviewed;
             const request: Pending = {
                 action,
@@ -186,7 +236,16 @@ export function useThemes(props: Props) {
             pending.value = request;
             return;
         }
-        form.trusted = action === 'install' && confirmed;
+        const publisherAction =
+            action === 'revoke-publisher' || action === 'restore-publisher';
+        form.trusted = confirmed && (action === 'install' || publisherAction);
+        form.publisher = publisherAction ? key : '';
+        form.publisher_fingerprint =
+            action === 'install'
+                ? (props.inspection?.newPublisherFingerprint ?? '')
+                : publisherAction
+                  ? (publisher?.fingerprint ?? '')
+                  : '';
         form.replaces =
             action === 'install' ? (props.inspection?.replaces ?? '') : '';
         form.action = action;
@@ -197,9 +256,13 @@ export function useThemes(props: Props) {
             reviewed = undefined;
             inspecting.value = false;
             form.package = null;
+            form.publisher_key = '';
         }
         form.post(store().url, {
             preserveScroll: true,
+            onError: () => {
+                if (action === 'inspect' && input.value) input.value.value = '';
+            },
             onSuccess: (page) => {
                 const inspection = (
                     page.props.manage as Props | null | undefined
@@ -221,6 +284,7 @@ export function useThemes(props: Props) {
         if (form.processing) return;
         const file = (event.target as HTMLInputElement).files?.[0] ?? null;
         clear();
+        form.publisher_key = publisherKey.value.trim();
         form.package = file;
         if (form.package) submit('inspect');
     }
@@ -229,6 +293,7 @@ export function useThemes(props: Props) {
         form,
         inspect,
         input,
+        publisherKey,
         inspecting,
         submit,
         pending,

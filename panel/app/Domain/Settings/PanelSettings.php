@@ -214,6 +214,23 @@ final class PanelSettings
         Cache::forget(self::CACHE_KEY);
     }
 
+    /** @return array<string, array{key: string, enabled: bool}> */
+    public static function themePublishers(): array
+    {
+        return self::saved()['theme_publishers'] ?? [];
+    }
+
+    // The theme management lock serializes updates to this setting.
+    public static function saveThemePublisher(string $publisher, string $key, bool $enabled): void
+    {
+        $publishers = self::themePublishers();
+        $publishers[$publisher] = ['key' => $key, 'enabled' => $enabled];
+        DB::table('settings')->updateOrInsert(['key' => 'theme_publishers'], [
+            'value' => json_encode($publishers, JSON_THROW_ON_ERROR), 'updated_at' => now(),
+        ]);
+        self::flush();
+    }
+
     /**
      * Forget the cached values, e.g. after a restore replaced the table.
      */

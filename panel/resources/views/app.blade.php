@@ -50,13 +50,17 @@
 
         @fonts
 
-        @if ($package = request()->attributes->get('themePackage'))
+        @php($package = request()->attributes->get('themePackage'))
+        @if (isset($package['script']))
             @foreach ($package['styles'] as $style)
                 <link rel="stylesheet" href="{{ $style }}">
             @endforeach
             <script type="module" nonce="{{ Vite::cspNonce() }}" src="{{ $package['script'] }}"></script>
         @else
             @vite(['resources/css/app.css', 'resources/js/app.ts'])
+        @endif
+        @if (isset($package['appearance']))
+            <style>{{ $package['appearance'] }}</style>
         @endif
 
         {{-- The colour of Panel settings > Branding (docs/adr/0053), validated as #rrggbb, in both modes.

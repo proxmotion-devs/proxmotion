@@ -53,6 +53,7 @@ while ($pending !== []) {
 $data = [
     'format' => 1, 'name' => $registration['name'], 'id' => $id, 'version' => $registration['version'],
     'panel' => trim(file_get_contents("$root/VERSION")), 'publisher' => $publisher, 'api' => $registration['api'],
+    'public_key' => base64_encode(sodium_crypto_sign_publickey_from_secretkey($key)),
     'script' => $script['file'], 'styles' => array_values(array_unique($styles)),
     'files' => array_map(static fn (string $path): string => hash_file('sha256', $path), $assets),
 ];

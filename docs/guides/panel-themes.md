@@ -32,25 +32,17 @@ Compose services, then use **Restore default** before clearing the override.
 Stop a running Vite development server first. Missing or incompatible builds
 fall back to Default and leave the saved selection visible.
 
-## Install a signed theme
+## Install a theme
 
-A theme runs with the administrator's browser access, including console
-credentials. A signature identifies a publisher. Review their code before
-trusting them. An operator must configure the trusted keys first. For example,
-replace the placeholder with the publisher's verified base64 Ed25519 public key.
-
-```dotenv
-PANEL_THEME_KEYS='{"studio":"BASE64_PUBLIC_KEY"}'
-```
-
-1. Choose **Install theme** and select a signed `.proxtheme` or `.zip` file. Both extensions use the same signed package format. The panel
-   verifies the publisher, exact panel release, theme API and file hashes.
-   It shows the publisher, size and optional static preview.
-2. Review the verified publisher, version and preview in the panel dialog.
-   Choose **Confirm installation** once if you trust the code. The panel
+1. Choose **Install theme** and select a `.proxtheme` or `.zip` file.
+   For signed packages, the panel verifies the publisher, exact panel release,
+   theme API and file hashes. For appearance packages it validates the settings.
+2. Review the package in the panel dialog. Active signed themes run code
+   with the administrator's browser access. Review the verified source
+   and proceed only if you trust that code. The panel
    rechecks the package and installs it inactive. Choose **Activate** separately.
    Cancel or press Escape to discard the selection.
-3. To update, install a newer signed package from the same publisher.
+3. To update, install a newer package. For signed updates use the same publisher.
    Activate the previous version to roll back. **Uninstall** removes an
    inactive, unselected package. Bundled and operator-deployed builds stay
    read-only. Removing a key from the trusted set disables its packages.
@@ -62,10 +54,68 @@ PANEL_THEME_KEYS='{"studio":"BASE64_PUBLIC_KEY"}'
 
 Packages live in `storage/app/private/themes`. Persist this directory across
 upgrades and share it between web instances. Back it up along with the database.
-Rebuild and sign packages for the exact panel release. A compatibility
+Rebuild and sign code packages for the exact panel release. A compatibility
 rebuild may retain its theme version as described below.
 The maximum upload is 16 MiB, with 64 MiB expanded and 1,500 payload files.
 PHP and proxy limits may be lower. PHP requires ZIP and sodium.
+
+### Material and third-party code publishers
+
+Download the signed Material package built for your panel release from
+[Material Releases](https://github.com/proxmotion-devs/Proxmotion-Material-Theme/releases).
+The panel includes Material's public key and limits it to the `material` theme.
+To disable official packages, set `PANEL_THEME_OFFICIAL=false`.
+
+For a new third-party publisher, the install dialog shows its SHA-256
+fingerprint. Compare it with the fingerprint published through a separate,
+trusted channel by the publisher. Choose **Trust publisher and install**
+only after they match. This pins the public key for that publisher. The
+panel rejects packages that claim the publisher ID with a different key.
+For an older package that carries no public key, expand **Install a package
+with a separate public key**, paste the publisher's base64 Ed25519 public key,
+then select the archive. The same signer's public key must verify the archive.
+
+Use **Theme publishers** to revoke trust in a panel-approved publisher.
+That publisher's packages become unavailable. If one was active, the panel
+switches to Default. Restoring trust enables the same key and leaves
+activation separate. Existing keys in `PANEL_THEME_KEYS` continue to work and
+are managed by the operator. The optional feed lists signed updates from
+trusted publishers.
+
+Old compiled themes may lack the publisher approval and management controls.
+Use **Restore default** before approving a new publisher in that case.
+If you suspect active theme code is unsafe, use the operator recovery override
+to load Default before managing publisher trust.
+
+### Create a community appearance package
+
+Put a single `package.json` at the archive root. Use the
+[appearance-v1 schema](../schemas/appearance-theme-v1.schema.json).
+The name limit is 128 UTF-8 bytes. Use a unique lowercase ID and increase
+the version for each update. The panel reserves built-in and official IDs.
+
+```json
+{
+  "format": "appearance-v1",
+  "id": "coast",
+  "name": "Coast",
+  "version": "1.0.0",
+  "appearance": {
+    "light": "#2255aa",
+    "dark": "#aabbff",
+    "font": "system",
+    "radius": "soft"
+  }
+}
+```
+
+The two colours set the primary accent for light and dark mode. The panel
+chooses a contrasting foreground. The panel's explicit Branding colour takes
+precedence. Any setting you omit inherits Default. The archive contains
+only the manifest. JavaScript, stylesheets, images, remote fonts, and all
+other extra files are rejected. Appearance packages use Default's page
+layout and carry their own format version. They need no signature, compiler
+or exact panel version. Distribute the archive with either supported extension.
 
 ### Custom administrator clients
 
@@ -91,16 +141,22 @@ Compatible versions cannot be overwritten. Use a new version for updates.
 
 Clients posting directly to `POST /admin/themes` must follow this sequence.
 
-1. Send multipart fields `action=inspect` and `package` (the signed file,
+1. Send multipart fields `action=inspect` and `package` (the archive,
    up to 16 MiB). Follow the redirect to *Settings → Appearance*. Read the Inertia
-   `manage.inspection` prop, including `publisher`, `key` and `digest`. Display
-   the verified identity and warn that active code can access admin data.
-2. After explicit trust confirmation, send `action=install`, the same
+   `manage.inspection` prop, including `appearance`, `official`, `publisher`, `key`
+   and `digest`. Display the verified identity and code warning for signed
+   packages. Appearance packages have a null publisher and use a simple
+   installation confirmation.
+2. After explicit confirmation, send `action=install`, the same
    `package`, the 64-character `digest` from inspection and `trusted=1`.
+   When inspection returns `newPublisherFingerprint`, show that fingerprint
+   and require explicit publisher approval. Send the fingerprint as
+   `publisher_fingerprint`. If you supplied `publisher_key` for inspection,
+   send the same key for installation.
    If inspection returns a non-null `replaces` field, show the replacement warning
    and send that exact previous manifest digest as `replaces` with the installation.
    A stale or missing replacement digest cancels the operation.
-   The digest covers the exact signed manifest bytes. Do not hash the ZIP
+   The digest covers the exact manifest bytes. Do not hash the ZIP
    or preselect trust. Missing or rejected confirmation produces a
    `trusted` validation error. Changing the file requires a new review.
 3. Check Inertia validation errors after the redirect. For JSON validation
@@ -108,13 +164,20 @@ Clients posting directly to `POST /admin/themes` must follow this sequence.
    Confirm activation separately and send `action=activate` with the
    installed `key`. Removal uses `action=remove` with an inactive,
    unselected `key`. Neither action requires the package or trust field.
+4. To revoke or restore a panel-approved publisher, send
+   `action=revoke-publisher` or `action=restore-publisher` with `publisher`,
+   `publisher_fingerprint` from the page's `publishers` prop and `trusted=1`.
 
-## Publish a package
+## Publish a signed code package
 
 From a separate build checkout with PHP, Composer and npm dependencies installed,
 create the theme as described below. An optional `preview.png` in its source
 directory must be at most 512 KiB. Keep the private key outside the checkout.
 The signing tool reads a base64-encoded 64-byte Ed25519 secret key on stdin.
+It embeds the public key in the signed manifest. Use a lowercase publisher ID
+with letters, digits and hyphens, starting with a letter. Publish the SHA-256
+fingerprint of the raw 32-byte public key through a channel users can verify
+independently of the archive.
 
 ```sh
 cd panel

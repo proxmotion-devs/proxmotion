@@ -85,15 +85,23 @@ Turkish labels, confirmations and validation errors throughout.
 2. **Verify before preview.** Stage privately. Limit upload size, expanded
    bytes and file count. Reject unsafe paths, duplicate entries, links,
    undeclared files and server-side code. Verify the Ed25519 signature over
-   the exact manifest bytes against operator-configured publisher keys,
+   the exact manifest bytes against a built-in official key, an operator
+   key, or a key an administrator pinned in the panel,
    then check every digest, entry point, theme API and panel version.
-   Reject revoked or unknown keys, reserved IDs and attempts to replace
-   another publisher's theme. Packages cannot add trusted keys.
+   Reject revoked keys, reserved IDs and attempts to replace another
+   publisher's theme. For an unknown publisher, inspection may verify against
+   the key carried in the signed manifest or supplied separately. The
+   inspection does not grant trust or allow any package assets to be loaded.
 3. **Confirm installation.** Show the verified publisher, version, size,
    compatibility and static preview without loading theme JavaScript.
    Explain that activation grants the theme access to administrator data.
    A signature authenticates the publisher and contents. Operators still
-   must explicitly confirm that they trust the publisher's code before installation. Install inactive.
+   must explicitly confirm that they trust the publisher's code before installation.
+   For a new publisher, display the exact SHA-256 fingerprint for comparison
+   against an independent source. Require the approved fingerprint and the
+   inspected manifest digest before pinning the key. Never replace a pin
+   automatically. Administrators can revoke or restore the pinned key
+   separately. Install inactive.
 4. **Activate or deactivate.** Let the administrator activate the installed
    version separately. Deactivating the current theme restores default.
 5. **Check for updates.** On request, check an operator-configured publisher
@@ -107,6 +115,10 @@ Turkish labels, confirmations and validation errors throughout.
    removal and explain how to switch away first.
 
 Signed package asset URLs include the SHA-256 digest of the verified manifest. Reinstalling the same version with different signed contents gives the browser new URLs. Relative imports keep the digest path segment. Include the digest in the Inertia asset version so sessions reload even when the theme key is unchanged.
+
+Personal theme assets use a separate session-aware route with private,
+non-cacheable responses. The panel-wide theme keeps a sessionless route for
+sign-in and guest pages. Both routes verify the signed manifest and file digest.
 
 Persist the package registry and immutable versioned assets across native
 and Docker upgrades. Serve only registered assets at versioned URLs with
@@ -123,6 +135,23 @@ restore the previous directory if publication fails and clear a stale
 selection to Default. Activation remains separate. Audit management actions and failures with actor, publisher,
 theme, version and outcome. Recheck installed packages on panel upgrade or
 trust changes. A revoked publisher makes its packages unavailable.
+
+### Community appearance packages
+
+Both archive extensions also accept the versioned `appearance-v1` format.
+The archive contains exactly one root manifest. It may only select light
+and dark accents, a font preset, and a radius preset. The panel generates
+CSS from the validated settings and loads Default's views and application
+code. The package carries no scripts, raw CSS, images or external references.
+It is installed inactive with the same permission, digest confirmation and
+versioned registry as signed packages. It does not require a publisher key,
+and may never claim a bundled or official ID. Signed and appearance packages
+cannot take over each other's existing ID.
+
+The panel includes the Material public key with scope limited to the
+`material` theme and publisher. Operators can disable that trust with
+`PANEL_THEME_OFFICIAL=false`. Additional code publishers use the existing
+operator configuration or panel approval.
 
 ## Selection and recovery
 
@@ -177,8 +206,9 @@ This release ships only the default build.
 ## Implementation after 0.1.9-rc.6
 
 The admin sidebar links to `/admin/themes`. Staff access is restricted with
-`PANEL_THEME_ADMINS`. The publisher ID selects the trusted Ed25519 public key
-in `PANEL_THEME_KEYS`. Packages target an exact panel version and bundle their
+`PANEL_THEME_ADMINS`. The publisher ID selects a built-in official key or
+an operator-configured key in `PANEL_THEME_KEYS`, or a key approved in Themes.
+Code packages target an exact panel version and bundle their
 inherited assets. The optional signed update feed announces versions for
 manual installation. See the [operator and publisher guide](../guides/panel-themes.md).
 

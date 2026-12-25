@@ -31,6 +31,7 @@ use App\Http\Middleware\ThrottlePasswordReset;
 use App\Http\Middleware\ThrottleRequestsPerRoute;
 use App\Http\Middleware\TrustProxies;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -39,6 +40,7 @@ use Illuminate\Http\Middleware\TrustProxies as BaseTrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -55,7 +57,13 @@ return Application::configure(basePath: dirname(__DIR__))
             // No session history or Inertia props may retain the grant.
             Route::get('{server}/{backup}', DownloadBackupController::class)->whereUuid(['server', 'backup'])->name('backup.download');
 
-            // Versioned static assets for guest and admin pages need no session.
+            // Personal assets use the administrator's session and cannot be cached publicly.
+            Route::get('theme-assets/personal/{theme}/{version}/{digest}/{file}', ThemeAssetController::class)
+                ->where(['digest' => '[a-f0-9]{64}', 'file' => '.*'])
+                ->middleware([RestrictPanelNetworks::class, EncryptCookies::class, StartSession::class, EnsureAccountIsActive::class, 'throttle:240,1,theme-assets'])
+                ->name('theme.personal-asset');
+
+            // The panel-wide theme is also used by guests and needs no session.
             Route::get('theme-assets/{theme}/{version}/{digest}/{file}', ThemeAssetController::class)->where(['digest' => '[a-f0-9]{64}', 'file' => '.*'])->middleware('throttle:240,1,theme-assets')->name('theme.asset');
 
             // Uploaded logos and favicon (docs/adr/0053), also on the sign-in pages and the customer

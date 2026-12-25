@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Proxmotion appearance theme v1",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["format", "id", "name", "version", "appearance"],
+    "properties": {
+        "format": { "const": "appearance-v1" },
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "\\S" },
+        "version": { "type": "string", "pattern": "^[0-9]{1,9}\\.[0-9]{1,9}\\.[0-9]{1,9}$" },
+        "appearance": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+                "light": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                "dark": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                "font": { "enum": ["system", "serif", "monospace"] },
+                "radius": { "enum": ["compact", "rounded", "soft"] }
+            }
+        }
+    }
+}

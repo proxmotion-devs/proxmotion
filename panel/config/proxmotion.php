@@ -19,6 +19,11 @@ return [
     'theme' => env('PANEL_THEME', 'default'),
     'force_default' => env('PANEL_THEME_FORCE_DEFAULT', false),
     'theme_admins' => env('PANEL_THEME_ADMINS', '*'),
+    // Each official publisher signs only the theme with the same ID.
+    'theme_official' => env('PANEL_THEME_OFFICIAL', true),
+    'theme_official_keys' => [
+        'material' => 'cZszxN6FiA4L/T31avZznJy8tgpQqCDn/3gxe37bZLw=',
+    ],
     'theme_keys' => json_decode((string) env('PANEL_THEME_KEYS', '{}'), true),
     'theme_feed' => env('PANEL_THEME_FEED'),
 

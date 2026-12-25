@@ -31,6 +31,62 @@ class ThemesTest extends AdminTestCase
             ->assertSee('min-height: 100dvh;', false);
     }
 
+    public function test_official_theme_keys_are_scoped_and_can_be_disabled(): void
+    {
+        $pair = sodium_crypto_sign_keypair();
+        $public = base64_encode(sodium_crypto_sign_publickey($pair));
+        $other = sodium_crypto_sign_keypair();
+        $custom = base64_encode(sodium_crypto_sign_publickey($other));
+        $path = tempnam(sys_get_temp_dir(), 'theme');
+        $packages = app(ThemePackages::class);
+        $id = 'official-'.bin2hex(random_bytes(5));
+        $key = $id.'@1.0.0';
+        $make = function (string $theme, string $publisher, bool $alternateSigner = false) use ($path, $pair, $other): void {
+            $raw = json_encode([
+                'format' => 1, 'name' => 'Demo', 'id' => $theme, 'version' => '1.0.0',
+                'panel' => config('proxmotion.version'), 'api' => ThemeBuild::API,
+                'publisher' => $publisher, 'files' => ['app.js' => hash('sha256', 'ok')],
+                'script' => 'app.js', 'styles' => [],
+            ], JSON_THROW_ON_ERROR);
+            $zip = new ZipArchive;
+            $zip->open($path, ZipArchive::OVERWRITE);
+            $zip->addFromString('app.js', 'ok');
+            $zip->addFromString('package.json', $raw);
+            $zip->addFromString('package.sig', base64_encode(sodium_crypto_sign_detached($raw, sodium_crypto_sign_secretkey($alternateSigner ? $other : $pair))));
+            $zip->close();
+        };
+
+        try {
+            config(['proxmotion.theme_official_keys' => [$id => $public], 'proxmotion.theme_keys' => []]);
+            $make($id, $id);
+            $review = $packages->upload($path, null);
+            $this->assertTrue($review['official']);
+            config(['proxmotion.theme_keys' => [$id => $public, 'studio' => $custom]]);
+            $packages->upload($path, $review['digest']);
+            $this->assertNotNull($packages->installed($key));
+            config(['proxmotion.theme_keys' => [$id => $custom]]);
+            $this->assertNotNull($packages->installed($key));
+
+            config(['proxmotion.theme_official' => false]);
+            $this->assertNull($packages->installed($key));
+            $this->assertThrows(fn () => $packages->upload($path, null), ValidationException::class);
+            config(['proxmotion.theme_official' => true, 'proxmotion.theme_keys' => [$id => $custom]]);
+            $make($id, $id, alternateSigner: true);
+            $this->assertThrows(fn () => $packages->upload($path, null), ValidationException::class);
+            config(['proxmotion.theme_keys' => ['studio' => $custom]]);
+            $this->assertThrows(fn () => $packages->upload($path, null), ValidationException::class);
+            $make('another', $id);
+            $this->assertThrows(fn () => $packages->upload($path, null), ValidationException::class);
+            $make($id, 'studio', alternateSigner: true);
+            $this->assertThrows(fn () => $packages->upload($path, null), ValidationException::class);
+            $make('another', 'studio', alternateSigner: true);
+            $this->assertFalse($packages->upload($path, null)['official']);
+        } finally {
+            File::deleteDirectory($packages->root().'/'.$key);
+            unlink($path);
+        }
+    }
+
     public function test_source_archives_explain_how_to_get_an_installable_package(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'theme');
@@ -44,9 +100,80 @@ class ThemesTest extends AdminTestCase
             foreach (['material.proxtheme', 'source.zip'] as $name) {
                 $file = new UploadedFile($path, $name, null, null, true);
                 $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file])
-                    ->assertSessionHasErrors(['theme' => __('This archive is missing package.json at its root. Upload the compiled, signed .proxtheme or .zip from the publisher, not the source code.')]);
+                    ->assertSessionHasErrors(['theme' => __('This archive is missing package.json at its root. Upload an installable .proxtheme or .zip package, not a source archive.')]);
             }
         } finally {
+            unlink($path);
+        }
+    }
+
+    public function test_panel_publisher_approval_pins_the_key_and_can_be_revoked(): void
+    {
+        $pair = sodium_crypto_sign_keypair();
+        $other = sodium_crypto_sign_keypair();
+        $public = base64_encode(sodium_crypto_sign_publickey($pair));
+        $fingerprint = hash('sha256', sodium_crypto_sign_publickey($pair));
+        $publisher = 'studio-'.bin2hex(random_bytes(4));
+        $key = $publisher.'@1.0.0';
+        $path = tempnam(sys_get_temp_dir(), 'theme');
+        $packages = app(ThemePackages::class);
+        $make = function (string $version, bool $foreign = false, bool $embedded = true) use ($publisher, $path, $pair, $other): void {
+            $signer = $foreign ? $other : $pair;
+            $data = [
+                'format' => 1, 'id' => $publisher, 'name' => 'Studio', 'version' => $version,
+                'panel' => config('proxmotion.version'), 'api' => ThemeBuild::API,
+                'publisher' => $publisher, 'script' => 'app.js', 'styles' => [], 'files' => ['app.js' => hash('sha256', 'ok')],
+            ];
+            if ($embedded) {
+                $data['public_key'] = base64_encode(sodium_crypto_sign_publickey($signer));
+            }
+            $raw = json_encode($data, JSON_THROW_ON_ERROR);
+            $zip = new ZipArchive;
+            $zip->open($path, ZipArchive::OVERWRITE);
+            $zip->addFromString('app.js', 'ok');
+            $zip->addFromString('package.json', $raw);
+            $zip->addFromString('package.sig', base64_encode(sodium_crypto_sign_detached($raw, sodium_crypto_sign_secretkey($signer))));
+            $zip->close();
+        };
+        $file = static fn () => new UploadedFile($path, 'studio.proxtheme', null, null, true);
+
+        try {
+            $make('1.0.0', embedded: false);
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHasErrors('theme');
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file(), 'publisher_key' => $public])
+                ->assertSessionHas('themeInspection.newPublisherFingerprint', $fingerprint);
+            $make('1.0.0');
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])
+                ->assertSessionHas('themeInspection.newPublisherFingerprint', $fingerprint);
+            $this->assertArrayNotHasKey($publisher, PanelSettings::themePublishers());
+            $review = $packages->upload($path, null, allowNew: true);
+            $install = ['action' => 'install', 'digest' => $review['digest'], 'trusted' => true];
+            $this->post('/admin/themes', [...$install, 'package' => $file()])->assertSessionHasErrors('theme');
+            $this->post('/admin/themes', [...$install, 'package' => $file(), 'publisher_fingerprint' => str_repeat('0', 64)])->assertSessionHasErrors('theme');
+            $this->assertArrayNotHasKey($publisher, PanelSettings::themePublishers());
+            $this->post('/admin/themes', [...$install, 'package' => $file(), 'publisher_fingerprint' => $fingerprint])->assertSessionHasNoErrors();
+            $this->assertNotNull($packages->installed($key));
+            $this->post('/admin/themes', ['action' => 'activate', 'key' => $key])->assertSessionHasNoErrors();
+
+            $make('2.0.0', foreign: true);
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHasErrors('theme');
+            $this->assertSame($public, PanelSettings::themePublishers()[$publisher]['key']);
+
+            $publisherAction = ['publisher' => $publisher, 'publisher_fingerprint' => $fingerprint];
+            $this->post('/admin/themes', ['action' => 'revoke-publisher', ...$publisherAction])->assertSessionHasErrors('trusted');
+            $this->post('/admin/themes', ['action' => 'revoke-publisher', 'trusted' => true, ...$publisherAction])->assertSessionHasNoErrors();
+            $this->assertSame('default', PanelSettings::theme());
+            $this->assertNull($packages->installed($key));
+            $make('2.0.0');
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHasErrors('theme');
+            $this->post('/admin/themes', ['action' => 'restore-publisher', 'trusted' => true, ...$publisherAction])->assertSessionHasNoErrors();
+            $this->assertNotNull($packages->installed($key));
+            $this->assertSame('default', PanelSettings::theme());
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])
+                ->assertSessionHas('themeInspection', fn (array $review) => array_key_exists('newPublisherFingerprint', $review)
+                    && $review['newPublisherFingerprint'] === null);
+        } finally {
+            File::deleteDirectory($packages->root().'/'.$key);
             unlink($path);
         }
     }
@@ -55,6 +182,63 @@ class ThemesTest extends AdminTestCase
     {
         $this->expectException(ValidationException::class);
         (new \ReflectionMethod(ThemePackages::class, 'checkEntrySize'))->invoke(app(ThemePackages::class), -1);
+    }
+
+    public function test_appearance_package_installs_as_data_and_switches_back_to_default(): void
+    {
+        $id = 'palette-'.bin2hex(random_bytes(5));
+        $key = $id.'@1.0.0';
+        $path = tempnam(sys_get_temp_dir(), 'theme');
+        $packages = app(ThemePackages::class);
+        $manifest = [
+            'format' => 'appearance-v1', 'name' => 'Palette', 'id' => $id, 'version' => '1.0.0',
+            'appearance' => ['light' => '#2255aa', 'dark' => '#aabbff', 'font' => 'serif', 'radius' => 'soft'],
+        ];
+        $make = static function (array $data, bool $extraFile = false) use ($path): string {
+            $raw = json_encode($data, JSON_THROW_ON_ERROR);
+            $zip = new ZipArchive;
+            $zip->open($path, ZipArchive::OVERWRITE);
+            $zip->addFromString('package.json', $raw);
+            if ($extraFile) {
+                $zip->addFromString('app.js', '// unexpected file');
+            }
+            $zip->close();
+
+            return hash('sha256', $raw);
+        };
+        $upload = static fn (string $name) => new UploadedFile($path, $name, null, null, true);
+
+        try {
+            $digest = $make($manifest);
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $upload('palette.zip')])
+                ->assertSessionHas('themeInspection.appearance', true)
+                ->assertSessionHas('themeInspection.digest', $digest);
+            $this->post('/admin/themes', [
+                'action' => 'install', 'package' => $upload('palette.proxtheme'), 'digest' => $digest, 'trusted' => true,
+            ])->assertSessionHasNoErrors();
+            $this->assertSame('default', app(Themes::class)->active());
+
+            config(['proxmotion.version' => '1.0.99']);
+            $this->post('/admin/themes', ['action' => 'activate', 'key' => $key])->assertSessionHasNoErrors();
+            $this->get('/settings/appearance')->assertOk()
+                ->assertSee('--primary:#2255aa;', false)
+                ->assertSee('--primary:#aabbff;', false)
+                ->assertDontSee('/theme-assets/'.$id.'/', false);
+            $this->post('/admin/themes', ['action' => 'activate', 'key' => 'default'])->assertSessionHasNoErrors();
+            $this->get('/settings/appearance')->assertDontSee('--primary:#2255aa;', false);
+
+            $make([...$manifest, 'version' => '2.0.0'], true);
+            $this->assertThrows(fn () => $packages->upload($path, null), ValidationException::class);
+            $make([...$manifest, 'version' => '2.0.0', 'appearance' => ['font' => 'custom']]);
+            $this->assertThrows(fn () => $packages->upload($path, null), ValidationException::class);
+            $make([...$manifest, 'id' => 'material']);
+            $this->assertThrows(fn () => $packages->upload($path, null), ValidationException::class);
+            $make([...$manifest, 'version' => '2.0.0', 'script' => 'app.js']);
+            $this->assertThrows(fn () => $packages->upload($path, null), ValidationException::class);
+        } finally {
+            File::deleteDirectory($packages->root().'/'.$key);
+            unlink($path);
+        }
     }
 
     public function test_feed_failures_and_lock_contention_are_validation_errors(): void
@@ -268,6 +452,17 @@ class ThemesTest extends AdminTestCase
                     ->where('manage.themes', fn ($items) => $items->firstWhere('key', $id.'@'.$version)['preview'] === 'data:image/png;base64,'.base64_encode($preview)));
                 $this->get("/theme-assets/$id/$version/$digest/preview.png")->assertNotFound();
                 $this->get("/theme-assets/$id/$version/$digest/assets/app.js")->assertNotFound()->assertDontSee('data-page');
+                if ($version === '1.0.0') {
+                    $personal = "/theme-assets/personal/$id/$version/$digest/assets/app.js";
+                    $this->get($personal)->assertNotFound();
+                    $this->put('/settings/appearance/theme', ['theme' => $id.'@'.$version])->assertSessionHasNoErrors();
+                    $this->get('/settings/appearance')->assertSee($personal, false);
+                    $this->get($personal)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+                    $this->get("/theme-assets/$id/$version/$digest/assets/app.js")->assertNotFound();
+                    auth()->logout();
+                    $this->get($personal)->assertNotFound();
+                    $this->actingAs($this->admin)->put('/settings/appearance/theme', ['theme' => null])->assertSessionHasNoErrors();
+                }
                 $this->post('/admin/themes', ['action' => 'activate', 'key' => $id.'@'.$version])->assertSessionHasNoErrors();
                 $this->get('/settings/appearance')->assertSee("/theme-assets/$id/$version/$digest/assets/app.js", false);
                 auth()->logout();

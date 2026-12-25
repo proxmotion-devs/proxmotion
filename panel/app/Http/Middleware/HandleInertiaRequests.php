@@ -38,8 +38,9 @@ class HandleInertiaRequests extends Middleware
     {
         // Reload open tabs when the operator switches the selected build.
         $themes = app(Themes::class);
-        $key = $themes->active($request->user());
-        $entries = $themes->entries($key);
+        $user = $request->user();
+        $key = $themes->active($user instanceof User ? $user : null);
+        $entries = $themes->entries($key, $user instanceof User && $user->theme === $key);
         $request->attributes->set('themePackage', $entries);
         Vite::useBuildDirectory($themes->directory($key));
 
