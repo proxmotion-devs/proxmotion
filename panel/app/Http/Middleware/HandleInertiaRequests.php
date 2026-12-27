@@ -80,7 +80,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => Branding::name(),
-            'manageThemes' => $request->user()?->can('manage-themes') ?? false,
+            'manageThemes' => self::passesAdminGates($request) && $request->user()->can('manage-themes'),
             // docs/adr/0053; the root view reads the colour and favicon from it too.
             'branding' => Branding::forPages(),
             'locale' => App::getLocale(),

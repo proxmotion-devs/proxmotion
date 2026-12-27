@@ -294,6 +294,7 @@ class ThemesTest extends AdminTestCase
     {
         $this->get('/admin/themes')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('admin/themes/Index')
+            ->where('manageThemes', true)
             ->where('manage.active', 'default')
             ->where('manage.themes.0.key', 'default')
             ->where('manage.themes.1.key', 'harbor'));
