@@ -25,6 +25,7 @@ const drawings: Record<string, { frame: string; menu: string; bar: string }> = {
     <img
         v-if="theme.preview"
         :src="theme.preview"
+        loading="lazy"
         alt=""
         class="aspect-video w-full object-cover"
     />

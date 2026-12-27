@@ -11,6 +11,7 @@ use App\Enums\Permission;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbClient;
 use App\Support\Locales;
+use App\Support\ThemeBuild;
 use App\Support\Time\PanelTime;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
@@ -39,10 +40,23 @@ class HandleInertiaRequests extends Middleware
         // Reload open tabs when the operator switches the selected build.
         $themes = app(Themes::class);
         $user = $request->user();
-        $key = $themes->active($user instanceof User ? $user : null);
-        $entries = $themes->entries($key, $user instanceof User && $user->theme === $key);
+        ['key' => $key, 'package' => $package] = $themes->activeSelection($user instanceof User ? $user : null);
+        $directory = $themes->directory($key);
+        if ($request->routeIs('admin.themes.index') && $key !== 'default') {
+            // Existing compatible builds may predate this new Inertia component.
+            $supportsPage = isset($package['script'])
+                ? ($package['admin_themes'] ?? false) === true
+                : ($directory === 'build' || Vite::isRunningHot() || ThemeBuild::hasThemeManagementPage($directory, public_path()));
+            if (! $supportsPage) {
+                $key = 'default';
+                $directory = 'build';
+                $package = null;
+            }
+        }
+
+        $entries = $themes->entries($package, $user instanceof User && $user->theme === $key);
         $request->attributes->set('themePackage', $entries);
-        Vite::useBuildDirectory($themes->directory($key));
+        Vite::useBuildDirectory($directory);
 
         return hash('sha256', $key.'|'.($entries['digest'] ?? '').'|'.(Vite::manifestHash() ?? parent::version($request)));
     }

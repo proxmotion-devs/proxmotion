@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ThemePreview from '@/components/ThemePreview.vue';
 import { Check, RefreshCw, Trash2, Upload } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { useThemes, type ThemesProps as Props } from '@proxmotion/theme-sdk';
@@ -109,6 +110,9 @@ const { form, inspect, input, publisherKey, submit } = useThemes(props);
                 :key="theme.key"
                 class="flex flex-wrap items-center gap-3 p-3"
             >
+                <div v-if="theme.preview" class="w-24 overflow-hidden rounded">
+                    <ThemePreview :theme="theme" />
+                </div>
                 <div class="min-w-0 flex-1 text-sm">
                     <p class="font-medium">{{ theme.name }}</p>
                     <p class="text-xs break-all text-muted-foreground">

@@ -5,6 +5,7 @@ use App\Http\Controllers\Settings\LocaleController;
 use App\Http\Controllers\Settings\NotificationController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
+use App\Http\Controllers\Settings\ThemePreviewController;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 
@@ -29,6 +30,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:6,1')
         ->name('user-password.update');
 
+    Route::get('theme-previews/{theme}/{version}/{digest}/preview.png', ThemePreviewController::class)
+        ->where('digest', '[a-f0-9]{64}')
+        ->middleware('throttle:240,1,theme-previews')
+        ->name('theme.preview');
     Route::get('settings/appearance', [AppearanceController::class, 'edit'])->name('appearance.edit');
     Route::put('settings/appearance/theme', [AppearanceController::class, 'update'])->name('appearance.theme');
 });

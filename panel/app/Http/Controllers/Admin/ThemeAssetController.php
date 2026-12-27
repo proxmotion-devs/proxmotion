@@ -16,13 +16,13 @@ final class ThemeAssetController
     {
         $key = $theme.'@'.$version;
         $personal = $request->routeIs('theme.personal-asset');
-        if ($personal) {
-            $user = $request->user();
-            abort_unless($user instanceof User && $user->theme === $key && $themes->active($user) === $key, 404);
-        } else {
-            abort_unless($themes->active() === $key, 404);
-        }
-        $data = $packages->installed($key);
+        $user = $personal ? $request->user() : null;
+        abort_if($personal && (! $user instanceof User || $user->theme !== $key), 404);
+
+        $selection = $themes->activeSelection($user instanceof User ? $user : null);
+        abort_unless($selection['key'] === $key, 404);
+
+        $data = $selection['package'];
         abort_unless(isset($data['files'][$file]) && hash_equals($data['digest'], $digest), 404);
         $path = $packages->root().'/'.$key.'/'.$file;
         abort_unless(is_file($path) && hash_file('sha256', $path) === $data['files'][$file], 404);

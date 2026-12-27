@@ -3,15 +3,20 @@
 ## Switch themes
 
 1. Open **Settings → Appearance** (**Ayarlar → Görünüm**) from the account
-   menu. *Theme of the panel* below your own choice lists the installed
-   themes, for administrators who may manage them. The active theme has a
-   check mark.
+   menu and select **Manage panel themes**. The administration page lists
+   installed themes and marks the active one. If an older build lacks the link
+   on Appearance, open `/admin/themes` directly. The management page uses the
+   Default build when the active build lacks that page.
 2. Choose **Activate** on a compatible theme and confirm. This changes
    sign-in, admin and console pages for everyone. The current page reloads
    and other sessions switch on navigation. Branding and light/dark
    preferences remain independent.
 3. Choose **Restore default** to deactivate the selected theme. The saved
    choice overrides `PANEL_THEME`, which still applies before the first save.
+
+The uninstall confirmation shows how many users will return to the panel theme.
+Install only one unsigned appearance package per ID. To install a new version
+under the same ID, uninstall the existing package first.
 
 **Your own theme.** Under **Settings → Appearance** (**Ayarlar → Görünüm**)
 each administrator may choose any deployed, compatible theme for themself, or
@@ -42,7 +47,7 @@ fall back to Default and leave the saved selection visible.
    and proceed only if you trust that code. The panel
    rechecks the package and installs it inactive. Choose **Activate** separately.
    Cancel or press Escape to discard the selection.
-3. To update, install a newer package. For signed updates use the same publisher.
+3. To update a signed theme, install a newer package from the same publisher.
    Activate the previous version to roll back. **Uninstall** removes an
    inactive, unselected package. Bundled and operator-deployed builds stay
    read-only. Removing a key from the trusted set disables its packages.
@@ -58,6 +63,11 @@ Rebuild and sign code packages for the exact panel release. A compatibility
 rebuild may retain its theme version as described below.
 The maximum upload is 16 MiB, with 64 MiB expanded and 1,500 payload files.
 PHP and proxy limits may be lower. PHP requires ZIP and sodium.
+
+The panel verifies installed packages in full when selected and during the
+hourly scheduler check. Ordinary requests reuse that verification while the
+manifest, publisher trust and file metadata match. Installed screenshots use
+digest-versioned URLs with a private browser cache.
 
 ### Material and third-party code publishers
 
@@ -142,7 +152,7 @@ Compatible versions cannot be overwritten. Use a new version for updates.
 Clients posting directly to `POST /admin/themes` must follow this sequence.
 
 1. Send multipart fields `action=inspect` and `package` (the archive,
-   up to 16 MiB). Follow the redirect to *Settings → Appearance*. Read the Inertia
+   up to 16 MiB). Follow the redirect to *Manage panel themes*. Read the Inertia
    `manage.inspection` prop, including `appearance`, `official`, `publisher`, `key`
    and `digest`. Display the verified identity and code warning for signed
    packages. Appearance packages have a null publisher and use a simple
@@ -269,7 +279,7 @@ done
 ```
 
 The build writes `public/build/themes/compass/manifest.json`. On a local
-test installation, stop Vite's dev server and activate **Compass** under **Settings → Appearance**.
+test installation, stop Vite's dev server and activate **Compass** under **Manage panel themes**.
 Activation affects all staff. Use **Restore default** after testing.
 No API version bump or signed package is required for this source example.
 
@@ -1288,7 +1298,7 @@ actions, task updates, the console and both appearance modes before switching.
 
 * **Docker.** Use the [production build](docker-install.md) with
   `--build-arg CUSTOM_THEME=coast` for both the panel and nginx targets.
-  Use matching images and activate the build on *Settings → Appearance*.
+  Use matching images and activate the build on *Manage panel themes*.
   Replacing a container discards any edits made inside it.
 * **Native.** Build the production Dockerfile's `release` target with the
   same build argument, following the [archive workflow](../../.github/workflows/release.yml).

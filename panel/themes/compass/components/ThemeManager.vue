@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import ThemePreview from './ThemePreview.vue';
 import { useThemes, type ThemesProps } from '@proxmotion/theme-sdk';
 const props = defineProps<ThemesProps>();
 const { form, inspect, input, publisherKey, submit } = useThemes(props);
 </script>
 <template>
     <section>
-        <h2>{{ $t('Theme of the panel') }}</h2>
         <div
             v-if="devServer"
             role="status"
@@ -39,6 +39,9 @@ const { form, inspect, input, publisherKey, submit } = useThemes(props);
         </button>
         <article v-for="theme in themes" :key="theme.key">
             <h3>{{ theme.name }} {{ theme.version }}</h3>
+            <div v-if="theme.preview" class="w-24 overflow-hidden rounded">
+                <ThemePreview :theme="theme" />
+            </div>
             <strong v-if="active === theme.key">{{ $t('Active') }}</strong
             ><button
                 v-else
