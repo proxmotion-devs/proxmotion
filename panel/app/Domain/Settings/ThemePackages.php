@@ -6,6 +6,7 @@ namespace App\Domain\Settings;
 
 use App\Support\ThemeBuild;
 use GuzzleHttp\Psr7\Utils;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -87,7 +88,7 @@ final class ThemePackages
         }
 
         $data = $this->signedManifest($raw, $signature, $allowNew, $submittedKey);
-        $this->check(($data['format'] ?? null) === 1 && ($data['api'] ?? null) === ThemeBuild::API, 'This package requires a different theme API. Request an updated build.');
+        $this->check(($data['format'] ?? null) === 1 && ThemeBuild::supports($data['api'] ?? null), 'This package requires a different theme API. Request an updated build.');
         $this->check(($data['panel'] ?? null) === config('proxmotion.version'), 'This theme targets another panel release. Request a build for the installed release.');
         $this->checkIdentity($data);
         foreach (['script', 'publisher'] as $field) {
@@ -111,7 +112,7 @@ final class ThemePackages
         foreach (['id', 'name', 'version'] as $field) {
             $this->check(is_string($data[$field] ?? null) && strlen($data[$field]) <= 128 && trim($data[$field]) !== '');
         }
-        $this->check($this->validKey($data['id'].'@'.$data['version']) && ! in_array($data['id'], ['default', 'harbor'], true) && ! is_dir(public_path('build/themes/'.$data['id'])), 'This theme ID is reserved or invalid. Choose a different ID.');
+        $this->check($this->validKey($data['id'].'@'.$data['version']) && ! in_array($data['id'], ThemeBuild::BUILTIN, true) && ! is_dir(public_path('build/themes/'.$data['id'])), 'This theme ID is reserved or invalid. Choose a different ID.');
     }
 
     public function validKey(string $key): bool
@@ -155,31 +156,78 @@ final class ThemePackages
     }
 
     /** @return array<string,mixed>|null */
-    public function installed(string $key, bool $complete = false): ?array
+    public function installed(string $key, bool $refresh = false): ?array
     {
         if (! $this->validKey($key)) {
             return null;
         }
+
         $dir = $this->root().'/'.$key;
+        clearstatcache();
         if (! is_file("$dir/package.json")) {
             return null;
         }
+
+        $raw = @file_get_contents("$dir/package.json");
+        $signature = is_file("$dir/package.sig") ? @file_get_contents("$dir/package.sig") : null;
+        if ($raw === false || $signature === false) {
+            return null;
+        }
+        $digest = hash('sha256', $raw);
+        $context = hash('sha256', serialize([
+            $digest, $signature, ThemeBuild::API, config('proxmotion.version'),
+            config('proxmotion.theme_official'), config('proxmotion.theme_official_keys'),
+            config('proxmotion.theme_keys'), PanelSettings::themePublishers(),
+        ]));
+        $cacheKey = 'themes:verified:'.hash('sha256', $dir);
+        $cached = $refresh ? null : Cache::get($cacheKey);
+
         try {
-            $raw = (string) file_get_contents("$dir/package.json");
-            $data = $this->verify($raw, is_file("$dir/package.sig") ? File::get("$dir/package.sig") : null);
-            $this->check($key === $data['id'].'@'.$data['version']);
-            foreach (isset($data['script']) ? [$data['script'], ...$data['styles']] : [] as $entry) {
-                $this->check(is_file("$dir/$entry") && hash_file('sha256', "$dir/$entry") === $data['files'][$entry]);
-            }
-            if ($complete) {
-                foreach ($data['files'] as $name => $hash) {
-                    $this->check(is_file("$dir/$name") && hash_file('sha256', "$dir/$name") === $hash);
-                }
+            if (is_array($cached) && $cached['context'] === $context
+                && $cached['files'] === $this->fileState($dir, $cached['data']['files'])) {
+                $this->checkIdentity($cached['data']);
+
+                return $cached['data'];
             }
 
-            return [...$data, 'digest' => hash('sha256', $raw)];
+            $data = $this->verify($raw, $signature);
+            $this->check($key === $data['id'].'@'.$data['version']);
+            $files = $this->fileState($dir, $data['files']);
+            foreach ($data['files'] as $name => $hash) {
+                $this->check(hash_file('sha256', "$dir/$name") === $hash);
+            }
+
+            $data['digest'] = $digest;
+            Cache::put($cacheKey, ['context' => $context, 'files' => $files, 'data' => $data], now()->addHour());
+
+            return $data;
         } catch (ValidationException) {
+            Cache::forget($cacheKey);
+
             return null;
+        }
+    }
+
+    /**
+     * @param  array<string,string>  $files
+     * @return list<array{int,int,int,int,int}>
+     */
+    private function fileState(string $dir, array $files): array
+    {
+        $state = [];
+        foreach (array_keys($files) as $name) {
+            $stat = @stat("$dir/$name");
+            $this->check($stat !== false && ($stat['mode'] & 0170000) === 0100000);
+            $state[] = [$stat['dev'], $stat['ino'], $stat['size'], $stat['mtime'], $stat['ctime']];
+        }
+
+        return $state;
+    }
+
+    public function refreshInstalled(): void
+    {
+        foreach (glob($this->root().'/*@*', GLOB_ONLYDIR) ?: [] as $path) {
+            $this->installed(basename($path), refresh: true);
         }
     }
 
@@ -196,7 +244,7 @@ final class ThemePackages
         $old = $this->signedManifest($raw, File::get("$target/package.sig"), isset($incoming['_new_key']), $incoming['_new_key'] ?? null);
         $this->check(($old['publisher'] ?? null) === $incoming['publisher'], 'Another publisher already owns this theme ID.');
         $this->check(($old['id'] ?? null) === $incoming['id'] && ($old['version'] ?? null) === $incoming['version']);
-        $this->check(($old['panel'] ?? null) !== config('proxmotion.version') || ($old['api'] ?? null) !== ThemeBuild::API, 'This theme version is already installed. Choose a newer version.');
+        $this->check(($old['panel'] ?? null) !== config('proxmotion.version') || ! ThemeBuild::supports($old['api'] ?? null), 'This theme version is already installed. Choose a newer version.');
 
         return hash('sha256', $raw);
     }
@@ -243,6 +291,67 @@ final class ThemePackages
         $this->check(is_int($size) && $size >= 0 && $size <= 16777216, 'A file exceeds the 16 MiB theme file limit or has an invalid size.');
     }
 
+    /** @return array{array<string,int>,int} */
+    private function inventory(ZipArchive $zip): array
+    {
+        $this->check($zip->numFiles <= 1502);
+        $this->check($zip->locateName('package.json') !== false, 'This archive is missing package.json at its root. Upload an installable .proxtheme or .zip package, not a source archive.');
+        $names = [];
+        $total = 0;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $stat = $zip->statIndex($i);
+            $this->check($stat !== false);
+            $name = $zip->getNameIndex($i);
+            $this->check(is_string($name) && ! isset($names[$name]) && $zip->getExternalAttributesIndex($i, $os, $attr) && in_array(($attr >> 16) & 0170000, [0, 0100000], true));
+            $this->checkEntrySize($stat['size']);
+            $total += $stat['size'];
+            $this->check($total <= 67108864, 'The unpacked theme exceeds 64 MiB.');
+            $names[$name] = $stat['size'];
+        }
+
+        return [$names, $total];
+    }
+
+    /** @param array<string,mixed> $data */
+    private function checkOwnership(array $data): void
+    {
+        foreach (glob($this->root().'/'.$data['id'].'@*', GLOB_ONLYDIR) ?: [] as $existing) {
+            $this->check(is_file($existing.'/package.json'));
+            $oldRaw = File::get($existing.'/package.json');
+            $old = json_decode($oldRaw, true);
+            $this->check(is_array($old) && ($old['publisher'] ?? null) === $data['publisher'], 'Another publisher already owns this theme ID.');
+            $this->check($data['publisher'] !== null, 'An unsigned theme already uses this ID. Remove it or choose a different ID.');
+            if (isset($data['_new_key'])) {
+                $this->check(is_file($existing.'/package.sig'), 'Another publisher already owns this theme ID.');
+                $this->signedManifest($oldRaw, File::get($existing.'/package.sig'), true, $data['_new_key']);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string,int>  $names
+     * @param  array<string,string>  $files
+     */
+    private function extract(ZipArchive $zip, array $names, array $files, ?string $tmp): ?string
+    {
+        $preview = null;
+        foreach ($files as $file => $hash) {
+            $this->check(isset($names[$file]));
+            $bytes = $zip->getFromName($file, $names[$file] + 1);
+            $this->check(is_string($bytes) && strlen($bytes) === $names[$file] && hash('sha256', $bytes) === $hash, 'A theme file failed its integrity check. Download the package again.');
+            if ($file === 'preview.png') {
+                $this->check(strlen($bytes) <= 524288 && str_starts_with($bytes, "\x89PNG\r\n\x1a\n"));
+                $preview = 'data:image/png;base64,'.base64_encode($bytes);
+            }
+            if ($tmp !== null) {
+                File::ensureDirectoryExists(dirname("$tmp/$file"), 0700, true);
+                $this->check(file_put_contents("$tmp/$file", $bytes) === strlen($bytes));
+            }
+        }
+
+        return $preview;
+    }
+
     /** @return array<string,mixed> */
     public function upload(string $path, ?string $confirmation, ?string $replaces = null, ?string $publisherKey = null, ?string $approvedFingerprint = null, bool $allowNew = false): array
     {
@@ -251,20 +360,7 @@ final class ThemePackages
         // Extract only verified entries. Publish the whole directory in one rename.
         $tmp = $this->root().'/.stage-'.bin2hex(random_bytes(16));
         try {
-            $this->check($zip->numFiles <= 1502);
-            $this->check($zip->locateName('package.json') !== false, 'This archive is missing package.json at its root. Upload an installable .proxtheme or .zip package, not a source archive.');
-            $names = [];
-            $total = 0;
-            for ($i = 0; $i < $zip->numFiles; $i++) {
-                $stat = $zip->statIndex($i);
-                $this->check($stat !== false);
-                $name = $zip->getNameIndex($i);
-                $this->check(is_string($name) && ! isset($names[$name]) && $zip->getExternalAttributesIndex($i, $os, $attr) && in_array(($attr >> 16) & 0170000, [0, 0100000], true));
-                $this->checkEntrySize($stat['size']);
-                $total += $stat['size'];
-                $this->check($total <= 67108864, 'The unpacked theme exceeds 64 MiB.');
-                $names[$name] = $stat['size'];
-            }
+            [$names, $total] = $this->inventory($zip);
             $raw = (string) $zip->getFromName('package.json', 524289);
             $sig = isset($names['package.sig']) ? (string) $zip->getFromName('package.sig', 129) : null;
             $this->check(strlen($raw) <= 524288 && ($sig === null || strlen($sig) <= 128));
@@ -273,16 +369,7 @@ final class ThemePackages
             $key = $data['id'].'@'.$data['version'];
             $target = $this->root().'/'.$key;
             $previous = $this->replacementDigest($target, $data);
-            foreach (glob($this->root().'/'.$data['id'].'@*', GLOB_ONLYDIR) ?: [] as $existing) {
-                $this->check(is_file($existing.'/package.json'));
-                $oldRaw = File::get($existing.'/package.json');
-                $old = json_decode($oldRaw, true);
-                $this->check(is_array($old) && ($old['publisher'] ?? null) === $data['publisher'], 'Another publisher already owns this theme ID.');
-                if (isset($data['_new_key'])) {
-                    $this->check(is_file($existing.'/package.sig'), 'Another publisher already owns this theme ID.');
-                    $this->signedManifest($oldRaw, File::get($existing.'/package.sig'), true, $data['_new_key']);
-                }
-            }
+            $this->checkOwnership($data);
             $digest = hash('sha256', $raw);
             $fingerprint = isset($data['_new_key']) ? $this->fingerprint($data['_new_key']) : null;
             if ($confirmation !== null) {
@@ -292,20 +379,7 @@ final class ThemePackages
                 }
                 File::ensureDirectoryExists($tmp, 0700, true);
             }
-            $preview = null;
-            foreach ($data['files'] as $file => $hash) {
-                $this->check(isset($names[$file]));
-                $bytes = $zip->getFromName($file, $names[$file] + 1);
-                $this->check(is_string($bytes) && strlen($bytes) === $names[$file] && hash('sha256', $bytes) === $hash, 'A theme file failed its integrity check. Download the package again.');
-                if ($file === 'preview.png') {
-                    $this->check(strlen($bytes) <= 524288 && str_starts_with($bytes, "\x89PNG\r\n\x1a\n"));
-                    $preview = 'data:image/png;base64,'.base64_encode($bytes);
-                }
-                if ($confirmation !== null) {
-                    File::ensureDirectoryExists(dirname("$tmp/$file"), 0700, true);
-                    $this->check(file_put_contents("$tmp/$file", $bytes) === strlen($bytes));
-                }
-            }
+            $preview = $this->extract($zip, $names, $data['files'], $confirmation === null ? null : $tmp);
             if ($confirmation !== null) {
                 $this->check(file_put_contents("$tmp/package.json", $raw) === strlen($raw)
                     && ($sig === null || file_put_contents("$tmp/package.sig", $sig) === strlen($sig)));

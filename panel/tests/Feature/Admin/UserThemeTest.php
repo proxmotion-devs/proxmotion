@@ -45,10 +45,10 @@ class UserThemeTest extends AdminTestCase
     public function test_themes_are_managed_only_with_two_factor_authentication(): void
     {
         config(['proxmotion.require_admin_two_factor' => true]);
-        $this->get('/settings/appearance')->assertInertia(fn (Assert $page) => $page->has('manage.themes'));
+        $this->get('/admin/themes')->assertInertia(fn (Assert $page) => $page->has('manage.themes'));
 
         $this->actingAs(User::factory()->create())->get('/settings/appearance')
-            ->assertInertia(fn (Assert $page) => $page->has('themes')->where('manage', null));
+            ->assertInertia(fn (Assert $page) => $page->has('themes')->where('manageThemes', false)->missing('manage'));
     }
 
     public function test_a_user_chooses_their_own_theme_and_others_keep_the_panels(): void

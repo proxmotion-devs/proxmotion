@@ -227,6 +227,10 @@ class ThemesTest extends AdminTestCase
             $this->post('/admin/themes', ['action' => 'activate', 'key' => 'default'])->assertSessionHasNoErrors();
             $this->get('/settings/appearance')->assertDontSee('--primary:#2255aa;', false);
 
+            $make([...$manifest, 'version' => '2.0.0']);
+            $this->post('/admin/themes', ['action' => 'inspect', 'package' => $upload('palette.zip')])
+                ->assertSessionHasErrors(['theme' => 'An unsigned theme already uses this ID. Remove it or choose a different ID.']);
+
             $make([...$manifest, 'version' => '2.0.0'], true);
             $this->assertThrows(fn () => $packages->upload($path, null), ValidationException::class);
             $make([...$manifest, 'version' => '2.0.0', 'appearance' => ['font' => 'custom']]);
@@ -278,10 +282,9 @@ class ThemesTest extends AdminTestCase
             $this->assertSame('1.2', $data['api']);
 
             file_put_contents($dir.'/theme.json', json_encode(['id' => $id, 'portable' => true, 'api' => '1.1'], JSON_THROW_ON_ERROR));
-            $stale = new Process([PHP_BINARY, base_path('tools/pack-theme.php'), $id, 'fixture', $dir.'/stale.proxtheme']);
-            $stale->setInput(base64_encode(sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair())))->run();
-            $this->assertFalse($stale->isSuccessful());
-            $this->assertFileDoesNotExist($dir.'/stale.proxtheme');
+            $legacy = new Process([PHP_BINARY, base_path('tools/pack-theme.php'), $id, 'fixture', $dir.'/legacy.proxtheme']);
+            $legacy->setInput(base64_encode(sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair())))->mustRun();
+            $this->assertFileExists($dir.'/legacy.proxtheme');
         } finally {
             File::deleteDirectory($dir);
         }
@@ -289,10 +292,14 @@ class ThemesTest extends AdminTestCase
 
     public function test_the_menu_and_both_routes_require_permission(): void
     {
-        $this->get('/admin/themes')->assertRedirect('/settings/appearance');
-        $this->get('/settings/appearance')->assertOk()->assertInertia(fn (Assert $page) => $page->component('settings/Appearance')->where('manageThemes', true)->where('manage.active', 'default')->where('manage.themes.0.key', 'default')->where('manage.themes.1.key', 'harbor'));
+        $this->get('/admin/themes')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('admin/themes/Index')
+            ->where('manage.active', 'default')
+            ->where('manage.themes.0.key', 'default')
+            ->where('manage.themes.1.key', 'harbor'));
+        $this->get('/settings/appearance')->assertOk()->assertInertia(fn (Assert $page) => $page->component('settings/Appearance')->where('manageThemes', true)->missing('manage'));
         config(['proxmotion.theme_admins' => 'other']);
-        $this->get('/settings/appearance')->assertOk()->assertInertia(fn (Assert $page) => $page->where('manage', null));
+        $this->get('/settings/appearance')->assertOk()->assertInertia(fn (Assert $page) => $page->where('manageThemes', false)->missing('manage'));
         $this->get('/admin/themes')->assertForbidden();
         $this->post('/admin/themes', ['action' => 'activate', 'key' => 'default'])->assertForbidden();
     }
@@ -309,12 +316,12 @@ class ThemesTest extends AdminTestCase
             file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.2"}');
             $payload = ['action' => 'activate', 'key' => 'harbor'];
             $this->post('/admin/themes', $payload)->assertSessionHasErrors('theme');
-            file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.1"}');
+            file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.3"}');
             touch("$path/app.js");
             touch("$path/app.css");
             $this->post('/admin/themes', $payload)->assertSessionHasErrors('theme');
             $this->assertSame('default', app(Themes::class)->active());
-            file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.2"}');
+            file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.1"}');
             $this->post('/admin/themes', $payload)->assertSessionHasNoErrors();
             $this->assertSame('harbor', app(Themes::class)->active());
             $this->assertTrue(AuditLog::where('action', 'theme.activate')->exists());
@@ -423,7 +430,7 @@ class ThemesTest extends AdminTestCase
                 $zip->close();
                 // A trusted signature cannot override either compatibility boundary.
                 if ($version === '1.0.0') {
-                    foreach ([['api' => '1.0'], ['api' => '1.1'], ['api' => '1.3'], ['panel' => 'incompatible']] as $change) {
+                    foreach ([['api' => '1.3'], ['api' => '2.0'], ['panel' => 'incompatible']] as $change) {
                         $wrong = json_encode(array_replace(json_decode($manifest, true, 16, JSON_THROW_ON_ERROR), $change), JSON_THROW_ON_ERROR);
                         $zip->open($path);
                         $zip->addFromString('package.json', $wrong);
@@ -448,8 +455,12 @@ class ThemesTest extends AdminTestCase
                 $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest])->assertSessionHasErrors('trusted');
                 $this->post('/admin/themes', ['action' => 'install', 'package' => $file(), 'digest' => $digest, 'trusted' => true])->assertSessionHasNoErrors();
                 $this->assertSame($version === '1.0.0' ? 'default' : $one, app(Themes::class)->active());
-                $this->get('/settings/appearance')->assertInertia(fn (Assert $page) => $page
-                    ->where('manage.themes', fn ($items) => $items->firstWhere('key', $id.'@'.$version)['preview'] === 'data:image/png;base64,'.base64_encode($preview)));
+                $previewUrl = "/theme-previews/$id/$version/$digest/preview.png";
+                $this->get('/admin/themes')->assertInertia(fn (Assert $page) => $page
+                    ->where('manage.themes', fn ($items) => $items->firstWhere('key', $id.'@'.$version)['preview'] === $previewUrl));
+                $this->get($previewUrl)->assertOk()
+                    ->assertHeader('Content-Type', 'image/png')
+                    ->assertHeader('Cache-Control', 'immutable, max-age=31536000, private');
                 $this->get("/theme-assets/$id/$version/$digest/preview.png")->assertNotFound();
                 $this->get("/theme-assets/$id/$version/$digest/assets/app.js")->assertNotFound()->assertDontSee('data-page');
                 if ($version === '1.0.0') {
@@ -465,7 +476,11 @@ class ThemesTest extends AdminTestCase
                 }
                 $this->post('/admin/themes', ['action' => 'activate', 'key' => $id.'@'.$version])->assertSessionHasNoErrors();
                 $this->get('/settings/appearance')->assertSee("/theme-assets/$id/$version/$digest/assets/app.js", false);
+                $this->get('/admin/themes')->assertOk()
+                    ->assertDontSee("/theme-assets/$id/$version/$digest/assets/app.js", false)
+                    ->assertInertia(fn (Assert $page) => $page->component('admin/themes/Index'));
                 auth()->logout();
+                $this->get($previewUrl)->assertRedirect(route('login'));
                 $asset = "/theme-assets/$id/$version/$digest/assets/app.js";
                 $this->get(route('login'))->assertOk()->assertSee($asset, false);
                 $this->withSession(['login.id' => $this->admin->id])->get('/two-factor-challenge')->assertOk()->assertSee($asset, false);
@@ -483,7 +498,11 @@ class ThemesTest extends AdminTestCase
             file_put_contents($entry, 'ok');
             $this->post('/admin/themes', ['action' => 'activate', 'key' => $one])->assertSessionHasNoErrors();
             $this->post('/admin/themes', ['action' => 'remove', 'key' => $one])->assertSessionHasErrors('theme');
+            $this->put('/settings/appearance/theme', ['theme' => $two])->assertSessionHasNoErrors();
+            $this->get('/admin/themes')->assertInertia(fn (Assert $page) => $page
+                ->where('manage.themes', fn ($items) => $items->firstWhere('key', $two)['affectedUsers'] === 1));
             $this->post('/admin/themes', ['action' => 'remove', 'key' => $two])->assertSessionHasNoErrors();
+            $this->assertNull($this->admin->refresh()->theme);
 
             // A publisher may reinstall the same version after removing it. Its assets get new URLs.
             $replacement = str_replace(hash('sha256', 'ok'), hash('sha256', 'updated'), $manifest);

@@ -4,11 +4,10 @@ import {
     useThemeChoice,
     type AppearanceProps,
 } from '@proxmotion/theme-sdk';
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import AppearanceTabs from '@/components/AppearanceTabs.vue';
 import Heading from '@/components/Heading.vue';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
-import ThemeManager from '@/components/ThemeManager.vue';
 import ThemePreview from '@/components/ThemePreview.vue';
 
 defineOptions({
@@ -101,12 +100,11 @@ const { choices, selected, panelTheme, locked, pending, choose } =
         </div>
     </div>
 
-    <div v-if="manage" class="space-y-6">
-        <Heading
-            variant="small"
-            title="Theme of the panel"
-            description="What the sign-in page and everyone without a choice of their own see, and the installed themes."
-        />
-        <ThemeManager v-bind="manage" />
-    </div>
+    <Link
+        v-if="manageThemes"
+        :href="screenLinks.themes()"
+        class="text-sm underline"
+    >
+        {{ $t('Manage panel themes') }}
+    </Link>
 </template>

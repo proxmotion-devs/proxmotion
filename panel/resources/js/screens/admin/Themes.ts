@@ -20,6 +20,7 @@ export type Theme = {
     package: boolean;
     available: boolean;
     preview: string | null;
+    affectedUsers?: number;
 };
 export type Publisher = { id: string; fingerprint: string; enabled: boolean };
 export type Props = {
@@ -203,7 +204,10 @@ export function useThemes(props: Props) {
                           ? trans(
                                 'Trust packages signed with this publisher key again?',
                             )
-                          : trans('Uninstall this theme version?');
+                          : trans(
+                                'Uninstall this theme version? Users who will return to the panel theme: :count.',
+                                { count: String(theme?.affectedUsers ?? 0) },
+                            );
             const target =
                 action === 'install'
                     ? [props.inspection?.key, props.inspection?.publisher]

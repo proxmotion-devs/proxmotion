@@ -68,19 +68,22 @@ export const screens: readonly ScreenSpec[] = [
     {
         page: 'settings/Appearance',
         phase: 2,
-        scope: "Locale, appearance, the user's own theme, the panel's theme and theme packages, saved preferences and settings navigation.",
+        scope: "Locale, appearance, the user's own theme, saved preferences and settings navigation.",
         state: 'covered',
-        sdk: [
-            'useAppearance',
-            'useLocale',
-            'useThemeChoice',
-            'useThemes',
-            'screenLinks',
-        ],
+        sdk: ['useAppearance', 'useLocale', 'useThemeChoice', 'screenLinks'],
         fixture: 'themes/compass/pages/settings/Appearance.vue',
+        tests: ['resources/js/themeSdkPhaseTwo.test.ts'],
+    },
+    {
+        page: 'admin/themes/Index',
+        phase: 2,
+        scope: 'Panel theme, installed packages, previews, updates and publisher trust.',
+        state: 'covered',
+        sdk: ['useThemes', 'screenLinks'],
+        fixture: 'themes/compass/pages/admin/themes/Index.vue',
         tests: [
-            'resources/js/themeSdkPhaseTwo.test.ts',
             'resources/js/themeSdkAdministration.test.ts',
+            'resources/js/theme.test.ts',
         ],
     },
     {

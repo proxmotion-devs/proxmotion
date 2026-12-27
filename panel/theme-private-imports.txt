@@ -1,4 +1,4 @@
-Pages: 52/52 covered, 0 partial, 0 private
+Pages: 53/53 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -27,10 +27,15 @@ Controller routes: @/routes/admin:dashboard
 SDK imports: ErrorPageProps, useErrorPage
 
 Phase 2 | pages/settings/Appearance.vue | covered
-Locale, appearance, the user's own theme, the panel's theme and theme packages, saved preferences and settings navigation.
-Inputs: themes?, theme?, panelTheme?, themeLocked?, manage?
+Locale, appearance, the user's own theme, saved preferences and settings navigation.
+Inputs: themes?, theme?, panelTheme?, themeLocked?, manageThemes?
 Controller routes: @/routes/appearance:theme
-SDK imports: AppearanceProps, ThemesProps, screenLinks, useAppearance, useLocale, useThemeChoice, useThemes
+SDK imports: AppearanceProps, screenLinks, useAppearance, useLocale, useThemeChoice
+
+Phase 2 | pages/admin/themes/Index.vue | covered
+Panel theme, installed packages, previews, updates and publisher trust.
+Inputs: shared context or local props
+SDK imports: ThemesProps, screenLinks, useThemes
 
 Phase 2 | pages/settings/Notifications.vue | covered
 Event choices, defaults and save feedback.

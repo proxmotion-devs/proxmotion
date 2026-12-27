@@ -77,6 +77,7 @@ export function themePlugin(chain: string[]): Plugin {
             let css = readFileSync(file, 'utf8');
             for (const id of chain.slice(0, -1).reverse()) {
                 if (existsSync(`themes/${id}/theme.css`)) {
+                    this.addWatchFile(resolve(`themes/${id}/theme.css`));
                     css += `\n@import '../../themes/${id}/theme.css';`;
                 }
             }
@@ -98,6 +99,7 @@ export function themePlugin(chain: string[]): Plugin {
                     ),
                     id: chain[0],
                     api: themeApi,
+                    admin_themes: true,
                     portable: process.env.THEME_PACKAGE === '1',
                 }),
             });

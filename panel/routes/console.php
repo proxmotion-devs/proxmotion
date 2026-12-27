@@ -8,6 +8,7 @@ use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
 use App\Domain\Notifications\Chats;
 use App\Domain\Settings\PanelSettings;
+use App\Domain\Settings\ThemePackages;
 use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\AdvanceProvisioningBatch;
@@ -80,6 +81,8 @@ Artisan::command('chats:activity', function (Chats $chats): int {
 Schedule::command('chats:activity')->everyMinute()->when(fn (): bool => Chats::followActivity())->withoutOverlapping(5)->onOneServer();
 
 Schedule::command('components:check --scheduled')->dailyAt('04:20')->withoutOverlapping(10)->onOneServer();
+Schedule::call(fn () => app(ThemePackages::class)->refreshInstalled())
+    ->name('themes:verify')->hourly()->withoutOverlapping(10)->onOneServer();
 
 // Internet time (docs/adr/0077): each host has a clock of its own, so not onOneServer; also while the panel is down.
 Schedule::command('clock:measure')->everyMinute()->when(fn (): bool => MeasureClock::due())->withoutOverlapping(2)->evenInMaintenanceMode();

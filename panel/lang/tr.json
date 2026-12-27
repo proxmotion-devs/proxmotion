@@ -1,4 +1,8 @@
 {
+    "Manage panel themes": "Panel temalarını yönet",
+    "The panel theme applies to the sign-in page and to users who follow the panel setting.": "Panel teması, oturum açma sayfasında ve panel ayarını kullanan hesaplarda geçerlidir.",
+    "Uninstall this theme version? Users who will return to the panel theme: :count.": "Bu tema sürümü kaldırılsın mı? Panel temasına dönecek kullanıcı sayısı: :count.",
+    "An unsigned theme already uses this ID. Remove it or choose a different ID.": "İmzasız bir tema bu kimliği zaten kullanıyor. Temayı kaldırın veya farklı bir kimlik seçin.",
     "An SMTP server": "Bir SMTP sunucusu",
     "An administrator who does nothing for this long signs in again. 5 to 10080.": "Bu süre boyunca işlem yapmayan yönetici yeniden giriş yapar. 5 ile 10080 arası.",
     "An address this server may send from.": "Bu sunucunun gönderebildiği bir adres.",

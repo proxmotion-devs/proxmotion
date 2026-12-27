@@ -75,6 +75,7 @@ it('only installs a reviewed file and protects selected and forced themes', asyn
             parent: null,
             publisher: null,
             preview: null,
+            affectedUsers: 3,
         })),
         forced: true,
         active: 'default',
@@ -101,6 +102,10 @@ it('only installs a reviewed file and protects selected and forced themes', asyn
     expect(post).not.toHaveBeenCalled();
     model.confirm();
     expect(post).toHaveBeenCalledOnce();
+    props.selected = 'default';
+    model.submit('remove', 'other');
+    expect(model.pending.value?.description).toContain('panel theme: 3');
+    model.dialogOpen.value = false;
     const file = new File(['a'], 'a.zip');
     const input = document.createElement('input');
     input.type = 'file';
