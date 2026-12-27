@@ -72,6 +72,7 @@ export type Props = {
         status: ServerStatus;
         can_retry: boolean;
         can_rebuild: boolean;
+        node_lost?: boolean;
         guest_type?: 'qemu' | 'lxc';
         origin: 'provisioned' | 'adopted';
         vmid: number;

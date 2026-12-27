@@ -69,6 +69,25 @@ it.each(['terminate', 'rebuild', 'trial-reset'] as const)(
         expect(request.mock.calls[0][0]).toContain('/servers/b');
     },
 );
+it('offers deletion from the panel alone only for a server out of reach', () => {
+    const request = vi.spyOn(router, 'delete').mockImplementation(() => {});
+    const target = reactive<ServerConfirmationProps>({
+        operation: 'terminate',
+        server: 'a',
+        hostname: 'vm.example',
+        description: 'Confirm',
+        nodeLost: true,
+    });
+    const { actions: c } = setup(() => useServerConfirmation(target));
+    expect(c.canWriteOff.value).toBe(true);
+    c.openDialog();
+    c.form.confirm_hostname = 'vm.example';
+    c.form.node_gone = true;
+    target.nodeLost = false;
+    c.confirm();
+    expect(request).toHaveBeenCalledOnce();
+    expect(c.form.node_gone).toBe(false);
+});
 it('invalidates a pending secret on hide, tab change and unmount and gates recovery', async () => {
     const props = container();
     const tab = ref('overview');

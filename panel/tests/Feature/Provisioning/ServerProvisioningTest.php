@@ -13,6 +13,7 @@ use App\Enums\TaskType;
 use App\Enums\TemplateCopyStatus;
 use App\Enums\UsageAction;
 use App\Enums\UsageKind;
+use App\Models\AuditLog;
 use App\Models\IpAddress;
 use App\Models\Server;
 use App\Models\Task;
@@ -574,6 +575,34 @@ class ServerProvisioningTest extends TestCase
         $this->assertSame(ServerStatus::Terminated, $server->refresh()->status);
         $this->assertSame(0, $server->ipAddresses()->count());
         $this->assertStringContainsString("{$name} has left the cluster", (string) collect($server->tasks()->latest('id')->first()->steps)->firstWhere('key', 'destroy')['message']);
+    }
+
+    public function test_a_server_on_a_node_gone_for_good_can_be_deleted_from_the_panel_alone()
+    {
+        $server = app(ServerCreator::class)->create($this->order());
+        $name = $server->node->name;
+        // Dead, but still in the cluster's list, with its VMID.
+        $this->proxmox->nodes = [$name, 'other'];
+        $this->proxmox->departedNodes = [$name];
+        $gone = ['confirm_hostname' => $server->hostname, 'node_gone' => true];
+        $this->actingAs(User::factory()->withTwoFactor()->create());
+
+        // Not while the panel sees the node online.
+        $this->delete(route('admin.servers.destroy', $server), $gone)->assertRedirect();
+        $this->assertSame(ServerStatus::Error, $server->refresh()->status);
+        $this->assertGreaterThan(0, $server->ipAddresses()->count());
+
+        $server->node->forceFill(['status' => NodeStatus::Offline])->save();
+        $this->get(route('admin.servers.show', $server))->assertInertia(fn ($page) => $page->where('server.node_lost', true));
+        $this->delete(route('admin.servers.destroy', $server), ['confirm_hostname' => $server->hostname])->assertRedirect();
+        $this->assertSame(ServerStatus::Error, $server->refresh()->status, 'Only when the administrator said so.');
+
+        $this->delete(route('admin.servers.destroy', $server), $gone)->assertRedirect();
+
+        $this->assertSame(ServerStatus::Terminated, $server->refresh()->status);
+        $this->assertSame(0, $server->ipAddresses()->count());
+        $this->assertStringContainsString('gone for good', (string) collect($server->tasks()->latest('id')->first()->steps)->firstWhere('key', 'destroy')['message']);
+        $this->assertTrue(AuditLog::query()->where('action', 'server.termination_requested')->where('properties->node_gone', true)->exists());
     }
 
     public function test_a_node_proxmox_still_lists_or_a_vmid_in_use_keeps_the_server()

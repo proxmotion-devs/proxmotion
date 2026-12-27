@@ -225,7 +225,7 @@ const removeCluster = infrastructureRemoval.cluster;
                                             removeCluster(cluster.uuid, finish)
                                     "
                                     :name="cluster.name"
-                                    description="The cluster is only removed from the panel. Nothing is changed on Proxmox."
+                                    description="The cluster is removed from the panel with all its nodes. Nothing is changed on Proxmox. Deleted servers keep it as history; their backups are no longer listed."
                                 />
                             </div>
                         </td>
@@ -241,6 +241,73 @@ const removeCluster = infrastructureRemoval.cluster;
                 </tbody>
             </table>
         </div>
+
+        <section v-if="removedNodes?.length" data-test="removed-nodes">
+            <Heading
+                variant="small"
+                title="Removed nodes"
+                description="Kept as history only: nothing is placed on them. A node comes back once its cluster reports it online again."
+            />
+            <div class="mt-3 overflow-x-auto rounded-xl border">
+                <table class="w-full text-sm">
+                    <thead class="bg-muted/50 text-left text-muted-foreground">
+                        <tr>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Name') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Cluster') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Location') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Servers it had') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Last seen') }}
+                            </th>
+                            <th class="px-4 py-3 font-medium">
+                                {{ $t('Removed') }}
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="node in removedNodes"
+                            :key="node.uuid"
+                            class="border-t"
+                        >
+                            <td class="px-4 py-3">
+                                {{ node.name }}
+                                <div
+                                    v-if="node.address"
+                                    class="font-mono text-xs text-muted-foreground"
+                                >
+                                    {{ node.address }}
+                                </div>
+                            </td>
+                            <td class="px-4 py-3">
+                                {{ node.cluster }}
+                                <StatusBadge
+                                    v-if="node.cluster_removed"
+                                    tone="neutral"
+                                    label="Removed"
+                                />
+                            </td>
+                            <td class="px-4 py-3">{{ node.location }}</td>
+                            <td class="px-4 py-3">{{ node.servers }}</td>
+                            <td class="px-4 py-3">
+                                {{ formatDateTime(node.last_seen_at) }}
+                            </td>
+                            <td class="px-4 py-3">
+                                {{ formatDateTime(node.removed_at) }}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
 
     <ClusterFormDialog

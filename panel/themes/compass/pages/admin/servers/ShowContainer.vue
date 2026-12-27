@@ -92,6 +92,9 @@ const deletion = useServerConfirmation({
     },
     operation: 'terminate',
     description: warning,
+    get nodeLost() {
+        return props.server.node_lost;
+    },
     get disabled() {
         return !canDelete.value;
     },

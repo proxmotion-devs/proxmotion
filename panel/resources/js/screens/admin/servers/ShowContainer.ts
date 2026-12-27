@@ -16,6 +16,7 @@ export type Props = {
         busy: boolean;
         can_retry: boolean;
         can_terminate: boolean;
+        node_lost?: boolean;
         has_password: boolean;
         archive: string | null;
         billing_system: string | null;

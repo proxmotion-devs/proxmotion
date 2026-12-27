@@ -347,6 +347,8 @@ class ServerController extends Controller
                 'can_retry' => $server->status === ServerStatus::Error || $server->isStranded(),
                 // A failed creation may also be started over without its half-built VM (docs/adr/0032 §7).
                 'can_rebuild' => $request->user()?->can('rebuild', $server) ?? false,
+                // Then it may be deleted from the panel alone (docs/adr/0057 §8).
+                'node_lost' => $server->onLostNode(),
                 'origin' => $server->origin,
                 'vmid' => $server->vmid,
                 'network_model' => $server->network_model,
@@ -644,6 +646,7 @@ class ServerController extends Controller
                 'can_retry' => $server->status === ServerStatus::Error || $server->isStranded(),
                 'has_password' => $server->root_password !== null,
                 'can_terminate' => in_array($server->status, ServerStatus::terminatable(), true),
+                'node_lost' => $server->onLostNode(),
                 'archive' => $server->lxc_archive,
                 'billing_system' => $server->billingSystem?->name,
                 'cluster' => $server->cluster->name,
@@ -875,9 +878,11 @@ class ServerController extends Controller
             return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', secret: $previous->secret, input: $previous->input);
         }
 
-        $input = in_array($previous?->type, [TaskType::Create, TaskType::Reinstall], true)
-            ? array_intersect_key($previous->input ?? [], array_flip(['fresh', 'previous_net0']))
-            : null;
+        $input = match ($previous?->type) {
+            TaskType::Create, TaskType::Reinstall => array_intersect_key($previous->input ?? [], array_flip(['fresh', 'previous_net0'])),
+            TaskType::Terminate => array_intersect_key($previous->input ?? [], array_flip(['node_gone'])),
+            default => null,
+        };
 
         return $this->startTask($server, $type, $admin, $allowedFrom, 'Retrying…', input: $input);
     }
@@ -902,15 +907,19 @@ class ServerController extends Controller
 
     public function destroy(DestroyServerRequest $request, Server $server, #[CurrentUser] User $admin): RedirectResponse
     {
+        // Its machine is gone for good: deleted from the panel alone (docs/adr/0057 §8).
+        $nodeGone = $request->boolean('node_gone') && $server->onLostNode();
+
         return $this->startTask(
             $server,
             TaskType::Terminate,
             $admin,
             ServerStatus::terminatable(),
             'The server is being deleted.',
-            function () use ($admin, $server, $request): void {
-                AuditLog::record('server.termination_requested', $admin, $server, ['hostname' => $server->hostname], $request->ip());
+            function () use ($admin, $server, $request, $nodeGone): void {
+                AuditLog::record('server.termination_requested', $admin, $server, ['hostname' => $server->hostname, ...($nodeGone ? ['node_gone' => true] : [])], $request->ip());
             },
+            input: $nodeGone ? ['node_gone' => true] : null,
             redirectTo: route('admin.servers.show', $server),
         );
     }

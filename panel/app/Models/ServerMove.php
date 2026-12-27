@@ -200,6 +200,20 @@ class ServerMove extends Model
     }
 
     /**
+     * Moves still running, ones Proxmox finished that a new move task still has to
+     * finish, and failed ones Proxmox may still be copying (moves:recheck settles them).
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeUnfinished(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->whereIn('status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
+            ->orWhere(fn (Builder $query) => $query->where('status', ServerMoveStatus::Failed)->whereNotNull('migrated_at')->whereNull('recorded_at'))
+            ->orWhere(fn (Builder $query) => $query->where('status', ServerMoveStatus::Failed)->whereNotNull('settling_at')));
+    }
+
+    /**
      * Whether Proxmox has moved the VM but the panel's own steps did not all
      * finish: a new move task can finish it (docs/adr/0037 §7).
      */
@@ -237,7 +251,7 @@ class ServerMove extends Model
      */
     public function sourceCluster(): BelongsTo
     {
-        return $this->belongsTo(Cluster::class, 'source_cluster_id');
+        return $this->belongsTo(Cluster::class, 'source_cluster_id')->withTrashed();
     }
 
     /**
@@ -270,7 +284,7 @@ class ServerMove extends Model
      */
     public function targetCluster(): BelongsTo
     {
-        return $this->belongsTo(Cluster::class, 'target_cluster_id');
+        return $this->belongsTo(Cluster::class, 'target_cluster_id')->withTrashed();
     }
 
     /**

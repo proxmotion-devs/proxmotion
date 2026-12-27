@@ -32,17 +32,34 @@ class NodeRemovalTest extends AdminTestCase
         return $node;
     }
 
-    public function test_a_node_proxmox_still_reports_cannot_be_removed()
+    public function test_an_online_node_cannot_be_removed()
     {
-        foreach ([NodeStatus::Online, NodeStatus::Offline] as $status) {
-            $node = Node::factory()->create(['status' => $status]);
+        $node = Node::factory()->create(['status' => NodeStatus::Online]);
 
-            $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
+        $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
 
-            $this->assertNotSoftDeleted($node);
-        }
-
+        $this->assertNotSoftDeleted($node);
         $this->assertFalse(AuditLog::query()->where('action', 'node.removed')->exists());
+    }
+
+    public function test_an_offline_node_is_removed_alone_and_listed_as_history()
+    {
+        $node = $this->goneNode();
+        $node->forceFill(['status' => NodeStatus::Offline])->save();
+        $other = Node::factory()->for($node->cluster)->create(['name' => 'pve1']);
+        Server::factory()->for($node)->create(['status' => ServerStatus::Terminated]);
+
+        $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
+
+        $this->assertSoftDeleted($node);
+        $this->assertNotSoftDeleted($other);
+        $this->assertNotSoftDeleted($node->cluster);
+        $this->get(route('admin.clusters.index'))->assertInertia(fn ($page) => $page
+            ->has('clusters', 1)
+            ->has('removedNodes', 1)
+            ->where('removedNodes.0.name', 'old-node')
+            ->where('removedNodes.0.cluster_removed', false)
+            ->where('removedNodes.0.servers', 1));
     }
 
     public function test_a_node_with_servers_left_on_it_cannot_be_removed()

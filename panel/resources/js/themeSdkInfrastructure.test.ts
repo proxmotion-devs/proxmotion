@@ -92,11 +92,11 @@ it('sends normalized hosts, isolates both credentials and exposes no request cli
     incoming.open.value = false;
     expect(incoming.form.incoming_token_secret).toBe('');
 });
-it('refuses removal of known nodes and dispatches only named deletes', () => {
+it('refuses removal of online nodes and dispatches only named deletes', () => {
     const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
     const done = vi.fn();
     infrastructureRemoval.node(
-        { status: 'offline', uuid: 'n1' } as InfrastructureNode,
+        { status: 'online', uuid: 'n1' } as InfrastructureNode,
         done,
     );
     expect(done).toHaveBeenCalledOnce();
@@ -105,12 +105,17 @@ it('refuses removal of known nodes and dispatches only named deletes', () => {
         { status: 'unknown', uuid: 'n1' } as InfrastructureNode,
         done,
     );
+    infrastructureRemoval.node(
+        { status: 'offline', uuid: 'n2' } as InfrastructureNode,
+        done,
+    );
     infrastructureRemoval.location('west', done);
     infrastructureRemoval.cluster('c1', done);
     infrastructureRemoval.group('g1', done);
     expect(visit.mock.calls.map(([action]) => action)).toEqual(
         [
             'nodes/n1',
+            'nodes/n2',
             'locations/west',
             'clusters/c1',
             'placement-groups/g1',

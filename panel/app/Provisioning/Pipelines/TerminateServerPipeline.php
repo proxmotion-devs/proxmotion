@@ -110,11 +110,16 @@ final readonly class TerminateServerPipeline
         $client = $this->clients->forCluster($server->cluster);
         $guest = $server->guest_type === GuestType::Lxc ? $client->lxc($server->node->name) : $client->qemu($server->node->name);
         $nodeLeft = false;
+        $writtenOff = false;
 
         try {
             $config = $guest instanceof LxcResource ? CreateContainerPipeline::ownedConfig($guest, $server) : $guest->config($server->vmid);
         } catch (ProxmoxException $e) {
-            if (! $this->nodeLeft($client, $server)) {
+            // An administrator said the machine is gone for good (docs/adr/0057 §8), and it is
+            // still out of reach: only the panel's side is cleaned up.
+            $writtenOff = ($task->input['node_gone'] ?? false) === true && $server->onLostNode();
+
+            if (! $writtenOff && ! $this->nodeLeft($client, $server)) {
                 throw $e;
             }
 
@@ -164,7 +169,7 @@ final readonly class TerminateServerPipeline
                 CreateContainerPipeline::ownedConfig($guest, $server);
             }
             $this->destroy($client, $guest, $server);
-        } elseif (! $client->cluster()->isVmidFree($server->vmid)) {
+        } elseif (! $writtenOff && ! $client->cluster()->isVmidFree($server->vmid)) {
             throw new ProvisioningException($server->guest_type === GuestType::Lxc
                 ? 'The LXC VMID is still in use. Check its location before releasing its addresses.'
                 : 'The VMID is still in use on the cluster. Check its location before releasing its addresses.');
@@ -175,10 +180,17 @@ final readonly class TerminateServerPipeline
         // Its snapshots went with the VM (docs/adr/0051 §3).
         $server->snapshots()->delete();
         // Old disk copies of a disk move are no part of the VM's config, so Proxmox leaves them.
-        $this->staleVolumes->clean($server, vmDeleted: true);
-        $task->completeStep('destroy', $nodeLeft
-            ? "The node {$server->node->name} has left the cluster, so nothing was deleted there. If it still runs, delete the VM on it."
-            : null);
+        if ($writtenOff) {
+            $server->forceFill(['stale_volumes' => null])->save();
+        } else {
+            $this->staleVolumes->clean($server, vmDeleted: true);
+        }
+
+        $task->completeStep('destroy', match (true) {
+            $writtenOff => "The node {$server->node->name} was reported gone for good, so nothing was deleted there. If it ever runs again, delete the VM on it first: its addresses are free for other servers.",
+            $nodeLeft => "The node {$server->node->name} has left the cluster, so nothing was deleted there. If it still runs, delete the VM on it.",
+            default => null,
+        });
 
         if ($config === null) {
             $this->deleteBackups($task, $server, vmPresent: false);

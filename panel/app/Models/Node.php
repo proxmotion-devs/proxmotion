@@ -99,11 +99,20 @@ class Node extends Model
     }
 
     /**
+     * Whether an administrator may remove it from the panel: offline, or no longer
+     * reported by Proxmox (docs/adr/0057).
+     */
+    public function isRemovable(): bool
+    {
+        return $this->status !== NodeStatus::Online;
+    }
+
+    /**
      * @return BelongsTo<Cluster, $this>
      */
     public function cluster(): BelongsTo
     {
-        return $this->belongsTo(Cluster::class);
+        return $this->belongsTo(Cluster::class)->withTrashed();
     }
 
     /**

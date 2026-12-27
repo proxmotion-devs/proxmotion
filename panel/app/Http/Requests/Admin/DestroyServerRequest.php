@@ -25,6 +25,7 @@ class DestroyServerRequest extends FormRequest
         $server = $this->targetServer();
 
         return [
+            'node_gone' => ['sometimes', 'boolean'],
             'confirm_hostname' => ['required', 'string', function (string $attribute, mixed $value, Closure $fail) use ($server) {
                 if (! is_string($value) || strcasecmp(trim($value), $server->hostname) !== 0) {
                     $fail(__('Type the hostname of the server to confirm.'));

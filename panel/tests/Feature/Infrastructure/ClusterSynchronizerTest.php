@@ -266,6 +266,19 @@ class ClusterSynchronizerTest extends TestCase
         $this->assertSame(1, $cluster->nodes()->where('name', 'pve1')->count());
     }
 
+    public function test_a_removed_node_proxmox_still_lists_as_offline_stays_removed()
+    {
+        $this->fakeProxmox();
+        $cluster = Cluster::factory()->create();
+        $node = Node::factory()->for($cluster)->create(['name' => 'pve2', 'status' => NodeStatus::Offline]);
+        $node->delete();
+
+        app(ClusterSynchronizer::class)->sync($cluster);
+
+        $this->assertSoftDeleted($node);
+        $this->assertSame(['pve1'], $cluster->nodes()->pluck('name')->all());
+    }
+
     public function test_an_empty_node_list_fails_the_sync_instead_of_marking_every_node_gone()
     {
         $this->fakeProxmox();

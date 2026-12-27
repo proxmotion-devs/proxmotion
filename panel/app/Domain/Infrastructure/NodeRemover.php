@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Infrastructure;
 
 use App\Domain\Networking\ProtectedAddresses;
-use App\Enums\NodeStatus;
-use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
 use App\Models\AuditLog;
 use App\Models\IpAddress;
@@ -20,10 +18,10 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Removes a node Proxmox no longer reports from the panel (docs/adr/0057).
- * Nothing is changed on Proxmox. The node is soft-deleted: terminated servers
- * and past moves keep pointing at it, and the sync restores it when Proxmox
- * reports it again.
+ * Removes a node Proxmox no longer reports, or reports as offline, from the
+ * panel (docs/adr/0057). Nothing is changed on Proxmox. The node is
+ * soft-deleted: terminated servers and past moves keep pointing at it, and the
+ * sync restores it once Proxmox reports it online again.
  */
 final readonly class NodeRemover
 {
@@ -38,22 +36,22 @@ final readonly class NodeRemover
 
         try {
             Cache::lock('cluster-sync:'.$node->cluster_id, 60)->block(15, function () use ($node, $admin, $ipAddress, $locationId): void {
-                Cache::lock("provisioning:location:{$locationId}", 30)->block(15, function () use ($node, $admin, $ipAddress, $locationId): void {
-                    DB::transaction(function () use ($node, $admin, $ipAddress, $locationId): void {
+                Cache::lock("provisioning:location:{$locationId}", 30)->block(15, function () use ($node, $admin, $ipAddress): void {
+                    DB::transaction(function () use ($node, $admin, $ipAddress): void {
                         $locked = Node::query()->whereKey($node->id)->lockForUpdate()->first();
 
                         if ($locked === null) {
                             throw new NodeNotRemovable('This node has already been removed.');
                         }
 
-                        if ($locked->status !== NodeStatus::Unknown) {
-                            throw new NodeNotRemovable('Proxmox still reports this node. Remove it from the cluster in Proxmox first.');
+                        if (! $locked->isRemovable()) {
+                            throw new NodeNotRemovable('This node is online. Only an offline node, or one Proxmox no longer reports, can be removed.');
                         }
 
                         $servers = $locked->servers()->where('status', '!=', ServerStatus::Terminated)->count();
 
                         if ($servers > 0) {
-                            throw new NodeNotRemovable(':count servers are still on this node. Move or terminate them first.', ['count' => (string) $servers]);
+                            throw new NodeNotRemovable(':count servers are still on this node. Move or delete them first; if the node is gone for good, tick that on the delete dialog of each server.', ['count' => (string) $servers]);
                         }
 
                         if ($this->hasOpenMoves($locked)) {
@@ -72,34 +70,47 @@ final readonly class NodeRemover
                             'addresses' => $addresses,
                         ], $ipAddress);
 
-                        // Placement groups no longer offer it nor its storages: a removed
-                        // node's storage has no node to place on (and broke the create form).
-                        DB::table('placement_group_storage')->whereIn('storage_id', $locked->storages()->select('id'))->delete();
-                        DB::table('node_placement_group')->where('node_id', $locked->id)->delete();
-                        // Its templates cannot be cloned without it; the sync records them again if
-                        // Proxmox lists the node again (and it is restored).
-                        ProxmoxTemplate::query()->where('node_id', $locked->id)->delete();
-
-                        $locked->delete();
-
-                        // Its addresses were reserved by the sync so no server gets them; once no
-                        // other node of the location has them, they are free again.
-                        $released = array_values(array_diff($addresses, $this->protected->nodeAddresses($locationId)));
-
-                        if ($released !== []) {
-                            IpAddress::query()
-                                ->whereIn('address', $released)
-                                ->whereHas('pool', fn ($query) => $query->where('location_id', $locationId))
-                                ->whereNull('server_id')
-                                ->where('is_reserved', true)
-                                ->where('notes', 'Proxmox node')
-                                ->update(['is_reserved' => false, 'notes' => null]);
-                        }
+                        $this->discard($locked);
                     });
                 });
             });
         } catch (LockTimeoutException) {
             throw new NodeNotRemovable('This cluster is currently busy. Try again in a moment.');
+        }
+    }
+
+    /**
+     * Soft-delete the node with what only it offered, in the caller's transaction.
+     */
+    public function discard(Node $node): void
+    {
+        $locationId = $node->cluster->location_id;
+        $addresses = $this->nodeAddresses($node);
+
+        // Placement groups no longer offer it nor its storages: a removed
+        // node's storage has no node to place on (and broke the create form).
+        DB::table('placement_group_storage')->whereIn('storage_id', $node->storages()->select('id'))->delete();
+        DB::table('node_placement_group')->where('node_id', $node->id)->delete();
+        $node->storages()->update(['is_available' => false]);
+        $node->bridges()->update(['is_active' => false]);
+        // Its templates cannot be cloned without it; the sync records them again if
+        // Proxmox lists the node again (and it is restored).
+        ProxmoxTemplate::query()->where('node_id', $node->id)->delete();
+
+        $node->delete();
+
+        // Its addresses were reserved by the sync so no server gets them; once no
+        // other node of the location has them, they are free again.
+        $released = array_values(array_diff($addresses, $this->protected->nodeAddresses($locationId)));
+
+        if ($released !== []) {
+            IpAddress::query()
+                ->whereIn('address', $released)
+                ->whereHas('pool', fn ($query) => $query->where('location_id', $locationId))
+                ->whereNull('server_id')
+                ->where('is_reserved', true)
+                ->where('notes', 'Proxmox node')
+                ->update(['is_reserved' => false, 'notes' => null]);
         }
     }
 
@@ -111,11 +122,7 @@ final readonly class NodeRemover
     {
         return ServerMove::query()
             ->where(fn ($query) => $query->where('source_node_id', $node->id)->orWhere('target_node_id', $node->id))
-            ->where(fn ($query) => $query
-                ->whereIn('status', [ServerMoveStatus::Queued, ServerMoveStatus::Running])
-                ->orWhere(fn ($query) => $query->where('status', ServerMoveStatus::Failed)->whereNotNull('migrated_at')->whereNull('recorded_at'))
-                // Failed while Proxmox may still be copying the VM (moves:recheck settles it).
-                ->orWhere(fn ($query) => $query->where('status', ServerMoveStatus::Failed)->whereNotNull('settling_at')))
+            ->unfinished()
             ->exists();
     }
 

@@ -57,7 +57,7 @@ SDK imports: LocationEditorProps, infrastructureRemoval, screenLinks, useLocatio
 
 Phase 3 | pages/admin/clusters/Index.vue | covered
 Connections, credential edits, checks and synchronization.
-Inputs: clusters, locations
+Inputs: clusters, locations, removedNodes?
 SDK imports: ClusterEditorProps, ClusterListProps, StatusTone, infrastructureRemoval, mergeClasses, screenLinks, useClusterEditor, useClusterList
 
 Phase 3 | pages/admin/clusters/Show.vue | covered

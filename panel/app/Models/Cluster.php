@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -59,6 +60,7 @@ use Illuminate\Support\Carbon;
  * @property string $disk_overcommit
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
  * @property-read Location $location
  */
 #[Fillable(['location_id', 'name', 'hosts', 'port', 'token_id', 'token_secret', 'verify_tls', 'resource_pool', 'is_active'])]
@@ -66,7 +68,7 @@ use Illuminate\Support\Carbon;
 class Cluster extends Model
 {
     /** @use HasFactory<ClusterFactory> */
-    use HasFactory, HasPublicUuid;
+    use HasFactory, HasPublicUuid, SoftDeletes;
 
     use RespectsAccessScope;
 

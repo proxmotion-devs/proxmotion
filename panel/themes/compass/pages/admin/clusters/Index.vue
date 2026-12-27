@@ -123,5 +123,14 @@ const remove = infrastructureRemoval;
                 {{ $t('Delete') }}
             </button>
         </article>
+        <section v-if="removedNodes?.length">
+            <h2>{{ $t('Removed nodes') }}</h2>
+            <article v-for="n in removedNodes" :key="n.uuid">
+                {{ n.name }} · {{ n.address }} · {{ n.cluster }} ·
+                {{ n.location }} · {{ $t('Servers it had') }}: {{ n.servers }} ·
+                {{ $t('Last seen') }}: {{ formatDateTime(n.last_seen_at) }} ·
+                {{ $t('Removed') }}: {{ formatDateTime(n.removed_at) }}
+            </article>
+        </section>
     </section>
 </template>

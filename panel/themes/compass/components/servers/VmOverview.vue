@@ -246,6 +246,9 @@ const confirmation = useServerConfirmation({
     get description() {
         return warning.value;
     },
+    get nodeLost() {
+        return props.page.server.node_lost;
+    },
 });
 function ask(op: ServerConfirmationProps['operation']) {
     operation.value = op;
@@ -654,6 +657,22 @@ function ask(op: ServerConfirmationProps['operation']) {
                 @submit.prevent="confirmation.confirm"
             >
                 <p>{{ t(warning) }}</p>
+                <label v-if="confirmation.canWriteOff.value"
+                    ><input
+                        type="checkbox"
+                        v-model="confirmation.form.node_gone"
+                    />{{
+                        t(
+                            'It is gone for good: delete the server from the panel only',
+                        )
+                    }}
+                    ·
+                    {{
+                        t(
+                            'Its node cannot be reached. Tick this only if the machine will never run again: its IP addresses become free for other servers, and backups on it are lost.',
+                        )
+                    }}</label
+                >
                 <label
                     >{{ target.hostname
                     }}<input

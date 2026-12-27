@@ -85,7 +85,7 @@ class Backup extends Model
      */
     public function cluster(): BelongsTo
     {
-        return $this->belongsTo(Cluster::class);
+        return $this->belongsTo(Cluster::class)->withTrashed();
     }
 
     /**
