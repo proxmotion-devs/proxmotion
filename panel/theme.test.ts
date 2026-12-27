@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, expect, it } from 'vite-plus/test';
+import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { themeApi, themeChain, themePlugin } from './theme';
 
 const root = mkdtempSync(join(tmpdir(), 'themes-'));
@@ -61,15 +61,19 @@ it('adds the theme sources to the stylesheet also when a <link> asks for it', ()
     // The dev server loads the stylesheet of a <link> as app.css?direct.
     const plugin = themePlugin(['harbor', 'default']);
     const load = plugin.load as (id: string) => string | undefined;
+    const context = { addWatchFile: vi.fn() };
     for (const id of [
         resolve('resources/css/app.css'),
         `${resolve('resources/css/app.css')}?direct`,
     ]) {
-        const css = load(id);
+        const css = load.call(context, id);
         expect(css).toContain("@source '../../themes/default';");
         expect(css).toContain("@source '../../themes/harbor';");
     }
+    expect(context.addWatchFile).toHaveBeenCalledWith(
+        resolve('themes/harbor/theme.css'),
+    );
     expect(
-        load(`${resolve('resources/css/other.css')}?direct`),
+        load.call(context, `${resolve('resources/css/other.css')}?direct`),
     ).toBeUndefined();
 });

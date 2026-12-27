@@ -18,13 +18,13 @@ final class Themes
         return ThemeBuild::directory($key, public_path());
     }
 
-    private function available(string $key, bool $complete = false): bool
+    private function available(string $key, bool $refresh = false): bool
     {
         if ($key === 'default') {
             return true;
         }
         if (str_contains($key, '@')) {
-            return $this->packages->installed($key, $complete) !== null;
+            return $this->packages->installed($key, $refresh) !== null;
         }
         $build = $this->directory($key);
         if ($build === 'build') {
@@ -53,15 +53,26 @@ final class Themes
      */
     public function active(?User $user = null): string
     {
-        if (config('proxmotion.force_default')) {
-            return 'default';
-        }
-        if ($user?->theme !== null && $this->available($user->theme, true)) {
-            return $user->theme;
-        }
-        $key = PanelSettings::theme();
+        return $this->activeSelection($user)['key'];
+    }
 
-        return $this->available($key) ? $key : 'default';
+    /** @return array{key:string,package:array<string,mixed>|null} */
+    public function activeSelection(?User $user = null): array
+    {
+        if (! config('proxmotion.force_default')) {
+            foreach (array_unique(array_filter([$user?->theme, PanelSettings::theme()])) as $key) {
+                if (str_contains($key, '@')) {
+                    $package = $this->packages->installed($key);
+                    if ($package !== null) {
+                        return ['key' => $key, 'package' => $package];
+                    }
+                } elseif ($this->available($key)) {
+                    return ['key' => $key, 'package' => null];
+                }
+            }
+        }
+
+        return ['key' => 'default', 'package' => null];
     }
 
     /**
@@ -85,27 +96,36 @@ final class Themes
         return $choices;
     }
 
-    /** @return array{styles:list<string>,script:string,digest:string}|null */
-    public function entries(string $key): ?array
+    /**
+     * @param  array<string,mixed>|null  $data
+     * @return array{digest:string,appearance:string}|array{styles:list<string>,script:string,digest:string}|null
+     */
+    public function entries(?array $data, bool $personal = false): ?array
     {
-        $data = $this->packages->installed($key);
         if (! $data) {
             return null;
         }
-        $url = fn (string $file): string => route('theme.asset', [$data['id'], $data['version'], $data['digest'], $file], false);
+        if ($data['format'] === AppearanceTheme::FORMAT) {
+            return ['digest' => $data['digest'], 'appearance' => AppearanceTheme::css($data['appearance'])];
+        }
+        $route = $personal ? 'theme.personal-asset' : 'theme.asset';
+        $url = fn (string $file): string => route($route, [$data['id'], $data['version'], $data['digest'], $file], false);
 
         return ['digest' => $data['digest'], 'styles' => array_values(array_map($url, $data['styles'])), 'script' => $url($data['script'])];
     }
 
     /** @return list<array<string,mixed>> */
-    public function listing(): array
+    public function listing(bool $withUsage = false): array
     {
-        $keys = ['default', 'harbor'];
+        $keys = ThemeBuild::BUILTIN;
         foreach ([public_path('build/themes'), $this->packages->root()] as $dir) {
             foreach (glob($dir.'/*', GLOB_ONLYDIR) ?: [] as $path) {
                 $keys[] = basename($path);
             }
         }
+        $usage = $withUsage
+            ? User::query()->whereIn('theme', $keys)->groupBy('theme')->selectRaw('theme, count(*) as total')->pluck('total', 'theme')
+            : collect();
         $items = [];
         foreach (array_unique($keys) as $key) {
             $package = $this->packages->validKey($key);
@@ -123,16 +143,20 @@ final class Themes
                 'parent' => $data['extends'] ?? null,
                 'publisher' => $data['publisher'] ?? null,
                 'package' => $package,
-                'available' => $this->available($key, true),
+                'available' => $package ? $data !== null : $this->available($key),
                 'preview' => $package && isset($data['files']['preview.png'])
-                    && is_file($preview = $this->packages->root().'/'.$key.'/preview.png')
-                    && filesize($preview) <= 524288 && hash_file('sha256', $preview) === $data['files']['preview.png']
-                    ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($preview))
+                    ? route('theme.preview', [$data['id'], $data['version'], $data['digest']], false)
                     : null,
+                ...($withUsage ? ['affectedUsers' => (int) $usage->get($key, 0)] : []),
             ];
         }
 
         return $items;
+    }
+
+    public function verifySelection(string $key): bool
+    {
+        return $this->available($key, refresh: true);
     }
 
     public function change(string $key, bool $remove): void
@@ -144,7 +168,7 @@ final class Themes
 
                 return;
             }
-        } elseif (($key === 'default' || ! config('proxmotion.force_default')) && $this->available($key, true)) {
+        } elseif (($key === 'default' || ! config('proxmotion.force_default')) && $this->verifySelection($key)) {
             PanelSettings::selectTheme($key);
 
             return;

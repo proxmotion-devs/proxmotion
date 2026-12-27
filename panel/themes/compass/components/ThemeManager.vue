@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import ThemePreview from './ThemePreview.vue';
 import { useThemes, type ThemesProps } from '@proxmotion/theme-sdk';
 const props = defineProps<ThemesProps>();
-const { form, inspect, input, submit } = useThemes(props);
+const { form, inspect, input, publisherKey, submit } = useThemes(props);
 </script>
 <template>
     <section>
-        <h2>{{ $t('Theme of the panel') }}</h2>
         <div
             v-if="devServer"
             role="status"
@@ -39,6 +39,9 @@ const { form, inspect, input, submit } = useThemes(props);
         </button>
         <article v-for="theme in themes" :key="theme.key">
             <h3>{{ theme.name }} {{ theme.version }}</h3>
+            <div v-if="theme.preview" class="w-24 overflow-hidden rounded">
+                <ThemePreview :theme="theme" />
+            </div>
             <strong v-if="active === theme.key">{{ $t('Active') }}</strong
             ><button
                 v-else
@@ -59,6 +62,15 @@ const { form, inspect, input, submit } = useThemes(props);
                 {{ $t('Uninstall') }}
             </button>
         </article>
+        <details>
+            <summary>
+                {{ $t('Install a package with a separate public key') }}
+            </summary>
+            <label>
+                {{ $t('Publisher public key') }}
+                <input v-model="publisherKey" type="text" autocomplete="off" />
+            </label>
+        </details>
         <label
             >{{ $t('Install theme')
             }}<input
@@ -71,5 +83,39 @@ const { form, inspect, input, submit } = useThemes(props);
         <p role="alert" v-for="(error, key) in form.errors" :key="key">
             {{ error }}
         </p>
+        <section v-if="publishers?.length" class="space-y-3">
+            <h2 class="text-lg font-semibold">{{ $t('Theme publishers') }}</h2>
+            <div
+                v-for="publisher in publishers"
+                :key="publisher.id"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
+            >
+                <div class="min-w-0">
+                    <p>{{ publisher.id }}</p>
+                    <code class="text-xs break-all"
+                        >SHA-256 {{ publisher.fingerprint }}</code
+                    >
+                </div>
+                <button
+                    :disabled="form.processing"
+                    @click="
+                        submit(
+                            publisher.enabled
+                                ? 'revoke-publisher'
+                                : 'restore-publisher',
+                            publisher.id,
+                        )
+                    "
+                >
+                    {{
+                        $t(
+                            publisher.enabled
+                                ? 'Revoke publisher trust'
+                                : 'Restore publisher trust',
+                        )
+                    }}
+                </button>
+            </div>
+        </section>
     </section>
 </template>

@@ -8,7 +8,7 @@ use App\Support\ThemeBuild;
 
 require __DIR__.'/../vendor/autoload.php';
 
-if (PHP_SAPI !== 'cli' || $argc !== 4 || ! preg_match('/\A[a-z][a-z0-9-]{0,62}\z/', $argv[1]) || in_array($argv[1], ['default', 'harbor'], true)) {
+if (PHP_SAPI !== 'cli' || $argc !== 4 || ! preg_match('/\A[a-z][a-z0-9-]{0,62}\z/', $argv[1]) || in_array($argv[1], ThemeBuild::BUILTIN, true)) {
     throw new InvalidArgumentException('Usage: php tools/pack-theme.php ID PUBLISHER OUTPUT.proxtheme < secret.key');
 }
 
@@ -18,7 +18,7 @@ $build = "$root/public/build/themes/$id";
 $read = static fn (string $file): array => json_decode(file_get_contents("$build/$file"), true, 32, JSON_THROW_ON_ERROR);
 $registration = $read('theme.json');
 $manifest = $read('manifest.json');
-if (($registration['api'] ?? null) !== ThemeBuild::API || $registration['id'] !== $id || empty($registration['portable'])) {
+if (! ThemeBuild::supports($registration['api'] ?? null) || $registration['id'] !== $id || empty($registration['portable'])) {
     throw new RuntimeException('Rebuild with THEME_PACKAGE=1 and PANEL_THEME set to the theme ID.');
 }
 $key = base64_decode(trim(stream_get_contents(STDIN)), true);
@@ -53,7 +53,9 @@ while ($pending !== []) {
 $data = [
     'format' => 1, 'name' => $registration['name'], 'id' => $id, 'version' => $registration['version'],
     'panel' => trim(file_get_contents("$root/VERSION")), 'publisher' => $publisher, 'api' => $registration['api'],
+    'public_key' => base64_encode(sodium_crypto_sign_publickey_from_secretkey($key)),
     'script' => $script['file'], 'styles' => array_values(array_unique($styles)),
+    'admin_themes' => ($registration['admin_themes'] ?? false) === true,
     'files' => array_map(static fn (string $path): string => hash_file('sha256', $path), $assets),
 ];
 $raw = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);

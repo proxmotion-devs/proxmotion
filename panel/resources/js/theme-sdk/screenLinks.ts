@@ -17,6 +17,7 @@ import { index as placementGroups } from '@/routes/admin/placement-groups';
 import { show as showCluster } from '@/routes/admin/clusters';
 import { show as showNode } from '@/routes/admin/nodes';
 import { show as showServer } from '@/routes/admin/servers';
+import { index as themes } from '@/routes/admin/themes';
 import { edit as appearanceSettings } from '@/routes/appearance';
 import { help } from '@/routes/admin';
 import { index as apps } from '@/routes/admin/apps';
@@ -67,7 +68,7 @@ export const screenLinks = {
     apps: () => apps(),
     administrators: () => administrators(),
     /** Themes are chosen and managed on the appearance page. */
-    themes: () => appearanceSettings(),
+    themes: () => themes(),
     systemHealth: () => systemHealth(),
     updates: () => updates(),
     backupTargets: () => backupTargets(),

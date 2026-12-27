@@ -2705,7 +2705,7 @@ outside the panel, and in Chrome with the default and compass themes in Turkish.
 
 ### 20.2q Many servers, capacity and notifications (ADR 0093–0097)
 
-Outside the 232 counted checks. All on 2026-12-24, 1.0.9-beta.3 candidate, development panel, PVE 9.3.1,
+Outside the 232 counted checks. All on 2026-12-24, 1.0.9-beta.5 candidate, development panel, PVE 9.3.1,
 three-node cluster, unless noted.
 
 - [x] **BO1** — Three running servers moved to another node in one operation, two at a time, addresses kept.

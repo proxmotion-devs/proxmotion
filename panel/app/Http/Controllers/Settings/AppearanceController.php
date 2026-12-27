@@ -10,11 +10,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Models\AuditLog;
 use App\Models\User;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Vite;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -37,42 +38,31 @@ class AppearanceController extends Controller
             'theme' => $user->theme !== null && in_array($user->theme, array_column($choices, 'key'), true) ? $user->theme : null,
             'panelTheme' => collect($choices)->firstWhere('key', $panel)['name'] ?? 'Default',
             'themeLocked' => (bool) config('proxmotion.force_default'),
-            'manage' => Gate::forUser($user)->allows('manage-themes') && EnsureTwoFactorIsEnabled::satisfiedBy($user) ? $this->manage($request, $themes) : null,
+            'manageThemes' => Gate::forUser($user)->allows('manage-themes') && EnsureTwoFactorIsEnabled::satisfiedBy($user),
         ]);
-    }
-
-    /**
-     * The panel-wide theme and the installed packages, for those who manage them.
-     * Like the admin pages, only with two-factor authentication.
-     *
-     * @return array<string, mixed>
-     */
-    private function manage(Request $request, Themes $themes): array
-    {
-        return [
-            'themes' => $themes->listing(), 'active' => $themes->active(), 'selected' => PanelSettings::theme(),
-            'forced' => (bool) config('proxmotion.force_default'),
-            'feed' => filled(config('proxmotion.theme_feed')),
-            // A Vite development server (public/hot) serves the theme it was started with.
-            'devServer' => Vite::isRunningHot(),
-            'inspection' => $request->session()->get('themeInspection'),
-            'updates' => $request->session()->get('themeUpdates'),
-        ];
     }
 
     public function update(Request $request, Themes $themes): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $validated = $request->validate([
-            'theme' => ['nullable', 'string', Rule::in(array_column($themes->choices(), 'key'))],
-        ]);
+        $validated = $request->validate(['theme' => ['nullable', 'string']]);
         $theme = $validated['theme'] ?? null;
 
-        if ($theme !== $user->theme) {
-            $previous = $user->theme;
-            $user->forceFill(['theme' => $theme])->save();
-            AuditLog::record('user.theme_changed', $user, $user, ['previous' => $previous, 'theme' => $theme], $request->ip());
+        try {
+            Cache::lock('manage-themes', 120)->block(5, function () use ($request, $themes, $user, $theme): void {
+                $user->refresh();
+                if ($theme !== null && (($theme !== 'default' && config('proxmotion.force_default')) || ! $themes->verifySelection($theme))) {
+                    throw ValidationException::withMessages(['theme' => __('This theme is unavailable or protected.')]);
+                }
+                if ($theme !== $user->theme) {
+                    $previous = $user->theme;
+                    $user->forceFill(['theme' => $theme])->save();
+                    AuditLog::record('user.theme_changed', $user, $user, ['previous' => $previous, 'theme' => $theme], $request->ip());
+                }
+            });
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages(['theme' => __('Too many requests. Wait a moment and try again.')]);
         }
 
         return back();

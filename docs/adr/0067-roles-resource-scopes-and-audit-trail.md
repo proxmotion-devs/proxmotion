@@ -89,7 +89,7 @@ TOTP 2FA stays mandatory for every user (`2fa` middleware, unchanged).
 
 ### 4. Per-user theme
 
-`users.theme` (nullable) holds a deployed theme key. `Themes::active()` takes the signed-in user: it uses that user's theme when it is still deployed and complete, and otherwise the panel-wide choice. Guests, including the sign-in and 2FA pages, always get the panel-wide choice. Users pick their theme under *Settings → Appearance*. Uploading and activating theme packages needs the global `themes.manage` permission **and** the existing `theme_admins` list.
+`users.theme` (nullable) holds a deployed theme key. `Themes::active()` takes the signed-in user: it uses that user's theme when it is still deployed and complete, and otherwise the panel-wide choice. Guests, including the sign-in and 2FA pages, always get the panel-wide choice. Users pick their theme under *Settings → Appearance*. Use *Manage panel themes* (`/admin/themes`) for the panel-wide default, packages, and publisher trust. Uploading and activating theme packages needs the global `themes.manage` permission **and** the existing `theme_admins` list.
 
 ### 5. Audit trail
 

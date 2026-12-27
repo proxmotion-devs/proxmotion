@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import {
     screenLinks,
     useAppearance,
@@ -7,7 +7,7 @@ import {
     useThemeChoice,
     type AppearanceProps,
 } from '@proxmotion/theme-sdk';
-import ThemeManager from '../../components/ThemeManager.vue';
+import ThemePreview from '../../components/ThemePreview.vue';
 defineOptions({
     layout: {
         breadcrumbs: [
@@ -63,8 +63,13 @@ const theme = useThemeChoice(props);
             :disabled="theme.pending.value || theme.locked.value"
             @click="theme.choose(item.key)"
         >
+            <span class="block w-28 overflow-hidden rounded">
+                <ThemePreview :theme="item" />
+            </span>
             {{ item.name }}
         </button>
-        <ThemeManager v-if="manage" v-bind="manage" />
+        <Link v-if="manageThemes" :href="screenLinks.themes()">
+            {{ $t('Manage panel themes') }}
+        </Link>
     </section>
 </template>

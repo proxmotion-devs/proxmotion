@@ -17,6 +17,7 @@ import {
     ListChecks,
     MapPin,
     Network,
+    Palette,
     Package,
     Server,
     Settings,
@@ -54,6 +55,7 @@ const icons: Record<string, NavItem['icon']> = {
     Administrators: Users,
     Updates: Download,
     Backups: DatabaseBackup,
+    Themes: Palette,
     'Panel settings': Settings,
     Help: LifeBuoy,
 };
