@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import type { ThemeChoice } from '@proxmotion/theme-sdk';
+
 defineProps<{
-    theme: { key: string; name: string; preview?: string | null };
+    theme: Pick<ThemeChoice, 'key' | 'name' | 'preview'>;
 }>();
 </script>
 
