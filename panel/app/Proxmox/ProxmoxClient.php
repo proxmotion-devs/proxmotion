@@ -147,7 +147,7 @@ class ProxmoxClient
         $lastError = 'no hosts configured';
         $tlsFailedHost = null;
 
-        foreach ($this->connection->hosts as $host) {
+        foreach (ReachableHosts::order($this->connection->hosts, $this->connection->port) as $host) {
             $attempt = 1;
 
             while (true) {
@@ -176,6 +176,10 @@ class ProxmoxClient
 
                     // Not connected means not sent: trying again is safe for any method.
                     if ($attempt >= self::CONNECT_ATTEMPTS || ! $this->isConnectFailure($e)) {
+                        if ($this->isConnectFailure($e)) {
+                            ReachableHosts::failed($host, $this->connection->port);
+                        }
+
                         continue 2;
                     }
 

@@ -2705,7 +2705,7 @@ outside the panel, and in Chrome with the default and compass themes in Turkish.
 
 ### 20.2q Many servers, capacity and notifications (ADR 0093–0097)
 
-Outside the 232 counted checks. All on 2026-12-24, 1.0.9-beta.5 candidate, development panel, PVE 9.3.1,
+Outside the 232 counted checks. On 2026-12-24, 1.0.9-beta.5 candidate, development panel, PVE 9.3.1,
 three-node cluster, unless noted.
 
 - [x] **BO1** — Three running servers moved to another node in one operation, two at a time, addresses kept.
@@ -2729,6 +2729,12 @@ three-node cluster, unless noted.
 - [x] **UX1** — Every admin page in Turkish at 375 and 1400 pixels in Default and Compass, the new ones at 375 in
   Harbor in English: no sideways scrolling, no unnamed buttons, no page errors. (Fixed: Compass scrolled sideways
   on several pages. A screen reader was not tried.)
+- [x] **DN1** — 2026-12-28: a node of the cluster switched off for good. Its server deleted from the panel alone in the
+  browser (addresses freed), the node removed on its own, still removed after a sync and listed under *Removed nodes*.
+  Removing a cluster whose servers are all deleted tried with a rollback. (Found: every request waited 11 s for the
+  dead API host.)
+- [ ] **DN2** — Daily backups over several nights. The trial of 24 December ended when its node was switched off;
+  two scheduled backups had been taken.
 
 ### 20.3 Totals with the audit
 

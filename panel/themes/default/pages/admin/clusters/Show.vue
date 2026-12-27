@@ -445,6 +445,7 @@ const removeNode = infrastructureRemoval.node;
                             <!-- Offline nodes and ones Proxmox no longer reports (docs/adr/0057). -->
                             <DeletePrompt
                                 v-if="node.status !== 'online'"
+                                with-label
                                 :submit="(finish) => removeNode(node, finish)"
                                 :name="node.name"
                                 description="The node is only removed from the panel, with its storages and bridges; nothing is changed on Proxmox. Its history stays, and it comes back once Proxmox reports it online again."

@@ -123,6 +123,7 @@ proxmotion/
 │   │   │   ├── ProxmoxClient.php         # token auth, host failover, error mapping
 │   │   │   ├── ProxmoxConnection.php     # hosts/port/token (secret hidden from dumps)
 │   │   │   ├── ProxmoxClientFactory.php  # forCluster(), make()
+│   │   │   ├── ReachableHosts.php        # API hosts that did not answer lately are tried last for two minutes
 │   │   │   ├── Resources/                # ClusterResource, NodesResource, TasksResource, QemuResource, GuestAgentResource (later: Firewall…)
 │   │   │   ├── Data/                     # typed DTOs of API responses (NodeInfo, StorageInfo, Upid, …)
 │   │   │   ├── TaskWaiter.php            # UPID tracking
