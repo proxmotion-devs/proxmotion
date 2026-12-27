@@ -4776,5 +4776,6 @@
     ":count servers are still in this cluster. Move or delete them first; if it is gone for good, tick that on the delete dialog of each server.": "Bu cluster'da hâlâ :count sunucu var. Önce onları taşıyın ya da silin; cluster tamamen gittiyse her sunucunun silme penceresinde bunu işaretleyin.",
     "This cluster has already been removed.": "Bu cluster zaten kaldırılmış.",
     "A move from or to this cluster is not finished yet.": "Bu cluster'dan ya da bu cluster'a bir taşıma henüz bitmedi.",
-    "A template copy in this cluster is not finished yet.": "Bu cluster'da bir şablon kopyalama henüz bitmedi."
+    "A template copy in this cluster is not finished yet.": "Bu cluster'da bir şablon kopyalama henüz bitmedi.",
+    "The VM is on node :node now, so it is not gone. Accept its new node in the drift report, then delete the server.": "VM şu anda :node node'unda, yani gitmiş değil. Fark raporunda yeni node'unu kabul edin, sonra sunucuyu silin."
 }

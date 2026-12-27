@@ -123,6 +123,10 @@ final readonly class TerminateServerPipeline
                 throw $e;
             }
 
+            if ($writtenOff) {
+                $this->assertNotElsewhere($client, $server);
+            }
+
             $config = null;
             $nodeLeft = true;
         }
@@ -208,6 +212,26 @@ final readonly class TerminateServerPipeline
         // A terminated server's violations are over: left open they stayed on the dashboard
         // and were never pruned (resolved ones go after 90 days, docs/adr/0039).
         $server->usageViolations()->open()->update(['resolved_at' => now()]);
+    }
+
+    /**
+     * A VM on shared storage may have been started on another node, by HA or by hand: it is
+     * not gone with its node, and its addresses are still in use. A cluster that cannot be
+     * asked at all has nothing to say here.
+     */
+    private function assertNotElsewhere(ProxmoxClient $client, Server $server): void
+    {
+        try {
+            $guests = $client->cluster()->guests();
+        } catch (ProxmoxException) {
+            return;
+        }
+
+        foreach ($guests as $guest) {
+            if ($guest->vmid === $server->vmid && $guest->node !== $server->node->name) {
+                throw new ProvisioningException('The VM is on node :node now, so it is not gone. Accept its new node in the drift report, then delete the server.', ['node' => $guest->node]);
+            }
+        }
     }
 
     /**

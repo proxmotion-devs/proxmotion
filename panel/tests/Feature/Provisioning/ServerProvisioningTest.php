@@ -597,6 +597,13 @@ class ServerProvisioningTest extends TestCase
         $this->delete(route('admin.servers.destroy', $server), ['confirm_hostname' => $server->hostname])->assertRedirect();
         $this->assertSame(ServerStatus::Error, $server->refresh()->status, 'Only when the administrator said so.');
 
+        // HA started it on another node: it is not gone.
+        $this->proxmox->vms[$server->vmid]['node'] = 'other';
+        $this->delete(route('admin.servers.destroy', $server), $gone)->assertRedirect();
+        $this->assertSame(ServerStatus::Error, $server->refresh()->status);
+        $this->assertGreaterThan(0, $server->ipAddresses()->count());
+        $this->proxmox->vms[$server->vmid]['node'] = $name;
+
         $this->delete(route('admin.servers.destroy', $server), $gone)->assertRedirect();
 
         $this->assertSame(ServerStatus::Terminated, $server->refresh()->status);
