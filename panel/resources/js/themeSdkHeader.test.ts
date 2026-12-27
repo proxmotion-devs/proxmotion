@@ -10,6 +10,7 @@ import {
 
 const props = reactive({
     auth: { user: { permissions: [] as string[] } },
+    manageThemes: false,
     alerts: [] as AlertItem[],
 });
 const visit = vi.fn();
@@ -48,6 +49,24 @@ afterEach(() => {
     vi.clearAllMocks();
     props.alerts = [];
     props.auth.user.permissions = [];
+    props.manageThemes = false;
+});
+
+it('shows Themes under Administration only when the panel grants theme management', () => {
+    const view = header();
+    const themes = () =>
+        view.menu.value
+            .find((group) => group.title === 'Administration')
+            ?.items.find((item) => item.title === 'Themes');
+    props.auth.user.permissions = ['themes.manage'];
+    expect(themes()).toBeUndefined();
+
+    props.manageThemes = true;
+    expect(themes()?.href.url).toBe('/admin/themes');
+
+    props.manageThemes = false;
+    expect(themes()).toBeUndefined();
+    view.wrapper.unmount();
 });
 
 it('updates authorized links and opens only the current group destination', async () => {

@@ -30,6 +30,7 @@ import {
     index as panelSettings,
 } from '@/routes/admin/settings';
 import { index as users } from '@/routes/admin/users';
+import { index as themes } from '@/routes/admin/themes';
 export type NavigationItem = {
     title: string;
     /** Permission value the page needs; the item is hidden without it. */
@@ -50,9 +51,12 @@ export type NavigationGroup = { title: string; items: NavigationItem[] };
  */
 export function useNavigation(): ComputedRef<NavigationGroup[]> {
     const page = usePage();
-    const { can } = usePermissions();
+    const { can, manageThemes } = usePermissions();
+    // The server also checks its theme administrator list and sign-in requirements.
     const allowed = (item: NavigationItem) =>
-        item.permission === undefined || can(item.permission);
+        item.permission === 'themes.manage'
+            ? manageThemes.value
+            : item.permission === undefined || can(item.permission);
 
     return computed(() =>
         groups()
@@ -212,6 +216,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                                 permission: 'backup_targets.view',
                             },
                         ],
+                    },
+                    {
+                        title: 'Themes',
+                        href: themes(),
+                        permission: 'themes.manage',
                     },
                     {
                         title: 'Updates',
