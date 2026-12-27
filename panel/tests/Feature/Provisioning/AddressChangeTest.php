@@ -338,6 +338,46 @@ class AddressChangeTest extends TestCase
         $this->assertEqualsCanonicalizing([$primary, $third], self::withoutLinkLocal($this->proxmox->vms[$server->vmid]['ipset']));
     }
 
+    public function test_a_server_without_addresses_gets_one_from_its_page(): void
+    {
+        $server = $this->server();
+        $server->ipAddresses()->update(['server_id' => null, 'is_primary' => false, 'assigned_at' => null]);
+
+        $this->actingAs($this->admin)
+            ->from(route('admin.servers.show', $server))
+            ->post(route('admin.servers.addresses', $server), [
+                'add' => [['ip_version' => 4, 'pool' => null, 'address' => '203.0.113.5', 'primary' => true]],
+            ])->assertSessionHasNoErrors()->assertRedirect(route('admin.servers.show', $server));
+
+        $this->assertSame(['203.0.113.5'], $this->addresses($server));
+        $this->assertTrue($server->ipAddresses()->sole()->is_primary);
+        $this->assertSame(['203.0.113.5'], array_values(self::withoutLinkLocal($this->proxmox->vms[$server->vmid]['ipset'])));
+        $this->assertSame('203.0.113.5/29', $this->guestInputs($server)['primary_ipv4']);
+    }
+
+    public function test_pools_the_server_cannot_use_are_listed_with_the_reason(): void
+    {
+        $server = $this->server();
+        // Older than the usable pool's next address, so the allocator would have tried it first.
+        $elsewhere = IpPool::factory()->create(['location_id' => $server->location_id, 'network' => '198.51.100.0/29', 'gateway' => '198.51.100.1', 'bridge' => 'vmbr9']);
+        app(GenerateIpAddresses::class)->handle($elsewhere);
+        IpPool::factory()->create(['location_id' => $server->location_id, 'network' => '192.0.2.0/29', 'gateway' => '192.0.2.1', 'is_active' => false]);
+        $server->cluster->forceFill(['firewall_enabled' => false])->save();
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.servers.show', $server))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('addressPools', 1)
+                ->has('refusedPools', 2)
+                ->where('refusedPools.0.reason', 'The server node has no bridge vmbr9.')
+                ->where('refusedPools.1.reason', 'The pool is not active.')
+                ->where('server.firewall_note', 'The datacenter firewall is off, so the anti-spoofing filters of its servers do nothing.'));
+
+        // "Any pool" passes over the one whose bridge the node lacks.
+        $this->ipv4Pool->addresses()->whereNull('server_id')->update(['is_reserved' => true]);
+        $this->assertRefused($server, new AddressChange(add: [new AddressAddition(IpVersion::V4)]), 'addresses are left in this location');
+    }
+
     public function test_admins_edit_the_addresses_from_the_server_page()
     {
         $server = $this->server(ipv4: 2);

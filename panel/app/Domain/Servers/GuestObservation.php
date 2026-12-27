@@ -80,7 +80,13 @@ final class GuestObservation
      */
     private function compare(Server $server, array $interfaces): array
     {
-        $cards = [];
+        // Cards follow the addresses, so a server without one is known by its stored cards.
+        $cards = $server->mac_address === null ? [] : [strtolower($server->mac_address) => 0];
+        foreach ($server->network_cards ?? [] as $index => $card) {
+            if ($card['mac'] !== null) {
+                $cards[strtolower($card['mac'])] = (int) $index;
+            }
+        }
         foreach ($this->cards->cards($server) as $index => $card) {
             if ($card['mac'] !== null) {
                 $cards[strtolower($card['mac'])] = $index;

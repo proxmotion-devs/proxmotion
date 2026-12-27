@@ -72,10 +72,10 @@ final class AccessScope
         $clusters = array_values(array_diff(array_unique([
             ...Node::withTrashed()->whereIn('id', $nodes)->pluck('cluster_id')->map(fn ($id): int => (int) $id)->all(),
             ...$pick(self::INCLUDE, self::CLUSTER),
-        ]), $pick(self::EXCLUDE, self::CLUSTER), Cluster::query()->whereIn('location_id', $pick(self::EXCLUDE, self::LOCATION))->pluck('id')->map(fn ($id): int => (int) $id)->all()));
+        ]), $pick(self::EXCLUDE, self::CLUSTER), Cluster::withTrashed()->whereIn('location_id', $pick(self::EXCLUDE, self::LOCATION))->pluck('id')->map(fn ($id): int => (int) $id)->all()));
 
         $locations = array_values(array_diff(array_unique([
-            ...Cluster::query()->whereIn('id', $clusters)->pluck('location_id')->map(fn ($id): int => (int) $id)->all(),
+            ...Cluster::withTrashed()->whereIn('id', $clusters)->pluck('location_id')->map(fn ($id): int => (int) $id)->all(),
             ...$pick(self::INCLUDE, self::LOCATION),
         ]), $pick(self::EXCLUDE, self::LOCATION)));
 
@@ -168,7 +168,7 @@ final class AccessScope
         $ids = Node::withTrashed()
             ->where(fn ($query) => $query->whereIn('id', $nodes)
                 ->orWhereIn('cluster_id', $clusters)
-                ->orWhereIn('cluster_id', Cluster::query()->select('id')->whereIn('location_id', $locations)))
+                ->orWhereIn('cluster_id', Cluster::withTrashed()->select('id')->whereIn('location_id', $locations)))
             ->pluck('id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
         $ids = array_values(array_unique(array_map('intval', $ids)));
         sort($ids);

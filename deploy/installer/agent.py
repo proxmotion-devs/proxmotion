@@ -321,7 +321,12 @@ class ComposeAgent(Agent):
             unit = self.units.get(service, service)
             if unit not in services or state != 'active':
                 services[unit] = {'ActiveState': state, 'NRestarts': restarts, 'logs': []}
-        return self.observation(services, {}, self.project_directory)
+        # For the support period on the panel's Updates page; never worth failing over.
+        try:
+            engine = run([self.docker, 'version', '--format', '{{.Server.Version}}']).strip()
+        except (OSError, subprocess.SubprocessError):
+            engine = ''
+        return {**self.observation(services, {}, self.project_directory), 'docker': engine}
 
 
 def serve(agent):

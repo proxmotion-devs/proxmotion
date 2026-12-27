@@ -36,7 +36,7 @@ export const infrastructureRemoval = {
         remove(cluster(uuid), finish),
     group: (uuid: string, finish: () => void) => remove(group(uuid), finish),
     node: (target: Node, finish: () => void) =>
-        target.status === 'unknown'
+        target.status !== 'online'
             ? remove(node(target.uuid), finish)
             : finish(),
 } as const;

@@ -271,6 +271,7 @@ const controller = useServerPower(() => ({
                     <ServerConfirmation
                         :server="server.uuid"
                         operation="terminate"
+                        :node-lost="server.node_lost"
                         :disabled="busy"
                         :hostname="server.hostname"
                         :icon="Trash2"

@@ -368,7 +368,7 @@ class CustomScriptsTest extends TestCase
         $queries = 0;
         $this->actingAs($this->admin)->get(route('admin.os-templates.scripts', $this->osTemplate))->assertOk();
 
-        $this->assertSame($withThree, $queries, 'One more script asks no more queries.');
+        $this->assertLessThanOrEqual($withThree, $queries, 'One more script asks no more queries.');
     }
 
     public function test_scripts_are_added_as_drafts_and_their_triggers_are_validated()

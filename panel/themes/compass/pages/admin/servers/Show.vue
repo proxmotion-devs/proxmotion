@@ -30,6 +30,7 @@ const props = withDefaults(defineProps<ServerDetailsProps>(), {
     agent: undefined,
 });
 const { t } = useLocale();
+const overview = ref<InstanceType<typeof VmOverview>>();
 const { formatPercent } = useFormatters();
 const details = useServerDetails(props);
 const { title, tab, tabs, busy, vmAway, vmBadge, modelLabel } = details;
@@ -275,11 +276,18 @@ watch(
                     {{ t('Could not read the root password.') }}
                 </p>
             </div>
-            <VmOverview :key="server.uuid" :page="props" :details="details" />
+            <VmOverview
+                ref="overview"
+                :key="server.uuid"
+                :page="props"
+                :details="details"
+            />
             <VmObserved
                 v-if="details.active.value"
                 :key="server.uuid + 'observed'"
                 :observed="observed"
+                :can-assign="!details.vmBlocked.value"
+                @assign="overview?.assignAddress($event)"
             />
         </template>
         <p v-if="failed" role="alert">{{ t('Something went wrong.') }}</p>

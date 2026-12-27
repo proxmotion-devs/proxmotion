@@ -1,6 +1,7 @@
 import { router, useForm } from '@inertiajs/vue3';
 import { h, ref, computed, watch, onUnmounted } from 'vue';
 import { useDateTime } from '@/composables/useDateTime';
+import { serverNow } from '@/lib/serverClock';
 import { releaseNotesNodes } from '@/lib/releaseNotes';
 import { check, install } from '@/routes/admin/updates';
 
@@ -24,8 +25,63 @@ const severity = {
     low: { label: 'Low', tone: 'neutral' },
     unknown: { label: 'Unknown', tone: 'neutral' },
 } as const;
+type Severity = keyof typeof severity;
+export type RemediatedAdvisory = {
+    id: string;
+    cve: string | null;
+    name: string;
+    on: string;
+};
+export type SupportPeriod = {
+    cycle: string;
+    latest: string | null;
+    ends: string | null;
+    supported: boolean;
+    behind: boolean;
+};
+export type HostSoftwareReport = {
+    enabled: boolean;
+    compose: boolean;
+    checked: string | null;
+    failed: string | null;
+    software: {
+        product: string;
+        name: string;
+        version: string | null;
+        support: SupportPeriod | null;
+        compared: boolean;
+        open: number;
+        guidance: string;
+    }[];
+    offered: { name: string; support: SupportPeriod | null }[];
+    findings: {
+        id: string;
+        cve: string | null;
+        name: string;
+        product: string;
+        summary: string;
+        severity: Severity;
+        published: string | null;
+        fixed: string | null;
+        applies: 'applicable' | 'potential' | 'unknown';
+        url: string;
+    }[];
+    remediated: RemediatedAdvisory[];
+};
+export const appliesLabels = {
+    applicable: 'Applies',
+    potential: 'May apply',
+    unknown: 'Unknown',
+} as const;
+const appliesTones = {
+    applicable: 'danger',
+    potential: 'warning',
+    unknown: 'neutral',
+} as const;
 export type Props = {
+    hostSoftware?: HostSoftwareReport;
     vulnerabilities?: {
+        remediated?: RemediatedAdvisory[];
         enabled: boolean;
         checked: string | null;
         unknown: boolean;
@@ -36,6 +92,8 @@ export type Props = {
             severity: keyof typeof severity;
             packages: { name: string; ecosystem: string; version: string }[];
             fixed: string | null;
+            cve?: string | null;
+            published?: string | null;
         }[];
     };
     current: string;
@@ -101,6 +159,29 @@ const hostUpgradeLabels: Record<string, string> = {
     queued: 'Queued',
     ...upgradeLabels,
 };
+
+/** How a support period reads: a label (English key) and its tone. */
+export function supportOf(period: SupportPeriod | null) {
+    const soon =
+        period?.ends != null &&
+        new Date(period.ends).getTime() - serverNow() < 180 * 86400000;
+    return {
+        ends: period?.ends ?? null,
+        latest: period?.latest ?? null,
+        behind: period?.behind ?? false,
+        ...(period === null
+            ? ({ label: 'Unknown', tone: 'neutral' } as const)
+            : !period.supported
+              ? ({ label: 'No longer supported', tone: 'danger' } as const)
+              : soon
+                ? ({ label: 'Support ends soon', tone: 'warning' } as const)
+                : ({ label: 'Supported', tone: 'success' } as const)),
+    };
+}
+
+export type HostSoftwareView = NonNullable<
+    ReturnType<typeof useUpdates>['hostSoftware']['value']
+>;
 
 export function useUpdates(props: Props) {
     const releaseNotes = (release: Release) =>
@@ -217,6 +298,34 @@ export function useUpdates(props: Props) {
                     : null,
         })),
     );
+    const hostSoftware = computed(() => {
+        const report = props.hostSoftware;
+        if (!report) return null;
+        return {
+            ...report,
+            status: !report.enabled
+                ? 'Component checks are off.'
+                : report.failed
+                  ? 'The check failed. Previous results may be out of date.'
+                  : !report.checked
+                    ? 'Not checked yet.'
+                    : null,
+            software: report.software.map((row) => ({
+                ...row,
+                support: supportOf(row.support),
+            })),
+            offered: report.offered.map((row) => ({
+                ...row,
+                support: supportOf(row.support),
+            })),
+            findings: report.findings.map((row) => ({
+                ...row,
+                ...severity[row.severity],
+                appliesLabel: appliesLabels[row.applies],
+                appliesTone: appliesTones[row.applies],
+            })),
+        };
+    });
     function reviewFix(version: string) {
         if (
             !props.channel ||
@@ -251,6 +360,7 @@ export function useUpdates(props: Props) {
         form.post(check().url, { preserveScroll: true });
     }
     return {
+        hostSoftware,
         findings,
         vulnerabilityStatus,
         reviewFix,

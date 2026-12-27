@@ -9,6 +9,8 @@ export const ALERT_LABELS: Record<string, string> = {
     memory: 'Nodes short of memory',
     iowait: 'Nodes waiting on their disks',
     'ip-pool': ':percent% of IPv4 addresses are in use',
+    'host-software': 'Security notices about the host software',
+    forecast: 'Capacity expected to run out soon',
     'clusters-failing': 'Clusters that failed to sync',
     drift: 'Differences between Proxmox and the panel',
     'panel-backup': 'A panel backup failed',

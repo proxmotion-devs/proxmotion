@@ -20,7 +20,7 @@ use SensitiveParameter;
 final class Connections
 {
     /** Chats: set up in the panel only, never in .env (docs/adr/0082). */
-    public const array CHATS = ['telegram', 'discord'];
+    public const array CHATS = ['telegram', 'discord', 'webhook'];
 
     /** What has no values in .env. */
     public const array PANEL_ONLY = [...self::CHATS, 'smb', 'google'];
@@ -36,6 +36,8 @@ final class Connections
         'google' => ['client_id', 'client_secret', 'refresh_token', 'account_id', 'account_email'],
         'telegram' => ['bot_token', 'chat_id', 'thread_id', 'locale', 'events', 'activity'],
         'discord' => ['webhook_url', 'locale', 'events', 'activity'],
+        // Any receiver of the provider's own (docs/adr/0096 §6).
+        'webhook' => ['url', 'signing_secret', 'locale', 'events', 'activity'],
     ];
 
     /** Fields never shown again once saved. */
@@ -48,6 +50,8 @@ final class Connections
         'telegram' => ['bot_token'],
         // Whoever has the address can post to the channel.
         'discord' => ['webhook_url'],
+        // Such addresses often hold a token. A new address asks for the signing secret again.
+        'webhook' => ['url', 'signing_secret'],
     ];
 
     /** Fields that say where a secret is sent: with a new one, the secret has to be entered again. */
@@ -60,6 +64,7 @@ final class Connections
         // Their secrets only ever go to Telegram and Discord.
         'telegram' => [],
         'discord' => [],
+        'webhook' => [],
     ];
 
     /**

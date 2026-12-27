@@ -124,7 +124,7 @@ const removeNode = infrastructureRemoval.node;
                     with-label
                     :submit="(finish) => removeCluster(cluster.uuid, finish)"
                     :name="cluster.name"
-                    description="The cluster is only removed from the panel. Nothing is changed on Proxmox."
+                    description="The cluster is removed from the panel with all its nodes. Nothing is changed on Proxmox. Deleted servers keep it as history; their backups are no longer listed."
                 />
             </div>
         </div>
@@ -442,15 +442,23 @@ const removeNode = infrastructureRemoval.node;
                                 <Pencil class="h-4 w-4" />
                                 {{ $t('Placement settings') }}
                             </Button>
-                            <!-- Only nodes Proxmox no longer reports (docs/adr/0057). -->
+                            <!-- Offline nodes and ones Proxmox no longer reports (docs/adr/0057). -->
                             <DeletePrompt
-                                v-if="node.status === 'unknown'"
+                                v-if="node.status !== 'online'"
+                                with-label
                                 :submit="(finish) => removeNode(node, finish)"
                                 :name="node.name"
-                                description="Proxmox no longer reports this node. It is only removed from the panel, with its storages and bridges; nothing is changed on Proxmox. It comes back if Proxmox reports it again."
+                                description="The node is only removed from the panel, with its storages and bridges; nothing is changed on Proxmox. Its history stays, and it comes back once Proxmox reports it online again."
                             />
                         </div>
                     </div>
+                    <Notice v-if="node.status === 'offline'">
+                        {{
+                            $t(
+                                'This node is offline. Its servers cannot be reached. If it is gone for good, remove it from the panel once no servers are left on it.',
+                            )
+                        }}
+                    </Notice>
                     <Notice v-if="node.status === 'unknown'">
                         {{
                             $t(

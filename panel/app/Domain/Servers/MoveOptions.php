@@ -41,6 +41,16 @@ final readonly class MoveOptions
             ->with(['cluster.location:id,uuid,name', 'storages' => fn ($query) => $query->where('is_available', true)->orderBy('name')])
             ->orderBy('name')
             ->get();
+        $room = $this->placer->preloadStorageFreeMib($nodes);
+        $pools = IpPool::query()
+            ->where('location_id', '!=', $server->location_id)
+            ->where('version', IpVersion::V4)
+            ->where('network_model', $server->network_model)
+            ->where('is_active', true)
+            ->with('location:id,uuid')
+            ->orderBy('name')
+            ->get();
+        $free = $this->ips->freeIpv4Summaries($pools, 0);
 
         return [
             'refusal' => $refusal === null ? null : self::translate($refusal),
@@ -63,7 +73,7 @@ final readonly class MoveOptions
                         'name' => $storage->name,
                         'shared' => $storage->is_shared,
                         'use_for_servers' => $storage->use_for_servers,
-                        'free_mib' => max(0, (int) $this->placer->freeDiskMib($storage, $node)),
+                        'free_mib' => max(0, (int) ($room[$storage->id] ?? 0)),
                     ])->values(),
             ])->values(),
             'placementGroups' => PlacementGroup::query()->with('location:id,uuid,name')->orderBy('name')->get()
@@ -73,19 +83,12 @@ final readonly class MoveOptions
                     'location' => $group->location->uuid,
                     'location_name' => $group->location->name,
                 ])->values(),
-            'ipv4Pools' => IpPool::query()
-                ->where('location_id', '!=', $server->location_id)
-                ->where('version', IpVersion::V4)
-                ->where('network_model', $server->network_model)
-                ->where('is_active', true)
-                ->with('location:id,uuid')
-                ->orderBy('name')
-                ->get()
+            'ipv4Pools' => $pools
                 ->map(fn (IpPool $pool) => [
                     'value' => $pool->uuid,
                     'label' => "{$pool->name} ({$pool->network})",
                     'location' => $pool->location->uuid,
-                    'free' => $this->ips->freeIpv4Count($pool),
+                    'free' => $free[$pool->id]['free'] ?? 0,
                 ])->values(),
             'moves' => $server->moves()->with(['sourceCluster:id,name', 'sourceNode:id,name', 'targetCluster:id,name', 'targetNode:id,name'])->limit(5)->get()
                 ->map(fn (ServerMove $move) => [

@@ -92,6 +92,38 @@ class ProxmoxClientTest extends TestCase
         $this->assertSame('8.4.1', $this->client(['pve1.example.com', 'pve2.example.com'])->version());
     }
 
+    public function test_a_dead_host_is_tried_last_for_a_while()
+    {
+        Sleep::fake();
+        $sent = [];
+        $down = true;
+        Http::preventStrayRequests()->fake(['*' => function (Request $request) use (&$sent, &$down) {
+            $sent[] = $host = (string) parse_url($request->url(), PHP_URL_HOST);
+
+            if ($host === 'pve1.example.com' && $down) {
+                throw new ConnectionException('cURL error 28: Failed to connect to pve1.example.com port 8006 after 5002 ms: Timeout was reached');
+            }
+
+            return $this->proxmoxFixture('version');
+        }]);
+        $hosts = ['pve1.example.com', 'pve2.example.com'];
+
+        $this->client($hosts)->version();
+        $this->assertSame(['pve1.example.com', 'pve1.example.com', 'pve2.example.com'], $sent);
+
+        // Another request, also of another worker, does not wait for it again.
+        $sent = [];
+        $this->client($hosts)->version();
+        $this->assertSame(['pve2.example.com'], $sent);
+
+        // Back in its place later.
+        $sent = [];
+        $down = false;
+        $this->travel(3)->minutes();
+        $this->client($hosts)->version();
+        $this->assertSame(['pve1.example.com'], $sent);
+    }
+
     public function test_a_connection_that_could_not_be_established_is_tried_again_once()
     {
         Sleep::fake();

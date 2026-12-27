@@ -25,7 +25,7 @@ export function usePermissions() {
     const page = usePage();
     // This controls visibility only. Laravel still checks every request (docs/adr/0067).
     const granted = computed(() => {
-        const list = page.props.auth?.user?.permissions;
+        const list = page.props?.auth?.user?.permissions;
         return new Set(Array.isArray(list) ? (list as string[]) : []);
     });
     return {

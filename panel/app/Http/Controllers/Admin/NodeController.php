@@ -23,6 +23,7 @@ use App\Models\Storage;
 use App\Models\User;
 use App\Provisioning\Moves\MoveTarget;
 use App\Provisioning\Moves\NodeEvacuation;
+use App\Provisioning\Moves\OpenWork;
 use App\Provisioning\Moves\ServerMover;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -98,6 +99,7 @@ class NodeController extends Controller
     {
         $servers = Server::query()->occupying()->where('node_id', $node->id)->orderBy('hostname')->get();
         $power = $powerStates->read($servers);
+        $work = OpenWork::of($servers);
         $targets = Node::query()->inScope()
             ->where('cluster_id', $node->cluster_id)
             ->whereKeyNot($node->id)
@@ -106,8 +108,8 @@ class NodeController extends Controller
             ->get();
 
         return [
-            'servers' => $servers->map(function (Server $server) use ($power): array {
-                $refusal = $server->guest_type === GuestType::Lxc ? 'Containers are not moved with the others.' : ServerMover::serverRefusal($server);
+            'servers' => $servers->map(function (Server $server) use ($power, $work): array {
+                $refusal = $server->guest_type === GuestType::Lxc ? 'Containers are not moved with the others.' : ServerMover::serverRefusal($server, $work);
 
                 return [
                     'uuid' => $server->uuid,
@@ -115,7 +117,7 @@ class NodeController extends Controller
                     'vmid' => $server->vmid,
                     'status' => $server->status,
                     'power' => $power[$server->uuid] ?? null,
-                    'routed' => ServerMover::hasRoutedAddresses($server),
+                    'routed' => $work->hasRoutedAddresses($server),
                     'refusal' => $refusal === null ? null : __($refusal),
                 ];
             })->values(),

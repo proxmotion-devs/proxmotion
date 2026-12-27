@@ -47,6 +47,7 @@ describe('useMainNavigation', () => {
         expect(items.map((item) => toUrl(item.href))).toEqual([
             '/admin',
             '/admin/servers',
+            '/admin/tasks',
             '/admin/reports',
             '/admin/clusters',
             '/admin/locations',
@@ -57,6 +58,7 @@ describe('useMainNavigation', () => {
             '/admin/os-templates',
             '/admin/apps',
             '/admin/firewall-rulesets',
+            '/admin/notifications',
             '/admin/errors',
             '/admin/system-health',
             '/admin/drifts',
@@ -83,6 +85,7 @@ describe('useMainNavigation', () => {
         expect(groups[0].items.map((item) => item.title)).toEqual([
             'Dashboard',
             'Servers',
+            'Tasks',
             'Reports',
         ]);
         expect(
@@ -100,6 +103,8 @@ describe('useMainNavigation', () => {
 
         expect(reports?.items?.map((item) => toUrl(item.href))).toEqual([
             '/admin/reports/capacity',
+            '/admin/reports/sellable',
+            '/admin/reports/forecast',
             '/admin/reports/traffic',
             '/admin/reports/servers',
             '/admin/reports/operations',
@@ -146,7 +151,8 @@ describe('useMainNavigation', () => {
                     items: group.items.map((item) => item.title),
                 })),
             ).toEqual([
-                { title: 'Operate', items: ['Servers'] },
+                { title: 'Operate', items: ['Servers', 'Tasks'] },
+                { title: 'Monitoring', items: ['Notifications'] },
                 { title: 'Administration', items: ['Help'] },
             ]);
         } finally {

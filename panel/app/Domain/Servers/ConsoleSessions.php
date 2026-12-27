@@ -19,6 +19,7 @@ use App\Proxmox\Exceptions\ProxmoxAuthenticationFailed;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\ProxmoxClientFactory;
+use App\Proxmox\ReachableHosts;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Support\Carbon;
@@ -86,7 +87,7 @@ final readonly class ConsoleSessions
                 // Each cluster host in failover order; pveproxy forwards to the VM's node.
                 'urls' => array_map(
                     fn (string $host) => (string) preg_replace('#^https://#', 'wss://', $connection->baseUrl($host)).$path,
-                    $connection->hosts,
+                    ReachableHosts::order($connection->hosts, $connection->port),
                 ),
                 'authorization' => $connection->authorizationHeader(),
                 'verify_tls' => $connection->verifyTls,

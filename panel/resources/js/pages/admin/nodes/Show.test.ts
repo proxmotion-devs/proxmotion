@@ -112,7 +112,7 @@ const mountPage = (node: Partial<LiveNode> = {}, storages = [storage()]) =>
             evacuation: { servers: [], targets: [] },
         },
         global: {
-            stubs: { NodeEvacuationDialog: true },
+            stubs: { NodeEvacuationLinks: true },
             mocks: {
                 $t: (key: string, replace?: Record<string, string>) =>
                     Object.entries(replace ?? {}).reduce(

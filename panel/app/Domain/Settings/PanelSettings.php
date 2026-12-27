@@ -67,6 +67,7 @@ final class PanelSettings
         'alert_iowait_percent' => 'monitoring.iowait_percent',
         'alert_memory_percent' => 'monitoring.memory_percent',
         'alert_ip_pool_percent' => 'monitoring.ip_pool_percent',
+        'alert_forecast_days' => 'monitoring.forecast_days',
         'disk_read_minutes' => 'monitoring.disk_read_minutes',
         'disk_life_warning_percent' => 'monitoring.disk_life_warning_percent',
         'disk_life_critical_percent' => 'monitoring.disk_life_critical_percent',
@@ -95,6 +96,7 @@ final class PanelSettings
         'notifications_enabled' => 'notifications.enabled',
         'notification_recipients' => 'notifications.recipients',
         'notification_throttle_minutes' => 'notifications.throttle_minutes',
+        'notification_reminder_hours' => 'notifications.reminder_hours',
         'brand_name' => 'branding.name',
         'brand_color' => 'branding.color',
         'support_email' => 'branding.support_email',
@@ -167,8 +169,8 @@ final class PanelSettings
             'panel_backup_targets',
             ...self::BACKUP_EMAIL,
         ],
-        'monitoring' => ['component_checks', 'dashboard_refresh_seconds', 'alert_iowait_percent', 'alert_memory_percent', 'alert_ip_pool_percent', 'disk_read_minutes', 'disk_life_warning_percent', 'disk_life_critical_percent', 'disk_temperature_warning', 'disk_temperature_critical'],
-        'notifications' => ['notifications_enabled', 'notification_recipients', 'notification_throttle_minutes'],
+        'monitoring' => ['component_checks', 'dashboard_refresh_seconds', 'alert_iowait_percent', 'alert_memory_percent', 'alert_ip_pool_percent', 'alert_forecast_days', 'disk_read_minutes', 'disk_life_warning_percent', 'disk_life_critical_percent', 'disk_temperature_warning', 'disk_temperature_critical'],
+        'notifications' => ['notifications_enabled', 'notification_recipients', 'notification_throttle_minutes', 'notification_reminder_hours'],
     ];
 
     /** Pages of 1.0.7 and older, and the one that has their settings now. */

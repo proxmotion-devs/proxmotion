@@ -43,7 +43,7 @@ class ReportsTest extends AdminTestCase
     {
         $this->get(route('admin.reports.index'))->assertRedirect(route('admin.reports.show', 'capacity'));
 
-        foreach (['capacity', 'traffic', 'servers', 'operations'] as $report) {
+        foreach (['capacity', 'sellable', 'forecast', 'traffic', 'servers', 'operations'] as $report) {
             $this->get(route('admin.reports.show', $report))
                 ->assertOk()
                 ->assertInertia(fn (Assert $page) => $page->component('admin/reports/Show')->where('report', $report));
@@ -233,16 +233,16 @@ class ReportsTest extends AdminTestCase
                 ->where('tables.0.rows.0.median_seconds', 120)
                 ->where('tables.0.rows.1.type', 'reboot')
                 ->where('tables.0.rows.1.open', 1)
-                ->where('tables.1.row_count', 1)
-                ->where('tables.1.rows.0.server', 'web.example.com')
-                ->where('tables.1.rows.0.started_by', $this->admin->name)
-                ->where('tables.2.rows.0.app', 'WireGuard')
-                ->where('tables.2.rows.0.installations', 2)
-                ->where('tables.2.rows.0.installed', 1)
-                ->where('tables.2.rows.0.failed', 1));
+                ->where('tables.4.row_count', 1)
+                ->where('tables.4.rows.0.server', 'web.example.com')
+                ->where('tables.4.rows.0.started_by', $this->admin->name)
+                ->where('tables.5.rows.0.app', 'WireGuard')
+                ->where('tables.5.rows.0.installations', 2)
+                ->where('tables.5.rows.0.installed', 1)
+                ->where('tables.5.rows.0.failed', 1));
 
         $this->get(route('admin.reports.show', ['operations', 'days' => 90]))
-            ->assertInertia(fn (Assert $page) => $page->where('tables.1.row_count', 2));
+            ->assertInertia(fn (Assert $page) => $page->where('tables.4.row_count', 2));
 
         $this->get(route('admin.reports.show', ['operations', 'days' => 5]))->assertSessionHasErrors('days');
     }

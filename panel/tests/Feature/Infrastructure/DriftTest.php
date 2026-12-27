@@ -6,6 +6,7 @@ use App\Domain\Dashboard\LiveMetrics;
 use App\Domain\Infrastructure\DriftDetector;
 use App\Enums\DriftType;
 use App\Enums\GuestType;
+use App\Enums\NotificationEvent;
 use App\Enums\ServerMoveKind;
 use App\Enums\ServerMoveStatus;
 use App\Enums\ServerStatus;
@@ -15,6 +16,7 @@ use App\Enums\TaskType;
 use App\Models\AuditLog;
 use App\Models\Cluster;
 use App\Models\Node;
+use App\Models\Notice;
 use App\Models\Server;
 use App\Models\ServerDrift;
 use App\Models\ServerMove;
@@ -324,6 +326,25 @@ class DriftTest extends TestCase
 
         $this->detect();
         $this->assertSame('gone', $drift->refresh()->resolution, 'The next sync closes it.');
+    }
+
+    public function test_administrators_are_told_about_a_stopped_server_once_after_the_grace_period()
+    {
+        $notices = fn (): int => Notice::query()->where('event', NotificationEvent::DriftDetected)->count();
+        $this->proxmox->vms[$this->server->vmid]['status'] = 'stopped';
+
+        $this->detect();
+        $this->travel(30)->minutes();
+        $this->detect();
+        $this->assertSame(0, $notices());
+
+        $this->travel(31)->minutes();
+        $this->detect();
+        $this->assertSame(1, $notices());
+
+        $this->travel(5)->minutes();
+        $this->detect();
+        $this->assertSame(1, (int) Notice::query()->where('event', NotificationEvent::DriftDetected)->sole()->occurrences);
     }
 
     public function test_a_stopped_vm_of_an_active_server_is_only_shown_after_the_grace_period()

@@ -74,6 +74,7 @@ export type PanelSettings = {
     alert_iowait_percent: number;
     alert_memory_percent: number;
     alert_ip_pool_percent: number;
+    alert_forecast_days: number;
     disk_read_minutes: number;
     disk_life_warning_percent: number;
     disk_life_critical_percent: number;
@@ -103,6 +104,7 @@ export type PanelSettings = {
     notifications_enabled: boolean;
     notification_recipients: string[];
     notification_throttle_minutes: number;
+    notification_reminder_hours: number;
     /** Branding (docs/adr/0053); the images are file names, shown through the shared branding prop. */
     brand_name: string | null;
     brand_color: string | null;
@@ -675,6 +677,9 @@ export type AddressPoolOption = Option & {
     /** The first free IPv4 addresses, for choosing one. */
     addresses: string[];
 };
+
+/** A pool of the location the server cannot take addresses from, with the reason (docs/adr/0097). */
+export type RefusedPool = { label: string; reason: string };
 
 /** Choices for ReinstallDialog: OS templates of the server's cluster and the apps that can come with them. */
 export type ReinstallOptions = {

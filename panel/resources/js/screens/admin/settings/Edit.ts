@@ -35,7 +35,7 @@ export type Props = {
         /** Whether this is an Owner, who may set up the mail server and backup targets and change the clock and session lifetime. */
         can_connect: boolean;
         /** Whether each chat is set up (docs/adr/0082). */
-        chats: Record<'telegram' | 'discord', boolean>;
+        chats: Record<'telegram' | 'discord' | 'webhook', boolean>;
         mail_from: string | null;
         panel_backup_key: boolean;
         panel_backup_mailer: boolean;
@@ -96,6 +96,7 @@ export function useEdit(props: Readonly<Props>) {
         alert_iowait_percent: props.settings.alert_iowait_percent,
         alert_memory_percent: props.settings.alert_memory_percent,
         alert_ip_pool_percent: props.settings.alert_ip_pool_percent,
+        alert_forecast_days: props.settings.alert_forecast_days,
         disk_read_minutes: props.settings.disk_read_minutes,
         disk_life_warning_percent: props.settings.disk_life_warning_percent,
         disk_life_critical_percent: props.settings.disk_life_critical_percent,
@@ -129,6 +130,7 @@ export function useEdit(props: Readonly<Props>) {
             props.settings.notification_recipients.join('\n'),
         notification_throttle_minutes:
             props.settings.notification_throttle_minutes,
+        notification_reminder_hours: props.settings.notification_reminder_hours,
         brand_name: props.settings.brand_name ?? '',
         brand_color: props.settings.brand_color ?? '',
         support_email: props.settings.support_email ?? '',
@@ -227,7 +229,11 @@ export function useEdit(props: Readonly<Props>) {
         smb: 'Windows or NAS share (SMB)',
         google: 'Google Drive',
     } as const;
-    const chatLabels = { telegram: 'Telegram', discord: 'Discord' } as const;
+    const chatLabels = {
+        telegram: 'Telegram',
+        discord: 'Discord',
+        webhook: 'Webhook',
+    } as const;
     const togglePanelBackupTarget = (
         target: 's3' | 'sftp' | 'smb' | 'google',
         on: boolean,

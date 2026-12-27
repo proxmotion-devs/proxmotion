@@ -57,7 +57,7 @@ final readonly class DiskMover
             ->values();
     }
 
-    private static function canResume(Server $server): bool
+    public static function canResume(Server $server): bool
     {
         $latest = $server->tasks()->where('type', TaskType::MoveDisk)->latest('id')->first(['status', 'input', 'steps']);
 
@@ -101,7 +101,7 @@ final readonly class DiskMover
      * MiB of disks that queued or running disk moves and resource changes are
      * still bringing to $storage: its free room does not show them yet.
      */
-    private static function queuedTo(Storage $storage): int
+    public static function queuedTo(Storage $storage): int
     {
         $storageIds = $storage->is_shared
             ? Storage::query()->where('name', $storage->name)->where('is_shared', true)

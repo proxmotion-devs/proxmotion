@@ -145,6 +145,8 @@ class ComposeAgentTests(unittest.TestCase):
         if arguments[1] == 'inspect':
             return ('web False running 0 0 \nworker False restarting 7 1 \nmigrate False exited 0 0 \n'
                     'migrate True running 0 0 \nmariadb False running 0 0 unhealthy\n')
+        if arguments[1] == 'version':
+            return '29.10.2\n'
         return self.upgrades if arguments[1] == 'ps' else ''
 
     def start(self):
@@ -199,7 +201,9 @@ class ComposeAgentTests(unittest.TestCase):
         self.agent.project_directory = self.directory.name
         with patch('agent.run', side_effect=self.docker), \
                 patch('agent.ComposeAgent.itself', return_value=(self.PROJECT, 'sha256:self')):
-            services = self.agent.handle(request())['services']
+            health = self.agent.handle(request())
+        services = health['services']
+        self.assertEqual('29.10.2', health['docker'])
         self.assertEqual({'web': 'active', 'proxmotion-worker': 'restarting', 'mariadb': 'unhealthy'},
                          {name: service['ActiveState'] for name, service in services.items()})
         self.assertEqual('7', services['proxmotion-worker']['NRestarts'])

@@ -9,6 +9,7 @@ use App\Domain\Networking\ProtectedAddresses;
 use App\Domain\Notifications\AdminNotifier;
 use App\Enums\ClusterType;
 use App\Enums\NodeStatus;
+use App\Enums\NotificationEvent;
 use App\Models\Cluster;
 use App\Models\IpAddress;
 use App\Models\NetworkBridge;
@@ -80,6 +81,11 @@ final readonly class ClusterSynchronizer
         }
 
         try {
+            // Removed from the panel while this sync waited or was queued: it must not bring its nodes back.
+            if (! Cluster::query()->whereKey($cluster->id)->exists()) {
+                return false;
+            }
+
             $this->syncNow($cluster);
         } finally {
             $lock->release();
@@ -144,6 +150,7 @@ final readonly class ClusterSynchronizer
             return $nodeModels;
         });
         app(OperationErrors::class)->clusterSynced($cluster);
+        $this->notifier->recovered(NotificationEvent::ClusterUnreachable, "cluster:{$cluster->id}");
 
         if ($status->isCluster()) {
             try {
@@ -209,6 +216,7 @@ final readonly class ClusterSynchronizer
     private function syncNodes(Cluster $cluster, array $nodes, array $addresses = []): array
     {
         $models = [];
+        $removed = array_flip($cluster->nodes()->onlyTrashed()->pluck('name')->all());
 
         foreach ($nodes as $info) {
             // Offline nodes don't report resources: keep the last known values.
@@ -220,8 +228,13 @@ final readonly class ClusterSynchronizer
                 'address' => $addresses[$info->name] ?? null,
             ], fn ($value) => $value !== null);
 
-            // A node an administrator removed from the panel comes back once Proxmox
-            // reports it again, e.g. after it rejoined the cluster (docs/adr/0057).
+            // A node an administrator removed from the panel comes back once Proxmox reports
+            // it online again, e.g. after it rejoined the cluster (docs/adr/0057). A dead one
+            // stays in Proxmox's list until `pvecm delnode`, and stays removed here.
+            if (! $info->online && isset($removed[$info->name])) {
+                continue;
+            }
+
             $models[$info->name] = $this->upsert($cluster->nodes()->withTrashed(), ['name' => $info->name], [
                 'status' => $info->online ? NodeStatus::Online : NodeStatus::Offline,
                 'deleted_at' => null,

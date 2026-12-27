@@ -35,6 +35,25 @@ class ComponentFeed
         return $this->json($this->request('https://api.osv.dev/v1/'.$path, $body));
     }
 
+    /** What endoflife.date knows of a product: only its name is sent (docs/adr/0095). */
+    public function lifecycle(string $product): object
+    {
+        return $this->json($this->request("https://endoflife.date/api/v1/products/{$product}"));
+    }
+
+    /**
+     * Proxmotion's own published advisories.
+     *
+     * @return list<mixed>
+     */
+    public function ownAdvisories(): array
+    {
+        $response = $this->request('https://api.github.com/repos/proxmotion-devs/proxmotion/security-advisories?state=published&per_page=50');
+        $rows = $response->ok() && strlen($response->body()) <= self::LIMIT ? json_decode($response->body(), false, 24, JSON_THROW_ON_ERROR) : null;
+
+        return is_array($rows) ? array_values($rows) : throw new RuntimeException;
+    }
+
     /** @return list<Package> */
     public function release(string $version): array
     {

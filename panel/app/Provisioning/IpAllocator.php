@@ -247,6 +247,7 @@ final class IpAllocator
 
         $nodeAddresses = $this->protected->nodeAddressesByLocation($locationIds);
         $summaries = [];
+        $never = [];
 
         foreach ($poolList as $pool) {
             $excluded = [];
@@ -267,6 +268,12 @@ final class IpAllocator
                 $excluded[$address] = true;
             }
 
+            if ($limit === 0) {
+                $never[$pool->id] = $excluded;
+
+                continue;
+            }
+
             $base = $pool->addresses()
                 ->whereNull('server_id')
                 ->whereNull('server_move_id')
@@ -277,6 +284,35 @@ final class IpAllocator
             $free = count($addresses) < $limit ? count($addresses) : $base->count();
 
             $summaries[$pool->id] = ['free' => $free, 'addresses' => $addresses];
+        }
+
+        return $limit === 0 ? $this->freeIpv4Counts($never) : $summaries;
+    }
+
+    /**
+     * Two queries for any number of pools, for reports over all of them.
+     *
+     * @param  array<int, array<string, true>>  $excluded  by pool id, the addresses never handed out
+     * @return array<int, array{free: int, addresses: list<string>}>
+     */
+    private function freeIpv4Counts(array $excluded): array
+    {
+        $free = IpAddress::query()->whereIn('ip_pool_id', array_keys($excluded))
+            ->whereNull('server_id')->whereNull('server_move_id')->where('is_reserved', false);
+        $counts = (clone $free)->toBase()->groupBy('ip_pool_id')->selectRaw('ip_pool_id, count(*) as free')->pluck('free', 'ip_pool_id');
+        $addresses = array_keys(array_merge(...array_values($excluded)));
+        $wrong = [];
+
+        foreach ($addresses === [] ? [] : $free->whereIn('address', $addresses)->toBase()->get(['ip_pool_id', 'address']) as $row) {
+            if (isset($excluded[(int) $row->ip_pool_id][(string) $row->address])) {
+                $wrong[(int) $row->ip_pool_id] = ($wrong[(int) $row->ip_pool_id] ?? 0) + 1;
+            }
+        }
+
+        $summaries = [];
+
+        foreach (array_keys($excluded) as $pool) {
+            $summaries[$pool] = ['free' => (int) ($counts[$pool] ?? 0) - ($wrong[$pool] ?? 0), 'addresses' => []];
         }
 
         return $summaries;

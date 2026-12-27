@@ -313,13 +313,30 @@ const { previous, next, pages } = usePagination(() => props.addresses);
         </article>
         <form v-if="editAddressOpen" @submit.prevent="submitAddress">
             <h2>{{ editingAddress?.address }}</h2>
+            <p v-if="editingAddress?.server">
+                {{ $t('Assigned') }} ·
+                <Link
+                    :href="screenLinks.showServer(editingAddress.server.uuid)"
+                    >{{ editingAddress.server.hostname }}</Link
+                >
+                ·
+                {{
+                    $t(
+                        'It stays on this server. Reserving it only keeps it from new servers once it is released.',
+                    )
+                }}
+            </p>
             <label
                 ><input type="checkbox" v-model="addressForm.is_reserved" />{{
                     $t('Reserved (never assigned to new servers)')
                 }}</label
             ><label
                 >{{ $t('MAC address')
-                }}<input v-model="addressForm.mac_address" /></label
+                }}<input
+                    v-model="addressForm.mac_address"
+                    :placeholder="
+                        editingAddress?.server?.mac_address ?? undefined
+                    " /></label
             ><label
                 >{{ $t('Notes') }}<input v-model="addressForm.notes"
             /></label>

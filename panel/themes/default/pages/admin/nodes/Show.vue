@@ -14,7 +14,7 @@ import ResourceCharts from '@/components/admin/dashboard/ResourceCharts.vue';
 import ScopeBar from '@/components/admin/dashboard/ScopeBar.vue';
 import InternalNotes from '@/components/admin/InternalNotes.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
-import NodeEvacuationDialog from '@/components/admin/NodeEvacuationDialog.vue';
+import NodeEvacuationLinks from '@/components/admin/NodeEvacuationLinks.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 
@@ -59,10 +59,10 @@ const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
                         · <span class="font-mono">{{ node.address }}</span>
                     </template>
                 </p>
-                <NodeEvacuationDialog
+                <NodeEvacuationLinks
                     :node="node"
-                    :servers="evacuation.servers"
-                    :targets="evacuation.targets"
+                    :servers="evacuation.servers.length"
+                    :storages="storages"
                 />
             </div>
             <LiveIndicator

@@ -17,10 +17,12 @@ export type { ThemePagination } from '@/composables/usePagination';
 export {
     useServerList,
     useBulkTermination,
+    useBulkActions,
 } from '@/screens/admin/servers/Index';
 export type {
     Props as ServerListProps,
     BulkTermination,
+    BulkActionLink,
     TerminationResult,
     ServerFilters,
     ServerList,
@@ -499,13 +501,27 @@ export {
     type ScopeType,
 } from '@/screens/admin/users/Index';
 
+export {
+    useTasks,
+    type ListedTask,
+    type Props as TasksProps,
+} from '@/screens/admin/tasks/Index';
+
+export {
+    useNotices,
+    type Notice,
+    type Props as NoticesProps,
+} from '@/screens/admin/notices/Index';
+
 export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
 
 export {
     useUpdates,
     type Props as UpdatesProps,
+    type HostSoftwareView,
     type PreflightCheck,
     type PanelUpgradeRow,
+    type RemediatedAdvisory,
 } from '@/screens/admin/Updates';
 
 export {
@@ -616,3 +632,17 @@ export type { NavGroup } from '@/composables/useMainNavigation';
 export type { AppVariant } from '@/types';
 export { useUnsavedChanges } from '@/lib/unsavedChanges';
 export { useServerListToolbar } from '@/screens/admin/servers/Index';
+export {
+    useIndex as useBulkOperationList,
+    type Props as BulkOperationListProps,
+} from '@/screens/admin/bulk-operations/Index';
+export {
+    useCreate as useBulkOperationPlan,
+    type Props as BulkOperationPlanProps,
+    type PlannedServer,
+} from '@/screens/admin/bulk-operations/Create';
+export {
+    useShow as useBulkOperationProgress,
+    type Props as BulkOperationProgressProps,
+    type BulkItem,
+} from '@/screens/admin/bulk-operations/Show';

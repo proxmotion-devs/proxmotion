@@ -8,6 +8,7 @@ use App\Domain\Access\AccessScope;
 use App\Enums\BackupSchedule;
 use App\Enums\GuestType;
 use App\Enums\NetworkModel;
+use App\Enums\NodeStatus;
 use App\Enums\OsPlatform;
 use App\Enums\ServerOrigin;
 use App\Enums\ServerStatus;
@@ -234,7 +235,20 @@ class Server extends Model
      */
     public function cluster(): BelongsTo
     {
-        return $this->belongsTo(Cluster::class);
+        // Also one removed from the panel, which only terminated servers point at (docs/adr/0057).
+        return $this->belongsTo(Cluster::class)->withTrashed();
+    }
+
+    /**
+     * Whether its node or cluster was not usable at the last sync. Only then may an
+     * administrator say it is gone for good and delete the server from the panel
+     * alone (docs/adr/0057 §8).
+     */
+    public function onLostNode(): bool
+    {
+        return $this->node->status !== NodeStatus::Online
+            || $this->cluster->last_sync_error !== null
+            || ! $this->cluster->is_active;
     }
 
     /**

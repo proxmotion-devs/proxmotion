@@ -17,6 +17,8 @@ import { index as updates } from '@/routes/admin/updates';
 import { index as panelBackups } from '@/routes/admin/panel-backups';
 import { index as settings, edit } from '@/routes/admin/settings';
 import { index as reports } from '@/routes/admin/reports';
+import { index as notices } from '@/routes/admin/notices';
+import { index as tasks } from '@/routes/admin/tasks';
 import { index as activity } from '@/routes/admin/activity';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as placements } from '@/routes/admin/placement-groups';
@@ -43,6 +45,8 @@ const pages = {
     'panel-backups': panelBackups,
     settings,
     reports,
+    notices,
+    tasks,
     activity,
     drifts,
     placements,

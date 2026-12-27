@@ -1,6 +1,6 @@
 # 57. Nodes removed from a cluster
 
-- **Status:** Accepted (built 2026-11-05)
+- **Status:** Accepted (built 2026-11-05, extended 2026-12-27: offline nodes, clusters, servers on lost nodes, history)
 - **Date:** 2026-11-05
 
 ## Context
@@ -14,11 +14,17 @@ That `GET /nodes` drops a node after `pvecm delnode` is believed from Proxmox's 
 ## Decision
 
 1. **The sync takes a missing node's storages and bridges with it.** Nodes Proxmox no longer lists stay `unknown`, and their storages become unavailable and their bridges inactive in the same transaction.
-2. **Administrators can remove such a node from the panel** (*Delete* on its card, `DELETE /admin/nodes/{node}`, `NodeRemover`). Only a node with status `unknown`, without servers that are not terminated, and without a move from or to it that is queued, running or failed after Proxmox had moved the VM and not yet recorded. Nothing is changed on Proxmox. Audited as `node.removed` with its name, cluster and bridge addresses.
+2. **Administrators can remove such a node from the panel** (*Delete* on its card, `DELETE /admin/nodes/{node}`, `NodeRemover`). Only a node with status `unknown` (or `offline`, §8), without servers that are not terminated, and without a move from or to it that is queued, running or failed after Proxmox had moved the VM and not yet recorded. Nothing is changed on Proxmox. Audited as `node.removed` with its name, cluster and bridge addresses.
 3. **Removal is a soft delete** (`nodes.deleted_at`). Every query on nodes leaves it out (placement, forms, reports, protected addresses, the sync's own lists), while `Server::node()` and the move's `sourceNode()` / `targetNode()` still find it for terminated servers and past moves. Its storages, bridges and disks stay as rows of the removed node.
 4. **The addresses the sync reserved for it are released**: addresses on its bridges that no other node of the location has, still unassigned and reserved with the sync's note `Proxmox node`, are freed.
 5. **It comes back when Proxmox lists it again** (rejoined, or the node was renamed back): the sync restores it with its placement settings instead of creating a second row (`nodes` keeps its unique `cluster_id, name`).
 6. **Until removed, a node with status `unknown`** is left out of the create wizard and of the capacity report's capacity (its booked servers still count), and is listed in the placement group form only while a group still has it.
+
+Extended on 2026-12-27 (issues 474 and 475: machines that were switched off for good could not be removed):
+
+7. **A cluster can be removed while deleted servers and past moves still point at it.** Clusters are soft-deleted too (`clusters.deleted_at`, `ClusterRemover`), together with their nodes, templates and drifts. Only servers that are not terminated, unfinished moves and template copies stop it; whether Proxmox can be reached does not matter. Its API tokens are erased, and its backups are no longer listed (their archives stay where they are). Adding the same cluster again makes a new one. A location goes with its removed clusters unless servers or moves point at them.
+8. **An offline node can be removed on its own**, with the same conditions as one Proxmox no longer reports. A dead node stays in Proxmox's list until `pvecm delnode`; it stays removed here while it is listed as offline and comes back once it is online. **Its servers** can be deleted from the panel alone: the delete dialog of a server whose node is not online, or whose cluster failed its last sync, offers *It is gone for good*. The task still tries Proxmox first and deletes the VM as usual when it answers; only when it does not, nothing is deleted there, and the addresses are freed. Never automatic, never through the billing API, since a machine that comes back would use addresses given to others; audited with `node_gone`.
+9. **History.** *Clusters* lists the removed nodes (cluster, location, address, servers it had, last seen, removed) within the administrator's scope.
 
 Two related fixes of the sync come with it: an empty `GET /nodes` answer fails the sync (Proxmox always lists the node that answers) instead of marking every node `unknown`, and a node whose `/network` call fails keeps its last bridges instead of failing the sync of the whole cluster. `infra:sync` goes on with the other clusters after any error of one, not only a Proxmox error.
 

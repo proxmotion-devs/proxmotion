@@ -37,8 +37,23 @@ final readonly class AppInstallations
      */
     public static function scriptRunning(Server $server): bool
     {
-        return $server->appInstallations()->whereIn('status', [AppInstallationStatus::Queued, AppInstallationStatus::Installing, AppInstallationStatus::Uninstalling, AppInstallationStatus::Upgrading])->exists()
-            || AppRun::query()->whereIn('status', [AppRunStatus::Queued, AppRunStatus::Running])->whereHas('installation', fn ($query) => $query->where('server_id', $server->id))->exists();
+        return self::withRunningScripts([$server->id]) !== [];
+    }
+
+    /**
+     * @param  list<int>  $serverIds
+     * @return list<int> those of them scriptRunning() is true for
+     */
+    public static function withRunningScripts(array $serverIds): array
+    {
+        $installing = AppInstallation::query()->whereIn('server_id', $serverIds)
+            ->whereIn('status', [AppInstallationStatus::Queued, AppInstallationStatus::Installing, AppInstallationStatus::Uninstalling, AppInstallationStatus::Upgrading])
+            ->pluck('server_id');
+        $running = AppInstallation::query()->whereIn('server_id', $serverIds)
+            ->whereIn('id', AppRun::query()->whereIn('status', [AppRunStatus::Queued, AppRunStatus::Running])->select('app_installation_id'))
+            ->pluck('server_id');
+
+        return array_values($installing->merge($running)->map(intval(...))->unique()->all());
     }
 
     /**

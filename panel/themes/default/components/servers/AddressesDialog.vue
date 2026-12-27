@@ -2,6 +2,7 @@
 import { ListPlus, Network, X } from '@lucide/vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import Notice from '@/components/admin/Notice.vue';
+import StatusBadge from '@/components/admin/StatusBadge.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,21 +29,30 @@ const {
     removeRow,
     setVersion,
     openDialog,
+    changed,
+    exhausted,
+    canAdd,
+    preview,
     submit,
     errors,
     rowError,
 } = useServerAddresses(props);
+defineExpose({ openDialog });
 </script>
 
 <template>
     <Button
         variant="outline"
         size="sm"
-        :disabled="disabled || addresses.length === 0"
-        @click="openDialog"
+        :disabled="disabled || (addresses.length === 0 && !canAdd)"
+        @click="openDialog()"
     >
         <Network class="h-4 w-4" />
-        {{ $t('Edit IP addresses') }}
+        {{
+            addresses.length === 0
+                ? $t('Add an IP address')
+                : $t('Edit IP addresses')
+        }}
     </Button>
 
     <FormDialog
@@ -53,7 +63,14 @@ const {
         :processing="form.processing"
         @submit="submit"
     >
-        <div class="grid gap-2" data-test="current-addresses">
+        <Notice v-if="firewallNote" tone="warning">
+            {{ firewallNote }}
+        </Notice>
+        <div
+            v-if="addresses.length > 0"
+            class="grid gap-2"
+            data-test="current-addresses"
+        >
             <p class="text-sm font-medium">{{ $t('Current addresses') }}</p>
             <ul class="flex flex-col gap-1">
                 <li
@@ -77,7 +94,7 @@ const {
                         <span class="text-xs text-muted-foreground"
                             >({{ address.pool.name
                             }}<template v-if="typeof address.card === 'number'">
-                                ? net{{ address.card }}</template
+                                · net{{ address.card }}</template
                             >)</span
                         >
                     </span>
@@ -102,9 +119,9 @@ const {
                     type="button"
                     variant="outline"
                     size="sm"
-                    :disabled="pools.length === 0"
+                    :disabled="!canAdd"
                     data-test="add-row"
-                    @click="addRow"
+                    @click="addRow()"
                 >
                     <ListPlus class="h-4 w-4" />
                     {{ $t('Add address') }}
@@ -113,6 +130,36 @@ const {
             <p v-if="pools.length === 0" class="text-sm text-muted-foreground">
                 {{ $t('No active pool of this location and network model.') }}
             </p>
+            <p
+                v-if="exhausted.length > 0"
+                class="text-sm text-muted-foreground"
+                data-test="exhausted-pools"
+            >
+                {{
+                    $t('No free address left in: :pools', {
+                        pools: exhausted.map((pool) => pool.label).join(', '),
+                    })
+                }}
+            </p>
+            <details
+                v-if="refused?.length"
+                class="text-sm text-muted-foreground"
+                data-test="refused-pools"
+            >
+                <summary class="cursor-pointer">
+                    {{
+                        $t('Other pools of the location (:count)', {
+                            count: String(refused.length),
+                        })
+                    }}
+                </summary>
+                <ul class="mt-1 flex flex-col gap-1">
+                    <li v-for="pool in refused" :key="pool.label">
+                        <span class="font-medium">{{ pool.label }}</span>:
+                        {{ pool.reason }}
+                    </li>
+                </ul>
+            </details>
             <div
                 v-for="(row, index) in rows"
                 :key="row.id"
@@ -237,6 +284,59 @@ const {
                     )
                 }}
             </p>
+        </div>
+
+        <div v-if="changed" class="grid gap-2" data-test="address-preview">
+            <p class="text-sm font-medium">{{ $t('After this change') }}</p>
+            <ul class="flex flex-col gap-1 text-sm">
+                <li
+                    v-for="item in preview"
+                    :key="item.key"
+                    class="flex flex-wrap items-center gap-2"
+                >
+                    <span
+                        class="font-mono break-all"
+                        :class="{
+                            'text-muted-foreground line-through':
+                                item.state === 'removed',
+                        }"
+                        >{{ item.label }}</span
+                    >
+                    <StatusBadge
+                        v-if="item.primary"
+                        tone="neutral"
+                        label="Primary"
+                    />
+                    <StatusBadge
+                        v-if="item.state === 'added'"
+                        tone="success"
+                        label="Added"
+                    />
+                    <StatusBadge
+                        v-if="item.state === 'removed'"
+                        tone="danger"
+                        label="Removed"
+                    />
+                </li>
+            </ul>
+            <p class="text-xs text-muted-foreground">
+                {{
+                    $t(
+                        'Update applies this at once: first the firewall of the VM, then the network inside the server. The task list shows each step.',
+                    )
+                }}
+            </p>
+            <Notice v-if="guest" tone="warning" data-test="guest-note">
+                {{
+                    guest === 'stopped'
+                        ? $t(
+                              'The server is off. The panel and the firewall change now; after its next start, use Apply again to set the address inside the server.',
+                          )
+                        : $t(
+                              'The guest agent does not answer. The panel and the firewall change now; inside the server, set the address by hand or use Apply again once the agent answers.',
+                          )
+                }}
+            </Notice>
         </div>
 
         <Notice v-if="removed.length > 0" data-test="release-warning">

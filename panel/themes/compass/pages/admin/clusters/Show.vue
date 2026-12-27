@@ -272,7 +272,7 @@ const remove = infrastructureRemoval;
             </h2>
             <button @click="editNode(n)">{{ $t('Edit') }}</button
             ><button
-                v-if="n.status === 'unknown'"
+                v-if="n.status !== 'online'"
                 :disabled="removing"
                 @click="confirmRemoval(n.name, (done) => remove.node(n, done))"
             >

@@ -7,8 +7,10 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\LocationRequest;
 use App\Models\AuditLog;
+use App\Models\Cluster;
 use App\Models\Location;
 use App\Models\ServerMove;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -63,7 +65,12 @@ class LocationController extends Controller
     public function destroy(Request $request, Location $location): RedirectResponse
     {
         $counts = [
-            'clusters' => $location->clusters()->count(),
+            // Removed ones count while they hold history; the others go with the location.
+            'clusters' => $location->clusters()->count() + self::removedClusters($location)
+                ->where(fn (Builder $query) => $query->has('servers')
+                    ->orWhereIn('id', ServerMove::query()->select('source_cluster_id'))
+                    ->orWhereIn('id', ServerMove::query()->select('target_cluster_id')))
+                ->count(),
             'pools' => $location->ipPools()->count(),
             'servers' => $location->servers()->count(),
             'groups' => $location->placementGroups()->count(),
@@ -83,10 +90,21 @@ class LocationController extends Controller
         }
 
         AuditLog::record('location.deleted', $request->user(), $location, ['name' => $location->name, 'code' => $location->code], $request->ip());
+        self::removedClusters($location)->forceDelete();
         $location->delete();
 
         $this->toast('success', 'Location deleted.');
 
         return to_route('admin.locations.index');
+    }
+
+    /**
+     * Clusters of the location removed from the panel (docs/adr/0057 §7).
+     *
+     * @return Builder<Cluster>
+     */
+    private static function removedClusters(Location $location): Builder
+    {
+        return Cluster::onlyTrashed()->where('location_id', $location->id);
     }
 }

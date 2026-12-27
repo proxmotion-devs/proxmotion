@@ -9,6 +9,7 @@ use App\Domain\Backups\StorageConnection;
 use App\Domain\Settings\Connections;
 use App\Enums\NotificationEvent;
 use App\Support\Locales;
+use App\Support\Network\OutboundTarget;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -68,6 +69,15 @@ final class ConnectionRequest extends FormRequest
             ] + $this->chatRules(),
             'discord' => [
                 'webhook_url' => ['nullable', 'string', 'max:300', 'regex:~\Ahttps://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/(?:v[0-9]{1,2}/)?webhooks/[0-9]{5,25}/[A-Za-z0-9_-]{30,100}\z~'],
+            ] + $this->chatRules(),
+            'webhook' => [
+                'url' => ['nullable', 'string', 'max:500', 'url:https', 'regex:~\Ahttps://[^/?#@\s]+(?:[/?][^\s#]*)?\z~', static function (string $attribute, mixed $value, Closure $fail): void {
+                    // Like the billing webhooks: a receiver may be in the provider's own network.
+                    if (app(OutboundTarget::class)->connectTo((string) $value) === null) {
+                        $fail(__('This server cannot be found, or its address is not allowed.'));
+                    }
+                }],
+                'signing_secret' => ['nullable', 'string', 'min:24', 'max:200', 'regex:/\A[\x21-\x7e]+\z/'],
             ] + $this->chatRules(),
             default => [
                 'host' => ['required', ...$host, $this->reachable(...)],
@@ -148,6 +158,14 @@ final class ConnectionRequest extends FormRequest
 
             if ($name === 'discord' && blank($values['webhook_url'] ?? null)) {
                 $validator->errors()->add('webhook_url', __('Enter the webhook address.'));
+            }
+
+            if ($name === 'webhook' && blank($values['url'] ?? null)) {
+                $validator->errors()->add('url', __('Enter the webhook address.'));
+            }
+
+            if ($name === 'webhook' && blank($values['signing_secret'] ?? null)) {
+                $validator->errors()->add('signing_secret', __('Enter the signing secret.'));
             }
 
             if ($name === 's3' && blank($values['secret'] ?? null)) {

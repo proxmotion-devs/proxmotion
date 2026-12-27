@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Admin;
+
+use App\Domain\Networking\GenerateIpAddresses;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
+use App\Models\Cluster;
+use App\Models\IpAddress;
+use App\Models\IpPool;
+use App\Models\Location;
+use App\Models\NetworkBridge;
+use App\Models\Node;
+use App\Models\OsTemplate;
+use App\Models\Package;
+use App\Models\PlacementGroup;
+use App\Models\Server;
+use App\Models\Storage;
+use App\Models\Task;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/** Pages take about as many queries for a large inventory as for a small one. */
+class ScaleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $octet = 0;
+
+    /** @var array<string, int> how often each query ran */
+    private array $log = [];
+
+    /** @return iterable<string, array{string}> */
+    public static function pages(): iterable
+    {
+        foreach ([
+            '/admin', '/admin/servers', '/admin/tasks', '/admin/clusters', '/admin/locations', '/admin/ip-pools', '/admin/packages',
+            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/errors', '/admin/activity',
+            '/admin/notifications', '/admin/servers/create', '/admin/servers/bulk/create', '/admin/servers/operations',
+            '/admin/servers/operations/create?kind=move&node={node}', '/admin/reports/capacity', '/admin/reports/sellable', '/admin/reports/forecast',
+            '/admin/reports/traffic', '/admin/reports/servers', '/admin/reports/operations', '/admin/search?search=example',
+            '/admin/system-health', '/admin/users',
+        ] as $page) {
+            yield $page => [$page];
+        }
+    }
+
+    #[DataProvider('pages')]
+    public function test_the_queries_of_a_page_do_not_grow_with_the_inventory(string $page): void
+    {
+        Http::fake(['*' => Http::response(['data' => []])]);
+        $admin = User::factory()->withTwoFactor()->create();
+        $this->actingAs($admin);
+        $this->grow(2);
+        $page = str_replace('{node}', Node::query()->orderBy('id')->firstOrFail()->uuid, $page);
+        $this->queries($page);
+        $few = $this->queries($page);
+
+        $this->grow(8);
+        $many = $this->queries($page);
+
+        // The create form lists the free addresses of each pool, one query a pool.
+        $few += $page === '/admin/servers/create' ? 8 : 0;
+        $this->assertLessThanOrEqual($few + 3, $many, "{$page} took {$few} queries, then {$many}. Repeated: ".$this->repeated());
+    }
+
+    private function queries(string $page): int
+    {
+        Cache::flush();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get($page)->assertOk();
+        $this->log = array_count_values(array_column(DB::getQueryLog(), 'query'));
+        $count = array_sum($this->log);
+        DB::disableQueryLog();
+
+        return $count;
+    }
+
+    private function repeated(): string
+    {
+        arsort($this->log);
+
+        return (string) json_encode(array_slice($this->log, 0, 3), JSON_PRETTY_PRINT);
+    }
+
+    /** Clusters of two nodes, each with a pool, a package, a template and four servers with a task. */
+    private function grow(int $clusters): void
+    {
+        for ($i = 0; $i < $clusters; $i++) {
+            $octet = ++$this->octet;
+            $location = Location::factory()->create();
+            $cluster = Cluster::factory()->create(['location_id' => $location->id]);
+            $nodes = Node::factory()->count(2)->create(['cluster_id' => $cluster->id]);
+            $package = Package::factory()->create();
+            $template = OsTemplate::factory()->create();
+            PlacementGroup::factory()->create(['location_id' => $location->id]);
+            $pool = IpPool::factory()->create(['location_id' => $location->id, 'network' => "198.51.100.{$this->subnet($octet)}/29", 'gateway' => "198.51.100.{$this->subnet($octet, 1)}"]);
+            app(GenerateIpAddresses::class)->handle($pool);
+
+            foreach ($nodes as $node) {
+                (new Storage)->forceFill([
+                    'node_id' => $node->id, 'name' => 'local-lvm', 'type' => 'lvmthin', 'content' => ['images'], 'is_shared' => false, 'is_available' => true,
+                    'use_for_servers' => true, 'total_bytes' => 10 ** 12, 'used_bytes' => 10 ** 11,
+                ])->save();
+                (new NetworkBridge)->forceFill(['node_id' => $node->id, 'name' => 'vmbr0', 'is_active' => true])->save();
+
+                foreach (range(1, 2) as $ignored) {
+                    $server = Server::factory()->create(['node_id' => $node->id, 'package_id' => $package->id, 'os_template_id' => $template->id]);
+                    IpAddress::query()->where('ip_pool_id', $pool->id)->whereNull('server_id')->limit(1)->update(['server_id' => $server->id, 'is_primary' => true]);
+                    (new Task)->forceFill(['server_id' => $server->id, 'node_id' => $node->id, 'type' => TaskType::Start, 'status' => TaskStatus::Failed, 'error' => 'No.', 'steps' => [], 'finished_at' => now()])->save();
+                }
+            }
+        }
+    }
+
+    private function subnet(int $index, int $host = 0): int
+    {
+        return ($index * 8) + $host;
+    }
+}

@@ -7,6 +7,7 @@ namespace App\Jobs;
 use App\Domain\Errors\OperationErrors;
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Webhooks\WebhookSignature;
+use App\Enums\NotificationEvent;
 use App\Enums\WebhookDeliveryStatus;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
@@ -82,6 +83,7 @@ class DeliverWebhook implements ShouldQueue
             ])->save();
             $endpoint->forceFill(['failure_count' => 0])->save();
             app(OperationErrors::class)->webhookDelivered($endpoint);
+            app(AdminNotifier::class)->recovered(NotificationEvent::WebhookFailed, "endpoint:{$endpoint->id}");
 
             return;
         }

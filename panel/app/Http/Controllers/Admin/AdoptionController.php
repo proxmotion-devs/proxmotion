@@ -106,7 +106,7 @@ class AdoptionController extends Controller
         $billingSystem = $request->filled('billing_system') ? BillingSystem::query()->where('uuid', ScalarInput::text($request, 'billing_system'))->first() : null;
 
         $validated = $request->validate([
-            'cluster' => ['required', 'string', Rule::exists('clusters', 'uuid')],
+            'cluster' => ['required', 'string', Rule::exists('clusters', 'uuid')->whereNull('deleted_at')],
             'vmid' => ['required', 'integer', 'min:100'],
             'billing_system' => ['nullable', 'required_with:external_id,external_client_id', 'string', Rule::exists('billing_systems', 'uuid')],
             'external_id' => ['nullable', 'string', 'max:191', Rule::unique('servers', 'live_external_id')->where('billing_system_id', $billingSystem?->id)],

@@ -1,13 +1,30 @@
 import { useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
-import type { AddressPoolOption, ServerAddress } from '@/types/admin';
+import type {
+    AddressPoolOption,
+    RefusedPool,
+    ServerAddress,
+} from '@/types/admin';
 import { addresses as action } from '@/routes/admin/servers';
 export type ServerAddressesProps = {
     server: string;
     addresses: ServerAddress[];
     pools: AddressPoolOption[];
+    /** The location's pools the server cannot use, with why. */
+    refused?: RefusedPool[];
+    /** Why the anti-spoofing filters cannot work on this cluster. */
+    firewallNote?: string | null;
+    /** The guest agent cannot configure the address now: the VM is off or the agent is silent. */
+    guest?: 'stopped' | 'silent' | null;
     disabled?: boolean;
+};
+/** One address after the change, for the preview. */
+export type AddressPreview = {
+    key: string;
+    label: string;
+    state: 'kept' | 'added' | 'removed';
+    primary: boolean;
 };
 /**
  * Edit a server's addresses in one change (docs/adr/0028): remove some, add
@@ -99,7 +116,7 @@ export function useServerAddresses(props: Readonly<ServerAddressesProps>) {
             pool.vlan_tag == null
                 ? trans('Untagged')
                 : trans('VLAN :tag', { tag: String(pool.vlan_tag) });
-        return `${pool.label} ? net${index} ? ${pool.bridge} ? ${vlan}`;
+        return `${pool.label} · net${index} · ${pool.bridge} · ${vlan}`;
     };
     const poolOptions = (version: Version) => [
         { value: '', label: trans('Any pool of this network') },
@@ -175,19 +192,48 @@ export function useServerAddresses(props: Readonly<ServerAddressesProps>) {
             : [...removed.value, address];
     };
 
-    const addRow = () =>
+    /** IPv4 pools without a free address; IPv6 pools make addresses on demand. */
+    const exhausted = computed(() =>
+        props.pools.filter((pool) => pool.free === 0),
+    );
+    const canAdd = computed(() => props.pools.length > exhausted.value.length);
+
+    const addRow = (address?: string) => {
+        const version: Version = address?.includes(':')
+            ? 6
+            : address
+              ? 4
+              : (VERSIONS.find((candidate) =>
+                    props.pools.some(
+                        (pool) => pool.version === candidate && pool.free !== 0,
+                    ),
+                ) ?? 4);
+        const id = nextRowId++;
+
         rows.value.push({
-            id: nextRowId++,
-            ip_version: poolVersions.value[0] ?? 4,
+            id,
+            ip_version: version,
             pool: '',
-            specific: false,
-            address: '',
+            specific: typeof address === 'string',
+            address: address ?? '',
         });
+
+        // The first address of a version is its primary.
+        if (currentPrimary(version) === null && primary.value[version] === null)
+            primary.value[version] = `${ROW}${id}`;
+    };
 
     /** A row that leaves its version is no longer its primary. */
     const unchoose = (row: Row) => {
         if (primary.value[row.ip_version] === `${ROW}${row.id}`) {
-            primary.value[row.ip_version] = currentPrimary(row.ip_version);
+            const other = rows.value.find(
+                (candidate) =>
+                    candidate.id !== row.id &&
+                    candidate.ip_version === row.ip_version,
+            );
+            primary.value[row.ip_version] =
+                currentPrimary(row.ip_version) ??
+                (other ? `${ROW}${other.id}` : null);
         }
     };
 
@@ -201,15 +247,58 @@ export function useServerAddresses(props: Readonly<ServerAddressesProps>) {
         row.ip_version = value === '6' ? 6 : 4;
         row.pool = '';
         row.address = '';
+        if (primary.value[row.ip_version] === null)
+            primary.value[row.ip_version] = `${ROW}${row.id}`;
     };
 
-    const openDialog = () => {
+    /** With an address (seen inside the server), a row for exactly that one. */
+    const openDialog = (address?: string) => {
         form.clearErrors();
         removed.value = [];
         rows.value = [];
         primary.value = { 4: currentPrimary(4), 6: currentPrimary(6) };
+        if (typeof address === 'string') addRow(address);
+        // Nothing to edit yet: start with the address the server is missing.
+        else if (props.addresses.length === 0 && canAdd.value) addRow();
         open.value = true;
     };
+
+    const preview = computed((): AddressPreview[] => {
+        const chosen = Object.values(primary.value);
+
+        return [
+            ...props.addresses.map((address) => ({
+                key: address.address,
+                label: address.address,
+                state: removed.value.includes(address.address)
+                    ? ('removed' as const)
+                    : ('kept' as const),
+                primary:
+                    chosen.includes(address.address) &&
+                    !removed.value.includes(address.address),
+            })),
+            ...rows.value.map((row) => ({
+                key: `${ROW}${row.id}`,
+                label:
+                    row.specific && row.address.trim() !== ''
+                        ? row.address.trim()
+                        : trans('Next free IPv:version address', {
+                              version: String(row.ip_version),
+                          }),
+                state: 'added' as const,
+                primary: chosen.includes(`${ROW}${row.id}`),
+            })),
+        ];
+    });
+
+    /** Why the button does nothing, as an English key; null while it works. */
+    const blockedReason = computed((): string | null =>
+        props.disabled
+            ? 'Addresses can be changed once the running task has ended and the VM is where the panel recorded it.'
+            : props.addresses.length === 0 && !canAdd.value
+              ? 'No pool of the location can give this server an address.'
+              : null,
+    );
 
     const changed = computed(
         () =>
@@ -280,6 +369,11 @@ export function useServerAddresses(props: Readonly<ServerAddressesProps>) {
         removeRow,
         setVersion,
         openDialog,
+        changed,
+        exhausted,
+        canAdd,
+        preview,
+        blockedReason,
         submit,
         errors,
         rowError,

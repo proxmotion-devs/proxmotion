@@ -116,7 +116,7 @@ export function useServerIpv4(
             candidate.vlan_tag == null
                 ? trans('Untagged')
                 : trans('VLAN :tag', { tag: String(candidate.vlan_tag) });
-        return `net${index} ? ${candidate.bridge} ? ${vlan}`;
+        return `net${index} · ${candidate.bridge} · ${vlan}`;
     };
     const canChoose = (address: string) =>
         addresses.value.length > 0 ||

@@ -99,7 +99,7 @@ services:
       CONSOLE_PROXY_SECRET: "${CONSOLE_PROXY_SECRET:?Set a random CONSOLE_PROXY_SECRET for the development stack}"
 
   nginx:
-    image: nginx:1.29-alpine
+    image: nginx:1.30-alpine
     ports:
       - "127.0.0.1:8000:80"
     volumes:

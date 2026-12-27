@@ -12,6 +12,7 @@ import Heading from '@/components/Heading.vue';
 import ManagedUpgrade from '@/components/admin/ManagedUpgrade.vue';
 import CopyButton from '@/components/admin/CopyButton.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
+import HostSoftwareReport from '@/components/admin/HostSoftwareReport.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 
@@ -28,6 +29,7 @@ defineOptions({
 const props = defineProps<Props>();
 const {
     findings,
+    hostSoftware,
     vulnerabilityStatus,
     reviewFix,
     canInstall,
@@ -162,7 +164,12 @@ const {
                             target="_blank"
                             rel="noopener noreferrer"
                             class="underline"
-                            >{{ row.id }}</a
+                            >{{ row.cve ?? row.id }}</a
+                        >
+                        <span
+                            v-if="row.published"
+                            class="text-muted-foreground"
+                            >{{ row.published }}</span
                         >
                     </div>
                     <p
@@ -189,6 +196,14 @@ const {
                 </p>
             </article>
         </section>
+        <HostSoftwareReport
+            v-if="hostSoftware"
+            :report="hostSoftware"
+            :remediated="[
+                ...hostSoftware.remediated,
+                ...(vulnerabilities?.remediated ?? []),
+            ]"
+        />
         <div
             class="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
         >

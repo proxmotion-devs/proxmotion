@@ -13,6 +13,8 @@ export function createPanelClient({ baseUrl, secret, fetchImpl = fetch, timeoutM
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
                 'X-Console-Proxy-Secret': secret,
+                // Shown on the panel's Updates page (docs/adr/0095).
+                'X-Node-Version': process.versions.node,
             },
             body: JSON.stringify(body),
             signal: AbortSignal.timeout(timeoutMs),

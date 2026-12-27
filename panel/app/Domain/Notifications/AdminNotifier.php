@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Notifications;
 
-use App\Domain\Access\AccessScope;
 use App\Domain\Errors\ErrorCatalog;
-use App\Domain\Settings\PanelSettings;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
 use App\Enums\UsageAction;
 use App\Enums\UsageKind;
-use App\Jobs\SendChatMessage;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Cluster;
@@ -24,22 +21,23 @@ use App\Models\WebhookDelivery;
 use App\Notifications\AdminAlert;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Throwable;
 
 /**
  * Emails administrators about events (docs/adr/0044): each administrator gets
  * the events they chose, the further recipients of Panel settings get all of
- * them. No mail is sent while email notifications are off. Telegram and
- * Discord get the events chosen for them (docs/adr/0082). A notification
+ * them. No mail is sent while email notifications are off. Telegram,
+ * Discord and the webhook get the events chosen for them (docs/adr/0082).
+ * All are kept on the Notifications page (docs/adr/0096). A notification
  * problem never changes the outcome of the operation that caused it.
  */
 final class AdminNotifier
 {
     /** Errors in mails are shortened to this many characters. */
     private const int ERROR_LENGTH = 500;
+
+    public function __construct(private readonly Notices $notices) {}
 
     public function taskFailed(Task $task): void
     {
@@ -246,7 +244,7 @@ final class AdminNotifier
                 ...$lines,
             ],
             route('admin.clusters.show', $cluster),
-        ));
+        ), key: "cluster:{$cluster->id}");
     }
 
     /**
@@ -317,7 +315,26 @@ final class AdminNotifier
                 ['Review the affected packages and available fixes on Updates.'],
             ],
             route('admin.updates.index'),
-        ));
+        ), key: 'packages');
+    }
+
+    /**
+     * Notices about the software the panel runs on, seen for the first time (docs/adr/0095).
+     *
+     * @param  non-empty-list<array{key: string, name: string, detail: string|null, critical: bool}>  $notices
+     */
+    public function hostAdvisories(array $notices): void
+    {
+        $this->send(NotificationEvent::ComponentVulnerability, null, Permission::UpdatesManage, fn () => new AdminAlert(
+            NotificationEvent::ComponentVulnerability,
+            'Security notices about the host software: :count',
+            ['count' => count($notices)],
+            [
+                ...array_map(fn (array $notice): array => [':name: :detail', ['name' => $notice['name'], 'detail' => $notice['detail'] ?? '']], array_slice($notices, 0, 20)),
+                ['Review the affected software and the vendors\' guidance on Updates.'],
+            ],
+            route('admin.updates.index'),
+        ), key: 'host');
     }
 
     public function panelUpdate(string $version): void
@@ -376,65 +393,31 @@ final class AdminNotifier
         ));
     }
 
+    /** A state is over (docs/adr/0096 §3): the cluster answers again, the webhook arrives. */
+    public function recovered(NotificationEvent $event, ?string $key = null): void
+    {
+        try {
+            $this->notices->recovered($event, $key);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
     /**
-     * @param  Closure(): (AdminAlert|null)  $alert  the mail, made only when it is sent; null to send none
+     * @param  Closure(): (AdminAlert|null)  $alert  null to send none
      * @param  Model|null  $about  the record it is about: only administrators who have it in scope get it (docs/adr/0067 §2.8)
      * @param  Permission  $needs  the permission to see what it is about
      * @param  string|null  $throttle  events with the same key are sent once per throttle window
      * @param  Permission|null  $also  a second permission they need
+     * @param  string|null  $key  like $throttle, for events that are always news
      */
-    private function send(NotificationEvent $event, ?Model $about, Permission $needs, Closure $alert, ?string $throttle = null, ?Permission $also = null): void
+    private function send(NotificationEvent $event, ?Model $about, Permission $needs, Closure $alert, ?string $throttle = null, ?Permission $also = null, ?string $key = null): void
     {
         try {
-            $mail = (bool) PanelSettings::get('notifications_enabled');
-            $chats = Chats::wanting($event);
-
-            if (! $mail && $chats === []) {
-                return;
-            }
-
             $notification = $alert();
 
-            if ($notification === null) {
-                return;
-            }
-
-            $minutes = (int) PanelSettings::get('notification_throttle_minutes');
-
-            if ($throttle !== null && ! Cache::add("notifications:{$event->value}:{$throttle}", true, now()->addMinutes($minutes))) {
-                return;
-            }
-
-            foreach ($chats as $chat) {
-                SendChatMessage::dispatch($chat, $notification)->afterCommit();
-            }
-
-            if (! $mail) {
-                return;
-            }
-
-            $admins = User::query()
-                ->whereNotNull('email_verified_at')
-                ->whereNull('disabled_at')
-                ->with('role')
-                ->get()
-                ->filter(fn (User $user) => $user->wantsNotification($event)
-                    && $user->hasPermission($needs)
-                    && ($also === null || $user->hasPermission($also))
-                    && ($about === null || AccessScope::for($user)->allows($about)));
-
-            Notification::send($admins, $notification);
-
-            /** @var list<string> $recipients */
-            $recipients = PanelSettings::get('notification_recipients');
-
-            // Not twice to an administrator who already got it.
-            $sent = $admins->pluck('email')->map(fn (string $email) => Str::lower(trim($email)))->all();
-
-            foreach ($recipients as $address) {
-                if (! in_array(Str::lower(trim($address)), $sent, true)) {
-                    Notification::route('mail', $address)->notify($notification);
-                }
+            if ($notification !== null) {
+                $this->notices->raise($notification, $event, $about, $needs, $also, $throttle ?? $key, $throttle !== null);
             }
         } catch (Throwable $e) {
             report($e);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Infrastructure;
 
 use App\Domain\Notifications\AdminNotifier;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\DriftType;
 use App\Enums\GuestType;
 use App\Enums\ServerStatus;
@@ -17,6 +18,7 @@ use App\Models\ServerMove;
 use App\Models\Task;
 use App\Models\TemplateCopy;
 use App\Proxmox\Data\VmResource;
+use Carbon\CarbonInterface;
 
 /**
  * Compares a cluster's servers with the guests the sync just read from
@@ -179,7 +181,7 @@ final readonly class DriftDetector
             $key = "{$type->value}:{$vmid}";
             $seen[$key] = true;
             $drift = $open->get($key) ?? new ServerDrift;
-            $new += $drift->exists ? 0 : 1;
+            $new += $this->becomesVisible($drift, $type, $expected, $now) ? 1 : 0;
 
             $drift->forceFill([
                 'cluster_id' => $cluster->id,
@@ -206,5 +208,30 @@ final readonly class DriftDetector
         if ($new > 0) {
             $this->notifier->driftDetected($cluster, $new);
         }
+    }
+
+    /**
+     * Whether administrators see the difference from now on: a server that was
+     * shut down only after the grace period (ServerDrift::scopeVisible()).
+     *
+     * @param  array<string, mixed>|null  $expected
+     */
+    private function becomesVisible(ServerDrift $drift, DriftType $type, ?array $expected, CarbonInterface $now): bool
+    {
+        $grace = $type === DriftType::PowerMismatch && ($expected['status'] ?? null) === 'running'
+            ? (int) PanelSettings::get('drift_stopped_grace_minutes')
+            : 0;
+
+        if (! $drift->exists) {
+            return $grace === 0;
+        }
+
+        if ($grace === 0 || $drift->dismissed_at !== null) {
+            return false;
+        }
+
+        $visibleFrom = $drift->first_seen_at->copy()->addMinutes($grace);
+
+        return $visibleFrom->lessThanOrEqualTo($now) && $visibleFrom->greaterThan($drift->last_seen_at);
     }
 }

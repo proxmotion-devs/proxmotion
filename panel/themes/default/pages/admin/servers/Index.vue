@@ -56,6 +56,11 @@ const {
             />
             <div class="flex flex-wrap gap-2">
                 <Button variant="outline" as-child>
+                    <Link :href="screenLinks.bulkOperations()">{{
+                        $t('Bulk operations')
+                    }}</Link>
+                </Button>
+                <Button variant="outline" as-child>
                     <Link :href="screenLinks.createBatch()">{{
                         $t('Bulk create servers')
                     }}</Link>

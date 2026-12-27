@@ -3,11 +3,13 @@ import { Head, Link } from '@inertiajs/vue3';
 import {
     screenLinks,
     useServerList,
+    useBulkActions,
     useBulkTermination,
     type ServerListProps,
 } from '@proxmotion/theme-sdk';
 const props = defineProps<ServerListProps>();
 const list = useServerList(props);
+const { actions } = useBulkActions(list);
 const { filters, statusFilter, statusOptions, toggleTerminated, table } = list;
 const { applied, draft, pending } = filters;
 const { selected, state, canSelectAll, toggleAll, canSelect, toggle } =
@@ -43,6 +45,9 @@ function powerLabel(power: string | null | undefined) {
             }}</Link>
             <Link :href="screenLinks.createBatch()">{{
                 $t('Bulk create servers')
+            }}</Link>
+            <Link :href="screenLinks.bulkOperations()">{{
+                $t('Bulk operations')
             }}</Link>
             <Link :href="screenLinks.adopt()">{{
                 $t('Adopt existing VM')
@@ -119,6 +124,12 @@ function powerLabel(power: string | null | undefined) {
                         "
                     />
                     {{ $t('Select eligible servers on this page') }}</label
+                >
+                <Link
+                    v-for="action in actions"
+                    :key="action.key"
+                    :href="action.href"
+                    >{{ $t(action.label) }}</Link
                 >
                 <button
                     v-if="selected.length"

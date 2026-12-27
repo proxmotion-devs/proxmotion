@@ -11,8 +11,17 @@ const props = defineProps<
         submitLabel: string;
     }
 >();
-const { open, openDialog, form, inputId, confirm, cancel, canConfirm, error } =
-    useServerConfirmation(props);
+const {
+    open,
+    openDialog,
+    form,
+    inputId,
+    canWriteOff,
+    confirm,
+    cancel,
+    canConfirm,
+    error,
+} = useServerConfirmation(props);
 const dialog = ref<HTMLDialogElement>();
 watch(
     open,
@@ -35,6 +44,19 @@ watch(
         <form @submit.prevent="confirm">
             <h2>{{ $t(title) }}</h2>
             <p>{{ $t(description) }}</p>
+            <label v-if="canWriteOff"
+                ><input type="checkbox" v-model="form.node_gone" />{{
+                    $t(
+                        'It is gone for good: delete the server from the panel only',
+                    )
+                }}
+                ·
+                {{
+                    $t(
+                        'Its node cannot be reached. Tick this only if the machine will never run again: its IP addresses become free for other servers, and backups on it are lost.',
+                    )
+                }}</label
+            >
             <label :for="inputId"
                 >{{ $t('Hostname') }} · <strong>{{ hostname }}</strong></label
             >

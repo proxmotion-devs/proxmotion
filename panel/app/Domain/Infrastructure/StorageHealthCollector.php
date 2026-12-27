@@ -6,6 +6,7 @@ namespace App\Domain\Infrastructure;
 
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\NotificationEvent;
 use App\Enums\StorageHealth;
 use App\Models\Cluster;
 use App\Models\Node;
@@ -84,7 +85,18 @@ final readonly class StorageHealthCollector
 
         if ($lines !== []) {
             $this->notifier->storageUnhealthy($cluster, $lines);
+        } elseif (! self::unhealthy($cluster)) {
+            $this->notifier->recovered(NotificationEvent::StorageUnhealthy, "cluster:{$cluster->id}");
         }
+    }
+
+    private static function unhealthy(Cluster $cluster): bool
+    {
+        $bad = [StorageHealth::Warning, StorageHealth::Critical];
+        $nodes = $cluster->nodes()->pluck('id');
+
+        return Storage::query()->whereIn('node_id', $nodes)->where('is_available', true)->whereIn('health', $bad)->exists()
+            || NodeDisk::query()->whereIn('node_id', $nodes)->where('is_present', true)->whereIn('health', $bad)->exists();
     }
 
     /**

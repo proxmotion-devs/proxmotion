@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Dashboard\Overview;
+use App\Domain\Infrastructure\ClusterRemover;
+use App\Domain\Infrastructure\NodeNotRemovable;
 use App\Domain\Infrastructure\PermissionChecker;
 use App\Domain\Notes\InternalNotes;
 use App\Domain\Settings\PanelSettings;
@@ -21,15 +23,16 @@ use App\Models\NetworkBridge;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\ProxmoxTemplate;
-use App\Models\ServerMove;
 use App\Models\Storage;
 use App\Models\TemplateCopy;
+use App\Models\User;
 use App\Provisioning\Placement\NodePlacer;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\Exceptions\ProxmoxTlsVerificationFailed;
 use App\Proxmox\ProxmoxClientFactory;
 use App\Proxmox\ProxmoxConnection;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -52,6 +55,7 @@ class ClusterController extends Controller
                 ->orderBy('name')
                 ->get()
                 ->map(fn (Cluster $cluster) => $this->clusterProps($cluster)),
+            'removedNodes' => $this->removedNodes(),
             'locations' => $this->locationOptions(),
         ]);
     }
@@ -360,35 +364,49 @@ class ClusterController extends Controller
         return back();
     }
 
-    public function destroy(Request $request, Cluster $cluster): RedirectResponse
+    /**
+     * Remove it from the panel with its nodes; its history stays (docs/adr/0057 §7).
+     */
+    public function destroy(Request $request, Cluster $cluster, ClusterRemover $remover, #[CurrentUser] User $admin): RedirectResponse
     {
-        $servers = $cluster->servers()->count();
-
-        if ($servers > 0) {
-            $this->toast('error', ':count servers belong to this cluster (deleted ones included), so it cannot be removed.', ['count' => (string) $servers]);
-
-            return back();
-        }
-
-        // A move from or to the cluster is kept as the server's history, and a
-        // move still running holds its target VMID and addresses (docs/adr/0037).
-        $moves = ServerMove::query()->inScope()
-            ->where(fn ($query) => $query->where('source_cluster_id', $cluster->id)->orWhere('target_cluster_id', $cluster->id))
-            ->count();
-
-        if ($moves > 0) {
-            $this->toast('error', ':count server moves from or to this cluster are recorded, so it cannot be removed.', ['count' => (string) $moves]);
+        try {
+            $remover->remove($cluster, $admin, self::auditedConnection($cluster), $request->ip());
+        } catch (NodeNotRemovable $e) {
+            $this->toast('error', $e->getMessage(), $e->replace);
 
             return back();
         }
-
-        AuditLog::record('cluster.deleted', $request->user(), $cluster, self::auditedConnection($cluster), $request->ip());
-        InternalNotes::forget($cluster);
-        $cluster->delete();
 
         $this->toast('success', 'Cluster removed from the panel. Nothing was changed on Proxmox.');
 
         return to_route('admin.clusters.index');
+    }
+
+    /**
+     * Nodes removed from the panel, the latest first (docs/adr/0057 §9).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function removedNodes(): array
+    {
+        $nodes = Node::query()->inScope()->onlyTrashed()
+            ->with(['cluster:id,name,location_id,deleted_at', 'cluster.location:id,name'])
+            ->withCount('servers')
+            ->latest('deleted_at')->latest('id')
+            ->limit(100)
+            ->get();
+
+        return array_values($nodes->map(fn (Node $node) => [
+            'uuid' => $node->uuid,
+            'name' => $node->name,
+            'address' => $node->address,
+            'cluster' => $node->cluster->name,
+            'cluster_removed' => $node->cluster->trashed(),
+            'location' => $node->cluster->location->name,
+            'servers' => (int) $node->getAttribute('servers_count'),
+            'last_seen_at' => $node->last_seen_at?->toIso8601String(),
+            'removed_at' => $node->deleted_at?->toIso8601String(),
+        ])->all());
     }
 
     /**

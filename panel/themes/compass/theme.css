@@ -109,6 +109,21 @@
 .compass-panel {
     color-scheme: dark;
 }
+/* Nothing may push a phone's page sideways. */
+#main-content {
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+#main-content nav {
+    flex-wrap: wrap;
+}
+#main-content :is(input, select, textarea) {
+    max-width: 100%;
+}
+#main-content pre {
+    max-width: 100%;
+    overflow-x: auto;
+}
 .compass-panel h1 {
     font-size: clamp(1.6rem, 4vw, 2.6rem);
     font-weight: 650;

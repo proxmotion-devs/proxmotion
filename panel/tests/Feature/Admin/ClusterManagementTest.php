@@ -78,7 +78,7 @@ class ClusterManagementTest extends AdminTestCase
         $this->put(route('admin.clusters.update', $cluster), $this->payload($location, ['name' => 'fra2-cluster', 'token_secret' => 'another-secret']))->assertSessionHasNoErrors();
         $this->delete(route('admin.clusters.destroy', $cluster));
 
-        $this->assertModelMissing($cluster);
+        $this->assertSoftDeleted($cluster);
         $entries = AuditLog::query()->orderBy('id')->get();
         $this->assertSame(['cluster.created', 'cluster.updated', 'cluster.deleted'], $entries->pluck('action')->all());
         $this->assertSame([$this->admin->id], $entries->pluck('user_id')->unique()->all());
@@ -420,8 +420,52 @@ class ClusterManagementTest extends AdminTestCase
 
         $this->delete(route('admin.clusters.destroy', $cluster))->assertRedirect(route('admin.clusters.index'));
 
-        $this->assertModelMissing($cluster);
+        $this->assertSoftDeleted($cluster);
+        $removed = Cluster::withTrashed()->findOrFail($cluster->id);
+        $this->assertSame('', $removed->token_secret);
+        $this->assertFalse($removed->is_active);
         Http::assertNothingSent();
+        $this->get(route('admin.clusters.show', $cluster))->assertNotFound();
+
+        // Its location goes too, as nothing points at the removed cluster.
+        $this->delete(route('admin.locations.destroy', $cluster->location))->assertRedirect(route('admin.locations.index'));
+        $this->assertModelMissing($cluster);
+    }
+
+    public function test_an_unreachable_cluster_with_deleted_servers_is_removed_and_kept_as_their_history()
+    {
+        Http::preventStrayRequests()->fake();
+        $cluster = Cluster::factory()->create(['name' => 'gone']);
+        $cluster->forceFill(['last_sync_error' => 'Could not reach Proxmox'])->save();
+        $node = Node::factory()->for($cluster)->create(['name' => 'pve9']);
+        $server = Server::factory()->for($node)->create(['cluster_id' => $cluster->id, 'location_id' => $cluster->location_id, 'status' => ServerStatus::Active]);
+
+        $this->delete(route('admin.clusters.destroy', $cluster))->assertRedirect();
+        $this->assertNotSoftDeleted($cluster);
+
+        $server->forceFill(['status' => ServerStatus::Terminated])->save();
+        $this->delete(route('admin.clusters.destroy', $cluster))->assertRedirect(route('admin.clusters.index'));
+
+        $this->assertSoftDeleted($cluster);
+        $this->assertSoftDeleted($node);
+        $this->assertTrue($server->refresh()->cluster->is($cluster));
+        $this->get(route('admin.servers.show', $server))->assertOk();
+        $this->get(route('admin.tasks.index'))->assertOk();
+        $this->get(route('admin.servers.create'))->assertOk();
+        $this->get(route('admin.clusters.index'))->assertInertia(fn ($page) => $page
+            ->has('clusters', 0)
+            ->has('removedNodes', 1)
+            ->where('removedNodes.0.name', 'pve9')
+            ->where('removedNodes.0.cluster', 'gone')
+            ->where('removedNodes.0.cluster_removed', true)
+            ->where('removedNodes.0.servers', 1));
+
+        // The location holds that history, so it stays.
+        $this->delete(route('admin.locations.destroy', $cluster->location))->assertRedirect();
+        $this->assertModelExists($cluster->location);
+        // A sync queued before does not bring its nodes back.
+        $this->assertFalse(app(ClusterSynchronizer::class)->sync($cluster));
+        $this->assertSoftDeleted($node);
     }
 
     private function moveTo(Cluster $target, ServerMoveStatus $status): ServerMove
@@ -471,8 +515,9 @@ class ClusterManagementTest extends AdminTestCase
 
         $this->delete(route('admin.clusters.destroy', $source))->assertRedirect();
 
-        $this->assertModelExists($source);
+        $this->assertSoftDeleted($source);
         $this->assertModelExists($move);
+        $this->assertTrue($move->refresh()->sourceCluster->is($source));
     }
 
     public function test_the_database_refuses_to_delete_the_places_of_a_move()

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 const props = defineProps<ObservedAddressesProps>();
 const { loading, reload, stateLabels, stateTones, formatDateTime } =
     useObservedAddresses(props);
+defineEmits<{ assign: [address: string] }>();
 </script>
 
 <template>
@@ -27,7 +28,7 @@ const { loading, reload, stateLabels, stateTones, formatDateTime } =
                 <p class="text-xs text-muted-foreground">
                     {{
                         $t(
-                            'What the guest agent reports. For comparison only: nothing here is assigned or changed.',
+                            'What the guest agent reports, for comparison. Nothing is assigned or changed until you do it.',
                         )
                     }}
                 </p>
@@ -116,6 +117,18 @@ const { loading, reload, stateLabels, stateTones, formatDateTime } =
                             class="text-xs text-muted-foreground"
                             >{{ address.pool }}</span
                         >
+                        <Button
+                            v-if="
+                                canAssign &&
+                                address.pool &&
+                                address.state === 'unmanaged'
+                            "
+                            variant="outline"
+                            size="sm"
+                            @click="$emit('assign', address.address)"
+                        >
+                            {{ $t('Assign…') }}
+                        </Button>
                     </p>
                 </li>
                 <li

@@ -439,10 +439,35 @@ const removeItem = networkRemoval.pool;
         :processing="addressForm.processing"
         @submit="submitAddress"
     >
-        <Label class="flex items-center gap-3 font-normal">
-            <Checkbox v-model="addressForm.is_reserved" />
-            {{ $t('Reserved (never assigned to new servers)') }}
-        </Label>
+        <p
+            v-if="editingAddress?.server"
+            class="flex flex-wrap items-center gap-2 text-sm"
+            data-test="address-assigned"
+        >
+            <StatusBadge tone="success" label="Assigned" />
+            <Link
+                :href="screenLinks.showServer(editingAddress.server.uuid)"
+                class="font-medium hover:underline"
+            >
+                {{ editingAddress.server.hostname }}
+            </Link>
+        </p>
+        <div class="grid gap-1">
+            <Label class="flex items-center gap-3 font-normal">
+                <Checkbox v-model="addressForm.is_reserved" />
+                {{ $t('Reserved (never assigned to new servers)') }}
+            </Label>
+            <p
+                v-if="editingAddress?.server"
+                class="text-sm text-muted-foreground"
+            >
+                {{
+                    $t(
+                        'It stays on this server. Reserving it only keeps it from new servers once it is released.',
+                    )
+                }}
+            </p>
+        </div>
         <FormField
             label="MAC address"
             for="mac_address"
@@ -453,7 +478,9 @@ const removeItem = networkRemoval.pool;
                 id="mac_address"
                 v-model="addressForm.mac_address"
                 class="font-mono"
-                placeholder="02:00:00:aa:bb:cc"
+                :placeholder="
+                    editingAddress?.server?.mac_address ?? '02:00:00:aa:bb:cc'
+                "
             />
         </FormField>
         <FormField label="Notes" for="notes" :error="addressForm.errors.notes">

@@ -1,7 +1,7 @@
 import { useForm } from '@inertiajs/vue3';
 import { actionErrors } from '@/lib/actionErrors';
 import { useTypedConfirmation } from '@/composables/useTypedConfirmation';
-import { ref, toRef, useId } from 'vue';
+import { computed, ref, toRef, useId } from 'vue';
 import { destroy, rebuild, trialReset } from '@/routes/admin/servers';
 
 export type ServerConfirmationProps = {
@@ -10,6 +10,8 @@ export type ServerConfirmationProps = {
     hostname: string;
     description: string;
     disabled?: boolean;
+    /** Its node or cluster is out of reach: it may be deleted from the panel alone. */
+    nodeLost?: boolean;
 };
 export function useServerConfirmation(
     props: Readonly<ServerConfirmationProps>,
@@ -18,7 +20,10 @@ export function useServerConfirmation(
         ({ terminate: destroy, rebuild, 'trial-reset': trialReset })[
             props.operation
         ](props.server);
-    const form = useForm({ confirm_hostname: '' });
+    const form = useForm({ confirm_hostname: '', node_gone: false });
+    const canWriteOff = computed(
+        () => props.operation === 'terminate' && props.nodeLost === true,
+    );
     const inputId = `confirm-hostname-${useId()}`;
 
     const error = ref<string | null>(null);
@@ -39,6 +44,8 @@ export function useServerConfirmation(
             const feedback = actionErrors((message) => {
                 error.value = message;
             });
+            // Back in reach since it was ticked: deleted as usual.
+            if (!canWriteOff.value) form.node_gone = false;
             form.submit(route(), {
                 preserveScroll: true,
                 ...feedback,
@@ -56,12 +63,14 @@ export function useServerConfirmation(
         if (form.processing || open.value) return;
         form.clearErrors();
         error.value = null;
+        form.node_gone = false;
         choose();
     }
 
     return {
         form,
         inputId,
+        canWriteOff,
         error,
         open,
         openDialog,

@@ -6,6 +6,7 @@ namespace App\Domain\Installation;
 
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\NotificationEvent;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -161,6 +162,9 @@ final class PanelUpdates
             unset($state['failed']);
             $target = $this->newer($state);
             $this->save($state);
+            if ($target === null) {
+                $this->notifier->recovered(NotificationEvent::PanelUpdate);
+            }
             if ($target !== null && ! in_array($target, $state['announced'] ?? [], true) && PanelSettings::get('notifications_enabled')) {
                 $this->notifier->panelUpdate($target);
                 $state['announced'] = array_slice([$target, ...($state['announced'] ?? [])], 0, 30);
