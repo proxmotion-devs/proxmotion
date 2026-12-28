@@ -6,6 +6,7 @@ namespace App\Proxmox\Resources;
 
 use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\BridgeInfo;
+use App\Proxmox\Data\DirectoryMount;
 use App\Proxmox\Data\DiskInfo;
 use App\Proxmox\Data\DiskSmart;
 use App\Proxmox\Data\NodeCertificate;
@@ -17,6 +18,7 @@ use App\Proxmox\Data\NodeStatus;
 use App\Proxmox\Data\NodeSystem;
 use App\Proxmox\Data\ThinPoolInfo;
 use App\Proxmox\Data\Upid;
+use App\Proxmox\Data\VolumeGroupInfo;
 use App\Proxmox\Data\ZfsPoolInfo;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
@@ -171,21 +173,13 @@ final readonly class NodesResource
     /**
      * The node's LVM volume groups with the devices of their physical volumes.
      *
-     * @return array<string, list<string>>
+     * @return list<VolumeGroupInfo>
      */
     public function volumeGroups(string $node): array
     {
         $tree = $this->client->get('/nodes/'.rawurlencode($node).'/disks/lvm');
-        $groups = [];
 
-        foreach (ClusterResource::listOfArrays(is_array($tree) ? ($tree['children'] ?? []) : []) as $group) {
-            $groups[(string) ($group['name'] ?? '')] = array_map(
-                fn (array $volume) => (string) ($volume['name'] ?? ''),
-                ClusterResource::listOfArrays($group['children'] ?? []),
-            );
-        }
-
-        return $groups;
+        return array_map(VolumeGroupInfo::fromArray(...), self::poolRows(is_array($tree) ? ($tree['children'] ?? null) : null));
     }
 
     /**
@@ -214,19 +208,29 @@ final readonly class NodesResource
     /**
      * The directories Proxmox mounted for directory storages, with their device.
      *
-     * @return array<string, string>
+     * @return list<DirectoryMount>
      */
     public function directoryMounts(string $node): array
     {
-        $mounts = [];
+        return array_map(
+            DirectoryMount::fromArray(...),
+            self::poolRows($this->client->get('/nodes/'.rawurlencode($node).'/disks/directory')),
+        );
+    }
 
-        foreach (ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/disks/directory')) as $mount) {
-            if (is_string($mount['path'] ?? null) && is_string($mount['device'] ?? null)) {
-                $mounts[$mount['path']] = $mount['device'];
-            }
+    /**
+     * A broken list must never mark all the node's pools missing.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function poolRows(mixed $data): array
+    {
+        $rows = ClusterResource::listOfArrays($data);
+        if (! is_array($data) || ! array_is_list($data) || count($rows) !== count($data)) {
+            throw new ProxmoxException('Incomplete storage pool list.');
         }
 
-        return $mounts;
+        return $rows;
     }
 
     /**
@@ -247,7 +251,7 @@ final readonly class NodesResource
     {
         return array_map(
             ThinPoolInfo::fromArray(...),
-            ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/disks/lvmthin')),
+            self::poolRows($this->client->get('/nodes/'.rawurlencode($node).'/disks/lvmthin')),
         );
     }
 

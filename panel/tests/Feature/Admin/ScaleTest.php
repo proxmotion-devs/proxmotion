@@ -13,6 +13,7 @@ use App\Models\IpPool;
 use App\Models\Location;
 use App\Models\NetworkBridge;
 use App\Models\Node;
+use App\Models\NodePool;
 use App\Models\OsTemplate;
 use App\Models\Package;
 use App\Models\PlacementGroup;
@@ -42,7 +43,7 @@ class ScaleTest extends TestCase
     {
         foreach ([
             '/admin', '/admin/servers', '/admin/tasks', '/admin/clusters', '/admin/locations', '/admin/ip-pools', '/admin/packages',
-            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/maintenance-windows', '/admin/node-disks', '/admin/errors', '/admin/activity',
+            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/maintenance-windows', '/admin/node-disks', '/admin/node-pools', '/admin/errors', '/admin/activity',
             '/admin/notifications', '/admin/servers/create', '/admin/servers/bulk/create', '/admin/servers/operations',
             '/admin/servers/operations/create?kind=move&node={node}', '/admin/reports/capacity', '/admin/reports/sellable', '/admin/reports/forecast',
             '/admin/reports/traffic', '/admin/reports/servers', '/admin/reports/operations', '/admin/search?search=example',
@@ -106,6 +107,10 @@ class ScaleTest extends TestCase
             app(GenerateIpAddresses::class)->handle($pool);
 
             foreach ($nodes as $node) {
+                (new NodePool)->forceFill([
+                    'node_id' => $node->id, 'kind' => 'lvmthin', 'volume_group' => 'pve', 'name' => 'data',
+                    'devices' => ['/dev/sda3'], 'details' => ['state' => 'a'], 'storages' => ['local-lvm'],
+                ])->save();
                 (new Storage)->forceFill([
                     'node_id' => $node->id, 'name' => 'local-lvm', 'type' => 'lvmthin', 'content' => ['images'], 'is_shared' => false, 'is_available' => true,
                     'use_for_servers' => true, 'total_bytes' => 10 ** 12, 'used_bytes' => 10 ** 11,

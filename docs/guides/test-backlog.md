@@ -2762,6 +2762,16 @@ three-node cluster, unless noted.
   written to it were shown as smartctl counted them. The page in all themes, its filters, the search and forgetting the disk.
 - [ ] **PD2** — Real SATA SSD and HDD, NVMe and SAS disks: the counters equal what `smartctl -a` says.
 
+### 20.2s Storage pools (ADR 0102)
+
+- [ ] **NP1** — Compare directories, volume groups, thin pools and their storages with PVE 9 on two nodes.
+  Check the request interval and the last values after a failed reading.
+- [ ] **NP2** — Check thin pool data and metadata warnings, an inactive pool and a full volume group.
+  Only the storage sends mail.
+- [ ] **NP3** — In all themes check search, filters, scope, missing and returned pools, forgetting and the activity log.
+- [ ] **NP4** — On disposable disks only, check the warning and disk identity. Verify the ext4, XFS, LVM and LVM-thin
+  commands as root and the next reading. Keep the panel token unchanged.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

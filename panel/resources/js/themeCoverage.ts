@@ -537,6 +537,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/disks/Index.test.ts'],
     },
     {
+        page: 'admin/pools/Index',
+        phase: 3,
+        scope: 'Storage pools of all nodes, their health, storages and missing records.',
+        state: 'covered',
+        sdk: ['useNodePools'],
+        fixture: 'themes/compass/pages/admin/pools/Index.vue',
+        tests: ['resources/js/screens/admin/pools/Index.test.ts'],
+    },
+    {
         page: 'admin/maintenance-windows/Index',
         phase: 3,
         scope: 'Planned maintenance of nodes: planning, checks, ending and history.',
@@ -799,6 +808,17 @@ export const shared: readonly ({ view: string; scope: string } & Progress)[] = [
         sdk: ['useAccountMenu'],
         fixture: 'themes/compass/components/UserMenuContent.vue',
         tests: ['resources/js/themeSdkShared.test.ts'],
+    },
+    {
+        view: 'components/admin/PoolCommandDialog.vue',
+        scope: 'Build the command for a pool on an unused disk',
+        state: 'covered',
+        sdk: ['usePoolCommand'],
+        fixture: 'themes/compass/components/admin/PoolCommandDialog.vue',
+        tests: [
+            'resources/js/lib/nodePools.test.ts',
+            'resources/js/screens/admin/pools/Index.test.ts',
+        ],
     },
     {
         view: 'components/admin/TypedConfirmDialog.vue',

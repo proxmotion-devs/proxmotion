@@ -165,6 +165,31 @@ export type HealthProblem = {
     replace: Record<string, string | number>;
 };
 
+export type NodePoolKind = 'directory' | 'lvm' | 'lvmthin';
+
+export type NodePool = {
+    id: number;
+    kind: NodePoolKind;
+    name: string;
+    volume_group: string;
+    size_bytes: number | null;
+    used_bytes: number | null;
+    metadata_size_bytes: number | null;
+    metadata_used_bytes: number | null;
+    devices: string[];
+    details: {
+        volumes?: number | null;
+        filesystem?: string | null;
+        path?: string;
+        state?: string | null;
+    };
+    storages: string[] | null;
+    health: StorageHealth;
+    health_problems: HealthProblem[];
+    is_present: boolean;
+    missing_since: string | null;
+};
+
 export type NodeDisk = {
     id: number;
     devpath: string;

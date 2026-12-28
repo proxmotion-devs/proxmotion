@@ -44,6 +44,7 @@ use Illuminate\Support\Carbon;
  * @property string $disk_overcommit
  * @property int|null $max_servers
  * @property Carbon|null $last_seen_at
+ * @property Carbon|null $pools_read_at last complete pool inventory (docs/adr/0102)
  * @property string|null $disk_health_error why its disks and pools could not be read at the last sync (docs/adr/0047)
  * @property array<string, mixed>|null $system what it runs and how it was started, from the sync (docs/adr/0098)
  * @property Carbon|null $system_read_at
@@ -83,6 +84,7 @@ class Node extends Model
             'max_servers' => 'integer',
             'last_seen_at' => 'datetime',
             'system' => 'array',
+            'pools_read_at' => 'datetime',
             'system_read_at' => 'datetime',
         ];
     }
@@ -137,6 +139,12 @@ class Node extends Model
     public function storages(): HasMany
     {
         return $this->hasMany(Storage::class);
+    }
+
+    /** @return HasMany<NodePool, $this> */
+    public function pools(): HasMany
+    {
+        return $this->hasMany(NodePool::class);
     }
 
     /**

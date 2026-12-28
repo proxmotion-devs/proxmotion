@@ -14,10 +14,12 @@ use App\Models\Cluster;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\Storage;
+use App\Proxmox\Data\DirectoryMount;
 use App\Proxmox\Data\DiskInfo;
 use App\Proxmox\Data\DiskSmart;
 use App\Proxmox\Data\StorageConfig;
 use App\Proxmox\Data\ThinPoolInfo;
+use App\Proxmox\Data\VolumeGroupInfo;
 use App\Proxmox\Data\ZfsPoolInfo;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
@@ -35,6 +37,8 @@ use Illuminate\Support\Str;
  */
 final readonly class StorageHealthCollector
 {
+    private const int POOL_INTERVAL_MINUTES = 30;
+
     /**
      * SMART changes slowly and smartctl reads every disk, so disks are read at
      * most this often per node (Panel settings → Monitoring, at least 10 minutes).
@@ -146,7 +150,7 @@ final readonly class StorageHealthCollector
      *
      * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines
      * @param  array<string, StorageConfig>|null  $configs
-     * @return array{zfs: array<string, ZfsPoolInfo>, thin: array<string, ThinPoolInfo>}|null null when they could not be read
+     * @return array{zfs: array<string, ZfsPoolInfo>, thin: array<string, ThinPoolInfo>|null}|null null when they could not be read
      */
     private function readNode(ProxmoxClient $client, Node $node, StorageHealthCheck $check, array &$lines, ?array $configs = null): ?array
     {
@@ -156,7 +160,6 @@ final readonly class StorageHealthCollector
         try {
             $disks = $readDisks ? $client->nodes()->disks($node->name) : null;
             $zfs = $client->nodes()->zfsPools($node->name);
-            $thin = $client->nodes()->thinPools($node->name);
         } catch (ProxmoxException $e) {
             // Tried again at the next sync.
             Cache::forget($diskKey);
@@ -165,45 +168,62 @@ final readonly class StorageHealthCollector
             return null;
         }
 
-        $node->forceFill(['disk_health_error' => null])->save();
-
+        $thin = null;
         if ($disks !== null) {
             $this->storeDisks($client, $node, $disks, $check, $lines);
 
-            if ($configs !== null) {
-                $this->mapDisks($client, $node, $configs, array_map(fn (ZfsPoolInfo $pool) => $pool->name, $zfs));
+            // A shorter SMART interval must not increase the pool request rate.
+            if (($node->pools_read_at === null || $node->pools_read_at->lte(now()->subMinutes(self::POOL_INTERVAL_MINUTES)))
+                && Cache::add("storage-health:pools:{$node->id}", true, now()->addMinutes(self::POOL_INTERVAL_MINUTES))) {
+                try {
+                    $groups = $client->nodes()->volumeGroups($node->name);
+                    $pools = $client->nodes()->thinPools($node->name);
+                    $mounts = $client->nodes()->directoryMounts($node->name);
+                    NodePools::store($node, $groups, $pools, $mounts, $configs, $check);
+                    $thin = collect($pools)->keyBy(fn (ThinPoolInfo $pool) => "{$pool->volumeGroup}/{$pool->name}")->all();
+                    $node->forceFill(['disk_health_error' => null])->save();
+
+                    if ($configs !== null) {
+                        $this->mapDisks($client, $node, $configs, $zfs, $groups, $mounts);
+                    }
+                } catch (ProxmoxException $e) {
+                    $node->forceFill(['disk_health_error' => Str::limit($e->getMessage(), 490)])->save();
+                }
             }
         }
 
-        return [
-            'zfs' => collect($zfs)->keyBy('name')->all(),
-            'thin' => collect($thin)->keyBy(fn (ThinPoolInfo $pool) => "{$pool->volumeGroup}/{$pool->name}")->all(),
-        ];
+        return ['zfs' => collect($zfs)->keyBy('name')->all(), 'thin' => $thin];
     }
 
     /**
-     * Which physical disks each storage of the node lives on, read with the
-     * disks. A layout that cannot be read keeps the last mapping.
+     * Reuse the pool inventory for the physical disk layout.
      *
      * @param  array<string, StorageConfig>  $configs
-     * @param  list<string>  $zpools
+     * @param  list<ZfsPoolInfo>  $zpools
+     * @param  list<VolumeGroupInfo>  $groups
+     * @param  list<DirectoryMount>  $mounts
      */
-    private function mapDisks(ProxmoxClient $client, Node $node, array $configs, array $zpools): void
+    private function mapDisks(ProxmoxClient $client, Node $node, array $configs, array $zpools, array $groups, array $mounts): void
     {
         try {
             $zfs = [];
             foreach ($zpools as $pool) {
-                $zfs[$pool] = $client->nodes()->zfsDevices($node->name, $pool);
+                $zfs[$pool->name] = $client->nodes()->zfsDevices($node->name, $pool->name);
             }
-            $layout = [
-                'vgs' => $client->nodes()->volumeGroups($node->name),
-                'zfs' => $zfs,
-                'mounts' => $client->nodes()->directoryMounts($node->name),
-            ];
         } catch (ProxmoxException $e) {
             report($e);
 
             return;
+        }
+
+        $layout = ['vgs' => [], 'zfs' => $zfs, 'mounts' => []];
+        foreach ($groups as $group) {
+            $layout['vgs'][$group->name] = $group->devices;
+        }
+        foreach ($mounts as $mount) {
+            if ($mount->device !== null) {
+                $layout['mounts'][$mount->path] = $mount->device;
+            }
         }
 
         /** @var list<array{devpath: string, serial: string|null}> $disks */
@@ -348,7 +368,7 @@ final readonly class StorageHealthCollector
      * configuration, the node's pools, or the Ceph health.
      *
      * @param  array<string, StorageConfig>|null  $configs
-     * @param  array{zfs: array<string, ZfsPoolInfo>, thin: array<string, ThinPoolInfo>}|null  $pools
+     * @param  array{zfs: array<string, ZfsPoolInfo>, thin: array<string, ThinPoolInfo>|null}|null  $pools
      * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines
      */
     private function judgeStorage(
@@ -381,7 +401,7 @@ final readonly class StorageHealthCollector
 
             if ($thinKey === null) {
                 $metadataUsed = $metadataTotal = null;
-            } elseif ($pools !== null) {
+            } elseif (isset($pools['thin'])) {
                 $thin = $pools['thin'][$thinKey] ?? null;
                 $metadataUsed = $thin?->metadataUsedBytes;
                 $metadataTotal = $thin?->metadataTotalBytes;

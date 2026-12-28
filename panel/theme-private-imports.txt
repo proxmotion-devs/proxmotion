@@ -1,5 +1,5 @@
-Pages: 61/61 covered, 0 partial, 0 private
-Shared: 10/10 covered, 0 partial, 0 private
+Pages: 62/62 covered, 0 partial, 0 private
+Shared: 11/11 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
 Counts, ranges, alerts, setup progress, refresh and drill-down links.
@@ -262,6 +262,12 @@ Inputs: disks, counts, filters, clusters, node, thresholds
 Controller routes: @/routes/admin/node-disks:index
 SDK imports: DisksProps, HealthProblem, ListedDisk, NodeDisk, NodeStorage, StatusTone, ThemePaginator, diskCounters, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, smartLabel, useDisks, useFormatters, usePagination
 
+Phase 3 | pages/admin/pools/Index.vue | covered
+Storage pools of all nodes, their health, storages and missing records.
+Inputs: pools, counts, filters, clusters, node, nodes
+Controller routes: @/routes/admin/node-pools:destroy,index
+SDK imports: HealthProblem, NodePoolsProps, PoolCommandProps, StatusTone, ThemePaginator, mergeClasses, overview, screenLinks, useFormatters, useLocale, useNodePools, usePagination, usePermissions, usePoolCommand
+
 Phase 3 | pages/admin/maintenance-windows/Index.vue | covered
 Planned maintenance of nodes: planning, checks, ending and history.
 Inputs: open, history, node, nodes, maxConcurrency
@@ -400,6 +406,10 @@ SDK imports: useUnsavedChangesGuard
 Shared | components/UserMenuContent.vue | covered
 Account links and logout
 SDK imports: StaffIdentity, useAccountMenu, useInitials
+
+Shared | components/admin/PoolCommandDialog.vue | covered
+Build the command for a pool on an unused disk
+SDK imports: PoolCommandProps, mergeClasses, useFormatters, usePoolCommand
 
 Shared | components/admin/TypedConfirmDialog.vue | covered
 Hostname confirmation

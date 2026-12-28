@@ -49,6 +49,9 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                 )
             }}
         </p>
+        <Link :href="screenLinks.nodePools(node?.uuid)">{{
+            $t('Storage pools')
+        }}</Link>
         <form class="grid gap-3" @submit.prevent="apply">
             <div
                 role="group"

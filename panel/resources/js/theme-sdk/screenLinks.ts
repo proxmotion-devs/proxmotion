@@ -32,6 +32,7 @@ import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as disks } from '@/routes/admin/node-disks';
+import { index as nodePools } from '@/routes/admin/node-pools';
 import { index as maintenanceWindows } from '@/routes/admin/maintenance-windows';
 import { index as nodeUpdates } from '@/routes/admin/node-updates';
 import { index as notices } from '@/routes/admin/notices';
@@ -106,6 +107,8 @@ export const screenLinks = {
         maintenanceWindows(node ? { query: { node } } : undefined),
     /** The physical disks of all nodes, or of one. */
     disks: (node?: string) => disks(node ? { query: { node } } : undefined),
+    nodePools: (node?: string) =>
+        nodePools(node ? { query: { node } } : undefined),
     activity: () => activity(),
     notices: () => notices(),
     tasks: () => tasks(),

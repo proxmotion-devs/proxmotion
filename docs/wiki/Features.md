@@ -263,6 +263,20 @@ The panel never restarts a node, installs an update or stops a server for a main
 Filters show the disks that need attention, are new, are missing or could not be read. The panel only reads: it starts no
 self-test and changes nothing on a disk.
 
+### 4.10 Storage pools
+
+Open *Storage pools* from *Physical disks* or a node ([ADR 0102](../adr/0102-storage-pools.md)).
+The page lists directories, LVM volume groups and thin pools on nodes in your scope.
+Search by name, group, device or storage. Filter by type, cluster, health, missing pools or pools no storage uses.
+
+Thin pools show data and metadata usage. An inactive thin pool raises a warning.
+The panel reads pools with the disks at most once every 30 minutes. A failed reading keeps the last list.
+You need `nodes.view` to see it and `nodes.manage` to forget a missing pool.
+
+*How to add a pool* builds a command in your browser. The panel creates nothing.
+Check the device and serial number on the node before running the command as root.
+**Everything on that disk will be lost.**
+
 ---
 
 ## 5. Locations, placement groups and placement
@@ -965,7 +979,8 @@ own commands on two nodes. For 1.1.0-beta.2 the
 pending updates and repositories of the same nodes were read and matched a simulated upgrade on each.
 For 1.1.0-beta.3 a planned maintenance moved two running servers to the other node and checked the node before it took
 servers again. For 1.1.0-beta.4 a virtual NVMe disk was added to a node, removed and added again. See
-[backlog §20.2r](../guides/test-backlog.md#202r-infrastructure-and-storage-adr-00980100).
+[backlog §20.2r](../guides/test-backlog.md#202r-infrastructure-and-storage-adr-00980101).
+The [storage pool checks for 1.1.0-beta.5](../guides/test-backlog.md#202s-storage-pools-adr-0102) remain open.
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.

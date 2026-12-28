@@ -97,6 +97,24 @@ final class StorageDisks
     }
 
     /**
+     * The longest mount the storage path is under.
+     *
+     * @param  list<string>  $directories
+     */
+    public static function mount(string $path, array $directories): ?string
+    {
+        $mount = null;
+        foreach ($directories as $directory) {
+            $directory = rtrim($directory, '/');
+            if (($path === $directory || str_starts_with($path, "{$directory}/")) && ($mount === null || strlen($directory) > strlen($mount))) {
+                $mount = $directory;
+            }
+        }
+
+        return $mount;
+    }
+
+    /**
      * @param  array{vgs: array<string, list<string>>, zfs: array<string, list<string>>, mounts: array<string, string>}  $layout
      * @param  list<array{devpath: string, serial: string|null}>  $disks
      * @param  list<string>  $visited
@@ -104,15 +122,7 @@ final class StorageDisks
      */
     private static function path(string $path, array $layout, array $disks, array $visited = []): array
     {
-        // The longest mount the path is under.
-        $mount = null;
-        foreach ($layout['mounts'] as $directory => $device) {
-            $directory = rtrim($directory, '/');
-            if (($path === $directory || str_starts_with($path, "{$directory}/")) && ($mount === null || strlen($directory) > strlen($mount))) {
-                $mount = $directory;
-            }
-        }
-
+        $mount = self::mount($path, array_keys($layout['mounts']));
         if ($mount !== null) {
             $device = $layout['mounts'][$mount] ?? $layout['mounts']["{$mount}/"];
 
