@@ -17,8 +17,10 @@ use App\Notifications\AdminAlert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -68,6 +70,18 @@ class NoticeTest extends TestCase
         $this->assertSame(['critical', $this->cluster->id, true], [$notice->severity, $notice->cluster_id, $notice->is_scoped]);
         $this->assertSame(0, NoticeDelivery::query()->count());
         Notification::assertNothingSent();
+    }
+
+    /** The backup before an upgrade ends before the migration that brings the table. */
+    public function test_an_end_before_the_migration_is_not_an_error(): void
+    {
+        Exceptions::fake();
+        Schema::drop('notice_deliveries');
+        Schema::drop('notices');
+
+        app(AdminNotifier::class)->recovered(NotificationEvent::PanelBackupFailed);
+
+        Exceptions::assertNothingReported();
     }
 
     public function test_repeats_are_counted_and_a_lasting_state_stays_one_notice(): void

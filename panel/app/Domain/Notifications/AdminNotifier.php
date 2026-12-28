@@ -21,6 +21,7 @@ use App\Models\WebhookDelivery;
 use App\Notifications\AdminAlert;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -399,7 +400,10 @@ final class AdminNotifier
         try {
             $this->notices->recovered($event, $key);
         } catch (Throwable $e) {
-            report($e);
+            // The backup before an upgrade runs before the migration that brings the table.
+            if (Schema::hasTable('notices')) {
+                report($e);
+            }
         }
     }
 
