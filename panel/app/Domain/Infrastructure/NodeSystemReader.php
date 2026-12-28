@@ -8,6 +8,7 @@ use App\Models\Node;
 use App\Proxmox\Data\NodePackage;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -25,27 +26,38 @@ final readonly class NodeSystemReader
     /** The start is worked out from the uptime, which is a few seconds off from one read to the next. */
     private const int BOOT_TOLERANCE_SECONDS = 120;
 
+    /** Nodes whose packages one sync reads, those read longest ago first: a node takes a few seconds, a sync has minutes. */
+    private const int PACKAGE_NODES = 10;
+
     /**
      * @param  array<string, Node>  $nodes  the synced nodes by name
      * @param  list<string>  $online  names of the nodes that answered
      */
     public function read(ProxmoxClient $client, array $nodes, array $online): void
     {
+        $due = [];
+
         foreach ($nodes as $name => $node) {
-            if (in_array($name, $online, true)) {
-                $this->readNode($client, $node);
+            if (in_array($name, $online, true) && $this->readStatus($client, $node) && self::isOld($node->system['packages_at'] ?? null)) {
+                $due[] = $node;
             }
+        }
+
+        usort($due, fn (Node $a, Node $b): int => ($a->system['packages_at'] ?? '') <=> ($b->system['packages_at'] ?? ''));
+
+        foreach (array_slice($due, 0, self::PACKAGE_NODES) as $node) {
+            $this->attempt($node, fn (): array => [...$this->packages($client, $node), 'packages_at' => now()->toIso8601String()]);
         }
     }
 
-    private function readNode(ProxmoxClient $client, Node $node): void
+    private function readStatus(ProxmoxClient $client, Node $node): bool
     {
-        $known = $node->system ?? [];
-
-        try {
+        return $this->attempt($node, function () use ($client, $node): array {
+            $known = $node->system ?? [];
             $system = $client->nodes()->system($node->name);
-            $facts = [
-                ...$known,
+            $bootedAt = self::bootedAt($system->uptime, $known['booted_at'] ?? null);
+
+            return [
                 'manager' => $system->manager,
                 'kernel' => $system->kernel,
                 'architecture' => $system->architecture,
@@ -55,21 +67,28 @@ final readonly class NodeSystemReader
                 'sockets' => $system->sockets,
                 'cores' => $system->cores,
                 'threads' => $system->threads,
-                'booted_at' => self::bootedAt($system->uptime, $known['booted_at'] ?? null),
+                'booted_at' => $bootedAt,
+                // Updates usually come with a restart, so the packages are read again after one.
+                'packages_at' => $bootedAt === ($known['booted_at'] ?? null) ? ($known['packages_at'] ?? null) : null,
             ];
-            $restarted = ($known['booted_at'] ?? null) !== $facts['booted_at'];
+        });
+    }
 
-            if ($restarted || self::isOld($known['packages_at'] ?? null)) {
-                $facts = [...$facts, ...$this->packages($client, $node), 'packages_at' => now()->toIso8601String()];
-            }
+    /**
+     * Add what was read to what is known of the node; a refusal keeps the rest and its reason.
+     *
+     * @param  Closure(): array<string, mixed>  $read
+     */
+    private function attempt(Node $node, Closure $read): bool
+    {
+        try {
+            $node->forceFill(['system' => [...($node->system ?? []), ...$read()], 'system_read_at' => now(), 'system_error' => null])->save();
 
-            $node->forceFill(['system' => $facts, 'system_read_at' => now(), 'system_error' => null])->save();
+            return true;
         } catch (ProxmoxException $e) {
-            // What was read before the refusal is kept with what is known of the rest.
-            $node->forceFill([
-                ...(isset($facts) ? ['system' => $facts, 'system_read_at' => now()] : []),
-                'system_error' => Str::limit($e->getMessage(), 490),
-            ])->save();
+            $node->forceFill(['system_error' => Str::limit($e->getMessage(), 490)])->save();
+
+            return false;
         }
     }
 

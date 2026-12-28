@@ -9,6 +9,7 @@ use App\Domain\Infrastructure\NodeSystemReader;
 use App\Models\Cluster;
 use App\Models\Node;
 use App\Models\User;
+use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -133,6 +134,21 @@ class NodeSystemTest extends TestCase
         $refused = false;
         $this->travel(5)->minutes();
         $this->assertNull($this->sync()->system_error);
+    }
+
+    public function test_one_sync_reads_the_packages_of_ten_nodes_the_oldest_first(): void
+    {
+        $this->fakeProxmox();
+        $nodes = Node::factory()->count(12)->for($this->cluster)->sequence(fn ($sequence): array => ['name' => 'node'.$sequence->index])->create()->keyBy('name')->all();
+        $nodes['node3']->forceFill(['system' => ['packages_at' => now()->subHours(3)->toIso8601String()]])->save();
+        $read = fn (): array => array_keys(array_filter($nodes, fn (Node $node): bool => ($node->system['packages_at'] ?? null) === now()->toIso8601String()));
+        $reader = app(NodeSystemReader::class);
+        $client = app(ProxmoxClientFactory::class)->forCluster($this->cluster);
+
+        $reader->read($client, $nodes, array_keys($nodes));
+        $this->assertCount(10, $read());
+        $reader->read($client, $nodes, array_keys($nodes));
+        $this->assertCount(12, $read());
     }
 
     public function test_the_node_page_shows_it(): void
