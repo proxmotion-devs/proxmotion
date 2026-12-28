@@ -19,7 +19,28 @@ import type {
     ServerCounts,
 } from '@/types/dashboard';
 
+/** What Proxmox says about the node's own system (docs/adr/0098). */
+export type NodeSystem = {
+    manager: string | null;
+    debian: string | null;
+    kernel: string | null;
+    kernels: string[];
+    newer_kernel: string | null;
+    architecture: string | null;
+    boot_mode: 'efi' | 'legacy-bios' | null;
+    secure_boot: boolean | null;
+    cpu_model: string | null;
+    sockets: number | null;
+    cores: number | null;
+    threads: number | null;
+    booted_at: string | null;
+    read_at: string | null;
+    error: string | null;
+};
+
 export type Props = {
+    /** Missing from a panel before 1.1.0. */
+    system?: NodeSystem;
     /** Staff notes (docs/adr/0091). */
     notes?: import('@/types/admin').InternalNote[];
     node: {

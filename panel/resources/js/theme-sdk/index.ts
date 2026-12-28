@@ -167,7 +167,10 @@ export type { Props as ClusterListProps } from '@/screens/admin/clusters/Index';
 export { useIndex as useClusterList } from '@/screens/admin/clusters/Index';
 export type { Props as ClusterDetailsProps } from '@/screens/admin/clusters/Show';
 export { useShow as useClusterDetails } from '@/screens/admin/clusters/Show';
-export type { Props as NodeDetailsProps } from '@/screens/admin/nodes/Show';
+export type {
+    NodeSystem,
+    Props as NodeDetailsProps,
+} from '@/screens/admin/nodes/Show';
 export { useShow as useNodeDetails } from '@/screens/admin/nodes/Show';
 export type { Props as PlacementGroupsProps } from '@/screens/admin/placement-groups/Index';
 export { useIndex as usePlacementGroups } from '@/screens/admin/placement-groups/Index';

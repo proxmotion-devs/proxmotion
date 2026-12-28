@@ -1,0 +1,80 @@
+{
+    "data": [
+        {
+            "Package": "proxmox-ve",
+            "Title": "Proxmox Virtual Environment",
+            "OldVersion": "9.3.0",
+            "Version": "9.3.0",
+            "CurrentState": "Installed",
+            "RunningKernel": "7.0.14-34-pve",
+            "Origin": "Proxmox",
+            "Arch": "all"
+        },
+        {
+            "Package": "pve-manager",
+            "Title": "Proxmox Virtual Environment Management Tools",
+            "OldVersion": "9.3.1",
+            "Version": "9.3.1",
+            "CurrentState": "Installed",
+            "ManagerVersion": "9.3.1/4cbab754a7da645d",
+            "Origin": "Proxmox",
+            "Arch": "all"
+        },
+        {
+            "Package": "proxmox-kernel-helper",
+            "OldVersion": "9.2.3",
+            "Version": "9.2.3",
+            "CurrentState": "Installed",
+            "Origin": "Proxmox",
+            "Arch": "all"
+        },
+        {
+            "Package": "proxmox-kernel-7.0",
+            "OldVersion": "7.0.14-36",
+            "Version": "7.0.14-36",
+            "CurrentState": "Installed",
+            "Origin": "Proxmox",
+            "Arch": "all"
+        },
+        {
+            "Package": "proxmox-kernel-7.0.2-6-pve-signed",
+            "OldVersion": "7.0.2-6",
+            "Version": "7.0.2-6",
+            "CurrentState": "Installed",
+            "Origin": "Proxmox",
+            "Arch": "amd64"
+        },
+        {
+            "Package": "proxmox-kernel-7.0.14-36-pve-signed",
+            "OldVersion": "7.0.14-36",
+            "Version": "7.0.14-36",
+            "CurrentState": "Installed",
+            "Origin": "Proxmox",
+            "Arch": "amd64"
+        },
+        {
+            "Package": "proxmox-kernel-7.0.14-34-pve-signed",
+            "OldVersion": "7.0.14-34",
+            "Version": "7.0.14-34",
+            "CurrentState": "Installed",
+            "Origin": "Proxmox",
+            "Arch": "amd64"
+        },
+        {
+            "Package": "qemu-server",
+            "Title": "Qemu Server Tools",
+            "OldVersion": "9.2.24",
+            "Version": "9.2.26",
+            "CurrentState": "Installed",
+            "Origin": "Proxmox",
+            "Arch": "amd64"
+        },
+        {
+            "Package": "ceph",
+            "CurrentState": "NotInstalled",
+            "Version": "20.2.5-pve1",
+            "Origin": "Proxmox",
+            "Arch": "amd64"
+        }
+    ]
+}

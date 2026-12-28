@@ -214,6 +214,17 @@ Per node, administrators set:
 
 Each sync judges every storage and disk as healthy, warning or critical ([ADR 0047](../adr/0047-storage-health.md)): space used and LVM thin pool metadata used against the thresholds on *Panel settings → General* (85 % and 95 % by default), the state of a ZFS pool (`DEGRADED` is a warning, `FAULTED` and the like critical), the health of the Ceph cluster Proxmox manages, a failed SMART check, SSD wear, and disks Proxmox stopped reporting. The cluster page shows the result per storage and per disk with what is wrong, plus Ceph's own checks; the cluster list and the dashboard point at clusters that need attention. Administrators get an email (event *A storage or disk is in worse health*) when something gets worse. A disk that disappeared stays listed until an administrator deletes it.
 
+### 4.6 What a node runs
+
+Since 1.1.0 ([ADR 0098](../adr/0098-node-system-information.md)) the node page shows what Proxmox reports about the host itself:
+
+- the version of Proxmox VE and the Debian release of its package repositories,
+- the running and the installed kernels, and whether a newer one waits for a restart,
+- the last start, UEFI or legacy BIOS, and Secure Boot for a UEFI start,
+- processor model, sockets, cores, threads and architecture.
+
+The sync reads it. What Proxmox does not report is shown as unknown, never guessed, and nothing is changed on the node.
+
 ---
 
 ## 5. Locations, placement groups and placement
@@ -910,6 +921,9 @@ and the images held an nginx out of support. On 28 December a node that had been
 its server, and a dead API host no longer slowed every request. The same day a storage with eleven servers was emptied
 from the node's page, and 1.0.8 was upgraded to 1.0.9, rolled back and upgraded again on Debian 13. See
 [backlog §20.2q](../guides/test-backlog.md#202q-many-servers-capacity-and-notifications-adr-00930097).
+
+On 28 December (1.1.0-beta.1 candidate, PVE 9.3.1): what a node runs and how it was started, compared with the node's
+own commands on two nodes. See [backlog §20.2r](../guides/test-backlog.md#202r-infrastructure-and-storage-adr-0098).
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.

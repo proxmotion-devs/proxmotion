@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import {
     type NodeDetailsProps,
     useLocale,
+    useFormatters,
     screenLinks,
     overview,
     useNodeDetails,
@@ -24,6 +25,7 @@ const { t: $tConfirm } = useLocale();
 const props = defineProps<NodeDetailsProps>();
 const { reload, reloading, showRange, memoryPercent } = useNodeDetails(props);
 const { can } = usePermissions();
+const { formatDateTime } = useFormatters();
 </script>
 <template>
     <Head :title="node.name" />
@@ -50,6 +52,78 @@ const { can } = usePermissions();
             {{ memoryPercent ?? '—' }} % {{ $t('Memory') }} ·
             {{ node.is_maintenance ? $t('Maintenance') : '' }}
         </p>
+        <section v-if="system" data-test="node-system">
+            <h2>{{ $t('System') }}</h2>
+            <p v-if="system.error">
+                {{
+                    $t('Could not be read at the last sync: :error', {
+                        error: system.error,
+                    })
+                }}
+            </p>
+            <p v-if="!system.read_at">
+                {{ $t('Not read yet. The next sync reads it.') }}
+            </p>
+            <template v-else>
+                <p>
+                    {{ $t('Proxmox VE') }} {{ system.manager ?? '—' }} ·
+                    {{ $t('Debian release') }} {{ system.debian ?? '—' }}
+                </p>
+                <p>
+                    {{ $t('Running kernel') }} {{ system.kernel ?? '—' }} ·
+                    {{
+                        $t('Installed: :names', {
+                            names: system.kernels.join(', ') || '—',
+                        })
+                    }}
+                </p>
+                <p v-if="system.newer_kernel">
+                    {{
+                        $t(
+                            'A newer kernel is installed: :kernel. The node uses it after a restart, unless another one is pinned there.',
+                            { kernel: system.newer_kernel },
+                        )
+                    }}
+                </p>
+                <p>
+                    {{ $t('Last start') }}
+                    {{
+                        system.booted_at
+                            ? formatDateTime(system.booted_at)
+                            : '—'
+                    }}
+                    · {{ $t('Started with') }}
+                    {{
+                        system.boot_mode === 'efi'
+                            ? 'UEFI'
+                            : system.boot_mode === 'legacy-bios'
+                              ? $t('Legacy BIOS')
+                              : '—'
+                    }}
+                    <template v-if="system.secure_boot !== null">
+                        ·
+                        {{
+                            system.secure_boot
+                                ? $t('Secure Boot is on')
+                                : $t('Secure Boot is off')
+                        }}
+                    </template>
+                </p>
+                <p>
+                    {{ system.cpu_model ?? '—' }} · {{ system.architecture }} ·
+                    {{
+                        $t(
+                            'Sockets: :sockets · Cores: :cores · Threads: :threads',
+                            {
+                                sockets: String(system.sockets ?? '—'),
+                                cores: String(system.cores ?? '—'),
+                                threads: String(system.threads ?? '—'),
+                            },
+                        )
+                    }}
+                </p>
+            </template>
+        </section>
         <Link :href="screenLinks.servers()"
             >{{ $t('Guests') }} · {{ servers.active }}</Link
         >

@@ -44,6 +44,9 @@ use Illuminate\Support\Carbon;
  * @property int|null $max_servers
  * @property Carbon|null $last_seen_at
  * @property string|null $disk_health_error why its disks and pools could not be read at the last sync (docs/adr/0047)
+ * @property array<string, mixed>|null $system what it runs and how it was started, from the sync (docs/adr/0098)
+ * @property Carbon|null $system_read_at
+ * @property string|null $system_error why that could not be read at the last sync
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at when an administrator removed it from the panel
@@ -78,6 +81,8 @@ class Node extends Model
             'disk_overcommit' => 'decimal:2',
             'max_servers' => 'integer',
             'last_seen_at' => 'datetime',
+            'system' => 'array',
+            'system_read_at' => 'datetime',
         ];
     }
 

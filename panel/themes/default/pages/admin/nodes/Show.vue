@@ -15,6 +15,7 @@ import ScopeBar from '@/components/admin/dashboard/ScopeBar.vue';
 import InternalNotes from '@/components/admin/InternalNotes.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
 import NodeEvacuationLinks from '@/components/admin/NodeEvacuationLinks.vue';
+import NodeSystemCard from '@/components/admin/NodeSystemCard.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 
@@ -187,6 +188,8 @@ const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
 
         <ScopeBar :range="range" @update:range="showRange" />
         <ResourceCharts :history="history" :range="range" />
+
+        <NodeSystemCard v-if="system" :system="system" />
 
         <section class="flex flex-col gap-3">
             <h2 class="font-medium">{{ $t('Storages') }}</h2>

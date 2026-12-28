@@ -8,6 +8,7 @@ use App\Domain\Dashboard\Overview;
 use App\Domain\Infrastructure\ContainerCatalog;
 use App\Domain\Infrastructure\NodeNotRemovable;
 use App\Domain\Infrastructure\NodeRemover;
+use App\Domain\Infrastructure\NodeSystemReader;
 use App\Domain\Notes\InternalNotes;
 use App\Domain\Servers\ListedPowerStates;
 use App\Domain\Settings\PanelSettings;
@@ -58,6 +59,7 @@ class NodeController extends Controller
                 'cluster' => ['uuid' => $node->cluster->uuid, 'name' => $node->cluster->name],
                 'location' => ['uuid' => $node->cluster->location->uuid, 'name' => $node->cluster->location->name],
             ],
+            'system' => NodeSystemReader::describe($node),
             'notes' => fn () => InternalNotes::describe($node),
             'range' => $range,
             'refreshSeconds' => max(15, min(30, (int) PanelSettings::get('dashboard_refresh_seconds'))),
