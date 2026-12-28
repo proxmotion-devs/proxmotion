@@ -42,10 +42,15 @@ const bytes = (value: number | null) =>
     <Head title="Network storage" />
 
     <div class="flex flex-col gap-6 p-4">
-        <Heading
-            title="Network storage"
-            description="In Proxmox, open Datacenter → Storage → Add and choose NFS or SMB/CIFS. Every node that uses the storage must reach the server. On the cluster page, tick Use for backups or Use for servers."
-        />
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <Heading
+                title="Network storage"
+                description="In Proxmox, open Datacenter → Storage → Add and choose NFS or SMB/CIFS. Every node that uses the storage must reach the server. On the cluster page, tick Use for backups or Use for servers."
+            />
+            <Button variant="outline" as-child>
+                <Link :href="screenLinks.san()">{{ $t('SAN storage') }}</Link>
+            </Button>
+        </div>
 
         <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div

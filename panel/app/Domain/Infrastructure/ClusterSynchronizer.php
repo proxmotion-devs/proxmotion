@@ -169,15 +169,15 @@ final readonly class ClusterSynchronizer
         // health never fails the sync, also not on answers shaped unlike expected.
         $online = array_values(array_map(fn (NodeInfo $node) => $node->name, array_filter($nodes, fn (NodeInfo $node) => $node->online)));
 
+        // SAN endpoints depend on each node's own pve-manager version.
         try {
-            $this->health->collect($cluster, $client, $nodeModels, $online);
+            $this->systems->read($client, $nodeModels, $online);
         } catch (Throwable $e) {
             report($e);
         }
 
-        // Their versions, kernels and how they were started (docs/adr/0098): shown only.
         try {
-            $this->systems->read($client, $nodeModels, $online);
+            $this->health->collect($cluster, $client, $nodeModels, $online);
         } catch (Throwable $e) {
             report($e);
         }

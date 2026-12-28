@@ -18,6 +18,8 @@ use App\Models\NodePool;
 use App\Models\OsTemplate;
 use App\Models\Package;
 use App\Models\PlacementGroup;
+use App\Models\SanLun;
+use App\Models\SanSession;
 use App\Models\Server;
 use App\Models\Storage;
 use App\Models\Task;
@@ -44,7 +46,7 @@ class ScaleTest extends TestCase
     {
         foreach ([
             '/admin', '/admin/servers', '/admin/tasks', '/admin/clusters', '/admin/locations', '/admin/ip-pools', '/admin/packages',
-            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/maintenance-windows', '/admin/node-disks', '/admin/node-pools', '/admin/network-storages', '/admin/errors', '/admin/activity',
+            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/maintenance-windows', '/admin/node-disks', '/admin/node-pools', '/admin/network-storages', '/admin/san', '/admin/errors', '/admin/activity',
             '/admin/notifications', '/admin/servers/create', '/admin/servers/bulk/create', '/admin/servers/operations',
             '/admin/servers/operations/create?kind=move&node={node}', '/admin/reports/capacity', '/admin/reports/sellable', '/admin/reports/forecast',
             '/admin/reports/traffic', '/admin/reports/servers', '/admin/reports/operations', '/admin/search?search=example',
@@ -113,6 +115,13 @@ class ScaleTest extends TestCase
             ])->save();
 
             foreach ($nodes as $node) {
+                (new SanLun)->forceFill([
+                    'node_id' => $node->id, 'wwid' => "3600{$octet}", 'devpath' => '/dev/mapper/san', 'usage' => 'lvm', 'in_use' => true,
+                    'storage' => 'san', 'paths_active' => 1, 'paths_total' => 2, 'health' => 'warning', 'is_present' => true,
+                ])->save();
+                (new SanSession)->forceFill([
+                    'node_id' => $node->id, 'target' => 'iqn.2003-01.org.example.san:one', 'portal' => '192.0.2.2:3260', 'state' => 'logged-in',
+                ])->save();
                 (new Storage)->forceFill([
                     'node_id' => $node->id, 'name' => 'nas', 'type' => 'nfs', 'content' => ['backup'],
                     'is_shared' => true, 'is_available' => true, 'total_bytes' => 1000, 'used_bytes' => 100,

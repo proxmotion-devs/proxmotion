@@ -151,6 +151,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useReports',
         'useResetPassword',
         'useRoleEditor',
+        'useSan',
         'useServerAccess',
         'useServerActions',
         'useServerAddresses',

@@ -32,6 +32,7 @@ final readonly class StorageConfig
         public array $content = [],
         public array $nodes = [],
         public bool $disabled = false,
+        public bool $shared = false,
     ) {}
 
     /**
@@ -47,7 +48,9 @@ final readonly class StorageConfig
         $type = $text($data['type'] ?? null) ?? 'unknown';
         $target = $version = null;
 
-        if ($type === 'nfs') {
+        if ($type === 'iscsi') {
+            $target = $text($data['target'] ?? null);
+        } elseif ($type === 'nfs') {
             $target = $text($data['export'] ?? null);
             if (preg_match('/(?:^|,)\s*(?:nfs)?vers=(\d(?:\.\d)?)\s*(?:,|$)/D', $text($data['options'] ?? null) ?? '', $matches)) {
                 $version = $matches[1];
@@ -75,6 +78,7 @@ final readonly class StorageConfig
             version: $version,
             content: $list($text($data['content'] ?? null)),
             nodes: $list($text($data['nodes'] ?? null)),
+            shared: in_array($data['shared'] ?? null, [1, '1', true], true),
             disabled: in_array($data['disable'] ?? null, [1, '1', true], true),
         );
     }

@@ -8,6 +8,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Enums\NodePoolKind;
 use App\Enums\StorageHealth;
 use App\Models\NodePool;
+use App\Models\SanLun;
 use App\Models\Storage;
 use DateTimeImmutable;
 
@@ -113,6 +114,43 @@ final readonly class StorageHealthCheck
         $level = $backups || $disks ? StorageHealth::Critical : StorageHealth::Warning;
 
         return [$level, [self::problem($level, 'The node cannot reach this network storage.')]];
+    }
+
+    /**
+     * One LUN as one node reaches it (docs/adr/0105).
+     *
+     * @return array{0: StorageHealth, 1: list<HealthProblem>}
+     */
+    public function lun(SanLun $lun): array
+    {
+        if (! $lun->is_present) {
+            return [StorageHealth::Warning, [$lun->expected_by === null
+                ? self::problem(StorageHealth::Warning, 'Proxmox no longer reports this LUN.')
+                : self::problem(StorageHealth::Warning, 'The node does not see the LUN of the shared storage :storage.', ['storage' => $lun->expected_by])]];
+        }
+
+        if ($lun->state === 'failed' || $lun->paths_active === 0) {
+            $level = $lun->in_use ? StorageHealth::Critical : StorageHealth::Warning;
+
+            return [$level, [self::problem($level, 'The node has no working path to this LUN.')]];
+        }
+
+        $problems = [];
+        $wanted = $lun->wantedPaths();
+
+        if ($lun->paths_active !== null && $wanted !== null && $lun->paths_active < $wanted) {
+            $problems[] = self::problem(StorageHealth::Warning, ':active of :expected paths work.', ['active' => $lun->paths_active, 'expected' => $wanted]);
+        } elseif ($lun->state === 'degraded') {
+            $problems[] = self::problem(StorageHealth::Warning, 'Proxmox reports this LUN as degraded.');
+        }
+
+        if ($lun->multipath === 'pending') {
+            $problems[] = self::problem(StorageHealth::Warning, 'Its multipath map does not exist yet.');
+        } elseif ($lun->multipath === 'none' && $lun->in_use && ($lun->paths_total ?? 0) > 1) {
+            $problems[] = self::problem(StorageHealth::Warning, 'It has several paths but no multipath map, so a lost path stops it.');
+        }
+
+        return [self::worstOf($problems), $problems];
     }
 
     /**

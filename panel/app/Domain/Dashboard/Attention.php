@@ -22,6 +22,7 @@ use App\Models\ErrorGroup;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\PanelBackup;
+use App\Models\SanLun;
 use App\Models\Server;
 use App\Models\ServerDrift;
 use App\Models\Storage;
@@ -109,6 +110,11 @@ final class Attention
             ->sortByDesc(fn (Storage $storage) => $storage->health->rank())
             ->unique(fn (Storage $storage) => ($storage->is_shared || $storage->isNetworkShare()) ? "{$storage->node->cluster_id}:{$storage->name}" : "id:{$storage->id}");
         $disks = NodeDisk::query()->inScope()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name')->get(['id', 'devpath', 'health', 'node_id']);
+        $luns = SanLun::query()->inScope()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,name,cluster_id')
+            ->get(['id', 'wwid', 'alias', 'health', 'node_id'])
+            // One LUN counts once per cluster, by the node that sees it worst.
+            ->sortByDesc(fn (SanLun $lun) => $lun->health->rank())
+            ->unique(fn (SanLun $lun) => "{$lun->node->cluster_id}:".strtolower($lun->wwid));
         $violations = UsageViolation::query()->open()
             ->whereHas('server', fn ($query) => $query->inScope()->whereIn('status', [ServerStatus::Active, ServerStatus::Suspended]))
             ->with('server:id,uuid,hostname')->latest('id')->get();
@@ -121,7 +127,8 @@ final class Attention
         $ip = Overview::ipAddresses();
         $ipFull = $ip['percent'] !== null && $ip['percent'] >= $ip['critical'];
         $critical = $storages->contains(fn (Storage $storage) => $storage->health === StorageHealth::Critical)
-            || $disks->contains(fn (NodeDisk $disk) => $disk->health === StorageHealth::Critical);
+            || $disks->contains(fn (NodeDisk $disk) => $disk->health === StorageHealth::Critical)
+            || $luns->contains(fn (SanLun $lun) => $lun->health === StorageHealth::Critical);
 
         return [
             'nodes-offline' => self::item($offline->map(fn (Node $row) => $row->id), 'critical', route('admin.clusters.index'),
@@ -133,11 +140,13 @@ final class Attention
             'storage' => self::item([
                 ...$storages->map(fn (Storage $storage) => "s{$storage->id}:{$storage->health->value}"),
                 ...$disks->map(fn (NodeDisk $disk) => "d{$disk->id}:{$disk->health->value}"),
+                ...$luns->map(fn (SanLun $lun) => "l{$lun->id}:{$lun->health->value}"),
             ], $critical ? 'critical' : 'warning', route('admin.clusters.index'), [
                 ...$storages->map(fn (Storage $storage) => ['name' => "{$storage->name} · {$storage->node->name}", 'detail' => $storage->health->value, 'href' => $storage->isNetworkShare()
                     ? route('admin.network-storages.index', ['search' => $storage->name])
                     : route('admin.nodes.show', $storage->node)]),
                 ...$disks->map(fn (NodeDisk $disk) => ['name' => "{$disk->devpath} · {$disk->node->name}", 'detail' => $disk->health->value, 'href' => route('admin.nodes.show', $disk->node)]),
+                ...$luns->map(fn (SanLun $lun) => ['name' => "{$lun->label()} · {$lun->node->name}", 'detail' => $lun->health->value, 'href' => route('admin.san.index', ['search' => $lun->wwid])]),
             ]),
             'memory' => self::item(array_map(fn (array $row) => $row['uuid'], $memory), 'warning', null,
                 array_map(fn (array $row) => $node($row, (int) round($row['memory_used'] / $row['memory_total'] * 100).'%'), $memory)),

@@ -40,6 +40,8 @@ trait FakesProxmox
             '*/api2/json/nodes/*/disks/list' => $this->proxmoxFixture('node-disks'),
             '*/api2/json/nodes/*/disks/zfs' => $this->proxmoxFixture('node-zfs'),
             '*/api2/json/nodes/*/disks/lvmthin' => $this->proxmoxFixture('node-lvmthin'),
+            '*/api2/json/nodes/*/san/luns' => Http::response(['data' => []]),
+            '*/api2/json/nodes/*/san/iscsi/target' => Http::response(['data' => []]),
             // Which disks storages live on.
             '*/api2/json/nodes/*/disks/lvm' => $this->proxmoxFixture('node-disks-lvm'),
             '*/api2/json/nodes/*/disks/zfs/*' => $this->proxmoxFixture('node-zfs-pool'),

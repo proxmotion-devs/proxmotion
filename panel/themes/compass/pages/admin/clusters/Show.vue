@@ -75,6 +75,9 @@ const remove = infrastructureRemoval;
     <Head :title="cluster.name" />
     <section data-compass="clusters/Show" class="compass-panel grid gap-4">
         <h1>{{ cluster.name }}</h1>
+        <Link v-if="can('nodes.view')" :href="screenLinks.san(cluster.uuid)">{{
+            $t('SAN storage')
+        }}</Link>
         <Link
             v-if="can('nodes.view')"
             :href="screenLinks.networkStorages(cluster.uuid)"
