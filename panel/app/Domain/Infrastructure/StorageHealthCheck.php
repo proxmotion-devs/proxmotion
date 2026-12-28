@@ -103,6 +103,18 @@ final readonly class StorageHealthCheck
         return [self::worstOf($problems), $problems];
     }
 
+    /** @return array{0: StorageHealth, 1: list<HealthProblem>} */
+    public function networkOutage(bool $confirmed, bool $backups, bool $disks): array
+    {
+        if (! $confirmed) {
+            return [StorageHealth::Unknown, []];
+        }
+
+        $level = $backups || $disks ? StorageHealth::Critical : StorageHealth::Warning;
+
+        return [$level, [self::problem($level, 'The node cannot reach this network storage.')]];
+    }
+
     /**
      * Pool problems are shown only. A fully allocated volume group is normal.
      *

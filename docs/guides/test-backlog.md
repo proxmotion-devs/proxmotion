@@ -2785,6 +2785,17 @@ three-node cluster, unless noted.
   Proxmox destroyed a pool with *Cleanup Disks*, its disks kept a small `ZFS reserved` partition, so they are not
   offered as unused until they are wiped (*Disks → Wipe Disk*).
 
+### 20.2u Network storage (ADR 0104)
+
+- [ ] **NS1** — On PVE 9 compare NFS and SMB/CIFS definitions and node readings with Proxmox.
+  Use a pool-limited token. Check request counts and that no credentials reach storage, logs or pages.
+- [ ] **NS2** — On disposable shares check one loss, two losses, all nodes losing access and recovery.
+  Check the warning, critical cases, grouped mail, dashboard and notice. Try an offline node, restrictions and disabling.
+- [ ] **NS3** — Use the same share twice across clusters. Compare totals, aliases, server and backup links
+  under different scopes. Check filters and narrow tables in all themes and both languages.
+- [ ] **NS4** — Fail the configuration read, then remove and restore a definition.
+  Check missing records, permissions, the audit entry and that forgetting changes nothing on Proxmox.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

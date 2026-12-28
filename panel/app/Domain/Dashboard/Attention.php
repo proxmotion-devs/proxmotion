@@ -103,11 +103,11 @@ final class Attention
         $errors = Server::query()->inScope()->where('status', ServerStatus::Error)->latest('id')->get(['id', 'uuid', 'hostname']);
         $clusters = Cluster::query()->inScope()->whereNotNull('last_sync_error')->get(['id', 'uuid', 'name', 'last_sync_error']);
         $offline = Node::query()->inScope()->where('status', '!=', NodeStatus::Online)->get(['id', 'uuid', 'name', 'status']);
-        $storages = Storage::query()->inScope()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name,cluster_id')->get(['id', 'name', 'health', 'node_id', 'is_shared'])
+        $storages = Storage::query()->inScope()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name,cluster_id')->get(['id', 'name', 'health', 'node_id', 'is_shared', 'type'])
             // A shared storage has a row per node but counts once per cluster: as the node
             // that sees it worst, so a critical outage on one node is never hidden.
             ->sortByDesc(fn (Storage $storage) => $storage->health->rank())
-            ->unique(fn (Storage $storage) => $storage->is_shared ? "{$storage->node->cluster_id}:{$storage->name}" : "id:{$storage->id}");
+            ->unique(fn (Storage $storage) => ($storage->is_shared || $storage->isNetworkShare()) ? "{$storage->node->cluster_id}:{$storage->name}" : "id:{$storage->id}");
         $disks = NodeDisk::query()->inScope()->whereIn('health', $unhealthy)->whereHas('node', $online)->with('node:id,uuid,name')->get(['id', 'devpath', 'health', 'node_id']);
         $violations = UsageViolation::query()->open()
             ->whereHas('server', fn ($query) => $query->inScope()->whereIn('status', [ServerStatus::Active, ServerStatus::Suspended]))
@@ -134,7 +134,9 @@ final class Attention
                 ...$storages->map(fn (Storage $storage) => "s{$storage->id}:{$storage->health->value}"),
                 ...$disks->map(fn (NodeDisk $disk) => "d{$disk->id}:{$disk->health->value}"),
             ], $critical ? 'critical' : 'warning', route('admin.clusters.index'), [
-                ...$storages->map(fn (Storage $storage) => ['name' => "{$storage->name} · {$storage->node->name}", 'detail' => $storage->health->value, 'href' => route('admin.nodes.show', $storage->node)]),
+                ...$storages->map(fn (Storage $storage) => ['name' => "{$storage->name} · {$storage->node->name}", 'detail' => $storage->health->value, 'href' => $storage->isNetworkShare()
+                    ? route('admin.network-storages.index', ['search' => $storage->name])
+                    : route('admin.nodes.show', $storage->node)]),
                 ...$disks->map(fn (NodeDisk $disk) => ['name' => "{$disk->devpath} · {$disk->node->name}", 'detail' => $disk->health->value, 'href' => route('admin.nodes.show', $disk->node)]),
             ]),
             'memory' => self::item(array_map(fn (array $row) => $row['uuid'], $memory), 'warning', null,

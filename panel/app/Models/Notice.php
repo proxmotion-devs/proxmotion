@@ -111,9 +111,32 @@ class Notice extends Model
     }
 
     /** The message as it is sent. */
-    public function alert(string $kind = 'new'): AdminAlert
+    public function alert(string $kind = 'new', ?AccessScope $scope = null): AdminAlert
     {
-        $alert = new AdminAlert($this->event, $this->subject, $this->replace, $kind === 'recovered' ? [] : $this->lines, $this->url);
+        $lines = $kind === 'recovered' ? [] : $this->lines;
+        if ($this->event === NotificationEvent::StorageUnhealthy) {
+            $scope ??= AccessScope::current();
+            foreach ($lines as $index => $line) {
+                // The cluster notice is shared. A recipient sees only their nodes (ADR 0104).
+                if (! isset($line[1]['network_nodes'])) {
+                    continue;
+                }
+                $ids = array_map('intval', explode(',', (string) $line[1]['network_nodes']));
+                $visible = $scope->unrestricted ? $ids : array_intersect($ids, $scope->nodes);
+                if ($visible === []) {
+                    unset($lines[$index]);
+
+                    continue;
+                }
+
+                unset($lines[$index][1]['network_nodes']);
+                if (isset($line[1]['count'])) {
+                    $lines[$index][1]['count'] = count($visible);
+                }
+            }
+        }
+
+        $alert = new AdminAlert($this->event, $this->subject, $this->replace, array_values($lines), $this->url);
         $alert->kind = $kind;
         $alert->notice = $this->uuid;
 

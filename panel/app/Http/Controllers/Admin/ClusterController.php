@@ -51,7 +51,7 @@ class ClusterController extends Controller
         return Inertia::render('admin/clusters/Index', [
             'clusters' => Cluster::query()->inScope()
                 ->with('location:id,uuid,name')
-                ->withCount(['nodes', ...Cluster::storageHealthCounts()])
+                ->withCount(['nodes' => fn ($query) => $query->inScope(), ...Cluster::storageHealthCounts()])
                 ->orderBy('name')
                 ->get()
                 ->map(fn (Cluster $cluster) => $this->clusterProps($cluster)),
@@ -82,11 +82,11 @@ class ClusterController extends Controller
 
         $cluster->load([
             'location:id,uuid,name',
-            'nodes' => fn ($query) => $query->orderBy('name'),
+            'nodes' => fn ($query) => $query->inScope()->orderBy('name'),
             'nodes.storages' => fn ($query) => $query->orderBy('name'),
             'nodes.disks' => fn ($query) => $query->orderBy('devpath'),
             'nodes.bridges' => fn ($query) => $query->orderBy('name'),
-            'proxmoxTemplates' => fn ($query) => $query->with('node:id,uuid,name')->orderBy('vmid'),
+            'proxmoxTemplates' => fn ($query) => $query->inScope()->with('node:id,uuid,name')->orderBy('vmid'),
         ]);
 
         $capacities = $placer->preloadNodeCapacities($cluster->nodes);

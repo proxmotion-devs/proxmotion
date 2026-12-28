@@ -70,10 +70,20 @@ final readonly class ClusterResource
      */
     public function storageConfigs(): array
     {
-        return array_map(
-            StorageConfig::fromArray(...),
-            self::listOfArrays($this->client->get('/storage')),
-        );
+        $data = $this->client->get('/storage');
+        if (! is_array($data) || ! array_is_list($data)) {
+            throw new ProxmoxException('Invalid Proxmox storage list.');
+        }
+
+        $configs = [];
+        foreach ($data as $row) {
+            if (! is_array($row) || ! is_string($row['storage'] ?? null) || ! is_string($row['type'] ?? null)) {
+                throw new ProxmoxException('Invalid Proxmox storage entry.');
+            }
+            $configs[] = StorageConfig::fromArray($row);
+        }
+
+        return $configs;
     }
 
     /**

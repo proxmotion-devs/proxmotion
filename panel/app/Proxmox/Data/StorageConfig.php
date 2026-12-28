@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace App\Proxmox\Data;
 
+use SensitiveParameter;
+
 /**
  * One storage of GET /storage: where its data lives (docs/adr/0047).
  */
 final readonly class StorageConfig
 {
+    /**
+     * @param  list<string>  $content
+     * @param  list<string>  $nodes
+     */
     public function __construct(
         public string $name,
         public string $type,
@@ -20,23 +26,56 @@ final readonly class StorageConfig
         public ?string $monitorHosts,
         /** dir and file storages: where it keeps its files. */
         public ?string $path = null,
+        public ?string $server = null,
+        public ?string $target = null,
+        public ?string $version = null,
+        public array $content = [],
+        public array $nodes = [],
+        public bool $disabled = false,
     ) {}
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public static function fromArray(array $data): self
+    public static function fromArray(#[SensitiveParameter] array $data): self
     {
         $text = static fn (mixed $value): ?string => is_string($value) && $value !== '' ? $value : null;
 
+        $list = static fn (?string $value): array => array_values(array_filter(
+            array_map(trim(...), explode(',', $value ?? '')), static fn (string $item): bool => $item !== '',
+        ));
+        $type = $text($data['type'] ?? null) ?? 'unknown';
+        $target = $version = null;
+
+        if ($type === 'nfs') {
+            $target = $text($data['export'] ?? null);
+            if (preg_match('/(?:^|,)\s*(?:nfs)?vers=(\d(?:\.\d)?)\s*(?:,|$)/D', $text($data['options'] ?? null) ?? '', $matches)) {
+                $version = $matches[1];
+            }
+        } elseif ($type === 'cifs') {
+            $target = $text($data['share'] ?? null);
+            $subdir = trim($text($data['subdir'] ?? null) ?? '', '/');
+            if ($target !== null && $subdir !== '') {
+                $target = rtrim($target, '/').'/'.$subdir;
+            }
+            $smb = $data['smbversion'] ?? null;
+            $version = is_numeric($smb) && preg_match('/^\d(?:\.\d{1,2})?$/D', (string) $smb) ? (string) $smb : null;
+        }
+
         return new self(
             name: (string) $data['storage'],
-            type: (string) ($data['type'] ?? 'unknown'),
+            type: $type,
             pool: $text($data['pool'] ?? null),
             volumeGroup: $text($data['vgname'] ?? null),
             thinPool: $text($data['thinpool'] ?? null),
             monitorHosts: $text($data['monhost'] ?? null),
             path: $text($data['path'] ?? null),
+            server: $text($data['server'] ?? null),
+            target: $target,
+            version: $version,
+            content: $list($text($data['content'] ?? null)),
+            nodes: $list($text($data['nodes'] ?? null)),
+            disabled: in_array($data['disable'] ?? null, [1, '1', true], true),
         );
     }
 

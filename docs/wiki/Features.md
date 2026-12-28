@@ -285,6 +285,22 @@ For ZFS, select unused disks, the RAID level, `ashift` and compression.
 Check each device and serial number on the node before running the command as root.
 **Everything on every selected disk will be lost.**
 
+#### Network storage
+
+Open [Network storage](../adr/0104-network-storage.md) from *Storage pools*, *Physical disks*
+or a cluster. Search by name, server or target. Each NFS or SMB/CIFS storage shows which nodes
+reach it and how many panel servers and backups use it. The total counts each reachable share
+once across the clusters you can see.
+
+The first failed reading shows when a node lost access. The second raises a warning.
+The problem is critical for server disks or a storage marked *Use for backups*.
+An offline node gives no new reading. Disabled storages and excluded nodes raise no alert.
+
+Add storage in Proxmox under *Datacenter → Storage → Add*. Check access from each node.
+On the cluster page, tick *Use for backups* or *Use for servers*.
+You need `nodes.view` to see the page and `nodes.manage` to forget a missing record.
+Forgetting a record changes only the panel.
+
 ---
 
 ## 5. Locations, placement groups and placement

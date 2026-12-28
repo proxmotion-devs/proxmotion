@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Notifications;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Audit\AuditSnapshot;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NotificationEvent;
@@ -29,8 +30,9 @@ final class Notices
      * @param  string|null  $key  what the same trouble has in common
      * @param  bool  $throttle  whether a repeat within the throttle window is only counted
      */
-    public function raise(AdminAlert $alert, NotificationEvent $event, ?Model $about, Permission $needs, ?Permission $also, ?string $key, bool $throttle): void
+    public function raise(AdminAlert $alert, NotificationEvent $event, ?Model $about, Permission $needs, ?Permission $also, ?string $key, bool $throttle, ?string $severity = null): void
     {
+        $severity ??= $event->severity();
         $minutes = (int) PanelSettings::get('notification_throttle_minutes');
         $repeat = $key !== null && $throttle && ! Cache::add("notifications:{$event->value}:{$key}", true, now()->addMinutes($minutes));
         $notice = $key === null ? null : Notice::query()->where('event', $event)->where('dedup_key', $key)->latest('id')->first();
@@ -44,6 +46,7 @@ final class Notices
             $back = $notice->resolved_at !== null;
             $silent = $repeat || ($throttle && $notice->acknowledged_at !== null);
             $notice->forceFill([
+                'severity' => ! $back && $notice->severity === 'critical' ? 'critical' : $severity,
                 'occurrences' => $notice->occurrences + 1, 'last_at' => now(), 'resolved_at' => null,
                 'subject' => $alert->subject, 'replace' => $alert->replace, 'lines' => $alert->lines, 'url' => $alert->url,
                 'is_quiet' => $silent && ($back || $notice->is_quiet),
@@ -65,7 +68,7 @@ final class Notices
         $place = AuditSnapshot::subject($about);
         $notice = new Notice;
         $notice->forceFill([
-            'event' => $event, 'severity' => $event->severity(),
+            'event' => $event, 'severity' => $severity,
             'subject' => $alert->subject, 'replace' => $alert->replace, 'lines' => $alert->lines, 'url' => $alert->url,
             'permission' => $needs->value, 'also_permission' => $also?->value,
             'is_scoped' => $about !== null && in_array(RespectsAccessScope::class, class_uses_recursive($about), true),
@@ -131,7 +134,12 @@ final class Notices
                 && Notice::query()->whereKey($notice->id)->visibleTo($user)->exists());
 
         foreach ($admins as $admin) {
-            $admin->notify($this->mail($notice, $kind, $admin->email));
+            $scope = $notice->event === NotificationEvent::StorageUnhealthy ? AccessScope::for($admin) : null;
+            if ($scope !== null && ! $scope->unrestricted && count($notice->alert('new', $scope)->lines) === 1) {
+                // Only the cluster introduction remains. None of the affected nodes is in scope.
+                continue;
+            }
+            $admin->notify($this->mail($notice, $kind, $admin->email, $scope));
         }
 
         // Not twice to an administrator who already got it.
@@ -146,9 +154,9 @@ final class Notices
         }
     }
 
-    private function mail(Notice $notice, string $kind, string $address): AdminAlert
+    private function mail(Notice $notice, string $kind, string $address, ?AccessScope $scope = null): AdminAlert
     {
-        $alert = $notice->alert($kind);
+        $alert = $notice->alert($kind, $scope);
         $alert->delivery = $this->record($notice, $kind, 'mail', $address);
 
         return $alert;

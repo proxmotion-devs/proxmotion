@@ -196,6 +196,7 @@ class Cluster extends Model
         foreach (['storages', 'disks'] as $relation) {
             foreach ([StorageHealth::Warning, StorageHealth::Critical] as $health) {
                 $counts["{$relation} as {$relation}_{$health->value}_count"] = fn (Builder $query) => $query
+                    ->when(! AccessScope::current()->unrestricted, fn (Builder $query) => $query->whereIn('nodes.id', Node::query()->inScope()->select('id')))
                     ->where("{$query->getModel()->getTable()}.health", $health->value)
                     ->where('nodes.status', NodeStatus::Online->value);
             }

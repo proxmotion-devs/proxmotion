@@ -32,6 +32,11 @@ const { form, apply, show, clearNode, stateLabels } = useDisks(props);
                 description="The disks of the Proxmox nodes and what SMART says about them. The panel only reads them."
             />
             <Button variant="outline" as-child>
+                <Link :href="screenLinks.networkStorages()">{{
+                    $t('Network storage')
+                }}</Link>
+            </Button>
+            <Button variant="outline" as-child>
                 <Link :href="screenLinks.nodePools(node?.uuid)">{{
                     $t('Storage pools')
                 }}</Link>

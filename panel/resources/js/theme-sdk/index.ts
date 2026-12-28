@@ -522,6 +522,12 @@ export {
     type Props as NodeUpdatesProps,
 } from '@/screens/admin/node-updates/Index';
 
+export {
+    useNetworkStorages,
+    type NetworkStorage,
+    type Props as NetworkStoragesProps,
+} from '@/screens/admin/network-storages/Index';
+
 export { poolCommand } from '@/lib/nodePools';
 export type { NodePool, NodePoolKind } from '@/types/admin';
 export {

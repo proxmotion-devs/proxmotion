@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import {
     type ClusterDetailsProps,
     screenLinks,
+    usePermissions,
     infrastructureRemoval,
     useLocale,
     useClusterDetails,
@@ -24,6 +25,7 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
 }
 const { t: $tConfirm } = useLocale();
 const props = defineProps<ClusterDetailsProps>();
+const { can } = usePermissions();
 const {
     editOpen: dialogOpen,
     reload,
@@ -73,6 +75,11 @@ const remove = infrastructureRemoval;
     <Head :title="cluster.name" />
     <section data-compass="clusters/Show" class="compass-panel grid gap-4">
         <h1>{{ cluster.name }}</h1>
+        <Link
+            v-if="can('nodes.view')"
+            :href="screenLinks.networkStorages(cluster.uuid)"
+            >{{ $t('Network storage') }}</Link
+        >
         <div>
             <button :disabled="reloading" @click="reload">
                 {{ $t('Refresh') }}

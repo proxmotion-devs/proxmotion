@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property list<string> $content
  * @property bool $is_shared
  * @property bool $is_available
+ * @property Carbon|null $unavailable_since
  * @property bool $use_for_servers
  * @property bool $use_for_backups backups of servers may go here (docs/adr/0051 §4)
  * @property int|null $total_bytes
@@ -60,6 +61,7 @@ class Storage extends Model
             'reader_config' => 'encrypted:array',
             'is_shared' => 'boolean',
             'is_available' => 'boolean',
+            'unavailable_since' => 'datetime',
             'use_for_servers' => 'boolean',
             'use_for_backups' => 'boolean',
             'total_bytes' => 'integer',
@@ -71,6 +73,11 @@ class Storage extends Model
             'disk_devpaths' => 'array',
             'disk_guessed' => 'boolean',
         ];
+    }
+
+    public function isNetworkShare(): bool
+    {
+        return in_array($this->type, ['nfs', 'cifs'], true);
     }
 
     public function supportsVmDisks(): bool

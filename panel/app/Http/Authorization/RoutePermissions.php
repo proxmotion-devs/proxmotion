@@ -155,6 +155,8 @@ final class RoutePermissions
             'admin.nodes.destroy' => P::NodesManage,
             'admin.node-disks.index' => P::NodesView,
             'admin.node-disks.destroy' => P::NodesManage,
+            'admin.network-storages.index' => P::NodesView,
+            'admin.network-storages.destroy' => P::NodesManage,
             'admin.node-pools.index' => P::NodesView,
             'admin.node-pools.destroy' => P::NodesManage,
             'admin.nodes.evacuate' => P::NodesEvacuate,
