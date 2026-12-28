@@ -2862,6 +2862,12 @@ three-node cluster, unless noted.
   and uninstalled.~~ (2026-12-28, development stack, with two sample packages, one needing the other. The first
   run showed no reason when an uninstall was refused; the page shows it now.)
 - [ ] **EX5** — A panel backup with an installed extension restored on another host, whose files then come back.
+- [x] ~~**EX6** — A device added with a fetched certificate, read by the scheduler, edited, its extension updated,
+  disabled, uninstalled and installed again, in all three themes.~~ (2026-12-29, development stack, a small TLS
+  device with a self-signed certificate. The first run found the pages of an extension and a device empty once
+  a device had been read; a test draws them in both page sets now.)
+- [ ] **EX7** — *Delete history* in a browser, and a device that answers with another certificate. Tests cover both.
+- [ ] **EX8** — Several slow devices next to each other over a day. Tests cover the claims.
 
 ### 20.3 Totals with the audit
 

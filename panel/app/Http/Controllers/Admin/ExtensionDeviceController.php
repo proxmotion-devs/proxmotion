@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Admin;
+
+use App\Domain\Extensions\DeviceCertificate;
+use App\Domain\Extensions\DeviceHistory;
+use App\Domain\Extensions\DevicePages;
+use App\Domain\Extensions\Devices;
+use App\Enums\Permission;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ExtensionDeviceRequest;
+use App\Models\AuditLog;
+use App\Models\Extension;
+use App\Models\ExtensionDevice;
+use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
+
+/** The devices of an extension (docs/adr/0109 §9). */
+final class ExtensionDeviceController extends Controller
+{
+    public function __construct(private readonly Devices $devices, private readonly DevicePages $pages) {}
+
+    public function index(Request $request, Extension $extension, #[CurrentUser] User $user): Response
+    {
+        return Inertia::render('admin/extensions/Show', [
+            'extension' => $this->pages->extension($extension),
+            'devices' => $this->pages->devices($extension),
+            ...$this->editing($request, $extension, $user),
+        ]);
+    }
+
+    public function show(Request $request, Extension $extension, ExtensionDevice $device, #[CurrentUser] User $user): Response
+    {
+        return Inertia::render('admin/extensions/Device', [
+            'extension' => $extension->only(['key', 'name']) + [
+                'state' => $extension->uninstalled_at !== null ? 'uninstalled' : ($extension->disabled_at !== null ? 'disabled' : 'ready'),
+                // How far two readings may be apart before the chart shows a gap.
+                'interval' => DevicePages::manifest($extension)->intervalSeconds ?? 300,
+            ],
+            'device' => $this->pages->device($device->setRelation('extension', $extension)),
+            ...$this->editing($request, $extension, $user),
+        ]);
+    }
+
+    public function readings(Request $request, Extension $extension, ExtensionDevice $device, DeviceHistory $history): JsonResponse
+    {
+        $asked = $request->validate(['metric' => ['required', 'string', 'regex:/\A[a-z0-9][a-z0-9_.-]{0,79}\z/'], 'range' => ['required', Rule::in(array_keys(DeviceHistory::RANGES))]]);
+
+        return response()->json(['points' => $history->series($device, $asked['metric'], $asked['range'])]);
+    }
+
+    /** What certificate a device shows, for the form. */
+    public function certificate(Request $request, Extension $extension): RedirectResponse
+    {
+        $asked = $request->validate(['host' => 'required|string|max:253', 'port' => 'required|integer|between:1,65535']);
+        $host = strtolower(trim($asked['host']));
+        try {
+            $found = DeviceCertificate::of($host, (int) $asked['port']);
+        } catch (RuntimeException) {
+            throw ValidationException::withMessages(['public_key' => __('No certificate was found there. Check the address and the port.')]);
+        }
+
+        return back()->with('extension_certificate', [
+            'host' => $host, 'port' => (int) $asked['port'], 'public_key' => $found->publicKey, 'fingerprint' => $found->fingerprint,
+            'subject' => $found->subject, 'expires_at' => $found->expires === null ? null : now()->setTimestamp($found->expires)->toIso8601String(),
+        ]);
+    }
+
+    public function store(ExtensionDeviceRequest $request, Extension $extension, #[CurrentUser] User $user): RedirectResponse
+    {
+        $device = $this->devices->save($extension, null, $request->entered());
+        $this->audit('created', $user, $device, $request);
+        $this->toast('success', 'Device added. It is read within a minute.');
+
+        return to_route('admin.extensions.devices.show', [$extension, $device]);
+    }
+
+    public function update(ExtensionDeviceRequest $request, Extension $extension, ExtensionDevice $device, #[CurrentUser] User $user): RedirectResponse
+    {
+        $entered = $request->entered();
+        $changed = array_keys(array_filter($entered, fn (mixed $value, string $key): bool => $key === 'password' ? $value !== null : $device->getAttribute($key) !== $value, ARRAY_FILTER_USE_BOTH));
+        $device = $this->devices->save($extension, $device, $entered);
+        // Which fields, never their values: a user name or a setting may be a secret.
+        $this->audit('updated', $user, $device, $request, ['changed' => $changed]);
+        $this->toast('success', 'Device saved.');
+
+        return back();
+    }
+
+    public function read(Extension $extension, ExtensionDevice $device): RedirectResponse
+    {
+        abort_if($extension->current_version_id === null || $extension->disabled_at !== null || ! $device->is_enabled, 409, __('This device is not read.'));
+        $this->devices->readSoon($device);
+        $this->toast('success', 'The device is read within a minute.');
+
+        return back();
+    }
+
+    public function destroy(Request $request, Extension $extension, ExtensionDevice $device, #[CurrentUser] User $user): RedirectResponse
+    {
+        $this->audit('deleted', $user, $device, $request);
+        $device->delete();
+        $this->toast('success', 'Device deleted with its history.');
+
+        return to_route('admin.extensions.show', $extension);
+    }
+
+    /** @return array<string, mixed> */
+    private function editing(Request $request, Extension $extension, User $user): array
+    {
+        $manage = $user->hasPermission(Permission::ExtensionsManage);
+
+        return [
+            'form' => $manage ? $this->pages->form($extension) : null,
+            'certificate' => $request->session()->get('extension_certificate'),
+            'manage' => $manage,
+            'confirmed' => ExtensionController::confirmed($request),
+        ];
+    }
+
+    /** @param array<string, mixed> $more */
+    private function audit(string $action, User $user, ExtensionDevice $device, Request $request, array $more = []): void
+    {
+        AuditLog::record("extension_device.{$action}", $user, $device, ['extension' => $device->extension->key, 'host' => $device->host, ...$more], $request->ip());
+    }
+}

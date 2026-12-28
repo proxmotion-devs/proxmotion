@@ -128,6 +128,36 @@ and installs packages from the administrator's computer.
   presses *Write the files again*.
 - An extension others need cannot be uninstalled.
 
-The panel does not run installed extensions yet, and a version cannot be updated in place: both come with the
-lifecycle in beta 15. A list of extensions that can be downloaded needs an approved, signed catalogue and
-comes with beta 16.
+A list of extensions that can be downloaded needs an approved, signed catalogue and comes with beta 16.
+
+## 9. Devices and the lifecycle
+
+An extension has devices. An administrator with `extensions.manage` adds them on the page of the extension:
+an address, a port, a sign-in, the settings the manifest declares and optionally the node or location the
+device belongs to.
+
+- **Reading.** `extensions:collect` runs every minute and reads the devices that are due, each at the interval
+  of its manifest. At most four runs work next to each other, so a slow device holds up only its own run. A
+  device is claimed before it is read. When it was changed, paused or deleted meanwhile, or its extension was
+  updated, disabled or uninstalled, the result is dropped.
+- **Failures.** A failed reading leaves the last good one in place and says why. After a refused sign-in the
+  device is asked again after an hour, or its interval if that is longer: asking every minute could lock the account.
+- **Credentials.** User name and password are encrypted, never sent to the browser and go only to the device
+  they were entered for. When the address, port or key changes, the password has to be entered again. The
+  activity log names changed fields, never their values.
+- **Certificates.** *Get it from the device* shows the certificate a device presents. It is used only after an
+  administrator accepts it, and another key at the device then stops the reading.
+- **History.** Every figure is kept for 30 days as it was read, and as hourly and daily averages with the lowest
+  and highest value for 760 days. A gap stays a gap.
+- **Update.** A newer package signed with the same key replaces the installed version. Before that the page
+  shows which requests are new and whether it connects in another way. Devices, settings and history stay. A
+  setting that no longer fits falls back to its default, and a missing required one is named on the device.
+- **Disable.** Nothing is read while an extension is disabled. Everything is kept.
+- **Uninstall.** The files, packages and saved sign-ins go; the devices are paused and their history stays. An
+  installation of the same extension with the same key takes them over, and each one is enabled again with its
+  password. *Delete history* removes them for good, after the key of the extension was typed.
+- **Scope.** A device belongs to its node, else to its location. Administrators with a limited scope see only the
+  devices in it. `extensions.view` and `extensions.manage` are global, so this matters for later parts of the panel.
+
+Nothing here sends a device anything but the requests of the manifest. Removing a device or an extension never
+changes a device.

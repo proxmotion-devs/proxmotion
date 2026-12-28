@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Extensions;
 
 use App\Models\Extension;
+use App\Models\ExtensionDevice;
 use App\Models\ExtensionVersion;
 use App\Models\User;
 use Closure;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\File;
 use RuntimeException;
 
 /**
- * The extensions of this panel (docs/adr/0109 §8). The database holds the signed
+ * The extensions of this panel (docs/adr/0109 §8 and §9). The database holds the signed
  * packages; the files a version runs from are written from them.
  */
 final readonly class Extensions
@@ -39,14 +40,48 @@ final readonly class Extensions
         foreach ($manifest->missing($this->installedVersions()) as $id => $range) {
             $found[] = ['key' => 'It needs the extension :id :range.', 'params' => ['id' => $id, 'range' => $range]];
         }
-        $installed = Extension::query()->where('key', $manifest->id)->first();
-        if ($installed !== null) {
-            $found[] = hash_equals($installed->public_key, $package->publicKey)
-                ? ['key' => 'This extension is already installed. Uninstall it first.', 'params' => []]
-                : ['key' => 'An extension with this ID is installed and was signed with another key.', 'params' => []];
+        $extension = Extension::query()->where('key', $manifest->id)->first();
+        if ($extension !== null && ! hash_equals($extension->public_key, $package->publicKey)) {
+            $found[] = $extension->uninstalled_at === null
+                ? ['key' => 'An extension with this ID is installed and was signed with another key.', 'params' => []]
+                : ['key' => 'The panel still has the history of an extension with this ID that was signed with another key. Delete the history first.', 'params' => []];
+        } elseif (($current = $this->installedVersions()[$manifest->id] ?? null) !== null) {
+            if (version_compare($manifest->version, $current, '<=')) {
+                $found[] = ['key' => 'Version :version is installed. Choose a newer one.', 'params' => ['version' => $current]];
+            }
+            foreach ($this->dependants($manifest->id) as $name => $other) {
+                if (isset($other->missing([$manifest->id => $manifest->version])[$manifest->id])) {
+                    $found[] = ['key' => ':name needs version :range of it.', 'params' => ['name' => $name, 'range' => $other->dependencies[$manifest->id]]];
+                }
+            }
         }
 
         return $found;
+    }
+
+    /**
+     * What a package changes about the installed version it would replace.
+     *
+     * @return array{from: string, requests: list<string>, connection: bool}|null null when it is not installed
+     */
+    public function changes(ExtensionPackage $package): ?array
+    {
+        $version = Extension::query()->where('key', $package->manifest->id)->first()?->currentVersion()->select(ExtensionVersion::LISTED)->first();
+        if ($version === null) {
+            return null;
+        }
+        try {
+            $old = $version->parsedManifest();
+        } catch (InvalidExtension) {
+            $old = null;
+        }
+        $requests = fn (?ExtensionManifest $manifest): array => array_map(fn (AllowedRequest $request): string => "{$request->method} {$request->pattern}", $manifest->requests ?? []);
+        $new = $package->manifest;
+
+        return [
+            'from' => $version->version, 'requests' => array_values(array_diff($requests($new), $requests($old))),
+            'connection' => $old === null || [$old->scheme, $old->auth] !== [$new->scheme, $new->auth],
+        ];
     }
 
     /**
@@ -54,13 +89,20 @@ final readonly class Extensions
      */
     public function knowsPublisher(string $publicKey): bool
     {
-        return Extension::query()->where('public_key', $publicKey)->exists();
+        return Extension::query()->installed()->where('public_key', $publicKey)->exists();
     }
 
-    /** @throws InvalidExtension */
-    public function install(string $path, string $digest, User $user): Extension
+    /**
+     * Installs a package, or replaces an older version of it. Devices and their
+     * history stay, also those left by an uninstalled one.
+     *
+     * @return array{Extension, string|null} with the version it replaced
+     *
+     * @throws InvalidExtension
+     */
+    public function install(string $path, string $digest, User $user): array
     {
-        return $this->locked(function () use ($path, $digest, $user): Extension {
+        return $this->locked(function () use ($path, $digest, $user): array {
             $package = $this->packages->read($path);
             if (! hash_equals($package->digest, $digest)) {
                 throw new InvalidExtension([__('This is not the package you looked at. Choose it again.')]);
@@ -75,9 +117,13 @@ final readonly class Extensions
             $this->packages->remove($manifest->id, $manifest->version);
             $this->packages->unpack($package);
             try {
-                return DB::transaction(function () use ($package, $manifest, $path, $user): Extension {
-                    $extension = new Extension;
-                    $extension->forceFill(['key' => $manifest->id, 'name' => $manifest->name, 'public_key' => $package->publicKey])->save();
+                [$extension, $old] = DB::transaction(function () use ($package, $manifest, $path, $user): array {
+                    $extension = Extension::query()->where('key', $manifest->id)->first() ?? new Extension;
+                    $old = $extension->current_version_id;
+                    $extension->forceFill([
+                        'key' => $manifest->id, 'name' => $manifest->name, 'public_key' => $package->publicKey, 'uninstalled_at' => null,
+                        'disabled_at' => $extension->uninstalled_at === null ? $extension->disabled_at : null,
+                    ])->save();
                     $version = new ExtensionVersion;
                     $version->forceFill([
                         'extension_id' => $extension->id, 'version' => $manifest->version, 'digest' => $package->digest,
@@ -85,28 +131,72 @@ final readonly class Extensions
                         'package' => base64_encode(File::get($path)), 'installed_by' => $user->id,
                     ])->save();
                     $extension->forceFill(['current_version_id' => $version->id])->save();
+                    // Kept: this version and the one before it.
+                    $extension->versions()->whereKeyNot($version->id)->when($old !== null, fn ($query) => $query->whereKeyNot($old))->delete();
+                    $this->interrupt($extension);
 
-                    return $extension;
+                    return [$extension, $old === null ? null : $extension->versions()->whereKey($old)->value('version')];
                 });
             } catch (\Throwable $e) {
                 $this->packages->remove($manifest->id, $manifest->version);
                 throw $e;
             }
+            if ($old !== null) {
+                $this->packages->remove($manifest->id, $old);
+            }
+
+            return [$extension, $old];
         });
     }
 
-    /** @throws InvalidExtension */
+    /** A disabled extension reads nothing; running readings are dropped. */
+    public function setEnabled(Extension $extension, bool $enabled): void
+    {
+        $this->locked(fn () => DB::transaction(function () use ($extension, $enabled): void {
+            Extension::query()->installed()->whereKey($extension->id)->firstOrFail()->forceFill(['disabled_at' => $enabled ? null : now()])->save();
+            $this->interrupt($extension);
+        }));
+    }
+
+    /**
+     * Removes the packages, files and credentials. The devices and their history
+     * stay until deleteHistory(); nothing is sent to a device.
+     *
+     * @throws InvalidExtension
+     */
     public function uninstall(Extension $extension): void
     {
         $this->locked(function () use ($extension): void {
-            $needed = $this->neededBy($extension->key);
+            $needed = array_keys($this->dependants($extension->key));
             if ($needed !== []) {
                 throw new InvalidExtension([__('Other extensions need it: :names', ['names' => implode(', ', $needed)])]);
             }
             $versions = $extension->versions()->pluck('version')->all();
-            $extension->delete();
+            DB::transaction(function () use ($extension): void {
+                if ($extension->devices()->doesntExist()) {
+                    $extension->delete();
+
+                    return;
+                }
+                $extension->devices()->toBase()->update([
+                    'username' => null, 'password' => null, 'state' => null, 'is_enabled' => false,
+                    'status' => ExtensionDevice::WAITING, 'error' => null, 'claimed_until' => null, 'next_read_at' => null,
+                ]);
+                $extension->forceFill(['current_version_id' => null, 'disabled_at' => null, 'uninstalled_at' => now()])->save();
+                $extension->versions()->delete();
+            });
             foreach ($versions as $version) {
                 $this->packages->remove($extension->key, $version);
+            }
+        });
+    }
+
+    /** Deletes what an uninstalled extension left: its devices and everything read from them. */
+    public function deleteHistory(Extension $extension): void
+    {
+        $this->locked(function () use ($extension): void {
+            if (Extension::query()->whereKey($extension->id)->whereNotNull('uninstalled_at')->delete() !== 1) {
+                throw new InvalidExtension([__('Uninstall the extension first.')]);
             }
         });
     }
@@ -140,21 +230,28 @@ final readonly class Extensions
         return $directory;
     }
 
-    /** @return list<string> names of the installed extensions that need this one */
-    private function neededBy(string $key): array
+    /** Ends what is read now, whose result is then dropped, and reads the devices again. */
+    private function interrupt(Extension $extension): void
     {
-        $names = [];
-        foreach (Extension::query()->where('key', '!=', $key)->with(['currentVersion' => fn ($q) => $q->select(ExtensionVersion::LISTED)])->get() as $other) {
+        $extension->devices()->toBase()->update(['claimed_until' => null, 'next_read_at' => now()]);
+    }
+
+    /** @return array<string, ExtensionManifest> the installed extensions that need this one, by name */
+    private function dependants(string $key): array
+    {
+        $found = [];
+        foreach (Extension::query()->installed()->where('key', '!=', $key)->with(['currentVersion' => fn ($q) => $q->select(ExtensionVersion::LISTED)])->get() as $other) {
             try {
-                if (isset($other->currentVersion?->parsedManifest()->dependencies[$key])) {
-                    $names[] = $other->name;
-                }
+                $manifest = $other->currentVersion?->parsedManifest();
             } catch (InvalidExtension) {
-                // A manifest this panel cannot read needs nothing it could give.
+                continue; // A manifest this panel cannot read needs nothing it could give.
+            }
+            if (isset($manifest->dependencies[$key])) {
+                $found[$other->name] = $manifest;
             }
         }
 
-        return $names;
+        return $found;
     }
 
     /** @return array<string, string> */

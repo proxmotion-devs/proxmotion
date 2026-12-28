@@ -1,4 +1,4 @@
-Pages: 69/69 covered, 0 partial, 0 private
+Pages: 71/71 covered, 0 partial, 0 private
 Shared: 11/11 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -274,10 +274,22 @@ Inputs: backups, counts, storages, late, filters, clusters
 Controller routes: @/routes/admin/server-backups:index
 SDK imports: BackupOverviewProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBackupOverview, useFormatters, useLocale, usePagination, usePermissions
 
+Phase 3 | pages/admin/extensions/Show.vue | covered
+One extension: enabling, uninstalling, its devices and the history an uninstalled one left.
+Inputs: extension, devices, form, certificate, manage, confirmed
+Controller routes: @/routes/admin/extensions/history:destroy | @/routes/admin/extensions:destroy,index,repair,show,state,unlock
+SDK imports: DeviceFormProps, ExtensionDetails, ExtensionProps, StatusTone, ThemePaginator, deviceStatus, mergeClasses, overview, screenLinks, useDeviceForm, useExtension, useFormatters, useLocale, usePagination
+
+Phase 3 | pages/admin/extensions/Device.vue | covered
+One device: its parts, figures and their history, reading, editing and deleting it.
+Inputs: extension, device, form, certificate, manage, confirmed
+Controller routes: @/routes/admin/extensions/devices:destroy,read,readings,show | @/routes/admin/extensions:index,show,unlock
+SDK imports: DeviceFormProps, ExtensionDeviceProps, StatusTone, deviceStatus, mergeClasses, overview, screenLinks, useDeviceForm, useExtensionDevice, useFormatters, useLocale
+
 Phase 3 | pages/admin/extensions/Index.vue | covered
 Installed extensions, looking at a signed package before installing it, repair and removal.
 Inputs: extensions, inspection, manage, confirmed
-Controller routes: @/routes/admin/extensions:destroy,inspect,repair,store,unlock
+Controller routes: @/routes/admin/extensions:inspect,store,unlock
 SDK imports: ExtensionDetails, ExtensionsProps, StatusTone, mergeClasses, screenLinks, useExtensions, useFormatters, useLocale
 
 Phase 3 | pages/admin/storage/Index.vue | covered

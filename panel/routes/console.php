@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\MeasureClock;
+use App\Domain\Extensions\DeviceReader;
 use App\Domain\Health\Heartbeats;
 use App\Domain\Infrastructure\NodeMaintenance;
 use App\Domain\Installation\ComponentChecks;
@@ -28,6 +29,8 @@ use App\Models\AppRun;
 use App\Models\AuditLog;
 use App\Models\BulkOperation;
 use App\Models\CapacitySample;
+use App\Models\ExtensionDevice;
+use App\Models\ExtensionReading;
 use App\Models\GuestScriptLog;
 use App\Models\IdempotencyKey;
 use App\Models\MaintenanceWindow;
@@ -145,6 +148,16 @@ Schedule::command('model:prune', ['--model' => [Task::class, ServerMove::class, 
 // their hours 35 days and days 400 days (docs/adr/0050).
 // The dashboard's live figures; the command skips runs inside the interval of Panel settings (docs/adr/0059).
 Schedule::command('nodes:stats')->everyTenSeconds()->withoutOverlapping(2)->onOneServer();
+
+// The devices of extensions (docs/adr/0109 §9): in processes of their own, next to each other, never in the queue.
+Artisan::command('extensions:collect', function (DeviceReader $reader): int {
+    $read = $reader->collect();
+    $this->info($read === null ? 'Enough devices are being read already.' : "Devices read: {$read}.");
+
+    return 0;
+})->purpose('Read the devices of extensions that are due');
+Schedule::command('extensions:collect')->everyMinute()->when(fn (): bool => ExtensionDevice::query()->where('is_enabled', true)->exists())->onOneServer()->runInBackground();
+Schedule::command('model:prune', ['--model' => [ExtensionReading::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
 Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
 // What nodes, storages and IPv4 pools hold, once a day kept (docs/adr/0094); the last run of a day counts.

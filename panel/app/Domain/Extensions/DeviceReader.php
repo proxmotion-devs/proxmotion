@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Extensions;
+
+use App\Enums\StorageHealth;
+use App\Models\Extension;
+use App\Models\ExtensionDevice;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Reads the devices of extensions (docs/adr/0109 §9). `extensions:collect`
+ * starts one every minute; at most SLOTS work next to each other, never in the
+ * queue, so that a slow device holds up no server.
+ */
+final readonly class DeviceReader
+{
+    public const int SLOTS = 4;
+
+    /** How long one run starts new readings. */
+    private const int SECONDS = 480;
+
+    /** After a refused password: asking every minute could lock the account of the device. */
+    private const int DENIED_SECONDS = 3600;
+
+    public function __construct(private Extensions $extensions, private ExtensionProcess $process, private DeviceHistory $history) {}
+
+    /** Reads what is due. Returns how many devices were read, or null when enough others do that already. */
+    public function collect(): ?int
+    {
+        for ($slot = 1; $slot <= self::SLOTS; $slot++) {
+            // Outlives the last reading, which may take as long as a manifest allows.
+            $lock = Cache::lock("read-extension-devices:{$slot}", self::SECONDS + 420);
+            if ($lock->get()) {
+                try {
+                    return $this->work();
+                } finally {
+                    $lock->release();
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function work(): int
+    {
+        $read = 0;
+        $end = hrtime(true) + self::SECONDS * 1_000_000_000;
+        while (hrtime(true) < $end && ($device = $this->due()->with('extension')->orderBy('next_read_at')->orderBy('id')->first()) !== null) {
+            try {
+                if ($this->read($device)) {
+                    $read++;
+                }
+            } catch (Throwable $e) {
+                // Its claim ends by itself; the others go on.
+                report($e);
+            }
+        }
+
+        return $read;
+    }
+
+    /** @return Builder<ExtensionDevice> */
+    private function due(): Builder
+    {
+        return ExtensionDevice::query()->where('is_enabled', true)->where('next_read_at', '<=', now())
+            ->where(fn (Builder $query) => $query->whereNull('claimed_until')->orWhere('claimed_until', '<=', now()))
+            ->whereHas('extension', fn (Builder $query) => $query->whereNotNull('current_version_id')->whereNull('disabled_at'));
+    }
+
+    /** Reads one device that is due, unless another process took it first. */
+    public function read(ExtensionDevice $device): bool
+    {
+        $version = $device->extension->currentVersion;
+        try {
+            $manifest = $version?->parsedManifest();
+        } catch (InvalidExtension) {
+            $manifest = null;
+        }
+        $claim = now()->addSeconds(($manifest->timeoutSeconds ?? 0) + 60)->startOfSecond();
+        $taken = $this->due()->whereKey($device->id)->toBase()->update([
+            'claimed_until' => $claim, 'attempted_at' => now(), 'next_read_at' => now()->addSeconds($manifest->intervalSeconds ?? 3600),
+        ]);
+        if ($taken !== 1) {
+            return false;
+        }
+
+        // As it is now: the address may have been changed since it was listed.
+        $device = ExtensionDevice::query()->findOrFail($device->id);
+        try {
+            if ($version === null || $manifest === null || ! $manifest->isSupported() || ! $manifest->fitsPanel((string) config('proxmotion.version'))) {
+                throw new InvalidExtension(['It was not made for this version of the panel.']);
+            }
+            $settings = DeviceSettings::of($manifest, $device->settings);
+            if ($settings->missing !== []) {
+                throw new InvalidExtension(['The device needs settings. Edit it.']);
+            }
+            $found = $this->process->collect($this->extensions->files($version, $device->extension->key), $manifest,
+                new DeviceConnection($manifest, $device->host, $device->port, (string) $device->username, (string) $device->password, $device->public_key),
+                $settings->values, $device->state ?? []);
+            $changes = [
+                'status' => ExtensionDevice::OK, 'error' => null, 'read_at' => now(), 'device' => $found->device, 'components' => $found->components,
+                'metrics' => $found->metrics, 'state' => $found->state, 'health' => self::health($found),
+            ];
+        } catch (ExtensionFailure $e) {
+            $found = null;
+            $changes = ['status' => $e->kind, 'error' => $e->getMessage()];
+            if ($e->kind === ExtensionFailure::DENIED && $manifest->intervalSeconds < self::DENIED_SECONDS) {
+                $changes['next_read_at'] = now()->addSeconds(self::DENIED_SECONDS);
+            }
+        } catch (InvalidExtension $e) {
+            $found = null;
+            $changes = ['status' => ExtensionDevice::BLOCKED, 'error' => $e->problems[0]];
+        }
+
+        return DB::transaction(function () use ($device, $version, $claim, $changes, $found): bool {
+            $current = ExtensionDevice::query()->lockForUpdate()->find($device->id);
+            // Whatever was changed, disabled, updated or removed meanwhile: this reading belongs to the time before.
+            if ($current === null || ! $current->is_enabled || $current->claimed_until?->equalTo($claim) !== true
+                || ! Extension::query()->whereKey($current->extension_id)->whereNull('disabled_at')->where('current_version_id', $version?->id)->exists()) {
+                return false;
+            }
+            $current->forceFill([...$changes, 'claimed_until' => null])->save();
+            if ($found !== null) {
+                $this->history->record($current, $found->metrics, now());
+            }
+
+            return true;
+        });
+    }
+
+    private static function health(Observation $found): StorageHealth
+    {
+        $healths = array_map(fn (array $component): StorageHealth => StorageHealth::from($component['health']), $found->components);
+
+        return array_any($healths, fn (StorageHealth $health): bool => $health !== StorageHealth::Unknown) ? StorageHealth::worst($healths) : StorageHealth::Unknown;
+    }
+}
