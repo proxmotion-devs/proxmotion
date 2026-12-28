@@ -43,6 +43,7 @@ use App\Http\Controllers\Admin\IpAddressController;
 use App\Http\Controllers\Admin\IpPoolController;
 use App\Http\Controllers\Admin\IpPoolRdnsController;
 use App\Http\Controllers\Admin\LocationController;
+use App\Http\Controllers\Admin\MaintenanceWindowController;
 use App\Http\Controllers\Admin\NodeController;
 use App\Http\Controllers\Admin\NodeDiskController;
 use App\Http\Controllers\Admin\NodeUpdateController;
@@ -184,6 +185,11 @@ Route::post('template-copies/{templateCopy}/abandon', [TemplateCopyController::c
 // Pending updates of the nodes, listed only (docs/adr/0099).
 Route::get('node-updates', [NodeUpdateController::class, 'index'])->name('node-updates.index');
 Route::post('node-updates/read', [NodeUpdateController::class, 'read'])->middleware('throttle:6,1')->name('node-updates.read');
+// Planned maintenance of nodes (docs/adr/0100).
+Route::get('maintenance-windows', [MaintenanceWindowController::class, 'index'])->name('maintenance-windows.index');
+Route::post('maintenance-windows', [MaintenanceWindowController::class, 'store'])->name('maintenance-windows.store');
+Route::post('maintenance-windows/{window}/finish', [MaintenanceWindowController::class, 'finish'])->name('maintenance-windows.finish');
+Route::delete('maintenance-windows/{window}', [MaintenanceWindowController::class, 'destroy'])->name('maintenance-windows.destroy');
 Route::get('nodes/{node}', [NodeController::class, 'show'])->name('nodes.show');
 Route::patch('nodes/{node}', [NodeController::class, 'update'])->name('nodes.update');
 Route::post('nodes/{node}/evacuate', [NodeController::class, 'evacuate'])->name('nodes.evacuate');

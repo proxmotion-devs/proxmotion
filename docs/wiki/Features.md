@@ -236,6 +236,18 @@ The sync reads it. What Proxmox does not report is shown as unknown, never guess
 
 The panel never installs an update, refreshes the lists or restarts a node; the page says how to do that in Proxmox.
 
+### 4.8 Maintenance windows
+
+*Maintenance windows* ([ADR 0100](../adr/0100-node-maintenance-windows.md)), linked from a node's page and from *Node updates*, plan when a node is worked on:
+
+- at the beginning the node goes into maintenance, so no new server is placed on it; optionally its servers move to other nodes of the cluster, running ones without a stop,
+- the page shows how many servers are left on the node and what the checks say,
+- at the end the panel checks that the node is online, was read recently, has its storages and bridges back, and that no kernel waits for a restart; ending it although a check failed needs a confirmation,
+- a window can end by itself once every check passes; otherwise administrators are told when it runs past its planned end,
+- earlier windows stay listed with who planned them, why, and what failed.
+
+The panel never restarts a node, installs an update or stops a server for a maintenance.
+
 ---
 
 ## 5. Locations, placement groups and placement
@@ -935,8 +947,10 @@ from the node's page, and 1.0.8 was upgraded to 1.0.9, rolled back and upgraded 
 
 On 28 December (1.1.0-beta.1 candidate, PVE 9.3.1): what a node runs and how it was started, compared with the node's
 own commands on two nodes. For 1.1.0-beta.2 the
-pending updates and repositories of the same nodes were read and matched a simulated upgrade on each. See
-[backlog §20.2r](../guides/test-backlog.md#202r-infrastructure-and-storage-adr-00980099).
+pending updates and repositories of the same nodes were read and matched a simulated upgrade on each.
+For 1.1.0-beta.3 a planned maintenance moved two running servers to the other node and checked the node before it took
+servers again. See
+[backlog §20.2r](../guides/test-backlog.md#202r-infrastructure-and-storage-adr-00980100).
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.

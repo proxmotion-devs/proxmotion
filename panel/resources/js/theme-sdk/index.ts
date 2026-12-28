@@ -522,6 +522,14 @@ export {
     type Props as NodeUpdatesProps,
 } from '@/screens/admin/node-updates/Index';
 
+export {
+    MAINTENANCE_STATUS,
+    useIndex as useMaintenanceWindows,
+    type MaintenanceWindow,
+    type OpenMaintenanceWindow,
+    type Props as MaintenanceWindowsProps,
+} from '@/screens/admin/maintenance-windows/Index';
+
 export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
 
 export {

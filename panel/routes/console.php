@@ -2,6 +2,7 @@
 
 use App\Console\Commands\MeasureClock;
 use App\Domain\Health\Heartbeats;
+use App\Domain\Infrastructure\NodeMaintenance;
 use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\HostAdvisories;
 use App\Domain\Installation\PanelUpdates;
@@ -13,6 +14,7 @@ use App\Domain\Settings\PanelSettings;
 use App\Domain\Settings\ThemePackages;
 use App\Enums\BulkItemStatus;
 use App\Enums\BulkOperationStatus;
+use App\Enums\MaintenanceWindowStatus;
 use App\Enums\ServerMoveStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\AdvanceBulkOperation;
@@ -28,6 +30,7 @@ use App\Models\BulkOperation;
 use App\Models\CapacitySample;
 use App\Models\GuestScriptLog;
 use App\Models\IdempotencyKey;
+use App\Models\MaintenanceWindow;
 use App\Models\Notice;
 use App\Models\ProvisioningBatch;
 use App\Models\ServerDrift;
@@ -187,6 +190,21 @@ Schedule::call(function (): void {
         })
         ->eachById(fn (ProvisioningBatch $batch) => AdvanceProvisioningBatch::dispatch($batch->id));
 })->name('servers:advance-bulk')->everyTenSeconds()->withoutOverlapping(1)->onOneServer();
+
+// Begin and end the planned maintenance of nodes (docs/adr/0100).
+Artisan::command('nodes:maintenance', function (NodeMaintenance $maintenance): void {
+    MaintenanceWindow::query()
+        ->where('status', MaintenanceWindowStatus::Active)
+        ->orWhere(fn ($query) => $query->where('status', MaintenanceWindowStatus::Scheduled)->where('starts_at', '<=', now()))
+        ->eachById(function (MaintenanceWindow $window) use ($maintenance): void {
+            try {
+                $maintenance->advance($window);
+            } catch (Throwable $e) {
+                report($e); // One node's trouble must not keep the others waiting.
+            }
+        });
+})->purpose('Begin and end the planned maintenance of nodes');
+Schedule::command('nodes:maintenance')->everyMinute()->withoutOverlapping(10)->onOneServer();
 
 // See how the servers of bulk operations are doing and start the next ones (docs/adr/0093).
 Schedule::call(function (): void {

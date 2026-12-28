@@ -38,6 +38,9 @@ const { formatDateTime } = useFormatters();
                 )
             }}
         </p>
+        <Link :href="screenLinks.maintenanceWindows()">{{
+            $t('Maintenance windows')
+        }}</Link>
         <button
             v-if="can('clusters.sync')"
             type="button"

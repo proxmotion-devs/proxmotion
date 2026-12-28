@@ -13,12 +13,14 @@ use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Cluster;
 use App\Models\ErrorGroup;
+use App\Models\MaintenanceWindow;
 use App\Models\PanelBackup;
 use App\Models\Task;
 use App\Models\UsageViolation;
 use App\Models\User;
 use App\Models\WebhookDelivery;
 use App\Notifications\AdminAlert;
+use App\Support\Time\PanelTime;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
@@ -246,6 +248,49 @@ final class AdminNotifier
             ],
             route('admin.clusters.show', $cluster),
         ), key: "cluster:{$cluster->id}");
+    }
+
+    public function maintenanceStarted(MaintenanceWindow $window): void
+    {
+        $this->maintenance($window, 'Maintenance of node :node has begun', [
+            ['No new server is placed on node :node until the maintenance ends.', ['node' => $window->node->name]],
+            ['Planned end: :time', ['time' => PanelTime::local($window->ends_at)->format('Y-m-d H:i T')]],
+        ]);
+    }
+
+    /** It should be over by now: somebody has to look (docs/adr/0100). */
+    public function maintenanceOverdue(MaintenanceWindow $window): void
+    {
+        $this->maintenance($window, 'Maintenance of node :node did not end in time', [
+            ['The planned time is over and node :node still takes no new servers. Look at the checks and end the maintenance.', ['node' => $window->node->name]],
+        ]);
+    }
+
+    public function maintenanceFinished(MaintenanceWindow $window, int $failedChecks): void
+    {
+        $this->maintenance($window, 'Maintenance of node :node has ended', [
+            $window->was_maintenance
+                ? ['Node :node was in maintenance before and stays so.', ['node' => $window->node->name]]
+                : ['Node :node takes new servers again.', ['node' => $window->node->name]],
+            ...($failedChecks > 0 ? [['It was ended although :count checks failed.', ['count' => $failedChecks]]] : []),
+        ]);
+    }
+
+    public function maintenanceMissed(MaintenanceWindow $window): void
+    {
+        $this->maintenance($window, 'Maintenance of node :node did not begin', [[$window->note['key'] ?? 'unknown']]);
+    }
+
+    /** @param list<array{0: string, 1?: array<string, string|int>}> $lines */
+    private function maintenance(MaintenanceWindow $window, string $subject, array $lines): void
+    {
+        $this->send(NotificationEvent::NodeMaintenance, $window->node, Permission::NodesView, fn () => new AdminAlert(
+            NotificationEvent::NodeMaintenance,
+            $subject,
+            ['node' => $window->node->name],
+            $lines,
+            route('admin.maintenance-windows.index', ['node' => $window->node->uuid]),
+        ));
     }
 
     /**
