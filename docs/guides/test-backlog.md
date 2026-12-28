@@ -2740,6 +2740,14 @@ three-node cluster, unless noted.
 - [ ] **DN2** — Daily backups over several nights. The trial of 24 December ended when its node was switched off;
   two scheduled backups had been taken.
 
+### 20.2r Infrastructure and storage (ADR 0098)
+
+- [x] **NI1** — 2026-12-28, PVE 9.3.1, two nodes started with legacy BIOS: version, Debian release, running and
+  installed kernels, start time and processor read with a token limited to `Sys.Audit`, the same as `pveversion`,
+  `uname -r`, `/boot`, `uptime -s` and `lscpu` say.
+- [ ] **NI2** — The same on a node started with UEFI, with Secure Boot on and off, and on one with a newer kernel
+  installed than the running one.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.
