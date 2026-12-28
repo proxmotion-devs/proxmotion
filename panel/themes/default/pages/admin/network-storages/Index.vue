@@ -294,9 +294,7 @@ const bytes = (value: number | null) =>
                             <p v-if="row.missing_since" class="mt-1 text-xs">
                                 {{
                                     $t('Missing since :time', {
-                                        time: formatDateTime(
-                                            row.missing_since,
-                                        ),
+                                        time: formatDateTime(row.missing_since),
                                     })
                                 }}
                             </p>
