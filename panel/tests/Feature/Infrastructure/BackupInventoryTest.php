@@ -13,11 +13,14 @@ use App\Enums\BackupSchedule;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
 use App\Enums\ServerStatus;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Models\Backup;
 use App\Models\Cluster;
 use App\Models\Node;
 use App\Models\Server;
 use App\Models\Storage;
+use App\Models\Task;
 use App\Models\User;
 use App\Notifications\AdminAlert;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -169,6 +172,12 @@ class BackupInventoryTest extends TestCase
         $this->assertNull($hidden->refresh()->missing_since, 'The VM left the pool.');
 
         $this->privileges = ['VM.Backup'];
+        $task = (new Task)->forceFill(['server_id' => $this->server->id, 'type' => TaskType::DeleteBackup, 'status' => TaskStatus::Running, 'steps' => []]);
+        $task->save();
+        $this->sync();
+        $this->assertNull($hidden->refresh()->missing_since, 'A task may be deleting it right now.');
+        $task->delete();
+
         $this->listed = null;
         $this->sync();
         $this->assertNull($hidden->refresh()->missing_since, 'Proxmox did not answer.');

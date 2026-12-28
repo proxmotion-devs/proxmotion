@@ -15,7 +15,8 @@ the backup, because Proxmox leaves out what a token may not read:
 
 - the request succeeded and the storage is available,
 - the server still has the VMID the backup was taken of, and is not terminated,
-- the token holds `VM.Backup` on that VM.
+- the token holds `VM.Backup` on that VM,
+- no task runs on the server: one that deletes a backup removes the volume before the row.
 
 A backup that fails its verification or goes missing is named once in the `storage_unhealthy`
 notice. A failed verification does not block a restore: it may be the only copy left. The billing API is

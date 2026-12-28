@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Infrastructure;
 
 use App\Enums\ServerStatus;
+use App\Enums\TaskStatus;
 use App\Models\Backup;
 use App\Models\Cluster;
 use App\Models\Node;
@@ -115,6 +116,13 @@ final class BackupInventory
         }
     }
 
+    /** A task deletes the volume first and its row after it. */
+    private static function beingDeleted(Backup $backup): bool
+    {
+        return $backup->server->tasks()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])->exists()
+            || Backup::query()->whereKey($backup->id)->doesntExist();
+    }
+
     /**
      * @param  Closure(int): bool  $visible
      * @return array{0: string, 1: array<string, string|int>}|null
@@ -146,7 +154,7 @@ final class BackupInventory
         // Proxmox lists only backups of VMs the token may back up. Absence proves nothing for a
         // terminated or moved server, nor for a VM that left the pool.
         if ($server->status === ServerStatus::Terminated || $server->cluster_id !== $backup->cluster_id || $server->vmid !== $backup->vmid
-            || ($backup->missing_since === null && ! $visible($backup->vmid))) {
+            || ($backup->missing_since === null && (! $visible($backup->vmid) || self::beingDeleted($backup)))) {
             return null;
         }
 
