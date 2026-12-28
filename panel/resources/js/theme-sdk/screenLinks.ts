@@ -1,3 +1,4 @@
+import { index as extensions } from '@/routes/admin/extensions';
 import { index as backupTargets } from '@/routes/admin/backup-targets';
 import { index as updates } from '@/routes/admin/updates';
 import {
@@ -79,6 +80,7 @@ export const screenLinks = {
     administrators: () => administrators(),
     /** Themes are chosen and managed on the appearance page. */
     themes: () => themes(),
+    extensions: () => extensions(),
     systemHealth: () => systemHealth(),
     updates: () => updates(),
     backupTargets: () => backupTargets(),

@@ -84,7 +84,7 @@ class ExtensionPackagesTest extends TestCase
         $this->assertNotSame([], $found->metrics);
         $this->assertStringContainsString('already', $this->problem(fn () => $this->packages->unpack($package)));
 
-        $this->packages->remove($package->manifest);
+        $this->packages->remove($package->manifest->id, $package->manifest->version);
         $this->assertDirectoryDoesNotExist($directory);
     }
 

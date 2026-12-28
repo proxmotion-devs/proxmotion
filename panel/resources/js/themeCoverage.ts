@@ -555,6 +555,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/server-backups/Index.test.ts'],
     },
     {
+        page: 'admin/extensions/Index',
+        phase: 3,
+        scope: 'Installed extensions, looking at a signed package before installing it, repair and removal.',
+        state: 'covered',
+        sdk: ['useExtensions'],
+        fixture: 'themes/compass/pages/admin/extensions/Index.vue',
+        tests: ['resources/js/screens/admin/extensions/Index.test.ts'],
+    },
+    {
         page: 'admin/storage/Index',
         phase: 3,
         scope: 'Every storage, what is wrong below it, its history and the way to each part.',

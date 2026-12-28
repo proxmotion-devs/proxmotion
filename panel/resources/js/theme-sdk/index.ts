@@ -588,6 +588,15 @@ export {
     type Props as MaintenanceWindowsProps,
 } from '@/screens/admin/maintenance-windows/Index';
 
+export {
+    useExtensions,
+    type Props as ExtensionsProps,
+    type ExtensionCategory,
+    type ExtensionDetails,
+    type ExtensionInspection,
+    type InstalledExtension,
+} from '@/screens/admin/extensions/Index';
+
 export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
 
 export {

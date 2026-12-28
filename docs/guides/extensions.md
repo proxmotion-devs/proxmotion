@@ -141,3 +141,8 @@ php artisan extensions:check <id>-<version>.proxext
 accept updates only from the same key. Publish the printed key fingerprint where administrators can compare
 it. Files that do not belong in a package are left out and listed. A changed extension needs a higher
 `version`.
+
+## Installing it
+
+*Extensions → Choose package* shows the package before anything is installed. The first package signed with a
+key has to be installed by an Owner. The panel does not run installed extensions yet (1.1.0-beta.14).
