@@ -1,4 +1,4 @@
-Pages: 68/68 covered, 0 partial, 0 private
+Pages: 69/69 covered, 0 partial, 0 private
 Shared: 11/11 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -273,6 +273,12 @@ Backups of all servers, their storages and late schedules.
 Inputs: backups, counts, storages, late, filters, clusters
 Controller routes: @/routes/admin/server-backups:index
 SDK imports: BackupOverviewProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBackupOverview, useFormatters, useLocale, usePagination, usePermissions
+
+Phase 3 | pages/admin/extensions/Index.vue | covered
+Installed extensions, looking at a signed package before installing it, repair and removal.
+Inputs: extensions, inspection, manage, confirmed
+Controller routes: @/routes/admin/extensions:destroy,inspect,repair,store,unlock
+SDK imports: ExtensionDetails, ExtensionsProps, StatusTone, mergeClasses, screenLinks, useExtensions, useFormatters, useLocale
 
 Phase 3 | pages/admin/storage/Index.vue | covered
 Every storage, what is wrong below it, its history and the way to each part.

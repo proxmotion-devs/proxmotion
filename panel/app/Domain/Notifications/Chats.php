@@ -38,7 +38,7 @@ final readonly class Chats
     private const int ACTIVITY_LINES = 15;
 
     /** What counts as security in the activity log. */
-    private const array SECURITY = ['auth.', 'access.', 'user.', 'role.', 'api_token.', 'settings.', 'audit.', 'billing_system.', 'panel.', 'theme.', 'maintenance.', 'console.'];
+    private const array SECURITY = ['auth.', 'access.', 'user.', 'role.', 'api_token.', 'settings.', 'audit.', 'billing_system.', 'panel.', 'theme.', 'extension.', 'maintenance.', 'console.'];
 
     public function __construct(private OutboundTarget $target) {}
 

@@ -33,6 +33,9 @@ final class DatabaseDump
 
     private const int CHUNK = 500;
 
+    /** Large rows, such as the packages of extensions, must not add up past the database's max_allowed_packet. */
+    private const int BATCH_BYTES = 1048576;
+
     public function __construct(private readonly ?string $connection = null) {}
 
     private function db(): Connection
@@ -184,6 +187,7 @@ final class DatabaseDump
 
                 $rows = 0;
                 $batch = [];
+                $bytes = 0;
                 // Archives written before 1.0.8-beta.5 hold these columns too.
                 $generated = $this->generated($table);
 
@@ -191,10 +195,12 @@ final class DatabaseDump
                     while (($line = fgets($handle)) !== false) {
                         $batch[] = array_diff_key($this->decode($line), $generated);
                         $rows++;
+                        $bytes += strlen($line);
 
-                        if (count($batch) === self::CHUNK) {
+                        if (count($batch) === self::CHUNK || $bytes >= self::BATCH_BYTES) {
                             $db->table($table)->insert($batch);
                             $batch = [];
+                            $bytes = 0;
                         }
                     }
 

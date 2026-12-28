@@ -41,6 +41,7 @@ import {
     index as panelSettings,
 } from '@/routes/admin/settings';
 import { index as users } from '@/routes/admin/users';
+import { index as extensions } from '@/routes/admin/extensions';
 import { index as themes } from '@/routes/admin/themes';
 export type NavigationItem = {
     title: string;
@@ -290,6 +291,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         title: 'Themes',
                         href: themes(),
                         permission: 'themes.manage',
+                    },
+                    {
+                        title: 'Extensions',
+                        href: extensions(),
+                        permission: 'extensions.view',
                     },
                     {
                         title: 'Updates',

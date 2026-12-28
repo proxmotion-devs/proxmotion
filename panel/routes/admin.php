@@ -34,6 +34,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DnsProviderController;
 use App\Http\Controllers\Admin\DriftController;
 use App\Http\Controllers\Admin\ErrorController;
+use App\Http\Controllers\Admin\ExtensionController;
 use App\Http\Controllers\Admin\FailedJobController;
 use App\Http\Controllers\Admin\FirewallRulesetController;
 use App\Http\Controllers\Admin\GlobalSearchController;
@@ -99,6 +100,15 @@ Route::get('help', HelpController::class)->name('help');
 Route::middleware('can:manage-themes')->group(function () {
     Route::get('themes', [ThemeController::class, 'index'])->name('themes.index');
     Route::post('themes', [ThemeController::class, 'store'])->middleware('throttle:30,1')->name('themes.store');
+});
+// Extensions that read devices (docs/adr/0109).
+Route::get('extensions', [ExtensionController::class, 'index'])->name('extensions.index');
+Route::middleware(['throttle:30,1', 'password.confirm'])->group(function (): void {
+    Route::get('extensions/unlock', [ExtensionController::class, 'unlock'])->name('extensions.unlock');
+    Route::post('extensions/inspect', [ExtensionController::class, 'inspect'])->name('extensions.inspect');
+    Route::post('extensions', [ExtensionController::class, 'store'])->name('extensions.store');
+    Route::post('extensions/{extension}/repair', [ExtensionController::class, 'repair'])->name('extensions.repair');
+    Route::delete('extensions/{extension}', [ExtensionController::class, 'destroy'])->name('extensions.destroy');
 });
 Route::get('system-health', SystemHealthController::class)->name('system-health');
 Route::delete('system-health/failed-jobs/{key}', [FailedJobController::class, 'destroy'])->name('system-health.failed-jobs.destroy');

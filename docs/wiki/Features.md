@@ -153,6 +153,8 @@ Use the arrow keys and Enter to open a result. With no selection, Enter searches
 
 Pages that need explaining start with a **guide box**: a short how-to that administrators can hide (remembered per browser) with a link into *Help*.
 
+**Extensions** (1.1.0-beta.14, [ADR 0109](../adr/0109-extensions.md) §8) lists the installed extensions, with search and categories. A signed `.proxext` package is shown before it is installed: publisher, key, the requests it may send and what stops it. An Owner accepts the first package of a publisher. Installed extensions do not run yet.
+
 ### 3.3 Audit log
 
 Security-relevant actions are written to the audit log with their actor (an administrator or an API token): console sessions, power actions, password resets, reinstalls, rDNS changes, drift actions, guest script changes, recipe changes (with a version diff), revealing app outputs, administrator creation and more.

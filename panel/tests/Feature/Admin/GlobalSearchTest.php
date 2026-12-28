@@ -53,6 +53,7 @@ final class GlobalSearchTest extends AdminTestCase
         $this->getJson(self::URL.'volume chain')->assertJsonPath('groups.0.items.0.key', 'storage-capabilities');
         $this->getJson(self::URL.'osd')->assertJsonPath('groups.0.items.0.key', 'ceph');
         $this->getJson(self::URL.'multipath')->assertJsonPath('groups.0.items.0.key', 'san');
+        $this->getJson(self::URL.'eklenti')->assertJsonPath('groups.0.items.0.key', 'extensions');
         $this->getJson(self::URL.'themes')->assertJsonPath('groups.0.items.0.key', 'themes');
         $this->getJson(self::URL.'yedek')->assertJsonPath('groups.0.items.0.key', 'settings.backups');
         $this->getJson(self::URL.'x')->assertExactJson(['groups' => [], 'incomplete' => false]);

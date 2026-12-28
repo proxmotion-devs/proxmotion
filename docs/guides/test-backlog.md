@@ -2858,6 +2858,10 @@ three-node cluster, unless noted.
 - [ ] **EX2** — A reading in the production image and in a native install, whose PHP differs. The production
   image passed on 2026-12-28 (PHP 8.4.29, recorded answers); a native install is open.
 - [ ] **EX3** — A package packed on one machine, checked and unpacked on another, on a native install.
+- [x] ~~**EX4** — *Extensions* in a browser, in all three themes: a package looked at, installed, damaged, repaired
+  and uninstalled.~~ (2026-12-28, development stack, with two sample packages, one needing the other. The first
+  run showed no reason when an uninstall was refused; the page shows it now.)
+- [ ] **EX5** — A panel backup with an installed extension restored on another host, whose files then come back.
 
 ### 20.3 Totals with the audit
 

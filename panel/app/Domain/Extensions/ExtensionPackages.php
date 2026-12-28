@@ -42,9 +42,9 @@ final class ExtensionPackages
         return storage_path('app/private/extensions');
     }
 
-    public function directory(ExtensionManifest $manifest): string
+    public function path(string $id, string $version): string
     {
-        return $this->root().'/'.$manifest->id.'@'.$manifest->version;
+        return $this->root().'/'.$id.'@'.$version;
     }
 
     /**
@@ -138,7 +138,7 @@ final class ExtensionPackages
     /** Writes a checked package next to the other installed ones, all of it or nothing. */
     public function unpack(ExtensionPackage $package): string
     {
-        $target = $this->directory($package->manifest);
+        $target = $this->path($package->manifest->id, $package->manifest->version);
         if (is_dir($target)) {
             throw new InvalidExtension(['This version is already on the panel.']);
         }
@@ -185,9 +185,9 @@ final class ExtensionPackages
         return $this->check($list, $signature, $files);
     }
 
-    public function remove(ExtensionManifest $manifest): void
+    public function remove(string $id, string $version): void
     {
-        $this->delete($this->directory($manifest));
+        $this->delete($this->path($id, $version));
     }
 
     /**

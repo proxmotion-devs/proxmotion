@@ -1,8 +1,9 @@
 # ADR 0109 — Optional panel extensions
 
 - **Status** Accepted for 1.1.0-beta.12 on 2026-12-28. That beta has the decisions, the manifest, the
-  separate process and the check for authors; 1.1.0-beta.13 has packages (§7). The Extension Center, the
-  lifecycle, trust, integration and recovery follow in betas 14 to 18, each in a section added here.
+  separate process and the check for authors; 1.1.0-beta.13 has packages (§7) and
+  1.1.0-beta.14 the Extension Center (§8). The lifecycle, trust, integration and recovery follow in betas 15
+  to 18, each in a section added here.
 
 ## 1. What an extension is
 
@@ -107,3 +108,26 @@ The manifest also names a category, a home page, release notes, the panel versio
 extensions it needs. The last two are ranges like `>=1.1.0 <2.0.0`; a beta or release candidate counts as the
 version it leads to. There is no separate list of permissions: what an extension may do is exactly its
 `requests` and `connection`.
+
+## 8. The Extension Center
+
+*Extensions* lists what is installed, with its publisher, category, state and everything the manifest says,
+and installs packages from the administrator's computer.
+
+- Choosing a file only shows it: what it is, who signed it, the exact requests it may send and what stops it
+  (another panel version, a missing extension, an extension already installed). The installation sends the
+  same file again with the digest that was shown; another file is refused.
+- `extensions.view` opens the page and `extensions.manage` changes it. Both are global, so administrators
+  with a limited scope never get them. Every change needs a password confirmed lately and is audited.
+- The first package of a publisher's key is accepted by an Owner only, who is told to compare the fingerprint
+  with the publisher's website. Later packages of the same key can be installed by everyone with the
+  permission. An installed extension belongs to its key for good.
+- The database keeps the signed package itself (`extension_versions.package`). Panel backups therefore carry
+  extensions, and missing files, on a second host or after a restore, are written again from the package.
+  Changed files are never overwritten on their own: the extension shows *Damaged* until an administrator
+  presses *Write the files again*.
+- An extension others need cannot be uninstalled.
+
+The panel does not run installed extensions yet, and a version cannot be updated in place: both come with the
+lifecycle in beta 15. A list of extensions that can be downloaded needs an approved, signed catalogue and
+comes with beta 16.
