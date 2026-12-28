@@ -1,4 +1,4 @@
-Pages: 58/58 covered, 0 partial, 0 private
+Pages: 59/59 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -255,6 +255,12 @@ Tasks of every server the reader may see, filters, paging, stopping and ending s
 Inputs: tasks, filters, server, clusters, types, periods
 Controller routes: @/routes/admin/tasks:index
 SDK imports: ListedTask, StatusTone, TaskProgress, TasksProps, ThemePaginator, mergeClasses, screenLinks, usePagination, useServerTaskHistory, useTasks
+
+Phase 3 | pages/admin/node-updates/Index.vue | covered
+Pending updates, repositories and version differences of the nodes.
+Inputs: clusters, options, cluster, node
+Controller routes: @/routes/admin/node-updates:index,read
+SDK imports: NodeUpdatesProps, StatusTone, mergeClasses, screenLinks, useFormatters, useNodeUpdates, usePermissions
 
 Phase 8 | pages/admin/notices/Index.vue | covered
 Notifications the reader may see, filters, acknowledging and where each was sent.

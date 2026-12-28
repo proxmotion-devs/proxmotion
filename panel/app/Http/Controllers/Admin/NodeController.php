@@ -59,7 +59,7 @@ class NodeController extends Controller
                 'cluster' => ['uuid' => $node->cluster->uuid, 'name' => $node->cluster->name],
                 'location' => ['uuid' => $node->cluster->location->uuid, 'name' => $node->cluster->location->name],
             ],
-            'system' => NodeSystemReader::describe($node),
+            'system' => [...NodeSystemReader::describe($node), 'pending_updates' => $node->packageReport()->value('updates_count')],
             'notes' => fn () => InternalNotes::describe($node),
             'range' => $range,
             'refreshSeconds' => max(15, min(30, (int) PanelSettings::get('dashboard_refresh_seconds'))),

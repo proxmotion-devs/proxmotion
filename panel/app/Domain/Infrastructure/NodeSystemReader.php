@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Infrastructure;
 
 use App\Models\Node;
+use App\Models\NodePackageReport;
 use App\Proxmox\Data\NodePackage;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
@@ -22,6 +23,9 @@ final readonly class NodeSystemReader
 {
     /** Listing packages makes the node read its package database, so not at every sync. */
     private const int PACKAGE_MINUTES = 60;
+
+    /** No further node's packages after this long in one sync, however few were read. */
+    private const int PACKAGE_SECONDS = 25;
 
     /** The start is worked out from the uptime, which is a few seconds off from one read to the next. */
     private const int BOOT_TOLERANCE_SECONDS = 120;
@@ -45,7 +49,13 @@ final readonly class NodeSystemReader
 
         usort($due, fn (Node $a, Node $b): int => ($a->system['packages_at'] ?? '') <=> ($b->system['packages_at'] ?? ''));
 
+        $started = hrtime(true);
+
         foreach (array_slice($due, 0, self::PACKAGE_NODES) as $node) {
+            if ((hrtime(true) - $started) / 1e9 > self::PACKAGE_SECONDS) {
+                return;
+            }
+
             $this->attempt($node, fn (): array => [...$this->packages($client, $node), 'packages_at' => now()->toIso8601String()]);
         }
     }
@@ -97,13 +107,30 @@ final readonly class NodeSystemReader
      */
     private function packages(ProxmoxClient $client, Node $node): array
     {
-        $kernels = array_values(array_unique(array_filter(array_map(
-            fn (NodePackage $package): ?string => $package->isInstalled ? $package->kernelRelease() : null,
-            $client->nodes()->packages($node->name),
-        ))));
+        $installed = array_filter($client->nodes()->packages($node->name), fn (NodePackage $package): bool => $package->isInstalled);
+        $kernels = array_values(array_unique(array_filter(array_map(fn (NodePackage $package): ?string => $package->kernelRelease(), $installed))));
         usort($kernels, fn (string $a, string $b): int => version_compare($b, $a));
+        $repositories = $client->nodes()->repositories($node->name);
+        $updates = $client->nodes()->pendingUpdates($node->name);
+        $refreshes = $client->nodes()->packageRefreshes($node->name);
+        $worked = array_values(array_filter($refreshes, fn (array $refresh): bool => $refresh['succeeded']));
 
-        return ['kernels' => array_slice($kernels, 0, 20), 'debian' => $client->nodes()->debianRelease($node->name)];
+        // Every kernel is a package of its own, installed next to the others: no difference between nodes.
+        $versions = array_filter($installed, fn (NodePackage $package): bool => $package->kernelRelease() === null && $package->installed !== null);
+
+        ($node->packageReport ?? new NodePackageReport)->forceFill([
+            'node_id' => $node->id,
+            'updates_count' => count($updates),
+            'installed' => array_column(array_map(fn (NodePackage $package): array => [$package->name, $package->installed], $versions), 1, 0),
+            'updates' => array_slice($updates, 0, 1000),
+            'repositories' => $repositories->repositories,
+            'problems' => $repositories->problems,
+            'refreshed_at' => $worked === [] ? null : Carbon::createFromTimestampUTC($worked[0]['ended']),
+            'refresh_failed' => $refreshes !== [] && ! $refreshes[0]['succeeded'],
+            'read_at' => now(),
+        ])->save();
+
+        return ['kernels' => array_slice($kernels, 0, 20), 'debian' => $repositories->debianRelease()];
     }
 
     private static function bootedAt(?int $uptime, ?string $known): ?string

@@ -13,6 +13,7 @@ import { index as billingSystems } from '@/routes/admin/billing-systems';
 import { index as clusters } from '@/routes/admin/clusters';
 import { index as dnsProviders } from '@/routes/admin/dns-providers';
 import { index as drifts } from '@/routes/admin/drifts';
+import { index as nodeUpdates } from '@/routes/admin/node-updates';
 import { index as firewallRulesets } from '@/routes/admin/firewall-rulesets';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as locations } from '@/routes/admin/locations';
@@ -117,6 +118,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         title: 'Clusters',
                         href: clusters(),
                         permission: 'clusters.view',
+                    },
+                    {
+                        title: 'Node updates',
+                        href: nodeUpdates(),
+                        permission: 'nodes.view',
                     },
                     {
                         title: 'Locations',

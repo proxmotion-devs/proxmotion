@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -110,6 +111,16 @@ class Node extends Model
     public function isRemovable(): bool
     {
         return $this->status !== NodeStatus::Online;
+    }
+
+    /**
+     * Its packages and pending updates (docs/adr/0099).
+     *
+     * @return HasOne<NodePackageReport, $this>
+     */
+    public function packageReport(): HasOne
+    {
+        return $this->hasOne(NodePackageReport::class);
     }
 
     /**

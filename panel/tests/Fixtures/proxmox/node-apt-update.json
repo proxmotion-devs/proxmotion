@@ -1,0 +1,36 @@
+{
+    "data": [
+        {
+            "Package": "qemu-server",
+            "Title": "Qemu Server Tools",
+            "Description": " This package contains the Qemu Server tools.",
+            "OldVersion": "9.2.24",
+            "Version": "9.2.26",
+            "Origin": "Proxmox",
+            "Section": "admin",
+            "Priority": "optional",
+            "Arch": "amd64"
+        },
+        {
+            "Package": "proxmox-kernel-7.0.14-36-pve-signed",
+            "Title": "Proxmox Kernel Image (signed)",
+            "Description": " This package contains the kernel image.",
+            "Version": "7.0.14-36",
+            "Origin": "Proxmox",
+            "Section": "admin",
+            "Priority": "optional",
+            "Arch": "amd64"
+        },
+        {
+            "Package": "sudo",
+            "Title": "Provide limited super user privileges to specific users",
+            "Description": " Sudo is a program.",
+            "OldVersion": "1.9.16p2-3+deb13u5",
+            "Version": "1.9.16p2-3+deb13u9",
+            "Origin": "Debian",
+            "Section": "admin",
+            "Priority": "optional",
+            "Arch": "amd64"
+        }
+    ]
+}

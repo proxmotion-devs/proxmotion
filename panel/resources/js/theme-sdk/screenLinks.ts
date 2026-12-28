@@ -31,6 +31,7 @@ import { dashboard } from '@/routes/admin';
 import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
+import { index as nodeUpdates } from '@/routes/admin/node-updates';
 import { index as notices } from '@/routes/admin/notices';
 import { index as tasks } from '@/routes/admin/tasks';
 import { index as activity } from '@/routes/admin/activity';
@@ -97,6 +98,8 @@ export const screenLinks = {
     clusters: () => clusters(),
     ipPools: () => ipPools(),
     drifts: () => drifts(),
+    nodeUpdates: (query?: { cluster?: string; node?: string }) =>
+        nodeUpdates(query ? { query } : undefined),
     activity: () => activity(),
     notices: () => notices(),
     tasks: () => tasks(),
