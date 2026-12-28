@@ -4,6 +4,15 @@
         "wait": 0.04,
         "loadavg": ["2.50", "2.10", "1.90"],
         "uptime": 864000,
+        "pveversion": "pve-manager/9.3.1/4cbab754a7da645d",
+        "kversion": "Linux 7.0.14-34-pve #1 SMP PREEMPT_DYNAMIC PMX 7.0.14-34 (2026-12-09T09:59Z)",
+        "current-kernel": {
+            "sysname": "Linux",
+            "release": "7.0.14-34-pve",
+            "version": "#1 SMP PREEMPT_DYNAMIC PMX 7.0.14-34 (2026-12-09T09:59Z)",
+            "machine": "x86_64"
+        },
+        "boot-info": { "mode": "efi", "secureboot": 0 },
         "cpuinfo": {
             "cpus": 32,
             "cores": 16,

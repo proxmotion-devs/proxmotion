@@ -1,0 +1,92 @@
+{
+    "data": {
+        "digest": "1763b1c9b258110ed39122ce0ed3d603ebecebc4a06ec4d80ac3fae3a0d08d2c",
+        "errors": [],
+        "files": [
+            {
+                "path": "/etc/apt/sources.list.d/debian.sources",
+                "file-type": "sources",
+                "repositories": [
+                    {
+                        "Enabled": 1,
+                        "FileType": "sources",
+                        "Types": ["deb"],
+                        "URIs": ["http://deb.debian.org/debian/"],
+                        "Suites": ["trixie", "trixie-updates"],
+                        "Components": ["main", "contrib"]
+                    },
+                    {
+                        "Enabled": 1,
+                        "FileType": "sources",
+                        "Types": ["deb"],
+                        "URIs": ["http://security.debian.org/debian-security/"],
+                        "Suites": ["trixie-security"],
+                        "Components": ["main", "contrib"]
+                    }
+                ]
+            },
+            {
+                "path": "/etc/apt/sources.list.d/old.sources",
+                "file-type": "sources",
+                "repositories": [
+                    {
+                        "Enabled": 0,
+                        "FileType": "sources",
+                        "Types": ["deb"],
+                        "URIs": ["http://deb.debian.org/debian/"],
+                        "Suites": ["bookworm"],
+                        "Components": ["main"]
+                    }
+                ]
+            },
+            {
+                "path": "/etc/apt/sources.list.d/proxmox.sources",
+                "file-type": "sources",
+                "repositories": [
+                    {
+                        "Enabled": 1,
+                        "FileType": "sources",
+                        "Types": ["deb"],
+                        "URIs": ["http://download.proxmox.com/debian/pve"],
+                        "Suites": ["trixie"],
+                        "Components": ["pve-no-subscription"]
+                    }
+                ]
+            }
+        ],
+        "infos": [
+            {
+                "path": "/etc/apt/sources.list.d/debian.sources",
+                "index": 0,
+                "kind": "origin",
+                "message": "Debian"
+            },
+            {
+                "path": "/etc/apt/sources.list.d/debian.sources",
+                "index": 1,
+                "kind": "origin",
+                "message": "Debian"
+            },
+            {
+                "path": "/etc/apt/sources.list.d/old.sources",
+                "index": 0,
+                "kind": "origin",
+                "message": "Debian"
+            },
+            {
+                "path": "/etc/apt/sources.list.d/proxmox.sources",
+                "index": 0,
+                "kind": "origin",
+                "message": "Proxmox"
+            }
+        ],
+        "standard-repos": [
+            { "handle": "enterprise", "name": "Enterprise", "status": 0 },
+            {
+                "handle": "no-subscription",
+                "name": "No-Subscription",
+                "status": 1
+            }
+        ]
+    }
+}

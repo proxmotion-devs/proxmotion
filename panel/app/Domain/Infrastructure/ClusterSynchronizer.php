@@ -48,6 +48,7 @@ final readonly class ClusterSynchronizer
         private AdminNotifier $notifier,
         private StorageHealthCollector $health,
         private ContainerArchiveDiscovery $containerArchives,
+        private NodeSystemReader $systems,
     ) {}
 
     /**
@@ -166,13 +167,17 @@ final readonly class ClusterSynchronizer
 
         // Outside the transaction: SMART reads can take a few seconds per node. Storage
         // health never fails the sync, also not on answers shaped unlike expected.
+        $online = array_values(array_map(fn (NodeInfo $node) => $node->name, array_filter($nodes, fn (NodeInfo $node) => $node->online)));
+
         try {
-            $this->health->collect(
-                $cluster,
-                $client,
-                $nodeModels,
-                array_values(array_map(fn (NodeInfo $node) => $node->name, array_filter($nodes, fn (NodeInfo $node) => $node->online))),
-            );
+            $this->health->collect($cluster, $client, $nodeModels, $online);
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        // Their versions, kernels and how they were started (docs/adr/0098): shown only.
+        try {
+            $this->systems->read($client, $nodeModels, $online);
         } catch (Throwable $e) {
             report($e);
         }

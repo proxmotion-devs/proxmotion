@@ -267,9 +267,12 @@ class LiveMetricsTest extends TestCase
         $this->useStringNumberCache();
         $this->fake();
         Cache::forever('dashboard.collected_at', time());
+        // The sync of fake() has read it once (docs/adr/0098).
+        $reads = fn (): int => Http::recorded(fn ($request) => str_contains($request->url(), '/nodes/pve1/status'))->count();
+        $before = $reads();
 
         $this->artisan('nodes:stats')->assertSuccessful();
 
-        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/nodes/pve1/status'));
+        $this->assertSame($before, $reads());
     }
 }

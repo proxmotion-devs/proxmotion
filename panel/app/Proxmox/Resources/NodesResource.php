@@ -10,8 +10,10 @@ use App\Proxmox\Data\DiskInfo;
 use App\Proxmox\Data\DiskSmart;
 use App\Proxmox\Data\NodeCertificate;
 use App\Proxmox\Data\NodeInfo;
+use App\Proxmox\Data\NodePackage;
 use App\Proxmox\Data\NodeRrdPoint;
 use App\Proxmox\Data\NodeStatus;
+use App\Proxmox\Data\NodeSystem;
 use App\Proxmox\Data\ThinPoolInfo;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Data\ZfsPoolInfo;
@@ -52,6 +54,34 @@ final readonly class NodesResource
     public function status(string $node): NodeStatus
     {
         return NodeStatus::fromArray((array) $this->client->get('/nodes/'.rawurlencode($node).'/status'));
+    }
+
+    /** Its versions, how it was started and its processor (Sys.Audit on the node, docs/adr/0098). */
+    public function system(string $node): NodeSystem
+    {
+        return NodeSystem::fromArray((array) $this->client->get('/nodes/'.rawurlencode($node).'/status'));
+    }
+
+    /**
+     * The Proxmox packages of the node and its installed kernels (Sys.Audit on the node).
+     *
+     * @return list<NodePackage>
+     */
+    public function packages(string $node): array
+    {
+        return array_map(
+            NodePackage::fromArray(...),
+            ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/apt/versions')),
+        );
+    }
+
+    /**
+     * The Debian release the node's enabled Debian repositories name, e.g. trixie
+     * (Sys.Audit on the node). Null when they name none or several.
+     */
+    public function debianRelease(string $node): ?string
+    {
+        return self::debianSuite((array) $this->client->get('/nodes/'.rawurlencode($node).'/apt/repositories'));
     }
 
     /**
@@ -285,5 +315,33 @@ final readonly class NodesResource
         $result = $this->client->delete('/nodes/'.rawurlencode($node).'/storage/'.rawurlencode($storage).'/content/'.rawurlencode($volume));
 
         return is_string($result) && str_starts_with($result, 'UPID:') ? Upid::parse($result) : null;
+    }
+
+    /** @param array<mixed> $data */
+    private static function debianSuite(array $data): ?string
+    {
+        $suites = [];
+
+        foreach (ClusterResource::listOfArrays($data['infos'] ?? []) as $info) {
+            if (($info['kind'] ?? null) !== 'origin' || ($info['message'] ?? null) !== 'Debian') {
+                continue;
+            }
+
+            foreach (ClusterResource::listOfArrays($data['files'] ?? []) as $file) {
+                $repository = ($file['path'] ?? null) === ($info['path'] ?? null) ? ($file['repositories'][(int) ($info['index'] ?? 0)] ?? null) : null;
+
+                if (! is_array($repository) || ! (bool) ($repository['Enabled'] ?? false)) {
+                    continue;
+                }
+
+                foreach ((array) ($repository['Suites'] ?? []) as $suite) {
+                    if (is_string($suite) && preg_match('/^([a-z]+)(?:-(?:updates|security|backports))?$/', $suite, $match) === 1) {
+                        $suites[$match[1]] = true;
+                    }
+                }
+            }
+        }
+
+        return count($suites) === 1 ? array_key_first($suites) : null;
     }
 }

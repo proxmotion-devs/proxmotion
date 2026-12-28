@@ -4779,5 +4779,19 @@
     "This cluster has already been removed.": "Bu cluster zaten kaldırılmış.",
     "A move from or to this cluster is not finished yet.": "Bu cluster'dan ya da bu cluster'a bir taşıma henüz bitmedi.",
     "A template copy in this cluster is not finished yet.": "Bu cluster'da bir şablon kopyalama henüz bitmedi.",
-    "The VM is on node :node now, so it is not gone. Accept its new node in the drift report, then delete the server.": "VM şu anda :node node'unda, yani gitmiş değil. Fark raporunda yeni node'unu kabul edin, sonra sunucuyu silin."
+    "The VM is on node :node now, so it is not gone. Accept its new node in the drift report, then delete the server.": "VM şu anda :node node'unda, yani gitmiş değil. Fark raporunda yeni node'unu kabul edin, sonra sunucuyu silin.",
+    "Read from Proxmox: :time": "Proxmox'tan okundu: :time",
+    "Not read yet. The next sync reads it.": "Henüz okunmadı. Bir sonraki eşitleme okur.",
+    "Could not be read at the last sync: :error": "Son eşitlemede okunamadı: :error",
+    "Debian release": "Debian sürümü",
+    "From its package repositories": "Paket depolarından",
+    "Last start": "Son açılış",
+    "Started with": "Açılış türü",
+    "Legacy BIOS": "Eski BIOS",
+    "Secure Boot is on": "Secure Boot açık",
+    "Secure Boot is off": "Secure Boot kapalı",
+    "Running kernel": "Çalışan çekirdek",
+    "A newer kernel is installed: :kernel. The node uses it after a restart, unless another one is pinned there.": "Daha yeni bir çekirdek kurulu: :kernel. Orada başka biri sabitlenmemişse node yeniden başlatılınca bunu kullanır.",
+    "Installed: :names": "Kurulu: :names",
+    "Sockets: :sockets · Cores: :cores · Threads: :threads": "Soket: :sockets · Çekirdek: :cores · İş parçacığı: :threads"
 }
