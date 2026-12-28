@@ -33,6 +33,7 @@ class ExtensionManifestTest extends TestCase
             'id' => 'A', 'name' => '<b>', 'version' => '1.0', 'publisher' => '', 'api' => '1', 'namespace' => 'Proxmotion\\Extension\\X', 'description' => ['tr' => 'x'],
             'requests' => ['GET /a', 'DELETE /a'], 'settings' => [['key' => 'password', 'type' => 'text', 'label' => ['en' => 'P']]], 'interval_seconds' => 1,
             'timeout_seconds' => 900, 'connection' => ['scheme' => 'ftp', 'port' => 21, 'auth' => 'basic'], 'install' => 'run.sh',
+            'category' => 'games', 'homepage' => 'http://example.com', 'notes' => 'x', 'panel' => '^1.1', 'dependencies' => ['sample-sensors' => '>=1.0.0'],
         ] as $key => $value) {
             try {
                 ExtensionManifest::parse((string) json_encode([...self::sample(), $key => $value]));
@@ -43,6 +44,17 @@ class ExtensionManifestTest extends TestCase
         }
         $this->expectException(InvalidExtension::class);
         ExtensionManifest::parse('[');
+    }
+
+    public function test_it_knows_its_panel_and_dependencies(): void
+    {
+        $manifest = ExtensionManifest::parse((string) json_encode([...self::sample(), 'dependencies' => ['base-units' => '>=1.2.0 <2.0.0']]));
+        $this->assertTrue($manifest->fitsPanel('1.1.0-beta.13'));
+        $this->assertFalse($manifest->fitsPanel('1.0.9'));
+        $this->assertFalse($manifest->fitsPanel('2.0.0-rc.1'));
+        $this->assertSame([], $manifest->missing(['base-units' => '1.2.0']));
+        $this->assertSame(['base-units' => '>=1.2.0 <2.0.0'], $manifest->missing(['base-units' => '1.1.9']));
+        $this->assertSame(['base-units' => '>=1.2.0 <2.0.0'], $manifest->missing([]));
     }
 
     public function test_rules_allow_only_what_they_say(): void

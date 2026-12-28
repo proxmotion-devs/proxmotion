@@ -4,8 +4,8 @@ An extension teaches the panel to read a kind of device, for example a server's 
 NAS. This guide is for authors. What extensions may do and why is in
 [ADR 0109](../adr/0109-extensions.md).
 
-> The panel cannot install extensions yet. 1.1.0-beta.12 has the contract and a command to check an
-> extension while you write it; packages and installation follow in the next betas.
+> The panel cannot install extensions yet. 1.1.0-beta.13 has the contract, a command to check an
+> extension while you write it, and signed packages; installation follows in the next betas.
 
 ## Files
 
@@ -14,7 +14,10 @@ sample-sensors/
 ├── extension.json      the manifest
 ├── src/Extension.php   the class the panel calls, in the namespace of the manifest
 ├── src/…               more classes, one per file, found by their name
-└── recorded.json       answers of a device for checks (optional)
+├── lang/tr.json        translations of labels and problems (optional)
+├── icon.png            at most 64 KiB (optional)
+├── README.md, CHANGELOG.md, LICENSE (optional)
+└── recorded.json       answers of a device for checks; never part of a package
 ```
 
 A complete example is in
@@ -32,6 +35,11 @@ A complete example is in
     "api": "1.0",
     "namespace": "Example\\Sensors",
     "description": { "en": "Reads temperatures over Redfish.", "tr": "Sıcaklıkları Redfish ile okur." },
+    "category": "hardware",
+    "homepage": "https://example.com/sensors",
+    "notes": { "en": "First version." },
+    "panel": ">=1.1.0 <2.0.0",
+    "dependencies": {},
     "connection": { "scheme": "https", "port": 443, "auth": "basic" },
     "requests": ["GET /redfish/v1/*"],
     "settings": [
@@ -42,6 +50,9 @@ A complete example is in
 }
 ```
 
+- `category`: `hardware`, `storage`, `power`, `network` or `other`. `notes`: what this version changes.
+- `panel`: the panel versions you made it for. `dependencies`: other extensions and their version ranges.
+  Comparators are `>=`, `<=`, `>`, `<` and `=`; a beta counts as the version it leads to.
 - `connection.auth`: `basic` and `digest` are done by the panel. With `custom` the extension signs in
   itself with placeholders (below). `none` sends no credentials.
 - `requests`: everything the extension may send, `GET` or `POST`. `*` stands for the rest of a path, or
@@ -78,7 +89,7 @@ All classes are in `Proxmotion\Extension`; the panel provides them.
 - Units: `celsius`, `percent`, `rpm`, `watt`, `kwh`, `volt`, `ampere`, `bytes`, `bytes_per_second`,
   `seconds`, `count`. Kinds of parts: `cpu`, `memory`, `temperature`, `fan`, `psu`, `disk`, `raid`,
   `volume`, `network`, `battery`, `system`, `other`. Health: `ok`, `warning`, `critical`, `unknown`.
-- Labels and problems are English.
+- Labels and problems are English. `lang/tr.json` maps them to Turkish: `{ "Inlet": "Giriş" }`.
 - `remember()` keeps up to 64 KB for the next reading, for example the last counter.
 - Throw `CollectFailed` with one sentence for the administrator. An unanswered request and a refused
   password are reported without your help.
@@ -117,3 +128,16 @@ php artisan extensions:check <directory> --host=192.0.2.10 --username=monitor --
 
 The last one reads a real device once and asks for the password. It prints what was found and stores
 nothing. Record answers without serial numbers, addresses or names of real customers.
+
+## Packing it
+
+```bash
+php artisan extensions:pack <directory> --key=<file> --new-key --out=<directory>   # the first time
+php artisan extensions:pack <directory> --key=<file> --out=<directory>
+php artisan extensions:check <id>-<version>.proxext
+```
+
+`--new-key` creates your signing key. Keep that file secret, outside the repository, and back it up: panels
+accept updates only from the same key. Publish the printed key fingerprint where administrators can compare
+it. Files that do not belong in a package are left out and listed. A changed extension needs a higher
+`version`.
