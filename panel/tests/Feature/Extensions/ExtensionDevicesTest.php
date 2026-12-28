@@ -28,6 +28,7 @@ use Closure;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -418,6 +419,17 @@ class ExtensionDevicesTest extends ExtensionTestCase
         $this->assertSame(0, ExtensionDevice::query()->count());
         $this->device($extension, ['settings' => ['level' => 'high', 'limit' => '1.5', 'unknown' => 'x']]);
         $this->assertEquals(['level' => 'high', 'limit' => 1.5], ExtensionDevice::query()->firstOrFail()->settings);
+    }
+
+    public function test_a_device_that_cannot_be_claimed_is_tried_once_per_run(): void
+    {
+        Exceptions::fake();
+        $this->device();
+        Schema::dropColumns('extension_devices', ['claim']);
+
+        $this->assertSame(0, app(DeviceReader::class)->collect());
+
+        Exceptions::assertReportedCount(1);
     }
 
     public function test_a_newer_version_replaces_the_installed_one(): void

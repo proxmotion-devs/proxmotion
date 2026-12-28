@@ -57,9 +57,10 @@ final readonly class DeviceReader
     {
         $this->alerts->retry();
         $read = 0;
+        $failed = [];
         $end = hrtime(true) + self::SECONDS * 1_000_000_000;
         while (hrtime(true) < $end) {
-            $device = $this->due()->with('extension')->orderByDesc('read_requested')->orderBy('next_read_at')->orderBy('id')->first();
+            $device = $this->due()->whereKeyNot($failed)->with('extension')->orderByDesc('read_requested')->orderBy('next_read_at')->orderBy('id')->first();
             if ($device === null) {
                 break;
             }
@@ -68,7 +69,8 @@ final readonly class DeviceReader
                     $read++;
                 }
             } catch (Throwable $e) {
-                // Its claim ends by itself; the others go on.
+                // Its claim ends by itself; the others go on. Without a claim it is still due: left to the next run.
+                $failed[] = $device->id;
                 report($e);
             }
         }
