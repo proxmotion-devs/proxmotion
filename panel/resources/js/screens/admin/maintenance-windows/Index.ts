@@ -127,6 +127,9 @@ export function useIndex(props: Readonly<Props>) {
                 ending.value = null;
             }
         },
+        /** One that never began shows when it was planned for. */
+        endOf: (window: MaintenanceWindow) =>
+            (window.started_at && window.finished_at) || window.ends_at,
         cancel: (window: MaintenanceWindow) =>
             visit(window.uuid, destroy(window.uuid)),
     };

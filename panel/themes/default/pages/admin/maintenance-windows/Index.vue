@@ -54,6 +54,7 @@ const {
     finishWindow,
     finishAnyway,
     cancel,
+    endOf,
 } = useMaintenanceWindows(props);
 const { formatDateTime } = useFormatters();
 const icons = {
@@ -255,7 +256,7 @@ const icons = {
                         />
                         <span class="text-muted-foreground">
                             {{ formatDateTime(w.started_at ?? w.starts_at) }} –
-                            {{ formatDateTime(w.finished_at ?? w.ends_at) }}
+                            {{ formatDateTime(endOf(w)) }}
                             <template v-if="w.by"> · {{ w.by }}</template>
                         </span>
                         <Link

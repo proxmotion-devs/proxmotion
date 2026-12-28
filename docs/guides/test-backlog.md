@@ -2751,8 +2751,10 @@ three-node cluster, unless noted.
   same as `apt-get -s dist-upgrade` says; repositories and the time of the last refresh as on the node.
 - [ ] **NU2** — A node whose refresh failed, one with a repository Proxmox warns about, and a cluster whose nodes run
   different versions while they are updated one by one.
-- [ ] **MW1** — A window that begins at its time, moves running servers to the other node, refuses to end while they
-  move, and ends with every check passed; one cancelled before it began.
+- [x] **MW1** — 2026-12-28, PVE 9.3.1, two nodes: a window planned on the page began at its time and moved two running
+  servers live to the other node, one after the other (neither guest restarted). With one storage disabled the end asked
+  for a confirmation and named it; with it back every check passed and the node took servers again. One cancelled before
+  it began.
 - [ ] **MW2** — A window over a real update and restart of a node: the checks while it is off, and after it is back with
   the new kernel.
 

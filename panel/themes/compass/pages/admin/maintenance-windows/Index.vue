@@ -36,6 +36,7 @@ const {
     finishWindow,
     finishAnyway,
     cancel,
+    endOf,
 } = useMaintenanceWindows(props);
 const { visible, current, previous, next } = pagination;
 const { formatDateTime } = useFormatters();
@@ -253,7 +254,7 @@ const marks = { ok: '✓', warning: '!', failed: '✗' };
                         {{ w.node.name }} ·
                         {{ $t(MAINTENANCE_STATUS[w.status].label) }} ·
                         {{ formatDateTime(w.started_at ?? w.starts_at) }} –
-                        {{ formatDateTime(w.finished_at ?? w.ends_at) }}
+                        {{ formatDateTime(endOf(w)) }}
                         <template v-if="w.by"> · {{ w.by }}</template>
                         <Link
                             v-if="w.operation"
