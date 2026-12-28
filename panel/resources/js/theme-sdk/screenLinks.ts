@@ -33,6 +33,7 @@ import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as disks } from '@/routes/admin/node-disks';
 import { index as allServerBackups } from '@/routes/admin/server-backups';
+import { index as storage } from '@/routes/admin/storage';
 import { index as storageCapabilities } from '@/routes/admin/storage-capabilities';
 import { index as ceph } from '@/routes/admin/ceph';
 import { index as san } from '@/routes/admin/san';
@@ -116,6 +117,9 @@ export const screenLinks = {
         networkStorages(cluster ? { query: { cluster } } : undefined),
     /** The backups of all servers. */
     allServerBackups: () => allServerBackups(),
+    /** Every storage: of all clusters, of one, or of one node. */
+    storage: (query?: { cluster?: string; node?: string }) =>
+        storage(query ? { query } : undefined),
     storageCapabilities: () => storageCapabilities(),
     /** The Ceph cluster of a cluster, or the first one with a problem. */
     ceph: (cluster?: string) =>

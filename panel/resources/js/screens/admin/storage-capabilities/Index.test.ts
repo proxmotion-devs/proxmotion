@@ -40,3 +40,13 @@ it('says in short lines what a storage can do', () => {
         holds: ['Backups'],
     });
 });
+
+it('says that it does not know a storage plugin', () => {
+    const { rows } = useStorageCapabilities({
+        storages: [storage('vendorsan', { plugin: true, snapshots: 'no' })],
+    });
+
+    expect(rows.value[0].disks).toHaveLength(1);
+    expect(rows.value[0].disks[0]).toContain('storage plugin');
+    expect(rows.value[0].snapshots).toEqual(['No snapshots']);
+});

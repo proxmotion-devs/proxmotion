@@ -80,13 +80,10 @@ const remove = infrastructureRemoval;
             :href="screenLinks.ceph(cluster.uuid)"
             >Ceph</Link
         >
-        <Link v-if="can('nodes.view')" :href="screenLinks.san(cluster.uuid)">{{
-            $t('SAN storage')
-        }}</Link>
         <Link
             v-if="can('nodes.view')"
-            :href="screenLinks.networkStorages(cluster.uuid)"
-            >{{ $t('Network storage') }}</Link
+            :href="screenLinks.storage({ cluster: cluster.uuid })"
+            >{{ $t('Storage') }}</Link
         >
         <div>
             <button :disabled="reloading" @click="reload">

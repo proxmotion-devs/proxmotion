@@ -195,9 +195,9 @@ const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
             <div class="flex items-baseline justify-between gap-2">
                 <h2 class="font-medium">{{ $t('Storages') }}</h2>
                 <Link
-                    :href="screenLinks.nodePools(node.uuid)"
+                    :href="screenLinks.storage({ node: node.uuid })"
                     class="text-sm underline"
-                    >{{ $t('Storage pools') }}</Link
+                    >{{ $t('Storage') }}</Link
                 >
             </div>
             <NodeStorages

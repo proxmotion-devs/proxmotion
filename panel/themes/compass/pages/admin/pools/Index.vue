@@ -50,14 +50,10 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                 )
             }}
         </p>
-        <Link :href="screenLinks.storageCapabilities()">{{
-            $t('Storage capabilities')
-        }}</Link>
-        <Link :href="screenLinks.ceph()">Ceph</Link>
-        <Link :href="screenLinks.san()">{{ $t('SAN storage') }}</Link>
-        <Link :href="screenLinks.networkStorages()">{{
-            $t('Network storage')
-        }}</Link>
+        <Link
+            :href="screenLinks.storage(node ? { node: node.uuid } : undefined)"
+            >{{ $t('Storage') }}</Link
+        >
         <PoolCommandDialog :nodes="nodes" :node="node" />
         <form class="grid gap-3" @submit.prevent="apply">
             <div

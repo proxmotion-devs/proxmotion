@@ -8,6 +8,8 @@ export type StorageCapability = {
     volume_chains: boolean;
     nodes: string[];
     capabilities: {
+        /** Added to Proxmox by a storage plugin the panel does not know. */
+        plugin: boolean;
         disks: boolean;
         containers: boolean;
         templates: boolean;
@@ -34,6 +36,12 @@ const linkedClones = {
 };
 
 function disks({ capabilities }: StorageCapability): string[] {
+    if (capabilities.disks && capabilities.plugin) {
+        return [
+            'Added by a storage plugin. The panel does not know what else it can do, so every server is a full copy and there are no snapshots.',
+        ];
+    }
+
     return capabilities.disks
         ? [
               capabilities.templates

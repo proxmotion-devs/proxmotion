@@ -4,16 +4,35 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Infrastructure\StorageCenter;
 use App\Domain\Infrastructure\StorageHealthCollector;
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StorageCenterRequest;
 use App\Models\AuditLog;
+use App\Models\Cluster;
+use App\Models\Node;
 use App\Models\Storage;
+use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class StorageController extends Controller
 {
+    /** Every storage and what is wrong below it (docs/adr/0108). */
+    public function index(StorageCenterRequest $request, StorageCenter $center, #[CurrentUser] User $admin): Response
+    {
+        $node = $request->filled('node') ? Node::query()->inScope()->where('uuid', (string) $request->string('node'))->firstOrFail() : null;
+        $cluster = $node === null && $request->filled('cluster')
+            ? Cluster::query()->inScope()->where('uuid', (string) $request->string('cluster'))->firstOrFail() : null;
+
+        return Inertia::render('admin/storage/Index', $center->page($cluster, $node, $admin->hasPermission(Permission::ServersView)));
+    }
+
     /**
      * Choose whether new servers may put their disks on this storage, and
      * whether backups of servers may go to it (docs/adr/0051 §4).
