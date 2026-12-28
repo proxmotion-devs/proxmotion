@@ -9,8 +9,8 @@ The disk layout already needs the same three Proxmox lists.
 
 ## Decision
 
-Read the lists together when disks are due, at most once every 30 minutes per node.
-Reuse the answers for disk mapping and storage health. Keep the last inventory if a list fails.
+Read directories and volume groups when the disks are due. Thin pools are still read at every sync, because their
+metadata can fill up quickly. Reuse the answers for disk mapping and storage health; nothing is asked twice. Keep the last inventory if a list fails.
 Match a pool by node, kind, parent volume group and name. A directory uses its full mount path.
 A thin storage uses both its thin pool and its volume group.
 

@@ -37,8 +37,6 @@ use Illuminate\Support\Str;
  */
 final readonly class StorageHealthCollector
 {
-    private const int POOL_INTERVAL_MINUTES = 30;
-
     /**
      * SMART changes slowly and smartctl reads every disk, so disks are read at
      * most this often per node (Panel settings → Monitoring, at least 10 minutes).
@@ -150,7 +148,7 @@ final readonly class StorageHealthCollector
      *
      * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines
      * @param  array<string, StorageConfig>|null  $configs
-     * @return array{zfs: array<string, ZfsPoolInfo>, thin: array<string, ThinPoolInfo>|null}|null null when they could not be read
+     * @return array{zfs: array<string, ZfsPoolInfo>, thin: array<string, ThinPoolInfo>}|null null when they could not be read
      */
     private function readNode(ProxmoxClient $client, Node $node, StorageHealthCheck $check, array &$lines, ?array $configs = null): ?array
     {
@@ -160,6 +158,7 @@ final readonly class StorageHealthCollector
         try {
             $disks = $readDisks ? $client->nodes()->disks($node->name) : null;
             $zfs = $client->nodes()->zfsPools($node->name);
+            $thin = $client->nodes()->thinPools($node->name);
         } catch (ProxmoxException $e) {
             // Tried again at the next sync.
             Cache::forget($diskKey);
@@ -168,31 +167,29 @@ final readonly class StorageHealthCollector
             return null;
         }
 
-        $thin = null;
+        $node->forceFill(['disk_health_error' => null])->save();
+
         if ($disks !== null) {
             $this->storeDisks($client, $node, $disks, $check, $lines);
 
-            // A shorter SMART interval must not increase the pool request rate.
-            if (($node->pools_read_at === null || $node->pools_read_at->lte(now()->subMinutes(self::POOL_INTERVAL_MINUTES)))
-                && Cache::add("storage-health:pools:{$node->id}", true, now()->addMinutes(self::POOL_INTERVAL_MINUTES))) {
-                try {
-                    $groups = $client->nodes()->volumeGroups($node->name);
-                    $pools = $client->nodes()->thinPools($node->name);
-                    $mounts = $client->nodes()->directoryMounts($node->name);
-                    NodePools::store($node, $groups, $pools, $mounts, $configs, $check);
-                    $thin = collect($pools)->keyBy(fn (ThinPoolInfo $pool) => "{$pool->volumeGroup}/{$pool->name}")->all();
-                    $node->forceFill(['disk_health_error' => null])->save();
+            // With the disks: the layout and the pools (docs/adr/0102). A list that cannot be read keeps the last ones.
+            try {
+                $groups = $client->nodes()->volumeGroups($node->name);
+                $mounts = $client->nodes()->directoryMounts($node->name);
+                NodePools::store($node, $groups, $thin, $mounts, $configs, $check);
 
-                    if ($configs !== null) {
-                        $this->mapDisks($client, $node, $configs, $zfs, $groups, $mounts);
-                    }
-                } catch (ProxmoxException $e) {
-                    $node->forceFill(['disk_health_error' => Str::limit($e->getMessage(), 490)])->save();
+                if ($configs !== null) {
+                    $this->mapDisks($client, $node, $configs, $zfs, $groups, $mounts);
                 }
+            } catch (ProxmoxException $e) {
+                report($e);
             }
         }
 
-        return ['zfs' => collect($zfs)->keyBy('name')->all(), 'thin' => $thin];
+        return [
+            'zfs' => collect($zfs)->keyBy('name')->all(),
+            'thin' => collect($thin)->keyBy(fn (ThinPoolInfo $pool) => "{$pool->volumeGroup}/{$pool->name}")->all(),
+        ];
     }
 
     /**

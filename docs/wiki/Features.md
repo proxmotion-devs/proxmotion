@@ -270,7 +270,7 @@ The page lists directories, LVM volume groups and thin pools on nodes in your sc
 Search by name, group, device or storage. Filter by type, cluster, health, missing pools or pools no storage uses.
 
 Thin pools show data and metadata usage. An inactive thin pool raises a warning.
-The panel reads pools with the disks at most once every 30 minutes. A failed reading keeps the last list.
+The panel reads pools with the disks (every 10 minutes unless you changed it). A failed reading keeps the last list.
 You need `nodes.view` to see it and `nodes.manage` to forget a missing pool.
 
 *How to add a pool* builds a command in your browser. The panel creates nothing.

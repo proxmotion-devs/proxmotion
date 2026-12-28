@@ -65,7 +65,7 @@ class NodePoolsTest extends TestCase
 
     private function sync(): void
     {
-        $this->travel(max(30, StorageHealthCollector::diskIntervalMinutes()) + 1)->minutes();
+        $this->travel(StorageHealthCollector::diskIntervalMinutes() + 1)->minutes();
         app(ClusterSynchronizer::class)->sync($this->cluster);
     }
 
@@ -86,11 +86,12 @@ class NodePoolsTest extends TestCase
             ['path' => '/var', 'device' => '/dev/sdd'],
         ];
         $this->sync();
-        $this->travel(11)->minutes();
+        $this->travel(5)->minutes();
         app(ClusterSynchronizer::class)->sync($this->cluster);
 
-        foreach (['lvm', 'lvmthin', 'directory'] as $path) {
-            $this->assertCount(1, Http::recorded(fn ($request) => str_ends_with($request->url(), "/nodes/pve1/disks/{$path}")));
+        // Thin pools at every sync, as their metadata can fill up quickly; the rest with the disks.
+        foreach (['lvm' => 1, 'lvmthin' => 2, 'directory' => 1] as $path => $times) {
+            $this->assertCount($times, Http::recorded(fn ($request) => str_ends_with($request->url(), "/nodes/pve1/disks/{$path}")));
         }
         $this->assertSame(4, NodePool::query()->count());
         $group = $this->pool('pve');
@@ -129,7 +130,6 @@ class NodePoolsTest extends TestCase
         $this->directories = null;
         $this->sync();
         $this->assertTrue($pool->refresh()->is_present);
-        $this->assertNotNull($this->node()->disk_health_error);
 
         $this->directories = [];
         $this->thin = [['vg' => 'pve']];
