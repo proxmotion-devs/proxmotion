@@ -51,7 +51,7 @@ final class DeviceConnection implements DeviceTransport
 
         try {
             // Looked up once: every request of a reading goes to the address that was checked.
-            $this->address ??= StorageConnection::address($this->host);
+            $this->address ??= app(DeviceAddress::class)->of($this->host);
         } catch (RuntimeException) {
             throw new ConnectionException('The address of the device cannot be used or was not found.');
         }
@@ -80,7 +80,8 @@ final class DeviceConnection implements DeviceTransport
     private function fill(string $text): string
     {
         return (string) preg_replace_callback('/\{\{(username|password)\|(raw|json|form|base64|base64form)\}\}/', function (array $m): string {
-            $value = $m[1] === 'username' ? $this->username : $this->password;
+            // Without a sign-in nothing is filled in, whatever was saved for an earlier version.
+            $value = $this->manifest->auth === 'none' ? '' : ($m[1] === 'username' ? $this->username : $this->password);
 
             return match ($m[2]) {
                 'json' => Str::substr((string) json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 1, -1),

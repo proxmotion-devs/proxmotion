@@ -142,8 +142,8 @@ device belongs to.
   updated, disabled or uninstalled, the result is dropped.
 - **Failures.** A failed reading leaves the last good one in place and says why. After a refused sign-in the
   device is asked again after an hour, or its interval if that is longer: asking every minute could lock the account.
-- **Credentials.** User name and password are encrypted, never sent to the browser and go only to the device
-  they were entered for. When the address, port or key changes, the password has to be entered again. The
+- **Credentials.** User name and password are encrypted and go only to the device they were entered for. The
+  password is never sent to the browser, the user name only to administrators who may change devices. When the address, port or key changes, the password has to be entered again. The
   activity log names changed fields, never their values.
 - **Certificates.** *Get it from the device* shows the certificate a device presents. It is used only after an
   administrator accepts it, and another key at the device then stops the reading.

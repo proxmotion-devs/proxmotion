@@ -96,7 +96,7 @@ class ExtensionCenterTest extends ExtensionTestCase
         $extension = $this->install($this->package());
         $this->withSession(['auth.password_confirmed_at' => 0]);
         $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('confirmed', false));
-        $this->get(self::URL.'/unlock')->assertRedirect(route('password.confirm'));
+        $this->get('/admin/unlock-extensions')->assertRedirect(route('password.confirm'));
         $this->delete(self::URL.'/'.$extension->key)->assertRedirect(route('password.confirm'));
 
         $this->signIn(User::factory()->withTwoFactor()->withPermissions([Permission::ExtensionsView])->create());

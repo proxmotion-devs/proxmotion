@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
-use App\Domain\Backups\StorageConnection;
+use App\Domain\Extensions\DeviceAddress;
 use App\Domain\Extensions\DevicePages;
 use App\Domain\Extensions\Devices;
 use App\Domain\Extensions\ExtensionManifest;
@@ -85,7 +85,7 @@ final class ExtensionDeviceRequest extends FormRequest
                 return;
             }
             try {
-                StorageConnection::address($this->host());
+                app(DeviceAddress::class)->of($this->host());
             } catch (RuntimeException) {
                 $validator->errors()->add('host', __('This server cannot be found, or its address is not allowed.'));
             }

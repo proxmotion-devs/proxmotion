@@ -25,7 +25,7 @@ final readonly class DeviceCertificate
     /** @throws RuntimeException when the address is not allowed or no TLS server answers there */
     public static function of(string $host, int $port): self
     {
-        $address = StorageConnection::literal(StorageConnection::address($host));
+        $address = StorageConnection::literal(app(DeviceAddress::class)->of($host));
         $context = stream_context_create(['ssl' => [
             'capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'allow_self_signed' => true, 'peer_name' => trim($host, '[]'),
         ]]);

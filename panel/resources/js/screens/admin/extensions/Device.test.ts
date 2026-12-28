@@ -70,6 +70,10 @@ it('shows the history of the chosen figure', async () => {
     expect(state.points.value).toHaveLength(2);
     expect(state.extremes.value).toEqual({ low: 10, high: 60 });
     expect(state.gapMs.value).toBe(750_000);
+    state.range.value = 'week';
+    // Two hours apart: the hour between them is missing.
+    expect(state.gapMs.value).toBeLessThan(7_200_000);
+    state.range.value = 'day';
     expect(state.about.value).toEqual([{ label: 'Model', value: 'X1' }]);
 
     state.metric.value = 'power';
@@ -136,5 +140,7 @@ it('asks for the password before the device is changed or deleted', () => {
     state.askRemove();
     expect(state.editing.value).toBe(false);
     expect(state.removing.value).toBe(false);
-    expect(visit.mock.calls[0][0].url).toContain('unlock?extension=ups');
+    expect(visit.mock.calls[0][0].url).toContain(
+        'unlock-extensions?extension=ups',
+    );
 });

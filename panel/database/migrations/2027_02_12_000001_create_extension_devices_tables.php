@@ -43,6 +43,7 @@ return new class extends Migration
             $table->timestamp('attempted_at')->nullable();
             $table->timestamp('next_read_at')->nullable();
             // Held by the process that reads it now.
+            $table->char('claim', 16)->nullable();
             $table->timestamp('claimed_until')->nullable();
             $table->timestamps();
             $table->index(['is_enabled', 'next_read_at']);

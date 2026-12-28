@@ -83,9 +83,11 @@ final readonly class DeviceReader
             $manifest = null;
         }
         $claim = now()->addSeconds(($manifest->timeoutSeconds ?? 0) + 60)->startOfSecond();
-        $taken = $this->due()->whereKey($device->id)->toBase()->update([
-            'claimed_until' => $claim, 'attempted_at' => now(), 'next_read_at' => now()->addSeconds($manifest->intervalSeconds ?? 3600),
-        ]);
+        $token = bin2hex(random_bytes(8));
+        $taken = $this->due()->whereKey($device->id)
+            ->whereHas('extension', fn (Builder $query) => $query->where('current_version_id', $version?->id))->toBase()->update([
+                'claim' => $token, 'claimed_until' => $claim, 'attempted_at' => now(), 'next_read_at' => now()->addSeconds($manifest->intervalSeconds ?? 3600),
+            ]);
         if ($taken !== 1) {
             return false;
         }
@@ -118,10 +120,10 @@ final readonly class DeviceReader
             $changes = ['status' => ExtensionDevice::BLOCKED, 'error' => $e->problems[0]];
         }
 
-        return DB::transaction(function () use ($device, $version, $claim, $changes, $found): bool {
+        return DB::transaction(function () use ($device, $version, $token, $changes, $found): bool {
             $current = ExtensionDevice::query()->lockForUpdate()->find($device->id);
             // Whatever was changed, disabled, updated or removed meanwhile: this reading belongs to the time before.
-            if ($current === null || ! $current->is_enabled || $current->claimed_until?->equalTo($claim) !== true
+            if ($current === null || ! $current->is_enabled || $current->claimed_until === null || $current->claim !== $token
                 || ! Extension::query()->whereKey($current->extension_id)->whereNull('disabled_at')->where('current_version_id', $version?->id)->exists()) {
                 return false;
             }

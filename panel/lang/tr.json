@@ -5242,5 +5242,7 @@
     "Installed :time by :name": ":time tarihinde :name kurdu",
     "Installed :time": ":time tarihinde kuruldu",
     "Uninstall extension": "Eklentiyi kaldır",
-    "Uninstall :name? Its files are deleted from the panel. Nothing is changed on any device.": ":name kaldırılsın mı? Dosyaları panelden silinir. Hiçbir cihazda değişiklik yapılmaz."
+    "Uninstall :name? Its files are deleted from the panel. Nothing is changed on any device.": ":name kaldırılsın mı? Dosyaları panelden silinir. Hiçbir cihazda değişiklik yapılmaz.",
+    "The extension was changed meanwhile. Reload the page and try again.": "Eklenti bu arada değiştirildi. Sayfayı yenileyip tekrar deneyin.",
+    "The device needs these settings: :names. Edit it.": "Aygıtın şu ayarlara ihtiyacı var: :names. Aygıtı düzenleyin."
 }

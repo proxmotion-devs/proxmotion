@@ -49,9 +49,9 @@ final readonly class Extensions
             if (version_compare($manifest->version, $current, '<=')) {
                 $found[] = ['key' => 'Version :version is installed. Choose a newer one.', 'params' => ['version' => $current]];
             }
-            foreach ($this->dependants($manifest->id) as $name => $other) {
+            foreach ($this->dependants($manifest->id) as $other) {
                 if (isset($other->missing([$manifest->id => $manifest->version])[$manifest->id])) {
-                    $found[] = ['key' => ':name needs version :range of it.', 'params' => ['name' => $name, 'range' => $other->dependencies[$manifest->id]]];
+                    $found[] = ['key' => ':name needs version :range of it.', 'params' => ['name' => $other->name, 'range' => $other->dependencies[$manifest->id]]];
                 }
             }
         }
@@ -167,12 +167,13 @@ final readonly class Extensions
     public function uninstall(Extension $extension): void
     {
         $this->locked(function () use ($extension): void {
-            $needed = array_keys($this->dependants($extension->key));
+            $needed = array_map(fn (ExtensionManifest $other): string => $other->name, $this->dependants($extension->key));
             if ($needed !== []) {
                 throw new InvalidExtension([__('Other extensions need it: :names', ['names' => implode(', ', $needed)])]);
             }
             $versions = $extension->versions()->pluck('version')->all();
             DB::transaction(function () use ($extension): void {
+                Extension::query()->lockForUpdate()->find($extension->id);
                 if ($extension->devices()->doesntExist()) {
                     $extension->delete();
 
@@ -236,7 +237,7 @@ final readonly class Extensions
         $extension->devices()->toBase()->update(['claimed_until' => null, 'next_read_at' => now()]);
     }
 
-    /** @return array<string, ExtensionManifest> the installed extensions that need this one, by name */
+    /** @return list<ExtensionManifest> of the installed extensions that need this one */
     private function dependants(string $key): array
     {
         $found = [];
@@ -247,7 +248,7 @@ final readonly class Extensions
                 continue; // A manifest this panel cannot read needs nothing it could give.
             }
             if (isset($manifest->dependencies[$key])) {
-                $found[$other->name] = $manifest;
+                $found[] = $manifest;
             }
         }
 

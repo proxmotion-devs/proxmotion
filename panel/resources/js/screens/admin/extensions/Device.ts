@@ -178,13 +178,11 @@ export function useExtensionDevice(props: Readonly<Props>) {
     const from = computed(() => to.value - days[range.value] * 86_400_000);
     const gapMs = computed(
         () =>
-            2.5 *
             1000 *
             (range.value === 'day'
-                ? props.extension.interval
-                : range.value === 'year'
-                  ? 86_400
-                  : 3600),
+                ? 2.5 * props.extension.interval
+                : // One missing hour or day is a gap; a day may have 25 hours.
+                  1.5 * (range.value === 'year' ? 86_400 : 3600)),
     );
     const timeFormat = computed<Intl.DateTimeFormatOptions>(() =>
         range.value === 'day'

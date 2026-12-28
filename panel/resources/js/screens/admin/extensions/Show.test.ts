@@ -31,7 +31,7 @@ it('asks for the password before any change', () => {
     expect(page.deleting.value).toBe(false);
     expect(visit).toHaveBeenCalledTimes(4);
     for (const [route] of visit.mock.calls)
-        expect(route.url).toContain('unlock?extension=ups');
+        expect(route.url).toContain('unlock-extensions?extension=ups');
 });
 
 it('disables the extension and says why that was refused', () => {

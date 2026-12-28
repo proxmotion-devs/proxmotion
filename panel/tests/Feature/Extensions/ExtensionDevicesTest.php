@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Extensions;
 
+use App\Domain\Extensions\DeviceAddress;
 use App\Domain\Extensions\DeviceCertificate;
 use App\Domain\Extensions\DeviceHistory;
+use App\Domain\Extensions\DevicePages;
 use App\Domain\Extensions\DeviceReader;
+use App\Domain\Extensions\Devices;
 use App\Domain\Extensions\Extensions;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
@@ -23,6 +26,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -151,6 +155,7 @@ class ExtensionDevicesTest extends ExtensionTestCase
         yield 'the extension is disabled' => [fn (ExtensionDevice $device) => app(Extensions::class)->setEnabled($device->extension, false)];
         yield 'the extension is uninstalled' => [fn (ExtensionDevice $device) => app(Extensions::class)->uninstall($device->extension)];
         yield 'the device is deleted' => [fn (ExtensionDevice $device) => $device->delete()];
+        yield 'another process took it' => [fn (ExtensionDevice $device) => $device->refresh()->forceFill(['claim' => 'another'])->save()];
         yield 'the device was changed' => [fn (ExtensionDevice $device) => $device->refresh()->forceFill(['claimed_until' => null])->save()];
     }
 
@@ -196,6 +201,7 @@ class ExtensionDevicesTest extends ExtensionTestCase
         $this->put("{$url}/state", ['enabled' => false])->assertSessionHasNoErrors();
         $this->assertSame(0, $this->collect());
         $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('extensions.0.state', 'disabled'));
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('devices.data.0.reading', false));
         $this->post("{$url}/devices/{$device->uuid}/read")->assertStatus(409);
 
         $this->put("{$url}/state", ['enabled' => true]);
@@ -214,12 +220,43 @@ class ExtensionDevicesTest extends ExtensionTestCase
         $url = self::URL."/{$device->extension->key}/devices/{$device->uuid}";
         $this->put($url, $this->entered(['name' => 'Rack 2', 'password' => null]))->assertSessionHasNoErrors();
         $this->assertSame(['Rack 2', 'secret'], [$device->refresh()->name, $device->password]);
+        // Checked against a device someone else has changed since.
+        $other = ExtensionDevice::query()->findOrFail($device->id);
+        $other->forceFill(['host' => '192.0.2.12', 'password' => 'new'])->save();
+        try {
+            app(Devices::class)->save($device->extension, DevicePages::manifest($device->extension) ?? $this->fail(), $device, ['name' => 'x', 'host' => '192.0.2.10', 'port' => 443, 'username' => 'reader',
+                'password' => null, 'public_key' => self::KEY, 'node_id' => null, 'location_id' => null, 'settings' => [], 'is_enabled' => true]);
+            $this->fail('The password belongs to another address.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('password', $e->errors());
+        }
+        $other->forceFill(['host' => '192.0.2.10', 'password' => 'secret'])->save();
         foreach ([['host' => '192.0.2.11'], ['port' => 8443], ['public_key' => null]] as $change) {
             $this->put($url, $this->entered([...$change, 'password' => null]))->assertSessionHasErrors('password');
         }
         $device->forceFill(['state' => ['session' => 'x']])->save();
         $this->put($url, $this->entered(['host' => '192.0.2.11', 'password' => 'other']))->assertSessionHasNoErrors();
         $this->assertSame(['192.0.2.11', 'other', null], [$device->refresh()->host, $device->password, $device->state]);
+    }
+
+    public function test_an_edit_checked_before_an_uninstall_brings_no_credentials_back(): void
+    {
+        $device = $this->device();
+        $extension = $device->extension->load('currentVersion');
+        $manifest = DevicePages::manifest($extension) ?? $this->fail();
+        app(Extensions::class)->uninstall($extension->fresh() ?? $this->fail());
+        $this->expectException(ValidationException::class);
+        app(Devices::class)->save($extension, $manifest, $device, ['name' => 'x', 'host' => '192.0.2.10', 'port' => 443, 'username' => 'reader', 'password' => 'secret',
+            'public_key' => self::KEY, 'node_id' => null, 'location_id' => null, 'settings' => [], 'is_enabled' => true]);
+    }
+
+    public function test_figures_with_numbers_as_keys_are_found_again(): void
+    {
+        $device = $this->device();
+        $metric = fn (string $key, float $value): array => ['key' => $key, 'label' => 'Fan', 'value' => $value, 'unit' => 'rpm', 'component' => null];
+        $history = app(DeviceHistory::class);
+        $history->record($device, [$metric('0', 5.0), $metric('1', 7.0)], now());
+        $this->assertSame([7.0, 7.0], [$history->series($device, '1', 'day')[0]['value'], $history->series($device, '1', 'year')[0]['value']]);
     }
 
     public function test_what_is_entered_is_checked(): void
@@ -271,6 +308,7 @@ class ExtensionDevicesTest extends ExtensionTestCase
         // The new version asks for a setting the device does not have.
         $this->collect();
         $this->assertSame([ExtensionDevice::BLOCKED, 'The device needs settings. Edit it.'], [$device->refresh()->status, $device->error]);
+        $this->get(self::URL."/{$extension->key}/devices/{$device->uuid}")->assertInertia(fn (Assert $page) => $page->where('device.error', 'The device needs these settings: Zone. Edit it.'));
         $this->put(self::URL."/{$extension->key}/devices/{$device->uuid}", $this->entered(['password' => null, 'settings' => ['zone' => 'a']]))->assertSessionHasNoErrors();
         $this->assertSame(ExtensionDevice::WAITING, $device->refresh()->status);
         $this->assertNotNull($other->fresh());
@@ -352,6 +390,19 @@ class ExtensionDevicesTest extends ExtensionTestCase
         if ($own === '' || str_starts_with($own, '127.')) {
             $this->markTestSkipped('This machine has no address of its own.');
         }
+        try {
+            DeviceCertificate::of($own, 443);
+            $this->fail('Nor is one of its own addresses.');
+        } catch (RuntimeException) {
+        }
+        // The device of this test runs on this machine.
+        $this->app->bind(DeviceAddress::class, fn () => new class extends DeviceAddress
+        {
+            protected function own(): array
+            {
+                return [];
+            }
+        });
         $process = proc_open([PHP_BINARY, __DIR__.'/../../Fixtures/extensions/tls-device.php'], [1 => ['pipe', 'w']], $pipes);
         $this->assertIsResource($process);
         try {
@@ -377,6 +428,7 @@ class ExtensionDevicesTest extends ExtensionTestCase
 
         $this->signIn($viewer = User::factory()->withTwoFactor()->withPermissions([Permission::ExtensionsView])->create());
         $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('manage', false)->where('form', null)->has('devices.data', 1));
+        $this->get("{$url}/devices/{$device->uuid}")->assertOk()->assertInertia(fn (Assert $page) => $page->where('device.username', '')->where('device.has_password', true));
         $this->post("{$url}/devices", $this->entered())->assertForbidden();
         $this->put("{$url}/devices/{$device->uuid}", $this->entered())->assertForbidden();
         $this->delete("{$url}/history", ['confirm' => 'x'])->assertForbidden();

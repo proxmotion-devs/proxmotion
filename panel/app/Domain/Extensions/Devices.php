@@ -7,6 +7,7 @@ namespace App\Domain\Extensions;
 use App\Models\Extension;
 use App\Models\ExtensionDevice;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The devices administrators enter for an extension (docs/adr/0109 §9). Every
@@ -16,16 +17,28 @@ use Illuminate\Support\Facades\DB;
  */
 final class Devices
 {
-    /** @param Entered $entered */
-    public function save(Extension $extension, ?ExtensionDevice $device, array $entered): ExtensionDevice
+    /**
+     * @param  ExtensionManifest  $manifest  of the version the entries were checked against
+     * @param  Entered  $entered
+     */
+    public function save(Extension $extension, ExtensionManifest $manifest, ?ExtensionDevice $device, array $entered): ExtensionDevice
     {
-        return DB::transaction(function () use ($extension, $device, $entered): ExtensionDevice {
+        return DB::transaction(function () use ($extension, $manifest, $device, $entered): ExtensionDevice {
+            // Uninstalled or updated since: credentials must not come back, nor settings of another version. The extension is always locked before its devices.
+            $current = Extension::query()->lockForUpdate()->find($extension->id);
+            if ($current?->current_version_id === null || $current->current_version_id !== $extension->current_version_id) {
+                throw ValidationException::withMessages(['name' => __('The extension was changed meanwhile. Reload the page and try again.')]);
+            }
             $device = $device === null ? (new ExtensionDevice)->forceFill(['extension_id' => $extension->id]) : ExtensionDevice::query()->lockForUpdate()->findOrFail($device->id);
-            if ($entered['password'] === null) {
+            if ($entered['password'] === null && $manifest->auth !== 'none') {
+                // Checked again under the lock: someone else may have changed the address and the password.
+                if (self::needsPassword($manifest, $device->exists ? $device : null, $entered['host'], $entered['port'], $entered['public_key'])) {
+                    throw ValidationException::withMessages(['password' => __('Enter the password again: the address or the key of the device changed.')]);
+                }
                 unset($entered['password']); // An empty field keeps the password.
             }
             // Another device answers at another address: what the extension remembered is not its own.
-            $moved = $device->exists && ($device->host !== $entered['host'] || $device->port !== $entered['port']);
+            $moved = $device->exists && ($device->host !== $entered['host'] || $device->port !== $entered['port'] || $device->public_key !== $entered['public_key']);
             $device->forceFill([
                 ...$entered, ...($moved ? ['state' => null] : []),
                 'status' => ExtensionDevice::WAITING, 'error' => null, 'claimed_until' => null, 'next_read_at' => now(),

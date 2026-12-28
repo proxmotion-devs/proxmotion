@@ -40,7 +40,8 @@ final class DeviceHistory
         if ($raw->exists) {
             return; // Counted already.
         }
-        $raw->forceFill(['figures' => $values])->save();
+        // An object even when its keys are numbers: series() asks for members.
+        $raw->forceFill(['figures' => (object) $values])->save();
 
         foreach ([ExtensionReading::HOUR => $at->startOfHour(), ExtensionReading::DAY => PanelTime::local($at)->startOfDay()->utc()] as $resolution => $start) {
             $row = $this->row($device, $resolution, $start);
@@ -49,7 +50,7 @@ final class DeviceHistory
                 [$count, $average, $lowest, $highest] = $figures[$key] ?? [0, 0.0, $value, $value];
                 $figures[$key] = [$count + 1, $average + ($value - $average) / ($count + 1), min($lowest, $value), max($highest, $value)];
             }
-            $row->forceFill(['figures' => $figures])->save();
+            $row->forceFill(['figures' => (object) $figures])->save();
         }
     }
 

@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\File;
 /**
  * What the pages of an extension and of its devices show (docs/adr/0109 §9),
  * in the administrator's language where the extension brings a translation.
- * Credentials never leave the server.
+ * The password never leaves the server, the user name only for those who may change it.
  */
 final readonly class DevicePages
 {
@@ -38,7 +38,7 @@ final readonly class DevicePages
         $text = $this->translator($extension);
 
         return $extension->devices()->inScope()->select(self::LISTED)->with(['node:id,uuid,name,cluster_id', 'location:id,uuid,name'])
-            ->orderBy('name')->orderBy('id')->paginate(25)->withQueryString()->through(fn (ExtensionDevice $device): array => self::row($device, $text));
+            ->orderBy('name')->orderBy('id')->paginate(25)->withQueryString()->through(fn (ExtensionDevice $device): array => self::row($device->setRelation('extension', $extension), $text));
     }
 
     /**
@@ -65,15 +65,20 @@ final readonly class DevicePages
     }
 
     /** @return array<string, mixed> */
-    public function device(ExtensionDevice $device): array
+    public function device(ExtensionDevice $device, bool $manage): array
     {
         $extension = $device->extension;
         $text = $this->translator($extension);
         $manifest = self::manifest($extension);
+        $locale = app()->getLocale();
+        $missing = $manifest === null || $device->status !== ExtensionDevice::BLOCKED ? [] : array_map(
+            fn (string $key): string => array_column($manifest->settings, 'label', 'key')[$key][$locale] ?? array_column($manifest->settings, 'label', 'key')[$key]['en'],
+            DeviceSettings::of($manifest, $device->settings)->missing);
 
         return [
             ...self::row($device, $text),
-            'username' => (string) $device->username, 'has_password' => $device->password !== null, 'public_key' => $device->public_key,
+            ...($missing === [] ? [] : ['error' => __('The device needs these settings: :names. Edit it.', ['names' => implode(', ', $missing)])]),
+            'username' => $manage ? (string) $device->username : '', 'has_password' => $device->password !== null, 'public_key' => $device->public_key,
             'settings' => $manifest === null ? $device->settings : DeviceSettings::of($manifest, $device->settings)->values,
             'about' => (object) ($device->device ?? []),
             'components' => array_map(fn (array $component): array => [
@@ -98,7 +103,7 @@ final readonly class DevicePages
             'is_enabled' => $device->is_enabled, 'status' => $device->status, 'error' => $device->error === null ? null : $text($device->error),
             'health' => $device->health->value, 'read_at' => $device->read_at?->toIso8601String(), 'attempted_at' => $device->attempted_at?->toIso8601String(),
             // Read right now, or within the next minute.
-            'reading' => $device->is_enabled && ($device->claimed_until?->isFuture() === true || $device->next_read_at?->isPast() === true),
+            'reading' => $device->is_enabled && $device->extension->current_version_id !== null && $device->extension->disabled_at === null && ($device->claimed_until?->isFuture() === true || $device->next_read_at?->isPast() === true),
         ];
     }
 

@@ -47,7 +47,7 @@ final class ExtensionDeviceController extends Controller
                 // How far two readings may be apart before the chart shows a gap.
                 'interval' => DevicePages::manifest($extension)->intervalSeconds ?? 300,
             ],
-            'device' => $this->pages->device($device->setRelation('extension', $extension)),
+            'device' => $this->pages->device($device->setRelation('extension', $extension), $user->hasPermission(Permission::ExtensionsManage)),
             ...$this->editing($request, $extension, $user),
         ]);
     }
@@ -78,7 +78,7 @@ final class ExtensionDeviceController extends Controller
 
     public function store(ExtensionDeviceRequest $request, Extension $extension, #[CurrentUser] User $user): RedirectResponse
     {
-        $device = $this->devices->save($extension, null, $request->entered());
+        $device = $this->devices->save($extension, $request->manifest(), null, $request->entered());
         $this->audit('created', $user, $device, $request);
         $this->toast('success', 'Device added. It is read within a minute.');
 
@@ -89,7 +89,7 @@ final class ExtensionDeviceController extends Controller
     {
         $entered = $request->entered();
         $changed = array_keys(array_filter($entered, fn (mixed $value, string $key): bool => $key === 'password' ? $value !== null : $device->getAttribute($key) !== $value, ARRAY_FILTER_USE_BOTH));
-        $device = $this->devices->save($extension, $device, $entered);
+        $device = $this->devices->save($extension, $request->manifest(), $device, $entered);
         // Which fields, never their values: a user name or a setting may be a secret.
         $this->audit('updated', $user, $device, $request, ['changed' => $changed]);
         $this->toast('success', 'Device saved.');

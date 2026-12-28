@@ -64,10 +64,25 @@ const top = computed(() => {
     return Math.max(1, ...values);
 });
 
+/** Zero, unless a line goes below it: a temperature may. */
+const bottom = computed(() =>
+    props.type === 'bar'
+        ? 0
+        : Math.min(
+              0,
+              ...props.points.flatMap((point) =>
+                  props.series.map((series) => point.values[series.key] ?? 0),
+              ),
+          ),
+);
+
 const x = (time: number) =>
     Math.min(Math.max((time - props.from) / span.value, 0), 1) * WIDTH;
 const y = (value: number) =>
-    HEIGHT - 1 - (Math.min(value, top.value) / top.value) * (HEIGHT - 2);
+    HEIGHT -
+    1 -
+    ((Math.min(value, top.value) - bottom.value) / (top.value - bottom.value)) *
+        (HEIGHT - 2);
 
 const paths = computed(() =>
     props.series.map((series) => ({
@@ -277,6 +292,12 @@ const hoverX = computed(() => {
                 class="pointer-events-none absolute top-0 left-1 text-xs text-muted-foreground"
                 data-test="usage-chart-top"
                 >{{ format(top) }}</span
+            >
+            <span
+                v-if="bottom < 0"
+                class="pointer-events-none absolute bottom-0 left-1 text-xs text-muted-foreground"
+                data-test="usage-chart-bottom"
+                >{{ format(bottom) }}</span
             >
             <div
                 v-if="gap"

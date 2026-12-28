@@ -41,6 +41,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $read_at
  * @property Carbon|null $attempted_at
  * @property Carbon|null $next_read_at
+ * @property string|null $claim which reading holds it
  * @property Carbon|null $claimed_until
  * @property-read Extension $extension
  * @property-read Node|null $node
@@ -58,7 +59,7 @@ class ExtensionDevice extends Model
     /** The panel could not run the extension: its files, version or the settings of the device. */
     public const string BLOCKED = 'blocked';
 
-    protected $hidden = ['username', 'password', 'state'];
+    protected $hidden = ['username', 'password', 'state', 'claim'];
 
     /** @return array<string, string> */
     protected function casts(): array
