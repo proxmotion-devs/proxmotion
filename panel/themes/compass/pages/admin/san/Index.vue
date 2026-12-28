@@ -302,7 +302,7 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                                     <p
                                         v-for="path in node.paths"
                                         :key="path"
-                                        class="font-mono text-xs break-all"
+                                        class="font-mono text-xs break-words"
                                     >
                                         {{ path }}
                                     </p>

@@ -81,7 +81,7 @@ final readonly class SanLunInfo
             volumeGroup: $text('vgname'),
             storage: $storage,
             target: $text('iscsi-target') ?? $text('nvme-subsystem'),
-            unit: self::number($data['iscsi-lun'] ?? $data['nvme-nsid'] ?? null),
+            unit: self::number($data['iscsi-lun'] ?? $data['nvme-nsid'] ?? null, 4294967295),
             active: self::number($data['paths-active'] ?? null, 65535),
             expected: self::number($data['paths-expected'] ?? null, 65535),
             total: self::number($data['paths-total'] ?? null, 65535),

@@ -241,6 +241,19 @@ class SanStorageTest extends TestCase
         $this->page()->assertInertia(fn (Assert $page) => $page->where('luns.data.0.single_path', true)->where('summary.single_path', 1));
     }
 
+    public function test_a_lun_without_paths_keeps_what_was_on_it(): void
+    {
+        $this->sync();
+        $dark = self::lun(['state' => 'failed', 'paths-active' => 0, 'usage' => 'unused', 'used-by-storage' => null, 'vgname' => null]);
+        $this->luns['pve1'] = [$dark];
+        $this->sync();
+        $row = $this->row();
+        $this->assertSame([StorageHealth::Critical, 'san1-lvm', 'sanvg'], [$row->health, $row->storage, $row->volume_group]);
+        $this->luns['pve1'] = [self::lun(['usage' => 'unused', 'used-by-storage' => null, 'vgname' => null])];
+        $this->sync();
+        $this->assertNull($this->row()->storage);
+    }
+
     public function test_a_node_that_does_not_see_the_shared_lun_is_reported(): void
     {
         $this->luns['pve2'] = [];
@@ -312,8 +325,8 @@ class SanStorageTest extends TestCase
 
     public function test_odd_answers(): void
     {
-        $bare = SanLunInfo::fromArray(['wwid' => ' w ', 'devpath' => '/dev/sdb', 'usage' => 'new', 'multipath' => 'new', 'size' => '12', 'paths-active' => -1, 'path-list' => ['x', ['state' => 5], ['device' => '/dev/sdb']]]);
-        $this->assertSame(['w', 'unknown', 'unknown', false, 12, null], [$bare->wwid, $bare->usage, $bare->multipath, $bare->inUse, $bare->sizeBytes, $bare->active]);
+        $bare = SanLunInfo::fromArray(['wwid' => ' w ', 'devpath' => '/dev/sdb', 'usage' => 'new', 'multipath' => 'new', 'size' => '12', 'paths-active' => -1, 'iscsi-lun' => 4294967296, 'path-list' => ['x', ['state' => 5], ['device' => '/dev/sdb']]]);
+        $this->assertSame(['w', 'unknown', 'unknown', false, 12, null], [$bare->wwid, $bare->usage, $bare->multipath, $bare->inUse, $bare->sizeBytes, $bare->active ?? $bare->unit]);
         $this->assertSame([['device' => '/dev/sdb']], $bare->paths);
         $this->assertSame('unknown', SanSessionInfo::fromArray(['target' => 't', 'portal' => 'p', 'state' => 'odd', 'devices' => 'x'])->state);
         $this->expectException(ProxmoxException::class);

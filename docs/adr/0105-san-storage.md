@@ -6,15 +6,15 @@
 
 Proxmox VE 9.3 added `GET /nodes/{node}/san/luns` and `/san/iscsi/target`. Both need only `Sys.Audit`,
 which the panel's token has. Read them after the storage health of a sync, from online nodes whose
-own `pve-manager` is 9.3 or newer. Older nodes are not asked. A node with LUNs or sessions is read at
-every sync, any other as seldom as its disks. A failed answer keeps what was known. The page marks a
+own `pve-manager` is 9.3 or newer. Older nodes are not asked. The nodes of a cluster with LUNs or
+sessions are read at every sync, any other as seldom as its disks. A failed answer keeps what was known. The page marks a
 node whose last reading is older than an hour.
 
 The panel only reads. It never logs in to a target, rescans or changes multipath.
 
 `san_luns` holds one row per node and WWID, `san_sessions` one per node, target and portal. The page
 shows a LUN once per cluster. The process or guest that uses a LUN is not stored, only that something
-does.
+does. While no path works Proxmox cannot say what is on a LUN, so the last known use stays.
 
 A LUN without a working path is critical when it is in use, otherwise a warning. Fewer working than
 expected paths, a pending map, or several paths without a map while it is in use are warnings. One

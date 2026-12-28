@@ -305,7 +305,7 @@ const bytes = (value: number | null) =>
                                     <p
                                         v-for="path in node.paths"
                                         :key="path"
-                                        class="font-mono text-xs break-all"
+                                        class="font-mono text-xs break-words"
                                     >
                                         {{ path }}
                                     </p>

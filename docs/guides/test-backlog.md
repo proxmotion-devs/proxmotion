@@ -2808,10 +2808,15 @@ three-node cluster, unless noted.
 ### 20.2v SAN storage (ADR 0105)
 
 - [ ] **SA1** — On PVE 9.3 compare LUNs, paths, usage and iSCSI sessions with Proxmox, with and without
-  multipath.
-- [ ] **SA2** — Cut one path and then all paths of a LUN in use. Check the warning, the critical alert and
-  the recovery.
-- [ ] **SA3** — Let a node miss the LUN of a shared LVM storage. Remove a LUN in use and forget it.
+  multipath. Checked on 2026-12-28 on PVE 9.3.1 with managed multipath (two portals, two LUNs, LVM on
+  one). Without multipath only Proxmox's own answers were recorded; the rule is covered by tests.
+- [x] ~~**SA2** — Cut one path and then all paths of a LUN in use. Check the warning, the critical alert and
+  the recovery.~~ (2026-12-28, PVE 9.3.1. One portal dropped: 1 of 2 paths and a warning. Both: critical for
+  the LUN in use, a warning for the unused one. Both healthy again afterwards. Finding: without a path
+  Proxmox no longer names the storage and volume group of a LUN; the panel keeps the last known ones.)
+- [x] ~~**SA3** — Let a node miss the LUN of a shared LVM storage. Remove a LUN in use and forget it.~~
+  (2026-12-28, PVE 9.3.1. The node without the LUN was named with the storage. After the target was
+  removed, the LUN with LVM stayed as a warning until it was forgotten; the unused one was dropped.)
 - [ ] **SA4** — Fibre Channel and NVMe-oF LUNs on real hardware.
 
 ### 20.3 Totals with the audit

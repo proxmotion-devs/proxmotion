@@ -75,7 +75,7 @@ final class SanInventory
         return self::judge($read, $before, $check);
     }
 
-    /** Nodes with a SAN are read at every sync, the others as seldom as their disks. */
+    /** The nodes of a cluster with a SAN are read at every sync, others as seldom as their disks. */
     private static function isDue(Node $node): bool
     {
         if (! self::supported($node)) {
@@ -83,8 +83,8 @@ final class SanInventory
         }
 
         return Cache::add(self::key($node), true, now()->addMinutes(StorageHealthCollector::diskIntervalMinutes()))
-            || SanLun::query()->where('node_id', $node->id)->exists()
-            || SanSession::query()->where('node_id', $node->id)->exists();
+            || SanLun::query()->whereRelation('node', 'cluster_id', $node->cluster_id)->exists()
+            || SanSession::query()->whereRelation('node', 'cluster_id', $node->cluster_id)->exists();
     }
 
     private static function key(Node $node): string
@@ -113,6 +113,8 @@ final class SanInventory
                 $seen[$key] = true;
 
                 $lun = $existing->pull($key) ?? new SanLun;
+                // Without a working path Proxmox cannot tell what is on the LUN: keep what was.
+                $dark = $lun->exists && $info->active === 0;
                 $lun->forceFill([
                     'node_id' => $node->id,
                     'wwid' => $info->wwid,
@@ -125,10 +127,10 @@ final class SanInventory
                     'alias' => $info->alias,
                     'multipath' => $info->multipath,
                     'usage' => $info->usage,
-                    'in_use' => $info->inUse,
+                    'in_use' => $info->inUse || ($dark && $lun->in_use),
                     'detail' => $info->detail,
-                    'volume_group' => $info->volumeGroup,
-                    'storage' => $info->storage,
+                    'volume_group' => $info->volumeGroup ?? ($dark ? $lun->volume_group : null),
+                    'storage' => $info->storage ?? ($dark ? $lun->storage : null),
                     'target' => $info->target,
                     'unit' => $info->unit,
                     'paths_active' => $info->active,
