@@ -1,4 +1,4 @@
-Pages: 60/60 covered, 0 partial, 0 private
+Pages: 61/61 covered, 0 partial, 0 private
 Shared: 10/10 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -6,7 +6,7 @@ Counts, ranges, alerts, setup progress, refresh and drill-down links.
 Inputs: scope, range, nodeOptions, refreshSeconds, live, history, recentTasks, tasksQuery, guestTraffic, scopedServers, top, ipAddresses, disks, storage, storageThresholds, thresholds, setup, stats
 Controller routes: @/routes/admin/servers:index | @/routes/admin:dashboard
 Page test: resources/js/pages/admin/Dashboard.test.ts
-SDK imports: ALERT_LABELS, AlertItem, DashboardProps, DashboardRange, DashboardThresholds, GuestTraffic, HealthProblem, HistoryPoint, IpAddressUse, LiveNode, LiveOverview, NodeDisk, NodeStatus, NodeStorage, RecentTask, SetupProgress, StatusTone, StorageOverview, TaskType, TasksQuery, TopItem, dismissDashboardAlerts, forgetMissingDisk, mergeClasses, overview, screenLinks, serverNow, useDashboard, useFormatters, useRecentTasks, useSetupSteps
+SDK imports: ALERT_LABELS, AlertItem, DashboardProps, DashboardRange, DashboardThresholds, GuestTraffic, HealthProblem, HistoryPoint, IpAddressUse, ListedDisk, LiveNode, LiveOverview, NodeDisk, NodeStatus, NodeStorage, RecentTask, SetupProgress, StatusTone, StorageOverview, TaskType, TasksQuery, TopItem, diskCounters, dismissDashboardAlerts, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, serverNow, smartLabel, useDashboard, useFormatters, useRecentTasks, useSetupSteps
 
 Phase 2 | pages/admin/Help.vue | covered
 Setup state, help topics, contextual links and search destinations.
@@ -64,14 +64,14 @@ Phase 3 | pages/admin/clusters/Show.vue | covered
 Membership, health, sync feedback and node actions.
 Inputs: notes?, cluster, ha, haSyncError, diskTemperature, storageThresholds, locations, nodes, templates, templateCopies, permissionCheck, incomingPermissionCheck, range, refreshSeconds, live, history, thresholds
 Controller routes: @/routes/admin/clusters:index,overcommit,permissions,show | @/routes/admin/nodes:update | @/routes/admin/proxmox-templates/copies:store | @/routes/admin/storages:update
-SDK imports: BackupDestination, ClusterDetailsProps, ClusterEditorProps, ClusterHaSnapshot, DashboardRange, DashboardThresholds, HealthProblem, HistoryPoint, IncomingMovesProps, InternalNotesProps, LiveNode, NodeDisk, NodeStatus, NodeStorage, OvercommitCapacity, PermissionCheck, StatusTone, forgetMissingDisk, infrastructureRemoval, mergeClasses, overview, screenLinks, serverNow, useBackupDestination, useClusterDetails, useClusterEditor, useFormatters, useIncomingMoves, useInternalNotes
+SDK imports: BackupDestination, ClusterDetailsProps, ClusterEditorProps, ClusterHaSnapshot, DashboardRange, DashboardThresholds, HealthProblem, HistoryPoint, IncomingMovesProps, InternalNotesProps, ListedDisk, LiveNode, NodeDisk, NodeStatus, NodeStorage, OvercommitCapacity, PermissionCheck, StatusTone, diskCounters, forgetMissingDisk, infrastructureRemoval, lifeLabel, mergeClasses, overview, screenLinks, serverNow, smartLabel, useBackupDestination, useClusterDetails, useClusterEditor, useFormatters, useIncomingMoves, useInternalNotes
 
 Phase 3 | pages/admin/nodes/Show.vue | covered
 Capacity, storage and disk health, maintenance and removal guards.
 Inputs: system?, notes?, node, range, refreshSeconds, live, history, recentTasks, servers, disks, storages, thresholds, storageThresholds, evacuation
 Controller routes: @/routes/admin/clusters:index,show | @/routes/admin/nodes:show
 Page test: resources/js/pages/admin/nodes/Show.test.ts
-SDK imports: DashboardRange, HealthProblem, HistoryPoint, InternalNotesProps, NodeDetailsProps, NodeDisk, NodeStatus, NodeStorage, NodeSystem, RecentTask, StatusTone, TaskType, TasksQuery, forgetMissingDisk, mergeClasses, overview, screenLinks, serverNow, useFormatters, useInternalNotes, useNodeDetails, usePermissions, useRecentTasks
+SDK imports: DashboardRange, HealthProblem, HistoryPoint, InternalNotesProps, ListedDisk, NodeDetailsProps, NodeDisk, NodeStatus, NodeStorage, NodeSystem, RecentTask, StatusTone, TaskType, TasksQuery, diskCounters, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, serverNow, smartLabel, useFormatters, useInternalNotes, useNodeDetails, usePermissions, useRecentTasks
 
 Phase 3 | pages/admin/placement-groups/Index.vue | covered
 Membership, eligible nodes and storages, dependency checks.
@@ -255,6 +255,12 @@ Tasks of every server the reader may see, filters, paging, stopping and ending s
 Inputs: tasks, filters, server, clusters, types, periods
 Controller routes: @/routes/admin/tasks:index
 SDK imports: ListedTask, StatusTone, TaskProgress, TasksProps, ThemePaginator, mergeClasses, screenLinks, usePagination, useServerTaskHistory, useTasks
+
+Phase 3 | pages/admin/disks/Index.vue | covered
+Physical disks of all nodes: SMART readings, filters and removal of missing ones.
+Inputs: disks, counts, filters, clusters, node, thresholds
+Controller routes: @/routes/admin/node-disks:index
+SDK imports: DisksProps, HealthProblem, ListedDisk, NodeDisk, NodeStorage, StatusTone, ThemePaginator, diskCounters, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, smartLabel, useDisks, useFormatters, usePagination
 
 Phase 3 | pages/admin/maintenance-windows/Index.vue | covered
 Planned maintenance of nodes: planning, checks, ending and history.

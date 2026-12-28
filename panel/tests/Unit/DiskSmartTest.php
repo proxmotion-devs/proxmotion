@@ -71,4 +71,26 @@ class DiskSmartTest extends TestCase
         $this->assertNull(DiskSmart::fromArray([])->temperatureCelsius);
         $this->assertNull(DiskSmart::fromArray([])->health);
     }
+
+    public function test_ata_counters_are_read_by_number_and_missing_ones_left_out()
+    {
+        $this->assertSame(['power_on_hours' => 100, 'pending_sectors' => 3], self::ata([
+            ['id' => '  9', 'name' => 'Power_On_Hours', 'raw' => (string) ((7 << 32) + 100)],
+            ['id' => '197', 'name' => 'Current_Pending_Sector', 'raw' => '3'],
+            ['id' => '241', 'name' => 'Total_LBAs_Written', 'raw' => '999'],
+        ])->details);
+        $this->assertSame([], DiskSmart::fromArray([])->details);
+    }
+
+    public function test_nvme_and_sas_counters()
+    {
+        $this->assertSame([
+            'power_on_hours' => 8760,
+            'power_cycles' => 12,
+            'written_bytes' => 2_000_000 * 512_000,
+            'uncorrectable_errors' => 0,
+            'spare_percent' => 100,
+        ], self::text("Available Spare:                    100%\nAvailable Spare Threshold:          10%\nData Units Written:                 2,000,000 [1.02 TB]\nPower Cycles:                       12\nPower On Hours:                     8,760\nMedia and Data Integrity Errors:    0\n")->details);
+        $this->assertSame(['power_on_hours' => 500, 'reallocated_sectors' => 4], self::text("Accumulated power on time, hours:minutes 500:12\nElements in grown defect list: 4\n")->details);
+    }
 }

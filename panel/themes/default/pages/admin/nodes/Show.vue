@@ -200,7 +200,12 @@ const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
         </section>
 
         <section class="flex flex-col gap-3">
-            <h2 class="font-medium">{{ $t('Disks') }}</h2>
+            <div class="flex items-baseline justify-between gap-2">
+                <h2 class="font-medium">{{ $t('Disks') }}</h2>
+                <Link :href="screenLinks.disks()" class="text-sm underline">{{
+                    $t('Disks of all nodes')
+                }}</Link>
+            </div>
             <NodeDisksTable
                 :disks="disks"
                 :error="node.disk_health_error"

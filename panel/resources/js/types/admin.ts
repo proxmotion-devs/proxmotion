@@ -170,6 +170,7 @@ export type NodeDisk = {
     devpath: string;
     model: string | null;
     serial: string | null;
+    vendor?: string | null;
     /** ssd, hdd, nvme, usb… */
     type: string | null;
     size_bytes: number | null;
@@ -185,6 +186,23 @@ export type NodeDisk = {
     health_problems: HealthProblem[];
     /** False once Proxmox no longer reports it. */
     is_present: boolean;
+    /** Whether SMART data could be read; null until the next reading (docs/adr/0101). */
+    smart_state?: 'read' | 'unsupported' | 'failed' | null;
+    smart_read_at?: string | null;
+    /** Only the counters the disk reports. */
+    smart_details?: {
+        power_on_hours?: number;
+        power_cycles?: number;
+        written_bytes?: number;
+        reallocated_sectors?: number;
+        pending_sectors?: number;
+        uncorrectable_errors?: number;
+        spare_percent?: number;
+    };
+    /** It appeared within the last days. */
+    is_new?: boolean;
+    appeared_at?: string | null;
+    missing_since?: string | null;
 };
 
 export type Storage = {

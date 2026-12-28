@@ -2740,7 +2740,7 @@ three-node cluster, unless noted.
 - [ ] **DN2** — Daily backups over several nights. The trial of 24 December ended when its node was switched off;
   two scheduled backups had been taken.
 
-### 20.2r Infrastructure and storage (ADR 0098–0100)
+### 20.2r Infrastructure and storage (ADR 0098–0101)
 
 - [x] **NI1** — 2026-12-28, PVE 9.3.1, two nodes started with legacy BIOS: version, Debian release, running and
   installed kernels, start time and processor read with a token limited to `Sys.Audit`, the same as `pveversion`,
@@ -2757,6 +2757,9 @@ three-node cluster, unless noted.
   it began.
 - [ ] **MW2** — A window over a real update and restart of a node: the checks while it is off, and after it is back with
   the new kernel.
+- [ ] **PD1** — A disk added to a running node is marked new, removed again it is missing since then, and both are in the
+  activity log; the page, its filters and the search in all themes.
+- [ ] **PD2** — Real SATA SSD and HDD, NVMe and SAS disks: the counters equal what `smartctl -a` says.
 
 ### 20.3 Totals with the audit
 

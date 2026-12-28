@@ -47,6 +47,11 @@ const { formatDateTime } = useFormatters();
             />
             <div class="flex flex-wrap gap-2">
                 <Button variant="outline" as-child>
+                    <Link :href="screenLinks.disks()">{{
+                        $t('Physical disks')
+                    }}</Link>
+                </Button>
+                <Button variant="outline" as-child>
                     <Link :href="screenLinks.maintenanceWindows()">{{
                         $t('Maintenance windows')
                     }}</Link>

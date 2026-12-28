@@ -203,6 +203,7 @@ Route::post('storages/{storage}/test-reader', [BackupReaderController::class, 't
 Route::post('servers/{server}/backups/{backup}/exports', [BackupTransferController::class, 'store'])->middleware('can:manageQemu,server')->name('servers.backups.export-copy');
 Route::post('servers/{server}/backups/{backup}/download', [BackupTransferController::class, 'store'])->middleware('can:manageQemu,server')->name('servers.backups.download');
 Route::patch('storages/{storage}', [StorageController::class, 'update'])->name('storages.update');
+Route::get('node-disks', [NodeDiskController::class, 'index'])->name('node-disks.index');
 Route::delete('node-disks/{disk}', [NodeDiskController::class, 'destroy'])->name('node-disks.destroy');
 
 Route::resource('ip-pools', IpPoolController::class)->only(['index', 'store', 'show', 'update', 'destroy'])

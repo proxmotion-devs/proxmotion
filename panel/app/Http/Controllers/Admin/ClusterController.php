@@ -155,21 +155,7 @@ class ClusterController extends Controller
                         ? null
                         : (int) round(intdiv($storage->total_bytes, 1024 ** 2) * (float) $node->disk_overcommit - $storageFree[$storage->id]),
                 ]),
-                'disks' => $node->disks->map(fn (NodeDisk $disk) => [
-                    'id' => $disk->id,
-                    'devpath' => $disk->devpath,
-                    'model' => $disk->model,
-                    'serial' => $disk->serial,
-                    'type' => $disk->type,
-                    'size_bytes' => $disk->size_bytes,
-                    'used' => $disk->used,
-                    'smart' => $disk->smart,
-                    'wearout' => $disk->wearout,
-                    'temperature_celsius' => $disk->temperature_celsius,
-                    'health' => $disk->health,
-                    'health_problems' => $disk->health_problems ?? [],
-                    'is_present' => $disk->is_present,
-                ]),
+                'disks' => $node->disks->map(fn (NodeDisk $disk) => $disk->describe()),
                 'disk_health_error' => $node->disk_health_error,
                 'bridges' => $node->bridges->map(fn (NetworkBridge $bridge) => [
                     'name' => $bridge->name,

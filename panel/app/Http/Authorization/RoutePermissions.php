@@ -153,6 +153,7 @@ final class RoutePermissions
             'admin.nodes.container-templates' => P::NodesView,
             'admin.nodes.update' => P::NodesManage,
             'admin.nodes.destroy' => P::NodesManage,
+            'admin.node-disks.index' => P::NodesView,
             'admin.node-disks.destroy' => P::NodesManage,
             'admin.nodes.evacuate' => P::NodesEvacuate,
             'admin.backup-targets.index' => P::BackupTargetsView,

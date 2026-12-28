@@ -248,6 +248,21 @@ The panel never installs an update, refreshes the lists or restarts a node; the 
 
 The panel never restarts a node, installs an update or stops a server for a maintenance.
 
+### 4.9 Physical disks
+
+*Node updates → Physical disks* lists the disks of all nodes, the worst first ([ADR 0101](../adr/0101-physical-disks.md)):
+
+- path, manufacturer, model, serial number, type, size and what uses the disk;
+- SMART's result, temperature, rated life left and the counters the disk reports: hours in use, starts, replaced and pending
+  sectors, uncorrectable errors, spare blocks, data written (NVMe);
+- *Gives no SMART data* for virtual disks, USB disks and disks behind a RAID controller, *SMART could not be read* when a reading
+  failed; the last counters then stay with their time;
+- *New* for seven days after a disk appeared, *Missing since* for one Proxmox no longer reports, which can be deleted from the
+  list after it was replaced.
+
+Filters show the disks that need attention, are new, are missing or could not be read. The panel only reads: it starts no
+self-test and changes nothing on a disk.
+
 ---
 
 ## 5. Locations, placement groups and placement

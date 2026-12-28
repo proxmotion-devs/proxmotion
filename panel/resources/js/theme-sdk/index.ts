@@ -522,6 +522,14 @@ export {
     type Props as NodeUpdatesProps,
 } from '@/screens/admin/node-updates/Index';
 
+export { diskCounters, lifeLabel, smartLabel } from '@/lib/disks';
+export {
+    useDisks,
+    type DiskState,
+    type ListedDisk,
+    type Props as DisksProps,
+} from '@/screens/admin/disks/Index';
+
 export {
     MAINTENANCE_STATUS,
     useIndex as useMaintenanceWindows,

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Domain\Access\AccessScope;
+use App\Enums\SmartState;
 use App\Enums\StorageHealth;
 use App\Models\Concerns\RespectsAccessScope;
+use App\Proxmox\Data\DiskSmart;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +19,7 @@ use Illuminate\Support\Carbon;
  * Disks no longer reported are kept with is_present false.
  *
  * @phpstan-import-type HealthProblem from Storage
+ * @phpstan-import-type SmartDetails from DiskSmart
  *
  * @property int $id
  * @property int $node_id
@@ -32,6 +35,12 @@ use Illuminate\Support\Carbon;
  * @property StorageHealth $health
  * @property list<HealthProblem>|null $health_problems
  * @property bool $is_present
+ * @property string|null $vendor
+ * @property SmartState|null $smart_state null until the next reading (docs/adr/0101)
+ * @property Carbon|null $smart_read_at
+ * @property SmartDetails|null $smart_details only the counters the disk reports
+ * @property Carbon|null $appeared_at null for a disk of the node's first reading
+ * @property Carbon|null $missing_since
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Node $node
@@ -39,6 +48,40 @@ use Illuminate\Support\Carbon;
 class NodeDisk extends Model
 {
     use RespectsAccessScope;
+
+    /** How long a disk that appeared is marked as new. */
+    public const int NEW_DAYS = 7;
+
+    /**
+     * What the pages show of it.
+     *
+     * @return array<string, mixed>
+     */
+    public function describe(): array
+    {
+        return [
+            'id' => $this->id,
+            'devpath' => $this->devpath,
+            'vendor' => $this->vendor,
+            'model' => $this->model,
+            'serial' => $this->serial,
+            'type' => $this->type,
+            'size_bytes' => $this->size_bytes,
+            'used' => $this->used,
+            'smart' => $this->smart,
+            'smart_state' => $this->smart_state?->value,
+            'smart_read_at' => $this->smart_read_at?->toIso8601String(),
+            'smart_details' => (object) ($this->smart_details ?? []),
+            'wearout' => $this->wearout,
+            'temperature_celsius' => $this->temperature_celsius,
+            'health' => $this->health->value,
+            'health_problems' => $this->health_problems ?? [],
+            'is_present' => $this->is_present,
+            'is_new' => $this->is_present && $this->appeared_at !== null && $this->appeared_at->gt(now()->subDays(self::NEW_DAYS)),
+            'appeared_at' => $this->appeared_at?->toIso8601String(),
+            'missing_since' => $this->missing_since?->toIso8601String(),
+        ];
+    }
 
     /**
      * @return array<string, string>
@@ -52,6 +95,11 @@ class NodeDisk extends Model
             'health' => StorageHealth::class,
             'health_problems' => 'array',
             'is_present' => 'boolean',
+            'smart_state' => SmartState::class,
+            'smart_read_at' => 'datetime',
+            'smart_details' => 'array',
+            'appeared_at' => 'datetime',
+            'missing_since' => 'datetime',
         ];
     }
 
