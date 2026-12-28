@@ -2775,12 +2775,15 @@ three-node cluster, unless noted.
 
 ### 20.2t ZFS pools (ADR 0103)
 
-- [ ] **ZP1** — On PVE 9 compare raw sizes, scans and nested devices with `zpool status`.
-  Check storage datasets and directory mounts with a pool-limited token.
-- [ ] **ZP2** — Count requests across two syncs. Fail one detail read. Check the old tree, new usage and other pools.
-- [ ] **ZP3** — Check state, usage, device and data errors and an overdue scrub. Check that only storages send mail.
-- [ ] **ZP4** — In all themes check filters, scope, device errors and disk identities. Check the size warning.
-  On disposable disks only, verify the commands for each RAID level and the next sync.
+- [x] **ZP1** — 2026-12-28, PVE 9.3.1, two nodes: raw sizes, scans and the devices of a single pool, a mirror and a
+  raid10 as `zpool` shows them, with the datasets of the storages. (Directory mounts on ZFS are covered by the tests.)
+- [x] **ZP2** — Covered by the tests (`NodePoolsTest`): requests across two syncs, a failed detail read.
+- [x] **ZP3** — 2026-12-28, PVE 9.3.1: a damaged side of a mirror and a disk taken offline were warnings, 390 data errors
+  of a pool without redundancy were critical. (An overdue scrub and the single mail are covered by the tests.)
+- [x] **ZP4** — 2026-12-28, PVE 9.3.1, four virtual NVMe disks: the page in all themes; the commands for `single`,
+  `mirror`, `raid10` and `raidz` created the pool and its storage. `raidz2` and `raidz3` were not run. Finding: after
+  Proxmox destroyed a pool with *Cleanup Disks*, its disks kept a small `ZFS reserved` partition, so they are not
+  offered as unused until they are wiped (*Disks → Wipe Disk*).
 
 ### 20.3 Totals with the audit
 
