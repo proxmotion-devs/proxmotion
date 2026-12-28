@@ -48,6 +48,10 @@ final class ThemeController extends Controller
         $key = (string) $request->string('key');
         $audit = ['key' => $key];
         try {
+            // Theme code runs in every administrator's browser, an Owner's too: only an Owner decides whose code that may be.
+            if (! $user->isOwner() && ($action === 'restore-publisher' || ($action === 'install' && $request->filled('publisher_fingerprint')))) {
+                throw ValidationException::withMessages(['theme' => __('Only an Owner can trust a theme publisher.')]);
+            }
             if ($action === 'updates') {
                 $request->session()->flash('themeUpdates', $packages->updates());
             } else {

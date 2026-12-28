@@ -79,7 +79,8 @@ To disable official packages, set `PANEL_THEME_OFFICIAL=false`.
 For a new third-party publisher, the install dialog shows its SHA-256
 fingerprint. Compare it with the fingerprint published through a separate,
 trusted channel by the publisher. Choose **Trust publisher and install**
-only after they match. This pins the public key for that publisher. The
+only after they match. Only an Owner can do this, because theme code runs in the
+browser of every administrator. This pins the public key for that publisher. The
 panel rejects packages that claim the publisher ID with a different key.
 For an older package that carries no public key, expand **Install a package
 with a separate public key**, paste the publisher's base64 Ed25519 public key,
@@ -87,8 +88,8 @@ then select the archive. The same signer's public key must verify the archive.
 
 Use **Theme publishers** to revoke trust in a panel-approved publisher.
 That publisher's packages become unavailable. If one was active, the panel
-switches to Default. Restoring trust enables the same key and leaves
-activation separate. Existing keys in `PANEL_THEME_KEYS` continue to work and
+switches to Default. Restoring trust, which only an Owner can do, enables the
+same key and leaves activation separate. Existing keys in `PANEL_THEME_KEYS` continue to work and
 are managed by the operator. The optional feed lists signed updates from
 trusted publishers.
 

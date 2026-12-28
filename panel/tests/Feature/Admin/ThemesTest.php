@@ -7,9 +7,11 @@ namespace Tests\Feature\Admin;
 use App\Domain\Settings\PanelSettings;
 use App\Domain\Settings\ThemePackages;
 use App\Domain\Settings\Themes;
+use App\Enums\Permission;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\AuditLog;
 use App\Models\Server;
+use App\Models\User;
 use App\Support\ThemeBuild;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -151,6 +153,14 @@ class ThemesTest extends AdminTestCase
             $this->post('/admin/themes', [...$install, 'package' => $file()])->assertSessionHasErrors('theme');
             $this->post('/admin/themes', [...$install, 'package' => $file(), 'publisher_fingerprint' => str_repeat('0', 64)])->assertSessionHasErrors('theme');
             $this->assertArrayNotHasKey($publisher, PanelSettings::themePublishers());
+            // Theme code runs in an Owner's browser too: who else manages themes cannot decide whose code that is.
+            $owner = auth()->user();
+            $manager = User::factory()->withTwoFactor()->withPermissions([Permission::ThemesManage])->create();
+            $this->actingAs($manager)->post('/admin/themes', [...$install, 'package' => $file(), 'publisher_fingerprint' => $fingerprint])
+                ->assertSessionHasErrors(['theme' => __('Only an Owner can trust a theme publisher.')]);
+            $this->assertArrayNotHasKey($publisher, PanelSettings::themePublishers());
+            $this->assertNull($packages->installed($key));
+            $this->actingAs($owner);
             $this->post('/admin/themes', [...$install, 'package' => $file(), 'publisher_fingerprint' => $fingerprint])->assertSessionHasNoErrors();
             $this->assertNotNull($packages->installed($key));
             $this->post('/admin/themes', ['action' => 'activate', 'key' => $key])->assertSessionHasNoErrors();
@@ -166,6 +176,9 @@ class ThemesTest extends AdminTestCase
             $this->assertNull($packages->installed($key));
             $make('2.0.0');
             $this->post('/admin/themes', ['action' => 'inspect', 'package' => $file()])->assertSessionHasErrors('theme');
+            $this->actingAs($manager)->post('/admin/themes', ['action' => 'restore-publisher', 'trusted' => true, ...$publisherAction])->assertSessionHasErrors('theme');
+            $this->assertNull($packages->installed($key));
+            $this->actingAs($owner);
             $this->post('/admin/themes', ['action' => 'restore-publisher', 'trusted' => true, ...$publisherAction])->assertSessionHasNoErrors();
             $this->assertNotNull($packages->installed($key));
             $this->assertSame('default', PanelSettings::theme());

@@ -97,6 +97,8 @@ Turkish labels, confirmations and validation errors throughout.
    Explain that activation grants the theme access to administrator data.
    A signature authenticates the publisher and contents. Operators still
    must explicitly confirm that they trust the publisher's code before installation.
+   Only an Owner may approve a new publisher or restore a revoked one, since its
+   code also runs in an Owner's session.
    For a new publisher, display the exact SHA-256 fingerprint for comparison
    against an independent source. Require the approved fingerprint and the
    inspected manifest digest before pinning the key. Never replace a pin
