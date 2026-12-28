@@ -1,7 +1,6 @@
 # ADR 0099 — Node updates
 
-- Status: accepted
-- Date: 2026-12-28
+- **Status:** Accepted (built 2026-12-28 for 1.1.0-beta.2).
 
 ## Context
 

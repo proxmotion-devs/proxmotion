@@ -225,6 +225,17 @@ Since 1.1.0 ([ADR 0098](../adr/0098-node-system-information.md)) the node page s
 
 The sync reads it. What Proxmox does not report is shown as unknown, never guessed, and nothing is changed on the node.
 
+### 4.7 Node updates
+
+*Node updates* ([ADR 0099](../adr/0099-node-updates.md)) lists the updates waiting on every node, with their publisher and versions, and shows:
+
+- which nodes wait for a restart into a newer kernel,
+- when a node last fetched its package lists, and whether that failed,
+- its package repositories and what Proxmox says is wrong with them,
+- the Proxmox packages that the nodes of a cluster run in different versions.
+
+The panel never installs an update, refreshes the lists or restarts a node; the page says how to do that in Proxmox.
+
 ---
 
 ## 5. Locations, placement groups and placement
@@ -923,7 +934,9 @@ from the node's page, and 1.0.8 was upgraded to 1.0.9, rolled back and upgraded 
 [backlog §20.2q](../guides/test-backlog.md#202q-many-servers-capacity-and-notifications-adr-00930097).
 
 On 28 December (1.1.0-beta.1 candidate, PVE 9.3.1): what a node runs and how it was started, compared with the node's
-own commands on two nodes. See [backlog §20.2r](../guides/test-backlog.md#202r-infrastructure-and-storage-adr-0098).
+own commands on two nodes. For 1.1.0-beta.2 the
+pending updates and repositories of the same nodes were read and matched a simulated upgrade on each. See
+[backlog §20.2r](../guides/test-backlog.md#202r-infrastructure-and-storage-adr-00980099).
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
