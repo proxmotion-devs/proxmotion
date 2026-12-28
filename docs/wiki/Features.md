@@ -288,7 +288,7 @@ Check each device and serial number on the node before running the command as ro
 #### Network storage
 
 Open [Network storage](../adr/0104-network-storage.md) from *Storage*
-or a cluster. Search by name, server or target. Each NFS or SMB/CIFS storage shows which nodes
+Search by name, server or target. Each NFS or SMB/CIFS storage shows which nodes
 reach it and how many panel servers and backups use it. The total counts each reachable share
 once across the clusters you can see.
 
