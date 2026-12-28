@@ -286,7 +286,9 @@ final readonly class StorageHealthCollector
             $returned = $disk->exists && ! $disk->is_present;
             [$state, $smart] = $this->smart($client, $node, $info);
             $temperature = $smart?->temperatureCelsius;
-            [$health, $problems] = $check->disk($info->smart, $info->wearout, previous: $before, model: $info->model, temperature: $temperature, pendingSectors: $smart->details['pending_sectors'] ?? null);
+            // One failed reading does not end a warning: the last counters still stand.
+            $details = $state === SmartState::Failed ? $disk->smart_details : $smart?->details;
+            [$health, $problems] = $check->disk($info->smart, $info->wearout, previous: $before, model: $info->model, temperature: $temperature, pendingSectors: $details['pending_sectors'] ?? null);
 
             $disk->forceFill([
                 'devpath' => $info->devpath,

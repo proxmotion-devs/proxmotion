@@ -100,6 +100,17 @@ class NodeDisksTest extends TestCase
         $hdd = $this->disk('EX-1');
         $this->assertSame(StorageHealth::Warning, $hdd->health);
         $this->assertSame(['count' => 8], $hdd->health_problems[0]['replace'] ?? null);
+
+        // One failed reading does not end the warning.
+        $smart = $this->smart;
+        $this->smart = null;
+        $this->sync();
+        $this->assertSame(StorageHealth::Warning, $hdd->refresh()->health);
+
+        $this->smart = $smart;
+        $this->smart['attributes'][3]['raw'] = '0';
+        $this->sync();
+        $this->assertSame(StorageHealth::Ok, $hdd->refresh()->health);
     }
 
     public function test_new_missing_and_returned_disks_are_noticed()
