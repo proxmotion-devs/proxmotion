@@ -4,6 +4,7 @@ import FormDialog from '@/components/admin/FormDialog.vue';
 import Notice from '@/components/admin/Notice.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -91,11 +92,16 @@ defineExpose({ openDialog });
                             }"
                             >{{ address.address }}</span
                         >
-                        <span class="text-xs text-muted-foreground"
-                            >({{ address.pool.name
-                            }}<template v-if="typeof address.card === 'number'">
-                                · net{{ address.card }}</template
-                            >)</span
+                        <span class="text-xs text-muted-foreground">{{
+                            address.pool.name
+                        }}</span>
+                        <Badge
+                            v-if="typeof address.card === 'number'"
+                            variant="outline"
+                            class="font-mono"
+                            :title="$t('Network card')"
+                            :data-test="`card-${address.address}`"
+                            >net{{ address.card }}</Badge
                         >
                     </span>
                     <label class="flex items-center gap-2 text-xs">

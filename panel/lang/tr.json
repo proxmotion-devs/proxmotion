@@ -4285,6 +4285,7 @@
     ":card has VLAN tag :actual instead of :expected.": ":card kartının VLAN etiketi :actual, olması gereken :expected.",
     ":card has MAC address :actual instead of :expected.": ":card kartının MAC adresi :actual, olması gereken :expected.",
     "To write bridge, VLAN tag and MAC address back, open the server and choose Edit IP addresses, then Apply again.": "Köprü, VLAN etiketi ve MAC adresini geri yazmak için sunucuyu açıp IP adreslerini düzenle, ardından Yeniden uygula seçeneğini kullanın.",
+    "Network card": "Ağ kartı",
     "Network card differs from the panel": "Ağ kartı panelden farklı",
     "Network card differs": "Ağ kartı farklı",
     ":card is missing; its recorded MAC address is :expected.": ":card kartı yok; kayıtlı MAC adresi: :expected.",
