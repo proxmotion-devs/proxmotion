@@ -1,4 +1,4 @@
-Pages: 72/72 covered, 0 partial, 0 private
+Pages: 73/73 covered, 0 partial, 0 private
 Shared: 11/11 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -68,10 +68,10 @@ SDK imports: BackupDestination, ClusterDetailsProps, ClusterEditorProps, Cluster
 
 Phase 3 | pages/admin/nodes/Show.vue | covered
 Capacity, storage and disk health, maintenance and removal guards.
-Inputs: system?, hardware?, notes?, node, range, refreshSeconds, live, history, recentTasks, servers, disks, storages, thresholds, storageThresholds, evacuation
+Inputs: system?, hardware?, energy?, notes?, node, range, refreshSeconds, live, history, recentTasks, servers, disks, storages, thresholds, storageThresholds, evacuation
 Controller routes: @/routes/admin/clusters:index,show | @/routes/admin/nodes:show
 Page test: resources/js/pages/admin/nodes/Show.test.ts
-SDK imports: DashboardRange, HealthProblem, HistoryPoint, InternalNotesProps, ListedDisk, NodeDetailsProps, NodeDisk, NodeStatus, NodeStorage, NodeSystem, RecentTask, StatusTone, TaskType, TasksQuery, deviceStatus, diskCounters, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, serverNow, smartLabel, useFormatters, useInternalNotes, useMetricFormat, useNodeDetails, usePermissions, useRecentTasks
+SDK imports: DashboardRange, HealthProblem, HistoryPoint, InternalNotesProps, ListedDisk, NodeDetailsProps, NodeDisk, NodeStatus, NodeStorage, NodeSystem, RecentTask, StatusTone, TaskType, TasksQuery, deviceStatus, diskCounters, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, serverNow, smartLabel, useEnergyFormat, useFormatters, useInternalNotes, useMetricFormat, useNodeDetails, usePermissions, useRecentTasks
 
 Phase 3 | pages/admin/placement-groups/Index.vue | covered
 Membership, eligible nodes and storages, dependency checks.
@@ -273,6 +273,12 @@ Backups of all servers, their storages and late schedules.
 Inputs: backups, counts, storages, late, filters, clusters
 Controller routes: @/routes/admin/server-backups:index
 SDK imports: BackupOverviewProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBackupOverview, useFormatters, useLocale, usePagination, usePermissions
+
+Phase 3 | pages/admin/energy/Index.vue | covered
+Device energy sources, consumption, coverage, billing periods and tariffs.
+Inputs: filters, timezone, today, daily, devices, summary, editor
+Controller routes: @/routes/admin/energy:destroy,index,source,store,update
+SDK imports: EnergyProps, ThemePaginator, mergeClasses, screenLinks, useEnergy, useFormatters, usePagination
 
 Phase 3 | pages/admin/devices/Index.vue | covered
 Devices across extensions, filtered by name, extension, health, reading status and node.

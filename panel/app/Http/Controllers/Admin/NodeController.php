@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Dashboard\Overview;
+use App\Domain\Energy\EnergyOverview;
 use App\Domain\Extensions\DeviceInventory;
 use App\Domain\Infrastructure\ContainerCatalog;
 use App\Domain\Infrastructure\NodeNotRemovable;
@@ -61,6 +62,7 @@ class NodeController extends Controller
                 'cluster' => ['uuid' => $node->cluster->uuid, 'name' => $node->cluster->name],
                 'location' => ['uuid' => $node->cluster->location->uuid, 'name' => $node->cluster->location->name],
             ],
+            'energy' => fn () => $user->hasPermission(Permission::EnergyView) ? (new EnergyOverview)->node($node) : null,
             'hardware' => fn () => DeviceInventory::hardware($node, $user->hasPermission(Permission::ExtensionsView)),
             'system' => [...NodeSystemReader::describe($node), 'pending_updates' => $node->packageReport()->value('updates_count')],
             'notes' => fn () => InternalNotes::describe($node),

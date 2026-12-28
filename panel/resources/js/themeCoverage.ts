@@ -555,6 +555,18 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/server-backups/Index.test.ts'],
     },
     {
+        page: 'admin/energy/Index',
+        phase: 3,
+        scope: 'Device energy sources, consumption, coverage, billing periods and tariffs.',
+        state: 'covered',
+        sdk: ['useEnergy', 'screenLinks'],
+        fixture: 'themes/compass/pages/admin/energy/Index.vue',
+        tests: [
+            'resources/js/screens/admin/energy/Index.test.ts',
+            'resources/js/pages/admin/energy/Pages.test.ts',
+        ],
+    },
+    {
         page: 'admin/devices/Index',
         phase: 3,
         scope: 'Devices across extensions, filtered by name, extension, health, reading status and node.',

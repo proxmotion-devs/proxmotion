@@ -30,6 +30,7 @@ use App\Models\AppRun;
 use App\Models\AuditLog;
 use App\Models\BulkOperation;
 use App\Models\CapacitySample;
+use App\Models\EnergyHour;
 use App\Models\ExtensionDevice;
 use App\Models\ExtensionReading;
 use App\Models\GuestScriptLog;
@@ -171,7 +172,7 @@ Artisan::command('extensions:collect', function (DeviceReader $reader): int {
     return 0;
 })->purpose('Read the devices of extensions that are due');
 Schedule::command('extensions:collect')->everyMinute()->when(fn (): bool => ExtensionDevice::query()->where('is_enabled', true)->exists())->onOneServer()->runInBackground();
-Schedule::command('model:prune', ['--model' => [ExtensionReading::class]])->daily()->withoutOverlapping(60)->onOneServer();
+Schedule::command('model:prune', ['--model' => [ExtensionReading::class, EnergyHour::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
 Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
 // What nodes, storages and IPv4 pools hold, once a day kept (docs/adr/0094); the last run of a day counts.

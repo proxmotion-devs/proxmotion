@@ -35,6 +35,7 @@ use App\Http\Controllers\Admin\DashboardAttentionController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DnsProviderController;
 use App\Http\Controllers\Admin\DriftController;
+use App\Http\Controllers\Admin\EnergyController;
 use App\Http\Controllers\Admin\ErrorController;
 use App\Http\Controllers\Admin\ExtensionController;
 use App\Http\Controllers\Admin\ExtensionDeviceController;
@@ -104,6 +105,13 @@ Route::middleware('can:manage-themes')->group(function () {
     Route::get('themes', [ThemeController::class, 'index'])->name('themes.index');
     Route::post('themes', [ThemeController::class, 'store'])->middleware('throttle:30,1')->name('themes.store');
 });
+// Energy and cost (docs/adr/0110).
+Route::get('energy', [EnergyController::class, 'index'])->name('energy.index');
+Route::put('energy/devices/{device}', [EnergyController::class, 'source'])->name('energy.source');
+Route::post('energy/tariffs', [EnergyController::class, 'store'])->name('energy.store');
+Route::put('energy/tariffs/{tariff}', [EnergyController::class, 'update'])->name('energy.update');
+Route::delete('energy/tariffs/{tariff}', [EnergyController::class, 'destroy'])->name('energy.destroy');
+
 // Extensions that read devices (docs/adr/0109).
 Route::get('devices', [ExtensionDeviceController::class, 'inventory'])->name('devices.index');
 Route::get('extensions', [ExtensionController::class, 'index'])->name('extensions.index');

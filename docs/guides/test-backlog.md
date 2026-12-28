@@ -2880,6 +2880,15 @@ three-node cluster, unless noted.
   Going back in a browser passed on 2026-12-29 (development stack, a small TLS device, read again afterwards).
 - [ ] **EX13** — A panel backup with extensions restored on another host: the files written again and the devices read.
 
+### 20.2aa Energy (ADR 0110)
+
+Automated tests cover constant power, resets, gaps, days and changes of the clock, tariffs, permissions and scope.
+
+- [ ] **EN1** — A server's BMC read for a day: the estimate compared with a metered power strip, and the coverage with the readings that were missed.
+- [ ] **EN2** — A device with a cumulative meter: a panel outage of an hour counted, shown as uncertain, and a restart of the device shown as a reset.
+- [ ] **EN3** — A month's cost compared with the provider's invoice for the same feed.
+- [ ] **EN4** — The migration and a day of accounting on MariaDB with the installer's narrow database privileges.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

@@ -97,6 +97,8 @@ enum Permission: string
     case BillingManage = 'billing.manage';
     case BillingTokensManage = 'billing.tokens.manage';
 
+    case EnergyView = 'energy.view';
+    case EnergyManage = 'energy.manage';
     case ReportsView = 'reports.view';
     case ReportsExport = 'reports.export';
     case SettingsView = 'settings.view';
@@ -139,6 +141,7 @@ enum Permission: string
             str_starts_with($this->value, 'templates.'), str_starts_with($this->value, 'placement_groups.') => 'Infrastructure',
             str_starts_with($this->value, 'packages.'), str_starts_with($this->value, 'os_templates.'),
             str_starts_with($this->value, 'apps.') => 'Catalogue',
+            str_starts_with($this->value, 'energy.') => 'Energy',
             str_starts_with($this->value, 'billing.') => 'Billing systems',
             str_starts_with($this->value, 'users.'), str_starts_with($this->value, 'roles.'),
             str_starts_with($this->value, 'audit.') => 'Administrators and audit',
@@ -231,6 +234,8 @@ enum Permission: string
             self::BillingView => 'View billing systems and webhooks',
             self::BillingManage => 'Manage billing systems and webhooks',
             self::BillingTokensManage => 'Create and revoke API tokens',
+            self::EnergyView => 'View energy and cost',
+            self::EnergyManage => 'Manage energy sources and tariffs',
             self::ReportsView => 'View reports',
             self::ReportsExport => 'Export reports as CSV',
             self::SettingsView => 'View panel settings',

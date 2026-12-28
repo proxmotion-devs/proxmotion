@@ -44,6 +44,12 @@ use Illuminate\Support\Carbon;
  * @property list<array{kind: string, id: string, label: string, health: string, details: array<string, string|int|float|bool>, problem: string|null}>|null $components
  * @property list<array{key: string, label: string, value: float, unit: string, component: string|null}>|null $metrics
  * @property array<string, mixed>|null $state
+ * @property string $energy_source
+ * @property string|null $energy_key
+ * @property string|null $energy_unit
+ * @property int|null $energy_version
+ * @property string|null $energy_value
+ * @property Carbon|null $energy_at
  * @property Carbon|null $read_at
  * @property Carbon|null $attempted_at
  * @property Carbon|null $next_read_at
@@ -65,7 +71,7 @@ class ExtensionDevice extends Model
     /** The panel could not run the extension: its files, version or the settings of the device. */
     public const string BLOCKED = 'blocked';
 
-    protected $hidden = ['username', 'password', 'state', 'claim', 'pending_notices', 'translations'];
+    protected $hidden = ['username', 'password', 'state', 'energy_value', 'energy_version', 'claim', 'pending_notices', 'translations'];
 
     protected static function booted(): void
     {
@@ -84,6 +90,7 @@ class ExtensionDevice extends Model
             'username' => 'encrypted', 'password' => 'encrypted', 'port' => 'integer', 'settings' => 'array', 'is_enabled' => 'boolean',
             'read_requested' => 'boolean', 'failed_readings' => 'integer', 'alert_health' => StorageHealth::class, 'pending_notices' => 'array', 'translations' => 'array',
             'health' => StorageHealth::class, 'device' => 'array', 'components' => 'array', 'metrics' => 'array', 'state' => 'array',
+            'energy_at' => 'datetime', 'energy_version' => 'integer',
             'read_at' => 'datetime', 'attempted_at' => 'datetime', 'next_read_at' => 'datetime', 'claimed_until' => 'datetime',
         ];
     }

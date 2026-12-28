@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/vue3';
 import { computed, reactive, watch } from 'vue';
+import { usePermissions } from '@/composables/usePanelContext';
 import { REPORTS } from '@/lib/reports';
 import type { ReportKey } from '@/lib/reports';
 import { csv, show } from '@/routes/admin/reports';
@@ -16,6 +17,7 @@ export type Props = {
 };
 
 export function useShow(props: Readonly<Props>) {
+    const { can } = usePermissions();
     const page = computed(
         () =>
             REPORTS.find((report) => report.key === props.report) ?? REPORTS[0],
@@ -66,7 +68,9 @@ export function useShow(props: Readonly<Props>) {
         query,
         options,
         csvHref,
-        reports: REPORTS,
+        reports: REPORTS.filter(
+            (report) => report.key !== 'energy' || can('energy.view'),
+        ),
         destination: (key: ReportKey) => show(key),
     };
 }

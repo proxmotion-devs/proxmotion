@@ -17,6 +17,7 @@ import type {
     RecentTask,
     ServerCounts,
 } from '@/types/dashboard';
+import type { EnergySummary } from '../energy/Index';
 import type { HardwareDevice } from '../devices/Index';
 import type { EvacuationServer, EvacuationTarget } from './Evacuation';
 
@@ -45,6 +46,7 @@ export type Props = {
     /** Missing from a panel before 1.1.0. */
     system?: NodeSystem;
     hardware?: HardwareDevice[];
+    energy?: EnergySummary | null;
     /** Staff notes (docs/adr/0091). */
     notes?: import('@/types/admin').InternalNote[];
     node: {
@@ -92,6 +94,7 @@ export function useShow(props: Readonly<Props>) {
         'servers',
         'disks',
         'hardware',
+        'energy',
     ];
 
     const { reloading, reload } = useLiveReload(
