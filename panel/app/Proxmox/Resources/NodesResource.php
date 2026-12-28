@@ -19,6 +19,7 @@ use App\Proxmox\Data\NodeSystem;
 use App\Proxmox\Data\ThinPoolInfo;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Data\VolumeGroupInfo;
+use App\Proxmox\Data\ZfsPoolDetails;
 use App\Proxmox\Data\ZfsPoolInfo;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
@@ -182,27 +183,11 @@ final readonly class NodesResource
         return array_map(VolumeGroupInfo::fromArray(...), self::poolRows(is_array($tree) ? ($tree['children'] ?? null) : null));
     }
 
-    /**
-     * The devices (or files) a ZFS pool is made of: the leaves of its vdev tree.
-     *
-     * @return list<string>
-     */
-    public function zfsDevices(string $node, string $pool): array
+    public function zfsPoolDetails(string $node, string $pool): ZfsPoolDetails
     {
         $tree = $this->client->get('/nodes/'.rawurlencode($node).'/disks/zfs/'.rawurlencode($pool));
-        $leaves = [];
-        $walk = function (array $children) use (&$walk, &$leaves): void {
-            foreach (ClusterResource::listOfArrays($children) as $child) {
-                if ((int) ($child['leaf'] ?? 0) === 1) {
-                    $leaves[] = (string) ($child['name'] ?? '');
-                } else {
-                    $walk($child['children'] ?? []);
-                }
-            }
-        };
-        $walk(is_array($tree) ? ($tree['children'] ?? []) : []);
 
-        return $leaves;
+        return ZfsPoolDetails::fromArray($tree);
     }
 
     /**
@@ -238,10 +223,16 @@ final readonly class NodesResource
      */
     public function zfsPools(string $node): array
     {
-        return array_map(
-            ZfsPoolInfo::fromArray(...),
-            ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/disks/zfs')),
-        );
+        $pools = [];
+        foreach (self::poolRows($this->client->get('/nodes/'.rawurlencode($node).'/disks/zfs')) as $row) {
+            $pool = ZfsPoolInfo::fromArray($row);
+            if ($pool->name === '' || in_array($pool->name, ['.', '..'], true) || isset($pools[$pool->name])) {
+                throw new ProxmoxException('Incomplete ZFS pool identity.');
+            }
+            $pools[$pool->name] = $pool;
+        }
+
+        return array_values($pools);
     }
 
     /**

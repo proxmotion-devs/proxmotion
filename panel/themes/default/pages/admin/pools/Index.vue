@@ -47,7 +47,7 @@ const bytes = (value: number | null) =>
         <div class="flex flex-wrap items-start justify-between gap-3">
             <Heading
                 title="Storage pools"
-                description="Directories, LVM volume groups and thin pools on the Proxmox nodes."
+                description="Directories, LVM volume groups, thin pools and ZFS pools on the Proxmox nodes. ZFS shows raw sizes including parity."
             />
             <PoolCommandDialog :nodes="nodes" :node="node" />
         </div>
@@ -190,9 +190,97 @@ const bytes = (value: number | null) =>
                             <p v-if="pool.kind === 'lvmthin'">
                                 {{ $t(pool.activation) }}
                             </p>
+                            <div v-if="pool.kind === 'zfs'" class="text-xs">
+                                <p>{{ pool.details.state }}</p>
+                                <p>
+                                    {{ $t('Fragmentation') }} ·
+                                    {{
+                                        pool.details.frag == null
+                                            ? $t('Not reported')
+                                            : formatPercent(pool.details.frag)
+                                    }}
+                                </p>
+                                <p>
+                                    {{ $t('Deduplication') }} ·
+                                    {{
+                                        pool.details.dedup == null
+                                            ? $t('Not reported')
+                                            : `${pool.details.dedup}×`
+                                    }}
+                                </p>
+                            </div>
                         </td>
-                        <td class="px-3 py-2 font-mono text-xs">
-                            {{ pool.devices.join(', ') || $t('Not reported') }}
+                        <td class="px-3 py-2 text-xs">
+                            <div
+                                v-if="pool.kind === 'zfs'"
+                                class="grid min-w-56 gap-1 wrap-anywhere"
+                            >
+                                <p v-if="pool.details.stale" role="status">
+                                    {{
+                                        $t(
+                                            'The last attempt to read ZFS details failed.',
+                                        )
+                                    }}
+                                </p>
+                                <strong>{{ $t('Last scan') }}</strong>
+                                <p class="max-w-sm whitespace-pre-line">
+                                    {{
+                                        pool.details.scan || $t('Not reported')
+                                    }}
+                                </p>
+                                <p>{{ pool.details.errors }}</p>
+                                <details v-if="pool.details.vdevs?.length">
+                                    <summary class="cursor-pointer font-medium">
+                                        {{ $t('Devices and errors') }}
+                                    </summary>
+                                    <table
+                                        class="mt-2 w-full border-separate border-spacing-x-2 text-right whitespace-nowrap tabular-nums"
+                                    >
+                                        <thead>
+                                            <tr>
+                                                <th class="text-left">
+                                                    {{ $t('Device') }}
+                                                </th>
+                                                <th>{{ $t('State') }}</th>
+                                                <th>{{ $t('Read') }}</th>
+                                                <th>{{ $t('Write') }}</th>
+                                                <th>{{ $t('Checksum') }}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr
+                                                v-for="(v, i) in pool.details
+                                                    .vdevs"
+                                                :key="i"
+                                                class="border-t"
+                                            >
+                                                <td
+                                                    class="min-w-40 text-left font-mono whitespace-normal"
+                                                    :class="{
+                                                        'font-semibold':
+                                                            !v.disk,
+                                                    }"
+                                                    :style="{
+                                                        paddingLeft: `${v.depth}em`,
+                                                    }"
+                                                >
+                                                    {{ v.name }}
+                                                </td>
+                                                <td>{{ v.state ?? '—' }}</td>
+                                                <td>{{ v.read ?? '—' }}</td>
+                                                <td>{{ v.write ?? '—' }}</td>
+                                                <td>{{ v.cksum ?? '—' }}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </details>
+                            </div>
+                            <span v-else class="font-mono">
+                                {{
+                                    pool.devices.join(', ') ||
+                                    $t('Not reported')
+                                }}
+                            </span>
                         </td>
                         <td class="px-3 py-2 whitespace-nowrap">
                             {{ bytes(pool.size_bytes) }}
@@ -226,7 +314,7 @@ const bytes = (value: number | null) =>
                             {{
                                 pool.storages === null
                                     ? $t('Not reported')
-                                    : pool.storages.join(', ') ||
+                                    : pool.storageLabels?.join(', ') ||
                                       $t('Not used by a storage')
                             }}
                         </td>

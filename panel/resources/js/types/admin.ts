@@ -165,7 +165,7 @@ export type HealthProblem = {
     replace: Record<string, string | number>;
 };
 
-export type NodePoolKind = 'directory' | 'lvm' | 'lvmthin';
+export type NodePoolKind = 'directory' | 'lvm' | 'lvmthin' | 'zfs';
 
 export type NodePool = {
     id: number;
@@ -182,6 +182,21 @@ export type NodePool = {
         filesystem?: string | null;
         path?: string;
         state?: string | null;
+        frag?: number | null;
+        dedup?: number | null;
+        scan?: string | null;
+        errors?: string | null;
+        datasets?: Record<string, string>;
+        stale?: boolean;
+        vdevs?: {
+            depth: number;
+            name: string;
+            state: string | null;
+            read: number | null;
+            write: number | null;
+            cksum: number | null;
+            disk: boolean;
+        }[];
     };
     storages: string[] | null;
     health: StorageHealth;

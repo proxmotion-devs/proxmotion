@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/vue3';
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { percentage } from '@/lib/format';
-import { poolCommand } from '@/lib/nodePools';
+import { compressions, poolCommand, raidLevels } from '@/lib/nodePools';
 import { destroy, index } from '@/routes/admin/node-pools';
 import type {
     NodeDisk,
@@ -48,6 +48,7 @@ const kinds: Record<NodePoolKind, string> = {
     directory: 'Directory',
     lvm: 'LVM volume group',
     lvmthin: 'LVM thin pool',
+    zfs: 'ZFS pool',
 };
 
 /** Resolve both choices from the same inventory. Never carry a path across nodes. */
@@ -55,27 +56,68 @@ export function usePoolCommand(props: Readonly<PoolCommandProps>) {
     const choice = reactive({
         node: props.node?.uuid ?? '',
         disk: null as number | null,
+        disks: [] as number[],
+        raidlevel: 'single',
+        ashift: 12,
+        compression: 'on',
         kind: 'directory' as NodePoolKind,
         filesystem: 'ext4',
         name: '',
     });
+    watch(
+        () => [choice.node, choice.kind],
+        () => {
+            choice.disk = null;
+            choice.disks = [];
+        },
+        { flush: 'sync' },
+    );
     const selected = computed(() =>
         props.nodes.find((node) => node.uuid === choice.node),
     );
     const disk = computed(() =>
         selected.value?.disks.find((item) => item.id === choice.disk),
     );
-    const command = computed(() =>
-        poolCommand(
+    const disks = computed(() => {
+        if (choice.kind !== 'zfs') return disk.value ? [disk.value] : [];
+        const available = new Map(
+            selected.value?.disks.map((d) => [d.id, d] as const),
+        );
+        return choice.disks.flatMap((id) => available.get(id) ?? []);
+    });
+    const differentSizes = computed(
+        () =>
+            new Set(
+                disks.value.map((d) => d.size_bytes).filter((n) => n !== null),
+            ).size > 1,
+    );
+    const command = computed(() => {
+        const zfs = choice.kind === 'zfs';
+        if (zfs && disks.value.length !== choice.disks.length) return null;
+
+        return poolCommand(
             selected.value?.name ?? '',
-            disk.value?.devpath ?? '',
+            zfs
+                ? disks.value.map((d) => d.devpath)
+                : (disk.value?.devpath ?? ''),
             choice.kind,
             choice.name,
             choice.filesystem,
-        ),
-    );
+            choice,
+        );
+    });
 
-    return { choice, selected, disk, command, kinds };
+    return {
+        choice,
+        selected,
+        disk,
+        disks,
+        differentSizes,
+        command,
+        kinds,
+        raidLevels,
+        compressions,
+    };
 }
 
 /** Storage pools of the nodes in scope (docs/adr/0102). */
@@ -111,6 +153,12 @@ export function useNodePools(props: Readonly<Props>) {
                 ? pool.volume_group + '/' + pool.name
                 : pool.name,
             percent: percentage(pool.used_bytes, pool.size_bytes),
+            storageLabels: pool.storages?.map((name) => {
+                const dataset = pool.details.datasets?.[name];
+                return typeof dataset === 'string'
+                    ? `${name} (${dataset})`
+                    : name;
+            }),
             activation: !pool.details.state
                 ? 'Not reported'
                 : pool.details.state === 'a'

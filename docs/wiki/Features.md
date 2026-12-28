@@ -266,16 +266,24 @@ self-test and changes nothing on a disk.
 ### 4.10 Storage pools
 
 Open *Storage pools* from *Physical disks* or a node ([ADR 0102](../adr/0102-storage-pools.md)).
-The page lists directories, LVM volume groups and thin pools on nodes in your scope.
+The page lists directories, LVM volume groups, thin pools and ZFS pools on nodes in your scope.
 Search by name, group, device or storage. Filter by type, cluster, health, missing pools or pools no storage uses.
 
 Thin pools show data and metadata usage. An inactive thin pool raises a warning.
-The panel reads pools with the disks (every 10 minutes unless you changed it). A failed reading keeps the last list.
+The panel reads thin pool and ZFS lists at every sync. It reads the full inventory with the disks
+(every 10 minutes by default). A failed reading keeps the last list.
+
+[ZFS pools](../adr/0103-zfs-pools.md) show raw size and allocation, including parity.
+Check the state, fragmentation, deduplication ratio and last scan. Expand *Devices and errors*
+to see read, write and checksum errors. The page warns when a known scrub date is over 35 days old.
+Known data errors are critical. Only storages send pool alerts.
+
 You need `nodes.view` to see it and `nodes.manage` to forget a missing pool.
 
 *How to add a pool* builds a command in your browser. The panel creates nothing.
-Check the device and serial number on the node before running the command as root.
-**Everything on that disk will be lost.**
+For ZFS, select unused disks, the RAID level, `ashift` and compression.
+Check each device and serial number on the node before running the command as root.
+**Everything on every selected disk will be lost.**
 
 ---
 

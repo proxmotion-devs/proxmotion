@@ -111,6 +111,10 @@ class ScaleTest extends TestCase
                     'node_id' => $node->id, 'kind' => 'lvmthin', 'volume_group' => 'pve', 'name' => 'data',
                     'devices' => ['/dev/sda3'], 'details' => ['state' => 'a'], 'storages' => ['local-lvm'],
                 ])->save();
+                (new NodePool)->forceFill([
+                    'node_id' => $node->id, 'kind' => 'zfs', 'name' => 'tank',
+                    'devices' => ['/dev/sdb'], 'details' => ['state' => 'ONLINE'], 'storages' => [],
+                ])->save();
                 (new Storage)->forceFill([
                     'node_id' => $node->id, 'name' => 'local-lvm', 'type' => 'lvmthin', 'content' => ['images'], 'is_shared' => false, 'is_available' => true,
                     'use_for_servers' => true, 'total_bytes' => 10 ** 12, 'used_bytes' => 10 ** 11,
