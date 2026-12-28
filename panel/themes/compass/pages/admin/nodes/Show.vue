@@ -160,7 +160,12 @@ const { formatDateTime } = useFormatters();
             </Link>
             · {{ $t('This month') }} · {{ decimal(energy.kwh) }} kWh
             <span v-if="energy.amounts.length">
-                · {{ $t('Gross') }} {{ costs(energy) }}
+                ·
+                <template
+                    v-if="energy.amounts.some((amount) => amount.currency)"
+                    >{{ $t('Gross') }}</template
+                >
+                {{ costs(energy) }}
             </span>
             <span v-if="quality(energy)"> · {{ quality(energy) }} </span>
         </p>
