@@ -52,8 +52,8 @@ const { formatDateTime } = useFormatters();
             {{ memoryPercent ?? '—' }} % {{ $t('Memory') }} ·
             {{ node.is_maintenance ? $t('Maintenance') : '' }}
         </p>
-        <Link :href="screenLinks.nodePools(node.uuid)">{{
-            $t('Storage pools')
+        <Link :href="screenLinks.storage({ node: node.uuid })">{{
+            $t('Storage')
         }}</Link>
         <Link :href="screenLinks.disks(node.uuid)">{{
             $t('Physical disks')

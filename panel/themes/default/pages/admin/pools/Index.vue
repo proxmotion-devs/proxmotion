@@ -50,20 +50,14 @@ const bytes = (value: number | null) =>
                 description="Directories, LVM volume groups, thin pools and ZFS pools on the Proxmox nodes. ZFS shows raw sizes including parity."
             />
             <Button variant="outline" as-child>
-                <Link :href="screenLinks.storageCapabilities()">{{
-                    $t('Storage capabilities')
-                }}</Link>
-            </Button>
-            <Button variant="outline" as-child>
-                <Link :href="screenLinks.ceph()">Ceph</Link>
-            </Button>
-            <Button variant="outline" as-child>
-                <Link :href="screenLinks.san()">{{ $t('SAN storage') }}</Link>
-            </Button>
-            <Button variant="outline" as-child>
-                <Link :href="screenLinks.networkStorages()">{{
-                    $t('Network storage')
-                }}</Link>
+                <Link
+                    :href="
+                        screenLinks.storage(
+                            node ? { node: node.uuid } : undefined,
+                        )
+                    "
+                    >{{ $t('Storage') }}</Link
+                >
             </Button>
             <PoolCommandDialog :nodes="nodes" :node="node" />
         </div>

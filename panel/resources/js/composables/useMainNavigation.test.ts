@@ -53,6 +53,7 @@ describe('useMainNavigation', () => {
             '/admin/reports',
             '/admin/clusters',
             '/admin/node-updates',
+            '/admin/storage',
             '/admin/locations',
             '/admin/placement-groups',
             '/admin/ip-pools',
@@ -75,7 +76,7 @@ describe('useMainNavigation', () => {
         ]);
     });
 
-    it('groups daily work first, with at most six pages per group', () => {
+    it('groups daily work first, with at most seven pages per group', () => {
         const groups = useMainNavigationGroups().value;
 
         expect(groups.map((group) => group.title)).toEqual([
@@ -97,7 +98,7 @@ describe('useMainNavigation', () => {
         ).toEqual([]);
         expect(
             Math.max(...groups.map((group) => group.items.length)),
-        ).toBeLessThanOrEqual(6);
+        ).toBeLessThanOrEqual(7);
     });
 
     it('lists the reports under Reports', () => {

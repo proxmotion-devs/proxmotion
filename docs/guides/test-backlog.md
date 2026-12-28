@@ -2843,6 +2843,13 @@ three-node cluster, unless noted.
 - [ ] **BS4** — A server whose scheduled backup is late, with real schedules over several days.
 - [ ] **BS5** — A server moved to and from an LVM storage with volume chains.
 
+### 20.2y Storage (ADR 0108)
+
+- [x] ~~**SC1** — Open *Storage* with a real cluster: totals, parts, troubles and links, in all themes.~~
+  (2026-12-28, PVE 9.3.1, a cluster with Ceph, ZFS and LVM-thin, and one that no longer answers.)
+- [ ] **SC2** — The outlook of a storage and the chart after several weeks of samples. Tests cover it.
+- [ ] **SC3** — A storage of a vendor's plugin in *Storage capabilities*. Tests cover it.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

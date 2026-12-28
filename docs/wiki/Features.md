@@ -287,8 +287,8 @@ Check each device and serial number on the node before running the command as ro
 
 #### Network storage
 
-Open [Network storage](../adr/0104-network-storage.md) from *Storage pools*, *Physical disks*
-or a cluster. Search by name, server or target. Each NFS or SMB/CIFS storage shows which nodes
+Open [Network storage](../adr/0104-network-storage.md) from *Storage*
+Search by name, server or target. Each NFS or SMB/CIFS storage shows which nodes
 reach it and how many panel servers and backups use it. The total counts each reachable share
 once across the clusters you can see.
 
@@ -303,7 +303,7 @@ Forgetting a record changes only the panel.
 
 #### SAN storage
 
-Open [SAN storage](../adr/0105-san-storage.md) from *Storage pools*, *Network storage* or a cluster.
+Open [SAN storage](../adr/0105-san-storage.md) from *Storage*.
 It lists iSCSI, Fibre Channel and NVMe-oF LUNs, each once per cluster: size, what uses it, and how many
 of the expected paths work on every node. *Without redundancy* counts LUNs one lost path would stop.
 Below are the iSCSI sessions of each portal. The nodes need Proxmox VE 9.3 or newer.
@@ -317,17 +317,23 @@ You need `nodes.view` to see the page and `nodes.manage` to forget a LUN a node 
 
 ---
 
+#### Storage
+
+[Storage](../adr/0108-storage-center.md) brings the pages above and below together: every storage with its
+space, its growth over 90 days and when it will be full, and one list of everything that needs attention in
+storages, disks, pools, networks, SAN, Ceph and server backups. It can be limited to a cluster or a node.
+
 #### Server backups and storage capabilities
 
 [Server backups](../adr/0107-backup-states-and-storage-capabilities.md) lists the backups of all servers,
 where they are, and servers whose scheduled backup is late. The panel compares them with their storages
 about once an hour. It marks missing ones, and on a Proxmox Backup Server verified, failed, encrypted and
-protected ones. *Storage capabilities*, opened from *Storage pools*, shows what each storage can do:
+protected ones. *Storage capabilities*, opened from *Storage*, shows what each storage can do:
 disks, templates, linked clones, snapshots and backups.
 
 #### Ceph
 
-Open [Ceph](../adr/0106-ceph.md) from *Storage pools* or a cluster. It shows the health, usage, OSDs,
+Open [Ceph](../adr/0106-ceph.md) from *Storage* or a cluster. It shows the health, usage, OSDs,
 pools, placement groups, recovery, CephFS and services of the Ceph cluster Proxmox manages. The panel
 only reads, and alerts on every new health check.
 

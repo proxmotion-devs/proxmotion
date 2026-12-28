@@ -3,6 +3,13 @@ import { usePage } from '@inertiajs/vue3';
 import { usePermissions } from '@/composables/usePanelContext';
 import { index as updates } from '@/routes/admin/updates';
 import { index as backupTargets } from '@/routes/admin/backup-targets';
+import { index as storage } from '@/routes/admin/storage';
+import { index as nodeDisks } from '@/routes/admin/node-disks';
+import { index as nodePools } from '@/routes/admin/node-pools';
+import { index as networkStorages } from '@/routes/admin/network-storages';
+import { index as san } from '@/routes/admin/san';
+import { index as ceph } from '@/routes/admin/ceph';
+import { index as storageCapabilities } from '@/routes/admin/storage-capabilities';
 import { index as serverBackups } from '@/routes/admin/server-backups';
 import { index as panelBackups } from '@/routes/admin/panel-backups';
 import { computed } from 'vue';
@@ -129,6 +136,48 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         title: 'Node updates',
                         href: nodeUpdates(),
                         permission: 'nodes.view',
+                    },
+                    {
+                        title: 'Storage',
+                        href: storage(),
+                        permission: 'nodes.view',
+                        items: [
+                            {
+                                title: 'All storages',
+                                href: storage(),
+                                permission: 'nodes.view',
+                            },
+                            {
+                                title: 'Physical disks',
+                                href: nodeDisks(),
+                                permission: 'nodes.view',
+                            },
+                            {
+                                title: 'Storage pools',
+                                href: nodePools(),
+                                permission: 'nodes.view',
+                            },
+                            {
+                                title: 'Network storage',
+                                href: networkStorages(),
+                                permission: 'nodes.view',
+                            },
+                            {
+                                title: 'SAN storage',
+                                href: san(),
+                                permission: 'nodes.view',
+                            },
+                            {
+                                title: 'Ceph',
+                                href: ceph(),
+                                permission: 'nodes.view',
+                            },
+                            {
+                                title: 'Storage capabilities',
+                                href: storageCapabilities(),
+                                permission: 'nodes.view',
+                            },
+                        ],
                     },
                     {
                         title: 'Locations',

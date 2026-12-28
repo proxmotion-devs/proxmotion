@@ -14,8 +14,11 @@ use App\Provisioning\LinkedClones;
  */
 final class StorageCapabilities
 {
+    /** What Proxmox VE 9 ships; any other type was added by a plugin (docs/adr/0108 §4). */
+    private const array BUILT_IN = ['dir', 'nfs', 'cifs', 'btrfs', 'cephfs', 'glusterfs', 'lvm', 'lvmthin', 'zfspool', 'zfs', 'rbd', 'iscsi', 'iscsidirect', 'nvmeof', 'pbs', 'esxi'];
+
     /**
-     * @return array{disks: bool, containers: bool, templates: bool, linked_clones: string, snapshots: string, rollback: string|null, grows_with_snapshots: bool, offline_copies: string|null, backups: bool, isos: bool, archives: bool, imports: bool, snippets: bool}
+     * @return array{plugin: bool, disks: bool, containers: bool, templates: bool, linked_clones: string, snapshots: string, rollback: string|null, grows_with_snapshots: bool, offline_copies: string|null, backups: bool, isos: bool, archives: bool, imports: bool, snippets: bool}
      */
     public static function of(Storage $storage): array
     {
@@ -24,6 +27,7 @@ final class StorageCapabilities
         $snapshots = $disks && $storage->takesSnapshots();
 
         return [
+            'plugin' => ! in_array($storage->type, self::BUILT_IN, true),
             'disks' => $disks,
             'containers' => $holds('rootdir'),
             // Proxmox turns no VM on plain LVM or a raw LUN into a template.

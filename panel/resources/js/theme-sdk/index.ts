@@ -542,6 +542,14 @@ export {
 } from '@/screens/admin/server-backups/Index';
 
 export {
+    useStorageCenter,
+    type Props as StorageCenterProps,
+    type StorageRow,
+    type StorageSection,
+    type StorageTrouble,
+} from '@/screens/admin/storage/Index';
+
+export {
     useStorageCapabilities,
     type Props as StorageCapabilitiesProps,
     type StorageCapability,
