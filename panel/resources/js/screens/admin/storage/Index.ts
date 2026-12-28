@@ -20,6 +20,8 @@ export type StorageRow = {
     servers: number;
     /** Another storage on the same file system: its space counts there. */
     same_as: string | null;
+    /** False while no node that reaches it is online: the figures are old. */
+    current: boolean;
     health: StorageHealth;
     health_problems: HealthProblem[];
     /** By the growth of the last 90 days; null: no storage of the forecast. */

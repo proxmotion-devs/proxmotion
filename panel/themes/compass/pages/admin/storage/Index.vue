@@ -160,6 +160,32 @@ const chosen = (event: Event) =>
         </section>
 
         <section class="grid gap-3">
+            <h2 class="font-medium">{{ $t('Parts') }}</h2>
+            <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <li v-for="part in parts" :key="part.key">
+                    <Link
+                        :href="part.href"
+                        class="flex h-full items-center justify-between gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50"
+                        :data-test="`part-${part.key}`"
+                    >
+                        <span class="font-medium"
+                            >{{ $t(part.label) }} ({{ part.count }})</span
+                        >
+                        <span
+                            v-if="part.attention"
+                            class="text-xs text-destructive"
+                            >{{
+                                $t(':count with a problem', {
+                                    count: String(part.attention),
+                                })
+                            }}</span
+                        >
+                    </Link>
+                </li>
+            </ul>
+        </section>
+
+        <section class="grid gap-3">
             <h2 class="font-medium">{{ $t('Needs attention') }}</h2>
             <p v-if="!wrong.length" class="text-sm text-muted-foreground">
                 {{ $t('Nothing the panel reads reports a problem.') }}
@@ -204,32 +230,6 @@ const chosen = (event: Event) =>
                     })
                 }}
             </p>
-        </section>
-
-        <section class="grid gap-3">
-            <h2 class="font-medium">{{ $t('Parts') }}</h2>
-            <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <li v-for="part in parts" :key="part.key">
-                    <Link
-                        :href="part.href"
-                        class="flex h-full items-center justify-between gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50"
-                        :data-test="`part-${part.key}`"
-                    >
-                        <span class="font-medium"
-                            >{{ $t(part.label) }} ({{ part.count }})</span
-                        >
-                        <span
-                            v-if="part.attention"
-                            class="text-xs text-destructive"
-                            >{{
-                                $t(':count with a problem', {
-                                    count: String(part.attention),
-                                })
-                            }}</span
-                        >
-                    </Link>
-                </li>
-            </ul>
         </section>
 
         <section class="grid gap-3">
@@ -337,6 +337,16 @@ const chosen = (event: Event) =>
                                     :tone="healthTone[row.health]"
                                     :label="healthLabel[row.health]"
                                 />
+                                <p
+                                    v-if="!row.current"
+                                    class="mt-1 text-xs text-muted-foreground"
+                                >
+                                    {{
+                                        $t(
+                                            'No node that reaches it is online; these figures are old.',
+                                        )
+                                    }}
+                                </p>
                                 <p
                                     v-for="(problem, n) in row.health_problems"
                                     :key="n"

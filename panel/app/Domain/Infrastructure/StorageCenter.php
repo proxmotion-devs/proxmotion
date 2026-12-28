@@ -68,6 +68,9 @@ final class StorageCenter
             }
         }
 
+        // Of a node that is not online the panel only has old readings.
+        $online = Node::query()->whereIn('cluster_id', $clusters->keys())->where('status', NodeStatus::Online)->pluck('cluster_id', 'id');
+
         $rows = [];
         $troubles = [];
         $counted = [];
@@ -81,15 +84,17 @@ final class StorageCenter
             if ($row['same_as'] === null) {
                 $counted[$key($storage)] = true;
             }
+            $current = $storage->is_shared ? $online->contains($of->id) : $online->has($storage->node_id);
             $rows[] = [
                 'id' => $row['id'], 'name' => $row['name'], 'type' => $row['type'], 'shared' => $row['is_shared'],
                 'cluster' => $of->only(['uuid', 'name']), 'node' => $row['node'],
                 'available' => $row['is_available'], 'total_bytes' => $row['total_bytes'], 'used_bytes' => $row['used_bytes'],
                 'allocated_bytes' => $row['allocated_bytes'], 'servers' => $row['server_count'], 'same_as' => $row['same_as'],
-                'health' => $row['health']->value, 'health_problems' => $row['health_problems'],
+                'current' => $current, 'health' => $current ? $row['health']->value : StorageHealth::Unknown->value,
+                'health_problems' => $current ? $row['health_problems'] : [],
                 'full_in_days' => $forecast?->daysLeft, 'forecast' => $forecast?->state, 'href' => $href,
             ];
-            if (self::bad($row['health'])) {
+            if ($current && self::bad($row['health'])) {
                 $troubles[] = [
                     'section' => $storage->isNetworkShare() ? 'network' : 'storages', 'name' => $row['name'],
                     'place' => $of->name.($row['node'] === null ? '' : " · {$row['node']['name']}"),

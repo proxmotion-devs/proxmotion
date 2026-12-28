@@ -136,7 +136,8 @@ class StorageCenterTest extends TestCase
         $this->assertSame(['critical', 'critical', 'warning', 'warning', 'warning', 'warning'], array_column($all['troubles'], 'health'));
         $this->assertSame($problem, collect($all['troubles'])->firstWhere('section', 'storages')['problems']);
         $this->assertSame(2, collect($all['troubles'])->firstWhere('section', 'backups')['problems'][0]['replace']['count']);
-        // Every link opens its page.
+        // Every link opens its page; the node page asks Proxmox for its guests.
+        Http::fake(['*' => Http::response(['data' => []])]);
         foreach ([...$all['troubles'], ...$all['sections'], ...$all['storages']] as $row) {
             $this->get($row['href'])->assertOk();
         }
@@ -149,7 +150,10 @@ class StorageCenterTest extends TestCase
         $this->assertSame(0, $this->page('?cluster='.$other->uuid)['trouble_count']);
 
         // What an offline node said last is old.
+        $this->storage($this->pve2, 'old', 95, more: ['health' => StorageHealth::Critical, 'health_problems' => $problem]);
         $this->pve2->forceFill(['status' => NodeStatus::Offline])->save();
+        $old = collect($this->page()['storages'])->firstWhere('name', 'old');
+        $this->assertSame([false, 'unknown', []], [$old['current'], $old['health'], $old['health_problems']]);
         $this->assertSame(['san' => 1, 'ceph' => 1, 'backups' => 1], self::attention($this->page()));
     }
 

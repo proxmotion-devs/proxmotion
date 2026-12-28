@@ -141,7 +141,7 @@ final class Attention
                 ...$storages->map(fn (Storage $storage) => "s{$storage->id}:{$storage->health->value}"),
                 ...$disks->map(fn (NodeDisk $disk) => "d{$disk->id}:{$disk->health->value}"),
                 ...$luns->map(fn (SanLun $lun) => "l{$lun->id}:{$lun->health->value}"),
-            ], $critical ? 'critical' : 'warning', route('admin.clusters.index'), [
+            ], $critical ? 'critical' : 'warning', route('admin.storage.index'), [
                 ...$storages->map(fn (Storage $storage) => ['name' => "{$storage->name} · {$storage->node->name}", 'detail' => $storage->health->value, 'href' => $storage->isNetworkShare()
                     ? route('admin.network-storages.index', ['search' => $storage->name])
                     : route('admin.nodes.show', $storage->node)]),

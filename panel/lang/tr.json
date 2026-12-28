@@ -5106,5 +5106,6 @@
     ":count backups are no longer on their storage.": ":count yedek artık storage'ında değil.",
     ":count backups failed their verification.": ":count yedek doğrulamadan geçemedi.",
     ":count with a problem": ":count sorunlu",
-    "Added by a storage plugin. The panel does not know what else it can do, so every server is a full copy and there are no snapshots.": "Bir storage eklentisiyle eklenmiş. Panel başka neler yapabildiğini bilmediği için her sunucu tam kopyadır ve snapshot alınmaz."
+    "Added by a storage plugin. The panel does not know what else it can do, so every server is a full copy and there are no snapshots.": "Bir storage eklentisiyle eklenmiş. Panel başka neler yapabildiğini bilmediği için her sunucu tam kopyadır ve snapshot alınmaz.",
+    "No node that reaches it is online; these figures are old.": "Ona erişen hiçbir node çevrimiçi değil; bu değerler eski."
 }
