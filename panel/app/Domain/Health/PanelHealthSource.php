@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Health;
 
 use App\Domain\Errors\WorkerActivity;
+use App\Domain\Extensions\DevicePages;
 use App\Domain\Installation\Requirements;
 use App\Domain\PanelBackups\PanelBackupStore;
+use App\Models\ExtensionDevice;
 use App\Support\Broadcasting\ReverbFallback;
 use App\Support\Time\InternetClock;
 use App\Support\Time\InternetTime;
@@ -43,6 +45,7 @@ class PanelHealthSource implements HealthSource
             'failed_jobs' => fn () => $this->failedJobs(),
             'worker' => fn () => $this->heartbeat('worker'),
             'scheduler' => fn () => $this->heartbeat('scheduler'),
+            'devices' => fn () => $this->devices(),
             'clock' => fn () => $this->clock(),
             'reverb' => fn () => $this->reverb(),
             'console' => fn () => $this->console(),
@@ -113,6 +116,32 @@ class PanelHealthSource implements HealthSource
         } catch (Throwable) {
             return [];
         }
+    }
+
+    /** @return list<HealthCheck> */
+    public function devices(): array
+    {
+        $devices = ExtensionDevice::query()->inScope()->monitored()
+            ->with(['extension:id,current_version_id', 'extension.currentVersion:id,manifest'])
+            ->get(['extension_id', 'next_read_at', 'claimed_until']);
+        if ($devices->isEmpty()) {
+            return [$this->result('devices', 'unknown', 'No devices are being monitored.')];
+        }
+
+        $intervals = [];
+        $overdue = 0;
+        $now = now()->startOfSecond();
+        foreach ($devices as $device) {
+            $interval = $intervals[$device->extension_id] ??= DevicePages::manifest($device->extension)->intervalSeconds ?? 3600;
+            if ($device->claimed_until?->isFuture() !== true && ($device->next_read_at === null || $device->next_read_at->lt($now->copy()->subSeconds(3 * $interval)))) {
+                $overdue++;
+            }
+        }
+
+        return [$overdue === 0
+            ? $this->result('devices', 'ok', 'Device readings are on schedule.')
+            : $this->result('devices', 'warning', 'Devices overdue by more than three reading intervals: :count',
+                'Check that the scheduler runs extensions:collect every minute.', ['count' => $overdue])];
     }
 
     private static function milliseconds(float $since): string

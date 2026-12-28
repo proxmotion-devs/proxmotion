@@ -163,6 +163,7 @@ final readonly class Extensions
                     $extension->versions()->whereKeyNot($version->id)->when($old !== null, fn ($query) => $query->whereKeyNot($old))->delete();
                     if ($changes['unencrypted'] ?? false) {
                         $extension->devices()->toBase()->update(['username' => null, 'password' => null, 'is_enabled' => false]);
+                        DeviceAlerts::stop($extension->devices()->pluck('id')->all());
                     }
                     $this->interrupt($extension);
                     $this->publishers->record($manifest->publisher, $package->publicKey, $accepted ? $user : null);

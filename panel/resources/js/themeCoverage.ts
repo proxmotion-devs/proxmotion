@@ -555,6 +555,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/server-backups/Index.test.ts'],
     },
     {
+        page: 'admin/devices/Index',
+        phase: 3,
+        scope: 'Devices across extensions, filtered by name, extension, health, reading status and node.',
+        state: 'covered',
+        sdk: ['deviceStatus', 'useDevices'],
+        fixture: 'themes/compass/pages/admin/devices/Index.vue',
+        tests: ['resources/js/screens/admin/devices/Index.test.ts'],
+    },
+    {
         page: 'admin/extensions/Show',
         phase: 3,
         scope: 'One extension: enabling, uninstalling, its devices and the history an uninstalled one left.',

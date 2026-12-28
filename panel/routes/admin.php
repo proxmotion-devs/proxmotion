@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Domain\Dashboard\Attention;
 use App\Domain\Reports\Reports;
 use App\Domain\Settings\Branding;
@@ -103,6 +105,7 @@ Route::middleware('can:manage-themes')->group(function () {
     Route::post('themes', [ThemeController::class, 'store'])->middleware('throttle:30,1')->name('themes.store');
 });
 // Extensions that read devices (docs/adr/0109).
+Route::get('devices', [ExtensionDeviceController::class, 'inventory'])->name('devices.index');
 Route::get('extensions', [ExtensionController::class, 'index'])->name('extensions.index');
 Route::middleware(['throttle:30,1', 'password.confirm'])->group(function (): void {
     Route::get('unlock-extensions', [ExtensionController::class, 'unlock'])->name('extensions.unlock');

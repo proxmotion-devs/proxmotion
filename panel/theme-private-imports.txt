@@ -1,12 +1,12 @@
-Pages: 71/71 covered, 0 partial, 0 private
+Pages: 72/72 covered, 0 partial, 0 private
 Shared: 11/11 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
 Counts, ranges, alerts, setup progress, refresh and drill-down links.
-Inputs: scope, range, nodeOptions, refreshSeconds, live, history, recentTasks, tasksQuery, guestTraffic, scopedServers, top, ipAddresses, disks, storage, storageThresholds, thresholds, setup, stats
+Inputs: scope, range, nodeOptions, refreshSeconds, live, history, recentTasks, tasksQuery, guestTraffic, scopedServers, top, ipAddresses, disks, devices?, storage, storageThresholds, thresholds, setup, stats
 Controller routes: @/routes/admin/servers:index | @/routes/admin:dashboard
 Page test: resources/js/pages/admin/Dashboard.test.ts
-SDK imports: ALERT_LABELS, AlertItem, DashboardProps, DashboardRange, DashboardThresholds, GuestTraffic, HealthProblem, HistoryPoint, IpAddressUse, ListedDisk, LiveNode, LiveOverview, NodeDisk, NodeStatus, NodeStorage, RecentTask, SetupProgress, StatusTone, StorageOverview, TaskType, TasksQuery, TopItem, diskCounters, dismissDashboardAlerts, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, serverNow, smartLabel, useDashboard, useFormatters, useRecentTasks, useSetupSteps
+SDK imports: ALERT_LABELS, AlertItem, DashboardProps, DashboardRange, DashboardThresholds, GuestTraffic, HealthProblem, HistoryPoint, IpAddressUse, ListedDisk, LiveNode, LiveOverview, NodeDisk, NodeStatus, NodeStorage, RecentTask, SetupProgress, StatusTone, StorageOverview, TaskType, TasksQuery, TopItem, deviceStatus, diskCounters, dismissDashboardAlerts, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, serverNow, smartLabel, useDashboard, useFormatters, useRecentTasks, useSetupSteps
 
 Phase 2 | pages/admin/Help.vue | covered
 Setup state, help topics, contextual links and search destinations.
@@ -68,10 +68,10 @@ SDK imports: BackupDestination, ClusterDetailsProps, ClusterEditorProps, Cluster
 
 Phase 3 | pages/admin/nodes/Show.vue | covered
 Capacity, storage and disk health, maintenance and removal guards.
-Inputs: system?, notes?, node, range, refreshSeconds, live, history, recentTasks, servers, disks, storages, thresholds, storageThresholds, evacuation
+Inputs: system?, hardware?, notes?, node, range, refreshSeconds, live, history, recentTasks, servers, disks, storages, thresholds, storageThresholds, evacuation
 Controller routes: @/routes/admin/clusters:index,show | @/routes/admin/nodes:show
 Page test: resources/js/pages/admin/nodes/Show.test.ts
-SDK imports: DashboardRange, HealthProblem, HistoryPoint, InternalNotesProps, ListedDisk, NodeDetailsProps, NodeDisk, NodeStatus, NodeStorage, NodeSystem, RecentTask, StatusTone, TaskType, TasksQuery, diskCounters, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, serverNow, smartLabel, useFormatters, useInternalNotes, useNodeDetails, usePermissions, useRecentTasks
+SDK imports: DashboardRange, HealthProblem, HistoryPoint, InternalNotesProps, ListedDisk, NodeDetailsProps, NodeDisk, NodeStatus, NodeStorage, NodeSystem, RecentTask, StatusTone, TaskType, TasksQuery, deviceStatus, diskCounters, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, serverNow, smartLabel, useFormatters, useInternalNotes, useMetricFormat, useNodeDetails, usePermissions, useRecentTasks
 
 Phase 3 | pages/admin/placement-groups/Index.vue | covered
 Membership, eligible nodes and storages, dependency checks.
@@ -273,6 +273,12 @@ Backups of all servers, their storages and late schedules.
 Inputs: backups, counts, storages, late, filters, clusters
 Controller routes: @/routes/admin/server-backups:index
 SDK imports: BackupOverviewProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBackupOverview, useFormatters, useLocale, usePagination, usePermissions
+
+Phase 3 | pages/admin/devices/Index.vue | covered
+Devices across extensions, filtered by name, extension, health, reading status and node.
+Inputs: devices, filters, extensions, nodes
+Controller routes: @/routes/admin/devices:index
+SDK imports: DevicesProps, StatusTone, ThemePaginator, deviceStatus, mergeClasses, overview, screenLinks, useDevices, useFormatters, usePagination
 
 Phase 3 | pages/admin/extensions/Show.vue | covered
 One extension: enabling, uninstalling, its devices and the history an uninstalled one left.

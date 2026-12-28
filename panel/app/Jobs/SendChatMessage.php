@@ -43,6 +43,9 @@ final class SendChatMessage implements ShouldQueue
     {
         try {
             if ($this->message instanceof AdminAlert) {
+                if (! $this->message->deliverable()) {
+                    return;
+                }
                 $chats->sendAlert($this->chat, $this->message);
             } else {
                 $chats->sendText($this->chat, $this->message, $this->url);

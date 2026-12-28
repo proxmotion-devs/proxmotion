@@ -4,6 +4,8 @@ import {
     type NodeDetailsProps,
     useLocale,
     useFormatters,
+    deviceStatus,
+    useMetricFormat,
     screenLinks,
     overview,
     useNodeDetails,
@@ -11,6 +13,7 @@ import {
     forgetMissingDisk,
 } from '@proxmotion/theme-sdk';
 import { ref } from 'vue';
+import StatusBadge from '../../../components/admin/StatusBadge.vue';
 import InternalNotes from '../../../components/InternalNotes.vue';
 const removing = ref(false);
 function confirmRemoval(name: string, submit: (finish: () => void) => void) {
@@ -23,6 +26,8 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
 }
 const { t: $tConfirm } = useLocale();
 const props = defineProps<NodeDetailsProps>();
+const { healthLabel, healthTone } = overview;
+const formatMetric = useMetricFormat();
 const { reload, reloading, showRange, memoryPercent } = useNodeDetails(props);
 const { can } = usePermissions();
 const { formatDateTime } = useFormatters();
@@ -144,6 +149,78 @@ const { formatDateTime } = useFormatters();
                 </p>
             </template>
         </section>
+        <section
+            v-if="hardware?.length"
+            class="grid gap-3"
+            data-test="hardware"
+        >
+            <h2 class="font-medium">{{ $t('Hardware') }}</h2>
+            <article
+                v-for="device in hardware"
+                :key="device.uuid"
+                class="grid gap-2 border-t pt-3"
+            >
+                <header class="flex flex-wrap items-center gap-2">
+                    <h3 class="font-medium wrap-anywhere">
+                        <Link
+                            v-if="device.extension_key"
+                            :href="
+                                screenLinks.extensionDevice(
+                                    device.extension_key,
+                                    device.uuid,
+                                )
+                            "
+                            class="underline-offset-4 hover:underline"
+                        >
+                            {{ device.name }}
+                        </Link>
+                        <template v-else>{{ device.name }}</template>
+                    </h3>
+                    <StatusBadge
+                        :tone="healthTone[device.health]"
+                        :label="healthLabel[device.health]"
+                    />
+                    <StatusBadge v-bind="deviceStatus(device)" />
+                    <span class="text-xs text-muted-foreground sm:ml-auto">
+                        {{
+                            device.read_at
+                                ? $t('Read :time', {
+                                      time: formatDateTime(device.read_at),
+                                  })
+                                : $t('Not read yet')
+                        }}
+                    </span>
+                </header>
+                <ul v-if="device.parts.length" class="grid gap-2">
+                    <li
+                        v-for="(part, i) in device.parts"
+                        :key="i"
+                        class="flex flex-wrap items-center gap-2 wrap-anywhere"
+                    >
+                        <StatusBadge
+                            :tone="healthTone[part.health]"
+                            :label="healthLabel[part.health]"
+                        />
+                        {{ part.label }}
+                        <span v-if="part.problem">{{ part.problem }}</span>
+                    </li>
+                </ul>
+                <dl
+                    v-if="device.metrics.length"
+                    class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
+                >
+                    <div v-for="(metric, i) in device.metrics" :key="i">
+                        <dt class="wrap-anywhere text-muted-foreground">
+                            {{ metric.label }}
+                        </dt>
+                        <dd class="font-medium tabular-nums">
+                            {{ formatMetric(metric.value, metric.unit) }}
+                        </dd>
+                    </div>
+                </dl>
+            </article>
+        </section>
+
         <Link :href="screenLinks.servers()"
             >{{ $t('Guests') }} · {{ servers.active }}</Link
         >

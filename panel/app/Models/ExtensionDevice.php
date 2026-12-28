@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Domain\Access\AccessScope;
+use App\Domain\Extensions\DeviceAlerts;
 use App\Enums\StorageHealth;
 use App\Models\Concerns\HasPublicUuid;
 use App\Models\Concerns\RespectsAccessScope;
@@ -32,6 +33,11 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed> $settings
  * @property bool $is_enabled
  * @property string $status
+ * @property bool $read_requested
+ * @property int $failed_readings
+ * @property StorageHealth|null $alert_health
+ * @property list<array{kind: string, severity: string|null, parts: list<string>}>|null $pending_notices
+ * @property array<string, array<string, string>>|null $translations
  * @property string|null $error
  * @property StorageHealth $health
  * @property array<string, string>|null $device
@@ -59,16 +65,42 @@ class ExtensionDevice extends Model
     /** The panel could not run the extension: its files, version or the settings of the device. */
     public const string BLOCKED = 'blocked';
 
-    protected $hidden = ['username', 'password', 'state', 'claim'];
+    protected $hidden = ['username', 'password', 'state', 'claim', 'pending_notices', 'translations'];
+
+    protected static function booted(): void
+    {
+        static::updated(function (self $device): void {
+            if ($device->wasChanged('is_enabled') && ! $device->is_enabled) {
+                DeviceAlerts::stop([$device->id]);
+            }
+        });
+        static::deleted(fn (self $device) => DeviceAlerts::stop([$device->id]));
+    }
 
     /** @return array<string, string> */
     protected function casts(): array
     {
         return [
             'username' => 'encrypted', 'password' => 'encrypted', 'port' => 'integer', 'settings' => 'array', 'is_enabled' => 'boolean',
+            'read_requested' => 'boolean', 'failed_readings' => 'integer', 'alert_health' => StorageHealth::class, 'pending_notices' => 'array', 'translations' => 'array',
             'health' => StorageHealth::class, 'device' => 'array', 'components' => 'array', 'metrics' => 'array', 'state' => 'array',
             'read_at' => 'datetime', 'attempted_at' => 'datetime', 'next_read_at' => 'datetime', 'claimed_until' => 'datetime',
         ];
+    }
+
+    /** @param Builder<static> $query */
+    public function scopeMonitored(Builder $query): void
+    {
+        $query->where('is_enabled', true)->whereHas('extension', fn (Builder $extension) => $extension
+            ->installed()->whereNotNull('current_version_id')->whereNull('disabled_at'));
+    }
+
+    /** @param Builder<static> $query */
+    public function scopeNeedsAttention(Builder $query): void
+    {
+        $query->monitored()->where(fn (Builder $device) => $device
+            ->whereIn('health', [StorageHealth::Warning, StorageHealth::Critical])
+            ->orWhereNotIn('status', [self::OK, self::WAITING]));
     }
 
     /** @return BelongsTo<Extension, $this> */

@@ -19,6 +19,7 @@ final readonly class ReportColumn
     public const array TYPES = [
         'text', 'number', 'boolean', 'mib', 'traffic', 'percent', 'duration',
         'datetime', 'server', 'server_status', 'task_type', 'usage',
+        'device_health', 'device_status', 'device_unit',
     ];
 
     /**

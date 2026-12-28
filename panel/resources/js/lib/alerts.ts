@@ -5,6 +5,7 @@ export const ALERT_LABELS: Record<string, string> = {
     'nodes-offline': 'Nodes not online',
     'failed-tasks': 'Failed tasks in the last 24 hours',
     'servers-error': 'Servers in error',
+    devices: 'Devices that need attention',
     storage: 'Storages or disks that need attention',
     memory: 'Nodes short of memory',
     iowait: 'Nodes waiting on their disks',
@@ -41,7 +42,7 @@ export const detailKey = (
         return null;
     }
 
-    if (alert.key === 'nodes-offline' || alert.key === 'storage') {
+    if (['nodes-offline', 'storage', 'devices'].includes(alert.key)) {
         return DETAIL_LABELS[subject.detail] ?? subject.detail;
     }
 

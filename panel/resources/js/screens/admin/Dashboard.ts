@@ -6,7 +6,12 @@ import { percentage } from '@/lib/format';
 import { dashboard } from '@/routes/admin';
 
 import { index as servers } from '@/routes/admin/servers';
-import type { NodeDisk, NodeStatus, SetupProgress } from '@/types/admin';
+import type {
+    NodeDisk,
+    NodeStatus,
+    SetupProgress,
+    StorageHealth,
+} from '@/types/admin';
 import type {
     AlertItem,
     DashboardRange,
@@ -21,6 +26,7 @@ import type {
     StorageOverview as StorageSpace,
     TopItem,
 } from '@/types/dashboard';
+import type { DeviceSummary } from './devices/Index';
 
 export type Props = {
     /** The node shown, or null for all (docs/adr/0059 §4). */
@@ -45,6 +51,10 @@ export type Props = {
     ipAddresses: IpAddressUse;
     /** The node's disks when one node is shown. */
     disks: NodeDisk[];
+    devices?: {
+        counts: Record<StorageHealth, number>;
+        attention: DeviceSummary[];
+    } | null;
     storage: StorageSpace;
     storageThresholds: { warning: number; critical: number };
     thresholds: DashboardThresholds;
@@ -85,6 +95,7 @@ export function useDashboard(props: Readonly<Props>) {
         'guestTraffic',
         'scopedServers',
         'disks',
+        'devices',
         'storage',
         'ipAddresses',
     ];

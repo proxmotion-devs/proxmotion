@@ -7,13 +7,29 @@ import {
     formatTraffic,
     formatUsageValue,
 } from '@/lib/format';
+import { healthLabel } from '@/lib/storageHealth';
 import { TASK_TYPE_LABELS } from '@/lib/taskTypes';
 import type {
     ReportCell,
     ReportColumnType,
+    StorageHealth,
     TaskType,
     UsageViolation,
 } from '@/types/admin';
+import {
+    deviceStatus,
+    metricSuffixes,
+    type DeviceStatus,
+} from '../extensions/devices';
+
+const units: Record<string, string> = {
+    ...metricSuffixes,
+    percent: '%',
+    bytes: 'B',
+    bytes_per_second: 'B/s',
+    seconds: 's',
+    count: 'Count',
+};
 
 export function useReportCells() {
     const page = usePage();
@@ -79,6 +95,17 @@ export function useReportCells() {
             switch (type) {
                 case 'datetime':
                     return formatDateTime(value);
+                case 'device_health':
+                    return trans(healthLabel[value as StorageHealth]);
+                case 'device_status':
+                    return trans(
+                        deviceStatus({
+                            status: value as DeviceStatus,
+                            is_enabled: value !== 'paused',
+                        }).label,
+                    );
+                case 'device_unit':
+                    return trans(units[value] ?? value);
                 case 'task_type':
                     return trans(TASK_TYPE_LABELS[value as TaskType] ?? value);
                 default:

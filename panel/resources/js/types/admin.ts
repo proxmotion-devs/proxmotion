@@ -1439,6 +1439,9 @@ export type ReportColumnType =
     | 'duration'
     | 'datetime'
     | 'server'
+    | 'device_health'
+    | 'device_status'
+    | 'device_unit'
     | 'server_status'
     | 'task_type'
     | 'usage';

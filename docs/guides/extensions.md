@@ -174,3 +174,14 @@ Open a pull request that adds your extension to `extensions/catalog.json`: its d
 the *Package digest* `extensions:pack` printed and the address of the package in a GitHub release. The first time, also add
 your publisher name with the public key, and show in the pull request that the key is yours. Someone reads the code
 of every version before it is listed. A listed package never changes; publish a new version instead.
+
+## Where devices appear
+
+Open *Devices* next to *Extensions* to search by name or filter by extension, health, reading status or node.
+The dashboard and the bell point out devices that need attention. On a node, *Hardware* shows the parts
+with problems and up to six figures. *Reports → Devices* has separate CSV downloads for the inventory and
+the latest figures. A failed attempt leaves the last successful reading visible.
+
+Turn on *A device reported a problem* to hear when health worsens to warning or critical, or three readings
+in a row fail. If readings stop across devices, check *Device readings* in *System health* and make sure
+the scheduler runs `extensions:collect` every minute.

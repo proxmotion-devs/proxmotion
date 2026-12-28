@@ -73,6 +73,7 @@ export const healthNames: Record<string, string> = {
     failed_jobs: 'Failed jobs',
     worker: 'Queue worker',
     scheduler: 'Scheduler',
+    devices: 'Device readings',
     clock: 'Server clock',
     reverb: 'Reverb',
     console: 'Console proxy',

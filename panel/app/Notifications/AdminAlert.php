@@ -11,6 +11,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 
 /**
  * An email to administrators about an event (docs/adr/0044), sent by
@@ -56,6 +57,25 @@ class AdminAlert extends Notification implements ShouldQueue
     public function via(object $notifiable): array
     {
         return ['mail'];
+    }
+
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return $this->deliverable();
+    }
+
+    /**
+     * DeviceAlerts enqueues before committing the notice. A locking read waits
+     * for that decision. A job left behind by a rollback has no delivery.
+     */
+    public function deliverable(): bool
+    {
+        if ($this->event !== NotificationEvent::DeviceUnhealthy) {
+            return true;
+        }
+
+        return DB::transaction(fn (): bool => NoticeDelivery::query()->whereKey($this->delivery)
+            ->where('status', 'queued')->lockForUpdate()->first() !== null);
     }
 
     public function toMail(object $notifiable): MailMessage

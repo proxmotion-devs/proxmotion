@@ -18,6 +18,7 @@ final class Reports
         'traffic' => TrafficReport::class,
         'servers' => ServerInventoryReport::class,
         'operations' => OperationsReport::class,
+        'devices' => DeviceReport::class,
     ];
 
     public static function make(string $key): Report

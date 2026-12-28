@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useFormatters, overview } from '@proxmotion/theme-sdk';
 import {
+    deviceStatus,
+    useMetricFormat,
     screenLinks,
     type NodeDetailsProps,
     useNodeDetails,
@@ -21,9 +23,12 @@ import Heading from '@/components/Heading.vue';
 
 /** One node's live figures, history, storages, disks and tasks (docs/adr/0059 §6). */
 const props = defineProps<NodeDetailsProps>();
+const { healthLabel, healthTone } = overview;
+const formatMetric = useMetricFormat();
 const { reloading, reload, showRange, figures, memoryPercent, show } =
     useNodeDetails(props);
-const { formatBitRate, formatBytes, formatPercent } = useFormatters();
+const { formatBitRate, formatBytes, formatDateTime, formatPercent } =
+    useFormatters();
 const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
 </script>
 
@@ -190,6 +195,78 @@ const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
         <ResourceCharts :history="history" :range="range" />
 
         <NodeSystemCard v-if="system" :system="system" :node-uuid="node.uuid" />
+
+        <section
+            v-if="hardware?.length"
+            class="grid gap-3"
+            data-test="hardware"
+        >
+            <h2 class="font-medium">{{ $t('Hardware') }}</h2>
+            <article
+                v-for="device in hardware"
+                :key="device.uuid"
+                class="grid gap-3 rounded-xl border p-4 text-sm"
+            >
+                <header class="flex flex-wrap items-center gap-2">
+                    <h3 class="font-medium wrap-anywhere">
+                        <Link
+                            v-if="device.extension_key"
+                            :href="
+                                screenLinks.extensionDevice(
+                                    device.extension_key,
+                                    device.uuid,
+                                )
+                            "
+                            class="underline-offset-4 hover:underline"
+                        >
+                            {{ device.name }}
+                        </Link>
+                        <template v-else>{{ device.name }}</template>
+                    </h3>
+                    <StatusBadge
+                        :tone="healthTone[device.health]"
+                        :label="healthLabel[device.health]"
+                    />
+                    <StatusBadge v-bind="deviceStatus(device)" />
+                    <span class="text-xs text-muted-foreground sm:ml-auto">
+                        {{
+                            device.read_at
+                                ? $t('Read :time', {
+                                      time: formatDateTime(device.read_at),
+                                  })
+                                : $t('Not read yet')
+                        }}
+                    </span>
+                </header>
+                <ul v-if="device.parts.length" class="grid gap-2">
+                    <li
+                        v-for="(part, i) in device.parts"
+                        :key="i"
+                        class="flex flex-wrap items-center gap-2 wrap-anywhere"
+                    >
+                        <StatusBadge
+                            :tone="healthTone[part.health]"
+                            :label="healthLabel[part.health]"
+                        />
+                        {{ part.label }}
+                        <span v-if="part.problem">{{ part.problem }}</span>
+                    </li>
+                </ul>
+                <dl
+                    v-if="device.metrics.length"
+                    class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
+                >
+                    <div v-for="(metric, i) in device.metrics" :key="i">
+                        <dt class="wrap-anywhere text-muted-foreground">
+                            {{ metric.label }}
+                        </dt>
+                        <dd class="font-medium tabular-nums">
+                            {{ formatMetric(metric.value, metric.unit) }}
+                        </dd>
+                    </div>
+                </dl>
+            </article>
+        </section>
 
         <section class="flex flex-col gap-3">
             <div class="flex items-baseline justify-between gap-2">

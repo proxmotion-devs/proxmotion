@@ -608,7 +608,16 @@ export {
 } from '@/screens/admin/extensions/Device';
 
 export {
+    useDevices,
+    type Props as DevicesProps,
+    type DeviceSummary,
+    type HardwareDevice,
+    type ListedDevice,
+} from '@/screens/admin/devices/Index';
+
+export {
     deviceStatus,
+    useMetricFormat,
     useDeviceForm,
     type DeviceFormProps,
     type ExtensionDevice,

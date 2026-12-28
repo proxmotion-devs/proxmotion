@@ -1,5 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vite-plus/test';
+import CompassShow from '../../../../../themes/compass/pages/admin/nodes/Show.vue';
+import type { HardwareDevice } from '@proxmotion/theme-sdk';
 import Show from '@/pages/admin/nodes/Show.vue';
 import type { LiveNode, NodeStorage } from '@/types/dashboard';
 
@@ -67,9 +69,15 @@ const storage = (overrides: Partial<NodeStorage> = {}): NodeStorage => ({
     ...overrides,
 });
 
-const mountPage = (node: Partial<LiveNode> = {}, storages = [storage()]) =>
-    mount(Show, {
+const mountPage = (
+    node: Partial<LiveNode> = {},
+    storages = [storage()],
+    component = Show,
+    hardware: HardwareDevice[] = [],
+) =>
+    mount(component, {
         props: {
+            hardware,
             node: {
                 uuid: 'n1',
                 name: 'pve1',
@@ -125,6 +133,49 @@ const mountPage = (node: Partial<LiveNode> = {}, storages = [storage()]) =>
     });
 
 describe('Node page', () => {
+    it.each([
+        ['default', Show],
+        ['compass', CompassShow],
+    ] as const)(
+        '%s shows parts, readings and permitted links',
+        async (_, component) => {
+            const device: HardwareDevice = {
+                name: 'Rack UPS',
+                uuid: 'u1',
+                extension_key: null,
+                read_at: '2026-12-28T10:00:00Z',
+                status: 'ok',
+                is_enabled: true,
+                health: 'critical',
+                parts: [
+                    {
+                        label: 'Inlet',
+                        health: 'critical',
+                        problem: 'Too warm.',
+                    },
+                ],
+                metrics: [{ label: 'Load', value: 40, unit: 'percent' }],
+            };
+            const wrapper = mountPage({}, [storage()], component, [device]);
+            const section = wrapper.get('[data-test="hardware"]');
+            expect(section.text()).toContain('Rack UPS');
+            expect(section.text()).toContain('Answers');
+            expect(section.text()).toContain('Critical');
+            expect(section.text()).toContain('Too warm.');
+            expect(section.text()).toContain('40%');
+            expect(section.find('a').exists()).toBe(false);
+            await wrapper.setProps({
+                hardware: [{ ...device, extension_key: 'ups' }],
+            });
+            expect(section.get('a').attributes('href')).toBe(
+                '/admin/extensions/ups/devices/u1',
+            );
+            await wrapper.setProps({ hardware: [] });
+            expect(wrapper.find('[data-test="hardware"]').exists()).toBe(false);
+            wrapper.unmount();
+        },
+    );
+
     it('shows the node with its cluster and live figures', () => {
         const wrapper = mountPage();
 

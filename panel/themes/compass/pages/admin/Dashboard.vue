@@ -2,6 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import {
     overview,
+    deviceStatus,
     screenLinks,
     useRecentTasks,
     useSetupSteps,
@@ -20,12 +21,15 @@ import {
     type DashboardProps,
 } from '@proxmotion/theme-sdk';
 import { ref } from 'vue';
+import StatusBadge from '../../components/admin/StatusBadge.vue';
+
 defineOptions({
     layout: {
         breadcrumbs: [{ title: 'Admin', href: screenLinks.dashboard() }],
     },
 });
 const props = defineProps<DashboardProps>();
+const { healthTone, healthLabel } = overview;
 const { alerts, toggleTasks, tasksOpen, serverStats, reload, reloading, show } =
     useDashboard(props);
 const branding = useBranding();
@@ -218,6 +222,55 @@ function removeDisk() {
                 }}<strong>{{ formatNumber(item.value) }}</strong></Link
             >
         </div>
+        <section
+            v-if="devices"
+            class="grid gap-2 border-t pt-4"
+            data-test="device-summary"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-base font-medium">
+                    <Link
+                        :href="screenLinks.devices(scope)"
+                        class="underline-offset-4 hover:underline"
+                    >
+                        {{ $t('Devices') }}
+                    </Link>
+                </h2>
+                <dl class="flex flex-wrap gap-3 tabular-nums">
+                    <div
+                        v-for="(count, health) in devices.counts"
+                        :key="health"
+                        class="flex items-center gap-1"
+                    >
+                        <dt>{{ $t(healthLabel[health]) }}</dt>
+                        <dd class="font-medium">{{ formatNumber(count) }}</dd>
+                    </div>
+                </dl>
+            </div>
+            <ul v-if="devices.attention.length" class="divide-y">
+                <li v-for="device in devices.attention" :key="device.uuid">
+                    <Link
+                        :href="
+                            screenLinks.extensionDevice(
+                                device.extension_key,
+                                device.uuid,
+                            )
+                        "
+                        class="flex flex-wrap items-center gap-2 py-2 hover:underline"
+                    >
+                        <span class="mr-auto wrap-anywhere">{{
+                            device.name
+                        }}</span>
+                        <StatusBadge
+                            :tone="healthTone[device.health]"
+                            :label="healthLabel[device.health]"
+                        />
+                        <StatusBadge v-bind="deviceStatus(device)" />
+                    </Link>
+                </li>
+            </ul>
+        </section>
+
         <nav class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div v-for="group in menu" :key="group.title">
                 <h2 class="mb-1 font-semibold">{{ t(group.title) }}</h2>
