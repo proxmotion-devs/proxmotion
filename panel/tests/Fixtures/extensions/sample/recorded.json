@@ -1,0 +1,30 @@
+{
+    "GET /redfish/v1/Chassis/1": {
+        "json": {
+            "Manufacturer": "Example",
+            "Model": "X1",
+            "SerialNumber": "SN-0001"
+        }
+    },
+    "GET /redfish/v1/Chassis/1/Thermal": {
+        "json": {
+            "Temperatures": [
+                {
+                    "Name": "Inlet",
+                    "ReadingCelsius": 24,
+                    "Status": { "Health": "OK" }
+                },
+                {
+                    "Name": "CPU 1",
+                    "ReadingCelsius": 91.5,
+                    "Status": { "Health": "Critical" }
+                },
+                {
+                    "Name": "CPU 2",
+                    "ReadingCelsius": null,
+                    "Status": { "State": "Absent" }
+                }
+            ]
+        }
+    }
+}

@@ -1,0 +1,25 @@
+{
+    "format": 1,
+    "id": "sample-sensors",
+    "name": "Sample sensors",
+    "version": "1.0.0",
+    "publisher": "example",
+    "api": "1.0",
+    "namespace": "Example\\Sensors",
+    "description": {
+        "en": "Reads the temperatures, fans and power supplies of a chassis over Redfish.",
+        "tr": "Bir kasanın sıcaklık, fan ve güç kaynaklarını Redfish ile okur."
+    },
+    "connection": { "scheme": "https", "port": 443, "auth": "basic" },
+    "requests": ["GET /redfish/v1/*"],
+    "settings": [
+        {
+            "key": "chassis",
+            "type": "text",
+            "label": { "en": "Chassis", "tr": "Kasa" },
+            "default": "1"
+        }
+    ],
+    "interval_seconds": 300,
+    "timeout_seconds": 60
+}

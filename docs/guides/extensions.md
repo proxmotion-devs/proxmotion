@@ -1,0 +1,119 @@
+# Writing a panel extension
+
+An extension teaches the panel to read a kind of device, for example a server's management controller or a
+NAS. This guide is for authors. What extensions may do and why is in
+[ADR 0109](../adr/0109-extensions.md).
+
+> The panel cannot install extensions yet. 1.1.0-beta.12 has the contract and a command to check an
+> extension while you write it; packages and installation follow in the next betas.
+
+## Files
+
+```
+sample-sensors/
+├── extension.json      the manifest
+├── src/Extension.php   the class the panel calls, in the namespace of the manifest
+├── src/…               more classes, one per file, found by their name
+└── recorded.json       answers of a device for checks (optional)
+```
+
+A complete example is in
+[`panel/tests/Fixtures/extensions/sample`](../../panel/tests/Fixtures/extensions/sample).
+
+## The manifest
+
+```json
+{
+    "format": 1,
+    "id": "sample-sensors",
+    "name": "Sample sensors",
+    "version": "1.0.0",
+    "publisher": "example",
+    "api": "1.0",
+    "namespace": "Example\\Sensors",
+    "description": { "en": "Reads temperatures over Redfish.", "tr": "Sıcaklıkları Redfish ile okur." },
+    "connection": { "scheme": "https", "port": 443, "auth": "basic" },
+    "requests": ["GET /redfish/v1/*"],
+    "settings": [
+        { "key": "chassis", "type": "text", "label": { "en": "Chassis" }, "default": "1" }
+    ],
+    "interval_seconds": 300,
+    "timeout_seconds": 60
+}
+```
+
+- `connection.auth`: `basic` and `digest` are done by the panel. With `custom` the extension signs in
+  itself with placeholders (below). `none` sends no credentials.
+- `requests`: everything the extension may send, `GET` or `POST`. `*` stands for the rest of a path, or
+  for one value in a query (`GET /info.cgi?part=disks&sid=*`). A `POST` must be exact. Ask only for what
+  you read: administrators see this list.
+- `settings`: extra fields of a device, of type `text`, `number`, `boolean` or `select` (with `options`).
+  Address, port, user name and password are always asked for by the panel. Never add a setting for a
+  secret.
+- `interval_seconds`: 60 to 86400. `timeout_seconds`: 5 to 300 for one whole reading.
+
+## The code
+
+```php
+final class Extension implements DeviceExtension
+{
+    public function collect(Device $device): Observation
+    {
+        $chassis = $device->json('/redfish/v1/Chassis/1') ?? throw new CollectFailed('The device has no such chassis.');
+
+        return (new Observation)
+            ->device(vendor: $chassis['Manufacturer'] ?? null, serial: $chassis['SerialNumber'] ?? null)
+            ->component('temperature', 'inlet', 'Inlet', 'ok')
+            ->metric('temperature.inlet', 'Inlet', 24.0, 'celsius', 'inlet')
+            ->remember(['readings' => ($device->state['readings'] ?? 0) + 1]);
+    }
+}
+```
+
+All classes are in `Proxmotion\Extension`; the panel provides them.
+
+- `$device->json($path)` gives the decoded answer, or `null` for a 404. `get()` and `post()` give the
+  status, headers and body.
+- **Leave out what the device does not report.** Never send 0 for a missing reading.
+- Units: `celsius`, `percent`, `rpm`, `watt`, `kwh`, `volt`, `ampere`, `bytes`, `bytes_per_second`,
+  `seconds`, `count`. Kinds of parts: `cpu`, `memory`, `temperature`, `fan`, `psu`, `disk`, `raid`,
+  `volume`, `network`, `battery`, `system`, `other`. Health: `ok`, `warning`, `critical`, `unknown`.
+- Labels and problems are English.
+- `remember()` keeps up to 64 KB for the next reading, for example the last counter.
+- Throw `CollectFailed` with one sentence for the administrator. An unanswered request and a refused
+  password are reported without your help.
+
+### Signing in yourself
+
+You never get the user name or password. Write a placeholder where it belongs; the panel fills it in while
+it sends the request:
+
+```php
+$device->post('/login', json_encode([
+    'user' => Device::secret('username', 'json'),
+    'password' => Device::secret('password', 'json'),
+]), ['Content-Type' => 'application/json']);
+```
+
+The second argument says how to escape the value: `raw`, `json`, `form`, `base64` or `base64form`. You may
+set the headers `Accept`, `Content-Type`, `Cookie`, `X-Auth-Token`, `OData-Version` and
+`X-Requested-With`.
+
+### What does not exist
+
+The code runs in a process without files, network, commands, environment or database. Calling something
+like `file_get_contents()` or `curl_init()` fails with *undefined function*. Arrays, strings, numbers,
+dates, JSON, hashes and regular expressions work. Everything printed is dropped.
+
+## Checking it
+
+Inside `panel/`:
+
+```bash
+php artisan extensions:check <directory>                                # the manifest
+php artisan extensions:check <directory> --recorded=<directory>/recorded.json   # one reading, from a file
+php artisan extensions:check <directory> --host=192.0.2.10 --username=monitor --public-key=sha256//…
+```
+
+The last one reads a real device once and asks for the password. It prints what was found and stores
+nothing. Record answers without serial numbers, addresses or names of real customers.

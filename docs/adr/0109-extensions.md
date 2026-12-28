@@ -1,0 +1,86 @@
+# ADR 0109 — Optional panel extensions
+
+- **Status** Accepted for 1.1.0-beta.12 on 2026-12-28. This beta has the decisions, the manifest, the
+  separate process and the check for authors. Packages, the Extension Center, the lifecycle, trust,
+  integration and recovery follow in betas 13 to 18, each in a section added here.
+
+## 1. What an extension is
+
+An extension reads one kind of device next to the panel, such as a server's management controller or a
+NAS, and reports what it found. The first two are IPMI and QNAP. An extension reads; it never changes a
+Proxmox server, a customer's VPS or billing. App recipes (ADR 0042) run inside a VPS and billing modules
+(ADR 0056) on the billing server: neither is an extension.
+
+Extensions are optional. The panel provisions servers the same way with none installed, with one that
+fails, and with a device that does not answer.
+
+## 2. The extension decides, the panel acts
+
+An extension is a directory with `extension.json` and PHP classes under `src/`. The manifest names the
+publisher, the version, the extension API it needs, the settings of a device, and **every request the
+extension may send**, for example `GET /redfish/v1/*`. A `POST` names its exact path, because some
+devices sign in that way. The administrator sees this list before anything is installed.
+
+`collect(Device): Observation` is the only function the panel calls. It gets the settings, the state it
+returned last time and the time. It returns the device's identity, measured values, parts with their
+health, and a new state. Whatever it wants from the device it asks the panel for.
+
+The panel stores the results in its own tables and draws them with its own components. Extensions bring no
+database migrations, no routes and no JavaScript, so they look the same in every theme and a removed
+extension leaves nothing running. Labels are English with translations in the package.
+
+## 3. What keeps an extension in its place
+
+The first line is trust: only packages signed by a publisher the administrator accepted can be installed
+(beta.16). The second line limits what a faulty or malicious extension reaches:
+
+- It runs in a **process of its own**, started for one reading and ended after it, never inside the web
+  server or the queue worker. The process has no `php.ini`, no shared PHP extensions, an empty
+  environment, 64 MB of memory and a time limit.
+- Only the PHP functions listed in `ExtensionProcess::FUNCTIONS` exist in it. The list is an allow-list:
+  a function that a newer PHP adds is missing until someone adds it. There is no function for commands,
+  files, sockets or name lookups. `open_basedir` limits classes that open files to the extension's own
+  directory, and URLs cannot be opened. Such a class could still write there, so packages are installed
+  read-only and compared with their signature before each run (beta.13).
+- **The panel sends the requests**, and only those the manifest lists, to the address the administrator
+  entered. That address is looked up once per reading and may not be the panel itself, link-local or a
+  metadata service. Redirects and proxies are off, an answer may have 4 MB, and there are at most 300
+  requests per reading.
+- **The extension never sees the credentials.** It writes `Device::secret('password')`, a placeholder
+  that the panel replaces while sending. The device itself can still echo a password into an answer; an
+  extension could then return it in its observation. Accounts for monitoring should therefore be
+  read-only.
+- Management controllers usually have certificates of their own. A device is trusted by its public key
+  instead of by an authority when the administrator pinned one. Certificate checks are never just off.
+
+These limits are not a virtual machine: a flaw in PHP itself could break them, and the process runs as the
+same system user as the panel. That is why an extension still has to come from a trusted publisher. A
+container or a system user per extension would be stronger, but the native install and the containers give
+the panel no right to create either, and giving it that right would cost more than it protects.
+
+## 4. Results are input
+
+`Observation::check()` accepts known units and kinds of parts, finite numbers and texts of limited length,
+at most 500 of each, and 64 KB of state. Anything else fails the reading. A value the device does not
+report is left out; zero means zero.
+
+A failed reading is one of four: `unreachable` (no answer), `denied` (user name or password refused),
+`failed` (the extension explains why), `crashed` (the extension is broken, too slow or answered nonsense).
+Only the last one is the extension's fault, so the panel can tell a broken NAS from a broken extension.
+
+## 5. Compatibility
+
+`api` in the manifest is the version of this contract, now `1.0`. A panel runs extensions of the same
+major version that need no newer minor version. A minor version only adds; a changed meaning is a new
+major version.
+
+HTTP is the only protocol of API 1.0. SNMP, which the QNAP plan prefers, needs a PHP extension that the
+installs do not have; it is decided with that extension (beta.23).
+
+## 6. Not chosen
+
+- **Laravel packages inside the panel**, the usual way for PHP applications: one line of an extension
+  could read `APP_KEY` and every Proxmox token, and a fatal error would take the panel down.
+- **A container per extension:** the panel would need the Docker socket, which is root on the host.
+- **WebAssembly or another language runtime:** a new dependency for both install paths, and authors would
+  lose PHP.

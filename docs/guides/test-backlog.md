@@ -2850,6 +2850,13 @@ three-node cluster, unless noted.
 - [ ] **SC2** — The outlook of a storage and the chart after several weeks of samples. Tests cover it.
 - [ ] **SC3** — A storage of a vendor's plugin in *Storage capabilities*. Tests cover it.
 
+### 20.2z Extensions: contract and process (ADR 0109)
+
+- [x] ~~**EX1** — One reading over HTTPS with a pinned key, a wrong key, no key and a wrong password.~~
+  (2026-12-28, against a small TLS server on another address, not a vendor's device. Guzzle refused to pin a
+  key, so requests to devices have a transport of their own.)
+- [ ] **EX2** — The same in the production image and in a native install, whose PHP differs.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

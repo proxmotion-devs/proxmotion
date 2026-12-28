@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Console\Commands;
+
+use App\Domain\Extensions\DeviceConnection;
+use App\Domain\Extensions\ExtensionFailure;
+use App\Domain\Extensions\ExtensionManifest;
+use App\Domain\Extensions\ExtensionProcess;
+use App\Domain\Extensions\InvalidExtension;
+use App\Domain\Extensions\RecordedDevice;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+
+#[Signature('extensions:check
+    {path : The directory of the extension}
+    {--recorded= : A file with recorded answers of a device}
+    {--host= : Read this device instead}
+    {--port= : Its port, else the one of the manifest}
+    {--username= : Its user name; the password is asked for}
+    {--public-key= : The TLS key of the device to trust, sha256//...}
+    {--setting=* : A setting, key=value}')]
+#[Description('Check an extension and read a device with it once, for authors (docs/adr/0109)')]
+class CheckExtension extends Command
+{
+    public function handle(ExtensionProcess $process): int
+    {
+        $path = $this->argument('path');
+        $path = rtrim(is_string($path) ? $path : '', '/\\');
+
+        try {
+            $manifest = ExtensionManifest::parse((string) @file_get_contents($path.'/'.ExtensionManifest::FILE));
+        } catch (InvalidExtension $e) {
+            array_map($this->components->error(...), $e->problems);
+
+            return self::FAILURE;
+        }
+        if (! $manifest->isSupported()) {
+            $this->components->error("The extension needs API {$manifest->api}; this panel has ".ExtensionManifest::API.'.');
+
+            return self::FAILURE;
+        }
+        $this->components->info("{$manifest->name} {$manifest->version}: the manifest is valid.");
+
+        $recorded = $this->option('recorded');
+        $host = $this->option('host');
+        if (! is_string($recorded) && ! is_string($host)) {
+            return self::SUCCESS;
+        }
+        if (is_string($recorded)) {
+            $answers = json_decode((string) @file_get_contents($recorded), true);
+            if (! is_array($answers)) {
+                $this->components->error('The recorded answers are not a JSON file.');
+
+                return self::FAILURE;
+            }
+            $device = new RecordedDevice($answers);
+        } else {
+            $username = $this->option('username');
+            $username = is_string($username) ? $username : '';
+            $key = $this->option('public-key');
+            $device = new DeviceConnection($manifest, (string) $host, (int) ($this->option('port') ?: $manifest->port), $username,
+                $username === '' ? '' : (string) $this->secret('Password of the device'), is_string($key) ? $key : null);
+        }
+
+        $settings = array_column($manifest->settings, 'default', 'key');
+        /** @var list<string> $given */
+        $given = $this->option('setting');
+        foreach ($given as $setting) {
+            [$name, $value] = [...explode('=', $setting, 2), ''];
+            $settings[$name] = $value;
+        }
+
+        try {
+            $found = $process->collect($path, $manifest, $device, $settings);
+        } catch (ExtensionFailure $e) {
+            $this->components->error("{$e->kind}: {$e->getMessage()}");
+
+            return self::FAILURE;
+        }
+
+        $this->components->twoColumnDetail('Device', implode(' · ', $found->device));
+        foreach ($found->components as $component) {
+            $this->components->twoColumnDetail("{$component['kind']}: {$component['label']}", $component['health'].($component['problem'] === null ? '' : " ({$component['problem']})"));
+        }
+        foreach ($found->metrics as $metric) {
+            $this->components->twoColumnDetail("{$metric['key']}: {$metric['label']}", "{$metric['value']} {$metric['unit']}");
+        }
+
+        return self::SUCCESS;
+    }
+}

@@ -89,9 +89,16 @@ test('app code never leaves debug calls behind', function (): void {
 test('app code never uses dangerous execution or unserialize functions', function (): void {
     $found = findForbiddenCallsInApp(['eval', 'exec', 'shell_exec', 'passthru', 'system', 'proc_open', 'popen', 'unserialize']);
 
-    // One exception: ResumableHash loads a HashContext, and nothing else, from an encrypted checkpoint.
-    expect($found)->toHaveCount(1)
-        ->and($found[0])->toMatch('#^Domain/Backups/ResumableHash\.php:\d+ calls unserialize\(\)$#');
+    // Named one by one, so that any other call fails here. ResumableHash loads a HashContext, and nothing else,
+    // from an encrypted checkpoint. ExtensionProcess starts PHP itself for the restricted process of an extension
+    // and to list its functions: the command as an array, without a shell or environment (docs/adr/0109).
+    $found = array_map(fn (string $call): string => (string) preg_replace('/:\d+ /', ' ', $call), $found);
+    sort($found);
+    expect($found)->toBe([
+        'Domain/Backups/ResumableHash.php calls unserialize()',
+        'Domain/Extensions/ExtensionProcess.php calls proc_open()',
+        'Domain/Extensions/ExtensionProcess.php calls proc_open()',
+    ]);
 });
 
 test('every billing API v1 route enforces token auth, billing scope, and an explicit API scope', function (): void {
