@@ -7,6 +7,7 @@ namespace Tests\Feature\Admin;
 use App\Domain\Networking\GenerateIpAddresses;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Models\CephCluster;
 use App\Models\Cluster;
 use App\Models\IpAddress;
 use App\Models\IpPool;
@@ -46,7 +47,7 @@ class ScaleTest extends TestCase
     {
         foreach ([
             '/admin', '/admin/servers', '/admin/tasks', '/admin/clusters', '/admin/locations', '/admin/ip-pools', '/admin/packages',
-            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/maintenance-windows', '/admin/node-disks', '/admin/node-pools', '/admin/network-storages', '/admin/san', '/admin/errors', '/admin/activity',
+            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/maintenance-windows', '/admin/node-disks', '/admin/node-pools', '/admin/network-storages', '/admin/san', '/admin/ceph', '/admin/errors', '/admin/activity',
             '/admin/notifications', '/admin/servers/create', '/admin/servers/bulk/create', '/admin/servers/operations',
             '/admin/servers/operations/create?kind=move&node={node}', '/admin/reports/capacity', '/admin/reports/sellable', '/admin/reports/forecast',
             '/admin/reports/traffic', '/admin/reports/servers', '/admin/reports/operations', '/admin/search?search=example',
@@ -115,6 +116,10 @@ class ScaleTest extends TestCase
             ])->save();
 
             foreach ($nodes as $node) {
+                CephCluster::query()->where('cluster_id', $node->cluster_id)->existsOr(fn () => (new CephCluster)->forceFill([
+                    'cluster_id' => $node->cluster_id, 'osds' => [['id' => 0, 'host' => $node->name, 'version' => '20.2.5']],
+                    'status_read_at' => now(), 'usage_read_at' => now(),
+                ])->save());
                 (new SanLun)->forceFill([
                     'node_id' => $node->id, 'wwid' => "3600{$octet}", 'devpath' => '/dev/mapper/san', 'usage' => 'lvm', 'in_use' => true,
                     'storage' => 'san', 'paths_active' => 1, 'paths_total' => 2, 'health' => 'warning', 'is_present' => true,

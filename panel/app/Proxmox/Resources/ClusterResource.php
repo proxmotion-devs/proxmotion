@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Proxmox\Resources;
 
+use App\Proxmox\Data\CephDetails;
 use App\Proxmox\Data\CephStatus;
 use App\Proxmox\Data\ClusterStatus;
 use App\Proxmox\Data\ClusterTask;
@@ -92,6 +93,16 @@ final readonly class ClusterResource
     public function cephStatus(): CephStatus
     {
         return CephStatus::fromArray((array) $this->client->get('/cluster/ceph/status'));
+    }
+
+    /**
+     * The flags set on the Ceph cluster, e.g. noout (docs/adr/0106).
+     *
+     * @return list<string>
+     */
+    public function cephFlags(): array
+    {
+        return CephDetails::flags($this->client->get('/cluster/ceph/flags'));
     }
 
     /**

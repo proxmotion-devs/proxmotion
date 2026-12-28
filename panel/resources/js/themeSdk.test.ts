@@ -77,6 +77,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useBulkOperationPlan',
         'useBulkOperationProgress',
         'useBulkTermination',
+        'useCeph',
         'useClusterDetails',
         'useClusterEditor',
         'useClusterList',

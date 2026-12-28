@@ -22,6 +22,7 @@ use App\Http\Controllers\Admin\BrandingImageController;
 use App\Http\Controllers\Admin\BrowserErrorController;
 use App\Http\Controllers\Admin\BulkOperationController;
 use App\Http\Controllers\Admin\BulkTerminateController;
+use App\Http\Controllers\Admin\CephController;
 use App\Http\Controllers\Admin\ClusterController;
 use App\Http\Controllers\Admin\ConnectionController;
 use App\Http\Controllers\Admin\ContainerTemplateController;
@@ -210,6 +211,7 @@ Route::get('node-disks', [NodeDiskController::class, 'index'])->name('node-disks
 Route::delete('node-disks/{disk}', [NodeDiskController::class, 'destroy'])->name('node-disks.destroy');
 Route::get('network-storages', [NetworkStorageController::class, 'index'])->name('network-storages.index');
 Route::delete('network-storages/{networkStorage}', [NetworkStorageController::class, 'destroy'])->name('network-storages.destroy');
+Route::get('ceph', [CephController::class, 'index'])->name('ceph.index');
 Route::get('san', [SanController::class, 'index'])->name('san.index');
 Route::delete('san/{lun}', [SanController::class, 'destroy'])->name('san.destroy');
 Route::get('node-pools', [NodePoolController::class, 'index'])->name('node-pools.index');

@@ -534,6 +534,12 @@ export {
     type SanLun,
 } from '@/screens/admin/san/Index';
 
+export {
+    useCeph,
+    type Props as CephProps,
+    type CephDetails,
+} from '@/screens/admin/ceph/Index';
+
 export { poolCommand } from '@/lib/nodePools';
 export type { NodePool, NodePoolKind } from '@/types/admin';
 export {

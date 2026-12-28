@@ -32,6 +32,7 @@ import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as disks } from '@/routes/admin/node-disks';
+import { index as ceph } from '@/routes/admin/ceph';
 import { index as san } from '@/routes/admin/san';
 import { index as networkStorages } from '@/routes/admin/network-storages';
 import { index as nodePools } from '@/routes/admin/node-pools';
@@ -111,6 +112,9 @@ export const screenLinks = {
     disks: (node?: string) => disks(node ? { query: { node } } : undefined),
     networkStorages: (cluster?: string) =>
         networkStorages(cluster ? { query: { cluster } } : undefined),
+    /** The Ceph cluster of a cluster, or the first one with a problem. */
+    ceph: (cluster?: string) =>
+        ceph(cluster ? { query: { cluster } } : undefined),
     /** The SAN LUNs of all clusters, or of one. */
     san: (cluster?: string) =>
         san(cluster ? { query: { cluster } } : undefined),

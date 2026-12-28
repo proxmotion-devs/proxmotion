@@ -62,7 +62,6 @@ final readonly class StorageHealthCollector
 
         $check = StorageHealthCheck::fromSettings();
         $configs = $this->configs($client);
-        $this->readCeph($cluster, $client, $configs);
         $shares = $configs === null ? [] : NetworkStorages::store($cluster, $configs);
         $occupied = $shares === [] ? [] : Server::query()->occupying()->where('cluster_id', $cluster->id)
             ->whereNotNull('storage_id')->distinct()->pluck('storage_id')->flip()->all();
@@ -72,6 +71,7 @@ final readonly class StorageHealthCollector
 
         /** @var list<array{0: string, 1?: array<string, string|int>}> $lines */
         $lines = [];
+        array_push($lines, ...CephInventory::read($cluster, $client, $nodes, $online, $configs));
         /** @var array<string, array{rank: int, lines: list<array{0: string, 1?: array<string, string|int>}>}> $shared shared storages appear once per node, but are mailed once: from the node that sees them worst */
         $shared = [];
 
@@ -154,7 +154,8 @@ final readonly class StorageHealthCollector
         return Storage::query()->whereIn('node_id', $nodes)->whereIn('health', $bad)
             ->where(fn (Builder $query) => $query->where('is_available', true)->orWhereNotNull('unavailable_since'))->exists()
             || NodeDisk::query()->whereIn('node_id', $nodes)->where('is_present', true)->whereIn('health', $bad)->exists()
-            || SanLun::query()->whereIn('node_id', $nodes)->whereIn('health', $bad)->exists();
+            || SanLun::query()->whereIn('node_id', $nodes)->whereIn('health', $bad)->exists()
+            || in_array(StorageHealthCheck::ceph($cluster->ceph_health), $bad, true);
     }
 
     /**
@@ -167,33 +168,6 @@ final readonly class StorageHealthCollector
         } catch (ProxmoxException) {
             return null;
         }
-    }
-
-    /**
-     * Only when a storage uses the Ceph cluster Proxmox manages: elsewhere the call
-     * fails. A failed read keeps the last known health.
-     *
-     * @param  array<string, StorageConfig>|null  $configs
-     */
-    private function readCeph(Cluster $cluster, ProxmoxClient $client, ?array $configs): void
-    {
-        if ($configs === null) {
-            return;
-        }
-
-        if (! collect($configs)->contains(fn (StorageConfig $config) => $config->usesManagedCeph())) {
-            $cluster->forceFill(['ceph_health' => null, 'ceph_checks' => null])->save();
-
-            return;
-        }
-
-        try {
-            $ceph = $client->cluster()->cephStatus();
-        } catch (ProxmoxException) {
-            return;
-        }
-
-        $cluster->forceFill(['ceph_health' => $ceph->health, 'ceph_checks' => $ceph->checks])->save();
     }
 
     /**
