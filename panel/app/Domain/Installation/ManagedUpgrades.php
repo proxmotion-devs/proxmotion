@@ -27,7 +27,7 @@ class ManagedUpgrades
     /** Every check of the Update Center passes for this target (ADR 0069). */
     protected function preflightPassed(string $target, string $channel): bool
     {
-        return array_filter($this->preflight->check($target, $this->updates->newerVersions($channel)), fn (array $check): bool => $check['status'] !== 'ok') === [];
+        return UpgradePreflight::passed($this->preflight->check($target, $this->updates->newerVersions($channel)));
     }
 
     public function queue(User $user, string $target, string $channel, string $plan, int $confirmedAt): void

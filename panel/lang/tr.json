@@ -5303,5 +5303,17 @@
     "It uses no encryption. The saved sign-ins are deleted and the devices are not read until you enter them again.": "Şifreleme kullanmıyor. Kayıtlı oturum bilgileri silinir ve siz yeniden girene kadar aygıtlar okunmaz.",
     "Another version was installed meanwhile. Look at the package again.": "Bu arada başka bir sürüm kuruldu. Paketi yeniden inceleyin.",
     "The catalog no longer approves this package. Look at it again.": "Katalog bu paketi artık onaylamıyor. Paketi yeniden inceleyin.",
-    "The extensions of the publisher may run again.": "Yayıncının eklentileri yeniden çalışabilir."
+    "The extensions of the publisher may run again.": "Yayıncının eklentileri yeniden çalışabilir.",
+    "The panel no longer has that version. Reload the page.": "Panelde o sürüm artık yok. Sayfayı yenileyin.",
+    "The extension is back on its previous version.": "Eklenti önceki sürümüne döndü.",
+    "Go back to version :version": ":version sürümüne dön",
+    "Go back to the previous version": "Önceki sürüme dön",
+    "Go back": "Geri dön",
+    "Version :version cannot be used again:": ":version sürümü yeniden kullanılamaz:",
+    "Go back to version :version of :name? The devices and their history stay. Version :current is deleted from the panel and can be installed again.": ":name, :version sürümüne dönsün mü? Aygıtlar ve geçmişleri kalır. :current sürümü panelden silinir, yeniden yüklenebilir.",
+    "That version connects without encryption. The saved sign-ins of the devices are deleted and the devices are switched off until you enter them again.": "O sürüm şifrelemesiz bağlanır. Aygıtların kayıtlı giriş bilgileri silinir ve siz yeniden girene kadar aygıtlar kapatılır.",
+    "No extensions are installed.": "Yüklü eklenti yok.",
+    "Every installed extension fits.": "Yüklü eklentilerin hepsi uyuyor.",
+    "Not made for :version: :names. They read nothing until a version that fits is installed; their devices and history stay.": ":version için yapılmamış: :names. Uygun bir sürüm yüklenene kadar hiçbir şey okumazlar; aygıtları ve geçmişleri kalır.",
+    "Not made for :version: :names. They read nothing until a version that fits is installed; their devices and history stay. The catalog has: :updates.": ":version için yapılmamış: :names. Uygun bir sürüm yüklenene kadar hiçbir şey okumazlar; aygıtları ve geçmişleri kalır. Katalogda olanlar: :updates."
 }

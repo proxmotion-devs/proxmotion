@@ -121,6 +121,16 @@ describe.each([
                 enabled: true,
                 problem: null,
                 details: null,
+                previous: {
+                    version: '0.9.0',
+                    problems: [
+                        {
+                            key: 'It needs a newer version of the panel.',
+                            params: {},
+                        },
+                    ],
+                    unencrypted: false,
+                },
             },
             devices: { data: [device], links: [], total: 1, last_page: 1 },
             form: null,
@@ -131,6 +141,8 @@ describe.each([
         expect(text).toContain('Rack UPS');
         expect(text).toContain('Critical');
         expect(text).toContain('Answers');
+        expect(text).toContain('Go back to version 0.9.0');
+        expect(text).toContain('It needs a newer version of the panel.');
     });
 
     it('draws a device with its parts and figures', async () => {

@@ -25,11 +25,13 @@ it('asks for the password before any change', () => {
     page.add();
     page.setEnabled(false);
     page.askUninstall();
+    page.askRollback();
     page.askDelete();
     expect(page.adding.value).toBe(false);
     expect(page.uninstalling.value).toBe(false);
     expect(page.deleting.value).toBe(false);
-    expect(visit).toHaveBeenCalledTimes(4);
+    expect(page.goingBack.value).toBe(false);
+    expect(visit).toHaveBeenCalledTimes(5);
     for (const [route] of visit.mock.calls)
         expect(route.url).toContain('unlock-extensions?extension=ups');
 });
@@ -42,6 +44,24 @@ it('disables the extension and says why that was refused', () => {
     expect(options.data).toEqual({ enabled: false });
     options.onError({ package: 'Other extensions need it.' });
     expect(refusal.value).toBe('Other extensions need it.');
+});
+
+it('goes back to the version the administrator saw', () => {
+    const shown = props();
+    shown.extension.previous = {
+        version: '1.0.0',
+        problems: [],
+        unencrypted: false,
+    };
+    const { askRollback, goBack, goingBack } = useExtension(shown);
+    askRollback();
+    expect(goingBack.value).toBe(true);
+    expect(visit).not.toHaveBeenCalled();
+    goBack();
+    const [route, options] = visit.mock.calls[0];
+    expect(route.url).toContain('/admin/extensions/ups/rollback');
+    expect(options.data).toEqual({ version: '1.0.0' });
+    expect(goingBack.value).toBe(false);
 });
 
 it('deletes the history only once its key was typed', () => {

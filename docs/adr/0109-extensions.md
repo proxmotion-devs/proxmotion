@@ -229,3 +229,22 @@ For this event the panel queues messages before the second commit. A worker chec
 a locking read, waiting for the transaction to finish. A job left behind by a rollback has no delivery
 and sends nothing. Once a mail server or chat has accepted a message, retries after a lost acknowledgement
 have the same limitations as other notifications (ADR 0096).
+
+## 12. Recovery (1.1.0-beta.18)
+
+- **Going back.** The panel keeps the package of the version an update replaced. *Go back to version …* returns
+  to it. The files are written from that package and checked against its signature first, so a damaged package
+  leaves the current version running. The newer version is then deleted, which lets it be installed again.
+  Nothing of the newer version is read, so this also gets rid of one that is damaged or that the panel cannot
+  read. It is refused when the older version does not fit the panel, was revoked, or breaks another extension.
+- **Devices.** They stay with their settings and history. What `remember()` kept is deleted, since only the newer
+  version is known to understand it. If the older version connects without encryption, the sign-ins are
+  deleted and the devices paused, as for an update that does this.
+- **A database is never migrated by an extension**, so there is no schema to take back. Values in the settings are
+  read through the manifest that runs: unknown ones are left out, those that do not fit become the default.
+- **Before a panel upgrade** *Updates* names the installed extensions that were not made for the chosen version,
+  and the versions of the catalog that were. This is only a warning, also for upgrades from the page: an
+  extension that does not fit stops reading and the panel runs without it, and it must never keep a security
+  fix from being installed. `proxmotion:upgrade` names them again once it is done, and never fails because of them.
+- **After restoring a panel backup** or moving to another host the files are missing. They are written again from
+  the packages in the database at the next reading (§8), without a download.

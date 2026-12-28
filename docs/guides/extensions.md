@@ -168,6 +168,15 @@ A saved value that no longer fits its field is replaced by the default. Give a n
 default, or the devices stop until someone fills it in. What `remember()` kept is handed to the new version,
 so check it before you use it.
 
+### When a new version causes trouble
+
+*Go back to version …* on the page of the extension returns to the version before the last update. The devices and
+their history stay; what the extension remembered between readings is deleted. The button is disabled with the reason when
+that version does not fit the panel, was revoked or would break another extension. Only one version is kept.
+
+Before you upgrade the panel, look at *Extensions* under *Updates → Before the upgrade*. It names the extensions that were
+not made for the new version. The upgrade works anyway; those extensions read nothing until you install a version that fits.
+
 ## Getting into the catalog
 
 Open a pull request that adds your extension to `extensions/catalog.json`: its description, and for each version

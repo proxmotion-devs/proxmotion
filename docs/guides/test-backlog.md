@@ -2874,6 +2874,9 @@ three-node cluster, unless noted.
   all three themes: the extension stopped and ran again.)
 - [ ] **EX11** — A device gets worse, stops answering and recovers: *Devices*, the dashboard, the bell, the node page,
   the report and one message each by email and chat. Tests cover it with faked delivery.
+- [ ] **EX12** — Going back to the version before an update with a real device, and a panel upgrade with an extension
+  that does not fit the new version: named before and after, the panel working without it. Tests cover both with faked devices.
+- [ ] **EX13** — A panel backup with extensions restored on another host: the files written again and the devices read.
 
 ### 20.3 Totals with the audit
 

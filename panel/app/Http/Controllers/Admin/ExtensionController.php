@@ -123,6 +123,17 @@ final class ExtensionController extends Controller
         return back();
     }
 
+    /** Goes back to the version the last update replaced. */
+    public function rollback(Request $request, Extension $extension, #[CurrentUser] User $user): RedirectResponse
+    {
+        $version = (string) $request->validate(['version' => 'required|string|max:50'])['version'];
+        $from = $this->checked(fn () => $this->extensions->rollback($extension, $version));
+        AuditLog::record('extension.rolled_back', $user, $extension, ['extension' => $extension->key, 'from' => $from, 'to' => $version], $request->ip());
+        $this->toast('success', 'The extension is back on its previous version.');
+
+        return back();
+    }
+
     public function destroy(Request $request, Extension $extension, #[CurrentUser] User $user): RedirectResponse
     {
         $this->checked(fn () => $this->extensions->uninstall($extension));

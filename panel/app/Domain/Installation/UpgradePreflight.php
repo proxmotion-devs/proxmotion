@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Installation;
 
+use App\Domain\Extensions\Extensions;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Enums\AppInstallationStatus;
 use App\Enums\AppRunStatus;
@@ -26,7 +27,7 @@ final class UpgradePreflight
 {
     public const int MIN_FREE_BYTES = 1024 ** 3;
 
-    public function __construct(private Requirements $requirements, private Migrator $migrator) {}
+    public function __construct(private Requirements $requirements, private Migrator $migrator, private Extensions $extensions) {}
 
     /**
      * @param  list<string>  $eligible  versions offered on the channel
@@ -41,7 +42,19 @@ final class UpgradePreflight
             $this->disk(),
             $this->backup(),
             $this->operations(),
+            $this->extensions($target),
         ];
+    }
+
+    /**
+     * Whether the panel may start the upgrade itself. An extension that does not fit is
+     * only named: it stops reading, and nothing may keep a fix from being installed.
+     *
+     * @param  list<Check>  $checks
+     */
+    public static function passed(array $checks): bool
+    {
+        return array_all($checks, fn (array $check): bool => $check['status'] === 'ok' || $check['key'] === 'extensions');
     }
 
     /**
@@ -165,6 +178,23 @@ final class UpgradePreflight
         return $count === 0
             ? $this->result('operations', 'Running operations', 'ok', 'Nothing is running.')
             : $this->result('operations', 'Running operations', 'warning', ':count operations are running. Maintenance mode pauses them; they continue after the upgrade.', ['count' => $count]);
+    }
+
+    /** @return Check */
+    private function extensions(?string $target): array
+    {
+        $panel = $target ?? (string) config('proxmotion.version');
+        ['installed' => $installed, 'unfit' => $unfit] = $this->extensions->unfitFor($panel);
+        if ($unfit === []) {
+            return $this->result('extensions', 'Extensions', 'ok', $installed === 0 ? 'No extensions are installed.' : 'Every installed extension fits.');
+        }
+        $updates = array_filter($unfit);
+        $replace = ['version' => $panel, 'names' => implode(', ', array_keys($unfit))];
+
+        return $updates === []
+            ? $this->result('extensions', 'Extensions', 'warning', 'Not made for :version: :names. They read nothing until a version that fits is installed; their devices and history stay.', $replace)
+            : $this->result('extensions', 'Extensions', 'warning', 'Not made for :version: :names. They read nothing until a version that fits is installed; their devices and history stay. The catalog has: :updates.',
+                [...$replace, 'updates' => implode(', ', array_map(fn (string $name, string $version): string => "{$name} {$version}", array_keys($updates), $updates))]);
     }
 
     private function gib(int $bytes): string

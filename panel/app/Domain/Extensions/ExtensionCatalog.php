@@ -152,10 +152,10 @@ final class ExtensionCatalog
      * @param  Listed  $listed
      * @return Release|null
      */
-    public function newest(array $listed): ?array
+    public function newest(array $listed, ?string $panel = null): ?array
     {
         $fit = array_filter($listed['versions'], fn (array $release): bool => $this->revoked($listed['key'], $release['digest']) === null
-            && ExtensionManifest::fits($release['panel'], (string) config('proxmotion.version')));
+            && ExtensionManifest::fits($release['panel'], $panel ?? (string) config('proxmotion.version')));
         usort($fit, fn (array $a, array $b): int => version_compare($b['version'], $a['version']));
 
         return $fit[0] ?? null;

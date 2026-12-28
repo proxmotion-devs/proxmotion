@@ -38,7 +38,7 @@ export type ExtensionDetails = {
 };
 
 /** An English key with its values. */
-type Message = { key: string; params: Record<string, string> };
+export type Message = { key: string; params: Record<string, string> };
 
 /** Why its publisher is believed, or not (docs/adr/0109 §10). */
 export type ExtensionTrust =

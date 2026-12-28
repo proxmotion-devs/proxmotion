@@ -314,6 +314,7 @@ final class RoutePermissions
             'admin.extensions.catalog' => P::ExtensionsManage,
             'admin.extensions.publisher' => P::ExtensionsManage,
             'admin.extensions.repair' => P::ExtensionsManage,
+            'admin.extensions.rollback' => P::ExtensionsManage,
             'admin.extensions.destroy' => P::ExtensionsManage,
             'admin.extensions.state' => P::ExtensionsManage,
             'admin.extensions.history.destroy' => P::ExtensionsManage,

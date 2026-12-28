@@ -32,20 +32,9 @@ final readonly class Extensions
     public function objections(ExtensionPackage $package): array
     {
         $manifest = $package->manifest;
-        $found = [];
-        if (! $manifest->isSupported()) {
-            $found[] = ['key' => 'It needs a newer version of the panel.', 'params' => []];
-        } elseif (! $manifest->fitsPanel((string) config('proxmotion.version'))) {
-            $found[] = ['key' => 'It was made for panel versions :range.', 'params' => ['range' => (string) $manifest->panel]];
-        }
-        $refusal = $this->publishers->refusal($package->publicKey, $package->digest);
-        if ($refusal !== null) {
-            $found[] = $refusal;
-        } elseif ($this->catalog->impersonates($manifest->publisher, $package->publicKey)) {
+        $found = $this->misfits($manifest, $package->publicKey, $package->digest);
+        if ($this->publishers->refusal($package->publicKey, $package->digest) === null && $this->catalog->impersonates($manifest->publisher, $package->publicKey)) {
             $found[] = ['key' => 'It names the publisher :name, but is not signed with the key of that publisher.', 'params' => ['name' => $manifest->publisher]];
-        }
-        foreach ($manifest->missing($this->installedVersions()) as $id => $range) {
-            $found[] = ['key' => 'It needs the extension :id :range.', 'params' => ['id' => $id, 'range' => $range]];
         }
         $extension = Extension::query()->where('key', $manifest->id)->first();
         if ($extension !== null && ! hash_equals($extension->public_key, $package->publicKey)) {
@@ -56,14 +45,147 @@ final readonly class Extensions
             if (version_compare($manifest->version, $current, '<=')) {
                 $found[] = ['key' => 'Version :version is installed. Choose a newer one.', 'params' => ['version' => $current]];
             }
-            foreach ($this->dependants($manifest->id) as $other) {
-                if (isset($other->missing([$manifest->id => $manifest->version])[$manifest->id])) {
-                    $found[] = ['key' => ':name needs version :range of it.', 'params' => ['name' => $other->name, 'range' => $other->dependencies[$manifest->id]]];
-                }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Why a version cannot run here, whether it is installed or gone back to.
+     *
+     * @return list<array{key: string, params: array<string, string>}>
+     */
+    private function misfits(ExtensionManifest $manifest, string $publicKey, string $digest): array
+    {
+        $found = [];
+        if (! $manifest->isSupported()) {
+            $found[] = ['key' => 'It needs a newer version of the panel.', 'params' => []];
+        } elseif (! $manifest->fitsPanel((string) config('proxmotion.version'))) {
+            $found[] = ['key' => 'It was made for panel versions :range.', 'params' => ['range' => (string) $manifest->panel]];
+        }
+        $refusal = $this->publishers->refusal($publicKey, $digest);
+        if ($refusal !== null) {
+            $found[] = $refusal;
+        }
+        foreach ($manifest->missing($this->installedVersions()) as $id => $range) {
+            $found[] = ['key' => 'It needs the extension :id :range.', 'params' => ['id' => $id, 'range' => $range]];
+        }
+        foreach ($this->dependants($manifest->id) as $other) {
+            if (isset($other->missing([$manifest->id => $manifest->version])[$manifest->id])) {
+                $found[] = ['key' => ':name needs version :range of it.', 'params' => ['name' => $other->name, 'range' => $other->dependencies[$manifest->id]]];
             }
         }
 
         return $found;
+    }
+
+    /**
+     * The version an update replaced, which rollback() goes back to.
+     *
+     * @return array{version: string, problems: list<array{key: string, params: array<string, string>}>, unencrypted: bool}|null null when none is kept
+     */
+    public function previous(Extension $extension): ?array
+    {
+        $previous = $this->kept($extension);
+        if ($previous === null) {
+            return null;
+        }
+        try {
+            $manifest = $previous->parsedManifest();
+        } catch (InvalidExtension) {
+            return ['version' => $previous->version, 'problems' => [['key' => 'This version of the panel cannot read the extension.', 'params' => []]], 'unencrypted' => false];
+        }
+        try {
+            $scheme = $extension->currentVersion()->select(ExtensionVersion::LISTED)->first()?->parsedManifest()->scheme;
+        } catch (InvalidExtension) {
+            $scheme = null;
+        }
+
+        return [
+            'version' => $previous->version, 'problems' => $this->misfits($manifest, $extension->public_key, $previous->digest),
+            'unencrypted' => $manifest->scheme === 'http' && $scheme !== 'http',
+        ];
+    }
+
+    private function kept(Extension $extension): ?ExtensionVersion
+    {
+        return $extension->current_version_id === null ? null
+            : $extension->versions()->select(ExtensionVersion::LISTED)->whereKeyNot($extension->current_version_id)->latest('id')->first();
+    }
+
+    /**
+     * Goes back to the version the last update replaced. It needs nothing of the
+     * current one, so it also gets rid of a version that cannot be read. The devices
+     * and their history stay; what the newer version remembered of them does not.
+     *
+     * @param  string  $version  the version the administrator agreed to
+     * @return string the version that was given up
+     *
+     * @throws InvalidExtension
+     */
+    public function rollback(Extension $extension, string $version): string
+    {
+        return $this->locked(function () use ($extension, $version): string {
+            $extension = Extension::query()->installed()->find($extension->id);
+            $target = $extension === null ? null : $this->kept($extension);
+            $previous = $extension === null ? null : $this->previous($extension);
+            if ($extension === null || $target === null || $previous === null || $target->version !== $version) {
+                throw new InvalidExtension([__('The panel no longer has that version. Reload the page.')]);
+            }
+            if ($previous['problems'] !== []) {
+                throw new InvalidExtension(array_map(fn (array $o): string => __($o['key'], $o['params']), $previous['problems']));
+            }
+            $given = $extension->current_version_id;
+            $name = (string) $extension->versions()->whereKey($given)->value('version');
+            // Before anything else changes: a stored package that cannot be read leaves the current version running.
+            $this->packages->remove($extension->key, $target->version);
+            $this->write($target, $extension->key);
+            try {
+                DB::transaction(function () use ($extension, $target, $given, $previous): void {
+                    $extension->forceFill(['current_version_id' => $target->id, 'name' => $target->parsedManifest()->name])->save();
+                    // Gone, so that it can be installed again.
+                    $extension->versions()->whereKey($given)->delete();
+                    $extension->devices()->toBase()->update(['state' => null]);
+                    if ($previous['unencrypted']) {
+                        $this->forgetSignIns($extension);
+                    }
+                    $this->interrupt($extension);
+                });
+            } catch (\Throwable $e) {
+                $this->packages->remove($extension->key, $target->version);
+                throw $e;
+            }
+            $this->packages->remove($extension->key, $name);
+
+            return $name;
+        });
+    }
+
+    /**
+     * The installed extensions a version of the panel cannot run, by name, with the
+     * version of the catalog that fits it.
+     *
+     * @return array{installed: int, unfit: array<string, string|null>}
+     */
+    public function unfitFor(string $panel): array
+    {
+        $extensions = Extension::query()->installed()->with(['currentVersion' => fn ($query) => $query->select(ExtensionVersion::LISTED)])->orderBy('name')->get();
+        $unfit = [];
+        foreach ($extensions as $extension) {
+            try {
+                $manifest = $extension->currentVersion?->parsedManifest();
+            } catch (InvalidExtension) {
+                $manifest = null;
+            }
+            if ($manifest !== null && $manifest->isSupported() && $manifest->fitsPanel($panel)) {
+                continue;
+            }
+            $listed = $this->catalog->current()['extensions'][$extension->key] ?? null;
+            $newest = $listed !== null && hash_equals($listed['key'], $extension->public_key) ? $this->catalog->newest($listed, $panel) : null;
+            $unfit[$extension->name] = $newest !== null && version_compare($newest['version'], (string) $extension->currentVersion?->version, '>') ? $newest['version'] : null;
+        }
+
+        return ['installed' => $extensions->count(), 'unfit' => $unfit];
     }
 
     /**
@@ -162,8 +284,7 @@ final readonly class Extensions
                     // Kept: this version and the one before it.
                     $extension->versions()->whereKeyNot($version->id)->when($old !== null, fn ($query) => $query->whereKeyNot($old))->delete();
                     if ($changes['unencrypted'] ?? false) {
-                        $extension->devices()->toBase()->update(['username' => null, 'password' => null, 'is_enabled' => false]);
-                        DeviceAlerts::stop($extension->devices()->pluck('id')->all());
+                        $this->forgetSignIns($extension);
                     }
                     $this->interrupt($extension);
                     $this->publishers->record($manifest->publisher, $package->publicKey, $accepted ? $user : null);
@@ -271,6 +392,13 @@ final readonly class Extensions
             $this->publishers->change($publisher, $trusted);
             Extension::query()->installed()->where('public_key', $publisher->public_key)->get()->each($this->interrupt(...));
         }));
+    }
+
+    /** The sign-ins were entered for an encrypted connection: they are entered again, and the devices enabled. */
+    private function forgetSignIns(Extension $extension): void
+    {
+        $extension->devices()->toBase()->update(['username' => null, 'password' => null, 'is_enabled' => false]);
+        DeviceAlerts::stop($extension->devices()->pluck('id')->all());
     }
 
     /** Ends what is read now, whose result is then dropped, and reads the devices again. */
