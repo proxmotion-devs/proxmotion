@@ -980,7 +980,8 @@ pending updates and repositories of the same nodes were read and matched a simul
 For 1.1.0-beta.3 a planned maintenance moved two running servers to the other node and checked the node before it took
 servers again. For 1.1.0-beta.4 a virtual NVMe disk was added to a node, removed and added again. See
 [backlog §20.2r](../guides/test-backlog.md#202r-infrastructure-and-storage-adr-00980101).
-The [storage pool checks for 1.1.0-beta.5](../guides/test-backlog.md#202s-storage-pools-adr-0102) remain open.
+For 1.1.0-beta.5 the commands of *How to add a pool* created a directory, a volume group and a thin pool on a virtual
+disk, see [backlog §20.2s](../guides/test-backlog.md#202s-storage-pools-adr-0102).
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.

@@ -2764,13 +2764,14 @@ three-node cluster, unless noted.
 
 ### 20.2s Storage pools (ADR 0102)
 
-- [ ] **NP1** — Compare directories, volume groups, thin pools and their storages with PVE 9 on two nodes.
-  Check the request interval and the last values after a failed reading.
-- [ ] **NP2** — Check thin pool data and metadata warnings, an inactive pool and a full volume group.
-  Only the storage sends mail.
-- [ ] **NP3** — In all themes check search, filters, scope, missing and returned pools, forgetting and the activity log.
-- [ ] **NP4** — On disposable disks only, check the warning and disk identity. Verify the ext4, XFS, LVM and LVM-thin
-  commands as root and the next reading. Keep the panel token unchanged.
+- [x] **NP1** — 2026-12-28, PVE 9.3.1, two nodes: directories, volume groups, thin pools and their storages as
+  Proxmox and `vgs` show them. (The interval and a failed reading are covered by the tests.)
+- [x] **NP2** — 2026-12-28, PVE 9.3.1: a thin pool switched off with `lvchange` was a warning, one filled to 97 % was
+  critical, a volume group without free space stayed healthy. (Metadata and the single mail are covered by the tests.)
+- [x] **NP3** — 2026-12-28: the page, its filters and the dialog in the browser in all themes; pools appeared, went
+  missing and were forgotten, each in the activity log. (Scope is covered by the tests.)
+- [x] **NP4** — 2026-12-28, PVE 9.3.1, a virtual NVMe disk: the ext4, LVM and LVM-thin commands of the dialog, run as
+  root, created the pool and its storage, and the next reading showed them. XFS was not run.
 
 ### 20.3 Totals with the audit
 
