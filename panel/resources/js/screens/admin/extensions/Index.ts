@@ -1,6 +1,13 @@
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import { inspect, store, unlock } from '@/routes/admin/extensions';
+import {
+    catalog as refreshCatalog,
+    inspect,
+    publisher as changePublisher,
+    store,
+    unlock,
+} from '@/routes/admin/extensions';
+import { usePendingVisit } from '@/lib/pendingVisit';
 import type { StatusTone } from '@/types/admin';
 
 export type ExtensionCategory =
@@ -30,10 +37,23 @@ export type ExtensionDetails = {
     size: number;
 };
 
+/** An English key with its values. */
+type Message = { key: string; params: Record<string, string> };
+
+/** Why its publisher is believed, or not (docs/adr/0109 §10). */
+export type ExtensionTrust =
+    | 'approved'
+    | 'trusted'
+    | 'verified'
+    | 'unknown'
+    | 'withdrawn'
+    | 'revoked';
+
 export type ExtensionState =
     | 'ready'
     | 'disabled'
     | 'uninstalled'
+    | 'untrusted'
     | 'damaged'
     | 'incompatible';
 
@@ -49,9 +69,11 @@ export type InstalledExtension = {
     failing: number;
     /** Uninstalled ones are listed while their devices and history are kept. */
     state: ExtensionState;
-    /** An English key. */
-    problem: string | null;
+    problem: Message | null;
     details: ExtensionDetails | null;
+    /** The newer version the catalog has. */
+    update: string | null;
+    trust: ExtensionTrust | null;
 };
 
 export type ExtensionInspection = {
@@ -59,17 +81,54 @@ export type ExtensionInspection = {
     details: ExtensionDetails;
     /** An update: the version it replaces and what is new in it to accept. */
     changes: { from: string; requests: string[]; connection: boolean } | null;
-    /** What stops the installation: English keys with their values. */
-    objections: { key: string; params: Record<string, string> }[];
-    new_publisher: boolean;
+    /** An update that may do more: the administrator has to agree to it. */
+    expands: boolean;
+    /** What stops the installation. */
+    objections: Message[];
+    trust: ExtensionTrust;
     /** False: only an Owner may accept this publisher. */
     allowed: boolean;
 };
 
+/** An extension the catalog offers. */
+export type ExtensionOffer = {
+    key: string;
+    name: string;
+    publisher: string;
+    category: ExtensionCategory;
+    description: string;
+    homepage: string | null;
+    /** The newest one this panel can run. */
+    version: string | null;
+    installed: string | null;
+};
+
+export type ExtensionPublisher = {
+    id: number;
+    name: string;
+    fingerprint: string;
+    /** Proxmotion checked whose key it is. */
+    verified: boolean;
+    trust: ExtensionTrust;
+    trusted_at: string | null;
+    trusted_by: string | null;
+    /** Names of the installed extensions it signed. */
+    extensions: string[];
+};
+
 export type Props = {
     extensions: InstalledExtension[];
+    catalog: {
+        enabled: boolean;
+        checked_at: string | null;
+        failed: boolean;
+        extensions: ExtensionOffer[];
+    };
+    publishers: ExtensionPublisher[];
     inspection: ExtensionInspection | null;
     manage: boolean;
+    /** Only Owners decide which publishers are trusted. */
+    owner: boolean;
     /** The password was confirmed lately, as every change needs. */
     confirmed: boolean;
 };
@@ -88,19 +147,37 @@ export const extensionStates: Record<
     ready: { label: 'Installed', tone: 'success' },
     disabled: { label: 'Disabled', tone: 'neutral' },
     uninstalled: { label: 'Uninstalled', tone: 'neutral' },
+    untrusted: { label: 'Stopped', tone: 'danger' },
     damaged: { label: 'Damaged', tone: 'danger' },
     incompatible: { label: 'Not compatible', tone: 'warning' },
+};
+
+export const extensionTrust: Record<
+    ExtensionTrust,
+    { label: string; tone: StatusTone }
+> = {
+    approved: { label: 'Approved by Proxmotion', tone: 'success' },
+    trusted: { label: 'Trusted by an Owner', tone: 'success' },
+    verified: { label: 'Verified publisher', tone: 'neutral' },
+    unknown: { label: 'Unknown publisher', tone: 'warning' },
+    withdrawn: { label: 'Not trusted', tone: 'danger' },
+    revoked: { label: 'Revoked', tone: 'danger' },
 };
 
 export function useExtensions(props: Props) {
     const page = usePage();
     const search = ref('');
     const category = ref<ExtensionCategory | ''>('');
-    const reviewed = ref<File>();
+    /** The package the shown inspection belongs to was chosen on this page. */
+    const reviewed = ref(false);
+    const withdrawing = ref<ExtensionPublisher>();
+    const { pending, busy, visit } = usePendingVisit();
     const form = useForm({
         package: null as File | null,
+        listed: null as string | null,
         digest: '',
         trusted: false,
+        expansion: false,
     });
 
     const rows = computed(() => {
@@ -124,6 +201,7 @@ export function useExtensions(props: Props) {
             review.value !== null &&
             review.value.allowed &&
             review.value.objections.length === 0 &&
+            (!review.value.expands || form.expansion) &&
             !form.processing,
     );
 
@@ -133,7 +211,7 @@ export function useExtensions(props: Props) {
     }
 
     function clear() {
-        reviewed.value = undefined;
+        reviewed.value = false;
         form.reset();
         form.clearErrors();
     }
@@ -146,10 +224,25 @@ export function useExtensions(props: Props) {
         if (!file || form.processing) return;
         clear();
         form.package = file;
-        form.submit(inspect(), {
+        look();
+    }
+
+    /** Looks at a version of the catalog: the panel downloads it. */
+    function offer(key: string, version: string) {
+        if (form.processing) return;
+        if (!props.confirmed) return confirmPassword();
+        clear();
+        form.listed = `${key}@${version}`;
+        look();
+    }
+
+    function look() {
+        form.transform((data) =>
+            data.listed ? { listed: data.listed } : { package: data.package },
+        ).submit(inspect(), {
             preserveScroll: true,
             onSuccess: () => {
-                reviewed.value = file;
+                reviewed.value = true;
             },
         });
     }
@@ -158,7 +251,18 @@ export function useExtensions(props: Props) {
         if (!installable.value || !review.value) return;
         form.digest = review.value.digest;
         form.trusted = true;
-        form.submit(store(), { preserveScroll: true, onSuccess: clear });
+        form.transform(({ package: file, listed, ...data }) => ({
+            ...data,
+            ...(listed ? { listed } : { package: file }),
+        })).submit(store(), { preserveScroll: true, onSuccess: clear });
+    }
+
+    function setTrust(publisher: ExtensionPublisher, trusted: boolean) {
+        if (!props.confirmed) return confirmPassword();
+        withdrawing.value = undefined;
+        visit(`publisher-${publisher.id}`, changePublisher(publisher.id), {
+            data: { trusted },
+        });
     }
 
     return {
@@ -173,7 +277,18 @@ export function useExtensions(props: Props) {
         installable,
         confirmPassword,
         choose,
+        offer,
         install,
         clear,
+        trust: extensionTrust,
+        pending,
+        busy,
+        refresh: () => visit('catalog', refreshCatalog()),
+        withdrawing,
+        askWithdraw: (publisher: ExtensionPublisher) => {
+            if (props.confirmed) withdrawing.value = publisher;
+            else confirmPassword();
+        },
+        setTrust,
     };
 }

@@ -6,6 +6,7 @@ namespace App\Domain\Extensions;
 
 use App\Models\Extension;
 use App\Models\ExtensionDevice;
+use App\Models\ExtensionPublisher;
 use App\Models\ExtensionVersion;
 use App\Models\User;
 use Closure;
@@ -21,7 +22,7 @@ use RuntimeException;
  */
 final readonly class Extensions
 {
-    public function __construct(private ExtensionPackages $packages) {}
+    public function __construct(private ExtensionPackages $packages, private Publishers $publishers, private ExtensionCatalog $catalog) {}
 
     /**
      * What is wrong with installing a package here, as English keys with their values.
@@ -36,6 +37,12 @@ final readonly class Extensions
             $found[] = ['key' => 'It needs a newer version of the panel.', 'params' => []];
         } elseif (! $manifest->fitsPanel((string) config('proxmotion.version'))) {
             $found[] = ['key' => 'It was made for panel versions :range.', 'params' => ['range' => (string) $manifest->panel]];
+        }
+        $refusal = $this->publishers->refusal($package->publicKey, $package->digest);
+        if ($refusal !== null) {
+            $found[] = $refusal;
+        } elseif ($this->catalog->impersonates($manifest->publisher, $package->publicKey)) {
+            $found[] = ['key' => 'It names the publisher :name, but is not signed with the key of that publisher.', 'params' => ['name' => $manifest->publisher]];
         }
         foreach ($manifest->missing($this->installedVersions()) as $id => $range) {
             $found[] = ['key' => 'It needs the extension :id :range.', 'params' => ['id' => $id, 'range' => $range]];
@@ -84,25 +91,26 @@ final readonly class Extensions
         ];
     }
 
-    /**
-     * Whether some installed extension was signed with this key, so an Owner accepted it before.
-     */
-    public function knowsPublisher(string $publicKey): bool
+    /** Whether an update may do more than the installed version: the administrator has to agree again. */
+    public function expands(ExtensionPackage $package): bool
     {
-        return Extension::query()->installed()->where('public_key', $publicKey)->exists();
+        $changes = $this->changes($package);
+
+        return $changes !== null && ($changes['requests'] !== [] || $changes['connection']);
     }
 
     /**
      * Installs a package, or replaces an older version of it. Devices and their
      * history stay, also those left by an uninstalled one.
      *
+     * @param  bool  $expansion  whether the administrator agreed to what an update may do more
      * @return array{Extension, string|null} with the version it replaced
      *
      * @throws InvalidExtension
      */
-    public function install(string $path, string $digest, User $user): array
+    public function install(string $path, string $digest, User $user, bool $expansion = false): array
     {
-        return $this->locked(function () use ($path, $digest, $user): array {
+        return $this->locked(function () use ($path, $digest, $user, $expansion): array {
             $package = $this->packages->read($path);
             if (! hash_equals($package->digest, $digest)) {
                 throw new InvalidExtension([__('This is not the package you looked at. Choose it again.')]);
@@ -111,13 +119,21 @@ final readonly class Extensions
             if ($objections !== []) {
                 throw new InvalidExtension(array_map(fn (array $o): string => __($o['key'], $o['params']), $objections));
             }
+            if (! $expansion && $this->expands($package)) {
+                throw new InvalidExtension([__('This version may send new requests or connects in another way. Agree to that first.')]);
+            }
             $manifest = $package->manifest;
+            // Accepting a publisher is an Owner's decision; an approved package needs none.
+            $accepted = ! in_array($this->publishers->trust($package->publicKey, $manifest->id, $package->digest), [Publishers::APPROVED, Publishers::TRUSTED], true);
+            if ($accepted && ! $user->isOwner()) {
+                throw new InvalidExtension([__('Only an Owner may install the first extension of a publisher.')]);
+            }
 
             // Files left by an installation that failed belong to no record.
             $this->packages->remove($manifest->id, $manifest->version);
             $this->packages->unpack($package);
             try {
-                [$extension, $old] = DB::transaction(function () use ($package, $manifest, $path, $user): array {
+                [$extension, $old] = DB::transaction(function () use ($package, $manifest, $path, $user, $accepted): array {
                     $extension = Extension::query()->where('key', $manifest->id)->first() ?? new Extension;
                     $old = $extension->current_version_id;
                     $extension->forceFill([
@@ -134,6 +150,7 @@ final readonly class Extensions
                     // Kept: this version and the one before it.
                     $extension->versions()->whereKeyNot($version->id)->when($old !== null, fn ($query) => $query->whereKeyNot($old))->delete();
                     $this->interrupt($extension);
+                    $this->publishers->record($manifest->publisher, $package->publicKey, $accepted ? $user : null);
 
                     return [$extension, $old === null ? null : $extension->versions()->whereKey($old)->value('version')];
                 });
@@ -229,6 +246,15 @@ final readonly class Extensions
         }
 
         return $directory;
+    }
+
+    /** An Owner trusts a publisher or no longer does; then nothing it signed runs. */
+    public function trustPublisher(ExtensionPublisher $publisher, bool $trusted, User $owner): void
+    {
+        $this->locked(fn () => DB::transaction(function () use ($publisher, $trusted, $owner): void {
+            $this->publishers->change($publisher, $trusted, $owner);
+            Extension::query()->installed()->where('public_key', $publisher->public_key)->get()->each($this->interrupt(...));
+        }));
     }
 
     /** Ends what is read now, whose result is then dropped, and reads the devices again. */

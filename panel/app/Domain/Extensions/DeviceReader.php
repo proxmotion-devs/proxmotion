@@ -27,7 +27,7 @@ final readonly class DeviceReader
     /** After a refused password: asking every minute could lock the account of the device. */
     private const int DENIED_SECONDS = 3600;
 
-    public function __construct(private Extensions $extensions, private ExtensionProcess $process, private DeviceHistory $history) {}
+    public function __construct(private Extensions $extensions, private ExtensionProcess $process, private DeviceHistory $history, private Publishers $publishers) {}
 
     /** Reads what is due. Returns how many devices were read, or null when enough others do that already. */
     public function collect(): ?int
@@ -97,6 +97,9 @@ final readonly class DeviceReader
         try {
             if ($version === null || $manifest === null || ! $manifest->isSupported() || ! $manifest->fitsPanel((string) config('proxmotion.version'))) {
                 throw new InvalidExtension(['It was not made for this version of the panel.']);
+            }
+            if ($this->publishers->refusal($device->extension->public_key, $version->digest) !== null) {
+                throw new InvalidExtension(['The extension may no longer run. Its page says why.']);
             }
             $settings = DeviceSettings::of($manifest, $device->settings);
             if ($settings->missing !== []) {

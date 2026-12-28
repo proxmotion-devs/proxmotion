@@ -140,7 +140,13 @@ final readonly class ExtensionManifest
     /** Whether it was made for this version of the panel. A beta of 1.2.0 counts as 1.2.0. */
     public function fitsPanel(string $version): bool
     {
-        return $this->panel === null || self::within($version, $this->panel);
+        return self::fits($this->panel, $version);
+    }
+
+    /** Whether a panel version is in a range; null: any. */
+    public static function fits(?string $range, string $version): bool
+    {
+        return $range === null || self::within($version, $range);
     }
 
     /**
@@ -165,7 +171,7 @@ final readonly class ExtensionManifest
     }
 
     /** @phpstan-assert-if-true array<string, string> $texts */
-    private static function texts(mixed $texts, int $length): bool
+    public static function texts(mixed $texts, int $length): bool
     {
         return is_array($texts) && isset($texts['en']) && count($texts) <= 20
             && array_all($texts, fn (mixed $text, int|string $language): bool => is_string($text) && trim($text) !== '' && mb_strlen($text) <= $length && preg_match('/\A[a-z]{2}\z/', (string) $language) === 1);

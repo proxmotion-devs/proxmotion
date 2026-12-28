@@ -29,6 +29,13 @@ const {
     choose,
     install,
     clear,
+    offer,
+    trust,
+    pending,
+    refresh,
+    withdrawing,
+    askWithdraw,
+    setTrust,
 } = useExtensions(props);
 const { formatDateTime } = useFormatters();
 </script>
@@ -79,6 +86,7 @@ const { formatDateTime } = useFormatters();
                 <h3 class="wrap-anywhere">
                     {{ review.details.name }} {{ review.details.version }} ·
                     {{ review.details.publisher }}
+                    <StatusBadge v-bind="trust[review.trust]" />
                 </h3>
                 <p class="wrap-anywhere">{{ review.details.description }}</p>
                 <ul v-if="review.objections.length" role="alert">
@@ -93,7 +101,14 @@ const { formatDateTime } = useFormatters();
                         )
                     }}
                 </p>
-                <p v-else-if="review.new_publisher" role="alert">
+                <p v-else-if="review.trust === 'verified'" role="alert">
+                    {{
+                        $t(
+                            'Proxmotion verified whose key this is, but did not look at this package. Installing it trusts every package of this publisher.',
+                        )
+                    }}
+                </p>
+                <p v-else-if="review.trust === 'unknown'" role="alert">
                     {{
                         $t(
                             'This panel has nothing from this publisher yet. The name is only what the package says: compare the key below with the one the publisher shows on its own website.',
@@ -130,6 +145,14 @@ const { formatDateTime } = useFormatters();
                     </template>
                 </div>
                 <ExtensionFacts :details="review.details" />
+                <label v-if="review.expands" class="flex items-start gap-2">
+                    <input v-model="form.expansion" type="checkbox" />
+                    {{
+                        $t(
+                            'I agree to what this version may do more than the installed one.',
+                        )
+                    }}
+                </label>
                 <div class="flex flex-wrap gap-2">
                     <button
                         type="button"
@@ -138,7 +161,7 @@ const { formatDateTime } = useFormatters();
                     >
                         {{
                             $t(
-                                review.new_publisher
+                                ['verified', 'unknown'].includes(review.trust)
                                     ? 'Trust publisher and install'
                                     : review.changes
                                       ? 'Update'
@@ -155,6 +178,76 @@ const { formatDateTime } = useFormatters();
                     </button>
                 </div>
             </div>
+        </template>
+
+        <template v-if="catalog.enabled">
+            <h2>{{ $t('Catalog') }}</h2>
+            <p>
+                {{
+                    $t(
+                        'Extensions whose packages Proxmotion looked at and approved.',
+                    )
+                }}
+                <template v-if="catalog.checked_at">
+                    {{
+                        $t('Checked :time', {
+                            time: formatDateTime(catalog.checked_at),
+                        })
+                    }}
+                </template>
+            </p>
+            <p v-if="catalog.failed" role="alert">
+                {{
+                    $t(
+                        'The last download of the catalog failed. The list before it is still used.',
+                    )
+                }}
+            </p>
+            <button
+                v-if="manage"
+                type="button"
+                class="justify-self-start"
+                :disabled="pending !== null"
+                @click="refresh"
+            >
+                {{ $t('Check now') }}
+            </button>
+            <p v-if="catalog.extensions.length === 0" role="status">
+                {{ $t('The catalog has no extension yet.') }}
+            </p>
+            <article
+                v-for="item in catalog.extensions"
+                :key="item.key"
+                class="grid gap-2 border-t pt-4"
+                data-test="offer"
+            >
+                <h3 class="wrap-anywhere">
+                    {{ item.name }} {{ item.version }}
+                </h3>
+                <p class="wrap-anywhere">
+                    {{ item.publisher }} · {{ $t(categories[item.category]) }}
+                </p>
+                <p class="wrap-anywhere">{{ item.description }}</p>
+                <p v-if="item.version === null">
+                    {{ $t('Not for this version of the panel') }}
+                </p>
+                <p v-else-if="item.installed">
+                    {{
+                        $t('Version :version is installed', {
+                            version: item.installed,
+                        })
+                    }}
+                </p>
+                <button
+                    v-else-if="manage"
+                    type="button"
+                    class="justify-self-start"
+                    :disabled="form.processing"
+                    @click="offer(item.key, item.version)"
+                >
+                    {{ $t('Look at it') }}
+                </button>
+            </article>
         </template>
 
         <h2>{{ $t('Installed extensions') }}</h2>
@@ -198,7 +291,23 @@ const { formatDateTime } = useFormatters();
                     />
                 </h3>
                 <p v-if="extension.problem" role="alert">
-                    {{ $t(extension.problem) }}
+                    {{ $t(extension.problem.key, extension.problem.params) }}
+                </p>
+                <p v-if="extension.update" class="flex flex-wrap gap-2">
+                    {{
+                        $t('Version :version is available.', {
+                            version: extension.update,
+                        })
+                    }}
+                    <button
+                        v-if="manage"
+                        type="button"
+                        :disabled="form.processing"
+                        data-test="update"
+                        @click="offer(extension.key, extension.update)"
+                    >
+                        {{ $t('Look at it') }}
+                    </button>
                 </p>
                 <template v-if="extension.details">
                     <p class="wrap-anywhere">
@@ -238,6 +347,86 @@ const { formatDateTime } = useFormatters();
                         }}
                     </template>
                 </p>
+            </article>
+        </template>
+
+        <template v-if="publishers.length">
+            <h2>{{ $t('Publishers') }}</h2>
+            <p>
+                {{
+                    $t(
+                        'Only an Owner decides whose packages may run here. Without that trust the extensions of a publisher read nothing.',
+                    )
+                }}
+            </p>
+            <article
+                v-for="publisher in publishers"
+                :key="publisher.id"
+                class="grid gap-2 border-t pt-4"
+                data-test="publisher"
+            >
+                <h3 class="flex flex-wrap items-center gap-2 wrap-anywhere">
+                    {{ publisher.name }}
+                    <StatusBadge v-bind="trust[publisher.trust]" />
+                    <StatusBadge
+                        v-if="publisher.verified"
+                        v-bind="trust.verified"
+                    />
+                </h3>
+                <code class="text-xs wrap-anywhere">{{
+                    publisher.fingerprint
+                }}</code>
+                <p v-if="publisher.extensions.length">
+                    {{ publisher.extensions.join(', ') }}
+                </p>
+                <template v-if="owner && publisher.trust !== 'revoked'">
+                    <button
+                        v-if="publisher.trust === 'withdrawn'"
+                        type="button"
+                        class="justify-self-start"
+                        :disabled="pending !== null"
+                        @click="setTrust(publisher, true)"
+                    >
+                        {{ $t('Trust again') }}
+                    </button>
+                    <div
+                        v-else-if="withdrawing?.id === publisher.id"
+                        class="grid gap-2"
+                    >
+                        <p role="alert">
+                            {{
+                                $t(
+                                    'Withdraw the trust in :name? Its extensions stop reading devices at once. Devices, settings and history are kept.',
+                                    { name: publisher.name },
+                                )
+                            }}
+                        </p>
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                @click="setTrust(publisher, false)"
+                            >
+                                {{ $t('Withdraw trust') }}
+                            </button>
+                            <button
+                                type="button"
+                                @click="withdrawing = undefined"
+                            >
+                                {{ $t('Cancel') }}
+                            </button>
+                        </div>
+                    </div>
+                    <button
+                        v-else
+                        type="button"
+                        class="justify-self-start"
+                        :disabled="pending !== null"
+                        data-test="withdraw"
+                        @click="askWithdraw(publisher)"
+                    >
+                        {{ $t('Withdraw trust') }}
+                    </button>
+                </template>
             </article>
         </template>
     </section>

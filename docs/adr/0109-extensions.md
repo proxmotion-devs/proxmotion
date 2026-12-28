@@ -128,7 +128,7 @@ and installs packages from the administrator's computer.
   presses *Write the files again*.
 - An extension others need cannot be uninstalled.
 
-A list of extensions that can be downloaded needs an approved, signed catalogue and comes with beta 16.
+Extensions can also be downloaded from the signed catalog (§10).
 
 ## 9. Devices and the lifecycle
 
@@ -161,3 +161,31 @@ device belongs to.
 
 Nothing here sends a device anything but the requests of the manifest. Removing a device or an extension never
 changes a device.
+
+## 10. Trust and the catalog
+
+A signature says which key made a package. These rules say whether that key may bring code into the panel:
+
+| Trust | What it means | Who may install |
+|---|---|---|
+| Approved | The catalog lists exactly this package | `extensions.manage` |
+| Trusted | An Owner trusts the publisher's key | `extensions.manage` |
+| Verified | The catalog names the owner of the key, but not this package | An Owner, who then trusts the publisher |
+| Unknown | Nothing is known of the key | An Owner, who then trusts the publisher |
+| Withdrawn | An Owner no longer trusts the key | Nobody |
+| Revoked | The catalog revoked the key or this package | Nobody |
+
+- **Catalog.** `extensions/catalog.json` in this repository lists verified publishers, approved versions with the
+  digest and address of their packages, and what was revoked. The workflow `extension-catalog.yml` signs it with the
+  release key and publishes it under the tag `extension-catalog`. The signature has a namespace of its own, so it
+  never fits a release. `extensions:catalog` downloads it once a day at 04:30. Nothing about the panel is sent.
+- **Old lists.** The panel keeps the last good list. A failed download, a wrong signature or a list older than the
+  stored one changes nothing: an old list could hide a revocation.
+- **Packages.** The panel downloads an approved package from a GitHub release and installs it only when its digest is
+  the listed one. It passes the same checks and the same page as an uploaded one.
+- **Names.** A package that uses the name of a verified publisher without its key is refused.
+- **Updates.** Trust in a publisher does not cover new powers. When a newer version may send new requests or connects
+  in another way, the administrator has to agree again; the activity log keeps the new requests.
+- **Stopping.** What is withdrawn or revoked reads nothing from then on, and a reading that runs is dropped when an
+  Owner withdraws the trust. Files, devices, settings and history stay. `PROXMOTION_EXTENSION_CATALOG=false` switches
+  the catalog off, and with it approvals and revocations.

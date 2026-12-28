@@ -122,9 +122,13 @@ const { formatDateTime } = useFormatters();
         </Notice>
         <Notice
             v-if="extension.problem"
-            :tone="extension.state === 'damaged' ? 'danger' : 'warning'"
+            :tone="
+                ['damaged', 'untrusted'].includes(extension.state)
+                    ? 'danger'
+                    : 'warning'
+            "
         >
-            {{ $t(extension.problem) }}
+            {{ $t(extension.problem.key, extension.problem.params) }}
         </Notice>
         <Notice v-if="extension.state === 'uninstalled'">
             {{

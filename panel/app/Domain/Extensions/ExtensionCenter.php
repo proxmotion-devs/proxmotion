@@ -15,7 +15,7 @@ use App\Models\ExtensionVersion;
  */
 final readonly class ExtensionCenter
 {
-    public function __construct(private Extensions $extensions) {}
+    public function __construct(private Extensions $extensions, private Publishers $publishers, private ExtensionCatalog $catalog) {}
 
     /** @return list<array<string, mixed>> */
     public function installed(): array
@@ -42,29 +42,72 @@ final readonly class ExtensionCenter
             'devices' => (int) $extension->getAttribute('devices_count'), 'failing' => (int) $extension->getAttribute('failing_count'),
             // A disabled extension may also be damaged: what the button does depends on this alone.
             'enabled' => $extension->disabled_at === null,
-            'state' => $extension->disabled_at === null ? 'ready' : 'disabled', 'problem' => null, 'details' => null];
+            'state' => $extension->disabled_at === null ? 'ready' : 'disabled', 'problem' => null, 'details' => null, 'update' => null, 'trust' => null];
         if ($extension->uninstalled_at !== null) {
             return [...$row, 'state' => 'uninstalled'];
         }
         if ($version === null) {
-            return [...$row, 'state' => 'damaged', 'problem' => 'The files of the extension are missing.'];
+            return [...$row, 'state' => 'damaged', 'problem' => self::problem('The files of the extension are missing.')];
         }
+        $row['trust'] = $this->publishers->trust($extension->public_key, $extension->key, $version->digest);
+        $row['update'] = $this->update($extension, $version);
         try {
             $manifest = $version->parsedManifest();
         } catch (InvalidExtension) {
-            return [...$row, 'state' => 'incompatible', 'problem' => 'This version of the panel cannot read the extension.'];
+            return [...$row, 'state' => 'incompatible', 'problem' => self::problem('This version of the panel cannot read the extension.')];
         }
         $row['details'] = self::details($manifest, $extension->public_key, $version->languages, $version->size);
+        $refusal = in_array($row['trust'], [Publishers::REVOKED, Publishers::WITHDRAWN], true) ? $this->publishers->refusal($extension->public_key, $version->digest) : null;
+        if ($refusal !== null) {
+            return [...$row, 'state' => 'untrusted', 'problem' => $refusal];
+        }
         if (! $manifest->isSupported() || ! $manifest->fitsPanel((string) config('proxmotion.version'))) {
-            return [...$row, 'state' => 'incompatible', 'problem' => 'It was not made for this version of the panel.'];
+            return [...$row, 'state' => 'incompatible', 'problem' => self::problem('It was not made for this version of the panel.')];
         }
         try {
             $this->extensions->files($version, $extension->key);
         } catch (InvalidExtension) {
-            return [...$row, 'state' => 'damaged', 'problem' => 'Its files were changed or cannot be read.'];
+            return [...$row, 'state' => 'damaged', 'problem' => self::problem('Its files were changed or cannot be read.')];
         }
 
         return $row;
+    }
+
+    /** The newer version the catalog offers for an installed extension. */
+    private function update(Extension $extension, ExtensionVersion $version): ?string
+    {
+        $listed = $this->catalog->current()['extensions'][$extension->key] ?? null;
+        $newest = $listed !== null && hash_equals($listed['key'], $extension->public_key) ? $this->catalog->newest($listed) : null;
+
+        return $newest !== null && version_compare($newest['version'], $version->version, '>') ? $newest['version'] : null;
+    }
+
+    /**
+     * What the catalog offers; installed ones are named with their version.
+     *
+     * @return array{enabled: bool, checked_at: string|null, failed: bool, extensions: list<array<string, mixed>>}
+     */
+    public function catalog(): array
+    {
+        $locale = app()->getLocale();
+        $installed = Extension::query()->installed()->join('extension_versions', 'extension_versions.id', '=', 'extensions.current_version_id')->pluck('extension_versions.version', 'extensions.key')->all();
+        $offers = [];
+        foreach ($this->catalog->current()['extensions'] ?? [] as $listed) {
+            $newest = $this->catalog->newest($listed);
+            $offers[] = [
+                'key' => $listed['id'], 'name' => $listed['name'], 'publisher' => $listed['publisher'], 'category' => $listed['category'],
+                'description' => $listed['description'][$locale] ?? $listed['description']['en'], 'homepage' => $listed['homepage'],
+                'version' => $newest['version'] ?? null, 'installed' => $installed[$listed['id']] ?? null,
+            ];
+        }
+
+        return [...$this->catalog->state(), 'extensions' => $offers];
+    }
+
+    /** @return array{key: string, params: array<string, string>} */
+    private static function problem(string $key): array
+    {
+        return ['key' => $key, 'params' => []];
     }
 
     /**

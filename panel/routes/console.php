@@ -2,6 +2,7 @@
 
 use App\Console\Commands\MeasureClock;
 use App\Domain\Extensions\DeviceReader;
+use App\Domain\Extensions\ExtensionCatalog;
 use App\Domain\Health\Heartbeats;
 use App\Domain\Infrastructure\NodeMaintenance;
 use App\Domain\Installation\ComponentChecks;
@@ -112,6 +113,19 @@ Artisan::command('advisories:check', function (HostAdvisories $advisories): int 
     return 0;
 })->purpose('Check the host software against public advisories and support periods');
 Schedule::command('advisories:check')->dailyAt('04:25')->withoutOverlapping(10)->onOneServer();
+
+// The signed list of approved and revoked extensions (docs/adr/0109 §10).
+Artisan::command('extensions:catalog', function (ExtensionCatalog $catalog): int {
+    if ($catalog->refresh()) {
+        $this->info('The catalog is up to date.');
+
+        return 0;
+    }
+    $this->error('The catalog could not be downloaded or its signature does not fit. The last one is kept.');
+
+    return 1;
+})->purpose('Download the signed catalog of extensions');
+Schedule::command('extensions:catalog')->dailyAt('04:30')->when(fn (): bool => ExtensionCatalog::enabled())->withoutOverlapping(10)->onOneServer();
 
 Schedule::command('components:check --scheduled')->dailyAt('04:20')->withoutOverlapping(10)->onOneServer();
 Schedule::call(fn () => app(ThemePackages::class)->refreshInstalled())

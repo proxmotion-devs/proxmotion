@@ -2868,6 +2868,9 @@ three-node cluster, unless noted.
   a device had been read; a test draws them in both page sets now.)
 - [ ] **EX7** — *Delete history* in a browser, and a device that answers with another certificate. Tests cover both.
 - [ ] **EX8** — Several slow devices next to each other over a day. Tests cover the claims.
+- [ ] **EX9** — The catalog signed by its workflow, downloaded by a panel, and an extension installed and updated
+  from it. Tests cover it with a signature `ssh-keygen` made.
+- [ ] **EX10** — Trust withdrawn from a publisher and given again in a browser. Tests cover it.
 
 ### 20.3 Totals with the audit
 

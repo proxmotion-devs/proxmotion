@@ -1,0 +1,45 @@
+name: Extension catalog
+
+# Signs extensions/catalog.json and publishes it where panels download it once a day (docs/adr/0109 §10).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [extensions/catalog.json]
+
+permissions:
+  contents: write
+
+concurrency: extension-catalog
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sign the catalog
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          test -n "$RELEASE_SIGNING_KEY"
+          jq --arg issued "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '. + {issued: $issued}' extensions/catalog.json > catalog.json
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          # A namespace of its own: this signature never fits a release.
+          ssh-keygen -Y sign -f "$key" -n proxmotion-extension-catalog catalog.json
+
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view extension-catalog >/dev/null 2>&1 || gh release create extension-catalog --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Extension catalog" --notes "The signed list of approved panel extensions. Panels download it themselves."
+          gh release upload extension-catalog catalog.json.sig catalog.json --clobber

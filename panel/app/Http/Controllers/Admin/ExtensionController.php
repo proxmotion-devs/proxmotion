@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Extensions\ExtensionCatalog;
 use App\Domain\Extensions\ExtensionCenter;
 use App\Domain\Extensions\ExtensionPackages;
 use App\Domain\Extensions\Extensions;
 use App\Domain\Extensions\InvalidExtension;
+use App\Domain\Extensions\Publishers;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ExtensionPackageRequest;
 use App\Models\AuditLog;
 use App\Models\Extension;
+use App\Models\ExtensionPublisher;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -27,12 +30,15 @@ final class ExtensionController extends Controller
 {
     public function __construct(private readonly Extensions $extensions) {}
 
-    public function index(Request $request, ExtensionCenter $center, #[CurrentUser] User $user): Response
+    public function index(Request $request, ExtensionCenter $center, Publishers $publishers, #[CurrentUser] User $user): Response
     {
         return Inertia::render('admin/extensions/Index', [
             'extensions' => $center->installed(),
             'inspection' => $request->session()->get('extension_inspection'),
+            'catalog' => $center->catalog(),
+            'publishers' => $publishers->listing(),
             'manage' => $user->hasPermission(Permission::ExtensionsManage),
+            'owner' => $user->isOwner(),
             'confirmed' => self::confirmed($request),
         ]);
     }
@@ -51,35 +57,59 @@ final class ExtensionController extends Controller
         return $extension === null ? to_route('admin.extensions.index') : to_route('admin.extensions.show', $extension);
     }
 
-    public function inspect(ExtensionPackageRequest $request, ExtensionPackages $packages, ExtensionCenter $center, #[CurrentUser] User $user): RedirectResponse
+    public function inspect(ExtensionPackageRequest $request, ExtensionPackages $packages, ExtensionCenter $center, ExtensionCatalog $catalog, Publishers $publishers, #[CurrentUser] User $user): RedirectResponse
     {
-        $package = $this->checked(fn () => $packages->read($request->file('package')->getRealPath()));
-        $known = $this->extensions->knowsPublisher($package->publicKey);
+        $package = $this->checked(fn () => $request->withPackage($catalog, fn (string $path) => $packages->read($path)));
+        $trust = $publishers->trust($package->publicKey, $package->manifest->id, $package->digest);
 
         return back()->with('extension_inspection', [
             'digest' => $package->digest,
             'details' => $center->package($package),
             'changes' => $this->extensions->changes($package),
+            'expands' => $this->extensions->expands($package),
             'objections' => $this->extensions->objections($package),
-            'new_publisher' => ! $known,
-            'allowed' => $known || $user->isOwner(),
+            'trust' => $trust,
+            'allowed' => $user->isOwner() || in_array($trust, [Publishers::APPROVED, Publishers::TRUSTED], true),
         ]);
     }
 
-    public function store(ExtensionPackageRequest $request, ExtensionPackages $packages, #[CurrentUser] User $user): RedirectResponse
+    public function store(ExtensionPackageRequest $request, ExtensionPackages $packages, ExtensionCatalog $catalog, Publishers $publishers, #[CurrentUser] User $user): RedirectResponse
     {
-        $path = $request->file('package')->getRealPath();
-        $package = $this->checked(fn () => $packages->read($path));
-        if (! $user->isOwner() && ! $this->extensions->knowsPublisher($package->publicKey)) {
-            throw ValidationException::withMessages(['package' => __('Only an Owner may install the first extension of a publisher.')]);
-        }
-        [$extension, $from] = $this->checked(fn () => $this->extensions->install($path, (string) $request->string('digest'), $user));
+        [$package, $trust, $changes, [$extension, $from]] = $this->checked(fn () => $request->withPackage($catalog, function (string $path) use ($packages, $publishers, $request, $user): array {
+            $package = $packages->read($path);
+
+            return [$package, $publishers->trust($package->publicKey, $package->manifest->id, $package->digest), $this->extensions->changes($package),
+                $this->extensions->install($path, (string) $request->string('digest'), $user, $request->boolean('expansion'))];
+        }));
         AuditLog::record($from === null ? 'extension.installed' : 'extension.updated', $user, $extension, [
-            ...($from === null ? [] : ['from' => $from]),
+            ...($from === null ? [] : ['from' => $from, 'new_requests' => $changes['requests'] ?? []]),
             'extension' => $extension->key, 'version' => $package->manifest->version, 'publisher' => $package->manifest->publisher,
-            'fingerprint' => $package->fingerprint(), 'digest' => $package->digest,
+            'fingerprint' => $package->fingerprint(), 'digest' => $package->digest, 'trust' => $trust,
         ], $request->ip());
         $from === null ? $this->toast('success', 'Extension installed.') : $this->toast('success', 'Extension updated.');
+
+        return back();
+    }
+
+    /** Downloads the catalog now instead of tonight. */
+    public function refresh(ExtensionCatalog $catalog): RedirectResponse
+    {
+        abort_unless(ExtensionCatalog::enabled(), 409, __('The catalog is switched off.'));
+        $catalog->refresh() ? $this->toast('success', 'The catalog is up to date.') : $this->toast('error', 'The catalog could not be downloaded. The last one is still used.');
+
+        return back();
+    }
+
+    /** Whose packages may run is an Owner's decision (docs/adr/0109 §10). */
+    public function publisher(Request $request, ExtensionPublisher $publisher, #[CurrentUser] User $user): RedirectResponse
+    {
+        abort_unless($user->isOwner(), 403);
+        $trusted = (bool) $request->validate(['trusted' => 'required|boolean'])['trusted'];
+        $this->checked(fn () => $this->extensions->trustPublisher($publisher, $trusted, $user));
+        AuditLog::record($trusted ? 'extension_publisher.trusted' : 'extension_publisher.withdrawn', $user, null, [
+            'publisher' => $publisher->name, 'fingerprint' => hash('sha256', (string) base64_decode($publisher->public_key, true)),
+        ], $request->ip());
+        $trusted ? $this->toast('success', 'The publisher is trusted.') : $this->toast('success', 'The publisher is no longer trusted. Its extensions read nothing.');
 
         return back();
     }

@@ -153,7 +153,7 @@ Use the arrow keys and Enter to open a result. With no selection, Enter searches
 
 Pages that need explaining start with a **guide box**: a short how-to that administrators can hide (remembered per browser) with a link into *Help*.
 
-**Extensions** (1.1.0-beta.15, [ADR 0109](../adr/0109-extensions.md) §8 and §9) lists the installed extensions, with search and categories. A signed `.proxext` package is shown before it is installed: publisher, key, the requests it may send and what stops it. An Owner accepts the first package of a publisher. Each extension reads the devices added to it, with their parts, figures and history over a year. It can be updated, disabled and uninstalled; the history stays until it is deleted.
+**Extensions** (1.1.0-beta.16, [ADR 0109](../adr/0109-extensions.md) §8 to §10) lists the installed extensions, with search and categories. A signed `.proxext` package is shown before it is installed: publisher, key, the requests it may send and what stops it. An Owner accepts the first package of a publisher and can withdraw that trust, which stops its extensions. A signed catalog, downloaded once a day, offers approved extensions and their updates and stops what was revoked. An update that may do more needs a new agreement. Each extension reads the devices added to it, with their parts, figures and history over a year. It can be updated, disabled and uninstalled; the history stays until it is deleted.
 
 ### 3.3 Audit log
 
@@ -1092,6 +1092,7 @@ The **scheduler** and a **queue worker** must run; `composer dev` starts both lo
 | Console session limits | `CONSOLE_MAX_MINUTES`, `CONSOLE_IDLE_MINUTES` | Default 60 and 15 minutes |
 | [Panel backups by email](../guides/panel-backups.md#31-email-copies) | `PROXMOTION_BACKUP_EMAIL`, `PROXMOTION_BACKUP_EMAIL_MAX_MB` | One optional recipient for verified encrypted manual and scheduled panel backups. Above 15 MiB by default, send one notice without an attachment. *Panel backups* shows delivery results and lets managers resend. |
 | Session lifetime | `SESSION_LIFETIME` | Minutes without activity until an administrator has to sign in again (default 120) |
+| Signed catalog of extensions | `PROXMOTION_EXTENSION_CATALOG` | On: downloaded from GitHub once a day; nothing about the panel is sent |
 | Daily update check, internet time and its sources | `PROXMOTION_UPDATE_CHECKS`, `PROXMOTION_INTERNET_TIME`, `PROXMOTION_TIME_SOURCES` | What the panel asks on the internet by itself (all on by default) |
 | Documentation address | `PROXMOTION_DOCS_URL` | Base URL of the published guides; *Help* links to them when set |
 | Generated root passwords | `PROXMOTION_PASSWORD_LENGTH`, `PROXMOTION_PASSWORD_CHARACTERS`, `PROXMOTION_PASSWORD_PREFIX`, `PROXMOTION_PASSWORD_SUFFIX` | Format of the root passwords the panel makes up for new servers, reinstalls and resets: a random part of 20 mixed characters by default, with an optional prefix and suffix; at least three kinds of characters, as Windows requires |

@@ -296,7 +296,8 @@ class ExtensionDevicesTest extends ExtensionTestCase
         $seen = $inspect($new);
         $this->assertSame([], $seen['objections']);
         $this->assertSame(['from' => '1.0.0', 'requests' => ['GET /new'], 'connection' => false], $seen['changes']);
-        $this->post(self::URL, ['package' => $new, 'digest' => $seen['digest'], 'trusted' => true])->assertSessionHasNoErrors();
+        $this->assertTrue($seen['expands']);
+        $this->post(self::URL, ['package' => $new, 'digest' => $seen['digest'], 'trusted' => true, 'expansion' => true])->assertSessionHasNoErrors();
 
         $extension->refresh();
         $this->assertSame('1.1.0', $extension->currentVersion?->version);

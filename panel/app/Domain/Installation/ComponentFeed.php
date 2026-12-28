@@ -62,21 +62,37 @@ class ComponentFeed
         }
 
         return Cache::remember('components:release:'.$version, 3600, function () use ($version): array {
-            $response = $this->request("https://github.com/proxmotion-devs/proxmotion/releases/download/v{$version}/components.json");
-            if ($response->notFound()) {
-                return [];
-            }
-            // GitHub serves assets from a signed CDN URL. Never follow another hop.
-            if ($response->status() === 302) {
-                $url = $response->header('Location');
-                if (strlen($url) > 4096 || ! preg_match('~\Ahttps://release-assets\.githubusercontent\.com/[^[:space:][:cntrl:]]+\z~D', $url)) {
-                    throw new RuntimeException;
-                }
-                $response = $this->request($url);
+            $response = $this->download("https://github.com/proxmotion-devs/proxmotion/releases/download/v{$version}/components.json");
+
+            return $response === null ? [] : Components::manifest($this->json($response), $version);
+        });
+    }
+
+    /** A file of a GitHub release, or null when there is none. */
+    public function asset(string $url, int $limit, float $seconds = 5): ?string
+    {
+        $response = $this->download($url, $limit, $seconds);
+        if ($response !== null && (! $response->ok() || strlen($response->body()) > $limit)) {
+            throw new RuntimeException;
+        }
+
+        return $response?->body();
+    }
+
+    private function download(string $url, int $limit = self::LIMIT, float $seconds = 5): ?Response
+    {
+        $response = $this->request($url, limit: $limit, seconds: $seconds);
+        // GitHub serves assets from a signed CDN URL. Never follow another hop.
+        if ($response->status() === 302) {
+            $url = $response->header('Location');
+            if (strlen($url) > 4096 || ! preg_match('~\Ahttps://release-assets\.githubusercontent\.com/[^[:space:][:cntrl:]]+\z~D', $url)) {
+                throw new RuntimeException;
             }
 
-            return Components::manifest($this->json($response), $version);
-        });
+            return $this->request($url, limit: $limit, seconds: $seconds);
+        }
+
+        return $response->notFound() ? null : $response;
     }
 
     private function remaining(): float
@@ -106,17 +122,17 @@ class ComponentFeed
     }
 
     /** @param array<string,mixed>|null $body */
-    private function request(string $url, ?array $body = null): Response
+    private function request(string $url, ?array $body = null, int $limit = self::LIMIT, float $seconds = 5): Response
     {
         $host = (string) parse_url($url, PHP_URL_HOST);
         $this->addresses[$host] ??= $this->resolve($host);
-        $timeout = min(5, $this->remaining());
+        $timeout = min($seconds, $this->remaining());
         $http = Http::withoutRedirecting()->withOptions([
             'proxy' => '', 'decode_content' => false, 'timeout' => $timeout, 'connect_timeout' => min(2, $timeout),
             // Guzzle refuses CURLOPT_MAXFILESIZE here: progress limits the size.
             'curl' => [CURLOPT_RESOLVE => ["{$host}:443:".$this->addresses[$host]]],
-            'progress' => function (float $total, float $downloaded): void {
-                if (max($total, $downloaded) > self::LIMIT) {
+            'progress' => function (float $total, float $downloaded) use ($limit): void {
+                if (max($total, $downloaded) > $limit) {
                     throw new RuntimeException;
                 }
             },

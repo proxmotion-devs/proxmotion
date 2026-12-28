@@ -9,11 +9,13 @@ import {
 } from '@proxmotion/theme-sdk';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
+import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
 import ExtensionFacts from '@/components/admin/ExtensionFacts.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 
@@ -37,6 +39,14 @@ const {
     choose,
     install,
     clear,
+    offer,
+    trust,
+    pending,
+    busy,
+    refresh,
+    withdrawing,
+    askWithdraw,
+    setTrust,
 } = useExtensions(props);
 const { t } = useLocale();
 const { formatDateTime } = useFormatters();
@@ -110,9 +120,13 @@ const options = computed(() => [
                 data-test="review"
             >
                 <div>
-                    <h3 class="font-medium wrap-anywhere">
-                        {{ review.details.name }} {{ review.details.version }}
-                    </h3>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="font-medium wrap-anywhere">
+                            {{ review.details.name }}
+                            {{ review.details.version }}
+                        </h3>
+                        <StatusBadge v-bind="trust[review.trust]" />
+                    </div>
                     <p class="text-sm wrap-anywhere text-muted-foreground">
                         {{ review.details.publisher }} ·
                         {{ $t(categories[review.details.category]) }}
@@ -135,7 +149,14 @@ const options = computed(() => [
                         )
                     }}
                 </Notice>
-                <Notice v-else-if="review.new_publisher">
+                <Notice v-else-if="review.trust === 'verified'">
+                    {{
+                        $t(
+                            'Proxmotion verified whose key this is, but did not look at this package. Installing it trusts every package of this publisher.',
+                        )
+                    }}
+                </Notice>
+                <Notice v-else-if="review.trust === 'unknown'">
                     {{
                         $t(
                             'This panel has nothing from this publisher yet. The name is only what the package says: compare the key below with the one the publisher shows on its own website.',
@@ -172,6 +193,20 @@ const options = computed(() => [
                     </template>
                 </Notice>
                 <ExtensionFacts :details="review.details" />
+                <label
+                    v-if="review.expands"
+                    class="flex items-start gap-2 text-sm"
+                >
+                    <Checkbox
+                        v-model="form.expansion"
+                        data-test="agree-expansion"
+                    />
+                    {{
+                        $t(
+                            'I agree to what this version may do more than the installed one.',
+                        )
+                    }}
+                </label>
                 <div class="flex flex-wrap gap-2">
                     <Button
                         type="button"
@@ -182,7 +217,7 @@ const options = computed(() => [
                         <Spinner v-if="form.processing" />
                         {{
                             $t(
-                                review.new_publisher
+                                ['verified', 'unknown'].includes(review.trust)
                                     ? 'Trust publisher and install'
                                     : review.changes
                                       ? 'Update'
@@ -200,6 +235,109 @@ const options = computed(() => [
                     </Button>
                 </div>
             </div>
+        </section>
+
+        <section
+            v-if="catalog.enabled"
+            class="grid gap-3"
+            :aria-label="$t('Catalog')"
+        >
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <h2 class="font-medium">{{ $t('Catalog') }}</h2>
+                    <p class="text-sm text-muted-foreground">
+                        {{
+                            $t(
+                                'Extensions whose packages Proxmotion looked at and approved.',
+                            )
+                        }}
+                        <template v-if="catalog.checked_at">
+                            {{
+                                $t('Checked :time', {
+                                    time: formatDateTime(catalog.checked_at),
+                                })
+                            }}
+                        </template>
+                    </p>
+                </div>
+                <Button
+                    v-if="manage"
+                    type="button"
+                    variant="outline"
+                    :disabled="pending !== null"
+                    data-test="refresh-catalog"
+                    @click="refresh"
+                >
+                    <Spinner v-if="busy('catalog')" />
+                    {{ $t('Check now') }}
+                </Button>
+            </div>
+            <Notice v-if="catalog.failed" tone="warning">
+                {{
+                    $t(
+                        'The last download of the catalog failed. The list before it is still used.',
+                    )
+                }}
+            </Notice>
+            <p
+                v-if="catalog.extensions.length === 0"
+                role="status"
+                class="rounded-lg border p-4 text-sm text-muted-foreground"
+            >
+                {{ $t('The catalog has no extension yet.') }}
+            </p>
+            <ul v-else class="divide-y rounded-lg border">
+                <li
+                    v-for="item in catalog.extensions"
+                    :key="item.key"
+                    class="flex flex-wrap items-start justify-between gap-3 p-4"
+                    data-test="offer"
+                >
+                    <div class="min-w-0 flex-1">
+                        <h3 class="font-medium wrap-anywhere">
+                            {{ item.name }} {{ item.version }}
+                        </h3>
+                        <p class="text-sm wrap-anywhere text-muted-foreground">
+                            {{ item.publisher }} ·
+                            {{ $t(categories[item.category]) }}
+                        </p>
+                        <p class="mt-1 text-sm wrap-anywhere">
+                            {{ item.description }}
+                        </p>
+                    </div>
+                    <p
+                        v-if="item.version === null"
+                        class="text-sm text-muted-foreground"
+                    >
+                        {{ $t('Not for this version of the panel') }}
+                    </p>
+                    <p
+                        v-else-if="item.installed"
+                        class="text-sm text-muted-foreground"
+                    >
+                        {{
+                            $t('Version :version is installed', {
+                                version: item.installed,
+                            })
+                        }}
+                    </p>
+                    <Button
+                        v-else-if="manage"
+                        type="button"
+                        variant="outline"
+                        :disabled="form.processing"
+                        @click="offer(item.key, item.version)"
+                    >
+                        <Spinner
+                            v-if="
+                                form.processing &&
+                                form.listed === `${item.key}@${item.version}`
+                            "
+                        />
+                        {{ $t('Look at it') }}
+                    </Button>
+                </li>
+            </ul>
         </section>
 
         <section class="grid gap-3" :aria-label="$t('Installed extensions')">
@@ -298,13 +436,41 @@ const options = computed(() => [
                         <Notice
                             v-if="extension.problem"
                             :tone="
-                                extension.state === 'damaged'
+                                ['damaged', 'untrusted'].includes(
+                                    extension.state,
+                                )
                                     ? 'danger'
                                     : 'warning'
                             "
                         >
-                            {{ $t(extension.problem) }}
+                            {{
+                                $t(
+                                    extension.problem.key,
+                                    extension.problem.params,
+                                )
+                            }}
                         </Notice>
+                        <div
+                            v-if="extension.update"
+                            class="flex flex-wrap items-center gap-3 text-sm"
+                        >
+                            {{
+                                $t('Version :version is available.', {
+                                    version: extension.update,
+                                })
+                            }}
+                            <Button
+                                v-if="manage"
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                :disabled="form.processing"
+                                data-test="update"
+                                @click="offer(extension.key, extension.update)"
+                            >
+                                {{ $t('Look at it') }}
+                            </Button>
+                        </div>
                         <template v-if="extension.details">
                             <p class="text-sm wrap-anywhere">
                                 {{ extension.details.description }}
@@ -342,5 +508,90 @@ const options = computed(() => [
                 </ul>
             </template>
         </section>
+
+        <section
+            v-if="publishers.length"
+            class="grid gap-3"
+            :aria-label="$t('Publishers')"
+        >
+            <div>
+                <h2 class="font-medium">{{ $t('Publishers') }}</h2>
+                <p class="text-sm text-muted-foreground">
+                    {{
+                        $t(
+                            'Only an Owner decides whose packages may run here. Without that trust the extensions of a publisher read nothing.',
+                        )
+                    }}
+                </p>
+            </div>
+            <ul class="divide-y rounded-lg border">
+                <li
+                    v-for="publisher in publishers"
+                    :key="publisher.id"
+                    class="flex flex-wrap items-start justify-between gap-3 p-4"
+                    data-test="publisher"
+                >
+                    <div class="min-w-0 flex-1 text-sm">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="font-medium wrap-anywhere">
+                                {{ publisher.name }}
+                            </h3>
+                            <StatusBadge v-bind="trust[publisher.trust]" />
+                            <StatusBadge
+                                v-if="publisher.verified"
+                                v-bind="trust.verified"
+                            />
+                        </div>
+                        <code
+                            class="text-xs wrap-anywhere text-muted-foreground"
+                            >{{ publisher.fingerprint }}</code
+                        >
+                        <p v-if="publisher.extensions.length">
+                            {{ publisher.extensions.join(', ') }}
+                        </p>
+                    </div>
+                    <template v-if="owner && publisher.trust !== 'revoked'">
+                        <Button
+                            v-if="publisher.trust === 'withdrawn'"
+                            type="button"
+                            variant="outline"
+                            :disabled="pending !== null"
+                            @click="setTrust(publisher, true)"
+                        >
+                            <Spinner v-if="busy(`publisher-${publisher.id}`)" />
+                            {{ $t('Trust again') }}
+                        </Button>
+                        <Button
+                            v-else
+                            type="button"
+                            variant="outline"
+                            class="text-destructive hover:text-destructive"
+                            :disabled="pending !== null"
+                            data-test="withdraw"
+                            @click="askWithdraw(publisher)"
+                        >
+                            <Spinner v-if="busy(`publisher-${publisher.id}`)" />
+                            {{ $t('Withdraw trust') }}
+                        </Button>
+                    </template>
+                </li>
+            </ul>
+        </section>
+
+        <ConfirmDialog
+            v-if="withdrawing"
+            :open="true"
+            title="Withdraw trust"
+            :description="
+                $t(
+                    'Withdraw the trust in :name? Its extensions stop reading devices at once. Devices, settings and history are kept.',
+                    { name: withdrawing.name },
+                )
+            "
+            confirm-label="Withdraw trust"
+            destructive
+            @update:open="withdrawing = undefined"
+            @confirm="setTrust(withdrawing, false)"
+        />
     </div>
 </template>
