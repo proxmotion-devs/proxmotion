@@ -33,6 +33,11 @@ final readonly class StorageConfig
         public array $nodes = [],
         public bool $disabled = false,
         public bool $shared = false,
+        /** Snapshots as chains of volumes: how LVM and files on it take them (docs/adr/0107). */
+        public bool $volumeChains = false,
+        /** pbs: the datastore, and its namespace. */
+        public ?string $datastore = null,
+        public ?string $namespace = null,
     ) {}
 
     /**
@@ -81,6 +86,9 @@ final readonly class StorageConfig
             content: $list($text($data['content'] ?? null)),
             nodes: $list($text($data['nodes'] ?? null)),
             shared: in_array($data['shared'] ?? null, [1, '1', true], true),
+            volumeChains: in_array($data['snapshot-as-volume-chain'] ?? null, [1, '1', true], true),
+            datastore: $text($data['datastore'] ?? null),
+            namespace: $text($data['namespace'] ?? null),
             disabled: in_array($data['disable'] ?? null, [1, '1', true], true),
         );
     }

@@ -324,18 +324,18 @@ final readonly class NodesResource
     }
 
     /**
-     * The backups of one VM on a storage.
+     * The backups on a storage the token may see, of one VM or of all.
      *
      * @return list<BackupVolume>
      */
-    public function backups(string $node, string $storage, int $vmid): array
+    public function backups(string $node, string $storage, ?int $vmid = null): array
     {
         return array_map(
             BackupVolume::fromArray(...),
             array_values(array_filter(
                 ClusterResource::listOfArrays($this->client->get(
                     '/nodes/'.rawurlencode($node).'/storage/'.rawurlencode($storage).'/content',
-                    ['content' => 'backup', 'vmid' => $vmid],
+                    ['content' => 'backup', ...($vmid === null ? [] : ['vmid' => $vmid])],
                 )),
                 fn (array $entry) => is_string($entry['volid'] ?? null),
             )),

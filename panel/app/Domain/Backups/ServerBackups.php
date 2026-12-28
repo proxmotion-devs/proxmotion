@@ -83,6 +83,10 @@ final readonly class ServerBackups
             return new BackupNotRestorable('This backup is on another cluster than the server.');
         }
 
+        if ($backup->missing_since !== null) {
+            return new BackupNotRestorable('Proxmox no longer lists this backup on its storage.');
+        }
+
         $storage = $storages !== null
             ? $storages->get($backup->storage)
             : $server->node->storages()->where('name', $backup->storage)->first();
@@ -95,7 +99,7 @@ final readonly class ServerBackups
      * The server's backups, oldest first. The storage only for
      * administrators: billing systems have no use for it nor the volume.
      *
-     * @return list<array{id: string, kind: string, label: string|null, size_bytes: int|null, os_template: string|null, created_at: string|null, restorable: bool, unrestorable_reason: string|null, downloadable: bool, exportable: bool, download_unavailable_reason:string|null, storage?: string, exports?:array<int,array<string,mixed>>}>
+     * @return list<array{id: string, kind: string, label: string|null, size_bytes: int|null, os_template: string|null, created_at: string|null, restorable: bool, unrestorable_reason: string|null, downloadable: bool, exportable: bool, download_unavailable_reason:string|null, storage?: string, checked_at?: string|null, missing_since?: string|null, verified?: bool|null, encrypted?: bool, protected?: bool, exports?:array<int,array<string,mixed>>}>
      */
     public static function describe(Server $server, bool $withStorage = false): array
     {
@@ -107,7 +111,7 @@ final readonly class ServerBackups
             $reason = self::notRestorable($backup, $server, $storages);
 
             return [
-                ...($withStorage ? ['storage' => $backup->storage, 'exports' => $backup->exports->map->describe()->all()] : []),
+                ...($withStorage ? ['storage' => $backup->storage, ...$backup->condition(), 'exports' => $backup->exports->map->describe()->all()] : []),
                 'downloadable' => $available,
                 'exportable' => $active && BackupReader::exportable($backup),
                 'download_unavailable_reason' => $available ? null : 'backup_export_unavailable',

@@ -1,3 +1,4 @@
+import { backupMarks } from '@/lib/backupCondition';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
@@ -261,6 +262,7 @@ export function useServerBackups(props: Readonly<ServerBackupsProps>) {
         formatDateTime,
         formatBytes,
         BACKUP_SCHEDULE_LABELS,
+        marks: backupMarks,
         confirmsHostname,
         remove,
     };

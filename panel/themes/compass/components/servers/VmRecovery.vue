@@ -81,9 +81,15 @@ const s = useServerSnapshots({
 
             <article v-for="item in s.items.value" :key="item.id">
                 {{ item.label }} · {{ s.formatDateTime(item.created_at) }}
-                <button @click="s.startRollback(item)">
+                <button
+                    :disabled="!!item.rollback_blocked"
+                    @click="s.startRollback(item)"
+                >
                     {{ t('Roll back') }}
                 </button>
+                <small v-if="item.rollback_blocked">{{
+                    item.rollback_blocked
+                }}</small>
             </article>
             <form v-if="s.rollbackOpen.value" @submit.prevent="s.rollback">
                 <p>
@@ -164,6 +170,12 @@ const s = useServerSnapshots({
             </template>
             <article v-for="item in b.items.value" :key="item.id">
                 {{ item.label }} · {{ b.formatDateTime(item.created_at) }}
+                <small v-for="mark in b.marks(item)" :key="mark.label"
+                    >· {{ t(mark.label) }}
+                </small>
+                <small v-if="item.unrestorable_reason">{{
+                    item.unrestorable_reason
+                }}</small>
                 <button
                     v-if="
                         page.server.status !== 'terminated' && item.restorable

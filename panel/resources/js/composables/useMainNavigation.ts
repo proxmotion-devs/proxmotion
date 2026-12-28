@@ -36,6 +36,7 @@ export type NavGroup = { title: string; items: NavItem[] };
 const icons: Record<string, NavItem['icon']> = {
     Dashboard: LayoutGrid,
     Servers: Server,
+    'Server backups': DatabaseBackup,
     Tasks: ListChecks,
     'Drift report': TriangleAlert,
     'Node updates': PackageCheck,

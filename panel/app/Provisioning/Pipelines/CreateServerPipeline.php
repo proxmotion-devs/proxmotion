@@ -442,9 +442,9 @@ final readonly class CreateServerPipeline implements StagedPipeline
             pool: $server->cluster->resource_pool,
             targetNode: $server->node->name,
             full: $full,
-            // A full clone onto a file storage keeps the template's raw format, and Proxmox
+            // A full clone onto a file storage (or LVM with volume chains) keeps the template's raw format, and Proxmox
             // snapshots no raw file ("snapshot feature is not available", PVE 9.3.1, 2026-12-09).
-            format: $storage?->storesImageFiles() === true ? 'qcow2' : null,
+            format: $storage?->imageFormat(),
         );
 
         $message = null;

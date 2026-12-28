@@ -535,6 +535,19 @@ export {
 } from '@/screens/admin/san/Index';
 
 export {
+    useBackupOverview,
+    type Props as BackupOverviewProps,
+    type ListedBackup,
+    type BackupStorage,
+} from '@/screens/admin/server-backups/Index';
+
+export {
+    useStorageCapabilities,
+    type Props as StorageCapabilitiesProps,
+    type StorageCapability,
+} from '@/screens/admin/storage-capabilities/Index';
+
+export {
     useCeph,
     type Props as CephProps,
     type CephDetails,

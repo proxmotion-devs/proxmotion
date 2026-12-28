@@ -31,6 +31,11 @@ use Illuminate\Support\Facades\DB;
  * @property BackupKind $kind
  * @property string|null $label the customer's or administrator's text
  * @property int|null $size_bytes
+ * @property Carbon|null $checked_at when its storage was last compared with it (docs/adr/0107)
+ * @property Carbon|null $missing_since since when the storage no longer lists it
+ * @property bool|null $verified Proxmox Backup Server: whether the last verification passed; null: never verified
+ * @property bool $is_encrypted
+ * @property bool $is_protected
  * @property int|null $os_template_id the server's OS template when it was taken
  * @property string $hostname the server's hostname when it was taken
  * @property int $disk_mib the server's disk size when it was taken
@@ -60,6 +65,22 @@ class Backup extends Model
     }
 
     /**
+     * What its storage says of it, for administrators.
+     *
+     * @return array{checked_at: string|null, missing_since: string|null, verified: bool|null, encrypted: bool, protected: bool}
+     */
+    public function condition(): array
+    {
+        return [
+            'checked_at' => $this->checked_at?->toIso8601String(),
+            'missing_since' => $this->missing_since?->toIso8601String(),
+            'verified' => $this->verified,
+            'encrypted' => $this->is_encrypted,
+            'protected' => $this->is_protected,
+        ];
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -67,6 +88,11 @@ class Backup extends Model
         return [
             'kind' => BackupKind::class,
             'size_bytes' => 'integer',
+            'checked_at' => 'datetime',
+            'missing_since' => 'datetime',
+            'verified' => 'boolean',
+            'is_encrypted' => 'boolean',
+            'is_protected' => 'boolean',
             'vmid' => 'integer',
             'disk_mib' => 'integer',
         ];

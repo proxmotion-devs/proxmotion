@@ -63,7 +63,7 @@ const {
         <p class="text-sm text-muted-foreground">
             {{
                 $t(
-                    "Snapshots keep the server's disk and settings, not its memory, on the server's own storage. A reinstall deletes them, and on storages other than LVM-thin, ZFS, Ceph RBD and qcow2 files the disk cannot grow while there are any. Rolling back takes the disk to that moment; the panel then puts back the current resources, firewall, addresses, hostname and SSH keys.",
+                    "Snapshots keep the server's disk and settings, not its memory, on the server's own storage. A reinstall deletes them, and on storages other than LVM-thin, LVM with volume chains, ZFS, Ceph RBD and qcow2 files the disk cannot grow while there are any. Rolling back takes the disk to that moment; the panel then puts back the current resources, firewall, addresses, hostname and SSH keys.",
                 )
             }}
         </p>
@@ -101,13 +101,22 @@ const {
                     <span class="text-xs text-muted-foreground">
                         {{ formatDateTime(snapshot.created_at) }}
                     </span>
+                    <span
+                        v-if="snapshot.rollback_blocked"
+                        class="text-xs text-muted-foreground"
+                        data-test="rollback-blocked"
+                    >
+                        {{ snapshot.rollback_blocked }}
+                    </span>
                 </span>
                 <span class="flex items-center gap-1">
                     <Button
                         variant="outline"
                         size="sm"
                         class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        :disabled="disabled || busy"
+                        :disabled="
+                            disabled || busy || !!snapshot.rollback_blocked
+                        "
                         data-test="rollback-snapshot"
                         @click="startRollback(snapshot)"
                     >

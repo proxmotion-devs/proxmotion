@@ -120,6 +120,50 @@ class SnapshotTest extends TestCase
         $this->take();
     }
 
+    public function test_an_older_snapshot_is_not_rolled_back_to_where_proxmox_refuses_it()
+    {
+        $this->take('one');
+        $this->take('two');
+        [$older, $newest] = Snapshot::query()->orderBy('id')->get()->all();
+        $blocked = fn (): array => array_map(fn (array $item) => $item['rollback_blocked'] !== null, ServerSnapshots::describe($this->server->refresh(), withBlocked: true));
+
+        $this->assertSame([false, false], $blocked(), 'LVM-thin rolls back to any.');
+        foreach ([['zfspool', false], ['lvm', true], ['nfs', true]] as [$type, $chains]) {
+            $this->server->storage?->forceFill(['type' => $type, 'volume_chains' => $chains])->save();
+            $this->assertSame([true, false], $blocked(), $type);
+        }
+        $this->server->storage?->forceFill(['type' => 'nfs', 'volume_chains' => false])->save();
+        $this->assertSame([false, false], $blocked());
+
+        $this->server->storage?->forceFill(['type' => 'zfspool'])->save();
+        $tasks = Task::query()->count();
+        try {
+            $this->snapshots()->rollback($this->server->refresh(), $older, $this->admin, null);
+            $this->fail('Proxmox would refuse it.');
+        } catch (ProvisioningException $e) {
+            $this->assertStringContainsString('newest snapshot', $e->getMessage());
+        }
+        $this->assertSame($tasks, Task::query()->count());
+        $this->assertSame(ServerStatus::Active, $this->server->refresh()->status);
+
+        $this->assertSame(TaskStatus::Succeeded, $this->snapshots()->rollback($this->server, $newest, $this->admin, null)->refresh()->status);
+    }
+
+    public function test_lvm_takes_snapshots_only_as_volume_chains_and_with_room_for_a_whole_disk()
+    {
+        $free = fn (int $mib) => $this->server->storage?->forceFill(['type' => 'lvm', 'volume_chains' => true, 'total_bytes' => 10 ** 13, 'used_bytes' => 10 ** 13 - $mib * 1024 ** 2])->save();
+        $free($this->server->disk_mib);
+        $this->server->refresh();
+        $this->assertNull(ServerSnapshots::unavailable($this->server));
+        $this->assertTrue($this->server->storage?->growsWithSnapshots());
+        $this->assertSame('qcow2', $this->server->storage->imageFormat());
+        $this->assertSame(TaskStatus::Succeeded, $this->take()->status);
+
+        $free($this->server->disk_mib - 1);
+        $this->expectExceptionMessage('on LVM every snapshot takes as much as the whole disk');
+        $this->take();
+    }
+
     public function test_a_failed_snapshot_is_not_listed()
     {
         $this->proxmox->failSnapshot = 'snapshot feature is not available';

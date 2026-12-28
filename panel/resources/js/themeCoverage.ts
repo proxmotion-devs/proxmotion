@@ -546,6 +546,26 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/network-storages/Index.test.ts'],
     },
     {
+        page: 'admin/server-backups/Index',
+        phase: 3,
+        scope: 'Backups of all servers, their storages and late schedules.',
+        state: 'covered',
+        sdk: ['useBackupOverview'],
+        fixture: 'themes/compass/pages/admin/server-backups/Index.vue',
+        tests: ['resources/js/screens/admin/server-backups/Index.test.ts'],
+    },
+    {
+        page: 'admin/storage-capabilities/Index',
+        phase: 3,
+        scope: 'What each storage can be used for.',
+        state: 'covered',
+        sdk: ['useStorageCapabilities'],
+        fixture: 'themes/compass/pages/admin/storage-capabilities/Index.vue',
+        tests: [
+            'resources/js/screens/admin/storage-capabilities/Index.test.ts',
+        ],
+    },
+    {
         page: 'admin/ceph/Index',
         phase: 3,
         scope: 'Ceph health, OSDs, pools, placement groups, services and file systems.',

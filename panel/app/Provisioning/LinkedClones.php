@@ -24,6 +24,16 @@ final class LinkedClones
     /** File storages: linked clones only of qcow2 images. */
     private const FILE_TYPES = ['dir', 'nfs', 'cifs'];
 
+    /** For which of its disks the storage can be the base of a linked clone: yes, qcow2 or no. */
+    public static function support(Storage $storage): string
+    {
+        return match (true) {
+            in_array($storage->type, self::BLOCK_TYPES, true) => 'yes',
+            in_array($storage->type, self::FILE_TYPES, true) => 'qcow2',
+            default => 'no',
+        };
+    }
+
     /**
      * Why a linked clone cannot be made, or null when it can.
      *

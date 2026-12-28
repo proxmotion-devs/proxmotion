@@ -24,12 +24,6 @@ use App\Provisioning\TaskRunner;
  */
 final readonly class ServerSnapshots
 {
-    /**
-     * Storage types Proxmox takes snapshots of VM disks on; on the file
-     * storages only of qcow2 images, which Proxmox itself checks.
-     */
-    public const array STORAGE_TYPES = ['lvmthin', 'zfspool', 'rbd', 'dir', 'nfs', 'cifs'];
-
     /** At most this many characters of a label. */
     public const int LABEL_LENGTH = 64;
 
@@ -44,27 +38,45 @@ final readonly class ServerSnapshots
             return new SnapshotsUnavailable('Snapshots are not part of this server\'s plan.');
         }
 
-        $type = $server->storage?->type;
-
-        if ($type !== null && ! in_array($type, self::STORAGE_TYPES, true)) {
-            return new SnapshotsUnavailable('The storage of this server (:type) does not support snapshots.', ['type' => $type]);
+        if ($server->storage?->takesSnapshots() === false) {
+            return new SnapshotsUnavailable('The storage of this server (:type) does not support snapshots.', ['type' => $server->storage->type]);
         }
 
         return null;
     }
 
     /**
-     * The server's snapshots, oldest first.
+     * The server's snapshots, oldest first. For administrators also why one
+     * cannot be rolled back to.
      *
-     * @return list<array{id: string, label: string|null, created_at: string|null}>
+     * @return list<array{id: string, label: string|null, created_at: string|null, rollback_blocked?: string|null}>
      */
-    public static function describe(Server $server): array
+    public static function describe(Server $server, bool $withBlocked = false): array
     {
-        return array_values($server->snapshots()->orderBy('id')->get()->map(fn (Snapshot $snapshot) => [
+        $snapshots = $server->snapshots()->orderBy('id')->get();
+
+        return array_values($snapshots->map(fn (Snapshot $snapshot) => [
             'id' => $snapshot->uuid,
             'label' => $snapshot->label,
             'created_at' => $snapshot->created_at?->toIso8601String(),
+            ...($withBlocked ? ['rollback_blocked' => self::rollbackBlocked($server, $snapshot, $snapshots->last())?->translatedMessage()] : []),
         ])->all());
+    }
+
+    /** Asking Proxmox for an older one would fail, and leave the server in an error it does not have. */
+    private static function rollbackBlocked(Server $server, Snapshot $snapshot, ?Snapshot $newest): ?ProvisioningException
+    {
+        return $newest === null || $newest->is($snapshot) || $server->storage?->rollsBackOnlyToNewest() !== true ? null
+            : new ProvisioningException('The storage of this server can only roll back to the newest snapshot. Delete the newer ones first.');
+    }
+
+    private static function assertRollback(Server $server, Snapshot $snapshot): void
+    {
+        $blocked = self::rollbackBlocked($server, $snapshot, $server->snapshots()->orderByDesc('id')->first());
+
+        if ($blocked !== null) {
+            throw $blocked;
+        }
     }
 
     /**
@@ -88,6 +100,11 @@ final readonly class ServerSnapshots
             }
         };
         $slotsLeft($server);
+
+        $free = $server->storage?->chainsVolumes() === true ? $server->storage->freeBytes() : null;
+        if ($free !== null && $free < $server->disk_mib * 1024 * 1024) {
+            throw new ProvisioningException('The storage has too little free room: on LVM every snapshot takes as much as the whole disk.');
+        }
 
         // Proxmox's rules: a letter first, then letters, digits, "-" and "_", at most 40 characters.
         $name = 'pmx'.base_convert((string) now()->getTimestampMs(), 10, 36);
@@ -115,7 +132,12 @@ final readonly class ServerSnapshots
             throw new ProvisioningException('An app script is running on this server: wait until it has finished, or cancel it.');
         }
 
-        $task = $this->tasks->start($server, TaskType::RollbackSnapshot, $actor, input: ['snapshot' => $snapshot->uuid], allowedFrom: [ServerStatus::Active], guard: self::noAppScript(...));
+        self::assertRollback($server, $snapshot);
+
+        $task = $this->tasks->start($server, TaskType::RollbackSnapshot, $actor, input: ['snapshot' => $snapshot->uuid], allowedFrom: [ServerStatus::Active], guard: function (Server $current) use ($snapshot): void {
+            self::noAppScript($current);
+            self::assertRollback($current, $snapshot);
+        });
 
         AuditLog::record('server.snapshot_rolled_back', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $snapshot->name, 'label' => $snapshot->label], $ipAddress);
 

@@ -1329,6 +1329,8 @@ export type ServerSnapshot = {
     id: string;
     label: string | null;
     created_at: string | null;
+    /** Why it cannot be rolled back to now (translated), or null. */
+    rollback_blocked?: string | null;
 };
 
 /** A server's snapshots on its page. */
@@ -1340,8 +1342,18 @@ export type ServerSnapshots = {
     unavailable: string | null;
 };
 
+/** What its storage says of a backup (docs/adr/0107). */
+export type BackupCondition = {
+    checked_at: string | null;
+    missing_since: string | null;
+    /** Proxmox Backup Server only; null: never verified. */
+    verified: boolean | null;
+    encrypted: boolean;
+    protected: boolean;
+};
+
 /** A backup of a server made by vzdump (docs/adr/0051 §4). */
-export type ServerBackup = {
+export type ServerBackup = Partial<BackupCondition> & {
     downloadable?: boolean;
     /** Whether it can also be copied to a backup target. */
     exportable?: boolean;

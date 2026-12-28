@@ -2832,6 +2832,17 @@ three-node cluster, unless noted.
   manager's restart.)
 - [ ] **CE4** — CephFS with metadata servers, an erasure coded pool and a recovery that moves data.
 
+### 20.2x Server backups and storage capabilities (ADR 0107)
+
+- [x] ~~**BS1** — Verify, damage, protect, encrypt and remove backups on a Proxmox Backup Server. The panel
+  must show each and refuse to restore the removed one.~~ (2026-12-28, PVE 9.3.1, Proxmox Backup Server
+  4.2.16, a namespace of its own.)
+- [x] ~~**BS2** — A server on LVM with volume chains: snapshots, rollback, a grown disk, deletion.~~
+  (2026-12-28, PVE 9.3.1. A rollback to the older of two snapshots was refused before the server stopped.)
+- [ ] **BS3** — The same refusal on ZFS through the panel. Tests cover it.
+- [ ] **BS4** — A server whose scheduled backup is late, with real schedules over several days.
+- [ ] **BS5** — A server moved to and from an LVM storage with volume chains.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

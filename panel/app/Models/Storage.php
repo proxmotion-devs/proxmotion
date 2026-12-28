@@ -28,6 +28,8 @@ use Illuminate\Support\Carbon;
  * @property bool $is_shared
  * @property bool $is_available
  * @property Carbon|null $unavailable_since
+ * @property bool $volume_chains LVM and file storages: snapshots as chains of volumes (docs/adr/0107)
+ * @property string|null $datastore pbs: the datastore with its namespace, e.g. main/customers
  * @property bool $use_for_servers
  * @property bool $use_for_backups backups of servers may go here (docs/adr/0051 §4)
  * @property int|null $total_bytes
@@ -62,6 +64,7 @@ class Storage extends Model
             'is_shared' => 'boolean',
             'is_available' => 'boolean',
             'unavailable_since' => 'datetime',
+            'volume_chains' => 'boolean',
             'use_for_servers' => 'boolean',
             'use_for_backups' => 'boolean',
             'total_bytes' => 'integer',
@@ -98,16 +101,51 @@ class Storage extends Model
     }
 
     /**
+     * Whether Proxmox takes snapshots of VM disks on it. On file storages and
+     * LVM only of qcow2 images, which Proxmox itself checks; LVM only as
+     * volume chains (docs/adr/0107).
+     */
+    public function takesSnapshots(): bool
+    {
+        return in_array($this->type, ['lvmthin', 'zfspool', 'rbd', 'dir', 'nfs', 'cifs'], true) || $this->chainsVolumes();
+    }
+
+    /**
+     * Whether only the newest snapshot can be rolled back to: Proxmox refuses
+     * an older one on ZFS and on volume chains ("is not most recent snapshot",
+     * PVE 9.3.1, 2026-12-28).
+     */
+    public function rollsBackOnlyToNewest(): bool
+    {
+        return $this->type === 'zfspool' || ($this->volume_chains && ($this->type === 'lvm' || $this->storesImageFiles()));
+    }
+
+    /** LVM without a thin pool, with snapshots as volume chains: every snapshot is a volume as large as the disk. */
+    public function chainsVolumes(): bool
+    {
+        return $this->type === 'lvm' && $this->volume_chains;
+    }
+
+    /**
+     * The format to ask for when Proxmox writes a whole disk to it, so that
+     * the disk can take snapshots; null where there is no choice.
+     */
+    public function imageFormat(): ?string
+    {
+        return $this->storesImageFiles() || $this->chainsVolumes() ? 'qcow2' : null;
+    }
+
+    /**
      * Whether a disk on it may grow while the VM has snapshots. Proxmox grew
      * disks with snapshots on LVM-thin, ZFS and qcow2 files of a directory
      * storage, and a rollback took the volume and its configuration back to
      * the snapshot's size together (PVE 9.3.1, 2026-12-09; Ceph RBD on
-     * 2026-12-23). File storages hold snapshots only in qcow2 files. Other
+     * 2026-12-23; LVM volume chains on 2026-12-28). File storages hold snapshots only in qcow2 files. Other
      * types are not verified.
      */
     public function growsWithSnapshots(): bool
     {
-        return in_array($this->type, ['lvmthin', 'zfspool', 'rbd', ...self::FILE_TYPES], true);
+        return in_array($this->type, ['lvmthin', 'zfspool', 'rbd', ...self::FILE_TYPES], true) || $this->chainsVolumes();
     }
 
     /** Raw storages: LVM-thin volumes and the raw images of file storages copy into each other. */
@@ -128,6 +166,12 @@ class Storage extends Model
     {
         return $this->type === $target->type
             || (in_array($this->type, self::RAW_TYPES, true) && in_array($target->type, self::RAW_TYPES, true));
+    }
+
+    /** Whether it copies raw images with every other storage that does, not only with its own type. */
+    public function copiesRaw(): bool
+    {
+        return in_array($this->type, self::RAW_TYPES, true);
     }
 
     /**

@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/vue3';
 import { usePermissions } from '@/composables/usePanelContext';
 import { index as updates } from '@/routes/admin/updates';
 import { index as backupTargets } from '@/routes/admin/backup-targets';
+import { index as serverBackups } from '@/routes/admin/server-backups';
 import { index as panelBackups } from '@/routes/admin/panel-backups';
 import { computed } from 'vue';
 import type { ComputedRef } from 'vue';
@@ -93,6 +94,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                     {
                         title: 'Servers',
                         href: servers(),
+                        permission: 'servers.view',
+                    },
+                    {
+                        title: 'Server backups',
+                        href: serverBackups(),
                         permission: 'servers.view',
                     },
                     {
