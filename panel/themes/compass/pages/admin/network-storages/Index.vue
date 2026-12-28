@@ -159,7 +159,7 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                         class="border-t align-top tabular-nums"
                     >
                         <td class="px-3 py-2">
-                            <strong class="break-all whitespace-normal">
+                            <strong class="break-words whitespace-normal">
                                 {{ row.name }}
                             </strong>
                             <p class="whitespace-normal">
@@ -220,7 +220,7 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                             </template>
                             <span v-else>{{ $t('Not reported') }}</span>
                         </td>
-                        <td class="px-3 py-2">
+                        <td class="min-w-52 px-3 py-2 whitespace-normal">
                             <p v-for="node in row.nodes" :key="node.uuid">
                                 <Link
                                     :href="screenLinks.showNode(node.uuid)"
@@ -268,7 +268,7 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                             >
                             <span v-else>{{ row.backups }}</span>
                         </td>
-                        <td class="px-3 py-2">
+                        <td class="min-w-40 px-3 py-2 whitespace-normal">
                             <span v-if="!row.is_present">
                                 {{ $t('Missing') }}
                             </span>

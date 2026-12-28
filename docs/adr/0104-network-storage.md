@@ -13,6 +13,8 @@ The scan endpoints require `Datastore.Allocate`, which ADR 0071 forbids.
 Keep availability and sizes in `storages`. The first loss on an allowed online node starts
 `unavailable_since`. A second loss raises a warning. It is critical if the node uses it
 for backups or has panel servers on it and it accepts images or container disks.
+Proxmox keeps the last reading of a storage for five minutes (`/cluster/resources`), so with a
+sync every five minutes the alert comes about 10 to 15 minutes after the loss.
 Offline nodes keep their last judgement. Recovery, restriction or disabling clears the loss.
 Placement still checks availability immediately. Other storage types and drift checks stay unchanged.
 

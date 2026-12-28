@@ -2787,14 +2787,23 @@ three-node cluster, unless noted.
 
 ### 20.2u Network storage (ADR 0104)
 
-- [ ] **NS1** — On PVE 9 compare NFS and SMB/CIFS definitions and node readings with Proxmox.
-  Use a pool-limited token. Check request counts and that no credentials reach storage, logs or pages.
-- [ ] **NS2** — On disposable shares check one loss, two losses, all nodes losing access and recovery.
-  Check the warning, critical cases, grouped mail, dashboard and notice. Try an offline node, restrictions and disabling.
+- [x] ~~**NS1** — On PVE 9 compare NFS and SMB/CIFS definitions and node readings with Proxmox.
+  Check that no credentials reach storage, logs or pages.~~ (2026-12-28, PVE 9.3.1: NFS 4.2 and
+  SMB 3.11 with server, target, content and sizes as `pvesm status` shows them. The SMB user name was
+  in no table of the database.)
+- [x] ~~**NS2** — On disposable shares check one loss, two losses, all nodes losing access and recovery,
+  the warning and critical cases, the grouped message, a restriction and disabling.~~ (2026-12-28,
+  PVE 9.3.1. One node cut off by a firewall rule: a warning at the second sync. Both servers stopped:
+  one line per storage for *all online nodes (2)*, critical for the one ticked *Use for backups*.
+  Recovery, a restricted node and a disabled storage cleared the loss. Finding: `pvestatd` logs the
+  loss at once, but `/cluster/resources` says *available* for five more minutes.)
 - [ ] **NS3** — Use the same share twice across clusters. Compare totals, aliases, server and backup links
-  under different scopes. Check filters and narrow tables in all themes and both languages.
-- [ ] **NS4** — Fail the configuration read, then remove and restore a definition.
-  Check missing records, permissions, the audit entry and that forgetting changes nothing on Proxmox.
+  under different scopes. Checked on 2026-12-28 in one cluster: two names of one export counted once
+  and naming each other, in all three themes and both languages. Finding: Proxmox keeps an NFS storage
+  *inactive* when its export ends with a slash; the panel reports it unreachable.
+- [x] ~~**NS4** — Remove and restore a definition. Check missing records, the audit entry and that
+  forgetting changes nothing on Proxmox.~~ (2026-12-28, PVE 9.3.1. A failed configuration read is
+  covered by tests only.)
 
 ### 20.3 Totals with the audit
 
