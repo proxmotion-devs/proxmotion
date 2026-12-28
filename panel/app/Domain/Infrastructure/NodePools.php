@@ -95,7 +95,7 @@ final class NodePools
                 $appeared = ! $pool->exists || ! $pool->is_present;
                 if ($row['kind'] === NodePoolKind::Zfs) {
                     $detail = $inventory['details'][$row['name']] ?? null;
-                    $row['devices'] = $detail?->devices ?? ($pool->exists ? $pool->devices : []);
+                    $row['devices'] = $detail !== null ? $detail->devices : ($pool->exists ? $pool->devices : []);
                     $layout[$row['name']] = $row['devices'];
                     $previous = $pool->exists ? $pool->details : [];
                     $row['details'] += $detail === null ? $previous : [

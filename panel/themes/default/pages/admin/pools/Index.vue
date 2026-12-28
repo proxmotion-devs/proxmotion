@@ -249,14 +249,16 @@ const bytes = (value: number | null) =>
                                         </thead>
                                         <tbody>
                                             <tr
-                                                v-for="(v, i) in pool.details.vdevs"
+                                                v-for="(v, i) in pool.details
+                                                    .vdevs"
                                                 :key="i"
                                                 class="border-t"
                                             >
                                                 <td
                                                     class="text-left font-mono"
                                                     :class="{
-                                                        'font-semibold': !v.disk,
+                                                        'font-semibold':
+                                                            !v.disk,
                                                     }"
                                                     :style="{
                                                         paddingLeft: `${v.depth}em`,
@@ -275,7 +277,8 @@ const bytes = (value: number | null) =>
                             </div>
                             <span v-else class="font-mono">
                                 {{
-                                    pool.devices.join(', ') || $t('Not reported')
+                                    pool.devices.join(', ') ||
+                                    $t('Not reported')
                                 }}
                             </span>
                         </td>
