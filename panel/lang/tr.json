@@ -4946,5 +4946,22 @@
     "ZFS names cannot start with mirror, raidz, draid or spare. The name log is reserved.": "ZFS havuz adı mirror, raidz, draid veya spare ile başlayamaz. log adı ayrılmıştır.",
     "Devices with read, write or checksum errors: :count. First device: :device.": "Okuma, yazma veya sağlama toplamı hatası olan aygıt sayısı: :count. İlk aygıt: :device.",
     "ZFS reports data errors.": "ZFS veri hataları bildiriyor.",
-    "The last scrub finished more than 35 days ago.": "Son veri bütünlüğü taraması 35 günden uzun süre önce tamamlandı."
+    "The last scrub finished more than 35 days ago.": "Son veri bütünlüğü taraması 35 günden uzun süre önce tamamlandı.",
+    "The node cannot reach this network storage.": "Node bu ağ depolamasına erişemiyor.",
+    "Storage :storage is unreachable from all online nodes (:count).": "Çevrimiçi node’ların hiçbiri :storage adlı Storage’a erişemiyor (:count).",
+    "Proxmox still reports this storage.": "Proxmox bu Storage’ı hâlâ bildiriyor.",
+    "Network storage forgotten.": "Ağ depolaması unutuldu.",
+    "Node offline": "Node çevrimdışı",
+    "Not allowed on this node": "Bu node’da izin verilmiyor",
+    "Not reachable since :time": ":time tarihinden beri erişilemiyor",
+    "Total capacity": "Toplam kapasite",
+    "Unreachable": "Erişilemiyor",
+    "Also used as :names": "Şu adlarla da kullanılıyor: :names",
+    "Capacity counts each reachable share once.": "Kapasite hesaplanırken erişilebilen her paylaşım bir kez sayılır.",
+    "Name, server or target": "Ad, sunucu veya hedef",
+    "NFS": "NFS",
+    "SMB/CIFS": "SMB/CIFS",
+    "Only the panel forgets this network storage. Nothing is changed on Proxmox.": "Bu ağ depolaması yalnızca panelden silinir. Proxmox’ta hiçbir şey değişmez.",
+    "No network storage matches.": "Eşleşen ağ depolaması yok.",
+    "In Proxmox, open Datacenter → Storage → Add and choose NFS or SMB/CIFS. Every node that uses the storage must reach the server. On the cluster page, tick Use for backups or Use for servers.": "Proxmox’ta Datacenter → Storage → Add yolunu izleyip NFS veya SMB/CIFS seçin. Storage’ı kullanan her node sunucuya erişebilmelidir. Cluster sayfasında “Yedekler için kullan” veya “Sunucular için kullan” seçeneğini işaretleyin."
 }

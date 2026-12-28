@@ -12,6 +12,7 @@ use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Models\Location;
 use App\Models\NetworkBridge;
+use App\Models\NetworkStorage;
 use App\Models\Node;
 use App\Models\NodePool;
 use App\Models\OsTemplate;
@@ -43,7 +44,7 @@ class ScaleTest extends TestCase
     {
         foreach ([
             '/admin', '/admin/servers', '/admin/tasks', '/admin/clusters', '/admin/locations', '/admin/ip-pools', '/admin/packages',
-            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/maintenance-windows', '/admin/node-disks', '/admin/node-pools', '/admin/errors', '/admin/activity',
+            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/maintenance-windows', '/admin/node-disks', '/admin/node-pools', '/admin/network-storages', '/admin/errors', '/admin/activity',
             '/admin/notifications', '/admin/servers/create', '/admin/servers/bulk/create', '/admin/servers/operations',
             '/admin/servers/operations/create?kind=move&node={node}', '/admin/reports/capacity', '/admin/reports/sellable', '/admin/reports/forecast',
             '/admin/reports/traffic', '/admin/reports/servers', '/admin/reports/operations', '/admin/search?search=example',
@@ -106,7 +107,16 @@ class ScaleTest extends TestCase
             $pool = IpPool::factory()->create(['location_id' => $location->id, 'network' => "198.51.100.{$this->subnet($octet)}/29", 'gateway' => "198.51.100.{$this->subnet($octet, 1)}"]);
             app(GenerateIpAddresses::class)->handle($pool);
 
+            (new NetworkStorage)->forceFill([
+                'cluster_id' => $cluster->id, 'name' => 'nas', 'type' => 'nfs', 'content' => ['backup'],
+                'server' => 'nas.example.com', 'target' => '/backups', 'nodes' => [],
+            ])->save();
+
             foreach ($nodes as $node) {
+                (new Storage)->forceFill([
+                    'node_id' => $node->id, 'name' => 'nas', 'type' => 'nfs', 'content' => ['backup'],
+                    'is_shared' => true, 'is_available' => true, 'total_bytes' => 1000, 'used_bytes' => 100,
+                ])->save();
                 (new NodePool)->forceFill([
                     'node_id' => $node->id, 'kind' => 'lvmthin', 'volume_group' => 'pve', 'name' => 'data',
                     'devices' => ['/dev/sda3'], 'details' => ['state' => 'a'], 'storages' => ['local-lvm'],

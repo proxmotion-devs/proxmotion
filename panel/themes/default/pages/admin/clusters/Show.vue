@@ -3,6 +3,7 @@ import BackupDestination from '@/components/admin/BackupDestination.vue';
 import { useFormatters, overview } from '@proxmotion/theme-sdk';
 import {
     screenLinks,
+    usePermissions,
     type ClusterDetailsProps,
     useClusterDetails,
     infrastructureRemoval,
@@ -38,6 +39,7 @@ import ResourceCharts from '@/components/admin/dashboard/ResourceCharts.vue';
 import ScopeBar from '@/components/admin/dashboard/ScopeBar.vue';
 
 const props = defineProps<ClusterDetailsProps>();
+const { can } = usePermissions();
 const {
     reloading,
     reload,
@@ -97,6 +99,11 @@ const removeNode = infrastructureRemoval.node;
                 />
             </div>
             <div class="flex flex-wrap gap-2">
+                <Button v-if="can('nodes.view')" variant="outline" as-child>
+                    <Link :href="screenLinks.networkStorages(cluster.uuid)">{{
+                        $t('Network storage')
+                    }}</Link>
+                </Button>
                 <Button
                     variant="outline"
                     :disabled="syncing"

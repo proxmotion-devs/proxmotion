@@ -2785,6 +2785,26 @@ three-node cluster, unless noted.
   Proxmox destroyed a pool with *Cleanup Disks*, its disks kept a small `ZFS reserved` partition, so they are not
   offered as unused until they are wiped (*Disks → Wipe Disk*).
 
+### 20.2u Network storage (ADR 0104)
+
+- [x] ~~**NS1** — On PVE 9 compare NFS and SMB/CIFS definitions and node readings with Proxmox.
+  Check that no credentials reach storage, logs or pages.~~ (2026-12-28, PVE 9.3.1: NFS 4.2 and
+  SMB 3.11 with server, target, content and sizes as `pvesm status` shows them. The SMB user name was
+  in no table of the database.)
+- [x] ~~**NS2** — On disposable shares check one loss, two losses, all nodes losing access and recovery,
+  the warning and critical cases, the grouped message, a restriction and disabling.~~ (2026-12-28,
+  PVE 9.3.1. One node cut off by a firewall rule: a warning at the second sync. Both servers stopped:
+  one line per storage for *all online nodes (2)*, critical for the one ticked *Use for backups*.
+  Recovery, a restricted node and a disabled storage cleared the loss. Finding: `pvestatd` logs the
+  loss at once, but `/cluster/resources` says *available* for five more minutes.)
+- [ ] **NS3** — Use the same share twice across clusters. Compare totals, aliases, server and backup links
+  under different scopes. Checked on 2026-12-28 in one cluster: two names of one export counted once
+  and naming each other, in all three themes and both languages. Finding: Proxmox keeps an NFS storage
+  *inactive* when its export ends with a slash; the panel reports it unreachable.
+- [x] ~~**NS4** — Remove and restore a definition. Check missing records, the audit entry and that
+  forgetting changes nothing on Proxmox.~~ (2026-12-28, PVE 9.3.1. A failed configuration read is
+  covered by tests only.)
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

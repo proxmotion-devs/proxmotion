@@ -44,6 +44,7 @@ use App\Http\Controllers\Admin\IpPoolController;
 use App\Http\Controllers\Admin\IpPoolRdnsController;
 use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\Admin\MaintenanceWindowController;
+use App\Http\Controllers\Admin\NetworkStorageController;
 use App\Http\Controllers\Admin\NodeController;
 use App\Http\Controllers\Admin\NodeDiskController;
 use App\Http\Controllers\Admin\NodePoolController;
@@ -206,6 +207,8 @@ Route::post('servers/{server}/backups/{backup}/download', [BackupTransferControl
 Route::patch('storages/{storage}', [StorageController::class, 'update'])->name('storages.update');
 Route::get('node-disks', [NodeDiskController::class, 'index'])->name('node-disks.index');
 Route::delete('node-disks/{disk}', [NodeDiskController::class, 'destroy'])->name('node-disks.destroy');
+Route::get('network-storages', [NetworkStorageController::class, 'index'])->name('network-storages.index');
+Route::delete('network-storages/{networkStorage}', [NetworkStorageController::class, 'destroy'])->name('network-storages.destroy');
 Route::get('node-pools', [NodePoolController::class, 'index'])->name('node-pools.index');
 Route::delete('node-pools/{pool}', [NodePoolController::class, 'destroy'])->name('node-pools.destroy');
 

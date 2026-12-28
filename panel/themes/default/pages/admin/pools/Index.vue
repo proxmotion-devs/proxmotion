@@ -49,6 +49,11 @@ const bytes = (value: number | null) =>
                 title="Storage pools"
                 description="Directories, LVM volume groups, thin pools and ZFS pools on the Proxmox nodes. ZFS shows raw sizes including parity."
             />
+            <Button variant="outline" as-child>
+                <Link :href="screenLinks.networkStorages()">{{
+                    $t('Network storage')
+                }}</Link>
+            </Button>
             <PoolCommandDialog :nodes="nodes" :node="node" />
         </div>
 

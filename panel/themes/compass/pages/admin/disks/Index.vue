@@ -49,6 +49,9 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                 )
             }}
         </p>
+        <Link :href="screenLinks.networkStorages()">{{
+            $t('Network storage')
+        }}</Link>
         <Link :href="screenLinks.nodePools(node?.uuid)">{{
             $t('Storage pools')
         }}</Link>

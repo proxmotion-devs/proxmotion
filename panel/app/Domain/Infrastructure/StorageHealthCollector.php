@@ -11,8 +11,10 @@ use App\Enums\SmartState;
 use App\Enums\StorageHealth;
 use App\Models\AuditLog;
 use App\Models\Cluster;
+use App\Models\NetworkStorage;
 use App\Models\Node;
 use App\Models\NodeDisk;
+use App\Models\Server;
 use App\Models\Storage;
 use App\Proxmox\Data\DirectoryMount;
 use App\Proxmox\Data\DiskInfo;
@@ -23,6 +25,7 @@ use App\Proxmox\Data\VolumeGroupInfo;
 use App\Proxmox\Data\ZfsPoolInfo;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -59,6 +62,12 @@ final readonly class StorageHealthCollector
         $check = StorageHealthCheck::fromSettings();
         $configs = $this->configs($client);
         $this->readCeph($cluster, $client, $configs);
+        $shares = $configs === null ? [] : NetworkStorages::store($cluster, $configs);
+        $occupied = $shares === [] ? [] : Server::query()->occupying()->where('cluster_id', $cluster->id)
+            ->whereNotNull('storage_id')->distinct()->pluck('storage_id')->flip()->all();
+        $lost = [];
+        $outages = [];
+        $criticalOutage = false;
 
         /** @var list<array{0: string, 1?: array<string, string|int>}> $lines */
         $lines = [];
@@ -66,20 +75,56 @@ final readonly class StorageHealthCollector
         $shared = [];
 
         foreach ($nodes as $name => $node) {
-            $pools = in_array($name, $online, true) ? $this->readNode($client, $node, $check, $lines, $configs) : null;
+            $isOnline = in_array($name, $online, true);
+            $pools = $isOnline ? $this->readNode($client, $node, $check, $lines, $configs) : null;
 
             foreach ($node->storages as $storage) {
                 $storageLines = [];
-                $this->judgeStorage($storage, $configs, $pools, $cluster->ceph_health, $check, $storageLines, $node);
+                $share = $shares[$storage->name] ?? null;
+                if ($share !== null || $storage->isNetworkShare()) {
+                    if ($configs === null) {
+                        continue;
+                    }
+
+                    $this->judgeNetwork($storage, $share, $node, $isOnline, isset($occupied[$storage->id]), $check, $storageLines);
+                    foreach ($storageLines as $index => $line) {
+                        $storageLines[$index][1]['network_nodes'] = (string) $node->id;
+                    }
+                    if ($share !== null && $isOnline && $storage->unavailable_since !== null && $storage->health->rank() > 0) {
+                        $criticalOutage = $criticalOutage || $storage->health === StorageHealth::Critical;
+                        $lost[$storage->name][] = $node->id;
+                        if ($storageLines !== []) {
+                            $outages[$storage->name][] = $storageLines;
+                        }
+
+                        continue;
+                    }
+                } else {
+                    $this->judgeStorage($storage, $configs, $pools, $cluster->ceph_health, $check, $storageLines, $node);
+                }
 
                 if ($storageLines === []) {
                     continue;
                 }
 
-                if (! $storage->is_shared) {
+                if (! $storage->is_shared && $share === null) {
                     array_push($lines, ...$storageLines);
                 } elseif (! isset($shared[$storage->name]) || $storage->health->rank() > $shared[$storage->name]['rank']) {
                     $shared[$storage->name] = ['rank' => $storage->health->rank(), 'lines' => $storageLines];
+                }
+            }
+        }
+
+        $networkOnly = $outages !== [] && $lines === [] && $shared === [];
+        foreach ($outages as $name => $reports) {
+            $allowed = array_filter($online, fn (string $node): bool => $shares[$name]->allows($nodes[$node]));
+            if (count($allowed) > 1 && count($lost[$name]) === count($allowed)) {
+                $lines[] = ['Storage :storage is unreachable from all online nodes (:count).', [
+                    'storage' => $name, 'count' => count($allowed), 'network_nodes' => implode(',', $lost[$name]),
+                ]];
+            } else {
+                foreach ($reports as $report) {
+                    array_push($lines, ...$report);
                 }
             }
         }
@@ -89,7 +134,9 @@ final readonly class StorageHealthCollector
         }
 
         if ($lines !== []) {
-            $this->notifier->storageUnhealthy($cluster, $lines);
+            $this->notifier->storageUnhealthy($cluster, $lines, $networkOnly
+                ? ($criticalOutage ? StorageHealth::Critical : StorageHealth::Warning)
+                : null);
         } elseif (! self::unhealthy($cluster)) {
             $this->notifier->recovered(NotificationEvent::StorageUnhealthy, "cluster:{$cluster->id}");
         }
@@ -100,7 +147,8 @@ final readonly class StorageHealthCollector
         $bad = [StorageHealth::Warning, StorageHealth::Critical];
         $nodes = $cluster->nodes()->pluck('id');
 
-        return Storage::query()->whereIn('node_id', $nodes)->where('is_available', true)->whereIn('health', $bad)->exists()
+        return Storage::query()->whereIn('node_id', $nodes)->whereIn('health', $bad)
+            ->where(fn (Builder $query) => $query->where('is_available', true)->orWhereNotNull('unavailable_since'))->exists()
             || NodeDisk::query()->whereIn('node_id', $nodes)->where('is_present', true)->whereIn('health', $bad)->exists();
     }
 
@@ -360,6 +408,39 @@ final readonly class StorageHealthCollector
         AuditLog::record($action, null, $node, ['devpath' => $disk->devpath, 'model' => $disk->model, 'serial' => $disk->serial]);
     }
 
+    /** @param  list<array{0: string, 1?: array<string, string|int>}>  $lines */
+    private function judgeNetwork(Storage $storage, ?NetworkStorage $share, Node $node, bool $online, bool $occupied, StorageHealthCheck $check, array &$lines): void
+    {
+        $before = $storage->health;
+        $since = null;
+
+        if ($share === null && $storage->unavailable_since !== null) {
+            // The definition disappeared. Even an offline node no longer holds the notice open.
+            [$health, $problems] = [StorageHealth::Unknown, []];
+        } elseif ($share?->disabled || ($share !== null && ! $share->allows($node))) {
+            [$health, $problems] = [StorageHealth::Unknown, []];
+        } elseif (! $online) {
+            return;
+        } elseif ($storage->is_available) {
+            [$health, $problems] = $check->storage(true, $storage->used_bytes, $storage->total_bytes, previous: $before, inUse: $storage->isInUse());
+        } elseif ($share === null) {
+            [$health, $problems] = [StorageHealth::Unknown, []];
+        } else {
+            $since = $storage->unavailable_since ?? now();
+            $disks = array_intersect(['images', 'rootdir'], $share->content ?: $storage->content) !== [];
+            [$health, $problems] = $check->networkOutage($storage->unavailable_since !== null, $storage->use_for_backups, $occupied && $disks);
+        }
+
+        $storage->forceFill([
+            'unavailable_since' => $since, 'health' => $health, 'health_problems' => $problems,
+            'pool_state' => null, 'metadata_used_bytes' => null, 'metadata_total_bytes' => null,
+        ])->save();
+
+        $this->report($lines, $before, $health, $problems, 'Storage :storage on node :node:', [
+            'storage' => $storage->name, 'node' => $node->name,
+        ]);
+    }
+
     /**
      * What could not be read this time keeps its last known value: the storage
      * configuration, the node's pools, or the Ceph health.
@@ -421,6 +502,7 @@ final readonly class StorageHealthCollector
         );
 
         $storage->forceFill([
+            'unavailable_since' => null,
             'health' => $health,
             'health_problems' => $problems,
             'pool_state' => $poolState,
@@ -441,6 +523,11 @@ final readonly class StorageHealthCollector
      */
     public function rejudge(Storage $storage): void
     {
+        // Only a sync can confirm an outage or judge a node's eligibility.
+        if ($storage->isNetworkShare() && (! $storage->is_available || $storage->health === StorageHealth::Unknown)) {
+            return;
+        }
+
         $poolState = $storage->pool_state;
         $isCeph = $poolState !== null && str_starts_with($poolState, 'HEALTH_');
 

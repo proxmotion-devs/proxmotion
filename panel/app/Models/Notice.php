@@ -111,13 +111,48 @@ class Notice extends Model
     }
 
     /** The message as it is sent. */
-    public function alert(string $kind = 'new'): AdminAlert
+    public function alert(string $kind = 'new', ?AccessScope $scope = null): AdminAlert
     {
-        $alert = new AdminAlert($this->event, $this->subject, $this->replace, $kind === 'recovered' ? [] : $this->lines, $this->url);
+        $lines = $kind === 'recovered' ? [] : $this->lines;
+        if ($this->event === NotificationEvent::StorageUnhealthy) {
+            $lines = self::linesInScope($lines, $scope ?? AccessScope::current());
+        }
+
+        $alert = new AdminAlert($this->event, $this->subject, $this->replace, $lines, $this->url);
         $alert->kind = $kind;
         $alert->notice = $this->uuid;
 
         return $alert;
+    }
+
+    /**
+     * The cluster notice is shared. A recipient sees only their nodes (ADR 0104).
+     *
+     * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines
+     * @return list<array{0: string, 1?: array<string, string|int>}>
+     */
+    private static function linesInScope(array $lines, AccessScope $scope): array
+    {
+        $shown = [];
+        foreach ($lines as $line) {
+            $replace = $line[1] ?? [];
+            if (isset($replace['network_nodes'])) {
+                $ids = array_map(intval(...), explode(',', (string) $replace['network_nodes']));
+                $visible = $scope->unrestricted ? $ids : array_intersect($ids, $scope->nodes);
+                if ($visible === []) {
+                    continue;
+                }
+
+                unset($replace['network_nodes']);
+                if (isset($replace['count'])) {
+                    $replace['count'] = count($visible);
+                }
+                $line = [$line[0], $replace];
+            }
+            $shown[] = $line;
+        }
+
+        return $shown;
     }
 
     /** @return HasMany<NoticeDelivery, $this> */

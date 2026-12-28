@@ -7,6 +7,7 @@ namespace App\Domain\Notifications;
 use App\Domain\Errors\ErrorCatalog;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
+use App\Enums\StorageHealth;
 use App\Enums\UsageAction;
 use App\Enums\UsageKind;
 use App\Models\AppInstallation;
@@ -236,7 +237,7 @@ final class AdminNotifier
      *
      * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines  what got worse, as paragraphs
      */
-    public function storageUnhealthy(Cluster $cluster, array $lines): void
+    public function storageUnhealthy(Cluster $cluster, array $lines, ?StorageHealth $networkOutage = null): void
     {
         $this->send(NotificationEvent::StorageUnhealthy, $cluster, Permission::NodesView, fn () => new AdminAlert(
             NotificationEvent::StorageUnhealthy,
@@ -246,8 +247,8 @@ final class AdminNotifier
                 ['The last sync of cluster :cluster found storages or disks in worse health than before.', ['cluster' => $cluster->name]],
                 ...$lines,
             ],
-            route('admin.clusters.show', $cluster),
-        ), key: "cluster:{$cluster->id}");
+            $networkOutage !== null ? route('admin.network-storages.index', ['cluster' => $cluster->uuid]) : route('admin.clusters.show', $cluster),
+        ), key: "cluster:{$cluster->id}", severity: $networkOutage?->value);
     }
 
     public function maintenanceStarted(MaintenanceWindow $window): void
@@ -460,13 +461,13 @@ final class AdminNotifier
      * @param  Permission|null  $also  a second permission they need
      * @param  string|null  $key  like $throttle, for events that are always news
      */
-    private function send(NotificationEvent $event, ?Model $about, Permission $needs, Closure $alert, ?string $throttle = null, ?Permission $also = null, ?string $key = null): void
+    private function send(NotificationEvent $event, ?Model $about, Permission $needs, Closure $alert, ?string $throttle = null, ?Permission $also = null, ?string $key = null, ?string $severity = null): void
     {
         try {
             $notification = $alert();
 
             if ($notification !== null) {
-                $this->notices->raise($notification, $event, $about, $needs, $also, $throttle ?? $key, $throttle !== null);
+                $this->notices->raise($notification, $event, $about, $needs, $also, $throttle ?? $key, $throttle !== null, $severity);
             }
         } catch (Throwable $e) {
             report($e);
