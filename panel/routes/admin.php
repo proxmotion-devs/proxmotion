@@ -45,6 +45,7 @@ use App\Http\Controllers\Admin\IpPoolRdnsController;
 use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\Admin\NodeController;
 use App\Http\Controllers\Admin\NodeDiskController;
+use App\Http\Controllers\Admin\NodeUpdateController;
 use App\Http\Controllers\Admin\NoticeController;
 use App\Http\Controllers\Admin\OperatingSystemController;
 use App\Http\Controllers\Admin\OsTemplateController;
@@ -180,6 +181,9 @@ Route::post('clusters/{cluster}/incoming/permissions', [ClusterController::class
 Route::put('clusters/{cluster}/overcommit', [ClusterController::class, 'updateOvercommit'])->name('clusters.overcommit');
 Route::post('proxmox-templates/{proxmoxTemplate}/copies', [TemplateCopyController::class, 'store'])->middleware('throttle:10,1')->name('proxmox-templates.copies.store');
 Route::post('template-copies/{templateCopy}/abandon', [TemplateCopyController::class, 'abandon'])->middleware('throttle:10,1')->name('template-copies.abandon');
+// Pending updates of the nodes, listed only (docs/adr/0099).
+Route::get('node-updates', [NodeUpdateController::class, 'index'])->name('node-updates.index');
+Route::post('node-updates/read', [NodeUpdateController::class, 'read'])->middleware('throttle:6,1')->name('node-updates.read');
 Route::get('nodes/{node}', [NodeController::class, 'show'])->name('nodes.show');
 Route::patch('nodes/{node}', [NodeController::class, 'update'])->name('nodes.update');
 Route::post('nodes/{node}/evacuate', [NodeController::class, 'evacuate'])->name('nodes.evacuate');

@@ -11,6 +11,7 @@ use App\Proxmox\Data\DiskSmart;
 use App\Proxmox\Data\NodeCertificate;
 use App\Proxmox\Data\NodeInfo;
 use App\Proxmox\Data\NodePackage;
+use App\Proxmox\Data\NodeRepositories;
 use App\Proxmox\Data\NodeRrdPoint;
 use App\Proxmox\Data\NodeStatus;
 use App\Proxmox\Data\NodeSystem;
@@ -76,12 +77,46 @@ final readonly class NodesResource
     }
 
     /**
-     * The Debian release the node's enabled Debian repositories name, e.g. trixie
-     * (Sys.Audit on the node). Null when they name none or several.
+     * The updates the node's package lists offered at their last refresh (Sys.Audit on the node).
+     * Reading them never refreshes the lists or installs anything.
+     *
+     * @return list<array{name: string, title: string|null, from: string|null, to: string|null, origin: string|null}>
      */
-    public function debianRelease(string $node): ?string
+    public function pendingUpdates(string $node): array
     {
-        return self::debianSuite((array) $this->client->get('/nodes/'.rawurlencode($node).'/apt/repositories'));
+        $text = fn (mixed $value): ?string => is_string($value) && $value !== '' ? mb_substr($value, 0, 200) : null;
+
+        return array_map(fn (array $package): array => [
+            'name' => (string) $text($package['Package'] ?? null),
+            'title' => $text($package['Title'] ?? null),
+            // Missing for a package an update adds, such as a new kernel.
+            'from' => $text($package['OldVersion'] ?? null),
+            'to' => $text($package['Version'] ?? null),
+            'origin' => $text($package['Origin'] ?? null),
+        ], ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/apt/update')));
+    }
+
+    /** Where the node gets its packages from (Sys.Audit on the node). */
+    public function repositories(string $node): NodeRepositories
+    {
+        return NodeRepositories::fromArray((array) $this->client->get('/nodes/'.rawurlencode($node).'/apt/repositories'));
+    }
+
+    /**
+     * The node's latest refreshes of its package lists, newest first: when each
+     * ended and whether it worked.
+     *
+     * @return list<array{ended: int, succeeded: bool}>
+     */
+    public function packageRefreshes(string $node): array
+    {
+        $tasks = ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/tasks', ['typefilter' => 'aptupdate', 'limit' => 20]));
+        $ended = array_values(array_filter($tasks, fn (array $task): bool => ($task['type'] ?? null) === 'aptupdate' && is_numeric($task['endtime'] ?? null)));
+
+        return array_map(fn (array $task): array => [
+            'ended' => (int) $task['endtime'],
+            'succeeded' => ($task['status'] ?? null) === 'OK' || str_starts_with((string) ($task['status'] ?? ''), 'WARNINGS'),
+        ], $ended);
     }
 
     /**
@@ -315,33 +350,5 @@ final readonly class NodesResource
         $result = $this->client->delete('/nodes/'.rawurlencode($node).'/storage/'.rawurlencode($storage).'/content/'.rawurlencode($volume));
 
         return is_string($result) && str_starts_with($result, 'UPID:') ? Upid::parse($result) : null;
-    }
-
-    /** @param array<mixed> $data */
-    private static function debianSuite(array $data): ?string
-    {
-        $suites = [];
-
-        foreach (ClusterResource::listOfArrays($data['infos'] ?? []) as $info) {
-            if (($info['kind'] ?? null) !== 'origin' || ($info['message'] ?? null) !== 'Debian') {
-                continue;
-            }
-
-            foreach (ClusterResource::listOfArrays($data['files'] ?? []) as $file) {
-                $repository = ($file['path'] ?? null) === ($info['path'] ?? null) ? ($file['repositories'][(int) ($info['index'] ?? 0)] ?? null) : null;
-
-                if (! is_array($repository) || ! (bool) ($repository['Enabled'] ?? false)) {
-                    continue;
-                }
-
-                foreach ((array) ($repository['Suites'] ?? []) as $suite) {
-                    if (is_string($suite) && preg_match('/^([a-z]+)(?:-(?:updates|security|backports))?$/', $suite, $match) === 1) {
-                        $suites[$match[1]] = true;
-                    }
-                }
-            }
-        }
-
-        return count($suites) === 1 ? array_key_first($suites) : null;
     }
 }

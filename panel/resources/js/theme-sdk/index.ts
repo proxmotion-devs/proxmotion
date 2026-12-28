@@ -516,6 +516,12 @@ export {
     type Props as NoticesProps,
 } from '@/screens/admin/notices/Index';
 
+export {
+    useIndex as useNodeUpdates,
+    type NodeUpdateSummary,
+    type Props as NodeUpdatesProps,
+} from '@/screens/admin/node-updates/Index';
+
 export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
 
 export {

@@ -42,7 +42,7 @@ class ScaleTest extends TestCase
     {
         foreach ([
             '/admin', '/admin/servers', '/admin/tasks', '/admin/clusters', '/admin/locations', '/admin/ip-pools', '/admin/packages',
-            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/errors', '/admin/activity',
+            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/errors', '/admin/activity',
             '/admin/notifications', '/admin/servers/create', '/admin/servers/bulk/create', '/admin/servers/operations',
             '/admin/servers/operations/create?kind=move&node={node}', '/admin/reports/capacity', '/admin/reports/sellable', '/admin/reports/forecast',
             '/admin/reports/traffic', '/admin/reports/servers', '/admin/reports/operations', '/admin/search?search=example',

@@ -1,0 +1,28 @@
+{
+    "data": [
+        {
+            "upid": "UPID:pve1:00205A47:05D75879:6B319C8E:aptupdate::root@pam:",
+            "node": "pve1",
+            "pid": 2120263,
+            "pstart": 97998969,
+            "starttime": 1798413454,
+            "endtime": 1798413459,
+            "type": "aptupdate",
+            "id": "",
+            "user": "root@pam",
+            "status": "command 'apt-get update' failed: exit code 100"
+        },
+        {
+            "upid": "UPID:pve1:0017EB5D:05545563:6B304D2A:aptupdate::root@pam:",
+            "node": "pve1",
+            "pid": 1567581,
+            "pstart": 89412963,
+            "starttime": 1798327594,
+            "endtime": 1798327599,
+            "type": "aptupdate",
+            "id": "",
+            "user": "root@pam",
+            "status": "OK"
+        }
+    ]
+}

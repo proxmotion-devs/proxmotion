@@ -36,6 +36,8 @@ export type NodeSystem = {
     booted_at: string | null;
     read_at: string | null;
     error: string | null;
+    /** Updates waiting (docs/adr/0099); null until they were read. */
+    pending_updates?: number | null;
 };
 
 export type Props = {

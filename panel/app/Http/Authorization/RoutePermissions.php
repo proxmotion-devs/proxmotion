@@ -144,6 +144,8 @@ final class RoutePermissions
             'admin.clusters.permissions' => P::ClustersSync,
             'admin.clusters.incoming.permissions' => P::ClustersSync,
             'admin.nodes.show' => P::NodesView,
+            'admin.node-updates.index' => P::NodesView,
+            'admin.node-updates.read' => P::ClustersSync,
             'admin.nodes.container-templates' => P::NodesView,
             'admin.nodes.update' => P::NodesManage,
             'admin.nodes.destroy' => P::NodesManage,

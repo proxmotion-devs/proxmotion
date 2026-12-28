@@ -189,7 +189,7 @@ const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
         <ScopeBar :range="range" @update:range="showRange" />
         <ResourceCharts :history="history" :range="range" />
 
-        <NodeSystemCard v-if="system" :system="system" />
+        <NodeSystemCard v-if="system" :system="system" :node-uuid="node.uuid" />
 
         <section class="flex flex-col gap-3">
             <h2 class="font-medium">{{ $t('Storages') }}</h2>

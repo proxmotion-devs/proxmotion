@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { useFormatters, type NodeSystem } from '@proxmotion/theme-sdk';
+import { Link } from '@inertiajs/vue3';
+import {
+    screenLinks,
+    useFormatters,
+    type NodeSystem,
+} from '@proxmotion/theme-sdk';
 
 /** What the node runs and how it was started, as Proxmox reports it (docs/adr/0098). */
-defineProps<{ system: NodeSystem }>();
+defineProps<{ system: NodeSystem; nodeUuid: string }>();
 const { formatDateTime } = useFormatters();
 </script>
 
@@ -12,7 +17,20 @@ const { formatDateTime } = useFormatters();
         data-test="node-system"
     >
         <div>
-            <h2 class="font-medium">{{ $t('System') }}</h2>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-medium">{{ $t('System') }}</h2>
+                <Link
+                    v-if="system.pending_updates != null"
+                    :href="screenLinks.nodeUpdates({ node: nodeUuid })"
+                    class="text-sm underline"
+                    data-test="node-updates-link"
+                    >{{
+                        $t('Updates: :count', {
+                            count: String(system.pending_updates),
+                        })
+                    }}</Link
+                >
+            </div>
             <p v-if="system.read_at" class="text-xs text-muted-foreground">
                 {{
                     $t('Read from Proxmox: :time', {

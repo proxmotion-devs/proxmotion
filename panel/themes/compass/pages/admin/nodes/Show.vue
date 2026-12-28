@@ -54,6 +54,17 @@ const { formatDateTime } = useFormatters();
         </p>
         <section v-if="system" data-test="node-system">
             <h2>{{ $t('System') }}</h2>
+            <Link
+                v-if="system.pending_updates != null"
+                :href="screenLinks.nodeUpdates({ node: node.uuid })"
+                class="text-sm underline"
+                data-test="node-updates-link"
+                >{{
+                    $t('Updates: :count', {
+                        count: String(system.pending_updates),
+                    })
+                }}</Link
+            >
             <p v-if="system.error">
                 {{
                     $t('Could not be read at the last sync: :error', {
