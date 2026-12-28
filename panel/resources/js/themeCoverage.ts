@@ -528,6 +528,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/tasks/Index.test.ts'],
     },
     {
+        page: 'admin/disks/Index',
+        phase: 3,
+        scope: 'Physical disks of all nodes: SMART readings, filters and removal of missing ones.',
+        state: 'covered',
+        sdk: ['useDisks'],
+        fixture: 'themes/compass/pages/admin/disks/Index.vue',
+        tests: ['resources/js/screens/admin/disks/Index.test.ts'],
+    },
+    {
         page: 'admin/maintenance-windows/Index',
         phase: 3,
         scope: 'Planned maintenance of nodes: planning, checks, ending and history.',

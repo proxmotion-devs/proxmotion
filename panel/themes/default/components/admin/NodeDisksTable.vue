@@ -1,8 +1,14 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
 import {
+    diskCounters,
+    lifeLabel,
     overview,
+    screenLinks,
+    smartLabel,
     useFormatters,
     forgetMissingDisk,
+    type ListedDisk,
     type NodeDisk,
     type NodeStorage,
 } from '@proxmotion/theme-sdk';
@@ -11,12 +17,14 @@ import HealthProblems from '@/components/admin/HealthProblems.vue';
 import Notice from '@/components/admin/Notice.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
 const { healthLabel, healthTone, serverCount, storagesOn } = overview;
-const { formatBytes, formatPercent } = useFormatters();
+const { formatBytes, formatDateTime, formatNumber, formatPercent } =
+    useFormatters();
 
 /** A node's physical disks with their SMART result, temperature and life left (docs/adr/0047, 0059). */
 const props = withDefaults(
     defineProps<{
-        disks: NodeDisk[];
+        /** With its node when the disks of several nodes are listed. */
+        disks: (NodeDisk & { node?: ListedDisk['node'] })[];
         /** Why the disks could not be read at the last sync. */
         error: string | null;
         /** Panel settings → Monitoring. */
@@ -74,12 +82,26 @@ const temperatureTone = (celsius: number | null) =>
                         :class="{ 'opacity-60': !disk.is_present }"
                     >
                         <td class="px-3 py-2">
-                            <div class="font-mono text-xs">
+                            <Link
+                                v-if="disk.node"
+                                :href="screenLinks.showNode(disk.node.uuid)"
+                                class="font-medium hover:underline"
+                                >{{ disk.node.name }}</Link
+                            >
+                            <div
+                                class="flex items-center gap-1 font-mono text-xs"
+                            >
                                 {{ disk.devpath }}
+                                <StatusBadge
+                                    v-if="disk.is_new"
+                                    tone="neutral"
+                                    label="New"
+                                    data-test="disk-new"
+                                />
                             </div>
                             <div class="text-xs text-muted-foreground">
                                 {{
-                                    [disk.model, disk.serial]
+                                    [disk.vendor, disk.model, disk.serial]
                                         .filter(Boolean)
                                         .join(' · ') || '—'
                                 }}
@@ -121,8 +143,51 @@ const temperatureTone = (celsius: number | null) =>
                                 </li>
                             </ul>
                         </td>
-                        <td class="px-3 py-2 font-mono text-xs">
-                            {{ disk.smart ?? '—' }}
+                        <td class="px-3 py-2 text-xs" data-test="disk-smart">
+                            <span
+                                :class="
+                                    disk.smart_state === 'unsupported'
+                                        ? 'text-muted-foreground'
+                                        : disk.smart_state === 'failed'
+                                          ? 'text-status-warning-text'
+                                          : ''
+                                "
+                                >{{ $t(smartLabel(disk)) }}</span
+                            >
+                            <ul class="text-muted-foreground">
+                                <li
+                                    v-for="counter in diskCounters(
+                                        disk,
+                                        formatBytes,
+                                        formatNumber,
+                                    )"
+                                    :key="counter.key"
+                                    :class="{
+                                        'font-medium text-status-warning-text':
+                                            counter.trouble,
+                                    }"
+                                >
+                                    {{
+                                        $t(counter.key, {
+                                            value: counter.value,
+                                        })
+                                    }}
+                                </li>
+                                <li
+                                    v-if="
+                                        disk.smart_state === 'failed' &&
+                                        disk.smart_read_at
+                                    "
+                                >
+                                    {{
+                                        $t('Last read :time', {
+                                            time: formatDateTime(
+                                                disk.smart_read_at,
+                                            ),
+                                        })
+                                    }}
+                                </li>
+                            </ul>
                         </td>
                         <td
                             class="px-3 py-2 whitespace-nowrap tabular-nums"
@@ -141,7 +206,7 @@ const temperatureTone = (celsius: number | null) =>
                         >
                             {{
                                 disk.wearout === null
-                                    ? '—'
+                                    ? $t(lifeLabel(disk))
                                     : formatPercent(disk.wearout)
                             }}
                         </td>
@@ -162,6 +227,18 @@ const temperatureTone = (celsius: number | null) =>
                                 />
                             </div>
                             <HealthProblems :problems="disk.health_problems" />
+                            <p
+                                v-if="disk.missing_since"
+                                class="mt-1 text-xs text-muted-foreground"
+                            >
+                                {{
+                                    $t('Missing since :time', {
+                                        time: formatDateTime(
+                                            disk.missing_since,
+                                        ),
+                                    })
+                                }}
+                            </p>
                         </td>
                     </tr>
                 </tbody>

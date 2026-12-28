@@ -248,6 +248,21 @@ The panel never installs an update, refreshes the lists or restarts a node; the 
 
 The panel never restarts a node, installs an update or stops a server for a maintenance.
 
+### 4.9 Physical disks
+
+*Node updates → Physical disks* lists the disks of all nodes, the worst first ([ADR 0101](../adr/0101-physical-disks.md)):
+
+- path, manufacturer, model, serial number, type, size and what uses the disk;
+- SMART's result, temperature, rated life left and the counters the disk reports: hours in use, starts, replaced and pending
+  sectors, uncorrectable errors, spare blocks, data written (NVMe);
+- *Gives no SMART data* for virtual disks, USB disks and disks behind a RAID controller, *SMART could not be read* when a reading
+  failed; the last counters then stay with their time;
+- *New* for seven days after a disk appeared, *Missing since* for one Proxmox no longer reports, which can be deleted from the
+  list after it was replaced.
+
+Filters show the disks that need attention, are new, are missing or could not be read. The panel only reads: it starts no
+self-test and changes nothing on a disk.
+
 ---
 
 ## 5. Locations, placement groups and placement
@@ -949,7 +964,7 @@ On 28 December (1.1.0-beta.1 candidate, PVE 9.3.1): what a node runs and how it 
 own commands on two nodes. For 1.1.0-beta.2 the
 pending updates and repositories of the same nodes were read and matched a simulated upgrade on each.
 For 1.1.0-beta.3 a planned maintenance moved two running servers to the other node and checked the node before it took
-servers again. See
+servers again. For 1.1.0-beta.4 a virtual NVMe disk was added to a node, removed and added again. See
 [backlog §20.2r](../guides/test-backlog.md#202r-infrastructure-and-storage-adr-00980100).
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's

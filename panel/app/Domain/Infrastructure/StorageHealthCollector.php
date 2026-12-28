@@ -7,12 +7,15 @@ namespace App\Domain\Infrastructure;
 use App\Domain\Notifications\AdminNotifier;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NotificationEvent;
+use App\Enums\SmartState;
 use App\Enums\StorageHealth;
+use App\Models\AuditLog;
 use App\Models\Cluster;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\Storage;
 use App\Proxmox\Data\DiskInfo;
+use App\Proxmox\Data\DiskSmart;
 use App\Proxmox\Data\StorageConfig;
 use App\Proxmox\Data\ThinPoolInfo;
 use App\Proxmox\Data\ZfsPoolInfo;
@@ -222,20 +225,22 @@ final readonly class StorageHealthCollector
     }
 
     /**
-     * The disk's temperature from SMART (docs/adr/0059 §2). Disks without a
-     * SMART result (behind RAID controllers, USB) and virtual disks are not
-     * asked; one that fails or times out has none and never stops the sync.
+     * The disk's temperature and counters from SMART (docs/adr/0059 §2, 0101).
+     * Disks without a SMART result (behind RAID controllers, USB) and virtual
+     * disks are not asked; one that fails or times out never stops the sync.
+     *
+     * @return array{SmartState, DiskSmart|null}
      */
-    private function temperature(ProxmoxClient $client, Node $node, DiskInfo $info): ?int
+    private function smart(ProxmoxClient $client, Node $node, DiskInfo $info): array
     {
         if (! StorageHealthCheck::hasRealSmart($info->smart, $info->model) || $info->type === 'usb') {
-            return null;
+            return [SmartState::Unsupported, null];
         }
 
         try {
-            return $client->nodes()->smart($node->name, $info->devpath)->temperatureCelsius;
+            return [SmartState::Read, $client->nodes()->smart($node->name, $info->devpath)];
         } catch (ProxmoxException) {
-            return null;
+            return [SmartState::Failed, null];
         }
     }
 
@@ -253,6 +258,8 @@ final readonly class StorageHealthCollector
         $existing = $node->disks;
         $incomingSerials = array_count_values(array_filter(array_map(fn (DiskInfo $info) => $info->serial, $disks), is_string(...)));
         $existingSerials = $existing->countBy(fn (NodeDisk $disk) => DiskInfo::serial($disk->serial) ?? '');
+        // Whatever the first reading finds was there before the panel looked.
+        $known = $existing->isNotEmpty();
         /** @var array<int, true> $claimed */
         $claimed = [];
 
@@ -275,11 +282,17 @@ final readonly class StorageHealthCollector
             }
 
             $before = $disk->exists ? $disk->health : StorageHealth::Unknown;
-            $temperature = $this->temperature($client, $node, $info);
-            [$health, $problems] = $check->disk($info->smart, $info->wearout, previous: $before, model: $info->model, temperature: $temperature);
+            $isNew = ! $disk->exists;
+            $returned = $disk->exists && ! $disk->is_present;
+            [$state, $smart] = $this->smart($client, $node, $info);
+            $temperature = $smart?->temperatureCelsius;
+            // One failed reading does not end a warning: the last counters still stand.
+            $details = $state === SmartState::Failed ? $disk->smart_details : $smart?->details;
+            [$health, $problems] = $check->disk($info->smart, $info->wearout, previous: $before, model: $info->model, temperature: $temperature, pendingSectors: $details['pending_sectors'] ?? null);
 
             $disk->forceFill([
                 'devpath' => $info->devpath,
+                'vendor' => $info->vendor,
                 'model' => $info->model,
                 'serial' => $info->serial,
                 'type' => $info->type,
@@ -291,7 +304,19 @@ final readonly class StorageHealthCollector
                 'health' => $health,
                 'health_problems' => $problems,
                 'is_present' => true,
+                'missing_since' => null,
+                'smart_state' => $state,
+                // What could not be read this time keeps the last counters and their time.
+                ...($state === SmartState::Failed ? [] : [
+                    'smart_read_at' => $smart === null ? null : now(),
+                    'smart_details' => $smart === null || $smart->details === [] ? null : $smart->details,
+                ]),
+                ...(($isNew && $known) || $returned ? ['appeared_at' => now()] : []),
             ])->save();
+
+            if (($isNew && $known) || $returned) {
+                self::record('node_disk.appeared', $disk, $node);
+            }
 
             $claimed[$disk->id] = true;
             $this->reportDisk($lines, $before, $disk, $node);
@@ -302,10 +327,20 @@ final readonly class StorageHealthCollector
             $before = $disk->health;
             [$health, $problems] = $check->disk($disk->smart, $disk->wearout, present: false, previous: $before, model: $disk->model);
 
-            $disk->forceFill(['health' => $health, 'health_problems' => $problems, 'is_present' => false])->save();
+            $vanished = $disk->is_present;
+            $disk->forceFill(['health' => $health, 'health_problems' => $problems, 'is_present' => false, 'missing_since' => $disk->missing_since ?? now()])->save();
+
+            if ($vanished) {
+                self::record('node_disk.missing', $disk, $node);
+            }
 
             $this->reportDisk($lines, $before, $disk, $node);
         }
+    }
+
+    private static function record(string $action, NodeDisk $disk, Node $node): void
+    {
+        AuditLog::record($action, null, $node, ['devpath' => $disk->devpath, 'model' => $disk->model, 'serial' => $disk->serial]);
     }
 
     /**

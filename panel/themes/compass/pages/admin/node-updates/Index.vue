@@ -38,6 +38,7 @@ const { formatDateTime } = useFormatters();
                 )
             }}
         </p>
+        <Link :href="screenLinks.disks()">{{ $t('Physical disks') }}</Link>
         <Link :href="screenLinks.maintenanceWindows()">{{
             $t('Maintenance windows')
         }}</Link>

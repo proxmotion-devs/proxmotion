@@ -687,21 +687,7 @@ final readonly class Overview
      */
     public static function disks(Node $node): array
     {
-        return array_values($node->disks()->orderBy('devpath')->get()->map(fn (NodeDisk $disk) => [
-            'id' => $disk->id,
-            'devpath' => $disk->devpath,
-            'model' => $disk->model,
-            'serial' => $disk->serial,
-            'type' => $disk->type,
-            'size_bytes' => $disk->size_bytes,
-            'used' => $disk->used,
-            'smart' => $disk->smart,
-            'wearout' => $disk->wearout,
-            'temperature_celsius' => $disk->temperature_celsius,
-            'health' => $disk->health->value,
-            'health_problems' => $disk->health_problems,
-            'is_present' => $disk->is_present,
-        ])->all());
+        return array_values($node->disks()->orderBy('devpath')->get()->map(fn (NodeDisk $disk) => $disk->describe())->all());
     }
 
     /**

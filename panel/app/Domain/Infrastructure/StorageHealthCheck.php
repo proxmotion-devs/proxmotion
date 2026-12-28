@@ -107,7 +107,7 @@ final readonly class StorageHealthCheck
      * @param  int|null  $temperature  in °C, when SMART gave one
      * @return array{0: StorageHealth, 1: list<HealthProblem>}
      */
-    public function disk(?string $smart, ?int $wearout, bool $present = true, StorageHealth $previous = StorageHealth::Ok, ?string $model = null, ?int $temperature = null): array
+    public function disk(?string $smart, ?int $wearout, bool $present = true, StorageHealth $previous = StorageHealth::Ok, ?string $model = null, ?int $temperature = null, ?int $pendingSectors = null): array
     {
         $problems = [];
 
@@ -138,6 +138,11 @@ final readonly class StorageHealthCheck
             if ($health !== StorageHealth::Ok) {
                 $problems[] = self::problem($health, 'Its temperature is :celsius °C.', ['celsius' => $temperature]);
             }
+        }
+
+        // They go back to 0 once the disk rewrote or replaced the sectors.
+        if ($pendingSectors !== null && $pendingSectors > 0) {
+            $problems[] = self::problem(StorageHealth::Warning, 'It has :count sectors it could not read.', ['count' => $pendingSectors]);
         }
 
         // RAID controllers give no SMART result, and a virtual disk's "OK" measures nothing.

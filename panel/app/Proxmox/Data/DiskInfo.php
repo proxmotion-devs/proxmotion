@@ -20,6 +20,7 @@ final readonly class DiskInfo
         public ?string $smart,
         /** Rated life left in per cent (SSDs and NVMe only); Proxmox's GUI shows 100 minus this as "Wearout". */
         public ?int $wearout,
+        public ?string $vendor = null,
     ) {}
 
     /**
@@ -44,6 +45,7 @@ final readonly class DiskInfo
             used: $text($data['used'] ?? null),
             smart: ($smart = $text($data['health'] ?? null)) !== null ? strtoupper($smart) : null,
             wearout: is_numeric($wearout) ? max(0, min(100, (int) $wearout)) : null,
+            vendor: ($vendor = $text($data['vendor'] ?? null)) !== 'unknown' ? $vendor : null,
         );
     }
 
