@@ -51,7 +51,7 @@ final class StorageCenter
         $nodes = Node::query()->inScope()->whereHas('cluster', fn (Builder $query) => $query->whereNull('deleted_at'))
             ->when($clusterId !== null, fn (Builder $query) => $query->where('cluster_id', $clusterId))
             ->when($node !== null, fn (Builder $query) => $query->whereKey($node?->id))
-            ->with('cluster:id,uuid,name,ceph_health,ceph_checks')->orderBy('name')->get();
+            ->with('cluster:id,uuid,name,is_active,last_sync_error,ceph_health,ceph_checks')->orderBy('name')->get();
         $overview = (new Overview($nodes))->storage();
         // Storages Proxmox no longer lists stay in the panel for the records that name them.
         $listed = array_values(array_filter($overview['storages'], fn (array $row): bool => $row['is_available'] || $row['server_count'] > 0 || self::bad($row['health'])));
@@ -68,8 +68,10 @@ final class StorageCenter
             }
         }
 
-        // Of a node that is not online the panel only has old readings.
-        $online = Node::query()->whereIn('cluster_id', $clusters->keys())->where('status', NodeStatus::Online)->pluck('cluster_id', 'id');
+        // Of other nodes the panel only has old readings: a cluster that stops
+        // answering leaves its nodes online in the database.
+        $online = Node::query()->whereIn('cluster_id', $clusters->filter(fn (Cluster $one): bool => $one->is_active && $one->last_sync_error === null)->keys())
+            ->where('status', NodeStatus::Online)->pluck('cluster_id', 'id');
 
         $rows = [];
         $troubles = [];
@@ -103,7 +105,7 @@ final class StorageCenter
             }
         }
 
-        array_push($troubles, ...$this->parts($nodes, $clusters, $node !== null), ...($backups ? $this->backups($clusters, $node) : []));
+        array_push($troubles, ...$this->parts($nodes->whereIn('id', $online->keys()), $clusters->only($online->unique()->all()), $node !== null), ...($backups ? $this->backups($clusters, $node) : []));
         usort($troubles, fn (array $a, array $b): int => StorageHealth::from($b['health'])->rank() <=> StorageHealth::from($a['health'])->rank());
         $attention = array_count_values(array_column($troubles, 'section'));
         $filter = array_filter(['cluster' => $node === null ? $cluster?->uuid : null, 'node' => $node?->uuid]);
@@ -152,16 +154,16 @@ final class StorageCenter
     }
 
     /**
-     * What is wrong with disks, pools, LUNs and Ceph. Readings of nodes that
-     * are not online are old, and the node itself is the trouble then.
+     * What is wrong with disks, pools, LUNs and Ceph, from
+     * current readings only: else the node or cluster itself is the trouble.
      *
-     * @param  Collection<int, Node>  $nodes
-     * @param  Collection<int, Cluster>  $clusters
+     * @param  Collection<int, Node>  $nodes  the online ones
+     * @param  Collection<int, Cluster>  $clusters  the ones that answer
      * @return list<Trouble>
      */
     private function parts(Collection $nodes, Collection $clusters, bool $oneNode): array
     {
-        $online = $nodes->where('status', NodeStatus::Online)->keyBy('id');
+        $online = $nodes->keyBy('id');
         $place = function (int $id) use ($online, $clusters): string {
             /** @var Node $node */
             $node = $online->get($id);

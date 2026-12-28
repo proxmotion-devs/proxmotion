@@ -155,6 +155,12 @@ class StorageCenterTest extends TestCase
         $old = collect($this->page()['storages'])->firstWhere('name', 'old');
         $this->assertSame([false, 'unknown', []], [$old['current'], $old['health'], $old['health_problems']]);
         $this->assertSame(['san' => 1, 'ceph' => 1, 'backups' => 1], self::attention($this->page()));
+
+        // A cluster that stops answering leaves its nodes online in the database.
+        $this->cluster->forceFill(['last_sync_error' => 'Could not reach Proxmox.'])->save();
+        $lost = $this->page();
+        $this->assertSame(['backups' => 1], self::attention($lost));
+        $this->assertSame(['unknown'], array_values(array_unique(array_column($lost['storages'], 'health'))));
     }
 
     public function test_it_shows_only_what_the_administrator_may_see(): void

@@ -341,7 +341,7 @@ const chosen = (event: Event) =>
                                 >
                                     {{
                                         $t(
-                                            'No node that reaches it is online; these figures are old.',
+                                            'The panel cannot read it now; these figures are old.',
                                         )
                                     }}
                                 </p>

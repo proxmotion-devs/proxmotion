@@ -19,8 +19,8 @@ no record gets a second identity: rows and links use those of the existing pages
 - Backups are one entry per cluster and kind (missing, failed verification) with their number.
 - The list shows at most 50 entries, the worst first, and says how many are left.
 
-Readings of a node that is not online are old. Its disks, pools and LUNs are left out of the list, and its
-storages are shown as *Unknown* instead of with the health of their last reading.
+Readings of a node that is not online, or of a cluster whose last sync failed, are old. Such disks, pools,
+LUNs and Ceph are left out of the list, and the storages are shown as *Unknown* instead of with the health of their last reading.
 
 The page filters by cluster and by node, and passes the filter on to the pages it links to. Everything is
 limited to the administrator's scope. Backups appear only with `servers.view`.
