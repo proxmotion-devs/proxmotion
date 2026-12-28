@@ -2773,6 +2773,15 @@ three-node cluster, unless noted.
 - [x] **NP4** — 2026-12-28, PVE 9.3.1, a virtual NVMe disk: the ext4, LVM and LVM-thin commands of the dialog, run as
   root, created the pool and its storage, and the next reading showed them. XFS was not run.
 
+### 20.2t ZFS pools (ADR 0103)
+
+- [ ] **ZP1** — On PVE 9 compare raw sizes, scans and nested devices with `zpool status`.
+  Check storage datasets and directory mounts with a pool-limited token.
+- [ ] **ZP2** — Count requests across two syncs. Fail one detail read. Check the old tree, new usage and other pools.
+- [ ] **ZP3** — Check state, usage, device and data errors and an overdue scrub. Check that only storages send mail.
+- [ ] **ZP4** — In all themes check filters, scope, device errors and disk identities. Check the size warning.
+  On disposable disks only, verify the commands for each RAID level and the next sync.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

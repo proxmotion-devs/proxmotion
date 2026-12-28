@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * The last reading of a pool on one node (docs/adr/0102).
  *
  * @phpstan-import-type HealthProblem from Storage
+ * @phpstan-import-type Vdev from \App\Proxmox\Data\ZfsPoolDetails
  *
  * @property int $id
  * @property int $node_id
@@ -28,7 +29,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $metadata_size_bytes
  * @property int|null $metadata_used_bytes
  * @property list<string> $devices
- * @property array<string, string|int|null> $details
+ * @property array{state?: string|null, volumes?: int|null, path?: string, filesystem?: string|null, frag?: int|null, dedup?: float|null, scan?: string|null, errors?: string|null, stale?: bool, vdevs?: list<Vdev>, first_fault?: string|null, faults?: int, datasets?: array<string, string>} $details
  * @property list<string>|null $storages null until the storage configuration could be read
  * @property StorageHealth $health
  * @property list<HealthProblem>|null $health_problems

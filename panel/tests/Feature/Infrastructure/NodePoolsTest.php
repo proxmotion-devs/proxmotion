@@ -45,6 +45,15 @@ class NodePoolsTest extends TestCase
     /** @var list<array<string, string>>|null */
     private ?array $directories = [];
 
+    /** @var list<array<string, mixed>>|null */
+    private ?array $zfs = [];
+
+    /** @var array<string, array<string, mixed>|null> */
+    private array $details = [];
+
+    /** @var list<array<string, string>>|null */
+    private ?array $configs = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -53,6 +62,13 @@ class NodePoolsTest extends TestCase
         Notification::fake();
         $this->cluster = Cluster::factory()->create(['name' => 'dc1']);
         $this->fakeProxmox([
+            '*/api2/json/storage' => fn () => $this->configs === null ? $this->proxmoxFixture('storage') : Http::response(['data' => $this->configs]),
+            '*/api2/json/nodes/*/disks/zfs' => fn () => Http::response(['data' => $this->zfs]),
+            '*/api2/json/nodes/*/disks/zfs/*' => function ($request) {
+                $data = $this->details[basename($request->url())] ?? null;
+
+                return Http::response(['data' => $data], $data === null ? 500 : 200);
+            },
             '*/api2/json/nodes/*/disks/list' => Http::response(['data' => [
                 ['devpath' => '/dev/sda', 'used' => 'LVM'],
                 ['devpath' => '/dev/sdb', 'used' => '', 'model' => 'Example SSD', 'serial' => 'EX-2', 'size' => '123456'],
@@ -118,6 +134,111 @@ class NodePoolsTest extends TestCase
         $this->assertSame(['local'], $directory->storages);
         $this->assertNull($directory->used_bytes);
         $this->assertSame([], $this->pool('/var')->storages);
+    }
+
+    public function test_zfs_reuses_details_for_layout_and_keeps_the_last_tree_when_one_read_fails(): void
+    {
+        $this->configs = [
+            ['storage' => 'local-lvm', 'type' => 'zfspool', 'pool' => 'tank/data/vms'],
+            ['storage' => 'ceph-vm', 'type' => 'zfspool', 'pool' => 'tank2'],
+            ['storage' => 'local', 'type' => 'dir', 'path' => '/var/lib/vz'],
+        ];
+        $this->zfs = [
+            ['name' => 'tank', 'health' => 'ONLINE', 'size' => 100, 'alloc' => 15, 'frag' => 0, 'dedup' => 1.2],
+            ['name' => 'tank2', 'health' => 'ONLINE', 'size' => 200, 'alloc' => 50],
+        ];
+        $this->details['tank'] = [
+            'children' => [['name' => 'tank', 'children' => [['name' => '/dev/sda3', 'leaf' => 1, 'read' => '1']]]],
+            'errors' => 'No known data errors', 'scan' => "scrub in progress since yesterday\n50% done",
+        ];
+        $this->details['tank2'] = ['children' => [['name' => '/dev/sda', 'leaf' => 1]]];
+        $this->sync();
+        $tank = $this->pool('tank');
+        $this->assertSame(NodePoolKind::Zfs, $tank->kind);
+        $this->assertSame(['local-lvm'], $tank->storages);
+        $this->assertSame(['local-lvm' => 'tank/data/vms'], $tank->details['datasets']);
+        $this->assertSame(['ceph-vm'], $this->pool('tank2')->storages);
+        $this->assertSame(0, $tank->details['frag']);
+        $this->assertSame(1.2, $tank->details['dedup']);
+        $this->assertSame(StorageHealth::Warning, $tank->health);
+        $this->assertSame(['count' => 1, 'device' => '/dev/sda3'], $tank->health_problems[0]['replace']);
+        $this->assertSame(['/dev/sda'], $this->node()->storages()->where('name', 'local-lvm')->sole()->disk_devpaths);
+
+        $this->zfs[0]['alloc'] = 99;
+        app(ClusterSynchronizer::class)->sync($this->cluster);
+        $this->assertSame(StorageHealth::Critical, $tank->refresh()->health);
+        $this->directories = [['path' => '/var/lib', 'device' => 'tank/files', 'type' => 'zfs']];
+        $this->zfs[0]['alloc'] = 20;
+        $this->zfs[0]['frag'] = 3;
+        $this->details['tank'] = null;
+        $this->details['tank2'] = ['children' => [['name' => '/dev/sdb', 'leaf' => 1]], 'errors' => '2 data errors'];
+        $this->sync();
+
+        foreach (['zfs' => 3, 'zfs/tank' => 2, 'zfs/tank2' => 2] as $path => $times) {
+            $this->assertCount($times, Http::recorded(fn ($request) => str_ends_with($request->url(), "/nodes/pve1/disks/{$path}")));
+        }
+        $this->assertSame(20, $tank->refresh()->used_bytes);
+        $this->assertSame(3, $tank->details['frag']);
+        $this->assertTrue($tank->details['stale']);
+        $this->assertSame('/dev/sda3', $tank->details['vdevs'][1]['name']);
+        $this->assertSame("scrub in progress since yesterday\n50% done", $tank->details['scan']);
+        $this->assertSame(['local', 'local-lvm'], $tank->storages);
+        $this->assertSame(StorageHealth::Warning, $tank->health);
+        $this->assertSame(['/dev/sda'], $this->node()->storages()->where('name', 'local-lvm')->sole()->disk_devpaths);
+        $this->assertSame(['/dev/sdb'], $this->node()->storages()->where('name', 'ceph-vm')->sole()->disk_devpaths);
+        $this->assertSame(StorageHealth::Critical, $this->pool('tank2')->health);
+
+        $this->actingAs(User::factory()->withTwoFactor()->create())
+            ->get(route('admin.node-pools.index', ['kind' => 'zfs', 'search' => '/dev/sda3']))
+            ->assertInertia(fn (Assert $page) => $page->where('pools.total', 1)
+                ->where('pools.data.0.details.vdevs.1.read', 1)->where('pools.data.0.details.datasets.local-lvm', 'tank/data/vms'));
+    }
+
+    public function test_zfs_state_uses_storage_rules_and_only_the_storage_mails(): void
+    {
+        $admin = User::factory()->create(['locale' => 'en']);
+        $this->configs = [['storage' => 'local-lvm', 'type' => 'zfspool', 'pool' => 'tank']];
+        $this->zfs = [['name' => 'tank', 'health' => 'ONLINE']];
+        $this->details['tank'] = ['children' => [], 'errors' => 'Permanent errors have been detected in the following files:'];
+        $this->sync();
+        $this->assertSame(StorageHealth::Critical, $this->pool('tank')->health);
+        Notification::assertNothingSent();
+
+        $this->details['tank'] = ['children' => [], 'errors' => 'No known data errors'];
+        $this->zfs[0]['health'] = 'DEGRADED';
+        $this->sync();
+        $this->assertSame(StorageHealth::Warning, $this->pool('tank')->health);
+        Notification::assertSentToTimes($admin, AdminAlert::class, 1);
+        $this->zfs[0]['health'] = 'FAULTED';
+        $this->sync();
+        $this->assertSame(StorageHealth::Critical, $this->pool('tank')->health);
+
+        $this->zfs = null;
+        $this->sync();
+        $this->assertTrue($this->pool('tank')->is_present);
+        $this->zfs = [];
+        $this->sync();
+        $this->assertFalse($this->pool('tank')->is_present);
+    }
+
+    public function test_only_a_known_old_completed_scrub_warns(): void
+    {
+        $this->zfs = [['name' => 'tank', 'health' => 'ONLINE']];
+        $old = now()->subDays(36)->format('D M d H:i:s Y');
+        $recent = now()->subDays(34)->format('D M d H:i:s Y');
+        $finished = 'scrub repaired 0B in 00:00:01 with 0 errors on ';
+        foreach ([
+            'none requested', "scrub in progress since {$old}", "resilvered 1G on {$old}",
+            $finished.'some time ago', $finished.'Sun Feb 31 12:00:00 2020', $finished.$recent,
+        ] as $scan) {
+            $this->details['tank'] = ['children' => [], 'scan' => $scan];
+            $this->sync();
+            $this->assertSame(StorageHealth::Ok, $this->pool('tank')->health, $scan);
+        }
+
+        $this->details['tank']['scan'] = $finished.$old;
+        $this->sync();
+        $this->assertSame(StorageHealth::Warning, $this->pool('tank')->health);
     }
 
     public function test_a_failed_or_incomplete_reading_never_marks_pools_missing(): void

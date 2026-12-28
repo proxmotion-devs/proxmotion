@@ -9,6 +9,7 @@ use App\Enums\NodePoolKind;
 use App\Enums\StorageHealth;
 use App\Models\NodePool;
 use App\Models\Storage;
+use DateTimeImmutable;
 
 /**
  * Judges the health of a storage or a physical disk from what the sync read
@@ -113,20 +114,38 @@ final readonly class StorageHealthCheck
             return [StorageHealth::Warning, [self::problem(StorageHealth::Warning, 'Proxmox no longer reports this pool.')]];
         }
 
-        if ($pool->kind !== NodePoolKind::LvmThin) {
+        if (! in_array($pool->kind, [NodePoolKind::LvmThin, NodePoolKind::Zfs], true)) {
             return [StorageHealth::Ok, []];
         }
 
+        $state = $pool->details['state'] ?? null;
         [, $problems] = $this->storage(
             true,
             $pool->used_bytes,
             $pool->size_bytes,
+            zfsState: $pool->kind === NodePoolKind::Zfs ? $state : null,
             metadataUsedBytes: $pool->metadata_used_bytes,
             metadataTotalBytes: $pool->metadata_size_bytes,
             previous: $pool->exists && $pool->missing_since === null ? $pool->health : StorageHealth::Ok,
         );
 
-        $state = $pool->details['state'] ?? null;
+        if ($pool->kind === NodePoolKind::Zfs) {
+            $details = $pool->details;
+            if (isset($details['first_fault'])) {
+                $problems[] = self::problem(StorageHealth::Warning, 'Devices with read, write or checksum errors: :count. First device: :device.', [
+                    'count' => $details['faults'] ?? 1, 'device' => $details['first_fault'],
+                ]);
+            }
+            if (preg_match('/^(?:errors:\s*)?(?:[1-9]\d* (?:known )?(?:data )?errors?|permanent errors?|known data errors?)\b/i', $details['errors'] ?? '')) {
+                $problems[] = self::problem(StorageHealth::Critical, 'ZFS reports data errors.');
+            }
+            if (self::scrubOverdue($details['scan'] ?? '')) {
+                $problems[] = self::problem(StorageHealth::Warning, 'The last scrub finished more than 35 days ago.');
+            }
+
+            return [self::worstOf($problems), $problems];
+        }
+
         if ($state !== null && $state !== 'a') {
             $problems[] = self::problem(StorageHealth::Warning, 'The thin pool is inactive.');
         }
@@ -135,6 +154,20 @@ final readonly class StorageHealthCheck
             && self::percent($pool->metadata_used_bytes, $pool->metadata_size_bytes) !== null;
 
         return [self::worstOf($problems, $known ? StorageHealth::Ok : StorageHealth::Unknown), $problems];
+    }
+
+    private static function scrubOverdue(string $scan): bool
+    {
+        // Match a completion line and reject dates PHP would roll into the next month.
+        $pattern = '/^\h*scrub repaired .* on (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([A-Z][a-z]{2}) +(\d{1,2}) (\d{2}:\d{2}:\d{2} \d{4})\h*\r?$/m';
+        if (! preg_match($pattern, $scan, $parts)) {
+            return false;
+        }
+
+        $stamp = sprintf('%s %02d %s', $parts[1], $parts[2], $parts[3]);
+        $finished = DateTimeImmutable::createFromFormat('!M d H:i:s Y', $stamp);
+
+        return $finished !== false && $finished->format('M d H:i:s Y') === $stamp && $finished < now()->subDays(35)->startOfSecond();
     }
 
     /**

@@ -171,19 +171,30 @@ final readonly class StorageHealthCollector
 
         if ($disks !== null) {
             $this->storeDisks($client, $node, $disks, $check, $lines);
+        }
 
-            // With the disks: the layout and the pools (docs/adr/0102). A list that cannot be read keeps the last ones.
-            try {
+        try {
+            if ($disks === null) {
+                NodePools::store($node, $zfs, $configs, $check);
+            } else {
                 $groups = $client->nodes()->volumeGroups($node->name);
                 $mounts = $client->nodes()->directoryMounts($node->name);
-                NodePools::store($node, $groups, $thin, $mounts, $configs, $check);
+                $details = [];
+                foreach ($zfs as $pool) {
+                    try {
+                        $details[$pool->name] = $client->nodes()->zfsPoolDetails($node->name, $pool->name);
+                    } catch (ProxmoxException $e) {
+                        report($e);
+                    }
+                }
+                $devices = NodePools::store($node, $zfs, $configs, $check, compact('groups', 'thin', 'mounts', 'details'));
 
                 if ($configs !== null) {
-                    $this->mapDisks($client, $node, $configs, $zfs, $groups, $mounts);
+                    $this->mapDisks($node, $configs, $devices, $groups, $mounts);
                 }
-            } catch (ProxmoxException $e) {
-                report($e);
             }
+        } catch (ProxmoxException $e) {
+            report($e);
         }
 
         return [
@@ -196,23 +207,12 @@ final readonly class StorageHealthCollector
      * Reuse the pool inventory for the physical disk layout.
      *
      * @param  array<string, StorageConfig>  $configs
-     * @param  list<ZfsPoolInfo>  $zpools
+     * @param  array<string, list<string>>  $zfs
      * @param  list<VolumeGroupInfo>  $groups
      * @param  list<DirectoryMount>  $mounts
      */
-    private function mapDisks(ProxmoxClient $client, Node $node, array $configs, array $zpools, array $groups, array $mounts): void
+    private function mapDisks(Node $node, array $configs, array $zfs, array $groups, array $mounts): void
     {
-        try {
-            $zfs = [];
-            foreach ($zpools as $pool) {
-                $zfs[$pool->name] = $client->nodes()->zfsDevices($node->name, $pool->name);
-            }
-        } catch (ProxmoxException $e) {
-            report($e);
-
-            return;
-        }
-
         $layout = ['vgs' => [], 'zfs' => $zfs, 'mounts' => []];
         foreach ($groups as $group) {
             $layout['vgs'][$group->name] = $group->devices;

@@ -79,3 +79,61 @@ it('builds locally for a disk of the selected node only', () => {
     expect(command.value).toBeNull();
     expect(visit).not.toHaveBeenCalled();
 });
+
+it('filters by ZFS and shows datasets next to the storage names', () => {
+    const pools = useNodePools({
+        pools: {
+            data: [
+                {
+                    kind: 'zfs',
+                    details: { datasets: { images: 'tank/vms' } },
+                    storages: ['local', 'images'],
+                },
+            ],
+        },
+        filters: { kind: 'zfs', state: 'all' },
+    } as unknown as Props);
+    pools.apply();
+    expect(lastUrl()).toBe('/admin/node-pools?kind=zfs');
+    expect(pools.rows.value[0].storageLabels).toEqual([
+        'local',
+        'images (tank/vms)',
+    ]);
+});
+
+it('keeps ZFS selection order and refuses stale or foreign disks', () => {
+    const node = { name: 'pve1', uuid: 'n1', cluster: 'dc' };
+    const disk = { serial: null, model: null, size_bytes: 100 };
+    const { choice, disks, differentSizes, command } = usePoolCommand({
+        node,
+        nodes: [
+            {
+                ...node,
+                disks: [
+                    { ...disk, id: 1, devpath: '/dev/sda' },
+                    { ...disk, id: 2, devpath: '/dev/sdb', size_bytes: 200 },
+                ],
+            },
+            {
+                ...node,
+                uuid: 'n2',
+                disks: [{ ...disk, id: 3, devpath: '/dev/sdc' }],
+            },
+        ],
+    });
+    choice.kind = 'zfs';
+    choice.name = 'tank';
+    choice.raidlevel = 'mirror';
+    choice.disks = [2, 1];
+    expect(disks.value.map((d) => d.id)).toEqual([2, 1]);
+    expect(differentSizes.value).toBe(true);
+    expect(command.value).toContain(
+        '--devices /dev/sdb,/dev/sda --ashift 12 --compression on',
+    );
+    choice.disks.push(3);
+    expect(command.value).toBeNull();
+    choice.node = 'n2';
+    expect(choice.disks).toEqual([]);
+    expect(command.value).toBeNull();
+    expect(visit).not.toHaveBeenCalled();
+});
