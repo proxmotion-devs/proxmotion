@@ -964,7 +964,7 @@ On 28 December (1.1.0-beta.1 candidate, PVE 9.3.1): what a node runs and how it 
 own commands on two nodes. For 1.1.0-beta.2 the
 pending updates and repositories of the same nodes were read and matched a simulated upgrade on each.
 For 1.1.0-beta.3 a planned maintenance moved two running servers to the other node and checked the node before it took
-servers again. See
+servers again. For 1.1.0-beta.4 a virtual NVMe disk was added to a node, removed and added again. See
 [backlog §20.2r](../guides/test-backlog.md#202r-infrastructure-and-storage-adr-00980100).
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
