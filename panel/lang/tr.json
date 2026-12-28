@@ -5005,7 +5005,7 @@
     "No cluster has a storage on Ceph that Proxmox manages. Set Ceph up in Proxmox and add an RBD or CephFS storage; the next sync finds it.": "Hiçbir cluster'da Proxmox'un yönettiği Ceph üzerinde bir storage yok. Ceph'i Proxmox'ta kurup bir RBD ya da CephFS storage'ı ekleyin; sonraki senkronizasyon onu bulur.",
     "Ceph could not be read since :time.": "Ceph :time tarihinden beri okunamıyor.",
     "No manager is active, so Ceph reports no usage, OSD or pool figures.": "Etkin bir yönetici (MGR) yok; bu yüzden Ceph kullanım, OSD ve havuz rakamlarını bildirmiyor.",
-    "No manager is active. Usage, OSDs and pools are shown as of :time.": "Etkin bir yönetici (MGR) yok. Kullanım, OSD'ler ve havuzlar :time tarihindeki hâliyle gösteriliyor.",
+    "No manager is active. Usage, placement groups, OSDs and pools are shown as of :time.": "Etkin bir yönetici (MGR) yok. Kullanım, yerleşim grupları, OSD'ler ve havuzlar :time tarihindeki hâliyle gösteriliyor.",
     "The OSDs and pools could not be read yet.": "OSD'ler ve havuzlar henüz okunamadı.",
     "OSDs and pools could not be read since :time.": "OSD'ler ve havuzlar :time tarihinden beri okunamıyor.",
     "Flags set on the cluster:": "Cluster'da açık olan bayraklar:",

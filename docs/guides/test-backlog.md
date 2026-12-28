@@ -2819,6 +2819,19 @@ three-node cluster, unless noted.
   removed, the LUN with LVM stayed as a warning until it was forgotten; the unused one was dropped.)
 - [ ] **SA4** — Fibre Channel and NVMe-oF LUNs on real hardware.
 
+### 20.2w Ceph (ADR 0106)
+
+- [ ] **CE1** — Compare health, OSDs, pools, placement groups and services with Proxmox, on a healthy and a
+  degraded cluster. Checked on 2026-12-28 on PVE 9.3.1 (Ceph 20.2.5) with a degraded cluster of three
+  nodes, one of them gone. A healthy cluster is covered by tests only.
+- [x] ~~**CE2** — Stop an OSD and set a flag, then recover. Each new check must raise one alert.~~
+  (2026-12-28, PVE 9.3.1. `noout` and the stopped OSD were named once each while Ceph already warned
+  about a monitor.)
+- [x] ~~**CE3** — Stop the only manager. The last figures must stay with their time.~~ (2026-12-28,
+  PVE 9.3.1. Monitors and managers stayed current; figures, OSDs and pools were current again after the
+  manager's restart.)
+- [ ] **CE4** — CephFS with metadata servers, an erasure coded pool and a recovery that moves data.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

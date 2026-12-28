@@ -317,6 +317,12 @@ You need `nodes.view` to see the page and `nodes.manage` to forget a LUN a node 
 
 ---
 
+#### Ceph
+
+Open [Ceph](../adr/0106-ceph.md) from *Storage pools* or a cluster. It shows the health, usage, OSDs,
+pools, placement groups, recovery, CephFS and services of the Ceph cluster Proxmox manages. The panel
+only reads, and alerts on every new health check.
+
 ## 5. Locations, placement groups and placement
 
 Each location may have a **hostname template** ([ADR 0031](../adr/0031-generated-hostnames.md)), e.g. `ip-{ip}.example.com`. A server ordered there without a hostname (admin form, API, or a WHMCS/WISECP order without a valid domain) is named from its primary address (`ip-203-0-113-5.example.com`; `{vmid}` and `{location}` work too), and that name becomes the PTR of its primary IPv4 and IPv6 addresses. Its Proxmox VM is named after that hostname, so cloud-init (or Cloudbase-Init on Windows) sets it at the first boot; the VM's notes and tags carry its primary addresses, so it can still be found by address in Proxmox. Without a template a hostname is required, and the billing modules fall back to `vps<service id>`.

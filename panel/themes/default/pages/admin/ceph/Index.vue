@@ -144,7 +144,7 @@ const text = {
                                   'No manager is active, so Ceph reports no usage, OSD or pool figures.',
                               )
                             : $t(
-                                  'No manager is active. Usage, OSDs and pools are shown as of :time.',
+                                  'No manager is active. Usage, placement groups, OSDs and pools are shown as of :time.',
                                   { time: formatDateTime(ceph.usage_read_at) },
                               )
                     }}
