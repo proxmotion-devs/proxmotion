@@ -80,6 +80,24 @@ const open = async (wrapper: ReturnType<typeof mountDialog>) => {
 describe('AddressesDialog', () => {
     beforeEach(() => submit.mockReset());
 
+    it('names the pool and the network card of each current address', () => {
+        const wrapper = mountDialog({
+            addresses: [
+                address('203.0.113.2', { primary: true, card: 0 }),
+                address('203.0.113.3', { card: false }),
+            ],
+        });
+        const rows = wrapper.findAll('[data-test=current-addresses] li');
+
+        expect(rows[0].text()).toContain('Main');
+        expect(rows[0].get('[data-test="card-203.0.113.2"]').text()).toBe(
+            'net0',
+        );
+        expect(rows[0].text()).not.toContain('\u00b7');
+        expect(rows[1].text()).toContain('Main');
+        expect(rows[1].text()).not.toContain('net');
+    });
+
     it('gives a server without addresses its first one', async () => {
         const wrapper = mountDialog({ addresses: [], guest: 'stopped' });
         await open(wrapper);

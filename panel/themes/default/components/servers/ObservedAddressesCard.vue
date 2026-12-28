@@ -8,6 +8,7 @@ import {
 } from '@proxmotion/theme-sdk';
 import Notice from '@/components/admin/Notice.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 /** What the guest agent reports from inside the server (docs/adr/0089). */
@@ -85,14 +86,20 @@ defineEmits<{ assign: [address: string] }>();
                     :key="index"
                     class="flex flex-col gap-1 py-2 first:pt-0 last:pb-0"
                 >
-                    <p class="text-xs text-muted-foreground">
+                    <p
+                        class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+                    >
                         <span class="font-medium">{{ item.name }}</span>
-                        <template v-if="item.card !== null">
-                            · net{{ item.card }}</template
+                        <Badge
+                            v-if="item.card !== null"
+                            variant="outline"
+                            class="font-mono"
+                            :title="$t('Network card')"
+                            >net{{ item.card }}</Badge
                         >
-                        <template v-if="item.mac">
-                            · <span class="font-mono">{{ item.mac }}</span>
-                        </template>
+                        <span v-if="item.mac" class="font-mono">{{
+                            item.mac
+                        }}</span>
                     </p>
                     <p
                         v-for="address in item.addresses"
