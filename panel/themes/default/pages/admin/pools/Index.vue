@@ -234,7 +234,7 @@ const bytes = (value: number | null) =>
                                         {{ $t('Devices and errors') }}
                                     </summary>
                                     <table
-                                        class="mt-2 w-full border-separate border-spacing-x-2 text-right tabular-nums"
+                                        class="mt-2 w-full border-separate border-spacing-x-2 text-right whitespace-nowrap tabular-nums"
                                     >
                                         <thead>
                                             <tr>
@@ -255,7 +255,7 @@ const bytes = (value: number | null) =>
                                                 class="border-t"
                                             >
                                                 <td
-                                                    class="text-left font-mono"
+                                                    class="min-w-40 text-left font-mono whitespace-normal"
                                                     :class="{
                                                         'font-semibold':
                                                             !v.disk,
