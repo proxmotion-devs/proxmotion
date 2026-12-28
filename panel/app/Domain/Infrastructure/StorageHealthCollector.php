@@ -14,10 +14,12 @@ use App\Models\Cluster;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\Storage;
+use App\Proxmox\Data\DirectoryMount;
 use App\Proxmox\Data\DiskInfo;
 use App\Proxmox\Data\DiskSmart;
 use App\Proxmox\Data\StorageConfig;
 use App\Proxmox\Data\ThinPoolInfo;
+use App\Proxmox\Data\VolumeGroupInfo;
 use App\Proxmox\Data\ZfsPoolInfo;
 use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\ProxmoxClient;
@@ -170,8 +172,17 @@ final readonly class StorageHealthCollector
         if ($disks !== null) {
             $this->storeDisks($client, $node, $disks, $check, $lines);
 
-            if ($configs !== null) {
-                $this->mapDisks($client, $node, $configs, array_map(fn (ZfsPoolInfo $pool) => $pool->name, $zfs));
+            // With the disks: the layout and the pools (docs/adr/0102). A list that cannot be read keeps the last ones.
+            try {
+                $groups = $client->nodes()->volumeGroups($node->name);
+                $mounts = $client->nodes()->directoryMounts($node->name);
+                NodePools::store($node, $groups, $thin, $mounts, $configs, $check);
+
+                if ($configs !== null) {
+                    $this->mapDisks($client, $node, $configs, $zfs, $groups, $mounts);
+                }
+            } catch (ProxmoxException $e) {
+                report($e);
             }
         }
 
@@ -182,28 +193,34 @@ final readonly class StorageHealthCollector
     }
 
     /**
-     * Which physical disks each storage of the node lives on, read with the
-     * disks. A layout that cannot be read keeps the last mapping.
+     * Reuse the pool inventory for the physical disk layout.
      *
      * @param  array<string, StorageConfig>  $configs
-     * @param  list<string>  $zpools
+     * @param  list<ZfsPoolInfo>  $zpools
+     * @param  list<VolumeGroupInfo>  $groups
+     * @param  list<DirectoryMount>  $mounts
      */
-    private function mapDisks(ProxmoxClient $client, Node $node, array $configs, array $zpools): void
+    private function mapDisks(ProxmoxClient $client, Node $node, array $configs, array $zpools, array $groups, array $mounts): void
     {
         try {
             $zfs = [];
             foreach ($zpools as $pool) {
-                $zfs[$pool] = $client->nodes()->zfsDevices($node->name, $pool);
+                $zfs[$pool->name] = $client->nodes()->zfsDevices($node->name, $pool->name);
             }
-            $layout = [
-                'vgs' => $client->nodes()->volumeGroups($node->name),
-                'zfs' => $zfs,
-                'mounts' => $client->nodes()->directoryMounts($node->name),
-            ];
         } catch (ProxmoxException $e) {
             report($e);
 
             return;
+        }
+
+        $layout = ['vgs' => [], 'zfs' => $zfs, 'mounts' => []];
+        foreach ($groups as $group) {
+            $layout['vgs'][$group->name] = $group->devices;
+        }
+        foreach ($mounts as $mount) {
+            if ($mount->device !== null) {
+                $layout['mounts'][$mount->path] = $mount->device;
+            }
         }
 
         /** @var list<array{devpath: string, serial: string|null}> $disks */
@@ -348,7 +365,7 @@ final readonly class StorageHealthCollector
      * configuration, the node's pools, or the Ceph health.
      *
      * @param  array<string, StorageConfig>|null  $configs
-     * @param  array{zfs: array<string, ZfsPoolInfo>, thin: array<string, ThinPoolInfo>}|null  $pools
+     * @param  array{zfs: array<string, ZfsPoolInfo>, thin: array<string, ThinPoolInfo>|null}|null  $pools
      * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines
      */
     private function judgeStorage(
@@ -381,7 +398,7 @@ final readonly class StorageHealthCollector
 
             if ($thinKey === null) {
                 $metadataUsed = $metadataTotal = null;
-            } elseif ($pools !== null) {
+            } elseif (isset($pools['thin'])) {
                 $thin = $pools['thin'][$thinKey] ?? null;
                 $metadataUsed = $thin?->metadataUsedBytes;
                 $metadataTotal = $thin?->metadataTotalBytes;

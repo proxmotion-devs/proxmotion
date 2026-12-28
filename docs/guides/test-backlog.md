@@ -2762,6 +2762,17 @@ three-node cluster, unless noted.
   written to it were shown as smartctl counted them. The page in all themes, its filters, the search and forgetting the disk.
 - [ ] **PD2** — Real SATA SSD and HDD, NVMe and SAS disks: the counters equal what `smartctl -a` says.
 
+### 20.2s Storage pools (ADR 0102)
+
+- [x] **NP1** — 2026-12-28, PVE 9.3.1, two nodes: directories, volume groups, thin pools and their storages as
+  Proxmox and `vgs` show them. (The interval and a failed reading are covered by the tests.)
+- [x] **NP2** — 2026-12-28, PVE 9.3.1: a thin pool switched off with `lvchange` was a warning, one filled to 97 % was
+  critical, a volume group without free space stayed healthy. (Metadata and the single mail are covered by the tests.)
+- [x] **NP3** — 2026-12-28: the page, its filters and the dialog in the browser in all themes; pools appeared, went
+  missing and were forgotten, each in the activity log. (Scope is covered by the tests.)
+- [x] **NP4** — 2026-12-28, PVE 9.3.1, a virtual NVMe disk: the ext4, LVM and LVM-thin commands of the dialog, run as
+  root, created the pool and its storage, and the next reading showed them. XFS was not run.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

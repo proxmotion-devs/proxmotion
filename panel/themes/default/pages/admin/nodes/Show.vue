@@ -192,7 +192,14 @@ const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
         <NodeSystemCard v-if="system" :system="system" :node-uuid="node.uuid" />
 
         <section class="flex flex-col gap-3">
-            <h2 class="font-medium">{{ $t('Storages') }}</h2>
+            <div class="flex items-baseline justify-between gap-2">
+                <h2 class="font-medium">{{ $t('Storages') }}</h2>
+                <Link
+                    :href="screenLinks.nodePools(node.uuid)"
+                    class="text-sm underline"
+                    >{{ $t('Storage pools') }}</Link
+                >
+            </div>
             <NodeStorages
                 :storages="storages"
                 :thresholds="storageThresholds"

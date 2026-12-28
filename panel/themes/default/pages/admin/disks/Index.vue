@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { screenLinks, useDisks, type DisksProps } from '@proxmotion/theme-sdk';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
@@ -26,10 +26,17 @@ const { form, apply, show, clearNode, stateLabels } = useDisks(props);
     <Head title="Physical disks" />
 
     <div class="flex flex-col gap-6 p-4">
-        <Heading
-            title="Physical disks"
-            description="The disks of the Proxmox nodes and what SMART says about them. The panel only reads them."
-        />
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <Heading
+                title="Physical disks"
+                description="The disks of the Proxmox nodes and what SMART says about them. The panel only reads them."
+            />
+            <Button variant="outline" as-child>
+                <Link :href="screenLinks.nodePools(node?.uuid)">{{
+                    $t('Storage pools')
+                }}</Link>
+            </Button>
+        </div>
 
         <form class="flex flex-col gap-3" @submit.prevent="apply">
             <div

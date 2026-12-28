@@ -522,6 +522,17 @@ export {
     type Props as NodeUpdatesProps,
 } from '@/screens/admin/node-updates/Index';
 
+export { poolCommand } from '@/lib/nodePools';
+export type { NodePool, NodePoolKind } from '@/types/admin';
+export {
+    useNodePools,
+    usePoolCommand,
+    type ListedPool,
+    type PoolCommandProps,
+    type PoolState,
+    type Props as NodePoolsProps,
+} from '@/screens/admin/pools/Index';
+
 export { diskCounters, lifeLabel, smartLabel } from '@/lib/disks';
 export {
     useDisks,

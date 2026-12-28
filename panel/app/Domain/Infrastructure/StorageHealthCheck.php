@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Infrastructure;
 
 use App\Domain\Settings\PanelSettings;
+use App\Enums\NodePoolKind;
 use App\Enums\StorageHealth;
+use App\Models\NodePool;
 use App\Models\Storage;
 
 /**
@@ -98,6 +100,41 @@ final readonly class StorageHealthCheck
         }
 
         return [self::worstOf($problems), $problems];
+    }
+
+    /**
+     * Pool problems are shown only. A fully allocated volume group is normal.
+     *
+     * @return array{0: StorageHealth, 1: list<HealthProblem>}
+     */
+    public function pool(NodePool $pool): array
+    {
+        if (! $pool->is_present) {
+            return [StorageHealth::Warning, [self::problem(StorageHealth::Warning, 'Proxmox no longer reports this pool.')]];
+        }
+
+        if ($pool->kind !== NodePoolKind::LvmThin) {
+            return [StorageHealth::Ok, []];
+        }
+
+        [, $problems] = $this->storage(
+            true,
+            $pool->used_bytes,
+            $pool->size_bytes,
+            metadataUsedBytes: $pool->metadata_used_bytes,
+            metadataTotalBytes: $pool->metadata_size_bytes,
+            previous: $pool->exists && $pool->missing_since === null ? $pool->health : StorageHealth::Ok,
+        );
+
+        $state = $pool->details['state'] ?? null;
+        if ($state !== null && $state !== 'a') {
+            $problems[] = self::problem(StorageHealth::Warning, 'The thin pool is inactive.');
+        }
+
+        $known = self::percent($pool->used_bytes, $pool->size_bytes) !== null
+            && self::percent($pool->metadata_used_bytes, $pool->metadata_size_bytes) !== null;
+
+        return [self::worstOf($problems, $known ? StorageHealth::Ok : StorageHealth::Unknown), $problems];
     }
 
     /**
