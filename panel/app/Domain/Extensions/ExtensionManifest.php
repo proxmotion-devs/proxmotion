@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Extensions;
 
+use App\Domain\Apps\VersionRange;
+
 /**
  * extension.json: who made an extension, what it needs and what it may do
  * (docs/adr/0109 §2, docs/guides/extensions.md).
@@ -14,12 +16,16 @@ final readonly class ExtensionManifest
 
     public const string FILE = 'extension.json';
 
+    public const array CATEGORIES = ['hardware', 'storage', 'power', 'network', 'other'];
+
     public const array SETTING_TYPES = ['text', 'number', 'boolean', 'select'];
 
     public const array AUTH = ['none', 'basic', 'digest', 'custom'];
 
     /**
      * @param  array<string, string>  $description  by language
+     * @param  array<string, string>  $notes  what this version changes, by language
+     * @param  array<string, string>  $dependencies  version ranges by extension
      * @param  list<AllowedRequest>  $requests
      * @param  list<array{key: string, type: string, label: array<string, string>, required: bool, default: string|int|float|bool|null, options: list<string>}>  $settings
      */
@@ -31,6 +37,11 @@ final readonly class ExtensionManifest
         public string $api,
         public string $namespace,
         public array $description,
+        public string $category,
+        public ?string $homepage,
+        public array $notes,
+        public ?string $panel,
+        public array $dependencies,
         public string $scheme,
         public int $port,
         public string $auth,
@@ -56,7 +67,7 @@ final readonly class ExtensionManifest
         };
         $text = fn (string $key, string $pattern): bool => is_string($data[$key] ?? null) && preg_match($pattern, $data[$key]) === 1;
 
-        $unknown = array_diff(array_keys($data), ['format', 'id', 'name', 'version', 'publisher', 'api', 'namespace', 'description', 'connection', 'requests', 'settings', 'interval_seconds', 'timeout_seconds']);
+        $unknown = array_diff(array_keys($data), ['format', 'id', 'name', 'version', 'publisher', 'api', 'namespace', 'description', 'category', 'homepage', 'notes', 'panel', 'dependencies', 'connection', 'requests', 'settings', 'interval_seconds', 'timeout_seconds']);
         $check($unknown === [], 'Unknown keys: '.implode(', ', $unknown).'.');
         $check(($data['format'] ?? null) === 1, 'format must be 1.');
         $check($text('id', '/\A[a-z][a-z0-9-]{1,62}\z/'), 'id must be lower-case letters, digits and hyphens.');
@@ -66,6 +77,14 @@ final readonly class ExtensionManifest
         $check($text('api', '/\A\d{1,3}\.\d{1,3}\z/'), 'api must name the version of the extension API, like 1.0.');
         $check($text('namespace', '/\A[A-Z][A-Za-z0-9]*(?:\\\\[A-Z][A-Za-z0-9]*)+\z/') && ! str_starts_with($data['namespace'], 'Proxmotion\\Extension'), 'namespace must have at least two parts, like Example\\Sensors.');
         $check(self::texts($data['description'] ?? null, 500), 'description must give an English text (en), other languages are optional.');
+
+        $check(in_array($data['category'] ?? 'other', self::CATEGORIES, true), 'category must be one of '.implode(', ', self::CATEGORIES).'.');
+        $check(! isset($data['homepage']) || $text('homepage', '~\Ahttps://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._\~/%#-]*)?\z~'), 'homepage must be an https address.');
+        $check(! isset($data['notes']) || self::texts($data['notes'], 4000), 'notes must give an English text (en) of at most 4000 characters.');
+        $check(! isset($data['panel']) || (is_string($data['panel']) && VersionRange::isValid($data['panel'])), 'panel must be a version range like ">=1.1.0 <2.0.0".');
+        $dependencies = $data['dependencies'] ?? [];
+        $check(is_array($dependencies) && count($dependencies) <= 10 && array_all($dependencies, fn (mixed $range, int|string $id): bool => is_string($range) && VersionRange::isValid($range)
+            && preg_match('/\A[a-z][a-z0-9-]{1,62}\z/', (string) $id) === 1 && $id !== ($data['id'] ?? null)), 'dependencies must map other extensions to version ranges.');
 
         $connection = is_array($data['connection'] ?? null) ? $data['connection'] : [];
         $port = $connection['port'] ?? null;
@@ -105,6 +124,7 @@ final readonly class ExtensionManifest
         }
 
         return new self($data['id'], $data['name'], $data['version'], $data['publisher'], $data['api'], $data['namespace'], $data['description'],
+            $data['category'] ?? 'other', $data['homepage'] ?? null, $data['notes'] ?? [], $data['panel'] ?? null, $dependencies,
             $connection['scheme'], $port, $connection['auth'], $requests, $settings, $interval, $timeout);
     }
 
@@ -115,6 +135,28 @@ final readonly class ExtensionManifest
         [$ours, $newest] = array_map(intval(...), explode('.', self::API));
 
         return $major === $ours && $minor <= $newest;
+    }
+
+    /** Whether it was made for this version of the panel. A beta of 1.2.0 counts as 1.2.0. */
+    public function fitsPanel(string $version): bool
+    {
+        return $this->panel === null || self::within($version, $this->panel);
+    }
+
+    /**
+     * The extensions it needs that are missing or have another version.
+     *
+     * @param  array<string, string>  $installed  versions by extension
+     * @return array<string, string> version ranges by extension
+     */
+    public function missing(array $installed): array
+    {
+        return array_filter($this->dependencies, fn (string $range, string $id): bool => ! isset($installed[$id]) || ! self::within($installed[$id], $range), ARRAY_FILTER_USE_BOTH);
+    }
+
+    private static function within(string $version, string $range): bool
+    {
+        return VersionRange::parse($range)?->contains((string) preg_replace('/-.*\z/', '', $version)) ?? false;
     }
 
     public function allows(string $method, string $target): bool

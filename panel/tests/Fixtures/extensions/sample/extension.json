@@ -10,6 +10,9 @@
         "en": "Reads the temperatures, fans and power supplies of a chassis over Redfish.",
         "tr": "Bir kasanın sıcaklık, fan ve güç kaynaklarını Redfish ile okur."
     },
+    "category": "hardware",
+    "panel": ">=1.1.0 <2.0.0",
+    "notes": { "en": "First version.", "tr": "İlk sürüm." },
     "connection": { "scheme": "https", "port": 443, "auth": "basic" },
     "requests": ["GET /redfish/v1/*"],
     "settings": [

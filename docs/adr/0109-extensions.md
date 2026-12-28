@@ -1,8 +1,8 @@
 # ADR 0109 — Optional panel extensions
 
-- **Status** Accepted for 1.1.0-beta.12 on 2026-12-28. This beta has the decisions, the manifest, the
-  separate process and the check for authors. Packages, the Extension Center, the lifecycle, trust,
-  integration and recovery follow in betas 13 to 18, each in a section added here.
+- **Status** Accepted for 1.1.0-beta.12 on 2026-12-28. That beta has the decisions, the manifest, the
+  separate process and the check for authors; 1.1.0-beta.13 has packages (§7). The Extension Center, the
+  lifecycle, trust, integration and recovery follow in betas 14 to 18, each in a section added here.
 
 ## 1. What an extension is
 
@@ -84,3 +84,26 @@ installs do not have; it is decided with that extension (beta.23).
 - **A container per extension:** the panel would need the Docker socket, which is root on the host.
 - **WebAssembly or another language runtime:** a new dependency for both install paths, and authors would
   lose PHP.
+
+## 7. Packages
+
+An extension travels as one `.proxext` file, a zip with the extension, `package.json` and `package.sig`.
+`package.json` holds the publisher's public key and the SHA-256 of every file; `package.sig` is the Ed25519
+signature of it. A purpose text is signed in front, so the signature of a theme or a release made with the
+same key does not fit an extension.
+
+- The package carries its own key. A right signature therefore only says that the files are the ones this key
+  signed. Whether the key belongs to a trusted publisher is decided on installation (beta.16).
+- Only known paths are accepted: the manifest, `src/` classes, `lang/`, `icon.png`, the readme, the changelog
+  and the licence. An entry with any other name refuses the whole package, and nothing is written before
+  every check has passed. A package has at most 300 files, 1 MiB each and 8 MiB together.
+- The same source and key give the same bytes, so a build can be repeated and compared.
+- An installed version lies in `storage/app/private/extensions/<id>@<version>` with read-only files and
+  directories. Its files are compared with the signature before every run. A changed file stops the
+  extension; it does not run with a warning.
+- A version is never replaced. A change needs a higher version.
+
+The manifest also names a category, a home page, release notes, the panel versions it was made for and other
+extensions it needs. The last two are ranges like `>=1.1.0 <2.0.0`; a beta or release candidate counts as the
+version it leads to. There is no separate list of permissions: what an extension may do is exactly its
+`requests` and `connection`.

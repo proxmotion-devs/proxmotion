@@ -1064,6 +1064,7 @@ On 17 and 18 December (1.0.4-beta.1 to beta.3) a three-node cluster with Ceph RB
 | `php artisan apps:pack --path=<sources> --out=<repo>` | Validate recipe sources and pack them into a recipes repository (ADR 0042) |
 | `php artisan apps:make <slug>` | Create a format 2 recipe skeleton |
 | `php artisan extensions:check <directory>` | Check a panel extension while writing it, optionally with one reading of a device (ADR 0109) |
+| `php artisan extensions:pack <directory> --key=<file> --out=<directory>` | Sign an extension and pack it as `.proxext` (ADR 0109 §7) |
 | `php artisan servers:stats` | Send live figures of the servers whose page is open (every 10 seconds; only with `BROADCAST_CONNECTION=reverb`) |
 | `php artisan servers:advance-operations` | Start the next servers of operations on many servers (every 10 seconds) |
 | `php artisan capacity:record` | Today's capacity figures for the forecast (every 6 hours) |
