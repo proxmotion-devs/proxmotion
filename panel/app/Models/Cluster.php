@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -180,6 +181,16 @@ class Cluster extends Model
     public function disks(): HasManyThrough
     {
         return $this->hasManyThrough(NodeDisk::class, Node::class);
+    }
+
+    /**
+     * The Ceph cluster Proxmox manages on it (docs/adr/0106).
+     *
+     * @return HasOne<CephCluster, $this>
+     */
+    public function ceph(): HasOne
+    {
+        return $this->hasOne(CephCluster::class);
     }
 
     /**

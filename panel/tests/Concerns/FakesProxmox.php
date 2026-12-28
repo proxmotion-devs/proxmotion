@@ -37,6 +37,9 @@ trait FakesProxmox
             // Storage health (docs/adr/0047).
             '*/api2/json/storage' => $this->proxmoxFixture('storage'),
             '*/api2/json/cluster/ceph/status' => $this->proxmoxFixture('cluster-ceph-status'),
+            '*/api2/json/cluster/ceph/flags' => Http::response(['data' => []]),
+            '*/api2/json/nodes/*/ceph/osd' => Http::response(['data' => ['root' => ['leaf' => 0, 'children' => []]]]),
+            '*/api2/json/nodes/*/ceph/*' => Http::response(['data' => []]),
             '*/api2/json/nodes/*/disks/list' => $this->proxmoxFixture('node-disks'),
             '*/api2/json/nodes/*/disks/zfs' => $this->proxmoxFixture('node-zfs'),
             '*/api2/json/nodes/*/disks/lvmthin' => $this->proxmoxFixture('node-lvmthin'),

@@ -50,6 +50,8 @@ final readonly class StorageConfig
 
         if ($type === 'iscsi') {
             $target = $text($data['target'] ?? null);
+        } elseif ($type === 'cephfs') {
+            $target = $text($data['fs-name'] ?? null);
         } elseif ($type === 'nfs') {
             $target = $text($data['export'] ?? null);
             if (preg_match('/(?:^|,)\s*(?:nfs)?vers=(\d(?:\.\d)?)\s*(?:,|$)/D', $text($data['options'] ?? null) ?? '', $matches)) {

@@ -546,6 +546,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/network-storages/Index.test.ts'],
     },
     {
+        page: 'admin/ceph/Index',
+        phase: 3,
+        scope: 'Ceph health, OSDs, pools, placement groups, services and file systems.',
+        state: 'covered',
+        sdk: ['useCeph'],
+        fixture: 'themes/compass/pages/admin/ceph/Index.vue',
+        tests: ['resources/js/screens/admin/ceph/Index.test.ts'],
+    },
+    {
         page: 'admin/san/Index',
         phase: 3,
         scope: 'SAN LUNs, their paths per node, iSCSI sessions and missing records.',

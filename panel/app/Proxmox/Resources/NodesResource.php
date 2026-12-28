@@ -6,6 +6,7 @@ namespace App\Proxmox\Resources;
 
 use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\BridgeInfo;
+use App\Proxmox\Data\CephDetails;
 use App\Proxmox\Data\DirectoryMount;
 use App\Proxmox\Data\DiskInfo;
 use App\Proxmox\Data\DiskSmart;
@@ -149,6 +150,27 @@ final readonly class NodesResource
             NodeRrdPoint::fromArray(...),
             ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/rrddata', ['timeframe' => $timeframe, 'cf' => 'AVERAGE'])),
         );
+    }
+
+    /**
+     * Ceph as one node of its cluster reports it (docs/adr/0106).
+     *
+     * @param  'osd'|'pool'|'mon'|'mgr'|'mds'|'fs'  $part
+     * @return list<array<string, mixed>>
+     */
+    public function ceph(string $node, string $part): array
+    {
+        $data = $this->client->get('/nodes/'.rawurlencode($node).'/ceph/'.$part);
+        if (! is_array($data)) {
+            throw new ProxmoxException('Invalid Ceph answer.');
+        }
+
+        return match ($part) {
+            'osd' => CephDetails::osds($data),
+            'pool' => CephDetails::pools($data),
+            'fs' => CephDetails::fileSystems($data),
+            default => CephDetails::daemons($part, $data),
+        };
     }
 
     /** @return list<SanLunInfo> */

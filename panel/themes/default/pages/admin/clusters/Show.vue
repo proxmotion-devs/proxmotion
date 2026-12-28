@@ -358,6 +358,12 @@ const removeNode = infrastructureRemoval.node;
                         :label="cephLabel(cluster.ceph_health)"
                         :title="cluster.ceph_health"
                     />
+                    <Link
+                        v-if="can('nodes.view')"
+                        :href="screenLinks.ceph(cluster.uuid)"
+                        class="underline underline-offset-4"
+                        >{{ $t('OSDs, pools and services') }}</Link
+                    >
                 </div>
                 <ul
                     v-if="cluster.ceph_checks.length > 0"

@@ -23,6 +23,7 @@ import { index as activity } from '@/routes/admin/activity';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as maintenanceWindows } from '@/routes/admin/maintenance-windows';
 import { index as disks } from '@/routes/admin/node-disks';
+import { index as ceph } from '@/routes/admin/ceph';
 import { index as san } from '@/routes/admin/san';
 import { index as networkStorages } from '@/routes/admin/network-storages';
 import { index as nodePools } from '@/routes/admin/node-pools';
@@ -61,6 +62,7 @@ const pages = {
     'node-pools': nodePools,
     'network-storages': networkStorages,
     san,
+    ceph,
     placements,
     dns,
     firewalls,
