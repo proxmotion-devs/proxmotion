@@ -32,6 +32,7 @@ import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as disks } from '@/routes/admin/node-disks';
+import { index as san } from '@/routes/admin/san';
 import { index as networkStorages } from '@/routes/admin/network-storages';
 import { index as nodePools } from '@/routes/admin/node-pools';
 import { index as maintenanceWindows } from '@/routes/admin/maintenance-windows';
@@ -110,6 +111,9 @@ export const screenLinks = {
     disks: (node?: string) => disks(node ? { query: { node } } : undefined),
     networkStorages: (cluster?: string) =>
         networkStorages(cluster ? { query: { cluster } } : undefined),
+    /** The SAN LUNs of all clusters, or of one. */
+    san: (cluster?: string) =>
+        san(cluster ? { query: { cluster } } : undefined),
     serverBackups: (uuid: string) =>
         showServer(uuid, { query: { tab: 'snapshots' } }),
     nodePools: (node?: string) =>

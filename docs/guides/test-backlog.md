@@ -2805,6 +2805,15 @@ three-node cluster, unless noted.
   forgetting changes nothing on Proxmox.~~ (2026-12-28, PVE 9.3.1. A failed configuration read is
   covered by tests only.)
 
+### 20.2v SAN storage (ADR 0105)
+
+- [ ] **SA1** — On PVE 9.3 compare LUNs, paths, usage and iSCSI sessions with Proxmox, with and without
+  multipath.
+- [ ] **SA2** — Cut one path and then all paths of a LUN in use. Check the warning, the critical alert and
+  the recovery.
+- [ ] **SA3** — Let a node miss the LUN of a shared LVM storage. Remove a LUN in use and forget it.
+- [ ] **SA4** — Fibre Channel and NVMe-oF LUNs on real hardware.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

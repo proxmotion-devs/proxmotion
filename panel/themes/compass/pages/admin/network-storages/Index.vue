@@ -55,6 +55,8 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
             }}
         </p>
 
+        <Link :href="screenLinks.san()">{{ $t('SAN storage') }}</Link>
+
         <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div
                 v-for="(value, label) in {

@@ -183,6 +183,14 @@ class Cluster extends Model
     }
 
     /**
+     * @return HasManyThrough<SanLun, Node, $this>
+     */
+    public function sanLuns(): HasManyThrough
+    {
+        return $this->hasManyThrough(SanLun::class, Node::class);
+    }
+
+    /**
      * Counts for withCount() that storageHealth() reads, so a list needs no query per cluster.
      * Only online nodes count: offline ones are shown as such, and nodes removed from the
      * cluster keep their last rows forever.
@@ -193,7 +201,7 @@ class Cluster extends Model
     {
         $counts = [];
 
-        foreach (['storages', 'disks'] as $relation) {
+        foreach (['storages', 'disks', 'sanLuns'] as $relation) {
             foreach ([StorageHealth::Warning, StorageHealth::Critical] as $health) {
                 $counts["{$relation} as {$relation}_{$health->value}_count"] = fn (Builder $query) => $query
                     ->when(! AccessScope::current()->unrestricted, fn (Builder $query) => $query->whereIn('nodes.id', Node::query()->inScope()->select('id')))
@@ -218,9 +226,9 @@ class Cluster extends Model
         $ceph = StorageHealthCheck::ceph($this->ceph_health);
 
         return match (true) {
-            $count('storages_critical_count') + $count('disks_critical_count') > 0 => StorageHealth::Critical,
+            $count('storages_critical_count') + $count('disks_critical_count') + $count('sanLuns_critical_count') > 0 => StorageHealth::Critical,
             $ceph === StorageHealth::Critical => StorageHealth::Critical,
-            $count('storages_warning_count') + $count('disks_warning_count') > 0 => StorageHealth::Warning,
+            $count('storages_warning_count') + $count('disks_warning_count') + $count('sanLuns_warning_count') > 0 => StorageHealth::Warning,
             $ceph === StorageHealth::Warning => StorageHealth::Warning,
             $this->last_synced_at === null => StorageHealth::Unknown,
             default => StorageHealth::Ok,

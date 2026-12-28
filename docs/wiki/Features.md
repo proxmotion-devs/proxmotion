@@ -301,6 +301,20 @@ On the cluster page, tick *Use for backups* or *Use for servers*.
 You need `nodes.view` to see the page and `nodes.manage` to forget a missing record.
 Forgetting a record changes only the panel.
 
+#### SAN storage
+
+Open [SAN storage](../adr/0105-san-storage.md) from *Storage pools*, *Network storage* or a cluster.
+It lists iSCSI, Fibre Channel and NVMe-oF LUNs, each once per cluster: size, what uses it, and how many
+of the expected paths work on every node. *Without redundancy* counts LUNs one lost path would stop.
+Below are the iSCSI sessions of each portal. The nodes need Proxmox VE 9.3 or newer.
+
+A LUN that loses a path raises a warning, one in use without any path a critical alert. You are also
+told when a node does not see the LUN of a shared LVM storage it may use.
+
+In Proxmox, open *Datacenter → Storage → Add → iSCSI* and turn on *Multipath* when the storage has
+several paths. Then add *LVM* on the LUN with *Shared* ticked. The panel changes none of this.
+You need `nodes.view` to see the page and `nodes.manage` to forget a LUN a node no longer reports.
+
 ---
 
 ## 5. Locations, placement groups and placement

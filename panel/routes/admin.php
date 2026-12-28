@@ -59,6 +59,7 @@ use App\Http\Controllers\Admin\PlacementGroupController;
 use App\Http\Controllers\Admin\ProvisioningBatchController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\SanController;
 use App\Http\Controllers\Admin\ServerBackupController;
 use App\Http\Controllers\Admin\ServerController;
 use App\Http\Controllers\Admin\ServerFirewallController;
@@ -209,6 +210,8 @@ Route::get('node-disks', [NodeDiskController::class, 'index'])->name('node-disks
 Route::delete('node-disks/{disk}', [NodeDiskController::class, 'destroy'])->name('node-disks.destroy');
 Route::get('network-storages', [NetworkStorageController::class, 'index'])->name('network-storages.index');
 Route::delete('network-storages/{networkStorage}', [NetworkStorageController::class, 'destroy'])->name('network-storages.destroy');
+Route::get('san', [SanController::class, 'index'])->name('san.index');
+Route::delete('san/{lun}', [SanController::class, 'destroy'])->name('san.destroy');
 Route::get('node-pools', [NodePoolController::class, 'index'])->name('node-pools.index');
 Route::delete('node-pools/{pool}', [NodePoolController::class, 'destroy'])->name('node-pools.destroy');
 

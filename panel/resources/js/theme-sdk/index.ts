@@ -528,6 +528,12 @@ export {
     type Props as NetworkStoragesProps,
 } from '@/screens/admin/network-storages/Index';
 
+export {
+    useSan,
+    type Props as SanProps,
+    type SanLun,
+} from '@/screens/admin/san/Index';
+
 export { poolCommand } from '@/lib/nodePools';
 export type { NodePool, NodePoolKind } from '@/types/admin';
 export {

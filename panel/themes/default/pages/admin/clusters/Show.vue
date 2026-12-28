@@ -100,6 +100,11 @@ const removeNode = infrastructureRemoval.node;
             </div>
             <div class="flex flex-wrap gap-2">
                 <Button v-if="can('nodes.view')" variant="outline" as-child>
+                    <Link :href="screenLinks.san(cluster.uuid)">{{
+                        $t('SAN storage')
+                    }}</Link>
+                </Button>
+                <Button v-if="can('nodes.view')" variant="outline" as-child>
                     <Link :href="screenLinks.networkStorages(cluster.uuid)">{{
                         $t('Network storage')
                     }}</Link>

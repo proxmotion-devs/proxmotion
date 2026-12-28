@@ -50,6 +50,7 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                 )
             }}
         </p>
+        <Link :href="screenLinks.san()">{{ $t('SAN storage') }}</Link>
         <Link :href="screenLinks.networkStorages()">{{
             $t('Network storage')
         }}</Link>

@@ -16,6 +16,8 @@ use App\Proxmox\Data\NodeRepositories;
 use App\Proxmox\Data\NodeRrdPoint;
 use App\Proxmox\Data\NodeStatus;
 use App\Proxmox\Data\NodeSystem;
+use App\Proxmox\Data\SanLunInfo;
+use App\Proxmox\Data\SanSessionInfo;
 use App\Proxmox\Data\ThinPoolInfo;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Data\VolumeGroupInfo;
@@ -147,6 +149,34 @@ final readonly class NodesResource
             NodeRrdPoint::fromArray(...),
             ClusterResource::listOfArrays($this->client->get('/nodes/'.rawurlencode($node).'/rrddata', ['timeframe' => $timeframe, 'cf' => 'AVERAGE'])),
         );
+    }
+
+    /** @return list<SanLunInfo> */
+    public function sanLuns(string $node): array
+    {
+        return array_map(SanLunInfo::fromArray(...), $this->sanRows($node, 'luns'));
+    }
+
+    /** @return list<SanSessionInfo> */
+    public function sanSessions(string $node): array
+    {
+        return array_map(SanSessionInfo::fromArray(...), $this->sanRows($node, 'iscsi/target'));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function sanRows(string $node, string $endpoint): array
+    {
+        $data = $this->client->get('/nodes/'.rawurlencode($node).'/san/'.$endpoint);
+        if (! is_array($data) || ! array_is_list($data) || count($data) > 4096) {
+            throw new ProxmoxException('Invalid SAN inventory.');
+        }
+
+        $rows = ClusterResource::listOfArrays($data);
+        if (count($rows) !== count($data)) {
+            throw new ProxmoxException('Incomplete SAN inventory.');
+        }
+
+        return $rows;
     }
 
     /**

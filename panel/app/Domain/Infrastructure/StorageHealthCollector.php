@@ -14,6 +14,7 @@ use App\Models\Cluster;
 use App\Models\NetworkStorage;
 use App\Models\Node;
 use App\Models\NodeDisk;
+use App\Models\SanLun;
 use App\Models\Server;
 use App\Models\Storage;
 use App\Proxmox\Data\DirectoryMount;
@@ -115,6 +116,9 @@ final readonly class StorageHealthCollector
             }
         }
 
+        $running = array_intersect_key($nodes, array_flip($online));
+        array_push($lines, ...SanInventory::read($client, $running, $configs, $check));
+
         $networkOnly = $outages !== [] && $lines === [] && $shared === [];
         foreach ($outages as $name => $reports) {
             $allowed = array_filter($online, fn (string $node): bool => $shares[$name]->allows($nodes[$node]));
@@ -149,7 +153,8 @@ final readonly class StorageHealthCollector
 
         return Storage::query()->whereIn('node_id', $nodes)->whereIn('health', $bad)
             ->where(fn (Builder $query) => $query->where('is_available', true)->orWhereNotNull('unavailable_since'))->exists()
-            || NodeDisk::query()->whereIn('node_id', $nodes)->where('is_present', true)->whereIn('health', $bad)->exists();
+            || NodeDisk::query()->whereIn('node_id', $nodes)->where('is_present', true)->whereIn('health', $bad)->exists()
+            || SanLun::query()->whereIn('node_id', $nodes)->whereIn('health', $bad)->exists();
     }
 
     /**

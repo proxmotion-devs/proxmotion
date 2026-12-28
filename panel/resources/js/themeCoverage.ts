@@ -546,6 +546,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/network-storages/Index.test.ts'],
     },
     {
+        page: 'admin/san/Index',
+        phase: 3,
+        scope: 'SAN LUNs, their paths per node, iSCSI sessions and missing records.',
+        state: 'covered',
+        sdk: ['useSan'],
+        fixture: 'themes/compass/pages/admin/san/Index.vue',
+        tests: ['resources/js/screens/admin/san/Index.test.ts'],
+    },
+    {
         page: 'admin/pools/Index',
         phase: 3,
         scope: 'Storage pools of all nodes, their health, storages and missing records.',
