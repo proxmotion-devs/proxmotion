@@ -907,7 +907,8 @@ together, a node emptied with a pause, disks moved to Ceph with a cancel and a r
 inside a server; an outage reported, reminded of and ended by email and webhook; advisories of the running
 services. Fixed: a server without an address offered none seen inside, a shut-down server was reported at once,
 and the images held an nginx out of support. On 28 December a node that had been switched off for good was removed with
-its server, and a dead API host no longer slowed every request. See
+its server, and a dead API host no longer slowed every request. The same day a storage with eleven servers was emptied
+from the node's page, and 1.0.8 was upgraded to 1.0.9, rolled back and upgraded again on Debian 13. See
 [backlog §20.2q](../guides/test-backlog.md#202q-many-servers-capacity-and-notifications-adr-00930097).
 
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's

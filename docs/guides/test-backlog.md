@@ -2715,7 +2715,9 @@ three-node cluster, unless noted.
   a node with room.
 - [x] **BO4** — Disks moved from LVM-thin to Ceph: cancelled during the first (which finished, the others never
   started), the other two done by *Try again*.
-- [ ] **BO5** — Emptying a storage from the node's page with ten or more servers.
+- [x] **BO5** — 2026-12-28: a storage with eleven running servers emptied from the node's page, three at a time: nine to
+  Ceph until it was full (the plan said so for the other two), then two to a directory storage. No server restarted,
+  and a file written before was still there in each.
 - [x] **CF1** — Sellable capacity of the lab per location, cluster, group and node, with what stops the next
   server. (Read against free capacity only; not filled until placement refuses.)
 - [ ] **CF2** — A forecast from several weeks of real figures.
@@ -2733,6 +2735,8 @@ three-node cluster, unless noted.
   browser (addresses freed), the node removed on its own, still removed after a sync and listed under *Removed nodes*.
   Removing a cluster whose servers are all deleted tried with a rollback. (Found: every request waited 11 s for the
   dead API host.)
+- [x] **UP109** — 2026-12-28: the published 1.0.8 installed on Debian 13, upgraded to 1.0.9 (27 s, nine migrations),
+  rolled back with its database and upgraded again. (Fixed: the backup before the upgrade logged a missing table.)
 - [ ] **DN2** — Daily backups over several nights. The trial of 24 December ended when its node was switched off;
   two scheduled backups had been taken.
 
