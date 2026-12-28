@@ -171,6 +171,6 @@ so check it before you use it.
 ## Getting into the catalog
 
 Open a pull request that adds your extension to `extensions/catalog.json`: its description, and for each version
-the digest `extensions:pack` printed and the address of the package in a GitHub release. The first time, also add
+the *Package digest* `extensions:pack` printed and the address of the package in a GitHub release. The first time, also add
 your publisher name with the public key, and show in the pull request that the key is yours. Someone reads the code
 of every version before it is listed. A listed package never changes; publish a new version instead.

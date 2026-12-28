@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Always the list of today: an old run started again must not bring back what was revoked since.
+          ref: main
           persist-credentials: false
 
       - name: Sign the catalog

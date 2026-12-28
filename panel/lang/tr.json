@@ -50,7 +50,6 @@
     "Firmware": "Aygıt yazılımı",
     "Get it from the device": "Aygıttan al",
     "Issued for": "Verildiği ad",
-    "It connects or signs in to the devices in another way than before.": "Aygıtlara öncekinden farklı bir yolla bağlanıyor veya oturum açıyor.",
     "It replaces version :version. The devices, their settings and their history are kept.": ":version sürümünün yerini alır. Aygıtlar, ayarları ve geçmişleri korunur.",
     "Key of the device's certificate": "Aygıtın sertifika anahtarı",
     "Leave it empty to keep the saved password.": "Kayıtlı parolayı korumak için boş bırakın.",
@@ -5256,7 +5255,6 @@
     "The catalog is switched off.": "Katalog kapalı.",
     "The catalog is up to date.": "Katalog güncel.",
     "The catalog could not be downloaded. The last one is still used.": "Katalog indirilemedi. Son indirilen katalog kullanılmaya devam ediyor.",
-    "The publisher is trusted.": "Yayıncıya güveniliyor.",
     "The publisher is no longer trusted. Its extensions read nothing.": "Yayıncıya artık güvenilmiyor. Eklentileri hiçbir şey okumaz.",
     "Approved by Proxmotion": "Proxmotion onayladı",
     "Trusted by an Owner": "Bir Sahip güveniyor",
@@ -5275,5 +5273,10 @@
     "Only an Owner decides whose packages may run here. Without that trust the extensions of a publisher read nothing.": "Burada kimin paketlerinin çalışacağına yalnızca bir Sahip karar verir. Bu güven olmadan yayıncının eklentileri hiçbir şey okumaz.",
     "Trust again": "Yeniden güven",
     "Withdraw trust": "Güveni geri çek",
-    "Withdraw the trust in :name? Its extensions stop reading devices at once. Devices, settings and history are kept.": ":name yayıncısına olan güven geri çekilsin mi? Eklentileri aygıtları okumayı hemen bırakır. Aygıtlar, ayarlar ve geçmiş korunur."
+    "Withdraw the trust in :name? Its extensions stop reading devices at once. Devices, settings and history are kept.": ":name yayıncısına olan güven geri çekilsin mi? Eklentileri aygıtları okumayı hemen bırakır. Aygıtlar, ayarlar ve geçmiş korunur.",
+    "It connects or signs in to the devices in another way. Before: :from. Now: :to.": "Aygıtlara başka bir şekilde bağlanıyor veya oturum açıyor. Önce: :from. Şimdi: :to.",
+    "It uses no encryption. The saved sign-ins are deleted and the devices are not read until you enter them again.": "Şifreleme kullanmıyor. Kayıtlı oturum bilgileri silinir ve siz yeniden girene kadar aygıtlar okunmaz.",
+    "Another version was installed meanwhile. Look at the package again.": "Bu arada başka bir sürüm kuruldu. Paketi yeniden inceleyin.",
+    "The catalog no longer approves this package. Look at it again.": "Katalog bu paketi artık onaylamıyor. Paketi yeniden inceleyin.",
+    "The extensions of the publisher may run again.": "Yayıncının eklentileri yeniden çalışabilir."
 }

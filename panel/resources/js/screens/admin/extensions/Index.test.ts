@@ -103,7 +103,21 @@ it('installs only the package the server looked at', () => {
 
     install();
     expect(submit).toHaveBeenCalledTimes(2);
-    expect(form).toMatchObject({ digest: 'abc', trusted: true });
+    // Its publisher is trusted already: nothing about that was agreed to here.
+    expect(form).toMatchObject({ digest: 'abc', trusted: false });
+});
+
+it('trusts a publisher only when the page asked for that', () => {
+    const { choose, install, form } = useExtensions(
+        props({ inspection: inspection({ trust: 'unknown' }) }),
+    );
+    choose(pick());
+    submit.mock.calls[0][1].onSuccess();
+    install();
+    expect(form.trusted).toBe(true);
+    // A file chosen afterwards starts without that agreement.
+    choose(pick());
+    expect(form.trusted).toBe(false);
 });
 
 it.each([

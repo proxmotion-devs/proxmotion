@@ -75,18 +75,18 @@ final class ExtensionController extends Controller
 
     public function store(ExtensionPackageRequest $request, ExtensionPackages $packages, ExtensionCatalog $catalog, Publishers $publishers, #[CurrentUser] User $user): RedirectResponse
     {
-        [$package, $trust, $changes, [$extension, $from]] = $this->checked(fn () => $request->withPackage($catalog, function (string $path) use ($packages, $publishers, $request, $user): array {
+        [$package, $trust, [$extension, $changes]] = $this->checked(fn () => $request->withPackage($catalog, function (string $path) use ($packages, $publishers, $request, $user): array {
             $package = $packages->read($path);
 
-            return [$package, $publishers->trust($package->publicKey, $package->manifest->id, $package->digest), $this->extensions->changes($package),
-                $this->extensions->install($path, (string) $request->string('digest'), $user, $request->boolean('expansion'))];
+            return [$package, $publishers->trust($package->publicKey, $package->manifest->id, $package->digest),
+                $this->extensions->install($path, (string) $request->string('digest'), $user, $request->boolean('trusted'), $request->validated('from'), $request->boolean('expansion'))];
         }));
-        AuditLog::record($from === null ? 'extension.installed' : 'extension.updated', $user, $extension, [
-            ...($from === null ? [] : ['from' => $from, 'new_requests' => $changes['requests'] ?? []]),
+        AuditLog::record($changes === null ? 'extension.installed' : 'extension.updated', $user, $extension, [
+            ...($changes === null ? [] : ['from' => $changes['from'], 'new_requests' => $changes['requests'], 'connection' => $changes['connection']]),
             'extension' => $extension->key, 'version' => $package->manifest->version, 'publisher' => $package->manifest->publisher,
             'fingerprint' => $package->fingerprint(), 'digest' => $package->digest, 'trust' => $trust,
         ], $request->ip());
-        $from === null ? $this->toast('success', 'Extension installed.') : $this->toast('success', 'Extension updated.');
+        $changes === null ? $this->toast('success', 'Extension installed.') : $this->toast('success', 'Extension updated.');
 
         return back();
     }
@@ -105,11 +105,11 @@ final class ExtensionController extends Controller
     {
         abort_unless($user->isOwner(), 403);
         $trusted = (bool) $request->validate(['trusted' => 'required|boolean'])['trusted'];
-        $this->checked(fn () => $this->extensions->trustPublisher($publisher, $trusted, $user));
+        $this->checked(fn () => $this->extensions->trustPublisher($publisher, $trusted));
         AuditLog::record($trusted ? 'extension_publisher.trusted' : 'extension_publisher.withdrawn', $user, null, [
             'publisher' => $publisher->name, 'fingerprint' => hash('sha256', (string) base64_decode($publisher->public_key, true)),
         ], $request->ip());
-        $trusted ? $this->toast('success', 'The publisher is trusted.') : $this->toast('success', 'The publisher is no longer trusted. Its extensions read nothing.');
+        $trusted ? $this->toast('success', 'The extensions of the publisher may run again.') : $this->toast('success', 'The publisher is no longer trusted. Its extensions read nothing.');
 
         return back();
     }

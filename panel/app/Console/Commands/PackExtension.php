@@ -62,6 +62,7 @@ class PackExtension extends Command
         }
         $this->components->info("Packed {$target}.");
         $this->components->twoColumnDetail('Publisher', $package->manifest->publisher);
+        $this->components->twoColumnDetail('Package digest', $package->digest);
         $this->components->twoColumnDetail('Key fingerprint', $package->fingerprint());
 
         return self::SUCCESS;

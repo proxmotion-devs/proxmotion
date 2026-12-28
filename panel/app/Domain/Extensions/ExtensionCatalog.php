@@ -9,6 +9,7 @@ use App\Domain\Installation\ComponentFeed;
 use App\Support\Ssh\Signature;
 use Closure;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use RuntimeException;
@@ -72,26 +73,46 @@ final class ExtensionCatalog
      */
     public function refresh(): bool
     {
-        $values = ['checked_at' => now(), 'updated_at' => now(), 'failed' => true];
+        if (! self::enabled()) {
+            return false;
+        }
+        $content = $signature = $new = null;
+        $failed = true;
         try {
             $feed = app(ComponentFeed::class);
             $content = $feed->asset(self::URL, 1048576);
             if ($content === null) {
-                $values['failed'] = $this->current() !== null; // None was published yet.
+                $failed = $this->fresh()->current() !== null; // None was published yet.
             } else {
                 $signature = (string) $feed->asset(self::URL.'.sig', 4096);
                 $new = self::verified($content, $signature);
-                if (strcmp($new['issued'], $this->current()['issued'] ?? '') >= 0) {
-                    $values = [...$values, 'failed' => false, 'content' => $content, 'signature' => $signature];
-                    $this->current = $new;
-                }
             }
         } catch (Throwable) {
             // Kept: the stored list and the time of this attempt.
         }
-        DB::table('extension_catalogs')->updateOrInsert(['id' => 1], $values);
 
-        return ! $values['failed'];
+        // Compared and written by one at a time: of two downloads the older must not win.
+        return Cache::lock('extension-catalog', 30)->block(10, function () use ($content, $signature, $new, $failed): bool {
+            $values = ['checked_at' => now(), 'updated_at' => now()];
+            if ($new !== null) {
+                $stored = $this->fresh()->current();
+                $same = DB::table('extension_catalogs')->value('content') === $content;
+                $failed = $stored !== null && ! $same && strcmp($new['issued'], $stored['issued']) <= 0;
+                $values = $failed ? $values : [...$values, 'content' => $content, 'signature' => $signature];
+            }
+            DB::table('extension_catalogs')->updateOrInsert(['id' => 1], [...$values, 'failed' => $failed]);
+            $this->fresh();
+
+            return ! $failed;
+        });
+    }
+
+    /** Forgets what was read: another process may have stored a newer list. */
+    public function fresh(): self
+    {
+        $this->current = null;
+
+        return $this;
     }
 
     /** Why Proxmotion revoked a key or a package, or null. */
@@ -248,7 +269,7 @@ final class ExtensionCatalog
         $revoked = [];
         foreach ($rows('revoked') as $row) {
             $what = $row['key'] ?? $row['digest'] ?? null;
-            if (! ($isKey($what) || $text($what, '/\A[a-f0-9]{64}\z/')) || ! ExtensionManifest::texts($row['reason'] ?? null, 500)) {
+            if (isset($row['key'], $row['digest']) || ! (isset($row['key']) ? $isKey($what) : $text($what, '/\A[a-f0-9]{64}\z/')) || ! ExtensionManifest::texts($row['reason'] ?? null, 500)) {
                 throw $wrong('revoked');
             }
             $revoked[$what] = $row['reason'];

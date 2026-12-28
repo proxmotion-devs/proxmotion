@@ -130,6 +130,9 @@ final readonly class DeviceReader
                 || ! Extension::query()->whereKey($current->extension_id)->whereNull('disabled_at')->where('current_version_id', $version?->id)->exists()) {
                 return false;
             }
+            if ($found !== null && $this->publishers->refusal($current->extension->public_key, $version->digest) !== null) {
+                return false; // Revoked while it was read; the next reading says so.
+            }
             $current->forceFill([...$changes, 'claimed_until' => null])->save();
             if ($found !== null) {
                 $this->history->record($current, $found->metrics, now());

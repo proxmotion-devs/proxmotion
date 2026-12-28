@@ -53,13 +53,13 @@ final class Publishers
 
     /**
      * Why an extension must not run, or null. Always asks the database: a long run
-     * of readings has to notice an Owner's decision.
+     * of readings has to notice a new catalog and an Owner's decision.
      *
      * @return array{key: string, params: array<string, string>}|null
      */
     public function refusal(string $publicKey, string $digest): ?array
     {
-        $reason = $this->catalog->revoked($publicKey, $digest);
+        $reason = $this->catalog->fresh()->revoked($publicKey, $digest);
         if ($reason !== null) {
             return ['key' => 'Proxmotion revoked it: :reason', 'params' => ['reason' => $reason]];
         }
@@ -80,11 +80,10 @@ final class Publishers
         $this->known = null;
     }
 
-    public function change(ExtensionPublisher $publisher, bool $trusted, User $owner): void
+    /** Giving trust back restores what was before: a publisher known only from approved packages gets no more than that. */
+    public function change(ExtensionPublisher $publisher, bool $trusted): void
     {
-        $publisher->forceFill($trusted
-            ? ['trusted_at' => now(), 'trusted_by' => $owner->id, 'withdrawn_at' => null]
-            : ['withdrawn_at' => now()])->save();
+        $publisher->forceFill(['withdrawn_at' => $trusted ? null : now()])->save();
         $this->known = null;
     }
 

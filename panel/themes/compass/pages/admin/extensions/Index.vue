@@ -127,7 +127,15 @@ const { formatDateTime } = useFormatters();
                     <p v-if="review.changes.connection">
                         {{
                             $t(
-                                'It connects or signs in to the devices in another way than before.',
+                                'It connects or signs in to the devices in another way. Before: :from. Now: :to.',
+                                review.changes.connection,
+                            )
+                        }}
+                    </p>
+                    <p v-if="review.changes.unencrypted">
+                        {{
+                            $t(
+                                'It uses no encryption. The saved sign-ins are deleted and the devices are not read until you enter them again.',
                             )
                         }}
                     </p>

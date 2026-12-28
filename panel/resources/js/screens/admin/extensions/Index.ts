@@ -80,7 +80,13 @@ export type ExtensionInspection = {
     digest: string;
     details: ExtensionDetails;
     /** An update: the version it replaces and what is new in it to accept. */
-    changes: { from: string; requests: string[]; connection: boolean } | null;
+    changes: {
+        from: string;
+        requests: string[];
+        connection: { from: string; to: string } | null;
+        /** It leaves TLS: the saved sign-ins are deleted. */
+        unencrypted: boolean;
+    } | null;
     /** An update that may do more: the administrator has to agree to it. */
     expands: boolean;
     /** What stops the installation. */
@@ -176,6 +182,7 @@ export function useExtensions(props: Props) {
         package: null as File | null,
         listed: null as string | null,
         digest: '',
+        from: null as string | null,
         trusted: false,
         expansion: false,
     });
@@ -212,7 +219,12 @@ export function useExtensions(props: Props) {
 
     function clear() {
         reviewed.value = false;
+        // Not only reset(): Inertia keeps what was sent last as the defaults.
         form.reset();
+        form.package = null;
+        form.listed = null;
+        form.trusted = false;
+        form.expansion = false;
         form.clearErrors();
     }
 
@@ -250,7 +262,9 @@ export function useExtensions(props: Props) {
     function install() {
         if (!installable.value || !review.value) return;
         form.digest = review.value.digest;
-        form.trusted = true;
+        form.from = review.value.changes?.from ?? null;
+        // The button said so; otherwise nobody agreed to trust the publisher.
+        form.trusted = ['verified', 'unknown'].includes(review.value.trust);
         form.transform(({ package: file, listed, ...data }) => ({
             ...data,
             ...(listed ? { listed } : { package: file }),

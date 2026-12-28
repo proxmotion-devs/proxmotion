@@ -186,6 +186,8 @@ A signature says which key made a package. These rules say whether that key may 
 - **Names.** A package that uses the name of a verified publisher without its key is refused.
 - **Updates.** Trust in a publisher does not cover new powers. When a newer version may send new requests or connects
   in another way, the administrator has to agree again; the activity log keeps the new requests.
-- **Stopping.** What is withdrawn or revoked reads nothing from then on, and a reading that runs is dropped when an
-  Owner withdraws the trust. Files, devices, settings and history stay. `PROXMOTION_EXTENSION_CATALOG=false` switches
+  The agreement counts only for the installed version it was compared with. A version that gives up encryption gets
+  no saved sign-in: they are deleted, and the devices wait until someone enters them again.
+- **Stopping.** What is withdrawn or revoked reads nothing from then on, and the result of a reading that runs
+  is dropped. Trust that is given back is what it was before the withdrawal. Files, devices, settings and history stay. `PROXMOTION_EXTENSION_CATALOG=false` switches
   the catalog off, and with it approvals and revocations.

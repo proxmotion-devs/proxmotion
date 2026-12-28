@@ -69,7 +69,7 @@ final readonly class Extensions
     /**
      * What a package changes about the installed version it would replace.
      *
-     * @return array{from: string, requests: list<string>, connection: bool}|null null when it is not installed
+     * @return array{from: string, requests: list<string>, connection: array{from: string, to: string}|null, unencrypted: bool}|null null when it is not installed
      */
     public function changes(ExtensionPackage $package): ?array
     {
@@ -87,7 +87,10 @@ final readonly class Extensions
 
         return [
             'from' => $version->version, 'requests' => array_values(array_diff($requests($new), $requests($old))),
-            'connection' => $old === null || [$old->scheme, $old->auth] !== [$new->scheme, $new->auth],
+            'connection' => $old !== null && [$old->scheme, $old->auth] === [$new->scheme, $new->auth] ? null
+                : ['from' => $old === null ? '?' : "{$old->scheme}, {$old->auth}", 'to' => "{$new->scheme}, {$new->auth}"],
+            // The saved sign-ins were entered for an encrypted connection.
+            'unencrypted' => $new->scheme === 'http' && $old?->scheme !== 'http',
         ];
     }
 
@@ -96,21 +99,23 @@ final readonly class Extensions
     {
         $changes = $this->changes($package);
 
-        return $changes !== null && ($changes['requests'] !== [] || $changes['connection']);
+        return $changes !== null && ($changes['requests'] !== [] || $changes['connection'] !== null);
     }
 
     /**
      * Installs a package, or replaces an older version of it. Devices and their
      * history stay, also those left by an uninstalled one.
      *
-     * @param  bool  $expansion  whether the administrator agreed to what an update may do more
-     * @return array{Extension, string|null} with the version it replaced
+     * @param  bool  $trusted  whether an Owner agreed to trust its publisher
+     * @param  string|null  $from  the installed version the administrator compared it with
+     * @param  bool  $expansion  whether they agreed to what it may do more than that one
+     * @return array{Extension, array{from: string, requests: list<string>, connection: array{from: string, to: string}|null, unencrypted: bool}|null} with what it changed
      *
      * @throws InvalidExtension
      */
-    public function install(string $path, string $digest, User $user, bool $expansion = false): array
+    public function install(string $path, string $digest, User $user, bool $trusted = false, ?string $from = null, bool $expansion = false): array
     {
-        return $this->locked(function () use ($path, $digest, $user, $expansion): array {
+        return $this->locked(function () use ($path, $digest, $user, $trusted, $from, $expansion): array {
             $package = $this->packages->read($path);
             if (! hash_equals($package->digest, $digest)) {
                 throw new InvalidExtension([__('This is not the package you looked at. Choose it again.')]);
@@ -118,6 +123,10 @@ final readonly class Extensions
             $objections = $this->objections($package);
             if ($objections !== []) {
                 throw new InvalidExtension(array_map(fn (array $o): string => __($o['key'], $o['params']), $objections));
+            }
+            $changes = $this->changes($package);
+            if (($changes['from'] ?? null) !== $from) {
+                throw new InvalidExtension([__('Another version was installed meanwhile. Look at the package again.')]);
             }
             if (! $expansion && $this->expands($package)) {
                 throw new InvalidExtension([__('This version may send new requests or connects in another way. Agree to that first.')]);
@@ -128,12 +137,15 @@ final readonly class Extensions
             if ($accepted && ! $user->isOwner()) {
                 throw new InvalidExtension([__('Only an Owner may install the first extension of a publisher.')]);
             }
+            if ($accepted && ! $trusted) {
+                throw new InvalidExtension([__('The catalog no longer approves this package. Look at it again.')]);
+            }
 
             // Files left by an installation that failed belong to no record.
             $this->packages->remove($manifest->id, $manifest->version);
             $this->packages->unpack($package);
             try {
-                [$extension, $old] = DB::transaction(function () use ($package, $manifest, $path, $user, $accepted): array {
+                [$extension, $old] = DB::transaction(function () use ($package, $manifest, $path, $user, $accepted, $changes): array {
                     $extension = Extension::query()->where('key', $manifest->id)->first() ?? new Extension;
                     $old = $extension->current_version_id;
                     $extension->forceFill([
@@ -149,6 +161,9 @@ final readonly class Extensions
                     $extension->forceFill(['current_version_id' => $version->id])->save();
                     // Kept: this version and the one before it.
                     $extension->versions()->whereKeyNot($version->id)->when($old !== null, fn ($query) => $query->whereKeyNot($old))->delete();
+                    if ($changes['unencrypted'] ?? false) {
+                        $extension->devices()->toBase()->update(['username' => null, 'password' => null, 'is_enabled' => false]);
+                    }
                     $this->interrupt($extension);
                     $this->publishers->record($manifest->publisher, $package->publicKey, $accepted ? $user : null);
 
@@ -162,7 +177,7 @@ final readonly class Extensions
                 $this->packages->remove($manifest->id, $old);
             }
 
-            return [$extension, $old];
+            return [$extension, $changes];
         });
     }
 
@@ -249,10 +264,10 @@ final readonly class Extensions
     }
 
     /** An Owner trusts a publisher or no longer does; then nothing it signed runs. */
-    public function trustPublisher(ExtensionPublisher $publisher, bool $trusted, User $owner): void
+    public function trustPublisher(ExtensionPublisher $publisher, bool $trusted): void
     {
-        $this->locked(fn () => DB::transaction(function () use ($publisher, $trusted, $owner): void {
-            $this->publishers->change($publisher, $trusted, $owner);
+        $this->locked(fn () => DB::transaction(function () use ($publisher, $trusted): void {
+            $this->publishers->change($publisher, $trusted);
             Extension::query()->installed()->where('public_key', $publisher->public_key)->get()->each($this->interrupt(...));
         }));
     }

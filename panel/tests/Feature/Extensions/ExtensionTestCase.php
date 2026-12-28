@@ -81,6 +81,12 @@ abstract class ExtensionTestCase extends TestCase
         return $this->packages->read($file->getPathname())->digest;
     }
 
+    /** @return array<string, mixed> what the page sends for an update */
+    protected function update(UploadedFile $file, string $from = '1.0.0'): array
+    {
+        return ['package' => $file, 'digest' => $this->digest($file), 'from' => $from, 'trusted' => true, 'expansion' => true];
+    }
+
     protected function install(UploadedFile $file): Extension
     {
         $this->post(self::URL, ['package' => $file, 'digest' => $this->digest($file), 'trusted' => true])->assertSessionHasNoErrors();

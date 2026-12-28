@@ -21,7 +21,7 @@ final class ExtensionPackageRequest extends FormRequest
         $rules = ['package' => 'required_without:listed|prohibits:listed|file|extensions:proxext,zip|max:8192', 'listed' => ['string', 'regex:/\A[a-z][a-z0-9-]{1,62}@[0-9][0-9a-z.-]{0,31}\z/']];
 
         return $this->routeIs('admin.extensions.store')
-            ? [...$rules, 'digest' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'], 'trusted' => 'accepted', 'expansion' => 'boolean']
+            ? [...$rules, 'digest' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'], 'trusted' => 'boolean', 'expansion' => 'boolean', 'from' => 'nullable|string|max:32']
             : $rules;
     }
 

@@ -40,7 +40,6 @@ class ExtensionCenterTest extends ExtensionTestCase
     {
         $seen = $this->digest($this->package());
         $this->post(self::URL, ['package' => $this->package(['version' => '9.9.9']), 'digest' => $seen, 'trusted' => true])->assertSessionHasErrors('package');
-        $this->post(self::URL, ['package' => $this->package(), 'digest' => $seen])->assertSessionHasErrors('trusted');
         $this->assertSame(0, Extension::query()->count());
     }
 

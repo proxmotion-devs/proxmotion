@@ -32,7 +32,7 @@ return new class extends Migration
         });
 
         // An Owner accepted the publisher of whatever is installed already.
-        foreach (DB::table('extensions')->leftJoin('extension_versions', 'extension_versions.id', '=', 'extensions.current_version_id')
+        foreach (DB::table('extensions')->join('extension_versions', 'extension_versions.id', '=', 'extensions.current_version_id')
             ->orderBy('extensions.id')->get(['extensions.key', 'extensions.public_key', 'extensions.created_at', 'extension_versions.manifest', 'extension_versions.installed_by']) as $row) {
             $manifest = json_decode((string) $row->manifest, true);
             DB::table('extension_publishers')->insertOrIgnore([

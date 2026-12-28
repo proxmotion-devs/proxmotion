@@ -2870,7 +2870,8 @@ three-node cluster, unless noted.
 - [ ] **EX8** — Several slow devices next to each other over a day. Tests cover the claims.
 - [ ] **EX9** — The catalog signed by its workflow, downloaded by a panel, and an extension installed and updated
   from it. Tests cover it with a signature `ssh-keygen` made.
-- [ ] **EX10** — Trust withdrawn from a publisher and given again in a browser. Tests cover it.
+- [x] ~~**EX10** — Trust withdrawn from a publisher and given again in a browser.~~ (2026-12-29, development stack,
+  all three themes: the extension stopped and ran again.)
 
 ### 20.3 Totals with the audit
 

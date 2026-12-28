@@ -111,7 +111,7 @@ class ExtensionTrustTest extends ExtensionTestCase
 
         $seen = $this->from(self::URL)->post(self::URL.'/inspect', ['listed' => 'sample-sensors@1.0.0'])->assertSessionHasNoErrors()->getSession()->get('extension_inspection');
         $this->assertSame(['approved', true], [$seen['trust'], $seen['allowed']]);
-        $this->post(self::URL, ['listed' => 'sample-sensors@1.0.0', 'digest' => $seen['digest'], 'trusted' => true])->assertSessionHasNoErrors();
+        $this->post(self::URL, ['listed' => 'sample-sensors@1.0.0', 'digest' => $seen['digest']])->assertSessionHasNoErrors();
         $this->assertSame('sample-sensors', Extension::query()->sole()->key);
         // That the package was approved trusts nothing else of its publisher.
         $this->assertNull(ExtensionPublisher::query()->sole()->trusted_at);
@@ -135,8 +135,9 @@ class ExtensionTrustTest extends ExtensionTestCase
         $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('extensions.0.update', '1.2.0'));
 
         // It may do more than the installed one: that needs an agreement of its own.
-        $entered = ['listed' => 'sample-sensors@1.2.0', 'digest' => $this->digest($new), 'trusted' => true];
-        $this->post(self::URL, $entered)->assertSessionHasErrors('package');
+        $entered = ['listed' => 'sample-sensors@1.2.0', 'digest' => $this->digest($new), 'from' => '1.0.0'];
+        $this->post(self::URL, $entered)->assertSessionHasErrors(['package' => 'This version may send new requests or connects in another way. Agree to that first.']);
+        $this->post(self::URL, [...$entered, 'expansion' => true, 'from' => '0.9.0'])->assertSessionHasErrors(['package' => 'Another version was installed meanwhile. Look at the package again.']);
         $this->post(self::URL, [...$entered, 'expansion' => true])->assertSessionHasNoErrors();
         $this->assertSame(['GET /new'], AuditLog::query()->where('action', 'extension.updated')->sole()->properties['new_requests']);
         $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('extensions.0.update', null));
@@ -149,8 +150,12 @@ class ExtensionTrustTest extends ExtensionTestCase
         $this->artisan('extensions:catalog')->assertSuccessful();
         $this->assertSame('revoked', $this->trust($this->package()));
 
-        $this->publish(['issued' => '2027-02-11T10:00:00Z']);
-        $this->artisan('extensions:catalog')->assertFailed();
+        $this->artisan('extensions:catalog')->assertSuccessful();
+        // An older list, and another one of the same time.
+        foreach (['2027-02-11T10:00:00Z', '2027-02-12T10:00:00Z'] as $issued) {
+            $this->publish(['issued' => $issued]);
+            $this->artisan('extensions:catalog')->assertFailed();
+        }
         foreach ([self::sign('other'), self::sign((string) reset($this->assets), 'proxmotion-release'), self::sign((string) reset($this->assets), seed: 'd')] as $signature) {
             $this->publish(['issued' => '2027-02-13T10:00:00Z'], $signature);
             $this->artisan('extensions:catalog')->assertFailed();
@@ -163,6 +168,9 @@ class ExtensionTrustTest extends ExtensionTestCase
         DB::table('extension_catalogs')->update(['signature' => 'x']);
         $this->assertSame('unknown', $this->trust($this->package()));
         config(['proxmotion.extension_catalog' => false]);
+        $this->publish(['issued' => '2027-02-14T10:00:00Z']);
+        $this->artisan('extensions:catalog')->assertFailed();
+        $this->assertStringNotContainsString('02-14', (string) DB::table('extension_catalogs')->value('content'));
         $this->post('/admin/extension-catalog')->assertStatus(409);
         $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('catalog.enabled', false));
     }
@@ -194,6 +202,38 @@ class ExtensionTrustTest extends ExtensionTestCase
         $this->put("/admin/extension-publishers/{$publisher->id}", ['trusted' => true])->assertForbidden();
     }
 
+    public function test_trust_given_back_is_no_more_than_before(): void
+    {
+        $this->publish($this->listing($file = $this->package()));
+        $this->artisan('extensions:catalog');
+        $this->post(self::URL, ['package' => $file, 'digest' => $this->digest($file)])->assertSessionHasNoErrors();
+        $publisher = ExtensionPublisher::query()->sole();
+        $this->put("/admin/extension-publishers/{$publisher->id}", ['trusted' => false]);
+        $this->put("/admin/extension-publishers/{$publisher->id}", ['trusted' => true]);
+        $this->assertNull($publisher->refresh()->trusted_at);
+        $this->assertSame('verified', $this->trust($this->package(['version' => '1.5.0'])));
+    }
+
+    public function test_an_approval_that_ended_does_not_become_trust_in_the_publisher(): void
+    {
+        $file = $this->package();
+        $this->post(self::URL, ['package' => $file, 'digest' => $this->digest($file)])->assertSessionHasErrors(['package' => 'The catalog no longer approves this package. Look at it again.']);
+        $this->assertSame(0, ExtensionPublisher::query()->count());
+    }
+
+    public function test_sign_ins_are_not_handed_to_a_version_without_encryption(): void
+    {
+        $extension = $this->install($this->package());
+        $device = $extension->devices()->make()->forceFill(['name' => 'Rack', 'host' => '192.0.2.10', 'port' => 443, 'username' => 'reader', 'password' => 'secret', 'settings' => []]);
+        $device->save();
+        $new = $this->package(['version' => '1.1.0', 'connection' => ['scheme' => 'http', 'port' => 80, 'auth' => 'basic']]);
+        $seen = $this->from(self::URL)->post(self::URL.'/inspect', ['package' => $new])->getSession()->get('extension_inspection');
+        $this->assertTrue($seen['changes']['unencrypted']);
+        $this->assertSame('http, basic', $seen['changes']['connection']['to']);
+        $this->post(self::URL, $this->update($new))->assertSessionHasNoErrors();
+        $this->assertSame([null, null, false], [$device->refresh()->username, $device->password, $device->is_enabled]);
+    }
+
     public function test_the_name_of_a_verified_publisher_needs_its_key(): void
     {
         $this->publish(['publishers' => [['name' => 'example', 'key' => self::key('z')]]]);
@@ -212,6 +252,8 @@ class ExtensionTrustTest extends ExtensionTestCase
         yield 'a broken key' => [['publishers' => [['name' => 'example', 'key' => 'abc']]]];
         yield 'an unknown publisher' => [['extensions' => [[...$extension, 'publisher' => 'other']]]];
         yield 'a package elsewhere' => [['extensions' => [[...$extension, 'versions' => [[...$extension['versions'][0], 'url' => 'https://example.com/a.proxext']]]]]];
+        yield 'a revocation of two things' => [['revoked' => [['key' => self::key(), 'digest' => str_repeat('a', 64), 'reason' => ['en' => 'x']]]]];
+        yield 'a digest as a key' => [['revoked' => [['key' => str_repeat('a', 64), 'reason' => ['en' => 'x']]]]];
         yield 'a revocation without a reason' => [['revoked' => [['digest' => str_repeat('a', 64)]]]];
     }
 
