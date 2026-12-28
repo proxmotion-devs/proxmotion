@@ -303,7 +303,7 @@ const icons = {
                     ]"
                 />
             </FormField>
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid items-start gap-4 sm:grid-cols-2">
                 <FormField
                     label="Beginning"
                     for="mw-start"

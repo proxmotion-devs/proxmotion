@@ -4881,5 +4881,7 @@
     "Node :node was in maintenance before and stays so.": ":node önceden de bakımdaydı ve öyle kalıyor.",
     "Node :node takes new servers again.": ":node yeniden yeni sunucu alıyor.",
     "It was ended although :count checks failed.": ":count kontrol başarısız olduğu halde bitirildi.",
-    "Maintenance of node :node did not begin": ":node node'unun bakımı başlamadı"
+    "Maintenance of node :node did not begin": ":node node'unun bakımı başlamadı",
+    "No task of the panel runs on this node.": "Bu node'da panelin süren bir görevi yok.",
+    "Tasks of the panel still running on this node: :count": "Bu node'da panelin süren görevleri: :count"
 }

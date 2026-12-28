@@ -11,6 +11,7 @@ use App\Enums\MaintenanceWindowStatus;
 use App\Enums\NodeStatus;
 use App\Enums\Permission;
 use App\Enums\StorageHealth;
+use App\Enums\TaskStatus;
 use App\Jobs\AdvanceBulkOperation;
 use App\Models\AuditLog;
 use App\Models\BulkOperation;
@@ -18,6 +19,7 @@ use App\Models\MaintenanceWindow;
 use App\Models\Node;
 use App\Models\ServerDrift;
 use App\Models\Storage;
+use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Bulk\BulkOperations;
 use App\Provisioning\Bulk\BulkSpec;
@@ -186,6 +188,8 @@ final readonly class NodeMaintenance
         $bridges = $node->bridges()->where('is_active', true)->pluck('name')->all();
         $down = array_values(array_diff($before['bridges'], $bridges));
         $kernel = NodeSystemReader::describe($node)['newer_kernel'];
+        $tasks = Task::query()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
+            ->whereHas('server', fn ($query) => $query->where('node_id', $node->id))->count();
         $drifts = ServerDrift::query()->visible()->whereHas('server', fn ($query) => $query->where('node_id', $node->id))->count();
 
         return [
@@ -207,6 +211,9 @@ final readonly class NodeMaintenance
             $kernel === null
                 ? self::check('kernel', 'ok', 'No newer kernel waits for a restart.')
                 : self::check('kernel', 'warning', 'The newer kernel :kernel waits for a restart.', ['kernel' => (string) $kernel]),
+            $tasks === 0
+                ? self::check('tasks', 'ok', 'No task of the panel runs on this node.')
+                : self::check('tasks', 'warning', 'Tasks of the panel still running on this node: :count', ['count' => (string) $tasks]),
             $drifts === 0
                 ? self::check('drift', 'ok', 'The servers on this node are as the panel expects them.')
                 : self::check('drift', 'warning', 'Differences between the panel and Proxmox on this node: :count', ['count' => (string) $drifts]),

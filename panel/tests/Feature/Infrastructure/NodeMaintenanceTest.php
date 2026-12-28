@@ -12,6 +12,7 @@ use App\Enums\MaintenanceWindowStatus;
 use App\Enums\NodeStatus;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
+use App\Enums\TaskStatus;
 use App\Jobs\AdvanceBulkOperation;
 use App\Models\AuditLog;
 use App\Models\BulkOperation;
@@ -136,6 +137,7 @@ class NodeMaintenanceTest extends TestCase
 
     public function test_the_checks_compare_the_node_with_how_it_was(): void
     {
+        $server = app(ServerCreator::class)->create($this->order(['hostname' => 'b.example.com']));
         $window = $this->plan(['starts_at' => null]);
         $this->travel(5)->minutes();
         $this->synced();
@@ -149,6 +151,10 @@ class NodeMaintenanceTest extends TestCase
         $this->assertSame('failed', $checks['storages']);
         $this->assertSame('failed', $checks['bridges']);
         $this->assertSame('warning', $checks['kernel']);
+
+        $this->assertSame('ok', $checks['tasks']);
+        $server->tasks()->latest('id')->firstOrFail()->forceFill(['status' => TaskStatus::Running])->save();
+        $this->assertSame('warning', $this->checks($window)['tasks']);
 
         $this->travel(11)->minutes();
         $this->assertSame('failed', $this->checks($window)['sync']);
