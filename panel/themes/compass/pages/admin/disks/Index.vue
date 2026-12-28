@@ -131,8 +131,8 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                         : formatPercent(disk.wearout)
                 }}
             </p>
-            <p>
-                <span
+            <ul class="flex flex-wrap gap-x-3">
+                <li
                     v-for="counter in diskCounters(
                         disk,
                         formatBytes,
@@ -140,9 +140,10 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                     )"
                     :key="counter.key"
                     :data-trouble="counter.trouble"
-                    >{{ $t(counter.key, { value: counter.value }) }}
-                </span>
-            </p>
+                >
+                    {{ $t(counter.key, { value: counter.value }) }}
+                </li>
+            </ul>
             <p
                 v-for="problem in disk.health_problems"
                 :key="problem.message"

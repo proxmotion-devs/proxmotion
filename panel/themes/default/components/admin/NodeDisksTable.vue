@@ -94,7 +94,7 @@ const temperatureTone = (celsius: number | null) =>
                                 {{ disk.devpath }}
                                 <StatusBadge
                                     v-if="disk.is_new"
-                                    tone="progress"
+                                    tone="neutral"
                                     label="New"
                                     data-test="disk-new"
                                 />
