@@ -10,6 +10,7 @@ import DeletePrompt from '@/components/admin/DeletePrompt.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import HostnameConfirmField from '@/components/admin/HostnameConfirmField.vue';
+import StatusBadge from '@/components/admin/StatusBadge.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,6 +50,7 @@ const {
     formatBytes,
     BACKUP_SCHEDULE_LABELS,
     confirmsHostname,
+    marks,
     remove,
 } = useServerBackups(props);
 </script>
@@ -174,7 +176,7 @@ const {
                 data-test="backup"
             >
                 <span class="grid">
-                    <span class="flex items-center gap-2 font-medium">
+                    <span class="flex flex-wrap items-center gap-2 font-medium">
                         {{
                             backup.label ??
                             (backup.kind === 'scheduled'
@@ -189,6 +191,12 @@ const {
                         >
                             {{ $t('Scheduled') }}
                         </Badge>
+                        <StatusBadge
+                            v-for="mark in marks(backup)"
+                            :key="mark.label"
+                            :tone="mark.tone"
+                            :label="mark.label"
+                        />
                     </span>
                     <span class="text-xs text-muted-foreground">
                         {{ formatDateTime(backup.created_at) }} ·

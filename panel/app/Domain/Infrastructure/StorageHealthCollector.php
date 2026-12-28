@@ -72,6 +72,7 @@ final readonly class StorageHealthCollector
         /** @var list<array{0: string, 1?: array<string, string|int>}> $lines */
         $lines = [];
         array_push($lines, ...CephInventory::read($cluster, $client, $nodes, $online, $configs));
+        self::recordConfigs($nodes, $configs);
         /** @var array<string, array{rank: int, lines: list<array{0: string, 1?: array<string, string|int>}>}> $shared shared storages appear once per node, but are mailed once: from the node that sees them worst */
         $shared = [];
 
@@ -118,6 +119,7 @@ final readonly class StorageHealthCollector
 
         $running = array_intersect_key($nodes, array_flip($online));
         array_push($lines, ...SanInventory::read($client, $running, $configs, $check));
+        array_push($lines, ...BackupInventory::read($cluster, $client, $running));
 
         $networkOnly = $outages !== [] && $lines === [] && $shared === [];
         foreach ($outages as $name => $reports) {
@@ -146,6 +148,28 @@ final readonly class StorageHealthCollector
         }
     }
 
+    /**
+     * What only the storage's definition says (docs/adr/0107).
+     *
+     * @param  array<string, Node>  $nodes
+     * @param  array<string, StorageConfig>|null  $configs
+     */
+    private static function recordConfigs(array $nodes, ?array $configs): void
+    {
+        foreach ($configs === null ? [] : $nodes as $node) {
+            foreach ($node->storages as $storage) {
+                $config = $configs[$storage->name] ?? null;
+                if ($config !== null) {
+                    $storage->forceFill([
+                        'volume_chains' => $config->volumeChains,
+                        'datastore' => $config->type !== 'pbs' || $config->datastore === null ? null
+                            : $config->datastore.($config->namespace === null ? '' : "/{$config->namespace}"),
+                    ])->save();
+                }
+            }
+        }
+    }
+
     private static function unhealthy(Cluster $cluster): bool
     {
         $bad = [StorageHealth::Warning, StorageHealth::Critical];
@@ -155,7 +179,8 @@ final readonly class StorageHealthCollector
             ->where(fn (Builder $query) => $query->where('is_available', true)->orWhereNotNull('unavailable_since'))->exists()
             || NodeDisk::query()->whereIn('node_id', $nodes)->where('is_present', true)->whereIn('health', $bad)->exists()
             || SanLun::query()->whereIn('node_id', $nodes)->whereIn('health', $bad)->exists()
-            || in_array(StorageHealthCheck::ceph($cluster->ceph_health), $bad, true);
+            || in_array(StorageHealthCheck::ceph($cluster->ceph_health), $bad, true)
+            || BackupInventory::unhealthy($cluster);
     }
 
     /**

@@ -69,6 +69,7 @@ export function useServerSnapshots(props: Readonly<ServerSnapshotsProps>) {
     });
 
     const startRollback = (snapshot: ServerSnapshot) => {
+        if (snapshot.rollback_blocked) return;
         rollbackForm.reset();
         rollbackForm.clearErrors();
         rollingBack.value = snapshot;

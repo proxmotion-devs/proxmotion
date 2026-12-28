@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\AppEntitlementController;
 use App\Http\Controllers\Admin\AppLogController;
 use App\Http\Controllers\Admin\AppPackageController;
 use App\Http\Controllers\Admin\AppRecipeController;
+use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\BackupReaderController;
 use App\Http\Controllers\Admin\BackupTargetController;
 use App\Http\Controllers\Admin\BackupTransferController;
@@ -211,6 +212,8 @@ Route::get('node-disks', [NodeDiskController::class, 'index'])->name('node-disks
 Route::delete('node-disks/{disk}', [NodeDiskController::class, 'destroy'])->name('node-disks.destroy');
 Route::get('network-storages', [NetworkStorageController::class, 'index'])->name('network-storages.index');
 Route::delete('network-storages/{networkStorage}', [NetworkStorageController::class, 'destroy'])->name('network-storages.destroy');
+Route::get('server-backups', [BackupController::class, 'index'])->name('server-backups.index');
+Route::get('storage-capabilities', [BackupController::class, 'capabilities'])->name('storage-capabilities.index');
 Route::get('ceph', [CephController::class, 'index'])->name('ceph.index');
 Route::get('san', [SanController::class, 'index'])->name('san.index');
 Route::delete('san/{lun}', [SanController::class, 'destroy'])->name('san.destroy');

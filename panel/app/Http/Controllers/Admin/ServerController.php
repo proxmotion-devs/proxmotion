@@ -450,7 +450,7 @@ class ServerController extends Controller
             'sshKeys' => fn () => ['keys' => ServerSshKeys::describe($server), 'max' => ServerSshKeys::max()],
             // Snapshots of the VM (docs/adr/0051).
             'snapshots' => fn () => [
-                'items' => ServerSnapshots::describe($server),
+                'items' => ServerSnapshots::describe($server, withBlocked: true),
                 'slots' => $server->snapshot_slots,
                 'unavailable' => ServerSnapshots::unavailable($server)?->translatedMessage(),
             ],

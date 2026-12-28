@@ -223,8 +223,8 @@ final readonly class DiskMover
                 'from' => $server->storage?->name,
                 'required_mib' => $requiredMib,
                 'resume' => $server->storage_id === $storage->id,
-                // File storages keep it as qcow2, so it can take snapshots there.
-                'format' => $storage->storesImageFiles() ? 'qcow2' : null,
+                // File storages and LVM with volume chains keep it as qcow2, so it can take snapshots there.
+                'format' => $storage->imageFormat(),
             ], allowedFrom: [ServerStatus::Active], guard: function (Server $current) use ($storage): void {
                 if (($refusal = self::unavailable($current)) !== null) {
                     throw $refusal;

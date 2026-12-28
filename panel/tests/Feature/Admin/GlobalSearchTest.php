@@ -48,6 +48,8 @@ final class GlobalSearchTest extends AdminTestCase
         // Everyone chooses their own theme, also without the right to manage themes.
         config(['proxmotion.theme_admins' => '']);
         $this->getJson(self::URL.'cifs')->assertJsonPath('groups.0.items.0.key', 'network-storages');
+        $this->getJson(self::URL.'vzdump')->assertJsonPath('groups.0.items.0.key', 'server-backups');
+        $this->getJson(self::URL.'volume chain')->assertJsonPath('groups.0.items.0.key', 'storage-capabilities');
         $this->getJson(self::URL.'osd')->assertJsonPath('groups.0.items.0.key', 'ceph');
         $this->getJson(self::URL.'multipath')->assertJsonPath('groups.0.items.0.key', 'san');
         $this->getJson(self::URL.'themes')->assertJsonPath('groups.0.items.0.key', 'themes');

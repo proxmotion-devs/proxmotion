@@ -158,6 +158,8 @@ final class RoutePermissions
             'admin.network-storages.index' => P::NodesView,
             'admin.network-storages.destroy' => P::NodesManage,
             'admin.ceph.index' => P::NodesView,
+            'admin.server-backups.index' => P::ServersView,
+            'admin.storage-capabilities.index' => P::NodesView,
             'admin.san.index' => P::NodesView,
             'admin.san.destroy' => P::NodesManage,
             'admin.node-pools.index' => P::NodesView,

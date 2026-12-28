@@ -1,4 +1,4 @@
-Pages: 65/65 covered, 0 partial, 0 private
+Pages: 67/67 covered, 0 partial, 0 private
 Shared: 11/11 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -267,6 +267,17 @@ Network storage, reachability, capacity and missing records.
 Inputs: storages, counts, summary, filters, clusters
 Controller routes: @/routes/admin/network-storages:destroy,index
 SDK imports: HealthProblem, NetworkStoragesProps, StatusTone, ThemePaginator, mergeClasses, overview, screenLinks, useFormatters, useLocale, useNetworkStorages, usePagination, usePermissions
+
+Phase 3 | pages/admin/server-backups/Index.vue | covered
+Backups of all servers, their storages and late schedules.
+Inputs: backups, counts, storages, late, filters, clusters
+Controller routes: @/routes/admin/server-backups:index
+SDK imports: BackupOverviewProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBackupOverview, useFormatters, useLocale, usePagination, usePermissions
+
+Phase 3 | pages/admin/storage-capabilities/Index.vue | covered
+What each storage can be used for.
+Inputs: storages
+SDK imports: StorageCapabilitiesProps, screenLinks, useStorageCapabilities
 
 Phase 3 | pages/admin/ceph/Index.vue | covered
 Ceph health, OSDs, pools, placement groups, services and file systems.
