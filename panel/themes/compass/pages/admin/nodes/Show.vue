@@ -52,6 +52,9 @@ const { formatDateTime } = useFormatters();
             {{ memoryPercent ?? '—' }} % {{ $t('Memory') }} ·
             {{ node.is_maintenance ? $t('Maintenance') : '' }}
         </p>
+        <Link :href="screenLinks.maintenanceWindows(node.uuid)">{{
+            $t('Maintenance windows')
+        }}</Link>
         <section v-if="system" data-test="node-system">
             <h2>{{ $t('System') }}</h2>
             <Link

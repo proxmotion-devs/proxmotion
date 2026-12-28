@@ -17,6 +17,7 @@ enum NotificationEvent: string
     case DriftDetected = 'drift_detected';
     case ClusterUnreachable = 'cluster_unreachable';
     case StorageUnhealthy = 'storage_unhealthy';
+    case NodeMaintenance = 'node_maintenance';
     case WebhookFailed = 'webhook_failed';
     case ComponentVulnerability = 'component_vulnerability';
     case PanelUpdate = 'panel_update';
@@ -30,7 +31,7 @@ enum NotificationEvent: string
      */
     public static function defaults(): array
     {
-        return [self::TaskFailed, self::BackupFailed, self::PanelBackupFailed, self::ClusterUnreachable, self::StorageUnhealthy, self::WebhookFailed, self::AdminCreated, self::ErrorRecorded];
+        return [self::TaskFailed, self::BackupFailed, self::PanelBackupFailed, self::ClusterUnreachable, self::StorageUnhealthy, self::NodeMaintenance, self::WebhookFailed, self::AdminCreated, self::ErrorRecorded];
     }
 
     /** Most urgent first. */
@@ -42,7 +43,7 @@ enum NotificationEvent: string
     {
         return match ($this) {
             self::ClusterUnreachable, self::StorageUnhealthy, self::PanelBackupFailed, self::ComponentVulnerability => 'critical',
-            self::PanelUpdate, self::AdminCreated => 'info',
+            self::PanelUpdate, self::AdminCreated, self::NodeMaintenance => 'info',
             default => 'warning',
         };
     }
@@ -50,7 +51,7 @@ enum NotificationEvent: string
     public function category(): string
     {
         return match ($this) {
-            self::ClusterUnreachable, self::StorageUnhealthy, self::DriftDetected => 'infrastructure',
+            self::ClusterUnreachable, self::StorageUnhealthy, self::DriftDetected, self::NodeMaintenance => 'infrastructure',
             self::TaskFailed, self::BackupFailed, self::AppFailed, self::UsageExceeded => 'servers',
             self::WebhookFailed => 'billing',
             self::ComponentVulnerability, self::AdminCreated => 'security',
@@ -84,6 +85,7 @@ enum NotificationEvent: string
             self::DriftDetected => 'Drift was found between the panel and Proxmox',
             self::ClusterUnreachable => 'A cluster cannot be reached',
             self::StorageUnhealthy => 'A storage or disk is in worse health',
+            self::NodeMaintenance => 'The planned maintenance of a node began, ended or did not end in time',
             self::WebhookFailed => 'A billing system did not receive a webhook',
             self::ComponentVulnerability => 'A panel component has a known vulnerability',
             self::PanelUpdate => 'A panel update is available',

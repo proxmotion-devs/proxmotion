@@ -45,16 +45,23 @@ const { formatDateTime } = useFormatters();
                 title="Node updates"
                 description="Updates waiting on the Proxmox nodes. The panel lists them and never installs one or restarts a node."
             />
-            <Button
-                v-if="can('clusters.sync')"
-                variant="outline"
-                data-test="read-again"
-                :disabled="reading"
-                @click="readAgain"
-            >
-                <Spinner v-if="reading" />
-                {{ $t('Read again') }}
-            </Button>
+            <div class="flex flex-wrap gap-2">
+                <Button variant="outline" as-child>
+                    <Link :href="screenLinks.maintenanceWindows()">{{
+                        $t('Maintenance windows')
+                    }}</Link>
+                </Button>
+                <Button
+                    v-if="can('clusters.sync')"
+                    variant="outline"
+                    data-test="read-again"
+                    :disabled="reading"
+                    @click="readAgain"
+                >
+                    <Spinner v-if="reading" />
+                    {{ $t('Read again') }}
+                </Button>
+            </div>
         </div>
 
         <GuideBox id="node-updates" title="How to update a node">

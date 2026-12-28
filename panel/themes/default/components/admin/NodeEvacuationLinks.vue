@@ -18,6 +18,11 @@ const { can } = usePermissions();
 
 <template>
     <div class="flex flex-wrap gap-2" data-test="node-evacuation">
+        <Button variant="outline" size="sm" as-child>
+            <Link :href="screenLinks.maintenanceWindows(node.uuid)">{{
+                $t('Maintenance windows')
+            }}</Link>
+        </Button>
         <Button
             v-if="servers > 0 && can('nodes.evacuate')"
             variant="outline"

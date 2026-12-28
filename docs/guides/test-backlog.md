@@ -2740,7 +2740,7 @@ three-node cluster, unless noted.
 - [ ] **DN2** — Daily backups over several nights. The trial of 24 December ended when its node was switched off;
   two scheduled backups had been taken.
 
-### 20.2r Infrastructure and storage (ADR 0098–0099)
+### 20.2r Infrastructure and storage (ADR 0098–0100)
 
 - [x] **NI1** — 2026-12-28, PVE 9.3.1, two nodes started with legacy BIOS: version, Debian release, running and
   installed kernels, start time and processor read with a token limited to `Sys.Audit`, the same as `pveversion`,
@@ -2751,6 +2751,10 @@ three-node cluster, unless noted.
   same as `apt-get -s dist-upgrade` says; repositories and the time of the last refresh as on the node.
 - [ ] **NU2** — A node whose refresh failed, one with a repository Proxmox warns about, and a cluster whose nodes run
   different versions while they are updated one by one.
+- [ ] **MW1** — A window that begins at its time, moves running servers to the other node, refuses to end while they
+  move, and ends with every check passed; one cancelled before it began.
+- [ ] **MW2** — A window over a real update and restart of a node: the checks while it is off, and after it is back with
+  the new kernel.
 
 ### 20.3 Totals with the audit
 

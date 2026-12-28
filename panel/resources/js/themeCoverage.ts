@@ -528,6 +528,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/tasks/Index.test.ts'],
     },
     {
+        page: 'admin/maintenance-windows/Index',
+        phase: 3,
+        scope: 'Planned maintenance of nodes: planning, checks, ending and history.',
+        state: 'covered',
+        sdk: ['useMaintenanceWindows'],
+        fixture: 'themes/compass/pages/admin/maintenance-windows/Index.vue',
+        tests: ['resources/js/screens/admin/maintenance-windows/Index.test.ts'],
+    },
+    {
         page: 'admin/node-updates/Index',
         phase: 3,
         scope: 'Pending updates, repositories and version differences of the nodes.',

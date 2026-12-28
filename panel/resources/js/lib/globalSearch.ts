@@ -21,6 +21,7 @@ import { index as notices } from '@/routes/admin/notices';
 import { index as tasks } from '@/routes/admin/tasks';
 import { index as activity } from '@/routes/admin/activity';
 import { index as drifts } from '@/routes/admin/drifts';
+import { index as maintenanceWindows } from '@/routes/admin/maintenance-windows';
 import { index as nodeUpdates } from '@/routes/admin/node-updates';
 import { index as placements } from '@/routes/admin/placement-groups';
 import { index as dns } from '@/routes/admin/dns-providers';
@@ -51,6 +52,7 @@ const pages = {
     activity,
     drifts,
     'node-updates': nodeUpdates,
+    'maintenance-windows': maintenanceWindows,
     placements,
     dns,
     firewalls,
