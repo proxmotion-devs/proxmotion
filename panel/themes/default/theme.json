@@ -2,5 +2,37 @@
     "id": "default",
     "name": "Proxmotion",
     "version": "1.0.0",
-    "api": "^1.2"
+    "api": "^1.3",
+    "settings": [
+        {
+            "key": "actions_layout",
+            "type": "segmented",
+            "group": "Layout",
+            "label": "Actions of a server",
+            "description": "Where the everyday tasks of a server are shown. The dock needs a wide window.",
+            "default": "inline_box",
+            "options": [
+                {
+                    "value": "inline_box",
+                    "label": "Buttons inside a card"
+                },
+                {
+                    "value": "dock",
+                    "label": "Dock on the right"
+                }
+            ]
+        },
+        {
+            "key": "radius",
+            "type": "range",
+            "group": "Design",
+            "label": "Rounded corners",
+            "default": 0.5,
+            "min": 0,
+            "max": 1,
+            "step": 0.125,
+            "unit": "rem",
+            "cssVar": "--radius"
+        }
+    ]
 }

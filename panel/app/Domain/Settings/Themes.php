@@ -9,6 +9,7 @@ use App\Support\ThemeBuild;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
 
+/** @phpstan-import-type Definition from ThemeSettings */
 final class Themes
 {
     public function __construct(private ThemePackages $packages) {}
@@ -112,6 +113,26 @@ final class Themes
         $url = fn (string $file): string => route($route, [$data['id'], $data['version'], $data['digest'], $file], false);
 
         return ['digest' => $data['digest'], 'styles' => array_values(array_map($url, $data['styles'])), 'script' => $url($data['script'])];
+    }
+
+    /**
+     * What a selection of activeSelection() lets its users adjust (docs/adr/0113).
+     *
+     * @param  array<string,mixed>|null  $package
+     * @return list<array<string,mixed>>
+     *
+     * @phpstan-return list<Definition>
+     */
+    public function settings(string $key, ?array $package): array
+    {
+        if (isset($package['script'])) {
+            return ThemeSettings::definitions($package['settings'] ?? []);
+        }
+        // An appearance package only recolours the default build.
+        $path = public_path($this->directory($package === null ? $key : 'default').'/theme.json');
+        $data = is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
+
+        return ThemeSettings::definitions(is_array($data) ? ($data['settings'] ?? []) : []);
     }
 
     /** @return list<array<string,mixed>> */

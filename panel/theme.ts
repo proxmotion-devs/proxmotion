@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
 
-export const themeApi = '1.2';
+export const themeApi = '1.3';
 const identifier = /^[a-z][a-z0-9-]{0,62}$/;
 
 // API ranges use ^major.minor. A breaking change always bumps the major.
@@ -41,6 +41,80 @@ export function themeChain(id: string, root = 'themes'): string[] {
         if (id === 'default') return chain;
         id = manifest.extends ?? 'default';
     }
+}
+
+type Setting = { key: string; type?: string; removed?: true } & Record<
+    string,
+    unknown
+>;
+
+/**
+ * The settings of a theme (docs/adr/0113), its parents' first. A child names a
+ * key again to change single fields, or drops it with `"removed": true`; a
+ * setting of another type starts afresh. The panel checks the result too.
+ */
+export function themeSettings(chain: string[], root = 'themes'): Setting[] {
+    const merged = new Map<string, Setting>();
+    for (const id of [...chain].reverse()) {
+        const { settings = [] } = JSON.parse(
+            readFileSync(resolve(root, id, 'theme.json'), 'utf8'),
+        ) as { settings?: Setting[] };
+        if (!Array.isArray(settings)) {
+            throw new Error(`Invalid theme settings: ${id}`);
+        }
+        for (const item of settings) {
+            const parent = merged.get(item?.key);
+            if (item?.removed === true) {
+                merged.delete(item.key);
+                continue;
+            }
+            const setting =
+                parent && (item.type ?? parent.type) === parent.type
+                    ? { ...parent, ...item }
+                    : item;
+            const problem = settingProblem(setting);
+            if (problem) {
+                throw new Error(
+                    `Invalid setting ${item?.key} of ${id}: ${problem}`,
+                );
+            }
+            merged.set(item.key, setting);
+        }
+    }
+    if (merged.size > 40) throw new Error('A theme has at most 40 settings');
+    return [...merged.values()];
+}
+
+// What authors get wrong most often. App\\Domain\\Settings\\ThemeSettings decides.
+function settingProblem(item: Setting): string | null {
+    if (!item || !/^[a-z][a-z0-9_]{0,62}$/.test(item.key)) return 'key';
+    if (!item.label) return 'label';
+    if (
+        item.cssVar !== undefined &&
+        (item.type === 'text' ||
+            typeof item.cssVar !== 'string' ||
+            !/^--[a-z][a-z0-9-]{0,62}$/.test(item.cssVar))
+    ) {
+        return 'cssVar';
+    }
+    const value = item.default;
+    const options = (item.options ?? []) as { value: unknown }[];
+    const fits: Record<string, boolean> = {
+        boolean: typeof value === 'boolean',
+        color:
+            value === null ||
+            (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)),
+        number: typeof value === 'number',
+        range:
+            typeof value === 'number' &&
+            value >= Number(item.min) &&
+            value <= Number(item.max),
+        text: typeof value === 'string',
+        select: options.some((option) => option.value === value),
+        segmented: options.some((option) => option.value === value),
+    };
+    if (!(String(item.type) in fits)) return 'type';
+    return fits[String(item.type)] ? null : 'default';
 }
 
 export function themePlugin(chain: string[]): Plugin {
@@ -97,6 +171,7 @@ export function themePlugin(chain: string[]): Plugin {
                             'utf8',
                         ),
                     ),
+                    settings: themeSettings(chain),
                     id: chain[0],
                     api: themeApi,
                     admin_themes: true,

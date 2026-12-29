@@ -36,6 +36,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('theme.preview');
     Route::get('settings/appearance', [AppearanceController::class, 'edit'])->name('appearance.edit');
     Route::put('settings/appearance/theme', [AppearanceController::class, 'update'])->name('appearance.theme');
+    Route::put('settings/appearance/settings', [AppearanceController::class, 'settings'])->name('appearance.settings');
 });
 
 // Behind 2FA like the admin pages: which events an administrator is mailed about.

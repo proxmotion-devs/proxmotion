@@ -32,6 +32,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $password
  * @property string|null $locale
  * @property string|null $theme the theme they chose (docs/adr/0067 §4); null follows the panel-wide one
+ * @property array<string, array<string, string|int|float|bool>>|null $theme_settings what they adjusted in each theme, by theme ID (docs/adr/0113)
  * @property list<string>|null $notification_events NotificationEvent values to get email about; null: NotificationEvent::defaults() (docs/adr/0044)
  * @property int|null $role_id
  * @property list<string>|null $permissions_allow Permission values added to the role's
@@ -71,6 +72,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'notification_events' => 'array',
+            'theme_settings' => 'array',
             'permissions_allow' => 'array',
             'permissions_deny' => 'array',
             'scope_all' => 'boolean',

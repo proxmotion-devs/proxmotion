@@ -10,7 +10,7 @@ it('selects registered builds and recovers from missing or incompatible themes',
     mkdir($path, 0700, true);
 
     try {
-        file_put_contents($path.'/theme.json', '{"id":"demo","api":"1.2"}');
+        file_put_contents($path.'/theme.json', '{"id":"demo","api":"1.3"}');
         expect(ThemeBuild::directory('demo', $public))->toBe('build');
         file_put_contents($path.'/manifest.json', '{}');
         expect(ThemeBuild::directory('demo', $public))->toBe('build/themes/demo')
@@ -18,12 +18,12 @@ it('selects registered builds and recovers from missing or incompatible themes',
             ->and(ThemeBuild::directory('../demo', $public))->toBe('build')
             ->and(ThemeBuild::directory('missing', $public))->toBe('build');
 
-        foreach (['1.0', '1.1'] as $api) {
+        foreach (['1.0', '1.1', '1.2'] as $api) {
             file_put_contents($path.'/theme.json', json_encode(['id' => 'demo', 'api' => $api], JSON_THROW_ON_ERROR));
             expect(ThemeBuild::directory('demo', $public))->toBe('build/themes/demo');
         }
 
-        foreach (['1.3', '2.0', '^1.2', '1.01'] as $api) {
+        foreach (['1.4', '2.0', '^1.2', '1.01'] as $api) {
             file_put_contents($path.'/theme.json', json_encode(['id' => 'demo', 'api' => $api], JSON_THROW_ON_ERROR));
             expect(ThemeBuild::directory('demo', $public))->toBe('build');
         }

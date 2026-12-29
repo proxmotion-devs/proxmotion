@@ -5467,5 +5467,20 @@
     "Storages out of reach on it: :names": "Üzerindeki erişilemeyen depolar: :names",
     "Of the same outage:": "Aynı kesintiden:",
     "Troubles of this device": "Bu aygıtın sorunları",
-    "The latest notifications about it, and the storages and backup jobs of the same outage.": "Aygıtla ilgili son bildirimler ve aynı kesintideki depolar ile yedek işleri."
+    "The latest notifications about it, and the storages and backup jobs of the same outage.": "Aygıtla ilgili son bildirimler ve aynı kesintideki depolar ile yedek işleri.",
+    "Theme settings": "Tema ayarları",
+    "Theme settings saved.": "Tema ayarları kaydedildi.",
+    "Adjust the theme you use. Only you see these changes, and each theme keeps its own.": "Kullandığınız temayı ayarlayın. Değişiklikleri yalnızca siz görürsünüz ve her tema kendi ayarlarını korur.",
+    "The theme's own colour": "Temanın kendi rengi",
+    "Use the theme's defaults": "Temanın varsayılanlarına dön",
+    "This value is not allowed.": "Bu değer kullanılamaz.",
+    "The theme changed meanwhile. Reload the page.": "Tema bu arada değişti. Sayfayı yenileyin.",
+    "The theme declares invalid settings. Request an updated build.": "Tema geçersiz ayarlar bildiriyor. Güncellenmiş bir derleme isteyin.",
+    "Layout": "Yerleşim",
+    "Design": "Tasarım",
+    "Actions of a server": "Sunucu işlemleri",
+    "Where the everyday tasks of a server are shown. The dock needs a wide window.": "Bir sunucunun günlük işlemlerinin gösterildiği yer. Yan panel geniş bir pencere gerektirir.",
+    "Buttons inside a card": "Kart içinde düğmeler",
+    "Dock on the right": "Sağda yan panel",
+    "Rounded corners": "Köşe yuvarlaklığı"
 }

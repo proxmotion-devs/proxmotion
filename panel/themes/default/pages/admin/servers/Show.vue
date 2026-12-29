@@ -10,7 +10,7 @@ import {
     Trash2,
 } from '@lucide/vue';
 
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import CopyButton from '@/components/admin/CopyButton.vue';
 import ServerConfirmation from '@/components/servers/ServerConfirmation.vue';
 import Notice from '@/components/admin/Notice.vue';
@@ -21,9 +21,9 @@ import Heading from '@/components/Heading.vue';
 import AppEntitlementList from '@/components/servers/AppEntitlementList.vue';
 import AddressesDialog from '@/components/servers/AddressesDialog.vue';
 import AppList from '@/components/servers/AppList.vue';
+import EverydayTasks from '@/components/servers/EverydayTasks.vue';
 import PowerControls from '@/components/servers/PowerControls.vue';
 import PowerStateBadge from '@/components/servers/PowerStateBadge.vue';
-import HostnameDialog from '@/components/servers/HostnameDialog.vue';
 import DiskMoveDialog from '@/components/servers/DiskMoveDialog.vue';
 import MoveDialog from '@/components/servers/MoveDialog.vue';
 import MoveHistory from '@/components/servers/MoveHistory.vue';
@@ -35,11 +35,9 @@ import BackupsSection from '@/components/servers/BackupsSection.vue';
 import SnapshotsSection from '@/components/servers/SnapshotsSection.vue';
 import SshKeysSection from '@/components/servers/SshKeysSection.vue';
 import ReapplyAddressesButton from '@/components/servers/ReapplyAddressesButton.vue';
-import ReinstallDialog from '@/components/servers/ReinstallDialog.vue';
 import ReinstallLimitSection from '@/components/servers/ReinstallLimitSection.vue';
 import RemoveAddressButton from '@/components/servers/RemoveAddressButton.vue';
 import ResourcesDialog from '@/components/servers/ResourcesDialog.vue';
-import ResetPasswordButton from '@/components/servers/ResetPasswordButton.vue';
 import ServerChecks from '@/components/servers/ServerChecks.vue';
 import ServerIdentity from '@/components/servers/ServerIdentity.vue';
 import ServerScripts from '@/components/servers/ServerScripts.vue';
@@ -62,6 +60,7 @@ import {
     useServerAccess,
     useServerDetails,
     useServerPower,
+    useThemeSetting,
     type ServerDetailsProps,
 } from '@proxmotion/theme-sdk';
 
@@ -139,6 +138,19 @@ const controller = useServerPower(() => ({
     busy: busy.value || noticePending.value !== null,
 }));
 const { choose, processing, submitting } = controller;
+const actionsLayout = useThemeSetting<string>('actions_layout', 'inline_box');
+const docked = computed(() => active.value && actionsLayout.value === 'dock');
+const everydayTasks = computed(() => ({
+    server: props.server,
+    reinstallOptions: props.reinstallOptions,
+    sshKeys: props.sshKeys.keys.map((key) => key.public_key).join('\n'),
+    busy: busy.value,
+    agentDown: agentDown.value,
+    vmBlocked: vmBlocked.value,
+    reinstallBlocked:
+        busy.value || (vmAway.value && vmState.value !== 'missing'),
+    blocked: everydayBlocked.value,
+}));
 </script>
 
 <template>
@@ -420,8 +432,22 @@ const { choose, processing, submitting } = controller;
             role="tabpanel"
             :aria-labelledby="`server-tab-${tab}`"
             class="flex flex-col gap-6"
+            :class="docked ? 'xl:relative xl:min-h-72 xl:pr-68' : ''"
             data-test="server-tabpanel"
         >
+            <!-- The same tasks beside every tab, in view while the page scrolls (theme setting actions_layout). -->
+            <div
+                v-if="docked"
+                class="xl:absolute xl:inset-y-0 xl:right-0 xl:w-62"
+                :class="tab === 'overview' ? '' : 'max-xl:hidden'"
+                data-test="server-dock"
+            >
+                <EverydayTasks
+                    v-bind="everydayTasks"
+                    docked
+                    class="xl:sticky xl:top-4"
+                />
+            </div>
             <!-- Only hidden on other tabs, so rules being edited survive a look elsewhere. -->
             <FirewallSection
                 :key="server.uuid + '-FirewallSection'"
@@ -449,59 +475,10 @@ const { choose, processing, submitting } = controller;
                 </p>
 
                 <!-- What support work needs most often, first; why any is unavailable, right below them. -->
-                <section
-                    v-if="active"
-                    class="flex flex-col gap-3 rounded-xl border p-4"
-                    role="group"
-                    :aria-labelledby="`everyday-${server.uuid}`"
-                    :aria-describedby="
-                        everydayBlocked
-                            ? `everyday-reason-${server.uuid}`
-                            : undefined
-                    "
-                    data-test="everyday-tasks"
-                >
-                    <h2 :id="`everyday-${server.uuid}`" class="font-medium">
-                        {{ $t('Everyday tasks') }}
-                    </h2>
-                    <div class="flex flex-wrap gap-2">
-                        <ResetPasswordButton
-                            :key="server.uuid + '-ResetPasswordButton'"
-                            :server="server.uuid"
-                            :disabled="busy || agentDown"
-                        />
-                        <ReinstallDialog
-                            :key="server.uuid + '-ReinstallDialog'"
-                            :server="server.uuid"
-                            :hostname="server.hostname"
-                            :options="reinstallOptions"
-                            :current-system="server.os_template"
-                            :ssh-keys="
-                                sshKeys.keys
-                                    .map((key) => key.public_key)
-                                    .join('\n')
-                            "
-                            :disabled="
-                                busy || (vmAway && vmState !== 'missing')
-                            "
-                        />
-                        <HostnameDialog
-                            :key="server.uuid + '-HostnameDialog'"
-                            :server="server.uuid"
-                            :hostname="server.hostname"
-                            :platform="server.platform"
-                            :disabled="vmBlocked"
-                        />
-                    </div>
-                    <p
-                        v-if="everydayBlocked"
-                        :id="`everyday-reason-${server.uuid}`"
-                        class="text-sm text-muted-foreground"
-                        data-test="everyday-reason"
-                    >
-                        {{ $t(everydayBlocked) }}
-                    </p>
-                </section>
+                <EverydayTasks
+                    v-if="active && actionsLayout !== 'dock'"
+                    v-bind="everydayTasks"
+                />
 
                 <section class="flex flex-col gap-3 rounded-xl border p-4">
                     <div
@@ -711,7 +688,9 @@ const { choose, processing, submitting } = controller;
 
                 <div class="grid gap-4 lg:grid-cols-3">
                     <section class="flex flex-col gap-3 rounded-xl border p-4">
-                        <div class="flex items-center justify-between gap-2">
+                        <div
+                            class="flex flex-wrap items-center justify-between gap-2"
+                        >
                             <h2 class="font-medium">{{ $t('Resources') }}</h2>
                             <ResourcesDialog
                                 :key="server.uuid + '-ResourcesDialog'"

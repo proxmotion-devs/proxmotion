@@ -2,10 +2,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vite-plus/test';
-import { themeApi, themeChain, themePlugin } from './theme';
+import { themeApi, themeChain, themePlugin, themeSettings } from './theme';
 
 const root = mkdtempSync(join(tmpdir(), 'themes-'));
-function register(id: string, parent?: string, api = '^1.0') {
+function register(
+    id: string,
+    parent?: string,
+    api = '^1.0',
+    settings?: unknown[],
+) {
     const path = join(root, id);
     mkdirSync(path, { recursive: true });
     writeFileSync(
@@ -16,6 +21,7 @@ function register(id: string, parent?: string, api = '^1.0') {
             version: '1.0.0',
             api,
             extends: parent,
+            settings,
         }),
     );
 }
@@ -29,7 +35,7 @@ it('resolves every parent before falling back to default', () => {
 });
 
 it('builds legacy sources and SDK overrides against the same minor version', () => {
-    expect(themeApi).toBe('1.2');
+    expect(themeApi).toBe('1.3');
     register('default', undefined, '^1.2');
     register('legacy');
     register('sdk', 'legacy', '^1.1');
@@ -41,7 +47,7 @@ it('builds legacy sources and SDK overrides against the same minor version', () 
         'legacy',
         'default',
     ]);
-    register('legacy', undefined, '^1.3');
+    register('legacy', undefined, '^1.4');
     expect(() => themeChain('sdk', root)).toThrow(/incompatible/);
 });
 
@@ -50,10 +56,46 @@ it('refuses cycles, missing parents, invalid IDs and unsupported API ranges', ()
     register('a', 'b');
     register('b', 'a');
     register('orphan', 'absent');
-    register('future', undefined, '^1.3');
+    register('future', undefined, '^1.4');
     register('other', undefined, '^2.0');
     for (const id of ['a', 'orphan', '../default', 'future', 'other']) {
         expect(() => themeChain(id, root)).toThrow();
+    }
+});
+
+it('merges the settings of a theme over those of its parents', () => {
+    const radius = {
+        key: 'radius',
+        type: 'range',
+        label: 'Rounded corners',
+        default: 0.5,
+        min: 0,
+        max: 1,
+        cssVar: '--radius',
+    };
+    const flag = { key: 'flag', type: 'boolean', label: 'Flag', default: true };
+    register('default', undefined, '^1.3', [radius, flag]);
+    register('child', undefined, '^1.3', [
+        { key: 'radius', default: 0.75 },
+        { key: 'flag', removed: true },
+    ]);
+    register('plain');
+    expect(themeSettings(['plain', 'default'], root)).toEqual([radius, flag]);
+    expect(themeSettings(['child', 'default'], root)).toEqual([
+        { ...radius, default: 0.75 },
+    ]);
+
+    for (const change of [
+        { key: 'radius', default: 7 },
+        { key: 'radius', cssVar: 'radius;}' },
+        { key: 'radius', type: 'text', default: 'x' },
+        { key: 'other', type: 'button', label: 'x', default: 1 },
+        { key: 'Bad Key', type: 'boolean', label: 'x', default: true },
+    ]) {
+        register('child', undefined, '^1.3', [change]);
+        expect(() => themeSettings(['child', 'default'], root)).toThrow(
+            /Invalid setting/,
+        );
     }
 });
 

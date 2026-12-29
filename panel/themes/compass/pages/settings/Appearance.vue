@@ -5,6 +5,7 @@ import {
     useAppearance,
     useLocale,
     useThemeChoice,
+    useThemeSettings,
     type AppearanceProps,
 } from '@proxmotion/theme-sdk';
 import ThemePreview from '../../components/ThemePreview.vue';
@@ -23,6 +24,12 @@ const { appearance, updateAppearance } = useAppearance();
 const modes = { light: 'Light', dark: 'Dark', system: 'System' } as const;
 const props = defineProps<AppearanceProps>();
 const theme = useThemeChoice(props);
+const settings = useThemeSettings(props);
+const input = (event: Event) => event.target as HTMLInputElement;
+const number = (event: Event) => {
+    const value = input(event).valueAsNumber;
+    return Number.isNaN(value) ? null : value;
+};
 </script>
 <template>
     <section class="compass-panel space-y-4" data-compass="settings/Appearance">
@@ -68,6 +75,89 @@ const theme = useThemeChoice(props);
             </span>
             {{ item.name }}
         </button>
+        <form
+            v-if="settings.groups.value.length"
+            class="grid justify-items-start gap-3"
+            @submit.prevent="settings.save()"
+        >
+            <h2>{{ $t('Theme settings') }}</h2>
+            <template
+                v-for="group in settings.groups.value"
+                :key="group.label ?? ''"
+            >
+                <h3 v-if="group.label">{{ group.label }}</h3>
+                <label
+                    v-for="field in group.fields"
+                    :key="field.key"
+                    class="grid gap-1"
+                >
+                    {{ field.label }}
+                    <select
+                        v-if="field.options.length"
+                        :value="settings.value(field.key)"
+                        @change="settings.set(field.key, input($event).value)"
+                    >
+                        <option
+                            v-for="option in field.options"
+                            :key="option.value"
+                            :value="option.value"
+                        >
+                            {{ option.label }}
+                        </option>
+                    </select>
+                    <input
+                        v-else-if="field.type === 'boolean'"
+                        type="checkbox"
+                        :checked="settings.value(field.key) === true"
+                        @change="settings.set(field.key, input($event).checked)"
+                    />
+                    <input
+                        v-else-if="
+                            field.type === 'number' || field.type === 'range'
+                        "
+                        :type="field.type"
+                        :min="field.min ?? undefined"
+                        :max="field.max ?? undefined"
+                        :step="field.step ?? 'any'"
+                        :value="settings.value(field.key)"
+                        @input="settings.set(field.key, number($event))"
+                    />
+                    <input
+                        v-else
+                        :type="field.type"
+                        :maxlength="field.maxLength"
+                        :value="settings.value(field.key) ?? undefined"
+                        @input="settings.set(field.key, input($event).value)"
+                    />
+                    <small v-if="field.unit"
+                        >{{ settings.value(field.key) }} {{ field.unit }}</small
+                    >
+                    <small v-if="field.description">{{
+                        field.description
+                    }}</small>
+                    <span v-if="settings.error(field.key)" role="alert">{{
+                        settings.error(field.key)
+                    }}</span>
+                </label>
+            </template>
+            <p v-if="settings.formError.value" role="alert">
+                {{ settings.formError.value }}
+            </p>
+            <button
+                type="submit"
+                :disabled="settings.pending.value || !settings.dirty.value"
+            >
+                {{ $t('Save') }}
+            </button>
+            <button
+                v-if="settings.adjusted.value"
+                type="button"
+                :disabled="settings.pending.value"
+                @click="settings.useDefaults()"
+            >
+                {{ $t("Use the theme's defaults") }}
+            </button>
+        </form>
         <Link v-if="manageThemes" :href="screenLinks.themes()">
             {{ $t('Manage panel themes') }}
         </Link>

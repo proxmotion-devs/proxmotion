@@ -2954,6 +2954,15 @@ Checked on 2026-12-29 with PVE 9.3.1, two nodes and an NFS storage whose server 
 - [ ] **IN4** — The same with a real NAS read by its extension, whose device stops answering too.
 - [ ] **IN5** — The alert of a device with its storages in Telegram, Discord and a real mail account.
 
+### 20.2ah Theme settings (ADR 0113)
+
+Checked on 2026-12-29 (1.1.0-beta.27, development stack, headless Chrome).
+
+- [x] **TS1** — Settings saved, applied to the open page without a reload, kept after one, and reset to the theme's defaults.
+- [x] **TS2** — The dock of a server's everyday tasks on *Overview* and another tab, while scrolling, and on a phone's width.
+- [x] **TS3** — The form and *Rounded corners* on Default and Compass.
+- [ ] **TS4** — A signed theme package with settings of its own, updated to a version that drops one.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

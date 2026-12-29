@@ -9,6 +9,7 @@ import AppearanceTabs from '@/components/AppearanceTabs.vue';
 import Heading from '@/components/Heading.vue';
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue';
 import ThemePreview from '@/components/ThemePreview.vue';
+import ThemeSettingsForm from '@/components/ThemeSettingsForm.vue';
 
 defineOptions({
     layout: {
@@ -99,6 +100,8 @@ const { choices, selected, panelTheme, locked, pending, choose } =
             </button>
         </div>
     </div>
+
+    <ThemeSettingsForm :key="themeSettingsForm?.theme" :page="props" />
 
     <Link
         v-if="manageThemes"

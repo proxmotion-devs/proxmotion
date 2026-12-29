@@ -108,10 +108,16 @@ export type { Props as ErrorPageProps } from '@/screens/errors/Show';
 export { useHelp, useTemplateGuide } from '@/screens/admin/Help';
 export type { Props as HelpProps } from '@/screens/admin/Help';
 export { useNotifications } from '@/screens/settings/Notifications';
-export { useThemeChoice } from '@/screens/settings/Appearance';
+export { useThemeSetting } from '@/composables/useThemeSetting';
+export {
+    useThemeChoice,
+    useThemeSettings,
+} from '@/screens/settings/Appearance';
 export type {
     Props as AppearanceProps,
     ThemeChoice,
+    ThemeSettingField,
+    ThemeSettingValue,
 } from '@/screens/settings/Appearance';
 export type { Props as NotificationsProps } from '@/screens/settings/Notifications';
 export { useProfile } from '@/screens/settings/Profile';
