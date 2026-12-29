@@ -11,6 +11,7 @@ import { handleVueError, initializeErrorReporter } from '@/lib/errorReporter';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { installI18n } from '@/lib/i18n';
 import { initializePageLocale } from '@/lib/pageLocale';
+import { initializeThemeStyle } from '@/lib/themeStyle';
 import { initializeVersionReload } from '@/lib/versionReload';
 import { visitOptions } from '@/lib/visitDefaults';
 
@@ -78,6 +79,9 @@ initializeErrorReporter();
 
 // Signing in or out may change the language without a full page load.
 initializePageLocale();
+
+// What an administrator adjusts in their theme applies at once.
+initializeThemeStyle();
 
 // Pages that poll load again once the panel was updated...
 initializeVersionReload();

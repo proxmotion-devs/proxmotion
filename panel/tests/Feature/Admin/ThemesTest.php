@@ -278,7 +278,7 @@ class ThemesTest extends AdminTestCase
             foreach (['app.js', 'app.css', 'shared.css'] as $name) {
                 touch($dir.'/assets/'.$name);
             }
-            file_put_contents($dir.'/theme.json', json_encode(['id' => $id, 'name' => 'Fixture', 'portable' => true, 'version' => '1.0.0', 'api' => ThemeBuild::API], JSON_THROW_ON_ERROR));
+            file_put_contents($dir.'/theme.json', json_encode(['id' => $id, 'name' => 'Fixture', 'portable' => true, 'version' => '1.0.0', 'api' => ThemeBuild::API, 'settings' => []], JSON_THROW_ON_ERROR));
             file_put_contents($dir.'/manifest.json', json_encode([
                 'resources/css/app.css' => ['file' => 'assets/app.css'],
                 'resources/js/app.ts' => ['file' => 'assets/app.js', 'imports' => ['a']],
@@ -292,7 +292,8 @@ class ThemesTest extends AdminTestCase
             $data = json_decode((string) $zip->getFromName('package.json'), true, 16, JSON_THROW_ON_ERROR);
             $zip->close();
             $this->assertSame(['assets/app.css', 'assets/shared.css'], $data['styles']);
-            $this->assertSame('1.2', $data['api']);
+            $this->assertSame('1.3', $data['api']);
+            $this->assertSame([], $data['settings']);
 
             file_put_contents($dir.'/theme.json', json_encode(['id' => $id, 'portable' => true, 'api' => '1.1'], JSON_THROW_ON_ERROR));
             $legacy = new Process([PHP_BINARY, base_path('tools/pack-theme.php'), $id, 'fixture', $dir.'/legacy.proxtheme']);
@@ -330,7 +331,7 @@ class ThemesTest extends AdminTestCase
             file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.2"}');
             $payload = ['action' => 'activate', 'key' => 'harbor'];
             $this->post('/admin/themes', $payload)->assertSessionHasErrors('theme');
-            file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.3"}');
+            file_put_contents("$path/theme.json", '{"id":"harbor","api":"1.4"}');
             touch("$path/app.js");
             touch("$path/app.css");
             $this->post('/admin/themes', $payload)->assertSessionHasErrors('theme');
@@ -444,7 +445,7 @@ class ThemesTest extends AdminTestCase
                 $zip->close();
                 // A trusted signature cannot override either compatibility boundary.
                 if ($version === '1.0.0') {
-                    foreach ([['api' => '1.3'], ['api' => '2.0'], ['panel' => 'incompatible']] as $change) {
+                    foreach ([['api' => '1.4'], ['api' => '2.0'], ['panel' => 'incompatible'], ['settings' => [['key' => 'radius', 'cssVar' => '--a;}']]]] as $change) {
                         $wrong = json_encode(array_replace(json_decode($manifest, true, 16, JSON_THROW_ON_ERROR), $change), JSON_THROW_ON_ERROR);
                         $zip->open($path);
                         $zip->addFromString('package.json', $wrong);

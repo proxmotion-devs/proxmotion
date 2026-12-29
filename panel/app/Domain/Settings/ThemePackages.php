@@ -98,6 +98,7 @@ final class ThemePackages
         foreach ($data['files'] as $file => $hash) {
             $this->check(is_string($file) && strlen($file) < 220 && (bool) preg_match('~\A(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\z~', $file) && isset(self::TYPES[pathinfo($file, PATHINFO_EXTENSION)]) && is_string($hash) && (bool) preg_match('/\A[a-f0-9]{64}\z/', $hash));
         }
+        $this->check(! isset($data['settings']) || ThemeSettings::valid($data['settings']), 'The theme declares invalid settings. Request an updated build.');
         $this->check(isset($data['files'][$data['script']]) && str_ends_with($data['script'], '.js'));
         foreach ($data['styles'] as $style) {
             $this->check(is_string($style) && isset($data['files'][$style]) && str_ends_with($style, '.css'));

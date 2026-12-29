@@ -7,6 +7,7 @@ use App\Domain\Dashboard\Attention;
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\CustomerMaintenance;
 use App\Domain\Settings\Themes;
+use App\Domain\Settings\ThemeSettings;
 use App\Enums\Permission;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbClient;
@@ -38,6 +39,22 @@ class HandleInertiaRequests extends Middleware
     public function version(Request $request): ?string
     {
         // Reload open tabs when the operator switches the selected build.
+        ['key' => $key, 'package' => $package, 'directory' => $directory] = self::theme($request);
+        $user = $request->user();
+        $entries = app(Themes::class)->entries($package, $user instanceof User && $user->theme === $key);
+        $request->attributes->set('themePackage', $entries);
+        Vite::useBuildDirectory($directory);
+
+        return hash('sha256', $key.'|'.($entries['digest'] ?? '').'|'.(Vite::manifestHash() ?? parent::version($request)));
+    }
+
+    /**
+     * The theme this page is built with.
+     *
+     * @return array{key: string, package: array<string, mixed>|null, directory: string}
+     */
+    private static function theme(Request $request): array
+    {
         $themes = app(Themes::class);
         $user = $request->user();
         ['key' => $key, 'package' => $package] = $themes->activeSelection($user instanceof User ? $user : null);
@@ -54,11 +71,26 @@ class HandleInertiaRequests extends Middleware
             }
         }
 
-        $entries = $themes->entries($package, $user instanceof User && $user->theme === $key);
-        $request->attributes->set('themePackage', $entries);
-        Vite::useBuildDirectory($directory);
+        return ['key' => $key, 'package' => $package, 'directory' => $directory];
+    }
 
-        return hash('sha256', $key.'|'.($entries['digest'] ?? '').'|'.(Vite::manifestHash() ?? parent::version($request)));
+    /**
+     * What the visitor adjusted in this theme (docs/adr/0113): the root view
+     * reads the CSS on the first page, the browser on every later one.
+     *
+     * @return array{values: object, css: string}
+     */
+    private static function themeSettings(Request $request): array
+    {
+        ['key' => $key, 'package' => $package] = self::theme($request);
+        $definitions = app(Themes::class)->settings($key, $package);
+        $user = $request->user();
+        $saved = ThemeSettings::saved($definitions, $key, $user instanceof User ? $user : null);
+
+        return [
+            'values' => (object) ThemeSettings::values($definitions, $saved),
+            'css' => ThemeSettings::css($definitions, $saved),
+        ];
     }
 
     /**
@@ -83,6 +115,7 @@ class HandleInertiaRequests extends Middleware
             'manageThemes' => self::passesAdminGates($request) && $request->user()->can('manage-themes'),
             // docs/adr/0053; the root view reads the colour and favicon from it too.
             'branding' => Branding::forPages(),
+            'themeSettings' => fn (): array => self::themeSettings($request),
             'locale' => App::getLocale(),
             // What dates are shown in (docs/adr/0077).
             'timezone' => PanelTime::zone(),

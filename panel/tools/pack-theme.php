@@ -56,6 +56,7 @@ $data = [
     'public_key' => base64_encode(sodium_crypto_sign_publickey_from_secretkey($key)),
     'script' => $script['file'], 'styles' => array_values(array_unique($styles)),
     'admin_themes' => ($registration['admin_themes'] ?? false) === true,
+    ...(isset($registration['settings']) ? ['settings' => $registration['settings']] : []),
     'files' => array_map(static fn (string $path): string => hash_file('sha256', $path), $assets),
 ];
 $raw = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);

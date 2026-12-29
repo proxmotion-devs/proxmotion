@@ -6,7 +6,7 @@ namespace App\Support;
 
 final class ThemeBuild
 {
-    public const API = '1.2';
+    public const API = '1.3';
 
     public const BUILTIN = ['default', 'harbor'];
 

@@ -63,6 +63,10 @@
             <style>{{ $package['appearance'] }}</style>
         @endif
 
+        {{-- What the administrator adjusted in their theme (docs/adr/0113), checked by type in ThemeSettings.
+             resources/js/lib/themeStyle.ts keeps it current. The branding below wins. --}}
+        <style id="theme-settings">{!! $page['props']['themeSettings']['css'] ?? '' !!}</style>
+
         {{-- The colour of Panel settings > Branding (docs/adr/0053), validated as #rrggbb, in both modes.
              The focus ring (--ring) stays neutral: a pale or yellow brand colour would make keyboard focus invisible. --}}
         @if (! empty($branding['color']))

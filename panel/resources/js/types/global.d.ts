@@ -20,6 +20,11 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             branding: Branding;
+            /** What the visitor adjusted in this theme (docs/adr/0113). */
+            themeSettings?: {
+                values: Record<string, string | number | boolean | null>;
+                css: string;
+            };
             locale: string;
             /** The time zone of Panel settings > General. */
             timezone?: string;

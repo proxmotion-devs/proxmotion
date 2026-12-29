@@ -215,6 +215,8 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useTemplateGuide',
         'useTemplateScripts',
         'useThemeChoice',
+        'useThemeSetting',
+        'useThemeSettings',
         'useThemes',
         'useTwoFactorChallenge',
         'useTwoFactorControls',
