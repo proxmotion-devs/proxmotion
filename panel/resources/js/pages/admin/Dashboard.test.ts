@@ -259,6 +259,7 @@ describe('Dashboard', () => {
                             status: 'denied',
                             health: 'warning',
                             read_at: '2026-12-28T10:00:00Z',
+                            lost_storages: ['nas'],
                         },
                     ],
                 },

@@ -10,6 +10,7 @@ const props = defineProps<NoticesProps>();
 const {
     form,
     apply,
+    showIncident,
     pending,
     isOpen,
     acknowledge,
@@ -51,6 +52,12 @@ const { previous, next } = usePagination(() => props.notices);
             </select>
             <button type="submit">{{ $t('Filter') }}</button>
         </form>
+        <p v-if="filters.incident">
+            {{ $t('Only the notifications of one outage are shown.') }}
+            <button type="button" @click="showIncident(null)">
+                {{ $t('Show all notifications') }}
+            </button>
+        </p>
         <p v-if="notices.data.length === 0">
             {{ $t('No notifications match these filters.') }}
         </p>
@@ -69,6 +76,24 @@ const { previous, next } = usePagination(() => props.notices);
             <p v-for="(line, position) in notice.lines" :key="position">
                 {{ line }}
             </p>
+            <p v-if="notice.held">
+                {{
+                    $t(
+                        'Those who know that its storage is out of reach were not told of this.',
+                    )
+                }}
+            </p>
+            <button
+                v-if="notice.incident && !filters.incident"
+                type="button"
+                @click="showIncident(notice.incident.uuid)"
+            >
+                {{
+                    $t('Others of the same outage: :count', {
+                        count: String(notice.incident.others),
+                    })
+                }}
+            </button>
             <p v-if="notice.acknowledged_at">
                 {{
                     $t('Taken care of by :name, :time', {

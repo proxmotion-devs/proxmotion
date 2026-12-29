@@ -20,7 +20,17 @@ import {
     type DeviceFormOptions,
     type ExtensionDeviceDetails,
 } from './devices';
+import type { NoticeSeverity } from '../notices/Index';
 import type { DeviceStorage, DeviceStorageChoice } from './storages';
+
+export type DeviceTrouble = {
+    uuid: string;
+    /** Translated by the server. */
+    subject: string;
+    severity: NoticeSeverity;
+    first_at: string | null;
+    resolved_at: string | null;
+};
 
 export type Props = {
     extension: {
@@ -33,6 +43,11 @@ export type Props = {
     device: ExtensionDeviceDetails;
     /** Storages of Proxmox on it; null for whoever may not see nodes. */
     storages: DeviceStorage[] | null;
+    /** Its latest notifications, with what else belonged to the same outage. */
+    troubles: (DeviceTrouble & {
+        incident: string | null;
+        related: DeviceTrouble[];
+    })[];
     storage_choices: DeviceStorageChoice[] | null;
     form: DeviceFormOptions | null;
     certificate: DeviceCertificate | null;
@@ -176,7 +191,7 @@ export function useExtensionDevice(props: Readonly<Props>) {
 
     useLiveReload(
         () => (props.device.reading ? 5 : 60),
-        () => ['device', 'storages'],
+        () => ['device', 'storages', 'troubles'],
     );
 
     const from = computed(() => to.value - days[range.value] * 86_400_000);

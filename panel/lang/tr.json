@@ -5454,5 +5454,18 @@
     "Cluster: :cluster": "Cluster: :cluster",
     "Last successful run": "Son başarılı çalışma",
     "Last failed run": "Son başarısız çalışma",
-    "Test restore failed": "Deneme geri yüklemesi başarısız"
+    "Test restore failed": "Deneme geri yüklemesi başarısız",
+    "Not reachable: storage :storage of cluster :cluster on this device. Servers: :servers, backups: :backups, backup jobs: :jobs.": "Erişilemiyor: bu aygıttaki :storage deposu (:cluster cluster'ı). Sunucular: :servers, yedekler: :backups, yedek işleri: :jobs.",
+    "On this device: storage :storage of cluster :cluster. Servers: :servers, backups: :backups, backup jobs: :jobs.": "Bu aygıtta: :storage deposu (:cluster cluster'ı). Sunucular: :servers, yedekler: :backups, yedek işleri: :jobs.",
+    "And :count more storages on this device.": "Ve bu aygıtta :count depo daha.",
+    "Only the notifications of one outage are shown.": "Yalnızca tek bir kesintinin bildirimleri gösteriliyor.",
+    "Show all notifications": "Tüm bildirimleri göster",
+    "All notifications": "Tüm bildirimler",
+    "Those who know that its storage is out of reach were not told of this.": "Deposuna erişilemediğini bilenlere bu ayrıca bildirilmedi.",
+    "Others of the same outage: :count": "Aynı kesintiden diğerleri: :count",
+    "Backup jobs: :count": "Yedek işleri: :count",
+    "Storages out of reach on it: :names": "Üzerindeki erişilemeyen depolar: :names",
+    "Of the same outage:": "Aynı kesintiden:",
+    "Troubles of this device": "Bu aygıtın sorunları",
+    "The latest notifications about it, and the storages and backup jobs of the same outage.": "Aygıtla ilgili son bildirimler ve aynı kesintideki depolar ile yedek işleri."
 }

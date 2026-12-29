@@ -174,6 +174,17 @@ describe.each([
             device: details,
             storages: [],
             storage_choices: null,
+            troubles: [
+                {
+                    uuid: 't1',
+                    subject: 'Rack NAS does not answer',
+                    severity: 'warning',
+                    first_at: '2026-12-29T10:00:00Z',
+                    resolved_at: null,
+                    incident: 'i1',
+                    related: [],
+                },
+            ],
             form: null,
             certificate: null,
             manage: true,

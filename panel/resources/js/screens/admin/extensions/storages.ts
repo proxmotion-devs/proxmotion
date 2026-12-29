@@ -22,6 +22,8 @@ export type DeviceStorage = {
     used_bytes: number | null;
     servers: number;
     backups: number;
+    /** Enabled backup jobs of Proxmox that write to it. */
+    jobs: number;
 };
 
 export type DeviceStorageChoice = {

@@ -35,5 +35,9 @@ Turn on *A backup or replication job of Proxmox failed or did not run* under *Se
 for Telegram and Discord as in [Notifications in Telegram and Discord](chat-notifications.md). A problem is told
 once, again for each further failed backup, and ends by itself once the job is healthy.
 
+When the storage of a job is out of reach on every node, that is the message you get. You are not told again of each job
+that fails because of it. If a job still has its problem once the storage is back, you are told then. *Notifications*
+lists everything of one outage together ([ADR 0112](../adr/0112-incidents.md)).
+
 With a QNAP NAS you can also use QNAP's app Qmanager. It gets its messages from the NAS, not from the panel, so it
 still works when the panel is down. Jobs that the NAS runs itself, such as Hybrid Backup Sync, are only shown there.

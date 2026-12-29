@@ -26,6 +26,7 @@ const {
     form,
     apply,
     show,
+    showIncident,
     open,
     pending,
     busy,
@@ -118,6 +119,21 @@ const { formatDateTime } = useFormatters();
             </Button>
         </div>
 
+        <div
+            v-if="filters.incident"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
+        >
+            <p>{{ $t('Only the notifications of one outage are shown.') }}</p>
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                @click="showIncident(null)"
+            >
+                {{ $t('Show all notifications') }}
+            </Button>
+        </div>
+
         <ul v-if="notices.data.length > 0" class="flex flex-col gap-3">
             <li
                 v-for="notice in notices.data"
@@ -164,6 +180,28 @@ const { formatDateTime } = useFormatters();
                         >
                             {{ line }}
                         </p>
+                        <p v-if="notice.held" class="mt-1 text-sm">
+                            {{
+                                $t(
+                                    'Those who know that its storage is out of reach were not told of this.',
+                                )
+                            }}
+                        </p>
+                        <Button
+                            v-if="notice.incident && !filters.incident"
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            class="h-auto px-0 whitespace-normal"
+                            data-test="incident"
+                            @click="showIncident(notice.incident.uuid)"
+                        >
+                            {{
+                                $t('Others of the same outage: :count', {
+                                    count: String(notice.incident.others),
+                                })
+                            }}
+                        </Button>
                     </div>
                     <div class="flex flex-col items-start gap-1 text-xs">
                         <Button

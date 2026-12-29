@@ -611,6 +611,7 @@ export {
 
 export {
     useExtensionDevice,
+    type DeviceTrouble,
     type Props as ExtensionDeviceProps,
 } from '@/screens/admin/extensions/Device';
 

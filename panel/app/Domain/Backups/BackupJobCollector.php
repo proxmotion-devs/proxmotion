@@ -37,6 +37,9 @@ final readonly class BackupJobCollector
     /** Tasks of several nodes belong to one run when they started this close together. */
     private const int SAME_RUN = 600;
 
+    /** How far from its planned time Proxmox may start a job. */
+    private const int START_TOLERANCE = 120;
+
     private const int FIRST_LOOK_DAYS = 35;
 
     private const int KEEP_DAYS = 90;
@@ -169,16 +172,23 @@ final readonly class BackupJobCollector
 
                         continue;
                     }
-                    $command = $this->command($client, $task);
-                    if ($command === null) {
-                        // It may still wait for another backup before it writes what it does.
+                    try {
+                        $line = $client->tasks()->backupCommand(Upid::parse($task->upid));
+                    } catch (ProxmoxException) {
                         if ($task->isRunning()) {
                             $unread[] = $node;
                         }
 
                         continue;
                     }
-                    $job = $this->jobOf($command, $task, $jobs);
+                    $command = $line === null ? null : BackupJobCommand::parse($line);
+                    if ($command === null && $task->isRunning()) {
+                        // It may still wait for another backup before it writes what it does.
+                        $unread[] = $node;
+
+                        continue;
+                    }
+                    $job = $command === null ? $this->jobByStart($task, $node, $jobs) : $this->jobOf($command, $task, $jobs);
                     if ($job === null) {
                         Cache::put($other, true, now()->addDays(self::FIRST_LOOK_DAYS + 1));
 
@@ -205,15 +215,33 @@ final readonly class BackupJobCollector
         return array_values(array_unique($unread));
     }
 
-    private function command(ProxmoxClient $client, ClusterTask $task): ?BackupJobCommand
+    /**
+     * The job of a task that ended before it wrote its command, as it does when the
+     * storage cannot be reached: the one due at that time whose storage the error names.
+     *
+     * @param  array<string, array{0: BackupJob, 1: BackupJobConfig}>  $jobs
+     */
+    private function jobByStart(ClusterTask $task, string $node, array $jobs): ?BackupJob
     {
-        try {
-            $line = $client->tasks()->backupCommand(Upid::parse($task->upid));
-        } catch (ProxmoxException) {
+        if (! $task->failed()) {
             return null;
         }
+        $start = Carbon::createFromTimestamp($task->startTime);
 
-        return $line === null ? null : BackupJobCommand::parse($line);
+        foreach ($jobs as [$job, $config]) {
+            // Proxmox names the guest of a task only when the job has a single one.
+            $guests = preg_split('/[\s,;]+/', $config->options['vmid'] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $fits = $job->enabled && $job->due_at !== null && abs($job->due_at->getTimestamp() - $task->startTime) <= self::START_TOLERANCE
+                && $job->storage !== null && str_contains((string) $task->status, "'{$job->storage}'")
+                && in_array($config->options['node'] ?? $node, ['', $node], true)
+                && (count($guests) === 1 ? $guests[0] : '') === (string) $task->id;
+            // Of two such jobs each gets one of the tasks.
+            if ($fits && ! $job->runs()->where('node', $node)->whereBetween('started_at', [$start->copy()->subSeconds(self::START_TOLERANCE), $start->copy()->addSeconds(self::START_TOLERANCE)])->exists()) {
+                return $job;
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -30,6 +30,9 @@ class NetworkStorage extends Model
 {
     use RespectsAccessScope;
 
+    /** Whether no node reaches it; set by DeviceStorages::lost() only. */
+    public bool $lost_everywhere = false;
+
     /** @return array<string, string> */
     protected function casts(): array
     {

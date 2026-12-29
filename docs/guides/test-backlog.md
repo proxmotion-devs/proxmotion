@@ -2942,6 +2942,18 @@ Checked on 2026-12-29 with PVE 9.3.1, two nodes and the panel's pool-limited tok
 - [ ] **BJ6** — A job onto Proxmox Backup Server and onto shared storage.
 - [ ] **BJ7** — The notification through a real Telegram, Discord and mail account.
 
+### 20.2ag Incidents (ADR 0112)
+
+Checked on 2026-12-29 with PVE 9.3.1, two nodes and an NFS storage whose server was stopped and started again.
+
+- [x] **IN1** — The storage, the device it lies on and a failed backup job form one incident. The job's notification is
+  held for those who know of the storage.
+- [x] **IN2** — The storage is back: the job that still has its problem is told once, and ends with its next good run.
+- [x] **IN3** — A run that ends before Proxmox writes its command (`could not activate storage`) is found by its time and
+  storage. This was missed in 1.1.0-beta.25.
+- [ ] **IN4** — The same with a real NAS read by its extension, whose device stops answering too.
+- [ ] **IN5** — The alert of a device with its storages in Telegram, Discord and a real mail account.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

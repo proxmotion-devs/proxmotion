@@ -40,12 +40,17 @@ export type Notice = {
     acknowledged_at: string | null;
     acknowledged_by: string | null;
     resolved_at: string | null;
+    /** Other notifications of the same outage. */
+    incident: { uuid: string; others: number } | null;
+    /** Some were not told: they know of the outage behind it. */
+    held: boolean;
     deliveries: NoticeDelivery[];
 };
 export type NoticeFilters = {
     state: NoticeState;
     severity: NoticeSeverity | null;
     category: NoticeCategory | null;
+    incident: string | null;
 };
 export type Props = {
     notices: Paginated<Notice>;
@@ -110,10 +115,12 @@ export function useNotices(props: Props) {
         state: NoticeState;
         severity: string;
         category: string;
+        incident: string;
     }>({
         state: props.filters.state,
         severity: props.filters.severity ?? '',
         category: props.filters.category ?? '',
+        incident: props.filters.incident ?? '',
     });
     const { pending, busy, visit } = usePendingVisit();
 
@@ -132,6 +139,17 @@ export function useNotices(props: Props) {
         apply();
     }
 
+    /** Everything that belongs to one outage, also what is over; without one, the usual list. */
+    function showIncident(incident: string | null) {
+        Object.assign(form, {
+            state: incident === null ? 'open' : 'all',
+            severity: '',
+            category: '',
+            incident: incident ?? '',
+        });
+        apply();
+    }
+
     const open = computed(() => props.notices.data.filter(isOpen));
     function take(notices: Notice[], key: string) {
         const uuids = notices.filter(isOpen).map((notice) => notice.uuid);
@@ -143,6 +161,7 @@ export function useNotices(props: Props) {
         form,
         apply,
         show,
+        showIncident,
         open,
         pending,
         busy,

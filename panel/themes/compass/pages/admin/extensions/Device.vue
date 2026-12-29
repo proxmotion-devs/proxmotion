@@ -13,6 +13,7 @@ import { computed } from 'vue';
 import ExtensionDeviceForm from '../../../components/admin/ExtensionDeviceForm.vue';
 import ExtensionDeviceLimits from '../../../components/admin/ExtensionDeviceLimits.vue';
 import ExtensionDeviceStorages from '../../../components/admin/ExtensionDeviceStorages.vue';
+import ExtensionDeviceTroubles from '../../../components/admin/ExtensionDeviceTroubles.vue';
 import StatusBadge from '../../../components/admin/StatusBadge.vue';
 
 const props = defineProps<ExtensionDeviceProps>();
@@ -280,6 +281,7 @@ const line = computed(() => {
             :storages="storages"
             :choices="storage_choices"
         />
+        <ExtensionDeviceTroubles v-if="troubles.length" :troubles="troubles" />
         <template v-if="device.events">
             <h2>{{ $t('Event log of the device') }}</h2>
             <p>

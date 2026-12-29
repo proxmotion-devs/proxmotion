@@ -16,6 +16,7 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
 import ExtensionDeviceForm from '@/components/admin/ExtensionDeviceForm.vue';
 import ExtensionDeviceLimits from '@/components/admin/ExtensionDeviceLimits.vue';
 import ExtensionDeviceStorages from '@/components/admin/ExtensionDeviceStorages.vue';
+import ExtensionDeviceTroubles from '@/components/admin/ExtensionDeviceTroubles.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
@@ -340,6 +341,7 @@ const text = (value: string | number | boolean) =>
             :storages="storages"
             :choices="storage_choices"
         />
+        <ExtensionDeviceTroubles v-if="troubles.length" :troubles="troubles" />
 
         <section v-if="device.events" class="grid gap-3">
             <Heading

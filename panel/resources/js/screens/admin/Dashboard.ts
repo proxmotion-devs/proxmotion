@@ -53,7 +53,8 @@ export type Props = {
     disks: NodeDisk[];
     devices?: {
         counts: Record<StorageHealth, number>;
-        attention: DeviceSummary[];
+        /** With the names of network storages on it that nodes lost. */
+        attention: (DeviceSummary & { lost_storages: string[] })[];
     } | null;
     storage: StorageSpace;
     storageThresholds: { warning: number; critical: number };
