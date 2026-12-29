@@ -4,7 +4,7 @@ An extension teaches the panel to read a kind of device, for example a server's 
 NAS. This guide is for authors. What extensions may do and why is in
 [ADR 0109](../adr/0109-extensions.md).
 
-> The panel installs and runs extensions since 1.1.0-beta.15. The contract may still change until 1.1.0.
+> The panel installs and runs extensions since 1.1.0. This guide describes version 1.0 of the interface (`api` in the manifest).
 
 ## Files
 
@@ -65,6 +65,17 @@ A complete example is in
 ## The code
 
 ```php
+<?php
+
+declare(strict_types=1);
+
+namespace Example\Sensors;
+
+use Proxmotion\Extension\CollectFailed;
+use Proxmotion\Extension\Device;
+use Proxmotion\Extension\DeviceExtension;
+use Proxmotion\Extension\Observation;
+
 final class Extension implements DeviceExtension
 {
     public function collect(Device $device): Observation
@@ -139,6 +150,19 @@ php artisan extensions:check <directory> --host=192.0.2.10 --username=monitor --
 The last one reads a real device once and asks for the password. It prints what was found and stores
 nothing. Record answers without serial numbers, addresses or names of real customers.
 
+`recorded.json` holds one answer per request, named by its method and path. A request that is not in it gets a 404:
+
+```json
+{
+    "GET /redfish/v1/Chassis/1": { "json": { "Manufacturer": "Example", "SerialNumber": "SN-0001" } },
+    "GET /info.xml": { "status": 200, "headers": { "Content-Type": "text/xml" }, "body": "<info/>" },
+    "GET /redfish/v1/Chassis/2": null
+}
+```
+
+`json` or `body` is the answer; `status` is 200 unless you say otherwise. `null` plays a device that does not answer.
+Try at least a healthy device, a broken part, a missing reading and no answer.
+
 ## Packing it
 
 ```bash
@@ -148,7 +172,7 @@ php artisan extensions:pack <directory> --key=<file> --out=<directory>          
 php artisan extensions:check <id>-<version>.proxext
 ```
 
-Without `--key` the package is not signed. Panels accept it only while the signed catalog lists its digest, so choose this
+The `--out` directory must exist. Without `--key` the package is not signed. Panels accept it only while the signed catalog lists its digest, so choose this
 for an extension that goes into the catalog.
 
 Sign the package when you give it to administrators yourself. `--new-key` creates your signing key. Keep that file

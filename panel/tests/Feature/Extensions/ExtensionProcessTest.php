@@ -279,6 +279,7 @@ class ExtensionProcessTest extends TestCase
 
     public function test_authors_check_an_extension(): void
     {
+        $this->artisan('extensions:check', ['path' => base_path('no-such-extension')])->expectsOutputToContain('no directory with an extension.json')->assertFailed();
         $this->artisan('extensions:check', ['path' => self::SAMPLE, '--recorded' => self::SAMPLE.'/recorded.json'])
             ->expectsOutputToContain('the manifest is valid')->expectsOutputToContain('91.5 celsius')->assertSuccessful();
         File::put($this->directory.'/extension.json', '{"format": 2}');

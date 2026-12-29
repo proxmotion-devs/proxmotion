@@ -13,6 +13,16 @@ Thanks for your interest in contributing! This document explains how to get set 
 
 See the [README](README.md#development). The architecture, layering rules and conventions are documented in [AGENTS.md](AGENTS.md) — they apply to human contributors too.
 
+## Extensions, themes and apps
+
+These live outside this repository and have guides of their own:
+
+- [Writing a panel extension](docs/guides/extensions.md), which reads a device next to the panel
+- [Panel themes](docs/guides/panel-themes.md), with the theme SDK
+- App recipes: [proxmotion-recipes](https://github.com/proxmotion-devs/proxmotion-recipes)
+
+What runs with what is in [Compatibility](docs/guides/compatibility.md).
+
 ## Before opening a pull request
 
 Run this inside `panel/` and make sure it passes — it runs formatting, lint, type checks, frontend tests, Pint, PHPStan and Pest, exactly like CI:

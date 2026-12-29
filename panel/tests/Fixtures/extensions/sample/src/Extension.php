@@ -19,7 +19,7 @@ final class Extension implements DeviceExtension
 
         foreach ($device->json("{$path}/Thermal")['Temperatures'] ?? [] as $i => $sensor) {
             $health = Health::of($sensor);
-            $found->component('temperature', "temperature-{$i}", $sensor['Name'], $health, problem: $health === 'ok' ? null : 'The temperature is outside its limits.');
+            $found->component('temperature', "temperature-{$i}", $sensor['Name'], $health, problem: in_array($health, ['warning', 'critical'], true) ? 'The temperature is outside its limits.' : null);
             // A sensor without a reading says null, not 0.
             if (isset($sensor['ReadingCelsius'])) {
                 $found->metric("temperature.{$i}", $sensor['Name'], $sensor['ReadingCelsius'], 'celsius', "temperature-{$i}");
