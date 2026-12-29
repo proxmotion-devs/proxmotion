@@ -295,8 +295,9 @@ class ExtensionDevicesTest extends ExtensionTestCase
             'settings' => [['key' => 'zone', 'type' => 'text', 'label' => ['en' => 'Zone'], 'required' => true]]]);
         $seen = $inspect($new);
         $this->assertSame([], $seen['objections']);
-        $this->assertSame(['from' => '1.0.0', 'requests' => ['GET /new'], 'connection' => false], $seen['changes']);
-        $this->post(self::URL, ['package' => $new, 'digest' => $seen['digest'], 'trusted' => true])->assertSessionHasNoErrors();
+        $this->assertSame(['from' => '1.0.0', 'requests' => ['GET /new'], 'connection' => null, 'unencrypted' => false], $seen['changes']);
+        $this->assertTrue($seen['expands']);
+        $this->post(self::URL, ['package' => $new, 'digest' => $seen['digest'], 'from' => '1.0.0', 'expansion' => true])->assertSessionHasNoErrors();
 
         $extension->refresh();
         $this->assertSame('1.1.0', $extension->currentVersion?->version);

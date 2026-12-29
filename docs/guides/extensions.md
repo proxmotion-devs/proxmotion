@@ -143,9 +143,12 @@ it. Files that do not belong in a package are left out and listed. A changed ext
 
 ## Installing it
 
-*Extensions → Choose package* shows the package before anything is installed. The first package signed with a
-key has to be installed by an Owner. A newer version is installed the same way: the page names the version it
-replaces and the requests that are new.
+*Extensions → Choose package* shows the package before anything is installed. A package from *Catalog* is
+downloaded by the panel and shown the same way. A newer version is installed the same way too: the page names the
+version it replaces and the requests that are new, and asks you to agree when it may do more than before.
+
+An Owner installs the first package of a publisher and trusts its key from then on. Packages the catalog approved
+need no Owner. Under *Publishers* an Owner can withdraw that trust, which stops every extension of the publisher.
 
 Open the extension and choose *Add device*:
 
@@ -164,3 +167,10 @@ edit each device, enter its password and tick *Read this device*.
 A saved value that no longer fits its field is replaced by the default. Give a new required setting a
 default, or the devices stop until someone fills it in. What `remember()` kept is handed to the new version,
 so check it before you use it.
+
+## Getting into the catalog
+
+Open a pull request that adds your extension to `extensions/catalog.json`: its description, and for each version
+the *Package digest* `extensions:pack` printed and the address of the package in a GitHub release. The first time, also add
+your publisher name with the public key, and show in the pull request that the key is yours. Someone reads the code
+of every version before it is listed. A listed package never changes; publish a new version instead.

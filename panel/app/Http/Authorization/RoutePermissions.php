@@ -310,6 +310,8 @@ final class RoutePermissions
             'admin.extensions.unlock' => P::ExtensionsManage,
             'admin.extensions.inspect' => P::ExtensionsManage,
             'admin.extensions.store' => P::ExtensionsManage,
+            'admin.extensions.catalog' => P::ExtensionsManage,
+            'admin.extensions.publisher' => P::ExtensionsManage,
             'admin.extensions.repair' => P::ExtensionsManage,
             'admin.extensions.destroy' => P::ExtensionsManage,
             'admin.extensions.state' => P::ExtensionsManage,

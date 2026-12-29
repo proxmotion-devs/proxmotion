@@ -288,8 +288,8 @@ SDK imports: DeviceFormProps, ExtensionDeviceProps, StatusTone, deviceStatus, me
 
 Phase 3 | pages/admin/extensions/Index.vue | covered
 Installed extensions, looking at a signed package before installing it, repair and removal.
-Inputs: extensions, inspection, manage, confirmed
-Controller routes: @/routes/admin/extensions:inspect,store,unlock
+Inputs: extensions, catalog, publishers, inspection, manage, owner, confirmed
+Controller routes: @/routes/admin/extensions:catalog,inspect,publisher,store,unlock
 SDK imports: ExtensionDetails, ExtensionsProps, StatusTone, mergeClasses, screenLinks, useExtensions, useFormatters, useLocale
 
 Phase 3 | pages/admin/storage/Index.vue | covered

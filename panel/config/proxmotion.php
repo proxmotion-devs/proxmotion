@@ -26,6 +26,10 @@ return [
     ],
     'theme_keys' => json_decode((string) env('PANEL_THEME_KEYS', '{}'), true),
     'theme_feed' => env('PANEL_THEME_FEED'),
+    // The signed list of approved extensions (docs/adr/0109 §10); false neither downloads nor uses it.
+    'extension_catalog' => (bool) env('PROXMOTION_EXTENSION_CATALOG', true),
+    // The ssh-ed25519 key of deploy/installer/release-signers.
+    'extension_catalog_key' => 'AAAAC3NzaC1lZDI1NTE5AAAAIJt8AmDpJFy9iPn4u6bswEqLETybIkpV0asFWsfdHMVT',
 
     /*
     |--------------------------------------------------------------------------

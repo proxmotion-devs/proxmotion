@@ -108,6 +108,7 @@ Route::middleware(['throttle:30,1', 'password.confirm'])->group(function (): voi
     Route::get('unlock-extensions', [ExtensionController::class, 'unlock'])->name('extensions.unlock');
     Route::post('extensions/inspect', [ExtensionController::class, 'inspect'])->name('extensions.inspect');
     Route::post('extensions', [ExtensionController::class, 'store'])->name('extensions.store');
+    Route::put('extension-publishers/{publisher}', [ExtensionController::class, 'publisher'])->name('extensions.publisher');
     Route::post('extensions/{extension}/repair', [ExtensionController::class, 'repair'])->name('extensions.repair');
     Route::put('extensions/{extension}/state', [ExtensionController::class, 'state'])->name('extensions.state');
     Route::delete('extensions/{extension}', [ExtensionController::class, 'destroy'])->name('extensions.destroy');
@@ -117,6 +118,7 @@ Route::middleware(['throttle:30,1', 'password.confirm'])->group(function (): voi
     Route::put('extensions/{extension}/devices/{device}', [ExtensionDeviceController::class, 'update'])->scopeBindings()->name('extensions.devices.update');
     Route::delete('extensions/{extension}/devices/{device}', [ExtensionDeviceController::class, 'destroy'])->scopeBindings()->name('extensions.devices.destroy');
 });
+Route::post('extension-catalog', [ExtensionController::class, 'refresh'])->middleware('throttle:6,1')->name('extensions.catalog');
 Route::get('extensions/{extension}', [ExtensionDeviceController::class, 'index'])->name('extensions.show');
 Route::scopeBindings()->group(function (): void {
     Route::get('extensions/{extension}/devices/{device}', [ExtensionDeviceController::class, 'show'])->name('extensions.devices.show');

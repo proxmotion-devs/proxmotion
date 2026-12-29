@@ -50,7 +50,7 @@ const { formatDateTime } = useFormatters();
             {{ refusal }}
         </p>
         <p v-if="extension.problem" role="alert">
-            {{ $t(extension.problem) }}
+            {{ $t(extension.problem.key, extension.problem.params) }}
         </p>
         <p v-if="extension.state === 'uninstalled'">
             {{

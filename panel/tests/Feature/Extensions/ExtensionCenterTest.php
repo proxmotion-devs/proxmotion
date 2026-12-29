@@ -25,7 +25,7 @@ class ExtensionCenterTest extends ExtensionTestCase
         $this->assertSame(0, Extension::query()->count());
         $this->assertDirectoryDoesNotExist($this->packages->root());
         $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->component('admin/extensions/Index')
-            ->where('inspection.digest', $this->digest($file))->where('inspection.new_publisher', true)
+            ->where('inspection.digest', $this->digest($file))->where('inspection.trust', 'unknown')
             ->where('inspection.allowed', true)->where('inspection.objections', [])
             ->has('inspection.details.requests.0')->where('confirmed', true)->where('extensions', []));
 
@@ -40,7 +40,6 @@ class ExtensionCenterTest extends ExtensionTestCase
     {
         $seen = $this->digest($this->package());
         $this->post(self::URL, ['package' => $this->package(['version' => '9.9.9']), 'digest' => $seen, 'trusted' => true])->assertSessionHasErrors('package');
-        $this->post(self::URL, ['package' => $this->package(), 'digest' => $seen])->assertSessionHasErrors('trusted');
         $this->assertSame(0, Extension::query()->count());
     }
 

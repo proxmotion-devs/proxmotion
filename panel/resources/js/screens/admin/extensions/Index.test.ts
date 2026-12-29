@@ -7,7 +7,8 @@ import {
     type Props,
 } from './Index';
 
-const { submit, visit, errors } = vi.hoisted(() => ({
+const { submit, visit, errors, sent } = vi.hoisted(() => ({
+    sent: [] as ((data: object) => object)[],
     errors: {} as Record<string, string>,
     submit: vi.fn(),
     visit: vi.fn(),
@@ -23,6 +24,10 @@ vi.mock('@inertiajs/vue3', async () => {
                 ...values,
                 processing: false,
                 submit,
+                transform(change: (data: object) => object) {
+                    sent.push(change);
+                    return this;
+                },
                 reset() {
                     Object.assign(this, values);
                 },
@@ -42,13 +47,16 @@ const inspection = (values: Partial<ExtensionInspection> = {}) =>
         digest: 'abc',
         details: {},
         objections: [],
-        new_publisher: false,
+        trust: 'trusted',
+        expands: false,
         allowed: true,
         ...values,
     }) as ExtensionInspection;
 const props = (values: Partial<Props> = {}) =>
     reactive({
         extensions: [],
+        catalog: { enabled: true, extensions: [] },
+        publishers: [],
         inspection: null,
         manage: true,
         confirmed: true,
@@ -59,6 +67,7 @@ const pick = () => ({ target: { files: [file], value: 'a' } }) as never;
 
 beforeEach(() => {
     submit.mockReset();
+    sent.length = 0;
     visit.mockReset();
 });
 
@@ -94,7 +103,21 @@ it('installs only the package the server looked at', () => {
 
     install();
     expect(submit).toHaveBeenCalledTimes(2);
-    expect(form).toMatchObject({ digest: 'abc', trusted: true });
+    // Its publisher is trusted already: nothing about that was agreed to here.
+    expect(form).toMatchObject({ digest: 'abc', trusted: false });
+});
+
+it('trusts a publisher only when the page asked for that', () => {
+    const { choose, install, form } = useExtensions(
+        props({ inspection: inspection({ trust: 'unknown' }) }),
+    );
+    choose(pick());
+    submit.mock.calls[0][1].onSuccess();
+    install();
+    expect(form.trusted).toBe(true);
+    // A file chosen afterwards starts without that agreement.
+    choose(pick());
+    expect(form.trusted).toBe(false);
 });
 
 it.each([
@@ -109,6 +132,45 @@ it.each([
     expect(installable.value).toBe(false);
     install();
     expect(submit).toHaveBeenCalledTimes(1);
+});
+
+it('asks again before an update may do more', () => {
+    const { choose, installable, form } = useExtensions(
+        props({ inspection: inspection({ expands: true }) }),
+    );
+    choose(pick());
+    submit.mock.calls[0][1].onSuccess();
+    expect(installable.value).toBe(false);
+    form.expansion = true;
+    expect(installable.value).toBe(true);
+});
+
+it('lets the server download what the catalog offers', () => {
+    const { offer, install, form } = useExtensions(
+        props({ inspection: inspection() }),
+    );
+    offer('ups', '1.2.0');
+    expect(sent[0](form)).toEqual({ listed: 'ups@1.2.0' });
+    submit.mock.calls[0][1].onSuccess();
+    install();
+    expect(sent[1]({ ...form })).toMatchObject({
+        listed: 'ups@1.2.0',
+        digest: 'abc',
+    });
+    expect(sent[1]({ ...form })).not.toHaveProperty('package');
+});
+
+it('asks for the password before trust is changed', () => {
+    const publisher = { id: 3 } as never;
+    const locked = useExtensions(props({ confirmed: false }));
+    locked.askWithdraw(publisher);
+    expect(locked.withdrawing.value).toBeUndefined();
+    expect(visit).toHaveBeenCalledOnce();
+    const open = useExtensions(props());
+    open.askWithdraw(publisher);
+    expect(open.withdrawing.value).toEqual(publisher);
+    open.setTrust(publisher, false);
+    expect(visit.mock.calls[1][1]).toMatchObject({ data: { trusted: false } });
 });
 
 it('says why an action was refused', () => {
