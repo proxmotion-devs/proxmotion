@@ -18,6 +18,12 @@ final readonly class DeviceHandler
 {
     private const int MAX_BYTES = 4194304;
 
+    /**
+     * Without DHE: older controllers (an iDRAC8 with firmware 2.60 for one) choose it with a 1024-bit
+     * group, which OpenSSL refuses, though they offer better ciphers. TLS 1.3 is not affected.
+     */
+    public const string CIPHERS = 'DEFAULT:!DHE';
+
     /** @param string $address the checked address, an IPv6 address in brackets */
     public function __construct(private string $host, private int $port, private string $address, private ?string $publicKey, private int $seconds) {}
 
@@ -37,6 +43,7 @@ final readonly class DeviceHandler
             CURLOPT_CONNECTTIMEOUT => min(10, $this->seconds), CURLOPT_TIMEOUT => $this->seconds,
             // A pinned key identifies the device better than any authority; without one the certificate must be trusted.
             CURLOPT_SSL_VERIFYPEER => $this->publicKey === null, CURLOPT_SSL_VERIFYHOST => $this->publicKey === null ? 2 : 0,
+            CURLOPT_SSL_CIPHER_LIST => self::CIPHERS,
             CURLOPT_HTTPHEADER => ['Expect:', ...array_map(fn (string $name): string => $name.': '.$request->getHeaderLine($name), array_values(array_filter(array_map(strval(...), array_keys($request->getHeaders())), fn (string $name): bool => strtolower($name) !== 'content-length')))],
             CURLOPT_HEADERFUNCTION => function ($curl, string $line) use (&$headers): int {
                 if (str_starts_with($line, 'HTTP/')) {

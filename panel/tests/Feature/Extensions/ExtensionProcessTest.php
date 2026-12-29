@@ -277,6 +277,20 @@ class ExtensionProcessTest extends TestCase
         }
     }
 
+    public function test_a_device_that_prefers_a_weak_dh_group_can_be_read(): void
+    {
+        $process = proc_open([PHP_BINARY, __DIR__.'/../../Fixtures/extensions/tls-device.php', 'weak'], [1 => ['pipe', 'w']], $pipes);
+        $this->assertIsResource($process);
+        try {
+            [$port, $key] = explode(' ', trim((string) fgets($pipes[1])));
+            $response = (new DeviceHandler('127.0.0.1', (int) $port, '127.0.0.1', $key, 10))(new Psr7Request('GET', "https://127.0.0.1:{$port}/"), [])->wait();
+            $this->assertSame(200, $response->getStatusCode());
+        } finally {
+            proc_terminate($process, 9);
+            proc_close($process);
+        }
+    }
+
     public function test_authors_check_an_extension(): void
     {
         $this->artisan('extensions:check', ['path' => base_path('no-such-extension')])->expectsOutputToContain('no directory with an extension.json')->assertFailed();
