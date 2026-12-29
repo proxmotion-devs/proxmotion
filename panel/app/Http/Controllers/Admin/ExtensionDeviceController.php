@@ -10,6 +10,7 @@ use App\Domain\Extensions\DeviceInventory;
 use App\Domain\Extensions\DeviceLimits;
 use App\Domain\Extensions\DevicePages;
 use App\Domain\Extensions\Devices;
+use App\Domain\Extensions\DeviceStorages;
 use App\Enums\Permission;
 use App\Enums\StorageHealth;
 use App\Http\Controllers\Controller;
@@ -63,6 +64,9 @@ final class ExtensionDeviceController extends Controller
                 'interval' => DevicePages::manifest($extension)->intervalSeconds ?? 300,
             ],
             'device' => $this->pages->device($device->setRelation('extension', $extension), $user->hasPermission(Permission::ExtensionsManage)),
+            // Proxmox's storages belong to those who may see the nodes.
+            'storages' => $user->hasPermission(Permission::NodesView) ? DeviceStorages::of($device) : null,
+            'storage_choices' => $user->hasPermission(Permission::NodesView) && $user->hasPermission(Permission::ExtensionsManage) ? DeviceStorages::choices($device) : null,
             ...$this->editing($request, $extension, $user),
         ]);
     }
@@ -130,6 +134,18 @@ final class ExtensionDeviceController extends Controller
             $this->devices->readSoon($device);
         }
         $this->toast('success', 'Limits saved. They apply from the next reading on.');
+
+        return back();
+    }
+
+    /** Storages on the device that Proxmox reaches under another address. */
+    public function storages(Request $request, Extension $extension, ExtensionDevice $device, #[CurrentUser] User $user): RedirectResponse
+    {
+        $asked = $request->validate(['storages' => ['present', 'array', 'max:500'], 'storages.*' => ['integer', 'distinct']]);
+        $ids = array_map(intval(...), $asked['storages']);
+        DeviceStorages::choose($device, $ids);
+        $this->audit('storages_changed', $user, $device, $request, ['storages' => $device->networkStorages()->orderBy('name')->pluck('name')->all()]);
+        $this->toast('success', 'Storages of the device saved.');
 
         return back();
     }

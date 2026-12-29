@@ -77,7 +77,7 @@ final readonly class Observation
             $label = self::text($item['label'] ?? null, 120);
             $value = $item['value'] ?? null;
             $component = $item['component'] ?? null;
-            if (! is_string($key) || preg_match('/\A[a-z0-9][a-z0-9_.-]{0,79}\z/', $key) !== 1 || isset($metrics[$key]) || $label === null
+            if (! is_string($key) || preg_match('/\A[a-z0-9][a-z0-9_.-]{0,79}\z/', $key) !== 1 || str_starts_with($key, 'panel.') || isset($metrics[$key]) || $label === null
                 || ! (is_int($value) || is_float($value)) || ! is_finite((float) $value) || abs($value) > 1e18
                 || ! in_array($item['unit'] ?? null, self::UNITS, true) || ($component !== null && ! (is_string($component) && isset($components[$component])))) {
                 throw self::wrong('metric', is_string($key) ? $key : $label);

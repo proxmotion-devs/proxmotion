@@ -87,6 +87,9 @@ const { formatDateTime } = useFormatters();
                 {{ device.extension }} ·
                 {{ device.node ?? device.location ?? '—' }}
             </p>
+            <p v-if="device.responsible" class="text-sm">
+                {{ $t('Responsible: :name', { name: device.responsible }) }}
+            </p>
             <p class="text-sm">
                 {{
                     device.read_at

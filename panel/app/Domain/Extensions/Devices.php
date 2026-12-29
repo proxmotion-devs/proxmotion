@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
  * The devices administrators enter for an extension (docs/adr/0109 §9). Every
  * change ends the claim of a running reading, whose result is then dropped.
  *
- * @phpstan-type Entered array{name: string, host: string, port: int, username: string|null, password: string|null, public_key: string|null, node_id: int|null, location_id: int|null, settings: array<string, mixed>, is_enabled: bool}
+ * @phpstan-type Entered array{name: string, host: string, port: int, username: string|null, password: string|null, public_key: string|null, node_id: int|null, location_id: int|null, responsible_id: int|null, settings: array<string, mixed>, is_enabled: bool}
  */
 final class Devices
 {

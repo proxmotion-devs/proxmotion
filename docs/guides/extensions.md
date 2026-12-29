@@ -209,6 +209,15 @@ A device judges its parts by the limits of its maker. To hear earlier, open the 
 - A figure the device no longer reports has not recovered. Remove its limits when the part is gone for good.
 - Limits never make a device healthier than it says it is.
 
+## Storages, availability and who is responsible
+
+- **Storages on this device** lists the NFS and SMB storages of Proxmox at the address of the device, with their state, space,
+  servers and backups. If Proxmox reaches it under another address, such as a second network card, tick those with *Choose
+  storages*. *Network storage* links back to the device and shows its health.
+- **Answered readings** is the share of readings the device answered over 24 hours, 7 and 30 days. Refused sign-ins
+  and time in which the device was paused are not counted.
+- **Responsible** names one administrator on the page and in notifications. It changes neither rights nor who is notified.
+
 ## Where devices appear
 
 Open *Devices* next to *Extensions* to search by name or filter by extension, health, reading status or node.

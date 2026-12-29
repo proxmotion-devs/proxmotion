@@ -10,6 +10,7 @@ const emit = defineEmits<{ close: [] }>();
 const {
     form,
     signsIn,
+    responsibles,
     found,
     pinned,
     askCertificate,
@@ -205,6 +206,22 @@ const { formatDateTime } = useFormatters();
             </select>
             <span v-if="form.errors.location" role="alert">{{
                 form.errors.location
+            }}</span>
+        </label>
+        <label class="grid gap-1">
+            {{ $t('Responsible') }}
+            <select v-model="form.responsible">
+                <option value="">{{ $t('Nobody') }}</option>
+                <option
+                    v-for="user in responsibles"
+                    :key="user.value"
+                    :value="user.value"
+                >
+                    {{ user.label }}
+                </option>
+            </select>
+            <span v-if="form.errors.responsible" role="alert">{{
+                form.errors.responsible
             }}</span>
         </label>
         <label class="flex items-center gap-2">

@@ -625,6 +625,12 @@ export {
     useDeviceLimits,
     type DeviceLimitsProps,
 } from '@/screens/admin/extensions/limits';
+export {
+    useDeviceStorages,
+    type DeviceStoragesProps,
+    type DeviceStorage,
+    type DeviceStorageChoice,
+} from '@/screens/admin/extensions/storages';
 
 export {
     deviceStatus,

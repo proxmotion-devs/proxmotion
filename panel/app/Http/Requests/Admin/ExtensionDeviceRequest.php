@@ -15,6 +15,7 @@ use App\Models\Node;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Validator;
 use RuntimeException;
@@ -38,7 +39,7 @@ final class ExtensionDeviceRequest extends FormRequest
         return $device instanceof ExtensionDevice ? $device : null;
     }
 
-    /** @return array<string, list<ValidationRule|string|Rule|In>> */
+    /** @return array<string, list<ValidationRule|string|Rule|In|Exists>> */
     public function rules(): array
     {
         $manifest = $this->manifest();
@@ -51,6 +52,8 @@ final class ExtensionDeviceRequest extends FormRequest
             'public_key' => ['nullable', 'string', 'regex:~\Asha256//[A-Za-z0-9+/]{43}=\z~'],
             'node' => ['nullable', 'uuid'],
             'location' => ['nullable', 'uuid'],
+            // Whoever is saved already may stay, also once disabled.
+            'responsible' => ['nullable', 'integer', Rule::exists('users', 'id')->where(fn ($query) => $query->where(fn ($query) => $query->whereNull('disabled_at')->orWhere('id', $this->device()?->responsible_id)))],
             'is_enabled' => ['required', 'boolean'],
             'settings' => ['nullable', 'array'],
         ];
@@ -107,7 +110,7 @@ final class ExtensionDeviceRequest extends FormRequest
         return $this->manifest()->scheme === 'https' && $this->filled('public_key') ? $this->string('public_key')->toString() : null;
     }
 
-    /** @return array{name: string, host: string, port: int, username: string|null, password: string|null, public_key: string|null, node_id: int|null, location_id: int|null, settings: array<string, mixed>, is_enabled: bool} */
+    /** @return array{name: string, host: string, port: int, username: string|null, password: string|null, public_key: string|null, node_id: int|null, location_id: int|null, responsible_id: int|null, settings: array<string, mixed>, is_enabled: bool} */
     public function entered(): array
     {
         $settings = [];
@@ -129,6 +132,7 @@ final class ExtensionDeviceRequest extends FormRequest
             'public_key' => $this->publicKey(), 'node_id' => $node?->id,
             // A node already says where the device is.
             'location_id' => $node === null && $this->filled('location') ? Location::query()->inScope()->where('uuid', $this->input('location'))->firstOrFail()->id : null,
+            'responsible_id' => $this->filled('responsible') ? $this->integer('responsible') : null,
             'settings' => $settings, 'is_enabled' => $this->boolean('is_enabled'),
         ];
     }

@@ -65,6 +65,7 @@ const { formatDateTime } = useFormatters();
                         <th>{{ $t('Health') }}</th>
                         <th>{{ $t('Reading status') }}</th>
                         <th>{{ $t('Last reading') }}</th>
+                        <th>{{ $t('Responsible') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -102,6 +103,7 @@ const { formatDateTime } = useFormatters();
                                     : $t('Not read yet')
                             }}
                         </td>
+                        <td>{{ device.responsible ?? '—' }}</td>
                     </tr>
                 </tbody>
             </table>

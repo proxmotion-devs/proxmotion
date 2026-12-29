@@ -23,6 +23,8 @@ export type ExtensionDevice = {
     port: number;
     node: { uuid: string; name: string } | null;
     location: { uuid: string; name: string } | null;
+    /** The administrator who looks after it. */
+    responsible: { id: string; name: string } | null;
     is_enabled: boolean;
     status: DeviceStatus;
     /** Why the last reading gave nothing. */
@@ -98,6 +100,8 @@ export type ExtensionDeviceDetails = ExtensionDevice & {
     limits: DeviceLimit[];
     /** The newest first; null when the extension does not read the log. */
     events: DeviceEvent[] | null;
+    /** Answered readings in per cent; null without a reading. */
+    availability: Record<'day' | 'week' | 'month', number | null>;
 };
 
 export type DeviceFormOptions = {
@@ -114,6 +118,7 @@ export type DeviceFormOptions = {
     }[];
     nodes: { value: string; label: string }[];
     locations: { value: string; label: string }[];
+    responsibles: { value: string; label: string }[];
 };
 
 /** The certificate a device showed when it was asked. */
@@ -225,6 +230,7 @@ export function useDeviceForm(
         public_key: device?.public_key ?? '',
         node: device?.node?.uuid ?? '',
         location: device?.location?.uuid ?? '',
+        responsible: device?.responsible?.id ?? '',
         is_enabled: device?.is_enabled ?? true,
         settings: Object.fromEntries(
             props.options.settings.map((field) => [
@@ -236,6 +242,16 @@ export function useDeviceForm(
         ) as Record<string, string | number | boolean>,
     });
     useUnsavedChanges(() => form.isDirty);
+
+    /** Also whoever is saved and cannot sign in any more. */
+    const responsibles = computed(() => {
+        const current = device?.responsible;
+        const listed = props.options.responsibles;
+
+        return current && !listed.some((item) => item.value === current.id)
+            ? [...listed, { value: current.id, label: current.name }]
+            : listed;
+    });
 
     const signsIn = computed(() => props.options.auth !== 'none');
     /** What the device showed, while the address is still the one asked. */
@@ -296,6 +312,7 @@ export function useDeviceForm(
     return {
         form,
         signsIn,
+        responsibles,
         found,
         pinned,
         askCertificate,

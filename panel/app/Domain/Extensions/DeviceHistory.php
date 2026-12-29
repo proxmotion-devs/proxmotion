@@ -25,6 +25,11 @@ final class DeviceHistory
         'month' => [ExtensionReading::HOUR, 30], 'year' => [ExtensionReading::DAY, 365],
     ];
 
+    /** Whether the device answered, 100 or 0: no extension may send a figure of this name. */
+    public const string ANSWERED = 'panel.answered';
+
+    private const array AVAILABILITY = ['day' => 1, 'week' => 7, 'month' => 30];
+
     /**
      * Call it in the transaction that holds the device's row.
      *
@@ -32,19 +37,27 @@ final class DeviceHistory
      */
     public function record(ExtensionDevice $device, array $metrics, CarbonInterface $at, ?int $interval = null): void
     {
-        if ($metrics === []) {
-            return;
-        }
-        $values = array_column($metrics, 'value', 'key');
         $at = CarbonImmutable::instance($at)->utc()->startOfSecond();
+        if ($this->write($device, [...array_column($metrics, 'value', 'key'), self::ANSWERED => 100.0], $at)) {
+            (new EnergyRecorder)->record($device, $metrics, $at, $interval);
+        }
+    }
+
+    /** The device did not answer; its other figures get a gap. Call it like record(). */
+    public function missed(ExtensionDevice $device, CarbonInterface $at): void
+    {
+        $this->write($device, [self::ANSWERED => 0.0], CarbonImmutable::instance($at)->utc()->startOfSecond());
+    }
+
+    /** @param array<array-key, float> $values */
+    private function write(ExtensionDevice $device, array $values, CarbonImmutable $at): bool
+    {
         $raw = $this->row($device, ExtensionReading::RAW, $at);
         if ($raw->exists) {
-            return; // Counted already.
+            return false; // Counted already.
         }
         // An object even when its keys are numbers: series() asks for members.
         $raw->forceFill(['figures' => (object) $values])->save();
-
-        (new EnergyRecorder)->record($device, $metrics, $at, $interval);
 
         foreach ([ExtensionReading::HOUR => $at->startOfHour(), ExtensionReading::DAY => PanelTime::local($at)->startOfDay()->utc()] as $resolution => $start) {
             $row = $this->row($device, $resolution, $start);
@@ -55,6 +68,36 @@ final class DeviceHistory
             }
             $row->forceFill(['figures' => (object) $figures])->save();
         }
+
+        return true;
+    }
+
+    /**
+     * How many of its readings a device answered, in per cent; null without a reading.
+     *
+     * @return array{day: float|null, week: float|null, month: float|null}
+     */
+    public function availability(ExtensionDevice $device): array
+    {
+        $sums = array_fill_keys(array_keys(self::AVAILABILITY), [0, 0.0]);
+        $rows = ExtensionReading::query()->toBase()->where('extension_device_id', $device->id)->where('resolution', ExtensionReading::HOUR)
+            ->where('starts_at', '>', now()->subDays(max(self::AVAILABILITY)))->select('starts_at')
+            ->selectRaw("json_extract(figures, '$.\"panel.answered\"') as figure")->get();
+        foreach ($rows as $row) {
+            $figure = json_decode((string) $row->figure, true);
+            if (! is_array($figure)) {
+                continue; // Read before this was counted.
+            }
+            $start = CarbonImmutable::parse((string) $row->starts_at, 'UTC');
+            foreach (self::AVAILABILITY as $range => $days) {
+                if ($start->greaterThan(now()->subDays($days))) {
+                    $sums[$range] = [$sums[$range][0] + $figure[0], $sums[$range][1] + $figure[0] * $figure[1]];
+                }
+            }
+        }
+
+        // Rounded down: a device that missed a reading never shows 100.
+        return array_map(fn (array $sum): ?float => $sum[0] === 0 ? null : floor(round($sum[1] / $sum[0] * 100, 6)) / 100, $sums);
     }
 
     /**

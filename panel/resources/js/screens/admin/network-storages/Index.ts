@@ -2,6 +2,7 @@ import { router } from '@inertiajs/vue3';
 import { computed, reactive } from 'vue';
 import { percentage } from '@/lib/format';
 import { destroy, index } from '@/routes/admin/network-storages';
+import type { DeviceSummary } from '../devices/Index';
 import type {
     HealthProblem,
     Option,
@@ -32,6 +33,8 @@ export type NetworkStorage = {
     target: string | null;
     content: string[];
     aliases: string[];
+    /** Devices of extensions it lies on; empty without the permission. */
+    devices: DeviceSummary[];
     disabled: boolean;
     is_present: boolean;
     missing_since: string | null;

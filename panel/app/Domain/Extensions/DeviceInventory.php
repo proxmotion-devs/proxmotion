@@ -33,8 +33,8 @@ final class DeviceInventory
     /** @return Builder<ExtensionDevice> */
     public static function placed(): Builder
     {
-        return self::ordered()->addSelect(['node_id', 'location_id'])
-            ->with(['node:id,name,cluster_id', 'location:id,name']);
+        return self::ordered()->addSelect(['node_id', 'location_id', 'responsible_id'])
+            ->with(['node:id,name,cluster_id', 'location:id,name', 'responsible:id,name']);
     }
 
     /**
@@ -71,7 +71,7 @@ final class DeviceInventory
             'nodes' => DevicePages::nodes(),
             'devices' => $query->paginate(25)->appends($filters)->through(fn (ExtensionDevice $device): array => [
                 ...self::summary($device), 'extension' => $device->extension->name,
-                'node' => $device->node?->name, 'location' => $device->location?->name,
+                'node' => $device->node?->name, 'location' => $device->location?->name, 'responsible' => $device->responsible?->name,
             ]),
         ];
     }
@@ -134,7 +134,7 @@ final class DeviceInventory
     }
 
     /** @return array<string, mixed> */
-    private static function summary(ExtensionDevice $device, bool $links = true): array
+    public static function summary(ExtensionDevice $device, bool $links = true): array
     {
         return [
             'uuid' => $device->uuid, 'name' => $device->name, 'extension_key' => $links ? $device->extension->key : null,

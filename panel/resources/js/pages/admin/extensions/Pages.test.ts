@@ -88,6 +88,8 @@ const details = {
     events: [
         { time: null, severity: 'critical', message: 'Fan 1 has failed.' },
     ],
+    responsible: { id: '7', name: 'Robin Example' },
+    availability: { day: 100, week: 99.87, month: null },
 };
 const open = (page: unknown, props: object) =>
     mount(page as never, {
@@ -170,12 +172,18 @@ describe.each([
                 interval: 300,
             },
             device: details,
+            storages: [],
+            storage_choices: null,
             form: null,
             certificate: null,
             manage: true,
             confirmed: true,
         });
         await flushPromises();
+        expect(page.text()).toContain(
+            'No storage of Proxmox uses this device.',
+        );
+        expect(page.text()).toContain('7 days 99.9%');
         expect(page.text()).toContain('Critical');
         expect(page.text()).toContain('Too warm.');
         expect(page.text()).toContain('24 °C');

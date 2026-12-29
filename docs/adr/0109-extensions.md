@@ -301,3 +301,19 @@ monitor reads it through its web interface, which IBM does not document.
   removed from them like from other texts. They never change the health: a log keeps old faults long after their repair.
 - **What the hardware monitor reads.** One log per controller, the one about the hardware (SEL, IML), every 15 minutes at
   most. Logs of sign-ins and configuration changes are left out, as they are long and name people.
+
+## 16. Storages, availability and who looks after a device (1.1.0-beta.23)
+
+- **The panel relates devices to storages, the extension does not.** A NAS cannot know what Proxmox calls it. An NFS or SMB
+  storage belongs to a device when both use the same address; host names are compared without case, IP addresses by value.
+  The panel never resolves a name for this, so the answer does not change with DNS.
+- **Other addresses are ticked by hand.** A NAS with a second card or a name in one place and an address in the other is
+  chosen on the page of the device. The choice is stored, the relation by address is worked out each time.
+- **The relation is shown, not judged.** An unreachable NAS does not change the health of a storage, nor the other way
+  round. Both are measured separately; naming what an outage affects is a later step.
+- **Availability is the share of answered readings.** A device that does not answer counts as missed. A refused sign-in and
+  a faulty extension are not counted, as they say nothing about whether the device is up. Nothing is recorded while a device is
+  paused or the panel is off, so this is what the panel saw, not a service level.
+- It is stored with the figures as `panel.answered`; keys that start with `panel.` are refused from extensions.
+- **One administrator is responsible.** The name appears on the page and in notifications. It grants nothing and changes
+  no recipient. Whoever is deleted leaves the field empty, whoever is disabled stays until it is changed.

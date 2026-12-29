@@ -18,6 +18,7 @@ const emit = defineEmits<{ close: [] }>();
 const {
     form,
     signsIn,
+    responsibles,
     found,
     pinned,
     askCertificate,
@@ -241,6 +242,18 @@ const { formatDateTime } = useFormatters();
                     { value: '', label: t('None') },
                     ...options.locations,
                 ]"
+            />
+        </FormField>
+        <FormField
+            label="Responsible"
+            for="device-responsible"
+            hint="Named on the page of the device and in its notifications."
+            :error="form.errors.responsible"
+        >
+            <NativeSelect
+                id="device-responsible"
+                v-model="form.responsible"
+                :options="[{ value: '', label: t('Nobody') }, ...responsibles]"
             />
         </FormField>
         <label class="flex items-center gap-2 text-sm">

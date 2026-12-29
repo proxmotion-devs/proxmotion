@@ -20,6 +20,7 @@ import {
     type DeviceFormOptions,
     type ExtensionDeviceDetails,
 } from './devices';
+import type { DeviceStorage, DeviceStorageChoice } from './storages';
 
 export type Props = {
     extension: {
@@ -30,6 +31,9 @@ export type Props = {
         interval: number;
     };
     device: ExtensionDeviceDetails;
+    /** Storages of Proxmox on it; null for whoever may not see nodes. */
+    storages: DeviceStorage[] | null;
+    storage_choices: DeviceStorageChoice[] | null;
     form: DeviceFormOptions | null;
     certificate: DeviceCertificate | null;
     manage: boolean;
@@ -172,7 +176,7 @@ export function useExtensionDevice(props: Readonly<Props>) {
 
     useLiveReload(
         () => (props.device.reading ? 5 : 60),
-        () => ['device'],
+        () => ['device', 'storages'],
     );
 
     const from = computed(() => to.value - days[range.value] * 86_400_000);
@@ -209,6 +213,14 @@ export function useExtensionDevice(props: Readonly<Props>) {
                   { low: Infinity, high: -Infinity },
               ),
     );
+    const availability = computed(() =>
+        ranges.flatMap(({ value, label }) => {
+            const share =
+                value === 'year' ? null : props.device.availability[value];
+
+            return share === null ? [] : [{ label, value: share }];
+        }),
+    );
     const about = computed(() =>
         facts.flatMap(({ key, label }) => {
             const value = props.device.about[key];
@@ -244,6 +256,7 @@ export function useExtensionDevice(props: Readonly<Props>) {
         points,
         extremes,
         about,
+        availability,
         kinds,
         formatMetric,
         /** Only an extension that runs reads its devices. */

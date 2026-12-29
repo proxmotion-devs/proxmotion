@@ -22,7 +22,7 @@ class NetworkStorageController extends Controller
 {
     public function index(NetworkStorageIndexRequest $request, #[CurrentUser] User $admin, NetworkStorageOverview $overview): Response
     {
-        return Inertia::render('admin/network-storages/Index', $overview->page($request->filters(), $admin->hasPermission(Permission::ServersView)));
+        return Inertia::render('admin/network-storages/Index', $overview->page($request->filters(), $admin->hasPermission(Permission::ServersView), $admin->hasPermission(Permission::ExtensionsView)));
     }
 
     public function destroy(Request $request, NetworkStorage $networkStorage, #[CurrentUser] User $admin): RedirectResponse

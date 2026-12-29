@@ -5397,5 +5397,20 @@
     "VAT percentage": "KDV oranı (%)",
     "Valid from": "Geçerlilik başlangıcı",
     "View energy and cost": "Enerji ve maliyeti görüntüle",
-    "Manage energy sources and tariffs": "Enerji kaynaklarını ve tarifeleri yönet"
+    "Manage energy sources and tariffs": "Enerji kaynaklarını ve tarifeleri yönet",
+    "Responsible": "Sorumlu",
+    "Responsible: :name": "Sorumlu: :name",
+    "Nobody": "Kimse",
+    "Named on the page of the device and in its notifications.": "Aygıtın sayfasında ve bildirimlerinde adı geçer.",
+    "Servers: :count": "Sunucular: :count",
+    "Backups: :count": "Yedekler: :count",
+    "Storages on this device": "Bu aygıttaki depolamalar",
+    "NFS and SMB storages of Proxmox at the address of this device, and those chosen by hand.": "Proxmox'un bu aygıtın adresindeki NFS ve SMB depolamaları ile elle seçilenler.",
+    "Choose storages": "Depolama seç",
+    "No storage of Proxmox uses this device.": "Proxmox'un hiçbir depolaması bu aygıtı kullanmıyor.",
+    "Not reachable from: :nodes": "Erişilemeyen node'lar: :nodes",
+    "Chosen by hand": "Elle seçildi",
+    "Tick the storages that lie on this device under another address, such as a second network card. Those at its own address are found by themselves.": "Bu aygıtta başka bir adresle (örneğin ikinci ağ kartıyla) duran depolamaları işaretleyin. Aygıtın kendi adresindekiler kendiliğinden bulunur.",
+    "Answered readings": "Yanıtlanan okumalar",
+    "Storages of the device saved.": "Aygıtın depolamaları kaydedildi."
 }

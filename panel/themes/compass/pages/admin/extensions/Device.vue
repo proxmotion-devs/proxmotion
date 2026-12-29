@@ -12,6 +12,7 @@ import {
 import { computed } from 'vue';
 import ExtensionDeviceForm from '../../../components/admin/ExtensionDeviceForm.vue';
 import ExtensionDeviceLimits from '../../../components/admin/ExtensionDeviceLimits.vue';
+import ExtensionDeviceStorages from '../../../components/admin/ExtensionDeviceStorages.vue';
 import StatusBadge from '../../../components/admin/StatusBadge.vue';
 
 const props = defineProps<ExtensionDeviceProps>();
@@ -32,6 +33,7 @@ const {
     points,
     extremes,
     about,
+    availability,
     kinds,
     formatMetric,
     readable,
@@ -41,7 +43,7 @@ const {
     remove,
 } = useExtensionDevice(props);
 const { healthLabel, healthTone, linePath } = overview;
-const { formatDateTime, formatNumber } = useFormatters();
+const { formatDateTime, formatNumber, formatPercent } = useFormatters();
 const line = computed(() => {
     const { low, high } = extremes.value ?? { low: 0, high: 1 };
     const span = high - low || 1;
@@ -74,6 +76,12 @@ const line = computed(() => {
             <template v-else-if="device.location">
                 · {{ device.location.name }}</template
             >
+            <template v-if="device.responsible">
+                ·
+                {{
+                    $t('Responsible: :name', { name: device.responsible.name })
+                }}
+            </template>
         </p>
         <p>
             {{
@@ -81,6 +89,13 @@ const line = computed(() => {
                     ? $t('Read :time', { time: formatDateTime(device.read_at) })
                     : $t('Not read yet')
             }}
+        </p>
+        <p v-if="availability.length">
+            {{ $t('Answered readings') }}:
+            <template v-for="(item, index) in availability" :key="item.label"
+                ><template v-if="index"> · </template>{{ $t(item.label) }}
+                {{ formatPercent(item.value) }}</template
+            >
         </p>
         <p v-if="extension.state !== 'ready'">
             {{
@@ -256,6 +271,14 @@ const line = computed(() => {
             :extension="extension.key"
             :device="device"
             :manage="manage"
+        />
+
+        <ExtensionDeviceStorages
+            v-if="storages"
+            :extension="extension.key"
+            :device="device.uuid"
+            :storages="storages"
+            :choices="storage_choices"
         />
         <template v-if="device.events">
             <h2>{{ $t('Event log of the device') }}</h2>
