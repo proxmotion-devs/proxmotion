@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { reactive } from 'vue';
+import OsIcon from '../../../components/OsIcon.vue';
+import OsIconPicker from '../../../components/OsIconPicker.vue';
 import {
     useOsTemplates,
     type OsTemplatesProps,
@@ -81,7 +83,8 @@ const check = reactive(
                 :key="t.uuid"
                 class="flex flex-wrap gap-3"
             >
-                <strong>{{ t.name }}</strong>{{ ui.systemOf(t) }}
+                <OsIcon :icon="t.icon" /><strong>{{ t.name }}</strong
+                >{{ ui.systemOf(t) }}
                 {{ ui.mappedLabel(t) }}
                 <Link :href="catalogLinks.scripts(t.uuid)">{{
                     $t('Scripts')
@@ -185,6 +188,12 @@ const check = reactive(
                             />{{ t.cluster }} #{{ t.vmid }}</label
                         >
                     </fieldset>
+                    <OsIconPicker
+                        :form="ui.form"
+                        :presets="iconPresets"
+                        :current="ui.editing"
+                        :inherited="ui.inheritedIcon"
+                    />
                     <p
                         role="alert"
                         v-for="(message, key) in ui.form.errors"
@@ -271,7 +280,9 @@ const check = reactive(
                 {{ $t('Add operating system') }}
             </button>
             <article v-for="s in systems" :key="s.id" class="grid gap-2">
-                <h2>{{ s.name }}</h2>
+                <h2 class="flex items-center gap-2">
+                    <OsIcon :icon="s.icon" />{{ s.name }}
+                </h2>
                 <button type="button" @click="systemsUi.openSystem(s)">
                     {{ $t('Edit') }}</button
                 ><button type="button" @click="systemsUi.openVersion(s)">
@@ -335,6 +346,12 @@ const check = reactive(
                             </option>
                         </select></label
                     >
+                    <OsIconPicker
+                        :form="systemsUi.system"
+                        :presets="iconPresets"
+                        :current="systemsUi.editing"
+                        :inherited="systemsUi.inheritedIcon"
+                    />
                     <p
                         role="alert"
                         v-for="(message, key) in systemsUi.system.errors"

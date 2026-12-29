@@ -16,6 +16,7 @@ import {
 import { store } from '@/routes/admin/servers';
 import { containerTemplates } from '@/routes/admin/nodes';
 import { NETWORK_MODELS } from '@/types/admin';
+import type { OsIcon } from '@/lib/osIcons';
 import type {
     Ipv4PoolOption,
     NetworkModel,
@@ -35,7 +36,7 @@ export type Props = {
     placementGroups: PlacementGroupOption[];
     ipv4Pools: Ipv4PoolOption[];
     /** Inactive ones make a test server without a billing system (docs/adr/0024 §8). */
-    osTemplates: (Option & { active: boolean })[];
+    osTemplates: (Option & { active: boolean; icon?: OsIcon })[];
     /** Preselected by ?os_template= (a template checked without a running server). */
     selectedOsTemplate?: string | null;
     apps: OrderedAppOption[];
@@ -226,6 +227,13 @@ export function useCreate(props: Readonly<Props>) {
     // The templates the chosen package's servers may use (docs/adr/0040).
     const allowedOsTemplates = computed(() =>
         templatesFor(props.osTemplates, chosenPackage.value),
+    );
+
+    const osIcon = computed(
+        () =>
+            allowedOsTemplates.value.find(
+                (option) => option.value === form.os_template,
+            )?.icon ?? null,
     );
 
     // Choosing a package that does not allow the selected template moves to one it does.
@@ -556,6 +564,7 @@ export function useCreate(props: Readonly<Props>) {
         hostnameTemplate,
         generatedHostname,
         allowedOsTemplates,
+        osIcon,
         modelOptions,
         size,
         ipv4Count,

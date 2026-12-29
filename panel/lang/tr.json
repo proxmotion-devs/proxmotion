@@ -5482,5 +5482,15 @@
     "Where the everyday tasks of a server are shown. The dock needs a wide window.": "Bir sunucunun günlük işlemlerinin gösterildiği yer. Yan panel geniş bir pencere gerektirir.",
     "Buttons inside a card": "Kart içinde düğmeler",
     "Dock on the right": "Sağda yan panel",
-    "Rounded corners": "Köşe yuvarlaklığı"
+    "Rounded corners": "Köşe yuvarlaklığı",
+    "Icon": "Simge",
+    "Built-in": "Hazır",
+    "Web address": "Web adresi",
+    "Picture": "Resim",
+    "SVG, PNG or WebP, at most 512 KB. Scripts and links in an SVG are removed.": "SVG, PNG veya WebP; en fazla 512 KB. SVG içindeki betikler ve bağlantılar kaldırılır.",
+    "Without a new file the uploaded icon stays.": "Yeni dosya seçilmezse yüklü simge kalır.",
+    "HTTPS only. Every browser that shows the icon loads it from there, customers included, so that site sees their addresses. Uploading avoids this.": "Yalnızca HTTPS. Simgeyi gösteren her tarayıcı, müşterilerinki dahil, onu oradan yükler; o site de adreslerini görür. Dosya yüklemek bunu önler.",
+    "Choose an SVG, or a PNG or WebP between 16 and 1024 pixels.": "Bir SVG ya da 16 ile 1024 piksel arasında bir PNG veya WebP seçin.",
+    "Choose a picture.": "Bir resim seçin.",
+    "Enter an address that starts with https://.": "https:// ile başlayan bir adres girin."
 }

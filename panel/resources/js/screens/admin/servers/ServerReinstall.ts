@@ -3,12 +3,13 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
 import type { OrderedAppOption } from '@/types/admin';
 import { reinstall as send } from '@/routes/admin/servers';
+import type { OsIcon } from '@/lib/osIcons';
 import { confirmsHostname } from '@/lib/hostname';
 export type ServerReinstallProps = {
     server: string;
     hostname: string;
     options: {
-        osTemplates: { value: string; label: string }[];
+        osTemplates: { value: string; label: string; icon?: OsIcon }[];
         /** The template the server runs now, when it is still offered. */
         current?: string | null;
         apps: OrderedAppOption[];
@@ -82,5 +83,12 @@ export function useServerReinstall(props: Readonly<ServerReinstallProps>) {
         });
     };
 
-    return { open, templateOptions, form, submit };
+    const osIcon = computed(
+        () =>
+            props.options.osTemplates.find(
+                (option) => option.value === form.os_template,
+            )?.icon ?? null,
+    );
+
+    return { open, templateOptions, osIcon, form, submit };
 }

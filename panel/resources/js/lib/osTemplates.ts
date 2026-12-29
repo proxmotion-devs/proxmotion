@@ -4,6 +4,7 @@
  * are offered on.
  */
 
+import type { OsIcon, OsIconChoice } from '@/lib/osIcons';
 import type { KernelFamily, OsPlatform } from '@/types/admin';
 
 export const kernelFamilyLabels = {
@@ -50,7 +51,8 @@ export type OperatingSystem = {
     /** Apps ticked for any of its versions. */
     apps: number;
     versions: SystemVersion[];
-};
+    icon: OsIcon;
+} & OsIconChoice;
 
 /** "Ubuntu 24.04". */
 export function versionLabel(

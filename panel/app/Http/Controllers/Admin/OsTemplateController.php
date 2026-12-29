@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Apps\AppSystems;
+use App\Domain\Infrastructure\OsIcons;
 use App\Domain\Infrastructure\OsReleaseCheck;
 use App\Domain\Infrastructure\OsReleaseUnavailable;
 use App\Domain\Infrastructure\TemplateNameGuess;
@@ -55,6 +56,7 @@ class OsTemplateController extends Controller
 
         return Inertia::render('admin/os-templates/Index', [
             'section' => $section,
+            'iconPresets' => OsIcons::presets(),
             'containerTemplates' => fn () => $section !== 'lxc' ? [] : ContainerTemplate::query()->with('archives:id')->orderBy('name')->orderBy('id')->get()
                 ->map(fn (ContainerTemplate $template) => [
                     ...$template->only(['uuid', 'name', 'operating_system_version_id', 'is_active']),
@@ -78,7 +80,7 @@ class OsTemplateController extends Controller
                     ];
                 }),
             'templates' => OsTemplate::query()
-                ->with('proxmoxTemplates:id')
+                ->with(['proxmoxTemplates:id', 'osVersion.operatingSystem'])
                 ->orderBy('sort_order')
                 ->orderBy('name')
                 ->get()
@@ -92,6 +94,8 @@ class OsTemplateController extends Controller
                     'is_active' => $template->is_active,
                     'clone_mode' => $template->clone_mode->value,
                     'sort_order' => $template->sort_order,
+                    'icon' => OsIcons::forTemplate($template),
+                    ...$template->only(['icon_source', 'icon_value']),
                     'proxmox_template_ids' => $template->proxmoxTemplates->pluck('id'),
                 ]),
             'proxmoxTemplates' => $proxmoxTemplates->map(fn (ProxmoxTemplate $template) => [
@@ -131,6 +135,8 @@ class OsTemplateController extends Controller
                 'name' => $system->name,
                 'platform' => $system->platform->value,
                 'kernel_family' => $system->kernel_family->value,
+                'icon' => OsIcons::forSystem($system),
+                ...$system->only(['icon_source', 'icon_value']),
                 'supports_lxc' => $system->supportsContainers(),
                 'apps' => (int) $systemApps->get($system->id, 0),
                 'versions' => $versions->where('operating_system_id', $system->id)->map(fn (OperatingSystemVersion $version) => [
@@ -206,7 +212,7 @@ class OsTemplateController extends Controller
     public function store(OsTemplateRequest $request): RedirectResponse
     {
         $template = DB::transaction(function () use ($request) {
-            $template = OsTemplate::create($request->templateData());
+            $template = OsTemplate::create([...$request->templateData(), ...$request->iconData()]);
             $template->proxmoxTemplates()->sync($request->array('proxmox_template_ids'));
             AuditLog::record('os_template.created', $request->user(), $template, ['name' => $template->name], $request->ip());
 
@@ -226,7 +232,7 @@ class OsTemplateController extends Controller
         $cloneMode = $osTemplate->clone_mode;
 
         DB::transaction(function () use ($request, $osTemplate) {
-            $osTemplate->update($request->templateData());
+            $osTemplate->update([...$request->templateData(), ...$request->iconData()]);
             $osTemplate->proxmoxTemplates()->sync($request->array('proxmox_template_ids'));
             AuditLog::record('os_template.updated', $request->user(), $osTemplate, ['name' => $osTemplate->name], $request->ip());
         });

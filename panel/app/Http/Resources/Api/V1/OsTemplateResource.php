@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Api\V1;
 
 use App\Domain\Infrastructure\Distributions;
+use App\Domain\Infrastructure\OsIcons;
 use App\Models\OsTemplate;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -30,6 +31,7 @@ class OsTemplateResource extends JsonResource
             'distribution' => $this->distribution,
             'distribution_version' => $this->version,
             'os_family' => $this->family->value,
+            'icon_url' => OsIcons::forTemplate($this->resource)['url'],
         ];
     }
 }

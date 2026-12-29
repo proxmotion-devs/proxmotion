@@ -17,6 +17,9 @@ const template: OsTemplate = {
     clone_mode: 'full',
     sort_order: 0,
     proxmox_template_ids: [],
+    icon: { url: null, fallback: null },
+    icon_source: null,
+    icon_value: null,
 };
 
 const result: OsReleaseResult = {

@@ -493,6 +493,8 @@ Operating systems are the administrators' own list ([ADR 0026](../adr/0026-opera
 
 Apps are offered on the versions administrators tick for each app, on the editor's *Requirements* tab or with *Choose systems* on the *Apps* page; a tick is saved at once, no publishing needed. What a recipe says it runs on is only a suggestion there (*Tick the suggested ones*).
 
+**Icons.** Systems and templates show an icon in their lists, in the server wizard, when reinstalling and on the server page, and `GET /api/v1/os-templates` gives it as `icon_url`. Well-known distributions and Windows have a built-in one; each system or template can use another built-in icon, an uploaded SVG, PNG or WebP, or an HTTPS address ([ADR 0114](../adr/0114-icons-of-operating-systems.md)).
+
 **Name guess.** When templates are found on Proxmox, the panel guesses the distribution and version from the template's name and fills in the form.
 
 **Check against a server.** For a Linux template, the panel reads `/etc/os-release` of one of its active servers through the guest agent and fills the edit form with what it finds (never saving automatically).

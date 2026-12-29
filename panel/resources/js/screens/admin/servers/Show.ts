@@ -30,6 +30,7 @@ import {
 } from '@/routes/admin/servers';
 import { show as showPool } from '@/routes/admin/ip-pools';
 import { NETWORK_MODELS } from '@/types/admin';
+import type { OsIcon } from '@/lib/osIcons';
 import type {
     AddressPoolOption,
     RefusedPool,
@@ -118,6 +119,8 @@ export type Props = {
         location: string;
         package: string | null;
         os_template: string | null;
+        /** The icon of its OS template (docs/adr/0114). */
+        os_icon?: OsIcon | null;
         platform: OsPlatform;
         addresses: ServerAddress[];
         /** Why anti-spoofing cannot work on its cluster (docs/adr/0033). */

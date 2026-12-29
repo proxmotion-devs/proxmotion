@@ -1,6 +1,6 @@
 # Panel backups
 
-Proxmotion can back up its own state: the database, the branding images and the uploaded theme packages ([ADR 0068](../adr/0068-panel-backups.md)). These backups are separate from the server backups that vzdump writes on Proxmox ([ADR 0051](../adr/0051-snapshots-and-backups.md)). A panel backup holds no VM disk.
+Proxmotion can back up its own state: the database, the branding images, the uploaded icons of operating systems and the uploaded theme packages ([ADR 0068](../adr/0068-panel-backups.md)). These backups are separate from the server backups that vzdump writes on Proxmox ([ADR 0051](../adr/0051-snapshots-and-backups.md)). A panel backup holds no VM disk.
 
 *Türkçe: [tr/panel-backups.md](tr/panel-backups.md)*
 
@@ -103,7 +103,7 @@ A failed scheduled or pre-update backup sends the *A scheduled or pre-update pan
 
 ## 6. Restoring
 
-A restore replaces every record of the panel and the branding and theme files with the backup. Changes made since the backup was taken are lost. It does not change anything on Proxmox: servers created since then still exist there and show up as drift after the next sync.
+A restore replaces every record of the panel and the branding, icon and theme files with the backup. Changes made since the backup was taken are lost. It does not change anything on Proxmox: servers created since then still exist there and show up as drift after the next sync.
 
 ```bash
 php artisan panel-backups:restore proxmotion-20270110T023000Z-<uuid>.pmxbackup

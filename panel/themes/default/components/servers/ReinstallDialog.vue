@@ -2,6 +2,7 @@
 import { RefreshCw } from '@lucide/vue';
 import FormField from '@/components/admin/FormField.vue';
 import HostnameConfirmField from '@/components/admin/HostnameConfirmField.vue';
+import OsIcon from '@/components/admin/OsIcon.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import OrderedAppFields from '@/components/servers/OrderedAppFields.vue';
 import { Button } from '@/components/ui/button';
@@ -20,7 +21,8 @@ import {
     type ServerReinstallProps,
 } from '@proxmotion/theme-sdk';
 const props = defineProps<ServerReinstallProps>();
-const { open, templateOptions, form, submit } = useServerReinstall(props);
+const { open, templateOptions, osIcon, form, submit } =
+    useServerReinstall(props);
 </script>
 
 <template>
@@ -68,11 +70,15 @@ const { open, templateOptions, form, submit } = useServerReinstall(props);
                     for="os_template"
                     :error="form.errors.os_template"
                 >
-                    <NativeSelect
-                        id="os_template"
-                        v-model="form.os_template"
-                        :options="templateOptions"
-                    />
+                    <div class="flex items-center gap-2">
+                        <OsIcon :icon="osIcon" class="size-7" />
+                        <NativeSelect
+                            id="os_template"
+                            v-model="form.os_template"
+                            class="flex-1"
+                            :options="templateOptions"
+                        />
+                    </div>
                 </FormField>
 
                 <OrderedAppFields

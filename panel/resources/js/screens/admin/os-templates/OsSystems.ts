@@ -8,6 +8,8 @@ import {
     destroy as destroyVersion,
     store as storeVersion,
 } from '@/routes/admin/operating-systems/versions';
+import { osIconFields, submitWithIcon } from '@/lib/osIcons';
+import type { OsIcon } from '@/lib/osIcons';
 import type { KernelFamily } from '@/types/admin';
 import { fields } from '../infrastructure';
 
@@ -24,7 +26,18 @@ export function useOperatingSystems() {
     const system = useForm({
         name: '',
         kernel_family: null as KernelFamily | null,
+        ...osIconFields(),
     });
+
+    /** What the system shows without an icon of its own. */
+    const inheritedIcon = computed<OsIcon | null>(() =>
+        editing.value
+            ? {
+                  url: editing.value.icon.fallback,
+                  fallback: editing.value.icon.fallback,
+              }
+            : null,
+    );
 
     const openSystem = (entry: OperatingSystem | null) => {
         editing.value = entry;
@@ -32,6 +45,7 @@ export function useOperatingSystems() {
         system.defaults({
             name: entry?.name ?? '',
             kernel_family: entry?.kernel_family ?? null,
+            ...osIconFields(entry),
         });
         system.reset();
         systemOpen.value = true;
@@ -42,10 +56,14 @@ export function useOperatingSystems() {
             return;
         }
 
-        system.submit(editing.value ? update(editing.value.id) : store(), {
-            preserveScroll: true,
-            onSuccess: () => (systemOpen.value = false),
-        });
+        submitWithIcon(
+            system,
+            editing.value ? update(editing.value.id) : store(),
+            {
+                preserveScroll: true,
+                onSuccess: () => (systemOpen.value = false),
+            },
+        );
     };
 
     // --- A version --------------------------------------------------------
@@ -138,7 +156,14 @@ export function useOperatingSystems() {
         familyOptions,
         systemOpen,
         editing,
-        system: fields(system, ['name', 'kernel_family']),
+        system: fields(system, [
+            'name',
+            'kernel_family',
+            'icon_source',
+            'icon_value',
+            'icon_file',
+        ]),
+        inheritedIcon,
         openSystem,
         saveSystem,
         versionOpen,

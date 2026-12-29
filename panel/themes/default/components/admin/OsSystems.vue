@@ -5,24 +5,31 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
 import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
+import OsIcon from '@/components/admin/OsIcon.vue';
+import OsIconPicker from '@/components/admin/OsIconPicker.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
     useOperatingSystems,
     type OperatingSystem,
+    type OsIconPickerProps,
 } from '@proxmotion/theme-sdk';
 
 /**
  * The administrators' operating systems and their versions (docs/adr/0026):
  * OS templates are of one of these versions, and apps are ticked for them.
  */
-defineProps<{ systems: OperatingSystem[] }>();
+defineProps<{
+    systems: OperatingSystem[];
+    iconPresets: OsIconPickerProps['presets'];
+}>();
 
 const {
     familyOptions,
     systemOpen,
     editing,
     system,
+    inheritedIcon,
     openSystem,
     saveSystem,
     versionOpen,
@@ -93,10 +100,13 @@ const {
                 class="flex flex-wrap items-center gap-x-4 gap-y-2 py-2"
                 :data-test="`os-system-${entry.id}`"
             >
-                <div class="min-w-32">
-                    <div class="text-sm font-medium">{{ entry.name }}</div>
-                    <div class="text-xs text-muted-foreground">
-                        {{ kernelFamilyLabels[entry.kernel_family] }}
+                <div class="flex min-w-32 items-center gap-2.5">
+                    <OsIcon :icon="entry.icon" class="size-7" />
+                    <div>
+                        <div class="text-sm font-medium">{{ entry.name }}</div>
+                        <div class="text-xs text-muted-foreground">
+                            {{ kernelFamilyLabels[entry.kernel_family] }}
+                        </div>
                     </div>
                 </div>
                 <div class="flex flex-1 flex-wrap items-center gap-1.5">
@@ -193,6 +203,12 @@ const {
                 required
             />
         </FormField>
+        <OsIconPicker
+            :form="system"
+            :presets="iconPresets"
+            :current="editing"
+            :inherited="inheritedIcon"
+        />
     </FormDialog>
 
     <ConfirmDialog

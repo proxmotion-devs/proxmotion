@@ -2963,6 +2963,17 @@ Checked on 2026-12-29 (1.1.0-beta.27, development stack, headless Chrome).
 - [x] **TS3** — The form and *Rounded corners* on Default and Compass.
 - [ ] **TS4** — A signed theme package with settings of its own, updated to a version that drops one.
 
+### 20.2ai Icons of operating systems (ADR 0114)
+
+Checked on 2026-12-29 (1.1.0-beta.28, development stack, headless Chrome).
+
+- [x] **OI1** — A built-in icon, an upload and an address chosen for a system, shown in the lists and on the server page, set back to the default, and the replaced file gone from the disk. The icon of the chosen system in the reinstall dialog.
+- [x] **OI2** — An SVG with a script uploaded: the script is gone from the served file, which runs nothing when opened directly.
+- [x] **OI3** — An address that does not answer shows the built-in icon.
+- [x] **OI4** — The lists and forms on Compass and Harbor, without saving there.
+- [ ] **OI5** — A panel backup with uploaded icons restored.
+- [x] **OI6** — A template's own icon saved, shown for it in the list and in the server wizard, and set back to the default.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

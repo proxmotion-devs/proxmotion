@@ -23,6 +23,7 @@ vi.mock('@inertiajs/vue3', () => ({
             clearErrors: () => {},
             defaults: () => {},
             reset: () => {},
+            transform: () => {},
             submit: () => {},
         }),
 }));
@@ -35,6 +36,9 @@ const ubuntu: OperatingSystem = {
     platform: 'linux',
     kernel_family: 'linux',
     supports_lxc: true,
+    icon: { url: null, fallback: null },
+    icon_source: null,
+    icon_value: null,
     apps: 3,
     versions: [
         { id: 11, version: '24.04', templates: 0, apps: 2 },
@@ -45,7 +49,7 @@ const ubuntu: OperatingSystem = {
 
 const mountSystems = () =>
     mount(OsSystems, {
-        props: { systems: [ubuntu] },
+        props: { systems: [ubuntu], iconPresets: [] },
         global: { mocks: { $t: replace } },
         attachTo: document.body,
     });

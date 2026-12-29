@@ -144,6 +144,8 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useObservedAddresses',
         'useOperatingSystems',
         'useOrderedApp',
+        'useOsIcon',
+        'useOsIconPicker',
         'useOsReleaseCheck',
         'useOsTemplates',
         'usePackageCatalog',

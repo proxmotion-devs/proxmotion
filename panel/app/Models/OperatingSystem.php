@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Domain\Infrastructure\Distributions;
 use App\Enums\KernelFamily;
 use App\Enums\OsPlatform;
+use App\Models\Concerns\HasOsIcon;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -29,9 +30,11 @@ use Illuminate\Support\Str;
  * @property Carbon|null $updated_at
  * @property-read Collection<int, OperatingSystemVersion> $versions
  */
-#[Fillable(['name', 'kernel_family', 'sort_order'])]
+#[Fillable(['name', 'kernel_family', 'sort_order', 'icon_source', 'icon_value'])]
 class OperatingSystem extends Model
 {
+    use HasOsIcon;
+
     protected static function booted(): void
     {
         static::creating(function (OperatingSystem $system) {

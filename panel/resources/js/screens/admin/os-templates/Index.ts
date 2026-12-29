@@ -9,6 +9,8 @@ import {
     versionOptions,
 } from '@/lib/osTemplates';
 import type { OperatingSystem } from '@/lib/osTemplates';
+import { osIconFields, submitWithIcon } from '@/lib/osIcons';
+import type { OsIconPreset } from '@/lib/osIcons';
 import { destroy, store, update } from '@/routes/admin/os-templates';
 import type {
     CloneMode,
@@ -36,6 +38,8 @@ export type Props = {
     found: FoundTemplate[];
     systems: OperatingSystem[];
     section: 'vm' | 'lxc' | 'systems';
+    /** The built-in icons (docs/adr/0114). */
+    iconPresets: OsIconPreset[];
     containerTemplates: ContainerTemplate[];
     containerArchives: ContainerArchive[];
 };
@@ -113,6 +117,7 @@ export function useIndex(props: Readonly<Props>) {
         clone_mode: 'full' as CloneMode,
         sort_order: 0,
         proxmox_template_ids: [] as number[],
+        ...osIconFields(),
     });
     const canSubmit = computed(() =>
         osOptions.value.some(
@@ -127,6 +132,13 @@ export function useIndex(props: Readonly<Props>) {
             form.clearErrors('operating_system_version_id');
         }
     }
+
+    /** The icon of the chosen system, which a template without its own shows. */
+    const inheritedIcon = computed(
+        () =>
+            findVersion(props.systems, form.operating_system_version_id)?.system
+                .icon ?? null,
+    );
 
     const suggestion = () => {
         const found = findVersion(
@@ -173,6 +185,7 @@ export function useIndex(props: Readonly<Props>) {
                     found?.proxmox_template_ids ??
                     []),
             ],
+            ...osIconFields(template),
         });
         form.reset();
         suggested = suggestion();
@@ -216,10 +229,14 @@ export function useIndex(props: Readonly<Props>) {
             return;
         }
 
-        form.submit(editing.value ? update(editing.value.uuid) : store(), {
-            preserveScroll: true,
-            onSuccess: () => (dialogOpen.value = false),
-        });
+        submitWithIcon(
+            form,
+            editing.value ? update(editing.value.uuid) : store(),
+            {
+                preserveScroll: true,
+                onSuccess: () => (dialogOpen.value = false),
+            },
+        );
     };
     const remove = (uuid: string, finish: () => void) =>
         router.visit(destroy(uuid), { preserveScroll: true, onFinish: finish });
@@ -241,7 +258,11 @@ export function useIndex(props: Readonly<Props>) {
             'clone_mode',
             'sort_order',
             'proxmox_template_ids',
+            'icon_source',
+            'icon_value',
+            'icon_file',
         ]),
+        inheritedIcon,
         canSubmit,
         changePlatform,
         openForm,

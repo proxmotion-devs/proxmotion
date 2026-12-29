@@ -2,10 +2,12 @@
 
 use App\Domain\Errors\ErrorContext;
 use App\Domain\Errors\ErrorRecorder;
+use App\Domain\Infrastructure\OsIcons;
 use App\Domain\Settings\Branding;
 use App\Http\Controllers\Admin\ThemeAssetController;
 use App\Http\Controllers\BrandingFileController;
 use App\Http\Controllers\DownloadBackupController;
+use App\Http\Controllers\OsIconController;
 use App\Http\ErrorPages;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\AuthenticateConsoleProxy;
@@ -72,6 +74,11 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::get('branding/{file}', BrandingFileController::class)
                 ->where('file', Branding::FILE_PATTERN)
                 ->name('branding.image');
+
+            // Uploaded icons of operating systems (docs/adr/0114), also shown by billing systems.
+            Route::get('os-icons/{file}', OsIconController::class)
+                ->where('file', OsIcons::FILE_PATTERN)
+                ->name('os-icon');
 
             // The proxy first, then its own limiter: every console's heartbeat comes from the
             // proxy's one address, so a shared per-address limit capped the sessions.
