@@ -34,6 +34,11 @@ class CheckExtension extends Command
         if (is_file($path)) {
             return $this->package($packages, $path);
         }
+        if (! is_file($path.'/'.ExtensionManifest::FILE)) {
+            $this->components->error("There is no package and no directory with an extension.json at {$path}.");
+
+            return self::FAILURE;
+        }
 
         try {
             $manifest = ExtensionManifest::parse((string) @file_get_contents($path.'/'.ExtensionManifest::FILE));
