@@ -19,6 +19,7 @@ final class Reports
         'servers' => ServerInventoryReport::class,
         'operations' => OperationsReport::class,
         'devices' => DeviceReport::class,
+        'energy' => EnergyReport::class,
     ];
 
     public static function make(string $key): Report

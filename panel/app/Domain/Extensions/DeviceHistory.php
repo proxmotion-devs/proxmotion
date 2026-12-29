@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Extensions;
 
+use App\Domain\Energy\EnergyRecorder;
 use App\Models\ExtensionDevice;
 use App\Models\ExtensionReading;
 use App\Support\Time\PanelTime;
@@ -29,7 +30,7 @@ final class DeviceHistory
      *
      * @param  list<Metric>  $metrics
      */
-    public function record(ExtensionDevice $device, array $metrics, CarbonInterface $at): void
+    public function record(ExtensionDevice $device, array $metrics, CarbonInterface $at, ?int $interval = null): void
     {
         if ($metrics === []) {
             return;
@@ -42,6 +43,8 @@ final class DeviceHistory
         }
         // An object even when its keys are numbers: series() asks for members.
         $raw->forceFill(['figures' => (object) $values])->save();
+
+        (new EnergyRecorder)->record($device, $metrics, $at, $interval);
 
         foreach ([ExtensionReading::HOUR => $at->startOfHour(), ExtensionReading::DAY => PanelTime::local($at)->startOfDay()->utc()] as $resolution => $start) {
             $row = $this->row($device, $resolution, $start);

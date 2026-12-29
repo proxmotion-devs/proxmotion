@@ -306,6 +306,11 @@ final class RoutePermissions
             'admin.settings.test-email' => P::SettingsManage,
             'admin.themes.index' => P::ThemesManage,
             'admin.themes.store' => P::ThemesManage,
+            'admin.energy.index' => P::EnergyView,
+            'admin.energy.source' => P::EnergyManage,
+            'admin.energy.store' => P::EnergyManage,
+            'admin.energy.update' => P::EnergyManage,
+            'admin.energy.destroy' => P::EnergyManage,
             'admin.devices.index' => P::ExtensionsView,
             'admin.extensions.index' => P::ExtensionsView,
             'admin.extensions.unlock' => P::ExtensionsManage,
@@ -362,6 +367,10 @@ final class RoutePermissions
     public static function allows(Request $request, callable $has): bool
     {
         $name = $request->route()?->getName();
+        if (in_array($name, ['admin.reports.show', 'admin.reports.csv'], true) && $request->route('report') === 'energy' && ! $has(P::EnergyView)) {
+            return false;
+        }
+
         $rule = is_string($name) ? (self::map()[$name] ?? null) : null;
 
         return match (true) {

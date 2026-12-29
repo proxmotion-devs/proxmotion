@@ -14,6 +14,7 @@ import { index as apps } from '@/routes/admin/apps';
 import { index as users } from '@/routes/admin/users';
 import { edit as themes } from '@/routes/appearance';
 import { index as devices } from '@/routes/admin/devices';
+import { index as energy } from '@/routes/admin/energy';
 import { index as extensions } from '@/routes/admin/extensions';
 import { index as updates } from '@/routes/admin/updates';
 import { index as panelBackups } from '@/routes/admin/panel-backups';
@@ -55,6 +56,7 @@ const pages = {
     themes,
     extensions,
     devices,
+    energy,
     updates,
     'panel-backups': panelBackups,
     settings,

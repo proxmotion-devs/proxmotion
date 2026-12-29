@@ -46,6 +46,12 @@ export const REPORTS = [
         description:
             'Device inventory and figures from the last successful reading.',
     },
+    {
+        key: 'energy',
+        title: 'Energy',
+        description:
+            'Daily consumption and cost per device in the panel time zone.',
+    },
 ] as const;
 
 export type ReportKey = (typeof REPORTS)[number]['key'];

@@ -42,6 +42,7 @@ import {
 } from '@/routes/admin/settings';
 import { index as users } from '@/routes/admin/users';
 import { index as devices } from '@/routes/admin/devices';
+import { index as energy } from '@/routes/admin/energy';
 import { index as extensions } from '@/routes/admin/extensions';
 import { index as themes } from '@/routes/admin/themes';
 export type NavigationItem = {
@@ -122,6 +123,10 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         items: REPORTS.map((report) => ({
                             title: report.title,
                             href: reportPage(report.key),
+                            permission:
+                                report.key === 'energy'
+                                    ? 'energy.view'
+                                    : undefined,
                         })),
                     },
                 ],
@@ -228,6 +233,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                 title: 'Monitoring',
                 items: [
                     { title: 'Notifications', href: notices() },
+                    {
+                        title: 'Energy',
+                        href: energy(),
+                        permission: 'energy.view',
+                    },
                     {
                         title: 'Errors',
                         href: errors(),

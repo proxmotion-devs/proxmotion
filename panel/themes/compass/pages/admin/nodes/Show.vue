@@ -6,6 +6,7 @@ import {
     useFormatters,
     deviceStatus,
     useMetricFormat,
+    useEnergyFormat,
     screenLinks,
     overview,
     useNodeDetails,
@@ -28,6 +29,7 @@ const { t: $tConfirm } = useLocale();
 const props = defineProps<NodeDetailsProps>();
 const { healthLabel, healthTone } = overview;
 const formatMetric = useMetricFormat();
+const { decimal, costs, quality } = useEnergyFormat();
 const { reload, reloading, showRange, memoryPercent } = useNodeDetails(props);
 const { can } = usePermissions();
 const { formatDateTime } = useFormatters();
@@ -149,6 +151,25 @@ const { formatDateTime } = useFormatters();
                 </p>
             </template>
         </section>
+        <p v-if="energy" class="text-sm tabular-nums" data-test="node-energy">
+            <Link
+                :href="screenLinks.energy()"
+                class="font-medium hover:underline"
+            >
+                {{ $t('Energy') }}
+            </Link>
+            · {{ $t('This month') }} · {{ decimal(energy.kwh) }} kWh
+            <span v-if="energy.amounts.length">
+                ·
+                <template
+                    v-if="energy.amounts.some((amount) => amount.currency)"
+                    >{{ $t('Gross') }}</template
+                >
+                {{ costs(energy) }}
+            </span>
+            <span v-if="quality(energy)"> · {{ quality(energy) }} </span>
+        </p>
+
         <section
             v-if="hardware?.length"
             class="grid gap-3"

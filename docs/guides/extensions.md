@@ -88,6 +88,9 @@ All classes are in `Proxmotion\Extension`; the panel provides them.
 - Units: `celsius`, `percent`, `rpm`, `watt`, `kwh`, `volt`, `ampere`, `bytes`, `bytes_per_second`,
   `seconds`, `count`. Kinds of parts: `cpu`, `memory`, `temperature`, `fan`, `psu`, `disk`, `raid`,
   `volume`, `network`, `battery`, `system`, `other`. Health: `ok`, `warning`, `critical`, `unknown`.
+- *Energy* ([guide](energy.md)) uses two keys by itself: `energy.consumed_kwh` (`kwh`), a meter that only
+  counts up, and `power.input_watts` (`watt`), the power drawn from the mains. Use them for the whole device
+  only, never for one power supply or for the DC side.
 - Labels and problems are English. `lang/tr.json` maps them to Turkish: `{ "Inlet": "Giriş" }`.
 - `remember()` keeps up to 64 KB for the next reading, for example the last counter.
 - Throw `CollectFailed` with one sentence for the administrator. An unanswered request and a refused

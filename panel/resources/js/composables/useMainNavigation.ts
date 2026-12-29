@@ -1,5 +1,6 @@
 import {
     Activity,
+    Zap,
     Bell,
     AppWindow,
     CircleAlert,
@@ -65,6 +66,7 @@ const icons: Record<string, NavItem['icon']> = {
     Themes: Palette,
     Extensions: Puzzle,
     Devices: Cpu,
+    Energy: Zap,
     'Panel settings': Settings,
     Help: LifeBuoy,
 };

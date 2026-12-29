@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Extensions;
 
+use App\Domain\Energy\EnergyRecorder;
 use App\Models\Extension;
 use App\Models\ExtensionDevice;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +41,7 @@ final class Devices
             // Another device answers at another address: what the extension remembered is not its own.
             $moved = $device->exists && ($device->host !== $entered['host'] || $device->port !== $entered['port'] || $device->public_key !== $entered['public_key']);
             $device->forceFill([
-                ...$entered, ...($moved ? ['state' => null] : []),
+                ...$entered, ...($moved ? ['state' => null, ...EnergyRecorder::BOUNDARY] : []),
                 'status' => ExtensionDevice::WAITING, 'error' => null, 'claimed_until' => null, 'read_requested' => false, 'next_read_at' => now(),
             ])->save();
 

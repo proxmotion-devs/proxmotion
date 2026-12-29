@@ -3,6 +3,7 @@ import { useFormatters, overview } from '@proxmotion/theme-sdk';
 import {
     deviceStatus,
     useMetricFormat,
+    useEnergyFormat,
     screenLinks,
     type NodeDetailsProps,
     useNodeDetails,
@@ -25,6 +26,7 @@ import Heading from '@/components/Heading.vue';
 const props = defineProps<NodeDetailsProps>();
 const { healthLabel, healthTone } = overview;
 const formatMetric = useMetricFormat();
+const { decimal, costs, quality } = useEnergyFormat();
 const { reloading, reload, showRange, figures, memoryPercent, show } =
     useNodeDetails(props);
 const { formatBitRate, formatBytes, formatDateTime, formatPercent } =
@@ -195,6 +197,25 @@ const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
         <ResourceCharts :history="history" :range="range" />
 
         <NodeSystemCard v-if="system" :system="system" :node-uuid="node.uuid" />
+
+        <p v-if="energy" class="text-sm tabular-nums" data-test="node-energy">
+            <Link
+                :href="screenLinks.energy()"
+                class="font-medium hover:underline"
+            >
+                {{ $t('Energy') }}
+            </Link>
+            · {{ $t('This month') }} · {{ decimal(energy.kwh) }} kWh
+            <span v-if="energy.amounts.length">
+                ·
+                <template
+                    v-if="energy.amounts.some((amount) => amount.currency)"
+                    >{{ $t('Gross') }}</template
+                >
+                {{ costs(energy) }}
+            </span>
+            <span v-if="quality(energy)"> · {{ quality(energy) }} </span>
+        </p>
 
         <section
             v-if="hardware?.length"

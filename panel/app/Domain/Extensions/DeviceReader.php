@@ -136,7 +136,7 @@ final readonly class DeviceReader
             $changes = ['status' => ExtensionDevice::BLOCKED, 'error' => $e->problems[0]];
         }
 
-        $pending = DB::transaction(function () use ($device, $version, $token, $changes, $found): ?bool {
+        $pending = DB::transaction(function () use ($device, $version, $token, $changes, $found, $manifest): ?bool {
             $current = ExtensionDevice::query()->lockForUpdate()->find($device->id);
             // Whatever was changed, disabled, updated or removed meanwhile: this reading belongs to the time before.
             if ($current === null || ! $current->is_enabled || $current->claimed_until === null || $current->claim !== $token
@@ -151,7 +151,7 @@ final readonly class DeviceReader
             DeviceAlerts::record($current, $previous);
             $current->save();
             if ($found !== null) {
-                $this->history->record($current, $found->metrics, now());
+                $this->history->record($current, $found->metrics, $changes['read_at'] ?? now(), $manifest->intervalSeconds);
             }
 
             return $current->pending_notices !== null;

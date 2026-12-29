@@ -97,6 +97,8 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useDisks',
         'useDnsProviders',
         'useDriftActions',
+        'useEnergy',
+        'useEnergyFormat',
         'useErrorCenter',
         'useErrorDetails',
         'useErrorPage',
