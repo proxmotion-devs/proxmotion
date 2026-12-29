@@ -538,18 +538,32 @@ add_repository() {
     local name="$1" key_url="$2" line="$3"
     local keyring="/etc/apt/keyrings/$name.gpg" list="/etc/apt/sources.list.d/$name.list"
 
+    # Moved into place only when complete.
     if [ ! -f "$keyring" ]; then
-        curl -fsSL "$key_url" | gpg --dearmor --yes -o "$keyring"
-        chmod 0644 "$keyring"
+        curl -fsSL "$key_url" | gpg --dearmor --yes -o "$keyring.new"
+        chmod 0644 "$keyring.new"
+        mv -f "$keyring.new" "$keyring"
     fi
 
     printf 'deb [signed-by=%s] %s\n' "$keyring" "$line" > "$list"
+}
+
+# Installers before 1.1.0 left an empty key behind when its download failed. apt then refuses
+# every update, so such a repository is taken away and added again.
+drop_keyless_repositories() {
+    local name
+    for name in sury-php mariadb nodesource; do
+        if [ -f "/etc/apt/keyrings/$name.gpg" ] && [ ! -s "/etc/apt/keyrings/$name.gpg" ]; then
+            rm -f "/etc/apt/keyrings/$name.gpg" "/etc/apt/sources.list.d/$name.list"
+        fi
+    done
 }
 
 install_packages() {
     log "Installing packages"
     export DEBIAN_FRONTEND=noninteractive
 
+    drop_keyless_repositories
     apt-get update -q
     apt-get install -y -q --no-install-recommends ca-certificates curl gnupg python3
     install -d -m 0755 /etc/apt/keyrings
