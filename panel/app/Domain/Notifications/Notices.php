@@ -15,6 +15,7 @@ use App\Models\Notice;
 use App\Models\NoticeDelivery;
 use App\Models\User;
 use App\Notifications\AdminAlert;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
@@ -54,6 +55,8 @@ final class Notices
                 'acknowledged_at' => $back || ! $throttle ? null : $notice->acknowledged_at,
             ])->save();
 
+            rescue(fn () => Incidents::relate($notice));
+
             if (! $silent) {
                 $this->deliver($notice, 'new');
             }
@@ -75,6 +78,7 @@ final class Notices
             'location_id' => $place['location_id'], 'cluster_id' => $place['cluster_id'], 'node_id' => $place['node_id'],
             'dedup_key' => $key, 'occurrences' => 1, 'first_at' => now(), 'last_at' => now(),
         ])->save();
+        rescue(fn () => Incidents::relate($notice));
 
         $this->deliver($notice, 'new');
     }
@@ -117,11 +121,57 @@ final class Notices
         return $due->count();
     }
 
-    private function deliver(Notice $notice, string $kind): void
+    /**
+     * The storage is back but the backup job behind it still has its trouble:
+     * now those spared the message hear of it (docs/adr/0112).
+     */
+    public function release(): int
     {
-        $notice->forceFill(['sent_at' => now()])->save();
+        $released = 0;
+        foreach (Notice::query()->open()->where('is_held', true)->get() as $notice) {
+            if (Incidents::told($notice) === null) {
+                $this->deliver($notice, 'new', untold: true);
+                $released++;
+            }
+        }
 
+        return $released;
+    }
+
+    /** @param  bool  $untold  only to those who have not heard of it yet */
+    private function deliver(Notice $notice, string $kind, bool $untold = false): void
+    {
+        // Whoever knows that the storage is out of reach need not hear of every backup job on it.
+        $told = $kind === 'recovered' ? null : rescue(fn () => Incidents::told($notice));
+        $reached = $untold || ($kind === 'recovered' && $notice->is_held) ? Incidents::reached($notice) : null;
+        $held = false;
+        $spare = function (string $channel, ?string $recipient, ?AccessScope $scope) use ($told, $reached, $kind, &$held): bool {
+            if ($reached !== null && isset($reached[Incidents::address($channel, $recipient)]) === ($kind !== 'recovered')) {
+                return true;
+            }
+            if ($told !== null && $told($channel, $recipient, $scope)) {
+                $held = true;
+
+                return true;
+            }
+
+            return false;
+        };
+        $notice->forceFill(['sent_at' => now()])->save();
+        $this->send($notice, $kind, $spare);
+
+        if ($kind !== 'recovered' && $notice->is_held !== $held) {
+            $notice->forceFill(['is_held' => $held])->save();
+        }
+    }
+
+    /** @param  Closure(string, string|null, AccessScope|null): bool  $spare */
+    private function send(Notice $notice, string $kind, Closure $spare): void
+    {
         foreach (Chats::wanting($notice->event) as $chat) {
+            if ($spare($chat, null, null)) {
+                continue;
+            }
             $delivery = $this->record($notice, $kind, $chat);
             $alert = $notice->alert($kind);
             if ($notice->event === NotificationEvent::DeviceUnhealthy) {
@@ -141,12 +191,14 @@ final class Notices
                 && Notice::query()->whereKey($notice->id)->visibleTo($user)->exists());
 
         foreach ($admins as $admin) {
-            $scope = $notice->event === NotificationEvent::StorageUnhealthy ? AccessScope::for($admin) : null;
-            if ($scope !== null && ! $scope->unrestricted && count($notice->alert('new', $scope)->lines) === 1) {
+            $scope = AccessScope::for($admin);
+            if ($notice->event === NotificationEvent::StorageUnhealthy && ! $scope->unrestricted && count($notice->alert('new', $scope)->lines) === 1) {
                 // Only the cluster introduction remains. None of the affected nodes is in scope.
                 continue;
             }
-            $admin->notify($this->mail($notice, $kind, $admin->email, $scope));
+            if (! $spare('mail', $admin->email, $scope)) {
+                $admin->notify($this->mail($notice, $kind, $admin->email, $scope, $admin));
+            }
         }
 
         // Not twice to an administrator who already got it.
@@ -155,15 +207,15 @@ final class Notices
         $recipients = PanelSettings::get('notification_recipients');
 
         foreach ($recipients as $address) {
-            if (! in_array(Str::lower(trim($address)), $sent, true)) {
+            if (! in_array(Str::lower(trim($address)), $sent, true) && ! $spare('mail', $address, null)) {
                 Notification::route('mail', $address)->notify($this->mail($notice, $kind, $address));
             }
         }
     }
 
-    private function mail(Notice $notice, string $kind, string $address, ?AccessScope $scope = null): AdminAlert
+    private function mail(Notice $notice, string $kind, string $address, ?AccessScope $scope = null, ?User $viewer = null): AdminAlert
     {
-        $alert = $notice->alert($kind, $scope);
+        $alert = $notice->alert($kind, $scope, $viewer);
         $alert->delivery = $this->record($notice, $kind, 'mail', $address);
         if ($notice->event === NotificationEvent::DeviceUnhealthy) {
             $alert->beforeCommit();

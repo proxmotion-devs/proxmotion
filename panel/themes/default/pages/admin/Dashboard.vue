@@ -315,6 +315,16 @@ const {
                             :label="healthLabel[device.health]"
                         />
                         <StatusBadge v-bind="deviceStatus(device)" />
+                        <span
+                            v-if="device.lost_storages.length"
+                            class="basis-full text-sm wrap-anywhere text-status-danger-text"
+                        >
+                            {{
+                                $t('Storages out of reach on it: :names', {
+                                    names: device.lost_storages.join(', '),
+                                })
+                            }}
+                        </span>
                     </Link>
                 </li>
             </ul>

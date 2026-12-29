@@ -37,6 +37,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $dedup_key what the same trouble has in common
  * @property int $occurrences
  * @property bool $is_quiet came back within the throttle window, so nobody was told
+ * @property string|null $incident shared by the notices of one outage (docs/adr/0112)
+ * @property bool $is_held some recipients know of the outage behind it and were not told of this
  * @property Carbon|null $first_at
  * @property Carbon|null $last_at
  * @property Carbon|null $sent_at when it was last sent anywhere
@@ -61,6 +63,7 @@ class Notice extends Model
             'lines' => 'array',
             'is_scoped' => 'boolean',
             'is_quiet' => 'boolean',
+            'is_held' => 'boolean',
             'occurrences' => 'integer',
             'first_at' => 'datetime',
             'last_at' => 'datetime',
@@ -110,12 +113,12 @@ class Notice extends Model
         });
     }
 
-    /** The message as it is sent. */
-    public function alert(string $kind = 'new', ?AccessScope $scope = null): AdminAlert
+    /** The message as it is sent; without a viewer, for a channel that gets everything. */
+    public function alert(string $kind = 'new', ?AccessScope $scope = null, ?User $viewer = null): AdminAlert
     {
         $lines = $kind === 'recovered' ? [] : $this->lines;
-        if ($this->event === NotificationEvent::StorageUnhealthy) {
-            $lines = self::linesInScope($lines, $scope ?? AccessScope::current());
+        if (in_array($this->event, [NotificationEvent::StorageUnhealthy, NotificationEvent::DeviceUnhealthy], true)) {
+            $lines = self::linesFor($lines, $scope ?? AccessScope::current(), $viewer);
         }
 
         $alert = new AdminAlert($this->event, $this->subject, $this->replace, $lines, $this->url);
@@ -126,17 +129,25 @@ class Notice extends Model
     }
 
     /**
-     * The cluster notice is shared. A recipient sees only their nodes (ADR 0104).
+     * The cluster notice is shared. A recipient sees only their nodes (ADR 0104),
+     * and what lies on a device only when they may see nodes and all of its (ADR 0112).
      *
      * @param  list<array{0: string, 1?: array<string, string|int>}>  $lines
      * @return list<array{0: string, 1?: array<string, string|int>}>
      */
-    private static function linesInScope(array $lines, AccessScope $scope): array
+    private static function linesFor(array $lines, AccessScope $scope, ?User $viewer): array
     {
         $shown = [];
         foreach ($lines as $line) {
             $replace = $line[1] ?? [];
-            if (isset($replace['network_nodes'])) {
+            if (isset($replace['all_nodes'], $replace['permission'])) {
+                $ids = array_filter(array_map(intval(...), explode(',', (string) $replace['all_nodes'])));
+                $needs = Permission::from((string) $replace['permission']);
+                if (($viewer !== null && ! $viewer->hasPermission($needs)) || (! $scope->unrestricted && ($ids === [] || array_diff($ids, $scope->nodes) !== []))) {
+                    continue;
+                }
+                $line = [$line[0], array_diff_key($replace, ['all_nodes' => true, 'permission' => true])];
+            } elseif (isset($replace['network_nodes'])) {
                 $ids = array_map(intval(...), explode(',', (string) $replace['network_nodes']));
                 $visible = $scope->unrestricted ? $ids : array_intersect($ids, $scope->nodes);
                 if ($visible === []) {

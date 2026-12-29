@@ -77,6 +77,8 @@ const { formatBytes, formatPercent } = useFormatters();
                     {{ $t('Servers: :count', { count: String(row.servers) }) }}
                     ·
                     {{ $t('Backups: :count', { count: String(row.backups) }) }}
+                    ·
+                    {{ $t('Backup jobs: :count', { count: String(row.jobs) }) }}
                 </p>
                 <p v-if="row.chosen" class="text-xs text-muted-foreground">
                     {{ $t('Chosen by hand') }}

@@ -6,6 +6,7 @@ namespace App\Domain\Notifications;
 
 use App\Domain\Backups\BackupJobCollector;
 use App\Domain\Errors\ErrorCatalog;
+use App\Domain\Extensions\DeviceStorages;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
 use App\Enums\StorageHealth;
@@ -291,6 +292,9 @@ final class AdminNotifier
                 $lines[] = ['Affected part: :part', ['part' => $part]];
             }
         }
+
+        // What the trouble may reach; the alert goes out without it when it cannot be read.
+        array_push($lines, ...rescue(fn (): array => DeviceStorages::lines($device), []));
 
         // DeviceAlerts owns the retry transaction. A failed raise must roll it back.
         $alert = new AdminAlert(NotificationEvent::DeviceUnhealthy,

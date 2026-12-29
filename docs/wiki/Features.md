@@ -157,6 +157,8 @@ Pages that need explaining start with a **guide box**: a short how-to that admin
 
 **Backup jobs** (1.1.0-beta.25, [ADR 0111](../adr/0111-backup-jobs.md), [guide](../guides/backup-jobs.md)) shows the backup and replication jobs of Proxmox that cover the panel's servers, next to the panel's own schedules: last attempt, success and failure, duration, next run, whether it is overdue and whether the last run left its archives, with a notification when a job gets worse. Read only; tried on Proxmox VE 9.3.1.
 
+**One outage, one incident** (1.1.0-beta.26, [ADR 0112](../adr/0112-incidents.md)): when a NAS goes away, the notifications of its storages, of the device and of the backup jobs that write to it belong together, and whoever knows of the storage is not told of each job. The alert of a device names its storages with the servers, backups and jobs on them, for administrators who may see those nodes. Works for storages and jobs without any extension.
+
 **Energy** (1.1.0-beta.19, [ADR 0110](../adr/0110-energy-and-cost.md), [guide](../guides/energy.md)) shows what the devices of extensions consumed: measured by a meter, or estimated from the input power, with the share of the time that has figures. Dated prices per location or node, with VAT, currency and billing day, give the cost. A node shows its month, and a report has a line per device and day as CSV. The hardware monitor sends the power and, where the controller has a meter, the energy of a server.
 
 ### 3.3 Audit log

@@ -19,13 +19,20 @@ const notice = (values: Partial<Notice> = {}): Notice => ({
     acknowledged_at: null,
     acknowledged_by: null,
     resolved_at: null,
+    incident: null,
+    held: false,
     deliveries: [],
     ...values,
 });
 const use = (data: Notice[], values: Partial<Props> = {}) =>
     useNotices({
         notices: { data } as unknown as Props['notices'],
-        filters: { state: 'open', severity: null, category: null },
+        filters: {
+            state: 'open',
+            severity: null,
+            category: null,
+            incident: null,
+        },
         severities: ['critical', 'warning', 'info'],
         categories: ['infrastructure'],
         canAcknowledge: true,
@@ -64,5 +71,17 @@ it('leaves empty filters out of the address', () => {
 
     expect(visit.mock.calls[0]?.[0]).toMatchObject({
         url: '/admin/notifications?state=all',
+    });
+});
+
+it('shows everything of one outage and goes back', () => {
+    const page = use([]);
+    page.showIncident('i-1');
+    expect(visit.mock.calls[0]?.[0]).toMatchObject({
+        url: '/admin/notifications?state=all&incident=i-1',
+    });
+    page.showIncident(null);
+    expect(visit.mock.calls[1]?.[0]).toMatchObject({
+        url: '/admin/notifications?state=open',
     });
 });

@@ -35,5 +35,9 @@ Bir arşivin bulunması geri yüklenebileceğini kanıtlamaz. Arada bir deneme s
 altında, Telegram ve Discord için [Telegram ve Discord bildirimleri](chat-notifications.md) rehberindeki gibi açın. Bir
 sorun bir kez, yedek işinin her yeni başarısızlığında yeniden bildirilir ve iş düzelince kendiliğinden kapanır.
 
+Bir işin deposuna hiçbir düğüm erişemiyorsa size bu bildirilir. O yüzden düşen her iş için ayrıca bildirim gelmez.
+Depo geri geldiğinde iş hâlâ sorunluysa o zaman bildirilir. *Bildirimler* sayfası aynı kesintiye ait olanları birlikte
+listeler ([ADR 0112](../../adr/0112-incidents.md)).
+
 QNAP NAS kullanıyorsanız QNAP'ın Qmanager uygulamasından da yararlanabilirsiniz. İletileri panelden değil NAS'tan alır,
 bu yüzden panel kapalıyken de çalışır. NAS'ın kendi yürüttüğü işler (Hybrid Backup Sync gibi) yalnızca orada görünür.

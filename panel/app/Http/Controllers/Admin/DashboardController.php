@@ -70,7 +70,7 @@ class DashboardController extends Controller
             'scopedServers' => fn () => $overview->servers(),
             'top' => fn () => $overview->top(),
             'ipAddresses' => fn () => Overview::ipAddresses(),
-            'devices' => fn () => $user->hasPermission(Permission::ExtensionsView) ? DeviceInventory::dashboard($node) : null,
+            'devices' => fn () => $user->hasPermission(Permission::ExtensionsView) ? DeviceInventory::dashboard($node, $user->hasPermission(Permission::NodesView)) : null,
             'disks' => fn () => $node === null ? [] : Overview::disks($node),
             'storage' => fn () => $overview->storage(),
             'storageThresholds' => Overview::storageThresholds(),

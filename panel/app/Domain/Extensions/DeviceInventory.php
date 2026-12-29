@@ -108,7 +108,7 @@ final class DeviceInventory
     }
 
     /** @return array<string, mixed>|null */
-    public static function dashboard(?Node $node): ?array
+    public static function dashboard(?Node $node, bool $storages = false): ?array
     {
         $devices = ExtensionDevice::query()->inScope();
         $attention = self::ordered()->needsAttention();
@@ -121,9 +121,12 @@ final class DeviceInventory
             return null;
         }
 
+        $devices = $attention->limit(5)->get();
+        $lost = $storages && $devices->isNotEmpty() ? DeviceStorages::lostOn() : [];
+
         return [
             'counts' => array_map(intval(...), $counts) + array_fill_keys(array_column(StorageHealth::cases(), 'value'), 0),
-            'attention' => $attention->limit(5)->get()->map(fn (ExtensionDevice $device): array => self::summary($device))->all(),
+            'attention' => $devices->map(fn (ExtensionDevice $device): array => [...self::summary($device), 'lost_storages' => $lost[$device->uuid] ?? []])->all(),
         ];
     }
 

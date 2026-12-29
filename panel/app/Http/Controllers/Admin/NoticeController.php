@@ -35,8 +35,9 @@ class NoticeController extends Controller
             'state' => ['nullable', Rule::in(self::STATES)],
             'severity' => ['nullable', Rule::in(NotificationEvent::SEVERITIES)],
             'category' => ['nullable', Rule::in(NotificationEvent::CATEGORIES)],
+            'incident' => ['nullable', 'uuid'],
         ]);
-        $filters = ['state' => $validated['state'] ?? 'open', 'severity' => $validated['severity'] ?? null, 'category' => $validated['category'] ?? null];
+        $filters = ['state' => $validated['state'] ?? 'open', 'severity' => $validated['severity'] ?? null, 'category' => $validated['category'] ?? null, 'incident' => $validated['incident'] ?? null];
         // Addresses of other administrators are theirs to see who may see administrators.
         $addresses = $user->hasPermission(Permission::UsersView);
 
@@ -48,10 +49,14 @@ class NoticeController extends Controller
             ->when($filters['category'] !== null, fn ($query) => $query->whereIn('event', array_values(array_filter(
                 NotificationEvent::cases(), fn (NotificationEvent $event): bool => $event->category() === $filters['category'],
             ))))
+            ->when($filters['incident'] !== null, fn ($query) => $query->where('incident', $filters['incident']))
             ->with('deliveries')
             ->latest('last_at')->orderByDesc('id')
-            ->paginate(self::PER_PAGE)->withQueryString()
-            ->through(fn (Notice $notice): array => $this->present($notice, $addresses));
+            ->paginate(self::PER_PAGE)->withQueryString();
+        // Only what they may see counts as part of the incident.
+        $sizes = Notice::query()->visibleTo($user)->whereIn('incident', $notices->getCollection()->pluck('incident')->filter()->unique())
+            ->groupBy('incident')->selectRaw('incident, count(*) as total')->toBase()->pluck('total', 'incident');
+        $notices->through(fn (Notice $notice): array => $this->present($notice, $user, $addresses, (int) ($sizes[$notice->incident] ?? 0)));
 
         return Inertia::render('admin/notices/Index', [
             'notices' => $notices,
@@ -85,9 +90,9 @@ class NoticeController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function present(Notice $notice, bool $addresses): array
+    private function present(Notice $notice, User $user, bool $addresses, int $size): array
     {
-        $alert = $notice->alert();
+        $alert = $notice->alert(viewer: $user);
 
         return [
             'uuid' => $notice->uuid,
@@ -105,6 +110,8 @@ class NoticeController extends Controller
             'acknowledged_at' => $notice->acknowledged_at?->toIso8601String(),
             'acknowledged_by' => $notice->acknowledged_by,
             'resolved_at' => $notice->resolved_at?->toIso8601String(),
+            'incident' => $size > 1 ? ['uuid' => $notice->incident, 'others' => $size - 1] : null,
+            'held' => $notice->is_held && $notice->resolved_at === null,
             'deliveries' => $notice->deliveries->map(fn (NoticeDelivery $delivery): array => [
                 'id' => $delivery->id,
                 'kind' => $delivery->kind,

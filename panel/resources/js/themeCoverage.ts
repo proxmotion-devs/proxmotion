@@ -599,7 +599,7 @@ export const screens: readonly ScreenSpec[] = [
     {
         page: 'admin/extensions/Device',
         phase: 3,
-        scope: 'One device: its parts, figures with their history and limits, the storages of Proxmox on it, its event log, reading, editing and deleting it.',
+        scope: 'One device: its parts, figures with their history and limits, the storages of Proxmox on it, its latest troubles, its event log, reading, editing and deleting it.',
         state: 'covered',
         sdk: [
             'deviceStatus',

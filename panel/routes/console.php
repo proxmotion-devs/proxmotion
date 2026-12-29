@@ -96,6 +96,7 @@ Artisan::command('chats:activity', function (Chats $chats): int {
 
 // What still lasts and nobody has acknowledged (docs/adr/0096); notices are kept 90 days.
 Artisan::command('notifications:remind', function (Notices $notices): void {
+    $notices->release();
     $notices->remind();
 })->purpose('Send reminders of lasting problems nobody has acknowledged');
 Schedule::command('notifications:remind')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();

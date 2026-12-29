@@ -93,7 +93,7 @@ class BackupJobTest extends TestCase
 
                 return Http::response(['data' => array_map(fn (string $line): array => ['n' => 1, 't' => $line], $this->logs[rawurldecode($match[1])] ?? [])]);
             },
-            '*/api2/json/nodes/*/storage/local/content?*' => fn (Request $request) => Http::response(['data' => $this->archives[$node($request)]]),
+            '*/api2/json/nodes/*/storage/*/content?*' => fn (Request $request) => Http::response(['data' => $this->archives[$node($request)]]),
         ]);
         $this->cluster = Cluster::factory()->create(['name' => 'dc1', 'resource_pool' => 'customers']);
     }
@@ -196,6 +196,33 @@ class BackupJobTest extends TestCase
         $this->sync('2027-03-02 01:15:00');
         $this->assertSame(0, BackupJob::query()->count());
         $this->assertNotNull($notice->refresh()->resolved_at);
+    }
+
+    public function test_a_run_that_fails_before_it_writes_its_command_is_found_by_its_time_and_storage(): void
+    {
+        $this->jobs = [
+            $this->job('nightly', $this->at('2027-03-02 01:00:00'), storage: 'nas'),
+            $this->job('second', $this->at('2027-03-02 01:00:00'), storage: 'nas', mode: 'stop'),
+            $this->job('other', $this->at('2027-03-02 01:00:00')),
+        ];
+        $this->covered += ['second' => [101], 'other' => [101]];
+        $this->sync();
+        $start = $this->at('2027-03-02 01:00:00');
+        $offline = "could not activate storage 'nas': storage 'nas' is not online";
+        foreach ([$start, $start + 1, $start + 900] as $begin) {
+            $this->logs[$this->vzdump('pve1', $begin, $begin, $offline)] = ["TASK ERROR: {$offline}"];
+        }
+        $this->sync('2027-03-02 01:20:00');
+        $reads = $this->logReads;
+        $this->sync('2027-03-02 01:25:00');
+
+        foreach (['nightly', 'second'] as $id) {
+            $this->assertSame(StorageHealth::Critical, $this->read($id)->health);
+            $this->assertSame($offline, $this->read($id)->last_error);
+            $this->assertSame(1, $this->read($id)->runs()->count());
+        }
+        $this->assertNull($this->read('other')->last_attempt_at, 'Its storage is not the one in the error.');
+        $this->assertSame($reads, $this->logReads, 'The third task, at another time, is remembered.');
     }
 
     public function test_a_planned_start_without_a_run_is_overdue_unless_the_panel_could_not_look(): void

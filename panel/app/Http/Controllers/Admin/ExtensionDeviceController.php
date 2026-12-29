@@ -11,6 +11,7 @@ use App\Domain\Extensions\DeviceLimits;
 use App\Domain\Extensions\DevicePages;
 use App\Domain\Extensions\Devices;
 use App\Domain\Extensions\DeviceStorages;
+use App\Domain\Notifications\Incidents;
 use App\Enums\Permission;
 use App\Enums\StorageHealth;
 use App\Http\Controllers\Controller;
@@ -66,6 +67,7 @@ final class ExtensionDeviceController extends Controller
             'device' => $this->pages->device($device->setRelation('extension', $extension), $user->hasPermission(Permission::ExtensionsManage)),
             // Proxmox's storages belong to those who may see the nodes.
             'storages' => $user->hasPermission(Permission::NodesView) ? DeviceStorages::of($device) : null,
+            'troubles' => Incidents::ofDevice($device, $user),
             'storage_choices' => $user->hasPermission(Permission::NodesView) && $user->hasPermission(Permission::ExtensionsManage) ? DeviceStorages::choices($device) : null,
             ...$this->editing($request, $extension, $user),
         ]);

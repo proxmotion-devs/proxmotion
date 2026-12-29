@@ -48,6 +48,7 @@ const props: DeviceStoragesProps = {
             used_bytes: 25,
             servers: 3,
             backups: 7,
+            jobs: 1,
         },
     ],
     choices: [

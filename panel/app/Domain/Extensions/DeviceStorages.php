@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Extensions;
 
+use App\Enums\Permission;
+use App\Enums\StorageHealth;
 use App\Models\Backup;
+use App\Models\BackupJob;
 use App\Models\ExtensionDevice;
 use App\Models\NetworkStorage;
 use App\Models\Server;
@@ -22,6 +25,36 @@ final class DeviceStorages
     /** @return list<array<string, mixed>> */
     public static function of(ExtensionDevice $device): array
     {
+        return array_map(fn (array $row): array => array_diff_key($row, ['node_ids' => true]), self::rows($device));
+    }
+
+    /**
+     * What an alert of the device says about them, lost ones first (docs/adr/0112).
+     * Each line is shown only to those who may see nodes and all nodes of the storage.
+     *
+     * @return list<array{0: string, 1: array<string, string|int>}>
+     */
+    public static function lines(ExtensionDevice $device): array
+    {
+        $rows = array_values(array_filter(self::rows($device), fn (array $row): bool => ! in_array($row['state'], ['missing', 'disabled'], true)));
+        usort($rows, fn (array $one, array $other): int => ($other['state'] === 'unreachable') <=> ($one['state'] === 'unreachable'));
+        $for = fn (array $nodes): array => ['permission' => Permission::NodesView->value, 'all_nodes' => implode(',', $nodes)];
+        $lines = array_map(fn (array $row): array => [
+            $row['state'] === 'unreachable'
+                ? 'Not reachable: storage :storage of cluster :cluster on this device. Servers: :servers, backups: :backups, backup jobs: :jobs.'
+                : 'On this device: storage :storage of cluster :cluster. Servers: :servers, backups: :backups, backup jobs: :jobs.',
+            ['storage' => $row['name'], 'cluster' => $row['cluster'], 'servers' => $row['servers'], 'backups' => $row['backups'], 'jobs' => $row['jobs'], ...$for($row['node_ids'])],
+        ], array_slice($rows, 0, 10));
+        if (count($rows) > 10) {
+            $lines[] = ['And :count more storages on this device.', ['count' => count($rows) - 10, ...$for(array_values(array_unique(array_merge(...array_column($rows, 'node_ids')))))]];
+        }
+
+        return $lines;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function rows(ExtensionDevice $device): array
+    {
         $chosen = $device->networkStorages()->pluck('network_storages.id')->all();
         $shares = NetworkStorage::query()->inScope()->whereHas('cluster')->with('cluster:id,uuid,name')->orderBy('name')->orderBy('id')->get()
             ->filter(fn (NetworkStorage $share): bool => in_array($share->id, $chosen, true) || self::sameAddress($share->server, $device->host));
@@ -35,6 +68,9 @@ final class DeviceStorages
             ->selectRaw('cluster_id, storage, count(*) as amount')->groupBy('cluster_id', 'storage')->toBase()->get() as $row) {
             $backups["{$row->cluster_id}:{$row->storage}"] = (int) $row->amount;
         }
+
+        $jobs = BackupJob::query()->inScope()->where('kind', BackupJob::BACKUP)->where('enabled', true)
+            ->whereIn('cluster_id', $shares->pluck('cluster_id'))->whereIn('storage', $shares->pluck('name'))->get(['id', 'cluster_id', 'storage']);
 
         $list = [];
         foreach ($shares as $share) {
@@ -56,6 +92,8 @@ final class DeviceStorages
                 'total_bytes' => $space?->total_bytes, 'used_bytes' => $space?->used_bytes,
                 'servers' => (int) $rows->sum(fn (Storage $storage): int => (int) ($servers[$storage->id] ?? 0)),
                 'backups' => $backups["{$share->cluster_id}:{$share->name}"] ?? 0,
+                'jobs' => $jobs->where('cluster_id', $share->cluster_id)->where('storage', $share->name)->count(),
+                'node_ids' => $rows->pluck('node_id')->values()->all(),
             ];
         }
 
@@ -106,13 +144,75 @@ final class DeviceStorages
         $found = [];
         foreach ($shares as $share) {
             foreach ($devices as $device) {
-                if (self::sameAddress($share->server, $device->host) || $device->networkStorages->contains('id', $share->id)) {
+                if (self::lies($share, $device)) {
                     $found[$share->id][] = DeviceInventory::summary($device);
                 }
             }
         }
 
         return $found;
+    }
+
+    /**
+     * Storages at least one node lost for two syncs, as the storage health says
+     * it (docs/adr/0104), with whether no node reaches them any more.
+     *
+     * @return Collection<int, NetworkStorage>
+     */
+    public static function lost(): Collection
+    {
+        $rows = Storage::query()->whereNotNull('unavailable_since')->whereIn('health', [StorageHealth::Warning, StorageHealth::Critical])
+            ->whereHas('node')->with('node:id,cluster_id')->get(['id', 'node_id', 'name']);
+        if ($rows->isEmpty()) {
+            return new Collection;
+        }
+        $key = fn (Storage $storage): string => "{$storage->node->cluster_id}:{$storage->name}";
+        $lost = $rows->keyBy($key);
+        $reached = Storage::query()->where('is_available', true)->whereIn('name', $rows->pluck('name')->unique())
+            ->whereHas('node', fn ($node) => $node->whereIn('cluster_id', $rows->pluck('node.cluster_id')->unique()))
+            ->with('node:id,cluster_id')->get(['id', 'node_id', 'name'])->keyBy($key);
+
+        return NetworkStorage::query()->where('is_present', true)->where('disabled', false)->whereIn('name', $rows->pluck('name')->unique())->get()
+            ->filter(fn (NetworkStorage $share): bool => $lost->has("{$share->cluster_id}:{$share->name}"))
+            ->each(function (NetworkStorage $share) use ($reached): void {
+                $share->lost_everywhere = ! $reached->has("{$share->cluster_id}:{$share->name}");
+            })->values();
+    }
+
+    /**
+     * @param  Collection<int, NetworkStorage>  $shares
+     * @return Collection<int, ExtensionDevice>
+     */
+    public static function devicesOf(Collection $shares): Collection
+    {
+        if ($shares->isEmpty()) {
+            return new Collection;
+        }
+
+        return ExtensionDevice::query()->monitored()->with('networkStorages:id')->get(['id', 'uuid', 'host'])
+            ->filter(fn (ExtensionDevice $device): bool => $shares->contains(fn (NetworkStorage $share): bool => self::lies($share, $device)))->values();
+    }
+
+    /**
+     * Names of the lost storages on each device, of those in the reader's scope.
+     *
+     * @return array<string, list<string>> by the uuid of the device
+     */
+    public static function lostOn(): array
+    {
+        $shares = self::lost();
+        $shares = $shares->isEmpty() ? $shares : $shares->only(NetworkStorage::query()->inScope()->whereKey($shares->modelKeys())->pluck('id')->all())->values();
+        $names = [];
+        foreach (self::devicesOf($shares) as $device) {
+            $names[$device->uuid] = array_values($shares->filter(fn (NetworkStorage $share): bool => self::lies($share, $device))->pluck('name')->unique()->sort()->all());
+        }
+
+        return $names;
+    }
+
+    public static function lies(NetworkStorage $share, ExtensionDevice $device): bool
+    {
+        return self::sameAddress($share->server, $device->host) || $device->networkStorages->contains('id', $share->id);
     }
 
     /** Names are compared as written: the panel does not resolve them for this. */

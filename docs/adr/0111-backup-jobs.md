@@ -29,6 +29,10 @@ A job runs as one task per node. Tasks of one job on different nodes that began 
 run: it failed when one of them failed, and lasted until the last one ended. A task that vanished from
 the list of its node without an end counts as failed.
 
+A task writes no command when it fails before its first step, as it does while its storage is out of reach. Such a
+failed task belongs to the job that was due within two minutes of its start and whose storage the error names
+(1.1.0-beta.26; beta.25 missed these runs).
+
 At most 100 logs are read per sync, and a task that belongs to no job is remembered, so it is read once.
 A job that was edited after a run no longer matches it. Runs recorded before the edit stay.
 
