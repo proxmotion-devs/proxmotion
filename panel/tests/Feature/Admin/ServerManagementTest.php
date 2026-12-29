@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Domain\Infrastructure\OsIcons;
 use App\Domain\Networking\GenerateIpAddresses;
 use App\Domain\Servers\GuestScripts;
 use App\Domain\Settings\PanelSettings;
@@ -165,8 +166,8 @@ class ServerManagementTest extends AdminTestCase
 
         $this->get(route('admin.servers.create', ['os_template' => $this->osTemplate->uuid]))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('osTemplates.0', ['value' => $active->uuid, 'label' => 'Debian 13', 'active' => true])
-                ->where('osTemplates.1', ['value' => $this->osTemplate->uuid, 'label' => 'Pardus 23.4 (inactive)', 'active' => false])
+                ->where('osTemplates.0', ['value' => $active->uuid, 'label' => 'Debian 13', 'icon' => OsIcons::forTemplate($active), 'active' => true])
+                ->where('osTemplates.1', ['value' => $this->osTemplate->uuid, 'label' => 'Pardus 23.4 (inactive)', 'icon' => OsIcons::forTemplate($this->osTemplate), 'active' => false])
                 ->where('selectedOsTemplate', $this->osTemplate->uuid));
 
         $this->get(route('admin.servers.create', ['os_template' => 'not-a-template']))
