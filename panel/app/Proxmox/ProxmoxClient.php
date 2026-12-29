@@ -181,7 +181,8 @@ class ProxmoxClient
 
                         // A node whose network storage went away keeps its few API processes
                         // waiting for it and answers nothing in time (PVE 9.3.1, 2026-12-30).
-                        if ($timedOut || $this->isConnectFailure($e)) {
+                        // A request about one node may wait for that node, not for this host.
+                        if (($timedOut && ! str_starts_with(ltrim($path, '/'), 'nodes/')) || $this->isConnectFailure($e)) {
                             ReachableHosts::failed($host, $this->connection->port);
                         }
 

@@ -138,6 +138,11 @@ class ProxmoxClientTest extends TestCase
         }]);
         $hosts = ['pve1.example.com', 'pve2.example.com'];
 
+        // The node asked about may be the slow one, not the host that passes the request on.
+        $this->client($hosts)->get('/nodes/pve2/disks/list');
+        $this->assertSame(['pve1.example.com', 'pve2.example.com'], $sent);
+
+        $sent = [];
         $this->client($hosts)->version();
         $this->client($hosts)->version();
         $this->assertSame(['pve1.example.com', 'pve2.example.com', 'pve2.example.com'], $sent);

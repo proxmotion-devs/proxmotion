@@ -9,6 +9,7 @@ use App\Enums\StorageHealth;
 use App\Models\AuditLog;
 use App\Models\Cluster;
 use App\Models\Node;
+use App\Models\Notice;
 use App\Models\Storage;
 use App\Models\User;
 use App\Notifications\AdminAlert;
@@ -145,6 +146,32 @@ class StorageHealthTest extends TestCase
         $this->travel(2)->hours();
         $this->sync();
         Notification::assertSentToTimes($admin, AdminAlert::class, 1);
+    }
+
+    public function test_a_lost_backup_server_is_over_only_once_it_is_back()
+    {
+        $status = 'available';
+        $this->fakeProxmox([
+            '*/api2/json/cluster/resources?type=storage' => function () use (&$status) {
+                return Http::response(['data' => [
+                    ['type' => 'storage', 'storage' => 'pbs', 'node' => 'pve1', 'status' => $status, 'plugintype' => 'pbs', 'content' => 'backup', 'shared' => 1, 'maxdisk' => 100, 'disk' => 10],
+                ]]);
+            },
+            '*/api2/json/storage' => Http::response(['data' => [['storage' => 'pbs', 'type' => 'pbs', 'datastore' => 'main', 'content' => 'backup']]]),
+        ]);
+        $this->sync();
+        $this->pve1()->storages()->where('name', 'pbs')->sole()->forceFill(['use_for_backups' => true])->save();
+
+        $status = 'unknown';
+        $this->sync();
+        $notice = Notice::query()->where('event', NotificationEvent::StorageUnhealthy)->sole();
+        $this->sync();
+        $this->assertSame(StorageHealth::Critical, $this->pve1()->storages()->where('name', 'pbs')->sole()->health);
+        $this->assertNull($notice->refresh()->resolved_at);
+
+        $status = 'available';
+        $this->sync();
+        $this->assertNotNull($notice->refresh()->resolved_at);
     }
 
     public function test_a_later_problem_is_mailed_even_shortly_after_another()
