@@ -160,7 +160,7 @@ final class Notices
         $notice->forceFill(['sent_at' => now()])->save();
         $this->send($notice, $kind, $spare);
 
-        if ($kind !== 'recovered' && $notice->is_held !== $held) {
+        if ($kind !== 'recovered' && (bool) $notice->is_held !== $held) {
             $notice->forceFill(['is_held' => $held])->save();
         }
     }
