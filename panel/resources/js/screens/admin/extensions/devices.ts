@@ -43,6 +43,8 @@ export type DeviceComponent = {
     kind: string;
     id: string;
     label: string;
+    /** What the device itself calls it (slot, sensor or name). */
+    native: string | null;
     health: StorageHealth;
     problem: string | null;
     details: { label: string; value: string | number | boolean }[];

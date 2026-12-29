@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import { ChevronDown } from '@lucide/vue';
 import {
     deviceStatus,
     overview,
@@ -56,7 +57,9 @@ const { formatDateTime } = useFormatters();
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                    <h1 class="text-xl font-semibold wrap-anywhere">
+                    <h1
+                        class="text-xl font-semibold tracking-tight wrap-anywhere"
+                    >
                         {{ extension.name }} {{ extension.version }}
                     </h1>
                     <StatusBadge
@@ -72,29 +75,180 @@ const { formatDateTime } = useFormatters();
                     {{ $t(categories[extension.details.category]) }}
                 </p>
             </div>
-            <div v-if="manage" class="flex flex-wrap gap-2">
-                <template v-if="extension.state === 'uninstalled'">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        class="text-destructive hover:text-destructive"
-                        :disabled="pending !== null"
-                        data-test="delete-history"
-                        @click="askDelete"
-                    >
-                        {{ $t('Delete history') }}
-                    </Button>
-                </template>
+            <Button
+                v-if="manage && extension.state === 'damaged'"
+                type="button"
+                :disabled="pending !== null"
+                @click="writeAgain"
+            >
+                <Spinner v-if="busy('repair')" />
+                {{ $t('Write the files again') }}
+            </Button>
+        </div>
+
+        <Notice v-if="refusal" tone="danger" role="alert">
+            {{ refusal }}
+        </Notice>
+        <Notice
+            v-if="extension.problem"
+            :tone="
+                ['damaged', 'untrusted'].includes(extension.state)
+                    ? 'danger'
+                    : 'warning'
+            "
+        >
+            {{ $t(extension.problem.key, extension.problem.params) }}
+        </Notice>
+        <Notice v-if="extension.state === 'uninstalled'">
+            {{
+                $t(
+                    'The extension is uninstalled. Its devices are kept without their sign-ins, and so is what was read. Install it again to go on.',
+                )
+            }}
+        </Notice>
+        <Notice v-else-if="!extension.enabled">
+            {{ $t('The extension is disabled: its devices are not read.') }}
+        </Notice>
+
+        <section class="grid min-w-0 gap-3" :aria-label="$t('Devices')">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <Heading variant="small" title="Devices" />
+                <Button
+                    v-if="form"
+                    type="button"
+                    data-test="add-device"
+                    @click="add"
+                >
+                    {{ $t('Add device') }}
+                </Button>
+            </div>
+            <p
+                v-if="devices.data.length === 0"
+                role="status"
+                class="rounded-lg border p-4 text-sm text-muted-foreground"
+            >
+                {{ $t('No device yet.') }}
+            </p>
+            <ul v-else class="divide-y rounded-lg border">
+                <li
+                    v-for="device in devices.data"
+                    :key="device.uuid"
+                    class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4"
+                >
+                    <div class="min-w-0 flex-1 basis-48">
+                        <h3 class="font-medium wrap-anywhere">
+                            <Link
+                                :href="
+                                    screenLinks.extensionDevice(
+                                        extension.key,
+                                        device.uuid,
+                                    )
+                                "
+                                class="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                            >
+                                {{ device.name }}
+                            </Link>
+                        </h3>
+                        <p class="text-sm wrap-anywhere text-muted-foreground">
+                            <span class="font-mono"
+                                >{{ device.host }}:{{ device.port }}</span
+                            >
+                            <template v-if="device.node">
+                                · {{ device.node.name }}
+                            </template>
+                            <template v-else-if="device.location">
+                                · {{ device.location.name }}
+                            </template>
+                        </p>
+                        <p
+                            v-if="device.error"
+                            class="mt-1 text-sm wrap-anywhere text-status-danger-text"
+                        >
+                            {{ device.error }}
+                        </p>
+                    </div>
+                    <div class="grid gap-1 sm:justify-items-end">
+                        <div class="flex flex-wrap gap-2">
+                            <StatusBadge
+                                v-if="device.read_at"
+                                :tone="healthTone[device.health]"
+                                :label="healthLabel[device.health]"
+                            />
+                            <StatusBadge v-bind="deviceStatus(device)" />
+                        </div>
+                        <p
+                            v-if="device.read_at"
+                            class="text-xs text-muted-foreground"
+                        >
+                            {{
+                                $t('Read :time', {
+                                    time: formatDateTime(device.read_at),
+                                })
+                            }}
+                        </p>
+                    </div>
+                </li>
+            </ul>
+            <Pagination :paginator="devices" />
+        </section>
+
+        <details
+            v-if="extension.details"
+            class="group min-w-0 rounded-lg border p-4"
+        >
+            <summary
+                class="flex cursor-pointer list-none items-center justify-between gap-3 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"
+            >
+                <h2 class="font-medium">{{ $t('Details') }}</h2>
+                <ChevronDown
+                    class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                />
+            </summary>
+            <div class="mt-3 grid min-w-0 gap-3">
+                <p class="text-sm wrap-anywhere">
+                    {{ extension.details.description }}
+                </p>
+                <ExtensionFacts :details="extension.details" />
+            </div>
+        </details>
+
+        <section
+            v-if="manage"
+            class="grid min-w-0 gap-3 border-t pt-4"
+            :aria-label="$t('Manage extension')"
+        >
+            <Heading variant="small" title="Manage extension" />
+            <Notice
+                v-if="extension.previous?.problems.length"
+                id="previous-problems"
+            >
+                {{
+                    $t('Version :version cannot be used again:', {
+                        version: extension.previous.version,
+                    })
+                }}
+                <span
+                    v-for="problem in extension.previous.problems"
+                    :key="problem.key"
+                    class="block"
+                >
+                    {{ $t(problem.key, problem.params) }}
+                </span>
+            </Notice>
+            <div class="flex flex-wrap gap-2">
+                <Button
+                    v-if="extension.state === 'uninstalled'"
+                    type="button"
+                    variant="outline"
+                    class="text-destructive hover:text-destructive"
+                    :disabled="pending !== null"
+                    data-test="delete-history"
+                    @click="askDelete"
+                >
+                    {{ $t('Delete history') }}
+                </Button>
                 <template v-else>
-                    <Button
-                        v-if="extension.state === 'damaged'"
-                        type="button"
-                        :disabled="pending !== null"
-                        @click="writeAgain"
-                    >
-                        <Spinner v-if="busy('repair')" />
-                        {{ $t('Write the files again') }}
-                    </Button>
                     <Button
                         type="button"
                         variant="outline"
@@ -141,137 +295,6 @@ const { formatDateTime } = useFormatters();
                     </Button>
                 </template>
             </div>
-        </div>
-
-        <Notice v-if="refusal" tone="danger" role="alert">
-            {{ refusal }}
-        </Notice>
-        <Notice
-            v-if="extension.problem"
-            :tone="
-                ['damaged', 'untrusted'].includes(extension.state)
-                    ? 'danger'
-                    : 'warning'
-            "
-        >
-            {{ $t(extension.problem.key, extension.problem.params) }}
-        </Notice>
-        <Notice
-            v-if="manage && extension.previous?.problems.length"
-            id="previous-problems"
-        >
-            {{
-                $t('Version :version cannot be used again:', {
-                    version: extension.previous.version,
-                })
-            }}
-            <span
-                v-for="problem in extension.previous.problems"
-                :key="problem.key"
-                class="block"
-            >
-                {{ $t(problem.key, problem.params) }}
-            </span>
-        </Notice>
-        <Notice v-if="extension.state === 'uninstalled'">
-            {{
-                $t(
-                    'The extension is uninstalled. Its devices are kept without their sign-ins, and so is what was read. Install it again to go on.',
-                )
-            }}
-        </Notice>
-        <Notice v-else-if="!extension.enabled">
-            {{ $t('The extension is disabled: its devices are not read.') }}
-        </Notice>
-
-        <section v-if="extension.details" class="rounded-lg border p-4">
-            <p class="text-sm wrap-anywhere">
-                {{ extension.details.description }}
-            </p>
-            <details class="mt-2">
-                <summary class="cursor-pointer text-sm">
-                    {{ $t('Details') }}
-                </summary>
-                <ExtensionFacts class="mt-3" :details="extension.details" />
-            </details>
-        </section>
-
-        <section class="grid gap-3">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <Heading variant="small" title="Devices" />
-                <Button
-                    v-if="form"
-                    type="button"
-                    data-test="add-device"
-                    @click="add"
-                >
-                    {{ $t('Add device') }}
-                </Button>
-            </div>
-            <p
-                v-if="devices.data.length === 0"
-                role="status"
-                class="rounded-lg border p-4 text-sm text-muted-foreground"
-            >
-                {{ $t('No device yet.') }}
-            </p>
-            <ul v-else class="divide-y rounded-lg border">
-                <li
-                    v-for="device in devices.data"
-                    :key="device.uuid"
-                    class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4"
-                >
-                    <div class="min-w-0">
-                        <Link
-                            :href="
-                                screenLinks.extensionDevice(
-                                    extension.key,
-                                    device.uuid,
-                                )
-                            "
-                            class="font-medium wrap-anywhere underline-offset-4 hover:underline"
-                        >
-                            {{ device.name }}
-                        </Link>
-                        <p class="text-sm wrap-anywhere text-muted-foreground">
-                            {{ device.host }}:{{ device.port }}
-                            <template v-if="device.node">
-                                · {{ device.node.name }}
-                            </template>
-                            <template v-else-if="device.location">
-                                · {{ device.location.name }}
-                            </template>
-                        </p>
-                        <p
-                            v-if="device.error"
-                            class="mt-1 text-sm wrap-anywhere text-status-danger-text"
-                        >
-                            {{ device.error }}
-                        </p>
-                    </div>
-                    <div class="grid gap-1 sm:justify-items-end">
-                        <div class="flex flex-wrap gap-2">
-                            <StatusBadge
-                                v-if="device.read_at"
-                                :tone="healthTone[device.health]"
-                                :label="healthLabel[device.health]"
-                            />
-                            <StatusBadge v-bind="deviceStatus(device)" />
-                        </div>
-                        <p
-                            v-if="device.read_at"
-                            class="text-xs text-muted-foreground"
-                        >
-                            {{
-                                $t('Read :time', {
-                                    time: formatDateTime(device.read_at),
-                                })
-                            }}
-                        </p>
-                    </div>
-                </li>
-            </ul>
-            <Pagination :paginator="devices" />
         </section>
 
         <ExtensionDeviceForm

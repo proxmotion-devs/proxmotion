@@ -63,14 +63,27 @@ const details = {
             kind: 'temperature',
             id: 'inlet',
             label: 'Inlet',
+            native: 'Sensor A',
             health: 'warning',
             problem: 'Too warm.',
             details: [{ label: 'Slot', value: 2 }],
         },
     ],
     metrics: [
-        { key: 'inlet', label: 'Inlet', value: 24, unit: 'celsius' },
-        { key: 'load', label: 'Load', value: 40, unit: 'percent' },
+        {
+            key: 'inlet',
+            label: 'Inlet',
+            value: 24,
+            unit: 'celsius',
+            component: 'inlet',
+        },
+        {
+            key: 'load',
+            label: 'Load',
+            value: 40,
+            unit: 'percent',
+            component: null,
+        },
     ],
     limits: [
         {
@@ -87,6 +100,8 @@ const details = {
     ],
     events: [
         { time: null, severity: 'critical', message: 'Fan 1 has failed.' },
+        { time: null, severity: 'warning', message: 'High load.' },
+        { time: null, severity: 'info', message: 'Started.' },
     ],
     responsible: { id: '7', name: 'Robin Example' },
     availability: { day: 100, week: 99.87, month: null },
@@ -163,45 +178,165 @@ describe.each([
         expect(text).toContain('It needs a newer version of the panel.');
     });
 
-    it('draws a device with its parts and figures', async () => {
-        const page = open(DevicePage, {
-            extension: {
-                key: 'ups',
-                name: 'UPS',
-                state: 'ready',
-                interval: 300,
+    const deviceProps = {
+        extension: { key: 'ups', name: 'UPS', state: 'ready', interval: 300 },
+        device: details,
+        storages: [],
+        storage_choices: null,
+        troubles: [
+            {
+                uuid: 't1',
+                subject: 'Rack NAS does not answer',
+                severity: 'warning',
+                first_at: '2026-12-29T10:00:00Z',
+                resolved_at: null,
+                incident: 'i1',
+                related: [],
             },
-            device: details,
-            storages: [],
-            storage_choices: null,
-            troubles: [
-                {
-                    uuid: 't1',
-                    subject: 'Rack NAS does not answer',
-                    severity: 'warning',
-                    first_at: '2026-12-29T10:00:00Z',
-                    resolved_at: null,
-                    incident: 'i1',
-                    related: [],
-                },
-            ],
-            form: null,
-            certificate: null,
-            manage: true,
-            confirmed: true,
-        });
+        ],
+        form: null,
+        certificate: null,
+        manage: true,
+        confirmed: true,
+    };
+
+    it('draws a device with its parts and figures', async () => {
+        const page = open(DevicePage, deviceProps);
         await flushPromises();
         expect(page.text()).toContain(
             'No storage of Proxmox uses this device.',
         );
         expect(page.text()).toContain('7 days 99.9%');
         expect(page.text()).toContain('Critical');
-        expect(page.text()).toContain('Too warm.');
+        const trouble = page.get('[data-test=troubled-parts] li').text();
+        for (const text of ['Inlet', 'Sensor A', 'Warning', 'Too warm.']) {
+            expect(trouble).toContain(text);
+        }
+        const figures = page.get('[data-test=device-figures]');
+        expect(figures.text()).toContain('40%');
+        expect(figures.text()).not.toContain('Inlet');
+        const summary = page.get('[data-test=device-parts] summary').text();
+        expect(summary).toContain('1 with a problem');
+        expect(summary.match(/24 °C/g)).toHaveLength(1);
         expect(page.text()).toContain('24 °C');
+        const metric = page.get('select[aria-label="Figure"]');
+        expect(metric.find('optgroup').exists()).toBe(false);
+        expect(metric.findAll('option').map((item) => item.text())).toEqual([
+            'Inlet',
+            'Load',
+        ]);
+        expect(
+            page.get('select[aria-label="Range"]').findAll('option'),
+        ).toHaveLength(4);
+        expect(page.text()).toContain('Lowest 18%, highest 25%');
+        await metric.setValue('inlet');
+        await flushPromises();
         expect(page.text()).toContain('Lowest 18 °C, highest 25 °C');
         expect(page.text()).toContain('Warning at or above: 23 °C');
+        const log = page.get('[data-test=event-log]');
+        expect(log.attributes('open')).toBeUndefined();
+        expect(log.get('summary').text()).toContain(
+            'Entries: 3 · Warning or critical: 2',
+        );
+        log.element.setAttribute('open', '');
         expect(page.text()).toContain('Fan 1 has failed.');
         expect(page.text()).toContain('Time unknown');
+        page.unmount();
+    });
+
+    it('keeps open groups and part details with their ids after a reading', async () => {
+        const outlet = {
+            ...details.components[0],
+            id: 'outlet',
+            label: 'Outlet',
+            native: 'Outlet',
+            health: 'ok',
+            problem: null,
+        };
+        const device = {
+            ...details,
+            components: [...details.components, outlet],
+            metrics: [
+                details.metrics[0],
+                {
+                    ...details.metrics[0],
+                    key: 'outlet',
+                    label: 'Outlet',
+                    component: 'outlet',
+                    value: 17,
+                },
+            ],
+        };
+        const page = open(DevicePage, { ...deviceProps, device });
+        await flushPromises();
+        expect(page.find('[data-test=device-figures]').exists()).toBe(false);
+        expect(page.find('select[aria-label="Figure"]').exists()).toBe(true);
+        const groups = page.get('[data-test=device-parts]');
+        const group = groups.get('details');
+        expect(group.attributes('open')).toBeUndefined();
+        expect(group.get('summary').text()).toContain('17 °C – 24 °C');
+        group.element.setAttribute('open', '');
+        const [inlet, other] = group.findAll('li');
+        expect(other.text().match(/Outlet/g)).toHaveLength(1);
+        expect(other.text()).not.toContain('Healthy');
+        expect(other.text()).toContain('17 °C');
+        const nested = inlet.get('details');
+        expect(nested.attributes('open')).toBeUndefined();
+        nested.element.setAttribute('open', '');
+        expect(nested.get('dt').text()).toBe('Slot');
+
+        await page.setProps({
+            device: {
+                ...device,
+                components: [
+                    { ...outlet, kind: 'memory', id: 'dimm' },
+                    outlet,
+                    { ...details.components[0], label: 'New inlet' },
+                ],
+            },
+        } as never);
+        const expanded = groups.findAll('details[open]');
+        expect(expanded).toHaveLength(2);
+        expect(expanded[0].get('summary').text()).toContain('Temperatures');
+        expect(expanded[1].get('summary').text()).toContain('New inlet');
+        page.unmount();
+    });
+
+    it('summarizes memory without treating missing states as trouble', () => {
+        const page = open(DevicePage, {
+            ...deviceProps,
+            device: {
+                ...details,
+                health: 'ok',
+                components: Array.from({ length: 16 }, (_, i) => ({
+                    kind: 'memory',
+                    id: String(i),
+                    label: `DIMM ${i}`,
+                    native: null,
+                    health: i < 2 ? 'unknown' : 'ok',
+                    problem: null,
+                    details: [],
+                })),
+                metrics: [],
+                limits: [],
+                events: [],
+            },
+        });
+        expect(page.find('[data-test=troubled-parts]').exists()).toBe(false);
+        const groups = page.get('[data-test=device-parts]');
+        expect(groups.findAll('details')).toHaveLength(1);
+        const summary = groups.get('summary').text();
+        expect(summary).toContain('Memory');
+        expect(summary).toContain('(16)');
+        expect(summary).toContain('2 without a reported state');
+        expect(summary).toContain('Healthy');
+        expect(summary).not.toContain('with a problem');
+        expect(groups.findAll('li')).toHaveLength(16);
+        expect(groups.get('li').text()).toContain('Unknown');
+        expect(page.get('[data-test=event-log]').text()).toContain(
+            'The log is empty.',
+        );
+        page.unmount();
     });
 });
 

@@ -4,7 +4,6 @@ import {
     deviceStatus,
     eventSeverities,
     overview,
-    screenLinks,
     useExtensionDevice,
     useFormatters,
     type ExtensionDeviceProps,
@@ -12,6 +11,7 @@ import {
 import { computed } from 'vue';
 import ExtensionDeviceForm from '../../../components/admin/ExtensionDeviceForm.vue';
 import ExtensionDeviceLimits from '../../../components/admin/ExtensionDeviceLimits.vue';
+import ExtensionDeviceParts from '../../../components/admin/ExtensionDeviceParts.vue';
 import ExtensionDeviceStorages from '../../../components/admin/ExtensionDeviceStorages.vue';
 import ExtensionDeviceTroubles from '../../../components/admin/ExtensionDeviceTroubles.vue';
 import StatusBadge from '../../../components/admin/StatusBadge.vue';
@@ -35,7 +35,7 @@ const {
     extremes,
     about,
     availability,
-    kinds,
+    parts,
     formatMetric,
     readable,
     readNow,
@@ -57,11 +57,21 @@ const line = computed(() => {
         gapMs.value,
     );
 });
+const eventProblems = computed(
+    () =>
+        props.device.events?.filter(
+            (event) =>
+                event.severity === 'warning' || event.severity === 'critical',
+        ).length ?? 0,
+);
 </script>
 
 <template>
     <Head :title="device.name" />
-    <section data-compass="extensions/Device" class="compass-panel grid gap-4">
+    <section
+        data-compass="extensions/Device"
+        class="compass-panel grid min-w-0 grid-cols-1 gap-4"
+    >
         <h1 class="flex flex-wrap items-center gap-2 wrap-anywhere">
             {{ device.name }}
             <StatusBadge
@@ -98,22 +108,6 @@ const line = computed(() => {
                 {{ formatPercent(item.value) }}</template
             >
         </p>
-        <p v-if="extension.state !== 'ready'">
-            {{
-                $t(
-                    extension.state === 'disabled'
-                        ? 'The extension is disabled: its devices are not read.'
-                        : 'The extension is uninstalled: this is what it read last.',
-                )
-            }}
-        </p>
-        <div v-if="device.error" role="alert" class="wrap-anywhere">
-            <p class="text-destructive">{{ device.error }}</p>
-            <p v-if="device.read_at">
-                {{ $t('What is shown below is from the last good reading.') }}
-            </p>
-        </div>
-
         <template v-if="manage">
             <div v-if="removing" class="grid gap-2">
                 <p role="alert">
@@ -162,58 +156,44 @@ const line = computed(() => {
             </div>
         </template>
 
-        <dl v-if="about.length" class="grid gap-2 sm:grid-cols-2">
+        <dl
+            v-if="about.length"
+            class="flex flex-wrap gap-x-6 gap-y-2 text-sm wrap-anywhere"
+        >
             <div v-for="fact in about" :key="fact.label">
-                <dt>{{ $t(fact.label) }}</dt>
-                <dd class="wrap-anywhere">{{ fact.value }}</dd>
+                <dt class="text-xs text-muted-foreground">
+                    {{ $t(fact.label) }}
+                </dt>
+                <dd>{{ fact.value }}</dd>
             </div>
         </dl>
 
-        <template v-if="device.components.length">
-            <h2>{{ $t('Parts') }}</h2>
-            <article
-                v-for="part in device.components"
-                :key="`${part.kind}/${part.id}`"
-                class="grid gap-1 border-t pt-3"
-            >
-                <h3 class="flex flex-wrap items-center gap-2 wrap-anywhere">
-                    {{ part.label }}
-                    <StatusBadge
-                        :tone="healthTone[part.health]"
-                        :label="healthLabel[part.health]"
-                    />
-                </h3>
-                <p>{{ $t(kinds[part.kind] ?? 'Other') }}</p>
-                <p v-if="part.problem" class="wrap-anywhere">
-                    {{ part.problem }}
-                </p>
-                <p
-                    v-for="(detail, index) in part.details"
-                    :key="index"
-                    class="wrap-anywhere"
-                >
-                    {{ detail.label }}:
-                    {{
-                        typeof detail.value === 'boolean'
-                            ? $t(detail.value ? 'Yes' : 'No')
-                            : typeof detail.value === 'number'
-                              ? formatNumber(detail.value)
-                              : detail.value
-                    }}
-                </p>
-            </article>
-        </template>
+        <p v-if="extension.state !== 'ready'">
+            {{
+                $t(
+                    extension.state === 'disabled'
+                        ? 'The extension is disabled: its devices are not read.'
+                        : 'The extension is uninstalled: this is what it read last.',
+                )
+            }}
+        </p>
+        <div v-if="device.error" role="alert" class="wrap-anywhere">
+            <p class="text-destructive">{{ device.error }}</p>
+            <p v-if="device.read_at">
+                {{ $t('What is shown below is from the last good reading.') }}
+            </p>
+        </div>
+
+        <ExtensionDeviceParts :parts="parts" />
 
         <template v-if="device.metrics.length">
-            <h2>{{ $t('Figures') }}</h2>
-            <dl class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                <div v-for="item in device.metrics" :key="item.key">
-                    <dt class="wrap-anywhere">{{ item.label }}</dt>
-                    <dd>{{ formatMetric(item.value, item.unit) }}</dd>
-                </div>
-            </dl>
+            <h2>{{ $t('History') }}</h2>
             <div class="flex flex-wrap gap-2">
-                <select v-model="metric" :aria-label="$t('Figure')">
+                <select
+                    v-model="metric"
+                    class="max-w-full min-w-0"
+                    :aria-label="$t('Figure')"
+                >
                     <option
                         v-for="item in device.metrics"
                         :key="item.key"
@@ -222,7 +202,11 @@ const line = computed(() => {
                         {{ item.label }}
                     </option>
                 </select>
-                <select v-model="range" :aria-label="$t('Range')">
+                <select
+                    v-model="range"
+                    class="max-w-full min-w-0"
+                    :aria-label="$t('Range')"
+                >
                     <option
                         v-for="item in ranges"
                         :key="item.value"
@@ -282,20 +266,45 @@ const line = computed(() => {
             :choices="storage_choices"
         />
         <ExtensionDeviceTroubles v-if="troubles.length" :troubles="troubles" />
-        <template v-if="device.events">
-            <h2>{{ $t('Event log of the device') }}</h2>
-            <p>
+        <details
+            v-if="device.events"
+            class="rounded-xl border"
+            data-test="event-log"
+        >
+            <summary
+                class="cursor-pointer rounded-xl px-4 py-3 hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+                <h2 class="inline text-base font-medium">
+                    {{ $t('Event log of the device') }}
+                    <span
+                        class="ml-2 text-sm font-normal text-muted-foreground tabular-nums"
+                    >
+                        {{
+                            $t(
+                                'Entries: :total · Warning or critical: :count',
+                                {
+                                    total: formatNumber(device.events.length),
+                                    count: formatNumber(eventProblems),
+                                },
+                            )
+                        }}
+                    </span>
+                </h2>
+            </summary>
+            <p class="px-4 pb-3 text-sm text-muted-foreground">
                 {{
                     $t(
                         'The newest entries in the words and by the clock of the device. They do not change its health.',
                     )
                 }}
             </p>
-            <p v-if="!device.events.length">{{ $t('The log is empty.') }}</p>
+            <p v-if="!device.events.length" class="px-4 pb-3">
+                {{ $t('The log is empty.') }}
+            </p>
             <article
                 v-for="(event, index) in device.events"
                 :key="index"
-                class="grid gap-1 border-t pt-3"
+                class="grid gap-1 border-t px-4 py-3"
             >
                 <p class="flex flex-wrap items-center gap-2">
                     <StatusBadge v-bind="eventSeverities[event.severity]" />
@@ -307,6 +316,6 @@ const line = computed(() => {
                 </p>
                 <p class="wrap-anywhere">{{ event.message }}</p>
             </article>
-        </template>
+        </details>
     </section>
 </template>

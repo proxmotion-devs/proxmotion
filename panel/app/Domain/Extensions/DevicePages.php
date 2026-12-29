@@ -91,7 +91,7 @@ final readonly class DevicePages
             'settings' => $manifest === null ? $device->settings : DeviceSettings::of($manifest, $device->settings)->values,
             'about' => (object) ($device->device ?? []),
             'components' => array_map(fn (array $component): array => [
-                'kind' => $component['kind'], 'id' => $component['id'], 'label' => $text($component['label']), 'health' => $component['health'],
+                'kind' => $component['kind'], 'id' => $component['id'], 'label' => $text($component['label']), 'native' => self::native($component['details']), 'health' => $component['health'],
                 'problem' => $component['problem'] === null ? null : $text($component['problem']),
                 'details' => array_map(fn (string $name, mixed $value): array => ['label' => $text($name), 'value' => is_string($value) ? $text($value) : $value],
                     array_keys($component['details']), array_values($component['details'])),
@@ -103,6 +103,22 @@ final readonly class DevicePages
                 ...$event, 'time' => $event['time'] === null ? null : now()->setTimestamp($event['time'])->toIso8601String(),
             ], $device->events),
         ];
+    }
+
+    /**
+     * What the device itself calls a part, as printed on it: the panel's own numbers only count.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    private static function native(array $details): ?string
+    {
+        foreach (['Slot', 'Sensor', 'Name'] as $name) {
+            if (is_string($details[$name] ?? null) && $details[$name] !== '') {
+                return $details[$name];
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -20,6 +20,7 @@ import {
     type DeviceFormOptions,
     type ExtensionDeviceDetails,
 } from './devices';
+import { groupParts } from './parts';
 import type { NoticeSeverity } from '../notices/Index';
 import type { DeviceStorage, DeviceStorageChoice } from './storages';
 
@@ -119,7 +120,13 @@ export function useExtensionDevice(props: Readonly<Props>) {
     const formatMetric = useMetricFormat();
     const editing = ref(false);
     const removing = ref(false);
-    const metric = ref(props.device.metrics[0]?.key ?? '');
+    const parts = computed(() =>
+        groupParts(props.device.components, props.device.metrics),
+    );
+    /** The device as a whole before its single parts. */
+    const firstMetric = () =>
+        (parts.value.figures[0] ?? props.device.metrics[0])?.key ?? '';
+    const metric = ref(firstMetric());
     const range = ref<DeviceRange>('day');
     const readings = ref<DeviceReading[]>([]);
     const loading = ref(false);
@@ -181,7 +188,7 @@ export function useExtensionDevice(props: Readonly<Props>) {
         () => props.device.metrics,
         (metrics) => {
             if (!metrics.some((item) => item.key === metric.value))
-                metric.value = metrics[0]?.key ?? '';
+                metric.value = firstMetric();
         },
     );
     onBeforeUnmount(() => {
@@ -273,6 +280,7 @@ export function useExtensionDevice(props: Readonly<Props>) {
         about,
         availability,
         kinds,
+        parts,
         formatMetric,
         /** Only an extension that runs reads its devices. */
         readable: computed(
