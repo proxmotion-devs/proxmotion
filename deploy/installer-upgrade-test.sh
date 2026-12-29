@@ -12,7 +12,8 @@ sed -e "s|^readonly PREFIX=.*|readonly PREFIX=\"$suite/native\"|" \
     -e "s|^readonly AGENT_PROGRAM=.*|readonly AGENT_PROGRAM=\"$suite/agent/agent.py\"|" \
     -e "s|^readonly AGENT_UNIT=.*|readonly AGENT_UNIT=\"$suite/agent.service\"|" \
     -e "s|/usr/local/lib/proxmotion-agent\$|$suite/agent|" -e "s|/var/lib/proxmotion-agent\$|$suite/agent-state|" \
-    -e "s|/etc/redis/|$suite/etc-redis/|g" "$installer" > "$suite/install.sh"
+    -e "s|/etc/redis/|$suite/etc-redis/|g" \
+    -e "s|/etc/apt/|$suite/etc-apt/|g" "$installer" > "$suite/install.sh"
 # shellcheck source=/dev/null
 source "$suite/install.sh"
 
@@ -46,6 +47,31 @@ fi
     if accepted; then fail "A key the operator removed was still trusted"; fi
     if signers_hold_a_key "$(release_signers)"; then fail "A comment counted as a key"; fi
     rm -rf -- "$PREFIX" "$AGENT_SIGNERS"
+)
+
+# The key of a package repository is taken whole or not at all: after a failed download the next run gets it.
+# shellcheck disable=SC2329
+(
+    fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+    mkdir -p "$suite/etc-apt/keyrings" "$suite/etc-apt/sources.list.d"
+    keyring="$suite/etc-apt/keyrings/nodesource.gpg"
+    gpg() { cat > "${*: -1}"; }
+    add() { (set -e; add_repository nodesource https://example.com/key 'https://example.com stable main'); }
+    curl() { return 60; }
+    set +e; add; status=$?; set -e
+    [ "$status" != 0 ] || fail "A failed key download was not noticed"
+    if [ -e "$keyring" ]; then fail "A failed download left a key"; fi
+    # As installers before 1.1.0 left it: gone before apt reads the list. One with its key stays.
+    list="$suite/etc-apt/sources.list.d"
+    : > "$keyring"; : > "$list/nodesource.list"; printf 'key' > "$suite/etc-apt/keyrings/sury-php.gpg"; : > "$list/sury-php.list"
+    drop_keyless_repositories
+    if [ -e "$keyring" ] || [ -e "$list/nodesource.list" ]; then fail "A repository without its key stayed"; fi
+    [ -s "$suite/etc-apt/keyrings/sury-php.gpg" ] && [ -e "$list/sury-php.list" ] || fail "A good repository was removed"
+    curl() { printf 'key'; }
+    add
+    [ "$(cat "$keyring")" = key ] || fail "The key was not fetched again"
+    curl() { return 60; }
+    add || fail "A key that is there was downloaded again"
 )
 
 # A connection that stops is ended and the download goes on where it was; a refused one is not repeated.

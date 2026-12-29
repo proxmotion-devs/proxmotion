@@ -2855,19 +2855,21 @@ three-node cluster, unless noted.
 - [x] ~~**EX1** — One reading over HTTPS with a pinned key, a wrong key, no key and a wrong password.~~
   (2026-12-28, against a small TLS server on another address, not a vendor's device. Guzzle refused to pin a
   key, so requests to devices have a transport of their own.)
-- [ ] **EX2** — A reading in the production image and in a native install, whose PHP differs. The production
-  image passed on 2026-12-28 (PHP 8.4.29, recorded answers); a native install is open.
-- [ ] **EX3** — A package packed on one machine, checked and unpacked on another, on a native install.
+- [x] ~~**EX2** — A reading in the production image and in a native install, whose PHP differs.~~ (2026-12-29, 1.1.0-beta.28, a
+  stand-in for an iDRAC 9 with recorded answers, read by the scheduler in both.)
+- [x] ~~**EX3** — A package packed on one machine, checked and unpacked on another, on a native install.~~ (2026-12-29, 1.1.0-beta.28,
+  both extensions of the catalog.)
 - [x] ~~**EX4** — *Extensions* in a browser, in all three themes: a package looked at, installed, damaged, repaired
   and uninstalled.~~ (2026-12-28, development stack, with two sample packages, one needing the other. The first
   run showed no reason when an uninstall was refused; the page shows it now.)
-- [ ] **EX5** — A panel backup with an installed extension restored on another host, whose files then come back.
+- [x] ~~**EX5** — A panel backup with an installed extension restored on another host, whose files then come back.~~
+  (2026-12-29, 1.1.0-beta.28, native and Compose, with the next reading.)
 - [x] ~~**EX6** — A device added with a fetched certificate, read by the scheduler, edited, its extension updated,
   disabled, uninstalled and installed again, in all three themes.~~ (2026-12-29, development stack, a small TLS
   device with a self-signed certificate. The first run found the pages of an extension and a device empty once
   a device had been read; a test draws them in both page sets now.)
-- [ ] **EX7** — *Delete history* in a browser, and a device that answers with another certificate. Tests cover both.
-  Uninstalling, deleting the history and installing again passed on 2026-12-29 through the panel's own classes, not in a browser.
+- [x] ~~**EX7** — *Delete history* in a browser, and a device that answers with another certificate.~~ (2026-12-29, 1.1.0-beta.28. The
+  device was refused, kept its last good reading and recovered with its own certificate.)
 - [ ] **EX8** — Several slow devices next to each other over a day. Tests cover the claims.
 - [ ] **EX9** — The catalog signed by its workflow, downloaded by a panel, and an extension installed and updated
   from it. Tests cover it with a signature `ssh-keygen` made. The download of the signed catalog passed on 2026-12-29.
@@ -2878,7 +2880,8 @@ three-node cluster, unless noted.
 - [ ] **EX12** — Going back to the version before an update with a real device, and a panel upgrade with an extension
   that does not fit the new version: named before and after, the panel working without it. Tests cover both with faked devices.
   Going back in a browser passed on 2026-12-29 (development stack, a small TLS device, read again afterwards).
-- [ ] **EX13** — A panel backup with extensions restored on another host: the files written again and the devices read.
+- [x] ~~**EX13** — A panel backup with extensions restored on another host: the files written again and the devices
+  read.~~ (2026-12-29, 1.1.0-beta.28, see EX5. The saved password was kept; with another address it was asked for again.)
 
 ### 20.2aa Energy (ADR 0110)
 
@@ -2971,7 +2974,7 @@ Checked on 2026-12-29 (1.1.0-beta.28, development stack, headless Chrome).
 - [x] **OI2** — An SVG with a script uploaded: the script is gone from the served file, which runs nothing when opened directly.
 - [x] **OI3** — An address that does not answer shows the built-in icon.
 - [x] **OI4** — The lists and forms on Compass and Harbor, without saving there.
-- [ ] **OI5** — A panel backup with uploaded icons restored.
+- [x] **OI5** — A panel backup with uploaded icons restored (2026-12-29, 1.1.0-beta.28, on a second install).
 - [x] **OI6** — A template's own icon saved, shown for it in the list and in the server wizard, and set back to the default.
 
 ### 20.3 Totals with the audit
