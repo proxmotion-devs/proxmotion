@@ -723,6 +723,30 @@ class BackupTest extends TestCase
         $this->assertSame([$matching], $this->proxmox->deletedBackupVolumes);
     }
 
+    public function test_a_lock_that_a_stopped_backup_left_reaches_the_error_center()
+    {
+        $vmid = (int) $this->server->vmid;
+        $upid = 'UPID:'.$this->node->name.':00000001:00000001:00000001:vzdump:'.$vmid.':root@pam:';
+        $stop = fn () => tap(new StopProxmoxTask($this->server->cluster_id, $upid, [
+            'node' => $this->node->name,
+            'storage' => 'backup-nfs',
+            'vmid' => $vmid,
+            'uuid' => '00000000-0000-4000-8000-000000000123',
+            'server_uuid' => $this->server->uuid,
+        ]), function (StopProxmoxTask $job) {
+            $job->withFakeQueueInteractions();
+            app()->call([$job, 'handle']);
+            $job->assertNotReleased();
+        });
+
+        $stop();
+        $this->assertSame(0, ErrorGroup::query()->where('code', 'vm_locked')->count());
+
+        $this->proxmox->vms[$vmid]['config']['lock'] = 'backup';
+        $stop();
+        $this->assertSame($this->server->uuid, ErrorGroup::query()->where('code', 'vm_locked')->sole()->subject_uuid);
+    }
+
     public function test_a_termination_deletes_the_backups_while_the_token_can_still_reach_them()
     {
         // A pool-limited token reaches backups only through their VM, which leaves the pool
