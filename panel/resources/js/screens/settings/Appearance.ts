@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useUnsavedChanges } from '@/lib/unsavedChanges';
 import {
     settings as saveSettings,
@@ -118,7 +118,11 @@ export function useThemeSettings(props: Readonly<Props>) {
         });
         form.reset();
     };
-    watch(() => [props.themeSettingsForm, props.themeSettings], restart);
+    // A refused value answers with the same values and keeps the entries.
+    watch(
+        () => JSON.stringify([props.themeSettingsForm, props.themeSettings]),
+        restart,
+    );
     useUnsavedChanges(() => form.isDirty);
 
     const groups = computed(() => {
@@ -135,7 +139,10 @@ export function useThemeSettings(props: Readonly<Props>) {
     const submit = (defaults: boolean) =>
         form
             .transform((data) => (defaults ? { ...data, values: null } : data))
-            .put(saveSettings().url, { preserveScroll: true });
+            .put(saveSettings().url, {
+                preserveScroll: true,
+                onSuccess: () => nextTick(restart),
+            });
 
     return {
         name: computed(() => props.themeSettingsForm?.name ?? ''),

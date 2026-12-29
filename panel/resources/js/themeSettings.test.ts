@@ -94,6 +94,10 @@ it('saves what was adjusted and offers the defaults only when something differs'
         values: { layout: 'dock', radius: 0.75, dense: true },
     });
 
+    // A refusal answers with the values of before and keeps the entries.
+    await v.setProps(props(saved));
+    expect(button('Save')!.attributes('disabled')).toBeUndefined();
+
     await v.setProps(props({ layout: 'dock', radius: 0.75, dense: true }));
     await nextTick();
     expect(button('Save')!.attributes('disabled')).toBeDefined();

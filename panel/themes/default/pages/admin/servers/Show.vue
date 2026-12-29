@@ -688,7 +688,9 @@ const everydayTasks = computed(() => ({
 
                 <div class="grid gap-4 lg:grid-cols-3">
                     <section class="flex flex-col gap-3 rounded-xl border p-4">
-                        <div class="flex items-center justify-between gap-2">
+                        <div
+                            class="flex flex-wrap items-center justify-between gap-2"
+                        >
                             <h2 class="font-medium">{{ $t('Resources') }}</h2>
                             <ResourcesDialog
                                 :key="server.uuid + '-ResourcesDialog'"

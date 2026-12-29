@@ -230,7 +230,7 @@ Start with `panel/themes/coast/theme.json`.
     "id": "coast",
     "name": "Coast",
     "version": "1.0.0",
-    "api": "^1.2",
+    "api": "^1.3",
     "extends": "harbor"
 }
 ```
@@ -238,7 +238,7 @@ Start with `panel/themes/coast/theme.json`.
 The directory and ID must match. Use up to 63 lowercase ASCII letters,
 digits and hyphens, starting with a letter. Version uses three numbers.
 API ranges use `^major.minor`, accepting that minor or later within the same
-major. Theme API 1.2 is independent of panel and billing API versions.
+major. Theme API 1.3 is independent of panel and billing API versions.
 Omit `extends` to inherit default directly. Vite checks each ancestor and
 rejects missing parents and cycles. A broken unrelated theme does not enter
 the build.
@@ -248,6 +248,64 @@ parents to the active theme. Use relative URLs for local fonts and images.
 The root view supplies branding variables and the `.dark` class. Prefer
 `var(--primary)` for branded controls. Use `$t` with English keys and keep
 Turkish translations in `lang/tr.json`.
+
+### Theme settings
+
+Since Theme API 1.3 a theme may let each administrator adjust it. List the settings in `theme.json`; the panel shows
+them under *Settings → Appearance* and keeps the values per administrator and theme
+([ADR 0113](../adr/0113-theme-settings.md)).
+
+```json
+{
+    "id": "coast",
+    "name": "Coast",
+    "version": "1.0.0",
+    "api": "^1.3",
+    "extends": "harbor",
+    "settings": [
+        { "key": "radius", "default": 0.25 },
+        { "key": "actions_layout", "removed": true },
+        {
+            "key": "density",
+            "type": "segmented",
+            "group": "Layout",
+            "label": { "en": "Density", "tr": "Yoğunluk" },
+            "default": "normal",
+            "options": [
+                { "value": "normal", "label": { "en": "Normal", "tr": "Normal" } },
+                { "value": "compact", "label": { "en": "Compact", "tr": "Sıkışık" } }
+            ]
+        }
+    ]
+}
+```
+
+An entry whose key a parent already has changes only the fields it names. `"removed": true` drops the parent's setting.
+
+| Field | Meaning |
+| --- | --- |
+| `key` | Lowercase letters, digits and `_`, starting with a letter. |
+| `type` | `select`, `segmented`, `boolean`, `color`, `number`, `range` or `text`. |
+| `label`, `description`, `group` | A key of the panel's translations, or texts by language with at least `en`. |
+| `default` | Required. A colour is `#rrggbb`, or `null` to keep the colour of the theme's CSS. |
+| `options` | For `select` and `segmented`: `value` and `label`. |
+| `min`, `max`, `step`, `unit` | For `number` and `range`. Units are `px`, `rem`, `em`, `%`, `vw`, `ms` and `s`. |
+| `maxLength` | For `text`, at most 200. |
+| `cssVar` | The CSS custom property the value sets, such as `--radius`. Not for `text`. |
+
+Read a setting that changes the markup in setup. The fallback applies where the theme has no such setting, and under the
+Vite development server, which has no built `theme.json`:
+
+```ts
+import { useThemeSetting } from '@proxmotion/theme-sdk'
+
+const density = useThemeSetting<string>('density', 'normal')
+```
+
+A theme with its own *Appearance* page shows the form with `useThemeSettings(props)`, as
+[Compass](../../panel/themes/compass/pages/settings/Appearance.vue) does. Values that differ from the default are written into
+the page's `<style id="theme-settings">`, before the panel's branding colour. The build stops on an invalid setting. A
+package with one is refused.
 
 ## Compass integration example
 
@@ -1251,18 +1309,19 @@ and [guest layout](../../panel/themes/compass/layouts/AuthLayout.vue)
 for working examples. Build these preview contracts from the same checkout.
 The published 1.2 SDK does not contain the new exports.
 
-## Migrate from Theme API 1.0 or 1.1
+## Migrate from Theme API 1.0, 1.1 or 1.2
 
 Theme source compatibility and deployment compatibility have different
 rules. The theme's own version, panel release and Theme API are independent.
 
-| What you have | What to do on a 1.2 panel |
+| What you have | What to do on a 1.3 panel |
 | --- | --- |
 | Source using the 1.0 contract | Leave `^1.0` in the source manifest and rebuild with the new panel. |
 | Source using only the 1.1 SDK | Keep `^1.1` and rebuild. Existing exports are supported. |
 | Source using forms, lists, formatting or bulk confirmation from 1.2 | Set `api` to `^1.2`. Include every parent in the checkout. |
-| Compiled 1.0 or 1.1 assets | Rebuild from source. Vite writes the exact API `1.2` into the output registration. Editing that file cannot update old code. |
-| Signed 1.0 or 1.1 package or a package for another panel release | Obtain a compatible rebuild signed for the exact target release and API. Inspect it before activation. A trusted key alone cannot make an incompatible package usable. |
+| Source with theme settings | Set `api` to `^1.3`. A theme without `settings` needs no change and gets its parents' settings. |
+| Compiled 1.0, 1.1 or 1.2 assets | Rebuild from source. Vite writes the exact API `1.3` into the output registration. Editing that file cannot update old code. |
+| Signed 1.0, 1.1 or 1.2 package or a package for another panel release | Obtain a compatible rebuild signed for the exact target release and API. Inspect it before activation. A trusted key alone cannot make an incompatible package usable. |
 
 ### Update overrides
 
