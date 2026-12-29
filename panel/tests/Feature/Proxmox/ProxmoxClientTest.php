@@ -138,11 +138,6 @@ class ProxmoxClientTest extends TestCase
         }]);
         $hosts = ['pve1.example.com', 'pve2.example.com'];
 
-        // The node asked about may be the slow one, not the host that passes the request on.
-        $this->client($hosts)->get('/nodes/pve2/disks/list');
-        $this->assertSame(['pve1.example.com', 'pve2.example.com'], $sent);
-
-        $sent = [];
         $this->client($hosts)->version();
         $this->client($hosts)->version();
         $this->assertSame(['pve1.example.com', 'pve2.example.com', 'pve2.example.com'], $sent);
@@ -154,6 +149,41 @@ class ProxmoxClientTest extends TestCase
             $this->assertTrue($e->timedOut);
             $this->assertFalse($e->maybeSent);
         }
+    }
+
+    public function test_a_node_that_answers_too_late_does_not_hold_up_every_request_about_it()
+    {
+        $sent = [];
+        $slow = true;
+        Http::preventStrayRequests()->fake(['*' => function (Request $request, array $options) use (&$sent, &$slow) {
+            $sent[] = parse_url($request->url(), PHP_URL_HOST).' '.$options['timeout'];
+
+            if ($slow && str_contains($request->url(), '/nodes/pve1/')) {
+                throw new ConnectionException('cURL error 28: Operation timed out after 20001 milliseconds with 0 bytes received');
+            }
+
+            return $this->proxmoxFixture('version');
+        }]);
+        $client = $this->client(['pve1.example.com', 'pve2.example.com']);
+        $read = function (string $path) use ($client, &$sent): array {
+            $sent = [];
+            try {
+                $client->get($path);
+            } catch (ProxmoxUnreachable) {
+            }
+
+            return $sent;
+        };
+
+        $this->assertCount(2, $read('/nodes/pve1/disks/list'));
+        // Known to be slow: one host, a short wait. Other nodes and the cluster are not affected.
+        $this->assertSame(['pve1.example.com 5'], $read('/nodes/pve1/disks/zfs'));
+        $this->assertSame(['pve1.example.com 20'], $read('/nodes/pve2/disks/list'));
+        $this->assertSame(['pve1.example.com 20'], $read('/cluster/status'));
+
+        $slow = false;
+        $this->assertSame(['pve1.example.com 5'], $read('/nodes/pve1/disks/list'));
+        $this->assertSame(['pve1.example.com 20'], $read('/nodes/pve1/disks/list'));
     }
 
     public function test_a_connection_that_could_not_be_established_is_tried_again_once()

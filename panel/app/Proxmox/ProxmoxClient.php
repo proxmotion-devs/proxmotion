@@ -42,6 +42,12 @@ class ProxmoxClient
     /** Connection attempts per host before the next host is tried. */
     private const CONNECT_ATTEMPTS = 2;
 
+    /** Seconds a read about a node waits after that node answered none of the hosts in time. */
+    private const SLOW_NODE_TIMEOUT = 5;
+
+    /** @var array<string, true> nodes that did not answer in time, until one of their answers arrives */
+    private array $slowNodes = [];
+
     public function __construct(
         private readonly ProxmoxConnection $connection,
         private readonly HttpFactory $http,
@@ -147,13 +153,26 @@ class ProxmoxClient
         $lastError = 'no hosts configured';
         $tlsFailedHost = null;
         $timedOut = false;
+        $timedOutHosts = [];
+        $node = $method === 'GET' ? self::nodeOf($path) : null;
+        $slow = $node !== null && isset($this->slowNodes[$node]);
+        $hosts = ReachableHosts::order($this->connection->hosts, $this->connection->port);
 
-        foreach (ReachableHosts::order($this->connection->hosts, $this->connection->port) as $host) {
+        foreach ($hosts as $host) {
             $attempt = 1;
 
             while (true) {
                 try {
-                    $response = $this->send($host, $method, $path, $params);
+                    $response = $this->send($host, $method, $path, $params, $slow ? self::SLOW_NODE_TIMEOUT : null);
+
+                    if ($node !== null) {
+                        unset($this->slowNodes[$node]);
+
+                        // Another host got the answer, so it was those hosts that are slow.
+                        foreach ($timedOutHosts as $slowHost) {
+                            ReachableHosts::failed($slowHost, $this->connection->port);
+                        }
+                    }
 
                     // pveproxy forwards a request for another node with a fixed 30 s limit and
                     // answers 596-599 when that forwarding fails or times out, while the node
@@ -181,8 +200,14 @@ class ProxmoxClient
 
                         // A node whose network storage went away keeps its few API processes
                         // waiting for it and answers nothing in time (PVE 9.3.1, 2026-12-30).
-                        // A request about one node may wait for that node, not for this host.
-                        if (($timedOut && ! str_starts_with(ltrim($path, '/'), 'nodes/')) || $this->isConnectFailure($e)) {
+                        if ($timedOut && $node !== null) {
+                            // It may be that node which is slow, not the host that passes the request on.
+                            $timedOutHosts[] = $host;
+
+                            if ($slow) {
+                                break 2;
+                            }
+                        } elseif ($timedOut || $this->isConnectFailure($e)) {
                             ReachableHosts::failed($host, $this->connection->port);
                         }
 
@@ -199,6 +224,10 @@ class ProxmoxClient
             throw ProxmoxTlsVerificationFailed::forHost($tlsFailedHost);
         }
 
+        if ($timedOut && $node !== null) {
+            $this->slowNodes[$node] = true;
+        }
+
         $exception = ProxmoxUnreachable::allHostsFailed($this->connection->hosts, $lastError);
         $exception->timedOut = $timedOut;
 
@@ -208,7 +237,7 @@ class ProxmoxClient
     /**
      * @param  array<string, scalar|list<scalar>>  $params
      */
-    private function send(string $host, string $method, string $path, #[SensitiveParameter] array $params): Response
+    private function send(string $host, string $method, string $path, #[SensitiveParameter] array $params, ?int $timeout = null): Response
     {
         $request = $this->http
             ->setHandler(self::handler())
@@ -216,7 +245,7 @@ class ProxmoxClient
             ->withHeaders(['Authorization' => $this->connection->authorizationHeader()])
             ->acceptJson()
             ->connectTimeout(5)
-            ->timeout($this->connection->timeoutSeconds)
+            ->timeout($timeout ?? $this->connection->timeoutSeconds)
             ->withOptions(['verify' => $this->connection->verifyTls]);
 
         $path = '/'.ltrim($path, '/');
@@ -228,6 +257,12 @@ class ProxmoxClient
             'PUT' => $request->withBody(self::formEncode($params), 'application/x-www-form-urlencoded')->put($path),
             default => throw new InvalidArgumentException("Unsupported HTTP method {$method}."),
         };
+    }
+
+    /** The node a path is about; null for others and for a guest's agent, which is slow by itself. */
+    private static function nodeOf(string $path): ?string
+    {
+        return ! str_contains($path, '/agent/') && preg_match('#^/?nodes/([^/]+)#', $path, $match) === 1 ? $match[1] : null;
     }
 
     private static function handler(): CurlHandler
