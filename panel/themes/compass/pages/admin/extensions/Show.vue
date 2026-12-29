@@ -44,13 +44,15 @@ const { formatDateTime } = useFormatters();
     <section data-compass="extensions/Show" class="compass-panel grid gap-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
-                <h1 class="flex flex-wrap items-center gap-2 wrap-anywhere">
-                    {{ extension.name }} {{ extension.version }}
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="wrap-anywhere">
+                        {{ extension.name }} {{ extension.version }}
+                    </h1>
                     <StatusBadge
                         :tone="states[extension.state].tone"
                         :label="states[extension.state].label"
                     />
-                </h1>
+                </div>
                 <p
                     v-if="extension.details"
                     class="text-sm wrap-anywhere text-muted-foreground"

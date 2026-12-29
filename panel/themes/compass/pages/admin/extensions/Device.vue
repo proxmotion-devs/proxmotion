@@ -72,15 +72,15 @@ const eventProblems = computed(
         data-compass="extensions/Device"
         class="compass-panel grid min-w-0 grid-cols-1 gap-4"
     >
-        <h1 class="flex flex-wrap items-center gap-2 wrap-anywhere">
-            {{ device.name }}
+        <div class="flex flex-wrap items-center gap-2">
+            <h1 class="wrap-anywhere">{{ device.name }}</h1>
             <StatusBadge
                 v-if="device.read_at"
                 :tone="healthTone[device.health]"
                 :label="healthLabel[device.health]"
             />
             <StatusBadge v-bind="deviceStatus(device)" />
-        </h1>
+        </div>
         <p class="wrap-anywhere">
             {{ device.host }}:{{ device.port }}
             <template v-if="device.node"> · {{ device.node.name }}</template>
