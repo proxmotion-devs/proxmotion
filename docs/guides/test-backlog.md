@@ -2872,6 +2872,8 @@ three-node cluster, unless noted.
   from it. Tests cover it with a signature `ssh-keygen` made.
 - [x] ~~**EX10** — Trust withdrawn from a publisher and given again in a browser.~~ (2026-12-29, development stack,
   all three themes: the extension stopped and ran again.)
+- [ ] **EX11** — A device gets worse, stops answering and recovers: *Devices*, the dashboard, the bell, the node page,
+  the report and one message each by email and chat. Tests cover it with faked delivery.
 
 ### 20.3 Totals with the audit
 

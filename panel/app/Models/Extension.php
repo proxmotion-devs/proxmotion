@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Extensions\DeviceAlerts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,6 +26,15 @@ use Illuminate\Support\Carbon;
  */
 class Extension extends Model
 {
+    protected static function booted(): void
+    {
+        static::updated(function (self $extension): void {
+            if ($extension->wasChanged(['disabled_at', 'uninstalled_at']) && ($extension->disabled_at !== null || $extension->uninstalled_at !== null)) {
+                DeviceAlerts::stop($extension->devices()->pluck('id')->all());
+            }
+        });
+    }
+
     public function getRouteKeyName(): string
     {
         return 'key';

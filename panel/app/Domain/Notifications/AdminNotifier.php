@@ -14,6 +14,7 @@ use App\Models\AppInstallation;
 use App\Models\AppRun;
 use App\Models\Cluster;
 use App\Models\ErrorGroup;
+use App\Models\ExtensionDevice;
 use App\Models\MaintenanceWindow;
 use App\Models\PanelBackup;
 use App\Models\Task;
@@ -251,6 +252,32 @@ final class AdminNotifier
         ), key: "cluster:{$cluster->id}", severity: $networkOutage?->value);
     }
 
+    /** @param list<string> $parts */
+    public function deviceUnhealthy(ExtensionDevice $device, string $key, string $severity, array $parts, bool $unreadable): void
+    {
+        $replace = ['device' => $device->name];
+        $lines = [];
+        if ($device->node !== null) {
+            $lines[] = ['Node: :node', ['node' => $device->node->name]];
+        } elseif ($device->location !== null) {
+            $lines[] = ['Location: :location', ['location' => $device->location->name]];
+        }
+        if ($unreadable) {
+            $lines[] = ['The last three attempts to read this device failed.'];
+        } else {
+            $lines[] = ['Health: :health', ['health' => $severity === 'critical' ? 'Critical' : 'Warning']];
+            foreach ($parts as $part) {
+                $lines[] = ['Affected part: :part', ['part' => $part]];
+            }
+        }
+
+        // DeviceAlerts owns the retry transaction. A failed raise must roll it back.
+        $alert = new AdminAlert(NotificationEvent::DeviceUnhealthy,
+            $unreadable ? 'Cannot read device :device' : 'Device :device reported a problem',
+            $replace, $lines, route('admin.extensions.devices.show', [$device->extension, $device]));
+        $this->notices->raise($alert, NotificationEvent::DeviceUnhealthy, $device, Permission::ExtensionsView, null, $key, false, $severity);
+    }
+
     public function maintenanceStarted(MaintenanceWindow $window): void
     {
         $this->maintenance($window, 'Maintenance of node :node has begun', [
@@ -446,6 +473,9 @@ final class AdminNotifier
         try {
             $this->notices->recovered($event, $key);
         } catch (Throwable $e) {
+            if ($event === NotificationEvent::DeviceUnhealthy) {
+                throw $e; // DeviceAlerts retries it with the pending transition.
+            }
             // The backup before an upgrade runs before the migration that brings the table.
             if (Schema::hasTable('notices')) {
                 report($e);

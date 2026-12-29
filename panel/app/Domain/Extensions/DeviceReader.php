@@ -27,7 +27,13 @@ final readonly class DeviceReader
     /** After a refused password: asking every minute could lock the account of the device. */
     private const int DENIED_SECONDS = 3600;
 
-    public function __construct(private Extensions $extensions, private ExtensionProcess $process, private DeviceHistory $history, private Publishers $publishers) {}
+    public function __construct(
+        private Extensions $extensions,
+        private ExtensionProcess $process,
+        private DeviceHistory $history,
+        private DeviceAlerts $alerts,
+        private Publishers $publishers,
+    ) {}
 
     /** Reads what is due. Returns how many devices were read, or null when enough others do that already. */
     public function collect(): ?int
@@ -49,15 +55,22 @@ final readonly class DeviceReader
 
     private function work(): int
     {
+        $this->alerts->retry();
         $read = 0;
+        $failed = [];
         $end = hrtime(true) + self::SECONDS * 1_000_000_000;
-        while (hrtime(true) < $end && ($device = $this->due()->with('extension')->orderBy('next_read_at')->orderBy('id')->first()) !== null) {
+        while (hrtime(true) < $end) {
+            $device = $this->due()->whereKeyNot($failed)->with('extension')->orderByDesc('read_requested')->orderBy('next_read_at')->orderBy('id')->first();
+            if ($device === null) {
+                break;
+            }
             try {
                 if ($this->read($device)) {
                     $read++;
                 }
             } catch (Throwable $e) {
-                // Its claim ends by itself; the others go on.
+                // Its claim ends by itself; the others go on. Without a claim it is still due: left to the next run.
+                $failed[] = $device->id;
                 report($e);
             }
         }
@@ -68,9 +81,8 @@ final readonly class DeviceReader
     /** @return Builder<ExtensionDevice> */
     private function due(): Builder
     {
-        return ExtensionDevice::query()->where('is_enabled', true)->where('next_read_at', '<=', now())
-            ->where(fn (Builder $query) => $query->whereNull('claimed_until')->orWhere('claimed_until', '<=', now()))
-            ->whereHas('extension', fn (Builder $query) => $query->whereNotNull('current_version_id')->whereNull('disabled_at'));
+        return ExtensionDevice::query()->monitored()->where('next_read_at', '<=', now())
+            ->where(fn (Builder $query) => $query->whereNull('claimed_until')->orWhere('claimed_until', '<=', now()));
     }
 
     /** Reads one device that is due, unless another process took it first. */
@@ -86,7 +98,7 @@ final readonly class DeviceReader
         $token = bin2hex(random_bytes(8));
         $taken = $this->due()->whereKey($device->id)
             ->whereHas('extension', fn (Builder $query) => $query->where('current_version_id', $version?->id))->toBase()->update([
-                'claim' => $token, 'claimed_until' => $claim, 'attempted_at' => now(), 'next_read_at' => now()->addSeconds($manifest->intervalSeconds ?? 3600),
+                'read_requested' => false, 'claim' => $token, 'claimed_until' => $claim, 'attempted_at' => now(), 'next_read_at' => now()->addSeconds($manifest->intervalSeconds ?? 3600),
             ]);
         if ($taken !== 1) {
             return false;
@@ -105,11 +117,12 @@ final readonly class DeviceReader
             if ($settings->missing !== []) {
                 throw new InvalidExtension(['The device needs settings. Edit it.']);
             }
-            $found = $this->process->collect($this->extensions->files($version, $device->extension->key), $manifest,
-                new DeviceConnection($manifest, $device->host, $device->port, (string) $device->username, (string) $device->password, $device->public_key),
-                $settings->values, $device->state ?? []);
+            $directory = $this->extensions->files($version, $device->extension->key);
+            $connection = new DeviceConnection($manifest, $device->host, $device->port, (string) $device->username, (string) $device->password, $device->public_key);
+            $found = $this->process->collect($directory, $manifest, $connection, $settings->values, $device->state ?? [])->forDisplay($connection);
             $changes = [
                 'status' => ExtensionDevice::OK, 'error' => null, 'read_at' => now(), 'device' => $found->device, 'components' => $found->components,
+                'translations' => DevicePages::translations($directory, $version, $found),
                 'metrics' => $found->metrics, 'state' => $found->state, 'health' => self::health($found),
             ];
         } catch (ExtensionFailure $e) {
@@ -123,23 +136,31 @@ final readonly class DeviceReader
             $changes = ['status' => ExtensionDevice::BLOCKED, 'error' => $e->problems[0]];
         }
 
-        return DB::transaction(function () use ($device, $version, $token, $changes, $found): bool {
+        $pending = DB::transaction(function () use ($device, $version, $token, $changes, $found): ?bool {
             $current = ExtensionDevice::query()->lockForUpdate()->find($device->id);
             // Whatever was changed, disabled, updated or removed meanwhile: this reading belongs to the time before.
             if ($current === null || ! $current->is_enabled || $current->claimed_until === null || $current->claim !== $token
                 || ! Extension::query()->whereKey($current->extension_id)->whereNull('disabled_at')->where('current_version_id', $version?->id)->exists()) {
-                return false;
+                return null;
             }
             if ($found !== null && $this->publishers->refusal($current->extension->public_key, $version->digest) !== null) {
-                return false; // Revoked while it was read; the next reading says so.
+                return null; // Revoked while it was read; the next reading says so.
             }
-            $current->forceFill([...$changes, 'claimed_until' => null])->save();
+            $previous = $current->health;
+            $current->forceFill([...$changes, 'claimed_until' => null]);
+            DeviceAlerts::record($current, $previous);
+            $current->save();
             if ($found !== null) {
                 $this->history->record($current, $found->metrics, now());
             }
 
-            return true;
+            return $current->pending_notices !== null;
         });
+        if ($pending) {
+            $this->alerts->flush($device->id);
+        }
+
+        return $pending !== null;
     }
 
     private static function health(Observation $found): StorageHealth

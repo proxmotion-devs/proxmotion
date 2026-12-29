@@ -225,13 +225,15 @@ class ExtensionTrustTest extends ExtensionTestCase
     {
         $extension = $this->install($this->package());
         $device = $extension->devices()->make()->forceFill(['name' => 'Rack', 'host' => '192.0.2.10', 'port' => 443, 'username' => 'reader', 'password' => 'secret', 'settings' => []]);
-        $device->save();
+        $device->forceFill(['failed_readings' => 3, 'pending_notices' => [['kind' => 'reading', 'severity' => 'warning', 'parts' => []]]])->save();
         $new = $this->package(['version' => '1.1.0', 'connection' => ['scheme' => 'http', 'port' => 80, 'auth' => 'basic']]);
         $seen = $this->from(self::URL)->post(self::URL.'/inspect', ['package' => $new])->getSession()->get('extension_inspection');
         $this->assertTrue($seen['changes']['unencrypted']);
         $this->assertSame('http, basic', $seen['changes']['connection']['to']);
         $this->post(self::URL, $this->update($new))->assertSessionHasNoErrors();
         $this->assertSame([null, null, false], [$device->refresh()->username, $device->password, $device->is_enabled]);
+        // Pausing them ends what was reported about them.
+        $this->assertSame([0, null], [$device->failed_readings, $device->pending_notices]);
     }
 
     public function test_the_name_of_a_verified_publisher_needs_its_key(): void

@@ -43,7 +43,7 @@ class ReportsTest extends AdminTestCase
     {
         $this->get(route('admin.reports.index'))->assertRedirect(route('admin.reports.show', 'capacity'));
 
-        foreach (['capacity', 'sellable', 'forecast', 'traffic', 'servers', 'operations'] as $report) {
+        foreach (['capacity', 'sellable', 'forecast', 'traffic', 'servers', 'operations', 'devices'] as $report) {
             $this->get(route('admin.reports.show', $report))
                 ->assertOk()
                 ->assertInertia(fn (Assert $page) => $page->component('admin/reports/Show')->where('report', $report));

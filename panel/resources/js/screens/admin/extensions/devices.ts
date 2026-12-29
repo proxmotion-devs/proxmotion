@@ -92,7 +92,10 @@ export type DeviceCertificate = {
     expires_at: string | null;
 };
 
-const statuses: Record<DeviceStatus, { label: string; tone: StatusTone }> = {
+export const statuses: Record<
+    DeviceStatus,
+    { label: string; tone: StatusTone }
+> = {
     waiting: { label: 'Not read yet', tone: 'neutral' },
     ok: { label: 'Answers', tone: 'success' },
     blocked: { label: 'Cannot be read', tone: 'danger' },
@@ -111,19 +114,20 @@ export function deviceStatus(
         : { label: 'Paused', tone: 'neutral' };
 }
 
+export const metricSuffixes: Record<string, string> = {
+    celsius: '°C',
+    rpm: 'rpm',
+    watt: 'W',
+    kwh: 'kWh',
+    volt: 'V',
+    ampere: 'A',
+};
+
 /** A figure of a device in its unit and the page's language. */
 export function useMetricFormat() {
     const { formatNumber, formatPercent, formatBytes, formatByteRate } =
         useFormatters();
     const page = usePage();
-    const suffixes: Record<string, string> = {
-        celsius: '°C',
-        rpm: 'rpm',
-        watt: 'W',
-        kwh: 'kWh',
-        volt: 'V',
-        ampere: 'A',
-    };
 
     function duration(seconds: number): string {
         const [unit, size] =
@@ -155,8 +159,8 @@ export function useMetricFormat() {
             case 'seconds':
                 return duration(value);
             default:
-                return suffixes[unit]
-                    ? `${formatNumber(value)} ${suffixes[unit]}`
+                return metricSuffixes[unit]
+                    ? `${formatNumber(value)} ${metricSuffixes[unit]}`
                     : formatNumber(value);
         }
     };

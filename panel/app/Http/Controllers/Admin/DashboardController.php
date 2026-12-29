@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Dashboard\Overview;
+use App\Domain\Extensions\DeviceInventory;
 use App\Domain\Installation\SetupProgress;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
@@ -69,6 +70,7 @@ class DashboardController extends Controller
             'scopedServers' => fn () => $overview->servers(),
             'top' => fn () => $overview->top(),
             'ipAddresses' => fn () => Overview::ipAddresses(),
+            'devices' => fn () => $user->hasPermission(Permission::ExtensionsView) ? DeviceInventory::dashboard($node) : null,
             'disks' => fn () => $node === null ? [] : Overview::disks($node),
             'storage' => fn () => $overview->storage(),
             'storageThresholds' => Overview::storageThresholds(),

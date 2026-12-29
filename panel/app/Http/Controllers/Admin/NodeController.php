@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Dashboard\Overview;
+use App\Domain\Extensions\DeviceInventory;
 use App\Domain\Infrastructure\ContainerCatalog;
 use App\Domain\Infrastructure\NodeNotRemovable;
 use App\Domain\Infrastructure\NodeRemover;
@@ -14,6 +15,7 @@ use App\Domain\Servers\ListedPowerStates;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\GuestType;
 use App\Enums\NodeStatus;
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\NodeEvacuationRequest;
 use App\Http\Requests\Admin\NodeRequest;
@@ -38,7 +40,7 @@ class NodeController extends Controller
     /**
      * One node's live figures, history, storages, disks and tasks (docs/adr/0059 §6).
      */
-    public function show(Request $request, Node $node, ListedPowerStates $powerStates): Response
+    public function show(Request $request, Node $node, ListedPowerStates $powerStates, #[CurrentUser] User $user): Response
     {
         $node->load(['cluster:id,uuid,name,location_id', 'cluster.location:id,uuid,name', 'storages' => fn ($query) => $query->orderBy('name')]);
         $range = in_array($request->query('range'), Overview::RANGES, true) ? (string) $request->query('range') : 'hour';
@@ -59,6 +61,7 @@ class NodeController extends Controller
                 'cluster' => ['uuid' => $node->cluster->uuid, 'name' => $node->cluster->name],
                 'location' => ['uuid' => $node->cluster->location->uuid, 'name' => $node->cluster->location->name],
             ],
+            'hardware' => fn () => DeviceInventory::hardware($node, $user->hasPermission(Permission::ExtensionsView)),
             'system' => [...NodeSystemReader::describe($node), 'pending_updates' => $node->packageReport()->value('updates_count')],
             'notes' => fn () => InternalNotes::describe($node),
             'range' => $range,

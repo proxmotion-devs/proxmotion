@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { router } from '@inertiajs/vue3';
 import { describe, expect, it, vi } from 'vite-plus/test';
+import CompassDashboard from '../../../../themes/compass/pages/admin/Dashboard.vue';
 import Dashboard from '@/pages/admin/Dashboard.vue';
 import type { AlertItem, LiveNode, StorageOverview } from '@/types/dashboard';
 
@@ -16,7 +17,14 @@ vi.mock('@inertiajs/vue3', () => ({
         props: ['href'],
         template: '<a :href="href?.url ?? href"><slot /></a>',
     },
-    usePage: () => ({ props: pageProps }),
+    usePage: () => ({
+        props: {
+            ...pageProps,
+            timezone: 'UTC',
+            branding: { name: 'Panel' },
+            availableLocales: ['en', 'tr'],
+        },
+    }),
     router: {
         post: vi.fn(),
         delete: vi.fn(),
@@ -178,8 +186,11 @@ const thresholds = {
     temperature_critical: 70,
 };
 
-const mountDashboard = (props: Record<string, unknown> = {}) =>
-    mount(Dashboard, {
+const mountDashboard = (
+    props: Record<string, unknown> = {},
+    component = Dashboard,
+) =>
+    mount(component, {
         props: {
             setup,
             stats,
@@ -231,6 +242,46 @@ const mountDashboard = (props: Record<string, unknown> = {}) =>
     });
 
 describe('Dashboard', () => {
+    it.each([
+        ['default', Dashboard],
+        ['compass', CompassDashboard],
+    ] as const)('%s shows devices needing attention', (_, component) => {
+        const wrapper = mountDashboard(
+            {
+                devices: {
+                    counts: { ok: 20, warning: 1, critical: 0, unknown: 0 },
+                    attention: [
+                        {
+                            uuid: 'u1',
+                            name: 'Rack UPS',
+                            extension_key: 'ups',
+                            is_enabled: true,
+                            status: 'denied',
+                            health: 'warning',
+                            read_at: '2026-12-28T10:00:00Z',
+                        },
+                    ],
+                },
+            },
+            component,
+        );
+        const card = wrapper.get('[data-test="device-summary"]');
+        expect(card.text()).toContain('Healthy');
+        expect(card.text()).toContain('20');
+        expect(card.text()).toContain('Warning');
+        expect(card.text()).toContain('Sign-in refused');
+        expect(
+            card.get('a[href="/admin/extensions/ups/devices/u1"]').text(),
+        ).toContain('Rack UPS');
+        wrapper.unmount();
+    });
+
+    it('omits the card without devices', () => {
+        expect(
+            mountDashboard().find('[data-test="device-summary"]').exists(),
+        ).toBe(false);
+    });
+
     it('shows no banner while nothing needs attention', () => {
         pageProps.alerts = [];
 

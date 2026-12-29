@@ -41,6 +41,7 @@ import {
     index as panelSettings,
 } from '@/routes/admin/settings';
 import { index as users } from '@/routes/admin/users';
+import { index as devices } from '@/routes/admin/devices';
 import { index as extensions } from '@/routes/admin/extensions';
 import { index as themes } from '@/routes/admin/themes';
 export type NavigationItem = {
@@ -295,6 +296,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                     {
                         title: 'Extensions',
                         href: extensions(),
+                        permission: 'extensions.view',
+                    },
+                    {
+                        title: 'Devices',
+                        href: devices(),
                         permission: 'extensions.view',
                     },
                     {

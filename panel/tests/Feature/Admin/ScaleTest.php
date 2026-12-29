@@ -53,7 +53,7 @@ class ScaleTest extends TestCase
             '/admin/notifications', '/admin/servers/create', '/admin/servers/bulk/create', '/admin/servers/operations',
             '/admin/servers/operations/create?kind=move&node={node}', '/admin/reports/capacity', '/admin/reports/sellable', '/admin/reports/forecast',
             '/admin/reports/traffic', '/admin/reports/servers', '/admin/reports/operations', '/admin/search?search=example',
-            '/admin/system-health', '/admin/users', '/admin/extensions', '/admin/extensions/scale',
+            '/admin/system-health', '/admin/users', '/admin/extensions', '/admin/extensions/scale', '/admin/devices', '/admin/reports/devices',
         ] as $page) {
             yield $page => [$page];
         }

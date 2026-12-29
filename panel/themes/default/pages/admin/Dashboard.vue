@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {
+    deviceStatus,
+    overview,
     screenLinks,
     useDashboard,
     useFormatters,
@@ -19,6 +21,7 @@ import TopList from '@/components/admin/dashboard/TopList.vue';
 import StorageOverview from '@/components/admin/dashboard/StorageOverview.vue';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
 import SetupSteps from '@/components/admin/SetupSteps.vue';
+import StatusBadge from '@/components/admin/StatusBadge.vue';
 import Heading from '@/components/Heading.vue';
 
 defineOptions({
@@ -28,7 +31,8 @@ defineOptions({
 });
 
 const props = defineProps<DashboardProps>();
-const { formatBytes, formatPercent } = useFormatters();
+const { healthTone, healthLabel } = overview;
+const { formatBytes, formatNumber, formatPercent } = useFormatters();
 const {
     alerts,
     setupTotal,
@@ -266,6 +270,55 @@ const {
                 <IpPoolBar :ip="ipAddresses" />
             </section>
         </div>
+
+        <section
+            v-if="devices"
+            class="grid gap-3 rounded-xl border p-4 text-sm"
+            data-test="device-summary"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-base font-medium">
+                    <Link
+                        :href="screenLinks.devices(scope)"
+                        class="underline-offset-4 hover:underline"
+                    >
+                        {{ $t('Devices') }}
+                    </Link>
+                </h2>
+                <dl class="flex flex-wrap gap-3 tabular-nums">
+                    <div
+                        v-for="(count, health) in devices.counts"
+                        :key="health"
+                        class="flex items-center gap-1"
+                    >
+                        <dt>{{ $t(healthLabel[health]) }}</dt>
+                        <dd class="font-medium">{{ formatNumber(count) }}</dd>
+                    </div>
+                </dl>
+            </div>
+            <ul v-if="devices.attention.length" class="divide-y">
+                <li v-for="device in devices.attention" :key="device.uuid">
+                    <Link
+                        :href="
+                            screenLinks.extensionDevice(
+                                device.extension_key,
+                                device.uuid,
+                            )
+                        "
+                        class="flex flex-wrap items-center gap-2 py-2 hover:underline"
+                    >
+                        <span class="mr-auto wrap-anywhere">{{
+                            device.name
+                        }}</span>
+                        <StatusBadge
+                            :tone="healthTone[device.health]"
+                            :label="healthLabel[device.health]"
+                        />
+                        <StatusBadge v-bind="deviceStatus(device)" />
+                    </Link>
+                </li>
+            </ul>
+        </section>
 
         <CapacitySummary
             :live="live"

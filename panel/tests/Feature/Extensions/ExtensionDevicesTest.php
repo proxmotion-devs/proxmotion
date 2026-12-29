@@ -7,11 +7,13 @@ namespace Tests\Feature\Extensions;
 use App\Domain\Extensions\DeviceAddress;
 use App\Domain\Extensions\DeviceCertificate;
 use App\Domain\Extensions\DeviceHistory;
+use App\Domain\Extensions\DeviceInventory;
 use App\Domain\Extensions\DevicePages;
 use App\Domain\Extensions\DeviceReader;
 use App\Domain\Extensions\Devices;
 use App\Domain\Extensions\Extensions;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\NotificationEvent;
 use App\Enums\Permission;
 use App\Enums\StorageHealth;
 use App\Models\AuditLog;
@@ -19,13 +21,18 @@ use App\Models\Extension;
 use App\Models\ExtensionDevice;
 use App\Models\ExtensionReading;
 use App\Models\Node;
+use App\Models\Notice;
 use App\Models\User;
+use App\Notifications\AdminAlert;
 use Closure;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -61,14 +68,18 @@ class ExtensionDevicesTest extends ExtensionTestCase
     }
 
     /** What the device answers; null: nothing. */
-    private function answers(?int $status = 200, ?Closure $meanwhile = null, float $degrees = 0): void
+    private function answers(?int $status = 200, ?Closure $meanwhile = null, float $degrees = 0, string $health = 'Critical', string $label = 'CPU 1'): void
     {
         $recorded = json_decode(File::get(__DIR__.'/../../Fixtures/extensions/sample/recorded.json'), true);
         Http::swap(new Factory);
-        Http::fake(function ($request) use ($recorded, $status, $meanwhile, $degrees) {
+        Http::fake(function ($request) use ($recorded, $status, $meanwhile, $degrees, $health, $label) {
             $meanwhile?->__invoke();
             $json = $recorded[$request->method().' '.parse_url($request->url(), PHP_URL_PATH)]['json'] ?? null;
             foreach ($json['Temperatures'] ?? [] as $i => $sensor) {
+                if ($i === 1) {
+                    $json['Temperatures'][$i]['Status']['Health'] = $health;
+                    $json['Temperatures'][$i]['Name'] = $label;
+                }
                 $json['Temperatures'][$i]['ReadingCelsius'] = isset($sensor['ReadingCelsius']) ? $sensor['ReadingCelsius'] + $degrees : null;
             }
 
@@ -83,6 +94,138 @@ class ExtensionDevicesTest extends ExtensionTestCase
     private function collect(): ?int
     {
         return app(DeviceReader::class)->collect();
+    }
+
+    private function notifications(): User
+    {
+        Notification::fake();
+        PanelSettings::save(['notifications_enabled' => true, 'notification_recipients' => []]);
+
+        return User::query()->firstOrFail();
+    }
+
+    public function test_health_worsening_escalation_and_recovery_are_each_announced_once(): void
+    {
+        $admin = $this->notifications();
+        $node = Node::factory()->create();
+        $this->device(changes: ['node' => $node->uuid]);
+        $other = User::factory()->withPermissions([Permission::NodesView])->create();
+        foreach (['Warning', 'Warning', 'Critical', 'Critical', 'Warning', 'OK', 'OK'] as $health) {
+            $this->answers(health: $health, label: 'CPU 1 reader:secret@192.0.2.10');
+            $this->assertSame(1, $this->collect());
+            $this->travel(5)->minutes();
+        }
+
+        $notice = Notice::query()->where('event', NotificationEvent::DeviceUnhealthy)->sole();
+        $this->assertSame(2, $notice->occurrences);
+        $this->assertSame('critical', $notice->severity);
+        $this->assertNotNull($notice->resolved_at);
+        Notification::assertNotSentTo($other, AdminAlert::class);
+        Notification::assertSentToTimes($admin, AdminAlert::class, 3);
+        Notification::assertSentTo($admin, AdminAlert::class, fn (AdminAlert $alert): bool => $alert->kind === 'recovered');
+        $text = implode(' ', $notice->alert()->text('en'));
+        foreach (['Rack 1', $node->name, 'CPU 1'] as $expected) {
+            $this->assertStringContainsString($expected, $text);
+        }
+        foreach (['reader', 'secret', '192.0.2.10', 'ReadingCelsius', 'SN-0001'] as $secret) {
+            $this->assertStringNotContainsString($secret, $text);
+        }
+    }
+
+    public function test_a_reply_does_not_end_a_hardware_problem_and_the_node_needs_no_package_files(): void
+    {
+        $admin = $this->notifications();
+        $node = Node::factory()->create();
+        $device = $this->device(changes: ['node' => $node->uuid]);
+        foreach ([200, 500, 500, 500, 200] as $status) {
+            $this->answers($status);
+            $this->assertSame(1, $this->collect());
+            $this->travel(5)->minutes();
+        }
+
+        Notification::assertSentToTimes($admin, AdminAlert::class, 3);
+        $this->assertSame("device:{$device->id}:health", Notice::query()->where('event', NotificationEvent::DeviceUnhealthy)->open()->sole()->dedup_key);
+        app(Extensions::class)->uninstall($device->extension);
+        app()->setLocale('tr');
+        $hardware = DeviceInventory::hardware($node, false);
+        $this->assertSame('Sıcaklık sınırların dışında.', $hardware[0]['parts'][0]['problem']);
+        $this->assertFalse($hardware[0]['is_enabled']);
+        Notification::assertSentToTimes($admin, AdminAlert::class, 3);
+    }
+
+    public function test_only_the_third_consecutive_failure_is_announced_and_an_answer_ends_it(): void
+    {
+        $admin = $this->notifications();
+        $location = Node::factory()->create()->cluster->location;
+        $this->device(changes: ['location' => $location->uuid]);
+        foreach ([500, 200, 500, null, 500, 500, 200] as $i => $status) {
+            $this->answers($status, health: 'OK');
+            $this->assertSame(1, $this->collect());
+            $this->travel(5)->minutes();
+            $this->assertCount($i < 4 ? 0 : ($i < 6 ? 1 : 2), Notification::sent($admin, AdminAlert::class));
+        }
+
+        $notice = Notice::query()->where('event', NotificationEvent::DeviceUnhealthy)->sole();
+        $this->assertNotNull($notice->resolved_at);
+        $this->assertStringContainsString($location->name, implode(' ', $notice->alert()->text('en')));
+        $this->assertStringNotContainsString('192.0.2.10', (string) json_encode($notice));
+    }
+
+    public function test_a_failed_notification_leaves_the_reading_and_is_retried_even_when_not_due(): void
+    {
+        $admin = $this->notifications();
+        $device = $this->device();
+        $this->answers();
+        Schema::rename('notices', 'unavailable_notices');
+        try {
+            $this->assertSame(1, $this->collect());
+            $this->assertSame(StorageHealth::Critical, $device->refresh()->health);
+            $this->assertNotNull($device->pending_notices);
+            $this->assertSame(3, $device->readings()->count());
+            Notification::assertNothingSent();
+        } finally {
+            Schema::rename('unavailable_notices', 'notices');
+        }
+
+        $this->assertSame(0, $this->collect());
+        $this->assertNull($device->refresh()->pending_notices);
+        $this->assertSame(0, $this->collect());
+        Notification::assertSentToTimes($admin, AdminAlert::class, 1);
+        $message = Notification::sent($admin, AdminAlert::class)->sole();
+        $this->assertTrue($message->deliverable());
+        $message->delivery = -1; // A queued job whose transaction rolled back.
+        $this->assertFalse($message->deliverable());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function stopped(): iterable
+    {
+        foreach (['pause', 'disable', 'uninstall', 'delete'] as $action) {
+            yield $action => [$action];
+        }
+    }
+
+    #[DataProvider('stopped')]
+    public function test_stopping_monitoring_closes_the_notice_without_another_message(string $action): void
+    {
+        $admin = $this->notifications();
+        $device = $this->device();
+        $this->answers();
+        $this->collect();
+        $message = Notification::sent($admin, AdminAlert::class)->sole();
+        $notice = Notice::query()->where('event', NotificationEvent::DeviceUnhealthy)->sole();
+        $this->assertNull($notice->resolved_at);
+        match ($action) {
+            'pause' => $device->forceFill(['is_enabled' => false])->save(),
+            'disable' => app(Extensions::class)->setEnabled($device->extension, false),
+            'uninstall' => app(Extensions::class)->uninstall($device->extension),
+            'delete' => $device->delete(),
+        };
+        $this->travel(2)->days();
+        $this->assertSame(0, $this->collect());
+        $this->assertNotNull($notice->refresh()->resolved_at);
+        $this->assertFalse($message->deliverable());
+        Notification::assertSentToTimes($admin, AdminAlert::class, 1);
     }
 
     public function test_a_device_is_added_read_and_shown(): void
@@ -276,6 +419,17 @@ class ExtensionDevicesTest extends ExtensionTestCase
         $this->assertSame(0, ExtensionDevice::query()->count());
         $this->device($extension, ['settings' => ['level' => 'high', 'limit' => '1.5', 'unknown' => 'x']]);
         $this->assertEquals(['level' => 'high', 'limit' => 1.5], ExtensionDevice::query()->firstOrFail()->settings);
+    }
+
+    public function test_a_device_that_cannot_be_claimed_is_tried_once_per_run(): void
+    {
+        Exceptions::fake();
+        $this->device();
+        Schema::dropColumns('extension_devices', ['claim']);
+
+        $this->assertSame(0, app(DeviceReader::class)->collect());
+
+        Exceptions::assertReportedCount(1);
     }
 
     public function test_a_newer_version_replaces_the_installed_one(): void

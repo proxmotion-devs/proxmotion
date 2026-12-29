@@ -191,3 +191,41 @@ A signature says which key made a package. These rules say whether that key may 
 - **Stopping.** What is withdrawn or revoked reads nothing from then on, and the result of a reading that runs
   is dropped. Trust that is given back is what it was before the withdrawal. Files, devices, settings and history stay. `PROXMOTION_EXTENSION_CATALOG=false` switches
   the catalog off, and with it approvals and revocations.
+
+## 11. Integration
+
+The inventory, the dashboard, the bell, the node page and the reports read the same scoped device records.
+Opening a page never starts a reading. The collector saves the package translations of the labels and problems
+it found so that these pages need neither the extension files nor a connection to the device.
+
+- *Devices*, the dashboard card and the bell require `extensions.view`. The inventory and the health counts
+  include paused devices with their last known health. The bell and the five devices shown for attention
+  cover only monitored devices. A failed attempt counts straight away, even if the last reading was healthy.
+  The bell uses the same per-administrator dismissal as the other items.
+- Anyone who can open a node can see its *Hardware*. Only administrators with `extensions.view` get the
+  links. The summary lists the parts outside *Healthy*, their problems and the first six figures. Connection
+  fields, settings, part details and reading errors stay out of it.
+- The *Devices* report follows the report and CSV permissions. It lists the inventory and the figures from
+  the latest successful reading separately. The status describes the latest attempt.
+- *System health* counts monitored devices more than three manifest intervals past their next scheduled
+  attempt. A sign-in backoff therefore moves the deadline too. A live claim is already being handled.
+  Without monitored devices the check is unknown.
+
+### Notifications
+
+`device_unhealthy` has two independent lasting states per device. A worsening to warning or critical opens
+or escalates the health notice. Only a healthy reading ends it. Unknown leaves the last known state alone.
+Three consecutive failed attempts open the reading notice. The next answer ends it even if a part still
+needs attention. There are no reminders. Pausing or removing the device, disabling the extension or
+uninstalling it closes both silently and cancels pending messages.
+
+The reader records each transition under the same row lock and in the same transaction as the accepted
+reading and its history. The pending list holds the cause, severity and affected part labels. After commit
+a second transaction locks the device, raises or resolves its notices and clears the list together.
+A failure here leaves the reading intact. Each run of `extensions:collect` retries pending transitions
+before looking for due devices, so a crash between transactions cannot skip or repeat a transition.
+
+For this event the panel queues messages before the second commit. A worker checks the delivery row with
+a locking read, waiting for the transaction to finish. A job left behind by a rollback has no delivery
+and sends nothing. Once a mail server or chat has accepted a message, retries after a lost acknowledgement
+have the same limitations as other notifications (ADR 0096).

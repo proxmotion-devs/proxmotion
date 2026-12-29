@@ -306,6 +306,7 @@ final class RoutePermissions
             'admin.settings.test-email' => P::SettingsManage,
             'admin.themes.index' => P::ThemesManage,
             'admin.themes.store' => P::ThemesManage,
+            'admin.devices.index' => P::ExtensionsView,
             'admin.extensions.index' => P::ExtensionsView,
             'admin.extensions.unlock' => P::ExtensionsManage,
             'admin.extensions.inspect' => P::ExtensionsManage,

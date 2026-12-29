@@ -88,6 +88,24 @@ final readonly class Observation
         return new self($device, array_values($metrics), array_values($components), $state);
     }
 
+    /** Only these fields may leave the device page. Preserve identifiers and private extension state. */
+    public function forDisplay(DeviceConnection $connection): self
+    {
+        $components = $this->components;
+        foreach ($components as $i => $part) {
+            $components[$i]['label'] = $connection->publicText($part['label']);
+            if ($part['problem'] !== null) {
+                $components[$i]['problem'] = $connection->publicText($part['problem']);
+            }
+        }
+        $metrics = $this->metrics;
+        foreach ($metrics as $i => $metric) {
+            $metrics[$i]['label'] = $connection->publicText($metric['label']);
+        }
+
+        return new self(array_map($connection->publicText(...), $this->device), $metrics, $components, $this->state);
+    }
+
     /**
      * @param  array<mixed>  $data
      * @return list<array<mixed>>

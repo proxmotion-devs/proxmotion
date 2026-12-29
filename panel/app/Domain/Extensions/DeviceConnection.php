@@ -77,6 +77,16 @@ final class DeviceConnection implements DeviceTransport
         ];
     }
 
+    /** A device may echo the connection details in a sensor name or another displayed field. */
+    public function publicText(string $text): string
+    {
+        $private = array_filter([$this->password, $this->username, trim($this->host, '[]'), $this->address ?? ''],
+            // Shorter ones are part of ordinary names, such as the 1 of "Fan 1".
+            fn (string $value): bool => strlen($value) >= 4);
+
+        return strtr($text, array_fill_keys($private, '…'));
+    }
+
     private function fill(string $text): string
     {
         return (string) preg_replace_callback('/\{\{(username|password)\|(raw|json|form|base64|base64form)\}\}/', function (array $m): string {

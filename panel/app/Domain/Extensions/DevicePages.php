@@ -9,9 +9,9 @@ use App\Models\ExtensionDevice;
 use App\Models\ExtensionVersion;
 use App\Models\Location;
 use App\Models\Node;
+use App\Support\Locales;
 use Closure;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\File;
 
 /**
  * What the pages of an extension and of its devices show (docs/adr/0109 §9),
@@ -57,11 +57,17 @@ final readonly class DevicePages
         return [
             'scheme' => $manifest->scheme, 'port' => $manifest->port, 'auth' => $manifest->auth,
             'settings' => array_map(fn (array $field): array => [...$field, 'label' => $field['label'][$locale] ?? $field['label']['en']], $manifest->settings),
-            'nodes' => Node::query()->inScope()->with('cluster:id,name')->orderBy('name')->get(['id', 'uuid', 'name', 'cluster_id'])
-                ->map(fn (Node $node): array => ['value' => $node->uuid, 'label' => "{$node->name} ({$node->cluster->name})"])->all(),
+            'nodes' => self::nodes(),
             'locations' => Location::query()->inScope()->orderBy('name')->get(['uuid', 'name'])
                 ->map(fn (Location $location): array => ['value' => $location->uuid, 'label' => $location->name])->all(),
         ];
+    }
+
+    /** @return array<int, array{value: string, label: string}> */
+    public static function nodes(): array
+    {
+        return Node::query()->inScope()->with('cluster:id,name')->orderBy('name')->get(['id', 'uuid', 'name', 'cluster_id'])
+            ->map(fn (Node $node): array => ['value' => $node->uuid, 'label' => "{$node->name} ({$node->cluster->name})"])->all();
     }
 
     /** @return array<string, mixed> */
@@ -116,6 +122,34 @@ final readonly class DevicePages
         }
     }
 
+    /**
+     * Keep only the package translations used in summaries. A node or report
+     * request never opens package files, even after an uninstall.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function translations(string $directory, ExtensionVersion $version, Observation $found): array
+    {
+        $keys = array_fill_keys(array_filter([
+            ...array_column($found->metrics, 'label'), ...array_column($found->components, 'label'),
+            ...array_column($found->components, 'problem'),
+        ], is_string(...)), true);
+        $translations = [];
+        foreach (array_intersect($version->languages, Locales::SUPPORTED) as $locale) {
+            if ($locale !== 'en') {
+                $translations[$locale] = array_intersect_key(self::texts($directory, $locale), $keys);
+            }
+        }
+
+        return $translations;
+    }
+
+    /** @return array<string, string> */
+    private static function texts(string $directory, string $locale): array
+    {
+        return json_decode((string) @file_get_contents("{$directory}/lang/{$locale}.json"), true) ?: [];
+    }
+
     /** @return Closure(string): string */
     private function translator(Extension $extension): Closure
     {
@@ -125,12 +159,27 @@ final readonly class DevicePages
         // English is the text itself: no extension brings a file for it.
         if ($version !== null && $locale !== 'en' && in_array($locale, $version->languages, true)) {
             try {
-                $texts = json_decode(File::get($this->extensions->files($version, $extension->key)."/lang/{$locale}.json"), true) ?: [];
+                $texts = self::texts($this->extensions->files($version, $extension->key), $locale);
             } catch (InvalidExtension) {
                 // Damaged files are named on the page; the texts stay English.
             }
         }
 
+        return self::translate($texts);
+    }
+
+    /** @return Closure(string): string */
+    public static function summaryText(ExtensionDevice $device): Closure
+    {
+        return self::translate($device->translations[app()->getLocale()] ?? []);
+    }
+
+    /**
+     * @param  array<string, string>  $texts
+     * @return Closure(string): string
+     */
+    private static function translate(array $texts): Closure
+    {
         return fn (string $key): string => is_string($texts[$key] ?? null) ? $texts[$key] : (string) __($key);
     }
 }

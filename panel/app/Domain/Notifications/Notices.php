@@ -104,6 +104,7 @@ final class Notices
         }
 
         $due = Notice::query()->open()
+            ->where('event', '!=', NotificationEvent::DeviceUnhealthy)
             ->whereIn('event', array_values(array_filter(NotificationEvent::cases(), fn (NotificationEvent $event): bool => $event->lasts() && $event->tellsRecovery())))
             ->whereRaw('coalesce(sent_at, first_at) <= ?', [now()->subHours($hours)])
             ->get();
@@ -122,7 +123,13 @@ final class Notices
 
         foreach (Chats::wanting($notice->event) as $chat) {
             $delivery = $this->record($notice, $kind, $chat);
-            SendChatMessage::dispatch($chat, $notice->alert($kind), null, $delivery)->afterCommit();
+            $alert = $notice->alert($kind);
+            if ($notice->event === NotificationEvent::DeviceUnhealthy) {
+                $alert->delivery = $delivery;
+                SendChatMessage::dispatch($chat, $alert, null, $delivery)->beforeCommit();
+            } else {
+                SendChatMessage::dispatch($chat, $alert, null, $delivery)->afterCommit();
+            }
         }
 
         if (! PanelSettings::get('notifications_enabled')) {
@@ -158,6 +165,9 @@ final class Notices
     {
         $alert = $notice->alert($kind, $scope);
         $alert->delivery = $this->record($notice, $kind, 'mail', $address);
+        if ($notice->event === NotificationEvent::DeviceUnhealthy) {
+            $alert->beforeCommit();
+        }
 
         return $alert;
     }

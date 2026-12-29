@@ -101,6 +101,22 @@ describe('useMainNavigation', () => {
         ).toBeLessThanOrEqual(7);
     });
 
+    it('puts Devices next to Extensions for extension viewers', () => {
+        const all = permissions.auth.user.permissions;
+        permissions.auth.user.permissions = ['extensions.view'];
+        try {
+            const items = useMainNavigation().value;
+            const index = items.findIndex(
+                (item) => item.title === 'Extensions',
+            );
+            expect(index).toBeGreaterThanOrEqual(0);
+            expect(toUrl(items[index + 1].href)).toBe('/admin/devices');
+            expect(items[index + 1].icon).toBeDefined();
+        } finally {
+            permissions.auth.user.permissions = all;
+        }
+    });
+
     it('lists the reports under Reports', () => {
         const reports = useMainNavigation().value.find(
             (item) => item.title === 'Reports',
@@ -113,6 +129,7 @@ describe('useMainNavigation', () => {
             '/admin/reports/traffic',
             '/admin/reports/servers',
             '/admin/reports/operations',
+            '/admin/reports/devices',
         ]);
     });
 

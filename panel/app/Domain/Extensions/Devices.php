@@ -41,7 +41,7 @@ final class Devices
             $moved = $device->exists && ($device->host !== $entered['host'] || $device->port !== $entered['port'] || $device->public_key !== $entered['public_key']);
             $device->forceFill([
                 ...$entered, ...($moved ? ['state' => null] : []),
-                'status' => ExtensionDevice::WAITING, 'error' => null, 'claimed_until' => null, 'next_read_at' => now(),
+                'status' => ExtensionDevice::WAITING, 'error' => null, 'claimed_until' => null, 'read_requested' => false, 'next_read_at' => now(),
             ])->save();
 
             return $device;
@@ -51,7 +51,8 @@ final class Devices
     /** Puts the device first in line; the next run of `extensions:collect` reads it. */
     public function readSoon(ExtensionDevice $device): void
     {
-        ExtensionDevice::query()->whereKey($device->id)->toBase()->update(['next_read_at' => now()->subDay()]);
+        // A made-up due date in the past would raise an overdue warning on System health.
+        ExtensionDevice::query()->whereKey($device->id)->toBase()->update(['next_read_at' => now(), 'read_requested' => true]);
     }
 
     /** Whether a new password is needed: the saved one is only ever sent to the device it was entered for. */

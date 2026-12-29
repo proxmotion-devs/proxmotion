@@ -40,6 +40,12 @@ export const REPORTS = [
         description:
             'Tasks and app installations of the last days: how many succeeded or failed, and how long they took.',
     },
+    {
+        key: 'devices',
+        title: 'Devices',
+        description:
+            'Device inventory and figures from the last successful reading.',
+    },
 ] as const;
 
 export type ReportKey = (typeof REPORTS)[number]['key'];

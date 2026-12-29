@@ -1,6 +1,5 @@
 import { router, setLayoutProps } from '@inertiajs/vue3';
 import { computed } from 'vue';
-import type { EvacuationServer, EvacuationTarget } from './Evacuation';
 import { useLiveReload } from '@/composables/useLiveReload';
 import { percentage } from '@/lib/format';
 import {
@@ -18,6 +17,8 @@ import type {
     RecentTask,
     ServerCounts,
 } from '@/types/dashboard';
+import type { HardwareDevice } from '../devices/Index';
+import type { EvacuationServer, EvacuationTarget } from './Evacuation';
 
 /** What Proxmox says about the node's own system (docs/adr/0098). */
 export type NodeSystem = {
@@ -43,6 +44,7 @@ export type NodeSystem = {
 export type Props = {
     /** Missing from a panel before 1.1.0. */
     system?: NodeSystem;
+    hardware?: HardwareDevice[];
     /** Staff notes (docs/adr/0091). */
     notes?: import('@/types/admin').InternalNote[];
     node: {
@@ -89,6 +91,7 @@ export function useShow(props: Readonly<Props>) {
         'recentTasks',
         'servers',
         'disks',
+        'hardware',
     ];
 
     const { reloading, reload } = useLiveReload(

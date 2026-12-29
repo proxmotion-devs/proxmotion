@@ -7,6 +7,7 @@ namespace App\Domain\Dashboard;
 use App\Domain\Access\AccessScope;
 use App\Domain\Capacity\CapacityForecasts;
 use App\Domain\Errors\ErrorCatalog;
+use App\Domain\Extensions\DeviceInventory;
 use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\HostAdvisories;
 use App\Domain\Installation\PanelUpdates;
@@ -19,6 +20,7 @@ use App\Enums\TaskStatus;
 use App\Models\Cluster;
 use App\Models\DashboardDismissal;
 use App\Models\ErrorGroup;
+use App\Models\ExtensionDevice;
 use App\Models\Node;
 use App\Models\NodeDisk;
 use App\Models\PanelBackup;
@@ -44,7 +46,7 @@ use Illuminate\Support\Str;
 final class Attention
 {
     /** The items, most urgent first. */
-    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'forecast', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update', 'vulnerabilities', 'host-software', 'errors'];
+    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'forecast', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update', 'vulnerabilities', 'host-software', 'devices', 'errors'];
 
     /** How many things of an item are named. */
     private const int SUBJECTS = 5;
@@ -54,7 +56,7 @@ final class Attention
      */
     public function signatures(User $user): array
     {
-        return array_map(fn (?array $item) => $item['signature'] ?? null, [...$this->scan(), 'errors' => self::errors($user), 'vulnerabilities' => self::vulnerabilities($user), 'host-software' => self::hostSoftware($user)]);
+        return array_map(fn (?array $item) => $item['signature'] ?? null, [...$this->scan(), 'devices' => self::devices($user), 'errors' => self::errors($user), 'vulnerabilities' => self::vulnerabilities($user), 'host-software' => self::hostSoftware($user)]);
     }
 
     /**
@@ -71,6 +73,7 @@ final class Attention
         // Which errors are resolved differs per administrator, so they are never in the shared scan.
         $scan['vulnerabilities'] = self::vulnerabilities($user);
         $scan['host-software'] = self::hostSoftware($user);
+        $scan['devices'] = self::devices($user);
         $scan['errors'] = self::errors($user);
         $dismissed = $this->dismissed($user, array_map(fn (?array $item) => $item['signature'] ?? null, $scan));
         $items = [];
@@ -195,6 +198,27 @@ final class Attention
                 'name' => (string) __(ErrorCatalog::entry($group->errorCode())['title'], $group->parameters ?? []),
                 'detail' => $group->subject_label,
                 'href' => route('admin.errors.show', $group),
+            ]));
+    }
+
+    /** @return array{signature: string, level: 'critical'|'warning', count: int, value: int|null, href: string|null, subjects: list<array{name: string, detail: string|null, href: string|null}>}|null */
+    private static function devices(User $user): ?array
+    {
+        if (! $user->hasPermission(Permission::ExtensionsView)) {
+            return null;
+        }
+
+        $ids = ExtensionDevice::query()->inScope()->needsAttention()->pluck('id');
+        if ($ids->isEmpty()) {
+            return null;
+        }
+        $devices = DeviceInventory::ordered()->needsAttention()->limit(self::SUBJECTS)->get();
+
+        return self::item($ids, $devices->first()?->health === StorageHealth::Critical ? 'critical' : 'warning',
+            route('admin.devices.index'), $devices->map(fn (ExtensionDevice $device): array => [
+                'name' => $device->name,
+                'detail' => $device->health->rank() > 0 ? $device->health->value : 'Cannot be read',
+                'href' => route('admin.extensions.devices.show', [$device->extension, $device]),
             ]));
     }
 

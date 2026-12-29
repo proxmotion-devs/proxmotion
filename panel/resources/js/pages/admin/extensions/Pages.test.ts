@@ -9,18 +9,28 @@ import {
 } from 'vite-plus/test';
 import type { App } from 'vue';
 import { installI18n } from '@/lib/i18n';
+import Devices from '@/pages/admin/devices/Index.vue';
 import Device from '@/pages/admin/extensions/Device.vue';
 import Index from '@/pages/admin/extensions/Index.vue';
 import Show from '@/pages/admin/extensions/Show.vue';
+import Reports from '@/pages/admin/reports/Show.vue';
+import Health from '@/pages/admin/SystemHealth.vue';
+import CompassDevices from '../../../../../themes/compass/pages/admin/devices/Index.vue';
 import CompassDevice from '../../../../../themes/compass/pages/admin/extensions/Device.vue';
 import CompassIndex from '../../../../../themes/compass/pages/admin/extensions/Index.vue';
 import CompassShow from '../../../../../themes/compass/pages/admin/extensions/Show.vue';
+import CompassReports from '../../../../../themes/compass/pages/admin/reports/Show.vue';
+import CompassHealth from '../../../../../themes/compass/pages/admin/SystemHealth.vue';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { render: () => null },
-    Link: { template: '<a><slot /></a>' },
+    Link: {
+        props: ['href'],
+        template: '<a :href="href?.url ?? href"><slot /></a>',
+    },
     setLayoutProps: vi.fn(),
+    usePoll: vi.fn(),
     usePage: () => ({ props: { locale: 'en', timezone: 'UTC' } }),
     router: { visit: vi.fn(), reload: vi.fn(), on: vi.fn(() => vi.fn()) },
 }));
@@ -232,5 +242,144 @@ describe.each([
     it('leaves trust to Owners', () => {
         const wrapper = open(page, { ...props, owner: false });
         expect(wrapper.find('[data-test=withdraw]').exists()).toBe(false);
+    });
+});
+
+describe.each([
+    ['default', Devices, Reports, Health],
+    ['compass', CompassDevices, CompassReports, CompassHealth],
+])('%s device integration', (_, List, Report, SystemHealth) => {
+    it('shows a filtered inventory and opens the device', () => {
+        const wrapper = open(List, {
+            devices: {
+                data: [
+                    {
+                        uuid: device.uuid,
+                        name: device.name,
+                        extension_key: 'ups',
+                        extension: 'Power',
+                        node: 'pve1',
+                        location: null,
+                        is_enabled: true,
+                        health: device.health,
+                        status: device.status,
+                        read_at: device.read_at,
+                    },
+                ],
+                current_page: 1,
+                last_page: 1,
+                total: 1,
+                links: [],
+            },
+            extensions: [{ value: 'ups', label: 'Power' }],
+            nodes: [{ value: 'n1', label: 'pve1' }],
+            filters: {
+                search: 'Rack',
+                extension: 'ups',
+                node: 'n1',
+                health: 'critical',
+                status: 'ok',
+            },
+        });
+        expect(wrapper.findAll('select')).toHaveLength(4);
+        expect(
+            wrapper.get('a[href="/admin/extensions/ups/devices/u1"]').text(),
+        ).toBe('Rack UPS');
+        expect(wrapper.text()).toContain('Critical');
+        expect(wrapper.text()).toContain('Answers');
+        wrapper.unmount();
+    });
+
+    it('formats both tables and offers both downloads', () => {
+        const wrapper = open(Report, {
+            report: 'devices',
+            filters: {},
+            filterOptions: {},
+            tables: [
+                {
+                    key: 'devices',
+                    title: 'Devices',
+                    description: null,
+                    columns: [
+                        { key: 'name', label: 'Device', type: 'text' },
+                        {
+                            key: 'health',
+                            label: 'Health',
+                            type: 'device_health',
+                        },
+                        {
+                            key: 'status',
+                            label: 'Status',
+                            type: 'device_status',
+                        },
+                        {
+                            key: 'read_at',
+                            label: 'Last reading',
+                            type: 'datetime',
+                        },
+                    ],
+                    rows: [
+                        {
+                            name: device.name,
+                            health: device.health,
+                            status: device.status,
+                            read_at: device.read_at,
+                        },
+                    ],
+                    row_count: 1,
+                    totals: null,
+                },
+                {
+                    key: 'figures',
+                    title: 'Latest figures',
+                    description: null,
+                    columns: [
+                        { key: 'device', label: 'Device', type: 'text' },
+                        { key: 'figure', label: 'Figure', type: 'text' },
+                        { key: 'value', label: 'Value', type: 'number' },
+                        { key: 'unit', label: 'Unit', type: 'device_unit' },
+                    ],
+                    rows: [
+                        {
+                            device: device.name,
+                            figure: 'Inlet',
+                            value: 24,
+                            unit: 'celsius',
+                        },
+                    ],
+                    row_count: 1,
+                    totals: null,
+                },
+            ],
+        });
+        expect(wrapper.text()).toContain('Critical');
+        expect(wrapper.text()).toContain('Answers');
+        expect(wrapper.text()).toContain('°C');
+        expect(wrapper.findAll('a[href$=".csv"]')).toHaveLength(2);
+        wrapper.unmount();
+    });
+
+    it('names the overdue reading check', () => {
+        const wrapper = open(SystemHealth, {
+            checks: [
+                {
+                    key: 'devices',
+                    status: 'warning',
+                    message:
+                        'Devices overdue by more than three reading intervals: :count',
+                    parameters: { count: 2 },
+                    hint: 'Check that the scheduler runs extensions:collect every minute.',
+                    observed_at: device.read_at,
+                    guide: null,
+                    details: [],
+                },
+            ],
+            problems: {},
+            failedJobs: [],
+            canRemoveFailedJobs: false,
+        });
+        expect(wrapper.text()).toContain('Device readings');
+        expect(wrapper.text()).toContain('extensions:collect');
+        wrapper.unmount();
     });
 });

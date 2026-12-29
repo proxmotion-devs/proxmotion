@@ -6,9 +6,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Extensions\DeviceCertificate;
 use App\Domain\Extensions\DeviceHistory;
+use App\Domain\Extensions\DeviceInventory;
 use App\Domain\Extensions\DevicePages;
 use App\Domain\Extensions\Devices;
 use App\Enums\Permission;
+use App\Enums\StorageHealth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ExtensionDeviceRequest;
 use App\Models\AuditLog;
@@ -29,6 +31,17 @@ use RuntimeException;
 final class ExtensionDeviceController extends Controller
 {
     public function __construct(private readonly Devices $devices, private readonly DevicePages $pages) {}
+
+    public function inventory(Request $request): Response
+    {
+        return Inertia::render('admin/devices/Index', DeviceInventory::page($request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'extension' => ['nullable', 'string', 'max:63'],
+            'health' => ['nullable', Rule::enum(StorageHealth::class)],
+            'status' => ['nullable', 'string', Rule::in(DeviceInventory::STATUSES)],
+            'node' => ['nullable', 'uuid'],
+        ])));
+    }
 
     public function index(Request $request, Extension $extension, #[CurrentUser] User $user): Response
     {
