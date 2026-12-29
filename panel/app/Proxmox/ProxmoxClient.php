@@ -146,6 +146,7 @@ class ProxmoxClient
     {
         $lastError = 'no hosts configured';
         $tlsFailedHost = null;
+        $timedOut = false;
 
         foreach (ReachableHosts::order($this->connection->hosts, $this->connection->port) as $host) {
             $attempt = 1;
@@ -176,7 +177,11 @@ class ProxmoxClient
 
                     // Not connected means not sent: trying again is safe for any method.
                     if ($attempt >= self::CONNECT_ATTEMPTS || ! $this->isConnectFailure($e)) {
-                        if ($this->isConnectFailure($e)) {
+                        $timedOut = $this->isAnswerTimeout($e);
+
+                        // A node whose network storage went away keeps its few API processes
+                        // waiting for it and answers nothing in time (PVE 9.3.1, 2026-12-30).
+                        if ($timedOut || $this->isConnectFailure($e)) {
                             ReachableHosts::failed($host, $this->connection->port);
                         }
 
@@ -193,7 +198,10 @@ class ProxmoxClient
             throw ProxmoxTlsVerificationFailed::forHost($tlsFailedHost);
         }
 
-        throw ProxmoxUnreachable::allHostsFailed($this->connection->hosts, $lastError);
+        $exception = ProxmoxUnreachable::allHostsFailed($this->connection->hosts, $lastError);
+        $exception->timedOut = $timedOut;
+
+        throw $exception;
     }
 
     /**
@@ -347,6 +355,12 @@ class ProxmoxClient
         return str_contains($message, 'cURL error 7:')
             || (str_contains($message, 'cURL error 28:')
                 && (str_contains($message, 'Connection timed out') || str_contains($message, 'Failed to connect to')));
+    }
+
+    /** Proxmox was connected, but did not answer in time. */
+    private function isAnswerTimeout(ConnectionException $e): bool
+    {
+        return str_contains($e->getMessage(), 'cURL error 28:') && ! $this->isConnectFailure($e);
     }
 
     /**

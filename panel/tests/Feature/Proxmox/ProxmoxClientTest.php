@@ -124,6 +124,33 @@ class ProxmoxClientTest extends TestCase
         $this->assertSame(['pve1.example.com'], $sent);
     }
 
+    public function test_a_host_that_answers_too_late_is_tried_last_for_a_while()
+    {
+        $sent = [];
+        Http::preventStrayRequests()->fake(['*' => function (Request $request) use (&$sent) {
+            $sent[] = $host = (string) parse_url($request->url(), PHP_URL_HOST);
+
+            if ($host === 'pve1.example.com') {
+                throw new ConnectionException('cURL error 28: Operation timed out after 20001 milliseconds with 0 bytes received');
+            }
+
+            return $this->proxmoxFixture('version');
+        }]);
+        $hosts = ['pve1.example.com', 'pve2.example.com'];
+
+        $this->client($hosts)->version();
+        $this->client($hosts)->version();
+        $this->assertSame(['pve1.example.com', 'pve2.example.com', 'pve2.example.com'], $sent);
+
+        try {
+            $this->client(['pve1.example.com'])->version();
+            $this->fail('No host answered.');
+        } catch (ProxmoxUnreachable $e) {
+            $this->assertTrue($e->timedOut);
+            $this->assertFalse($e->maybeSent);
+        }
+    }
+
     public function test_a_connection_that_could_not_be_established_is_tried_again_once()
     {
         Sleep::fake();

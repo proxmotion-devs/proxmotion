@@ -31,6 +31,9 @@ final readonly class StageRunner
     /** Seconds until a stage that could not reach Proxmox is run again. */
     public const UNREACHABLE_RETRY_SECONDS = 15;
 
+    /** The same when Proxmox took the request and did not answer: every try keeps one of its few API processes busy. */
+    public const TIMED_OUT_RETRY_SECONDS = 60;
+
     /** How often a stage whose Proxmox task timed out on its storage's lock runs again. */
     public const STORAGE_LOCK_RETRIES = 5;
 
@@ -70,7 +73,7 @@ final readonly class StageRunner
 
         Log::warning('A staged task could not reach Proxmox; its stage runs again.', ['task' => $task->uuid, 'stage' => $task->stage, 'error' => $e->getMessage()]);
 
-        return self::UNREACHABLE_RETRY_SECONDS;
+        return $e->timedOut ? self::TIMED_OUT_RETRY_SECONDS : self::UNREACHABLE_RETRY_SECONDS;
     }
 
     private function waitsForRemoteCompletion(Task $task, StagedPipeline $pipeline): bool
