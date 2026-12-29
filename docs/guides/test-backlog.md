@@ -2953,7 +2953,8 @@ Checked on 2026-12-29 with PVE 9.3.1, two nodes and the panel's pool-limited tok
 - [x] **BJ4** — Archives of the last run: found, and missing for a server on a node that is gone. Deleted jobs left the page
   and ended their notification.
 - [ ] **BJ5** — A job over several nodes that all take part, and a run missed because its node was off (overdue).
-- [ ] **BJ6** — A job onto Proxmox Backup Server and onto shared storage.
+- [x] **BJ6** — A job onto Proxmox Backup Server and onto shared storage.
+  Passed on 2026-12-30: one of each, both on a real NAS, with their runs and archives.
 - [ ] **BJ7** — The notification through a real Telegram, Discord and mail account.
 
 ### 20.2ag Incidents (ADR 0112)
@@ -3007,7 +3008,8 @@ keeps its datastore on the NAS.
   fixed: a sync waited 20 seconds for every request about the slow node (about four minutes, now about 80 seconds), and
   the alert of a lost Proxmox Backup Server ended by itself.
 - [x] **QB6** — A backup cancelled while it ran. Finding: on the slow NFS share Proxmox killed it and left the VM locked
-  with an unfinished archive, both times. The error center now says so. On Proxmox Backup Server nothing was left.
+  with an unfinished archive, both times. The error center now says so. On Proxmox Backup Server only an
+  empty entry was left, and no lock.
 - [ ] **QB7** — SMB and iSCSI from a real NAS.
 - [ ] **QB8** — The same with the NAS at 1 Gbit/s and servers with large disks.
 
