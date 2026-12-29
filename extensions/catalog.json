@@ -91,6 +91,16 @@
       "homepage": "https://github.com/proxmotion-devs/proxmotion-QNAP",
       "versions": [
         {
+          "version": "0.3.0",
+          "digest": "4eb313da0770da6181616d50298c0983d969b84716ec4d5008681cdccc257017",
+          "url": "https://github.com/proxmotion-devs/proxmotion-QNAP/releases/download/v0.3.0/qnap-nas-0.3.0.proxext",
+          "panel": ">=1.1.0 <2.0.0",
+          "notes": {
+            "en": "Network ports now show the link speed separately from the highest speed the port supports. Gigabit and faster ports warn about links below 1000 Mbit/s. Older QTS versions show only the highest speed. The panel asks once more for approval to read the new network page.",
+            "tr": "Ağ portlarında bağlantı hızı ve portun desteklediği en yüksek hız artık ayrı ayrı gösterilir. Gigabit ve daha hızlı portlarda bağlantı hızı 1000 Mbit/sn'nin altındaysa uyarı verilir. Eski QTS sürümlerinde yalnızca en yüksek hız gösterilir. Panel, yeni ağ sayfasını okumak için bir kez daha onay ister."
+          }
+        },
+        {
           "version": "0.2.0",
           "digest": "e0fb5543a60434aba66d543c6684f942f22d61252b2dc040b4244adc27e6ef7f",
           "url": "https://github.com/proxmotion-devs/proxmotion-QNAP/releases/download/v0.2.0/qnap-nas-0.2.0.proxext",
