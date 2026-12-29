@@ -109,8 +109,9 @@ $device->post('/login', json_encode([
 ```
 
 The second argument says how to escape the value: `raw`, `json`, `form`, `base64` or `base64form`. You may
-set the headers `Accept`, `Content-Type`, `Cookie`, `X-Auth-Token`, `OData-Version` and
-`X-Requested-With`.
+set the headers `Accept`, `Content-Type`, `Cookie`, `X-Auth-Token`, `OData-Version`,
+`X-Requested-With`, `ST2` and `Referer`. A `Referer` is only a path: the panel puts the address of the
+device in front of it (since 1.1.0-beta.21).
 
 ### What does not exist
 

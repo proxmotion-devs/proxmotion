@@ -20,7 +20,7 @@ use SensitiveParameter;
 final class DeviceConnection implements DeviceTransport
 {
     /** Headers an extension may set. */
-    private const array HEADERS = ['accept', 'content-type', 'cookie', 'x-auth-token', 'odata-version', 'x-requested-with'];
+    private const array HEADERS = ['accept', 'content-type', 'cookie', 'x-auth-token', 'odata-version', 'x-requested-with', 'st2', 'referer'];
 
     private ?string $address = null;
 
@@ -42,7 +42,8 @@ final class DeviceConnection implements DeviceTransport
             if (! in_array(strtolower($name), self::HEADERS, true)) {
                 throw new RequestRefused("The extension may not set the header {$name}.");
             }
-            $value = $this->fill($value);
+            // The device's own page: some web interfaces refuse requests that do not come from one.
+            $value = strtolower($name) === 'referer' ? $this->page($value) : $this->fill($value);
             if (preg_match('/[\x00-\x08\x0A-\x1F\x7F]/', $value) === 1) {
                 throw new RequestRefused("The header {$name} holds characters that are not allowed.");
             }
@@ -85,6 +86,18 @@ final class DeviceConnection implements DeviceTransport
             fn (string $value): bool => strlen($value) >= 4);
 
         return strtr($text, array_fill_keys($private, '…'));
+    }
+
+    /** The extension names only a path, as it does not know the address and must not name another. */
+    private function page(string $path): string
+    {
+        if (preg_match('~\A/(?!/)[A-Za-z0-9._/-]*\z~', $path) !== 1) {
+            throw new RequestRefused('The header Referer takes only a path of the device.');
+        }
+
+        $port = $this->port === ($this->manifest->scheme === 'https' ? 443 : 80) ? '' : ":{$this->port}";
+
+        return $this->manifest->scheme.'://'.StorageConnection::literal(trim($this->host, '[]')).$port.$path;
     }
 
     private function fill(string $text): string

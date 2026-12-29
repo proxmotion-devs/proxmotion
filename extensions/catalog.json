@@ -8,15 +8,25 @@
   "extensions": [
     {
       "id": "hardware-monitor",
-      "name": "Hardware monitor (Redfish)",
+      "name": "Hardware monitor",
       "publisher": "proxmotion-devs",
       "category": "hardware",
       "description": {
-        "en": "Read-only hardware, sensor, storage and energy monitoring for server management controllers (BMC) over Redfish.",
-        "tr": "Sunucu yönetim denetleyicileri (BMC) için Redfish üzerinden salt okunur donanım, sensör, depolama ve enerji izleme."
+        "en": "Read-only hardware, sensor, storage and energy monitoring for server management controllers (BMC) over Redfish, and of hardware health on IBM IMM2.",
+        "tr": "Sunucu yönetim denetleyicileri (BMC) için Redfish üzerinden salt okunur donanım, sensör, depolama ve enerji izleme; IBM IMM2'de donanım sağlığı."
       },
       "homepage": "https://github.com/proxmotion-devs/proxmotion-IPMI",
       "versions": [
+        {
+          "version": "0.2.0",
+          "digest": "87443a80c6fba9ec2bec6bc23c67fbf5bc9177cac5826f070699bf1a4ce85bb0",
+          "url": "https://github.com/proxmotion-devs/proxmotion-IPMI/releases/download/v0.2.0/hardware-monitor-0.2.0.proxext",
+          "panel": ">=1.1.0 <2.0.0",
+          "notes": {
+            "en": "Reads the hardware health and the disks of IBM IMM2, which has no Redfish, and finds the Redfish service of HPE iLO behind its redirect. It asks for five more requests: the sign-in, two pages and the sign-out of an IMM2. IMM2 needs panel 1.1.0-beta.21 or newer.",
+            "tr": "Redfish sunmayan IBM IMM2 denetleyicilerinin donanım sağlığını ve disklerini okur; HPE iLO'nun yönlendirmesinin ardındaki Redfish hizmetini bulur. Beş yeni istek ister: IMM2'de oturum açma, iki sayfa ve oturumu kapatma. IMM2 için panel 1.1.0-beta.21 veya yenisi gerekir."
+          }
+        },
         {
           "version": "0.1.0",
           "digest": "2c0eea91ff007e7a480d1f70896f5065fd2560a434a7af008a8e5794c95bfc53",

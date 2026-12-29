@@ -207,6 +207,28 @@ class ExtensionProcessTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_a_page_of_the_device_may_be_named_as_the_referer(): void
+    {
+        Http::fake(['*' => Http::response('ok')]);
+        $manifest = $this->manifest(['requests' => ['GET /data'], 'connection' => ['scheme' => 'https', 'port' => 443, 'auth' => 'custom']]);
+        $transport = fn (int $port): DeviceConnection => new DeviceConnection($manifest, '192.0.2.10', $port, 'reader', 'secret');
+
+        $transport(443)->send('GET', '/data', ['Referer' => '/designs/index.php', 'ST2' => 'token'], '');
+        $transport(8443)->send('GET', '/data', ['Referer' => '/designs/index.php'], '');
+        Http::assertSent(fn (Request $request): bool => $request->hasHeader('Referer', 'https://192.0.2.10/designs/index.php') && $request->hasHeader('ST2', 'token'));
+        Http::assertSent(fn (Request $request): bool => $request->hasHeader('Referer', 'https://192.0.2.10:8443/designs/index.php'));
+
+        foreach (['https://example.com/', '//example.com/', '/{{password|raw}}', 'designs'] as $referer) {
+            try {
+                $transport(443)->send('GET', '/data', ['Referer' => $referer], '');
+                $this->fail($referer);
+            } catch (RequestRefused $e) {
+                $this->assertStringContainsString('only a path', $e->getMessage());
+            }
+        }
+        Http::assertSentCount(2);
+    }
+
     public function test_a_device_is_known_by_its_key(): void
     {
         $process = proc_open([PHP_BINARY, __DIR__.'/../../Fixtures/extensions/tls-device.php'], [1 => ['pipe', 'w']], $pipes);
