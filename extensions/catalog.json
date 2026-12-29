@@ -18,6 +18,16 @@
       "homepage": "https://github.com/proxmotion-devs/proxmotion-IPMI",
       "versions": [
         {
+          "version": "0.4.2",
+          "digest": "d2a3881ee6be72cfc26ebbb167aba0e011ac69f85c2cacfbc2d65032af685df6",
+          "url": "https://github.com/proxmotion-devs/proxmotion-IPMI/releases/download/v0.4.2/hardware-monitor-0.4.2.proxext",
+          "panel": ">=1.1.0 <2.0.0",
+          "notes": {
+            "en": "Slow controllers: a page may take 45 seconds instead of 20, and one that comes too late no longer throws away the whole reading. An iDRAC 8 can need half a minute for a page.",
+            "tr": "Yavaş denetleyiciler: bir sayfa 20 yerine 45 saniye sürebilir, geç kalan bir sayfa artık bütün okumayı boşa çıkarmaz. Bir iDRAC 8'in tek sayfa için yarım dakikaya ihtiyacı olabilir."
+          }
+        },
+        {
           "version": "0.4.1",
           "digest": "31170a3e0ead6cb28db2d9a8594e07891162b2010f0ab915c5f5537a4ee9bb80",
           "url": "https://github.com/proxmotion-devs/proxmotion-IPMI/releases/download/v0.4.1/hardware-monitor-0.4.1.proxext",
