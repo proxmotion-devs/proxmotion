@@ -18,6 +18,16 @@
       "homepage": "https://github.com/proxmotion-devs/proxmotion-IPMI",
       "versions": [
         {
+          "version": "0.4.1",
+          "digest": "31170a3e0ead6cb28db2d9a8594e07891162b2010f0ab915c5f5537a4ee9bb80",
+          "url": "https://github.com/proxmotion-devs/proxmotion-IPMI/releases/download/v0.4.1/hardware-monitor-0.4.1.proxext",
+          "panel": ">=1.1.0 <2.0.0",
+          "notes": {
+            "en": "Drives, fans and memory modules are called what is printed on the server where the controller says it (Drive bay 7, Fan 1A, DIMM B1). An iDRAC 8 that gives the rating of its power supplies as their input power no longer shows it.",
+            "tr": "Diskler, fanlar ve bellek modülleri, denetleyici bildirdiğinde sunucunun üzerinde yazan adla gösterilir (Disk yuvası 7, Fan 1A, DIMM B1). Güç kaynaklarının anma değerini giriş gücü diye bildiren iDRAC 8'de bu değer artık gösterilmez."
+          }
+        },
+        {
           "version": "0.4.0",
           "digest": "5c714bb61708353097bde16ac9d01420684124bfad4a255751f8d0ea111d1d49",
           "url": "https://github.com/proxmotion-devs/proxmotion-IPMI/releases/download/v0.4.0/hardware-monitor-0.4.0.proxext",
