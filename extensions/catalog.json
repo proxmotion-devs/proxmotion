@@ -61,6 +61,16 @@
       "homepage": "https://github.com/proxmotion-devs/proxmotion-QNAP",
       "versions": [
         {
+          "version": "0.2.0",
+          "digest": "e0fb5543a60434aba66d543c6684f942f22d61252b2dc040b4244adc27e6ef7f",
+          "url": "https://github.com/proxmotion-devs/proxmotion-QNAP/releases/download/v0.2.0/qnap-nas-0.2.0.proxext",
+          "panel": ">=1.1.0 <2.0.0",
+          "notes": {
+            "en": "Storage pools, empty bays and the progress of a running rebuild. Disks and volumes that disappear are named for a week, and what a reading did not get is marked as old instead of left out. Volumes in a storage pool no longer show a warning while they are ready.",
+            "tr": "Depolama havuzları, boş yuvalar ve süren yeniden kurmanın ilerlemesi. Kaybolan diskler ve birimler bir hafta boyunca gösterilir; bir okumada alınamayan bölüm yok sayılmaz, eski diye işaretlenir. Depolama havuzundaki birimler hazırken artık uyarı göstermez."
+          }
+        },
+        {
           "version": "0.1.0",
           "digest": "cdc55a11787bd083ae4b9b0a8665a7d6f1a16f848b68d7e6158f2e5d29035f06",
           "url": "https://github.com/proxmotion-devs/proxmotion-QNAP/releases/download/v0.1.0/qnap-nas-0.1.0.proxext",
