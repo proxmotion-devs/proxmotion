@@ -4,8 +4,7 @@ An extension teaches the panel to read a kind of device, for example a server's 
 NAS. This guide is for authors. What extensions may do and why is in
 [ADR 0109](../adr/0109-extensions.md).
 
-> The panel cannot install extensions yet. 1.1.0-beta.13 has the contract, a command to check an
-> extension while you write it, and signed packages; installation follows in the next betas.
+> The panel installs and runs extensions since 1.1.0-beta.15. The contract may still change until 1.1.0.
 
 ## Files
 
@@ -145,4 +144,23 @@ it. Files that do not belong in a package are left out and listed. A changed ext
 ## Installing it
 
 *Extensions → Choose package* shows the package before anything is installed. The first package signed with a
-key has to be installed by an Owner. The panel does not run installed extensions yet (1.1.0-beta.14).
+key has to be installed by an Owner. A newer version is installed the same way: the page names the version it
+replaces and the requests that are new.
+
+Open the extension and choose *Add device*:
+
+1. Enter the address, the port and an account of the device that may only read.
+2. For a certificate the device signed itself, press *Get it from the device*, compare the fingerprint with the one the
+   device shows and accept it.
+3. Fill in the settings of the extension and choose the node the device belongs to, if there is one.
+
+The device is read within a minute, then at the interval of the manifest. Its page shows the parts, the figures
+and their history. *Disable* stops all readings of an extension and keeps everything. *Uninstall* also deletes
+the saved sign-ins; the devices and their history stay until *Delete history*. After installing it again,
+edit each device, enter its password and tick *Read this device*.
+
+### When a new version changes the settings
+
+A saved value that no longer fits its field is replaced by the default. Give a new required setting a
+default, or the devices stop until someone fills it in. What `remember()` kept is handed to the new version,
+so check it before you use it.

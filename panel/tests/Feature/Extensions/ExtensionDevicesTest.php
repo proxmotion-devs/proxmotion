@@ -1,0 +1,446 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Extensions;
+
+use App\Domain\Extensions\DeviceAddress;
+use App\Domain\Extensions\DeviceCertificate;
+use App\Domain\Extensions\DeviceHistory;
+use App\Domain\Extensions\DevicePages;
+use App\Domain\Extensions\DeviceReader;
+use App\Domain\Extensions\Devices;
+use App\Domain\Extensions\Extensions;
+use App\Domain\Settings\PanelSettings;
+use App\Enums\Permission;
+use App\Enums\StorageHealth;
+use App\Models\AuditLog;
+use App\Models\Extension;
+use App\Models\ExtensionDevice;
+use App\Models\ExtensionReading;
+use App\Models\Node;
+use App\Models\User;
+use Closure;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+
+/** Devices, their readings and the life of an extension (docs/adr/0109 §9). */
+class ExtensionDevicesTest extends ExtensionTestCase
+{
+    private const string KEY = 'sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['proxmotion.version' => '1.1.0-beta.15']);
+        $this->travelTo('2027-02-12 10:20:00');
+        // The password was confirmed at the time of the test, not before it.
+        $this->signIn(User::query()->firstOrFail());
+    }
+
+    /** @return array<string, mixed> */
+    private function entered(array $changes = []): array
+    {
+        return [...['name' => 'Rack 1', 'host' => '192.0.2.10', 'port' => 443, 'username' => 'reader', 'password' => 'secret', 'public_key' => self::KEY,
+            'is_enabled' => true, 'settings' => ['chassis' => '1']], ...$changes];
+    }
+
+    private function device(?Extension $extension = null, array $changes = []): ExtensionDevice
+    {
+        $extension ??= $this->install($this->package());
+        $this->post(self::URL."/{$extension->key}/devices", $this->entered($changes))->assertSessionHasNoErrors()->assertRedirect();
+
+        return ExtensionDevice::query()->latest('id')->firstOrFail();
+    }
+
+    /** What the device answers; null: nothing. */
+    private function answers(?int $status = 200, ?Closure $meanwhile = null, float $degrees = 0): void
+    {
+        $recorded = json_decode(File::get(__DIR__.'/../../Fixtures/extensions/sample/recorded.json'), true);
+        Http::swap(new Factory);
+        Http::fake(function ($request) use ($recorded, $status, $meanwhile, $degrees) {
+            $meanwhile?->__invoke();
+            $json = $recorded[$request->method().' '.parse_url($request->url(), PHP_URL_PATH)]['json'] ?? null;
+            foreach ($json['Temperatures'] ?? [] as $i => $sensor) {
+                $json['Temperatures'][$i]['ReadingCelsius'] = isset($sensor['ReadingCelsius']) ? $sensor['ReadingCelsius'] + $degrees : null;
+            }
+
+            return match (true) {
+                $status === null => Http::failedConnection(),
+                $status !== 200 => Http::response('', $status),
+                default => Http::response($json, $json === null ? 404 : 200),
+            };
+        });
+    }
+
+    private function collect(): ?int
+    {
+        return app(DeviceReader::class)->collect();
+    }
+
+    public function test_a_device_is_added_read_and_shown(): void
+    {
+        $this->answers();
+        $device = $this->device();
+        $this->assertSame(['1'], array_values($device->settings));
+        $this->assertStringNotContainsString('secret', (string) $device->getRawOriginal('password'));
+
+        $this->assertSame(1, $this->collect());
+        Http::assertSent(fn ($request): bool => $request->hasHeader('Authorization', 'Basic '.base64_encode('reader:secret')) && str_starts_with($request->url(), 'https://192.0.2.10/redfish/v1/'));
+        $device->refresh();
+        $this->assertSame([ExtensionDevice::OK, null, null], [$device->status, $device->error, $device->claimed_until]);
+        $this->assertSame('2027-02-12 10:25:00', $device->next_read_at?->toDateTimeString());
+        $this->assertSame(['readings' => 1], $device->state);
+        $this->assertSame(0, $this->collect(), 'It is not due yet.');
+
+        $this->travel(5)->minutes();
+        $this->answers(degrees: 10);
+        $this->assertSame(1, $this->collect());
+        $this->assertSame(['readings' => 2], $device->refresh()->state);
+
+        $metric = $device->metrics[0] ?? null;
+        $this->assertNotNull($metric);
+        $response = $this->get(self::URL."/{$device->extension->key}/devices/{$device->uuid}")->assertOk()->assertDontSee('"secret"', false);
+        $response->assertInertia(fn (Assert $page) => $page->component('admin/extensions/Device')->where('device.status', 'ok')->where('device.has_password', true)
+            ->missing('device.password')->has('device.metrics')->has('device.components')->where('device.health', $device->health->value));
+        $points = fn (string $range): array => $this->getJson(self::URL."/{$device->extension->key}/devices/{$device->uuid}/readings?metric={$metric['key']}&range={$range}")->assertOk()->json('points');
+        $this->assertCount(2, $points('day'));
+        $this->assertEquals([$metric['value'] - 5, $metric['value'] - 10, $metric['value']], [$points('week')[0]['value'], $points('week')[0]['low'], $points('week')[0]['high']]);
+        $this->assertCount(1, $points('year'));
+        $this->assertSame('2027-02-12T10:00:00+00:00', $points('month')[0]['time']);
+        $this->getJson(self::URL."/{$device->extension->key}/devices/{$device->uuid}/readings?metric=\"'&range=day")->assertStatus(422);
+
+        $audit = AuditLog::query()->where('action', 'extension_device.created')->firstOrFail();
+        $this->assertStringNotContainsString('reader', (string) json_encode($audit->properties));
+    }
+
+    /** @return iterable<string, array{int|null, string, int}> */
+    public static function failures(): iterable
+    {
+        yield 'no answer' => [null, 'unreachable', 300];
+        yield 'wrong password: asked again after an hour' => [401, 'denied', 3600];
+        yield 'an answer it cannot use' => [500, 'failed', 300];
+    }
+
+    #[DataProvider('failures')]
+    public function test_a_failed_reading_keeps_what_was_found_before(?int $status, string $expected, int $seconds): void
+    {
+        $this->answers();
+        $device = $this->device();
+        $this->collect();
+        $before = $device->refresh()->metrics;
+
+        $this->travel(5)->minutes();
+        $this->answers($status);
+        $this->collect();
+        $device->refresh();
+        $this->assertSame([$expected, $before], [$device->status, $device->metrics]);
+        $this->assertNotNull($device->error);
+        $this->assertSame((float) $seconds, now()->diffInSeconds($device->next_read_at));
+        $this->assertSame('2027-02-12 10:20:00', $device->read_at?->toDateTimeString());
+        $this->assertSame(1, ExtensionReading::query()->where('resolution', 'raw')->count());
+        $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('extensions.0.devices', 1)->where('extensions.0.failing', 1));
+    }
+
+    /** @return iterable<string, array{Closure(ExtensionDevice): mixed}> */
+    public static function interruptions(): iterable
+    {
+        yield 'the extension is disabled' => [fn (ExtensionDevice $device) => app(Extensions::class)->setEnabled($device->extension, false)];
+        yield 'the extension is uninstalled' => [fn (ExtensionDevice $device) => app(Extensions::class)->uninstall($device->extension)];
+        yield 'the device is deleted' => [fn (ExtensionDevice $device) => $device->delete()];
+        yield 'another process took it' => [fn (ExtensionDevice $device) => $device->refresh()->forceFill(['claim' => 'another'])->save()];
+        yield 'the device was changed' => [fn (ExtensionDevice $device) => $device->refresh()->forceFill(['claimed_until' => null])->save()];
+    }
+
+    #[DataProvider('interruptions')]
+    public function test_a_reading_is_dropped_when_things_changed_meanwhile(Closure $change): void
+    {
+        $device = $this->device();
+        $done = false;
+        $this->answers(meanwhile: function () use (&$done, $change, $device): void {
+            if (! $done) {
+                $done = true;
+                $change($device);
+                // Not due again within this run.
+                DB::table('extension_devices')->update(['next_read_at' => now()->addHour()]);
+            }
+        });
+        $this->assertSame(0, $this->collect());
+        $this->assertTrue($done);
+        $this->assertSame(0, ExtensionReading::query()->count());
+        $this->assertNull(ExtensionDevice::query()->find($device->id)?->read_at);
+    }
+
+    public function test_a_device_is_read_by_one_process_and_only_a_few_run(): void
+    {
+        $this->answers();
+        $device = $this->device();
+        $second = ExtensionDevice::query()->with('extension')->findOrFail($device->id);
+        $reader = app(DeviceReader::class);
+        $this->assertTrue($reader->read($device->load('extension')));
+        $this->assertFalse($reader->read($second), 'Listed before the first took it.');
+
+        $locks = array_map(fn (int $slot) => Cache::lock("read-extension-devices:{$slot}", 60), range(1, DeviceReader::SLOTS));
+        array_map(fn ($lock) => $lock->get(), $locks);
+        $this->assertNull($this->collect());
+        array_map(fn ($lock) => $lock->release(), $locks);
+    }
+
+    public function test_disabled_extensions_and_devices_are_not_read(): void
+    {
+        $this->answers();
+        $device = $this->device();
+        $url = self::URL."/{$device->extension->key}";
+        $this->put("{$url}/state", ['enabled' => false])->assertSessionHasNoErrors();
+        $this->assertSame(0, $this->collect());
+        $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('extensions.0.state', 'disabled'));
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('devices.data.0.reading', false));
+        $this->post("{$url}/devices/{$device->uuid}/read")->assertStatus(409);
+
+        $this->put("{$url}/state", ['enabled' => true]);
+        $this->assertSame(1, $this->collect());
+        $this->post("{$url}/devices/{$device->uuid}/read")->assertRedirect();
+        $this->assertSame(1, $this->collect(), 'Read now does not wait for the interval.');
+
+        $this->put("{$url}/devices/{$device->uuid}", $this->entered(['is_enabled' => false, 'password' => null]))->assertSessionHasNoErrors();
+        $this->assertSame(0, $this->collect());
+        $this->assertSame(['extension.disabled', 'extension.enabled'], AuditLog::query()->whereIn('action', ['extension.disabled', 'extension.enabled'])->orderBy('id')->pluck('action')->all());
+    }
+
+    public function test_a_saved_password_goes_only_to_the_device_it_was_entered_for(): void
+    {
+        $device = $this->device();
+        $url = self::URL."/{$device->extension->key}/devices/{$device->uuid}";
+        $this->put($url, $this->entered(['name' => 'Rack 2', 'password' => null]))->assertSessionHasNoErrors();
+        $this->assertSame(['Rack 2', 'secret'], [$device->refresh()->name, $device->password]);
+        // Checked against a device someone else has changed since.
+        $other = ExtensionDevice::query()->findOrFail($device->id);
+        $other->forceFill(['host' => '192.0.2.12', 'password' => 'new'])->save();
+        try {
+            app(Devices::class)->save($device->extension, DevicePages::manifest($device->extension) ?? $this->fail(), $device, ['name' => 'x', 'host' => '192.0.2.10', 'port' => 443, 'username' => 'reader',
+                'password' => null, 'public_key' => self::KEY, 'node_id' => null, 'location_id' => null, 'settings' => [], 'is_enabled' => true]);
+            $this->fail('The password belongs to another address.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('password', $e->errors());
+        }
+        $other->forceFill(['host' => '192.0.2.10', 'password' => 'secret'])->save();
+        foreach ([['host' => '192.0.2.11'], ['port' => 8443], ['public_key' => null]] as $change) {
+            $this->put($url, $this->entered([...$change, 'password' => null]))->assertSessionHasErrors('password');
+        }
+        $device->forceFill(['state' => ['session' => 'x']])->save();
+        $this->put($url, $this->entered(['host' => '192.0.2.11', 'password' => 'other']))->assertSessionHasNoErrors();
+        $this->assertSame(['192.0.2.11', 'other', null], [$device->refresh()->host, $device->password, $device->state]);
+    }
+
+    public function test_an_edit_checked_before_an_uninstall_brings_no_credentials_back(): void
+    {
+        $device = $this->device();
+        $extension = $device->extension->load('currentVersion');
+        $manifest = DevicePages::manifest($extension) ?? $this->fail();
+        app(Extensions::class)->uninstall($extension->fresh() ?? $this->fail());
+        $this->expectException(ValidationException::class);
+        app(Devices::class)->save($extension, $manifest, $device, ['name' => 'x', 'host' => '192.0.2.10', 'port' => 443, 'username' => 'reader', 'password' => 'secret',
+            'public_key' => self::KEY, 'node_id' => null, 'location_id' => null, 'settings' => [], 'is_enabled' => true]);
+    }
+
+    public function test_figures_with_numbers_as_keys_are_found_again(): void
+    {
+        $device = $this->device();
+        $metric = fn (string $key, float $value): array => ['key' => $key, 'label' => 'Fan', 'value' => $value, 'unit' => 'rpm', 'component' => null];
+        $history = app(DeviceHistory::class);
+        $history->record($device, [$metric('0', 5.0), $metric('1', 7.0)], now());
+        $this->assertSame([7.0, 7.0], [$history->series($device, '1', 'day')[0]['value'], $history->series($device, '1', 'year')[0]['value']]);
+    }
+
+    public function test_what_is_entered_is_checked(): void
+    {
+        $extension = $this->install($this->package(['settings' => [
+            ['key' => 'level', 'type' => 'select', 'label' => ['en' => 'Level'], 'options' => ['low', 'high'], 'required' => true],
+            ['key' => 'limit', 'type' => 'number', 'label' => ['en' => 'Limit']],
+        ]]));
+        $url = self::URL."/{$extension->key}/devices";
+        foreach ([
+            'host' => ['host' => '127.0.0.1'], 'port' => ['port' => 0], 'public_key' => ['public_key' => 'sha256//abc'], 'username' => ['username' => ''],
+            'password' => ['password' => ''], 'settings.level' => ['settings' => ['level' => 'other']], 'settings.limit' => ['settings' => ['level' => 'low', 'limit' => 'many']],
+        ] as $field => $change) {
+            $this->post($url, $this->entered(['settings' => ['level' => 'low'], ...$change]))->assertSessionHasErrors($field);
+        }
+        $this->post($url, $this->entered(['settings' => []]))->assertSessionHasErrors('settings.level');
+        $this->assertSame(0, ExtensionDevice::query()->count());
+        $this->device($extension, ['settings' => ['level' => 'high', 'limit' => '1.5', 'unknown' => 'x']]);
+        $this->assertEquals(['level' => 'high', 'limit' => 1.5], ExtensionDevice::query()->firstOrFail()->settings);
+    }
+
+    public function test_a_newer_version_replaces_the_installed_one(): void
+    {
+        $this->answers();
+        $device = $this->device();
+        $extension = $device->extension;
+        $this->collect();
+        $other = $this->install($this->package(['id' => 'second-device', 'name' => 'Second', 'dependencies' => [$extension->key => '<2.0.0']]));
+
+        $inspect = fn ($file) => $this->from(self::URL)->post(self::URL.'/inspect', ['package' => $file])->getSession()->get('extension_inspection');
+        $first = ['id' => $extension->key, 'name' => 'Sample sensors', 'dependencies' => []];
+        $this->assertSame(['Version :version is installed. Choose a newer one.'], array_column($inspect($this->package([...$first, 'version' => '1.0.0']))['objections'], 'key'));
+        $this->assertSame([':name needs version :range of it.'], array_column($inspect($this->package([...$first, 'version' => '2.0.0']))['objections'], 'key'));
+
+        $new = $this->package([...$first, 'version' => '1.1.0', 'requests' => ['GET /redfish/v1/*', 'GET /new'],
+            'settings' => [['key' => 'zone', 'type' => 'text', 'label' => ['en' => 'Zone'], 'required' => true]]]);
+        $seen = $inspect($new);
+        $this->assertSame([], $seen['objections']);
+        $this->assertSame(['from' => '1.0.0', 'requests' => ['GET /new'], 'connection' => false], $seen['changes']);
+        $this->post(self::URL, ['package' => $new, 'digest' => $seen['digest'], 'trusted' => true])->assertSessionHasNoErrors();
+
+        $extension->refresh();
+        $this->assertSame('1.1.0', $extension->currentVersion?->version);
+        $this->assertSame(['1.0.0', '1.1.0'], $extension->versions()->orderBy('id')->pluck('version')->all(), 'The version before is kept.');
+        $this->assertDirectoryDoesNotExist($this->packages->path($extension->key, '1.0.0'));
+        $this->assertSame('secret', $device->refresh()->password);
+        $this->assertSame('1.0.0', AuditLog::query()->where('action', 'extension.updated')->firstOrFail()->properties['from']);
+
+        // The new version asks for a setting the device does not have.
+        $this->collect();
+        $this->assertSame([ExtensionDevice::BLOCKED, 'The device needs settings. Edit it.'], [$device->refresh()->status, $device->error]);
+        $this->get(self::URL."/{$extension->key}/devices/{$device->uuid}")->assertInertia(fn (Assert $page) => $page->where('device.error', 'The device needs these settings: Zone. Edit it.'));
+        $this->put(self::URL."/{$extension->key}/devices/{$device->uuid}", $this->entered(['password' => null, 'settings' => ['zone' => 'a']]))->assertSessionHasNoErrors();
+        $this->assertSame(ExtensionDevice::WAITING, $device->refresh()->status);
+        $this->assertNotNull($other->fresh());
+    }
+
+    public function test_uninstalling_erases_the_credentials_and_keeps_the_history(): void
+    {
+        $this->answers();
+        $device = $this->device();
+        $extension = $device->extension;
+        $this->collect();
+        $url = self::URL."/{$extension->key}";
+        $this->delete("{$url}/history", ['confirm' => $extension->key])->assertSessionHasErrors('package');
+
+        $this->delete($url)->assertSessionHasNoErrors();
+        $this->assertSame([null, null, null, false], [$device->refresh()->password, $device->username, $device->state, $device->is_enabled]);
+        $this->assertSame(0, $extension->versions()->count());
+        $this->assertSame(3, ExtensionReading::query()->count());
+        $this->assertSame(0, $this->collect());
+        $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('extension.state', 'uninstalled')->where('form', null)->has('devices.data', 1));
+        $this->get("{$url}/devices/{$device->uuid}")->assertOk();
+        $this->post("{$url}/devices", $this->entered())->assertStatus(409);
+
+        // Another publisher may not take it over; the same one goes on with it.
+        $foreign = $this->package(seed: 'x');
+        $this->post(self::URL, ['package' => $foreign, 'digest' => $this->digest($foreign), 'trusted' => true])->assertSessionHasErrors('package');
+        $this->assertSame($extension->id, $this->install($this->package())->id);
+        $this->put("{$url}/devices/{$device->uuid}", $this->entered(['password' => null]))->assertSessionHasErrors('password');
+        $this->put("{$url}/devices/{$device->uuid}", $this->entered())->assertSessionHasNoErrors();
+        $this->travel(1)->minutes();
+        $this->assertSame(1, $this->collect());
+        $this->assertSame(2, ExtensionReading::query()->where('resolution', 'raw')->count());
+
+        $this->delete($url);
+        $this->delete("{$url}/history", ['confirm' => 'other'])->assertSessionHasErrors('confirm');
+        $this->delete("{$url}/history", ['confirm' => $extension->key])->assertSessionHasNoErrors()->assertRedirect(self::URL);
+        $this->assertSame([0, 0, 0], [Extension::query()->count(), ExtensionDevice::query()->count(), ExtensionReading::query()->count()]);
+        $this->assertSame(1, AuditLog::query()->where('action', 'extension.history_deleted')->firstOrFail()->properties['devices']);
+    }
+
+    public function test_a_device_is_deleted_with_its_history(): void
+    {
+        $this->answers();
+        $device = $this->device();
+        $this->collect();
+        $this->delete(self::URL."/{$device->extension->key}/devices/{$device->uuid}")->assertRedirect(self::URL."/{$device->extension->key}");
+        $this->assertSame([0, 0], [ExtensionDevice::query()->count(), ExtensionReading::query()->count()]);
+    }
+
+    public function test_old_readings_are_pruned_by_their_resolution(): void
+    {
+        $device = $this->device();
+        foreach (['raw' => [29, 31], 'hour' => [31, 761], 'day' => [400, 761]] as $resolution => $ages) {
+            foreach ($ages as $age) {
+                (new ExtensionReading)->forceFill(['extension_device_id' => $device->id, 'resolution' => $resolution, 'starts_at' => now()->subDays($age), 'figures' => ['a' => 1]])->save();
+            }
+        }
+        $this->artisan('model:prune', ['--model' => [ExtensionReading::class]])->assertSuccessful();
+        $this->assertSame(['raw', 'hour', 'day'], ExtensionReading::query()->orderBy('id')->pluck('resolution')->all());
+    }
+
+    public function test_days_follow_the_time_zone_of_the_panel(): void
+    {
+        $device = $this->device();
+        PanelSettings::save(['timezone' => 'Europe/Istanbul']);
+        app(DeviceHistory::class)->record($device, [['key' => 'a', 'label' => 'A', 'value' => 1.0, 'unit' => 'watt', 'component' => null]], now()->setTime(22, 30));
+        $this->assertSame('2027-02-12 21:00:00', ExtensionReading::query()->where('resolution', 'day')->firstOrFail()->starts_at->toDateTimeString());
+    }
+
+    public function test_the_certificate_of_a_device_is_shown_before_it_is_trusted(): void
+    {
+        try {
+            DeviceCertificate::of('127.0.0.1', 443);
+            $this->fail('This host itself is never a device.');
+        } catch (RuntimeException) {
+        }
+        $route = @stream_socket_client('udp://192.0.2.1:9');
+        $own = $route === false ? '' : (string) strstr((string) stream_socket_get_name($route, false), ':', true);
+        if ($own === '' || str_starts_with($own, '127.')) {
+            $this->markTestSkipped('This machine has no address of its own.');
+        }
+        try {
+            DeviceCertificate::of($own, 443);
+            $this->fail('Nor is one of its own addresses.');
+        } catch (RuntimeException) {
+        }
+        // The device of this test runs on this machine.
+        $this->app->bind(DeviceAddress::class, fn () => new class extends DeviceAddress
+        {
+            protected function own(): array
+            {
+                return [];
+            }
+        });
+        $process = proc_open([PHP_BINARY, __DIR__.'/../../Fixtures/extensions/tls-device.php'], [1 => ['pipe', 'w']], $pipes);
+        $this->assertIsResource($process);
+        try {
+            [$port, $key] = explode(' ', trim((string) fgets($pipes[1])));
+            $extension = $this->install($this->package());
+            $page = self::URL."/{$extension->key}";
+            $this->from($page)->post("{$page}/certificate", ['host' => $own, 'port' => $port])->assertSessionHasNoErrors()->assertRedirect($page);
+            $this->get($page)->assertInertia(fn (Assert $page) => $page->where('certificate.public_key', $key)->where('certificate.subject', 'device')->where('certificate.host', $own));
+        } finally {
+            proc_terminate($process);
+        }
+        $this->post("{$page}/certificate", ['host' => '192.0.2.10', 'port' => 70000])->assertSessionHasErrors('port');
+    }
+
+    public function test_only_managers_change_devices_and_the_scope_is_kept(): void
+    {
+        $device = $this->device();
+        $url = self::URL."/{$device->extension->key}";
+        $node = Node::factory()->create();
+        $this->put("{$url}/devices/{$device->uuid}", $this->entered(['node' => $node->uuid]))->assertSessionHasNoErrors();
+        $this->assertSame($node->id, $device->refresh()->node_id);
+        $this->assertSame(StorageHealth::Unknown, $device->health);
+
+        $this->signIn($viewer = User::factory()->withTwoFactor()->withPermissions([Permission::ExtensionsView])->create());
+        $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('manage', false)->where('form', null)->has('devices.data', 1));
+        $this->get("{$url}/devices/{$device->uuid}")->assertOk()->assertInertia(fn (Assert $page) => $page->where('device.username', '')->where('device.has_password', true));
+        $this->post("{$url}/devices", $this->entered())->assertForbidden();
+        $this->put("{$url}/devices/{$device->uuid}", $this->entered())->assertForbidden();
+        $this->delete("{$url}/history", ['confirm' => 'x'])->assertForbidden();
+        $this->assertNotNull($viewer);
+
+        // A change without a password confirmed lately.
+        $this->signIn($this->manager())->id;
+        $this->withSession(['auth.password_confirmed_at' => 0])->post("{$url}/devices", $this->entered())->assertRedirect(route('password.confirm'));
+
+        $second = $this->signIn(User::factory()->withTwoFactor()->create());
+        $foreign = $this->install($this->package(['id' => 'second-device']));
+        $this->get(self::URL."/{$foreign->key}/devices/{$device->uuid}")->assertNotFound();
+        $this->assertNotNull($second);
+    }
+}

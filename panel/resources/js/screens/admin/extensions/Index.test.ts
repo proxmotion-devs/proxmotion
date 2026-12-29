@@ -117,13 +117,3 @@ it('says why an action was refused', () => {
     expect(useExtensions(props()).refusal.value).toBe(errors.package);
     delete errors.package;
 });
-
-it('uninstalls the extension that was asked about', () => {
-    const { removing, uninstall } = useExtensions(props());
-    uninstall();
-    expect(visit).not.toHaveBeenCalled();
-    removing.value = installed('ups', 'power');
-    uninstall();
-    expect(visit).toHaveBeenCalledOnce();
-    expect(removing.value).toBeUndefined();
-});

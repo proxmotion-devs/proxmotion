@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import {
     screenLinks,
     useExtensions,
@@ -25,14 +25,10 @@ const {
     review,
     refusal,
     installable,
-    removing,
-    pending,
     confirmPassword,
     choose,
     install,
     clear,
-    writeAgain,
-    uninstall,
 } = useExtensions(props);
 const { formatDateTime } = useFormatters();
 </script>
@@ -104,6 +100,35 @@ const { formatDateTime } = useFormatters();
                         )
                     }}
                 </p>
+                <div v-if="review.changes" class="grid gap-1">
+                    <p>
+                        {{
+                            $t(
+                                'It replaces version :version. The devices, their settings and their history are kept.',
+                                { version: review.changes.from },
+                            )
+                        }}
+                    </p>
+                    <p v-if="review.changes.connection">
+                        {{
+                            $t(
+                                'It connects or signs in to the devices in another way than before.',
+                            )
+                        }}
+                    </p>
+                    <template v-if="review.changes.requests.length">
+                        <p>{{ $t('New requests it may send:') }}</p>
+                        <ul>
+                            <li
+                                v-for="request in review.changes.requests"
+                                :key="request"
+                                class="wrap-anywhere"
+                            >
+                                <code class="text-xs">{{ request }}</code>
+                            </li>
+                        </ul>
+                    </template>
+                </div>
                 <ExtensionFacts :details="review.details" />
                 <div class="flex flex-wrap gap-2">
                     <button
@@ -115,7 +140,9 @@ const { formatDateTime } = useFormatters();
                             $t(
                                 review.new_publisher
                                     ? 'Trust publisher and install'
-                                    : 'Install',
+                                    : review.changes
+                                      ? 'Update'
+                                      : 'Install',
                             )
                         }}
                     </button>
@@ -162,7 +189,9 @@ const { formatDateTime } = useFormatters();
                 class="grid gap-2 border-t pt-4"
             >
                 <h3 class="flex flex-wrap items-center gap-2 wrap-anywhere">
-                    {{ extension.name }} {{ extension.version }}
+                    <Link :href="screenLinks.extension(extension.key)">
+                        {{ extension.name }} {{ extension.version }}
+                    </Link>
                     <StatusBadge
                         :tone="states[extension.state].tone"
                         :label="states[extension.state].label"
@@ -194,52 +223,21 @@ const { formatDateTime } = useFormatters();
                         })
                     }}
                 </p>
-                <div
-                    v-if="manage && removing?.key === extension.key"
-                    class="grid gap-2"
-                >
-                    <p role="alert">
+                <p v-if="extension.devices">
+                    {{
+                        $t('Devices: :count', {
+                            count: String(extension.devices),
+                        })
+                    }}
+                    <template v-if="extension.failing">
+                        ·
                         {{
-                            $t(
-                                'Uninstall :name? Its files are deleted from the panel. Nothing is changed on any device.',
-                                { name: extension.name },
-                            )
+                            $t('not read: :count', {
+                                count: String(extension.failing),
+                            })
                         }}
-                    </p>
-                    <div class="flex flex-wrap gap-2">
-                        <button type="button" @click="uninstall">
-                            {{ $t('Uninstall') }}
-                        </button>
-                        <button type="button" @click="removing = undefined">
-                            {{ $t('Cancel') }}
-                        </button>
-                    </div>
-                </div>
-                <div v-else-if="manage" class="flex flex-wrap gap-2">
-                    <button
-                        v-if="extension.state === 'damaged'"
-                        type="button"
-                        :disabled="pending !== null"
-                        @click="
-                            confirmed
-                                ? writeAgain(extension)
-                                : confirmPassword()
-                        "
-                    >
-                        {{ $t('Write the files again') }}
-                    </button>
-                    <button
-                        type="button"
-                        :disabled="pending !== null"
-                        @click="
-                            confirmed
-                                ? (removing = extension)
-                                : confirmPassword()
-                        "
-                    >
-                        {{ $t('Uninstall') }}
-                    </button>
-                </div>
+                    </template>
+                </p>
             </article>
         </template>
     </section>

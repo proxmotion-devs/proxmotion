@@ -597,6 +597,24 @@ export {
     type InstalledExtension,
 } from '@/screens/admin/extensions/Index';
 
+export {
+    useExtension,
+    type Props as ExtensionProps,
+} from '@/screens/admin/extensions/Show';
+
+export {
+    useExtensionDevice,
+    type Props as ExtensionDeviceProps,
+} from '@/screens/admin/extensions/Device';
+
+export {
+    deviceStatus,
+    useDeviceForm,
+    type DeviceFormProps,
+    type ExtensionDevice,
+    type ExtensionDeviceDetails,
+} from '@/screens/admin/extensions/devices';
+
 export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
 
 export {

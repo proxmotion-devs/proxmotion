@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Extensions;
 
 use App\Models\Extension;
+use App\Models\ExtensionDevice;
 use App\Models\ExtensionVersion;
 
 /**
@@ -20,6 +21,8 @@ final readonly class ExtensionCenter
     public function installed(): array
     {
         return array_values(Extension::query()->orderBy('name')
+            ->withCount(['devices' => fn ($query) => $query->inScope(), 'devices as failing_count' => fn ($query) => $query->inScope()
+                ->where('is_enabled', true)->whereNotIn('status', [ExtensionDevice::OK, ExtensionDevice::WAITING])])
             ->with(['currentVersion' => fn ($query) => $query->select(ExtensionVersion::LISTED), 'currentVersion.installer:id,name'])->get()
             ->map(fn (Extension $extension): array => $this->row($extension))->all());
     }
@@ -31,12 +34,18 @@ final readonly class ExtensionCenter
     }
 
     /** @return array<string, mixed> */
-    private function row(Extension $extension): array
+    public function row(Extension $extension): array
     {
         $version = $extension->currentVersion;
         $row = ['key' => $extension->key, 'name' => $extension->name, 'version' => $version?->version,
             'installed_at' => $version?->created_at?->toIso8601String(), 'installed_by' => $version?->installer?->name,
-            'state' => 'ready', 'problem' => null, 'details' => null];
+            'devices' => (int) $extension->getAttribute('devices_count'), 'failing' => (int) $extension->getAttribute('failing_count'),
+            // A disabled extension may also be damaged: what the button does depends on this alone.
+            'enabled' => $extension->disabled_at === null,
+            'state' => $extension->disabled_at === null ? 'ready' : 'disabled', 'problem' => null, 'details' => null];
+        if ($extension->uninstalled_at !== null) {
+            return [...$row, 'state' => 'uninstalled'];
+        }
         if ($version === null) {
             return [...$row, 'state' => 'damaged', 'problem' => 'The files of the extension are missing.'];
         }

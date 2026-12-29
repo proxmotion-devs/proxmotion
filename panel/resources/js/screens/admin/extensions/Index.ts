@@ -1,13 +1,6 @@
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import { usePendingVisit } from '@/lib/pendingVisit';
-import {
-    destroy,
-    inspect,
-    repair,
-    store,
-    unlock,
-} from '@/routes/admin/extensions';
+import { inspect, store, unlock } from '@/routes/admin/extensions';
 import type { StatusTone } from '@/types/admin';
 
 export type ExtensionCategory =
@@ -37,7 +30,12 @@ export type ExtensionDetails = {
     size: number;
 };
 
-export type ExtensionState = 'ready' | 'damaged' | 'incompatible';
+export type ExtensionState =
+    | 'ready'
+    | 'disabled'
+    | 'uninstalled'
+    | 'damaged'
+    | 'incompatible';
 
 export type InstalledExtension = {
     key: string;
@@ -45,6 +43,11 @@ export type InstalledExtension = {
     version: string | null;
     installed_at: string | null;
     installed_by: string | null;
+    enabled: boolean;
+    devices: number;
+    /** Devices whose last reading gave nothing. */
+    failing: number;
+    /** Uninstalled ones are listed while their devices and history are kept. */
     state: ExtensionState;
     /** An English key. */
     problem: string | null;
@@ -54,6 +57,8 @@ export type InstalledExtension = {
 export type ExtensionInspection = {
     digest: string;
     details: ExtensionDetails;
+    /** An update: the version it replaces and what is new in it to accept. */
+    changes: { from: string; requests: string[]; connection: boolean } | null;
     /** What stops the installation: English keys with their values. */
     objections: { key: string; params: Record<string, string> }[];
     new_publisher: boolean;
@@ -69,15 +74,20 @@ export type Props = {
     confirmed: boolean;
 };
 
-const categories: Record<ExtensionCategory, string> = {
+export const extensionCategories: Record<ExtensionCategory, string> = {
     hardware: 'Hardware',
     storage: 'Storage',
     power: 'Power',
     network: 'Network',
     other: 'Other',
 };
-const states: Record<ExtensionState, { label: string; tone: StatusTone }> = {
+export const extensionStates: Record<
+    ExtensionState,
+    { label: string; tone: StatusTone }
+> = {
     ready: { label: 'Installed', tone: 'success' },
+    disabled: { label: 'Disabled', tone: 'neutral' },
+    uninstalled: { label: 'Uninstalled', tone: 'neutral' },
     damaged: { label: 'Damaged', tone: 'danger' },
     incompatible: { label: 'Not compatible', tone: 'warning' },
 };
@@ -86,9 +96,7 @@ export function useExtensions(props: Props) {
     const page = usePage();
     const search = ref('');
     const category = ref<ExtensionCategory | ''>('');
-    const removing = ref<InstalledExtension>();
     const reviewed = ref<File>();
-    const { pending, busy, visit } = usePendingVisit();
     const form = useForm({
         package: null as File | null,
         digest: '',
@@ -109,7 +117,7 @@ export function useExtensions(props: Props) {
     });
     /** The package chosen last, once the server has looked at it. */
     const review = computed(() => (reviewed.value ? props.inspection : null));
-    /** Why the last action was refused: installing, repairing or uninstalling. */
+    /** Why the last package was refused. */
     const refusal = computed(() => page.props.errors?.package ?? null);
     const installable = computed(
         () =>
@@ -153,34 +161,19 @@ export function useExtensions(props: Props) {
         form.submit(store(), { preserveScroll: true, onSuccess: clear });
     }
 
-    function writeAgain(extension: InstalledExtension) {
-        visit(extension.key, repair(extension.key));
-    }
-
-    function uninstall() {
-        const extension = removing.value;
-        removing.value = undefined;
-        if (extension) visit(extension.key, destroy(extension.key));
-    }
-
     return {
         search,
         category,
-        categories,
-        states,
+        categories: extensionCategories,
+        states: extensionStates,
         rows,
         form,
         review,
         refusal,
         installable,
-        removing,
-        pending,
-        busy,
         confirmPassword,
         choose,
         install,
         clear,
-        writeAgain,
-        uninstall,
     };
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import {
     screenLinks,
     useExtensions,
@@ -9,7 +9,6 @@ import {
 } from '@proxmotion/theme-sdk';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
-import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
 import ExtensionFacts from '@/components/admin/ExtensionFacts.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
@@ -34,15 +33,10 @@ const {
     review,
     refusal,
     installable,
-    removing,
-    pending,
-    busy,
     confirmPassword,
     choose,
     install,
     clear,
-    writeAgain,
-    uninstall,
 } = useExtensions(props);
 const { t } = useLocale();
 const { formatDateTime } = useFormatters();
@@ -53,12 +47,6 @@ const options = computed(() => [
         label: t(label),
     })),
 ]);
-const asking = computed({
-    get: () => removing.value !== undefined,
-    set: (open: boolean) => {
-        if (!open) removing.value = undefined;
-    },
-});
 </script>
 
 <template>
@@ -154,6 +142,35 @@ const asking = computed({
                         )
                     }}
                 </Notice>
+                <Notice v-if="review.changes">
+                    <p>
+                        {{
+                            $t(
+                                'It replaces version :version. The devices, their settings and their history are kept.',
+                                { version: review.changes.from },
+                            )
+                        }}
+                    </p>
+                    <p v-if="review.changes.connection">
+                        {{
+                            $t(
+                                'It connects or signs in to the devices in another way than before.',
+                            )
+                        }}
+                    </p>
+                    <template v-if="review.changes.requests.length">
+                        <p>{{ $t('New requests it may send:') }}</p>
+                        <ul>
+                            <li
+                                v-for="request in review.changes.requests"
+                                :key="request"
+                                class="wrap-anywhere"
+                            >
+                                <code class="text-xs">{{ request }}</code>
+                            </li>
+                        </ul>
+                    </template>
+                </Notice>
                 <ExtensionFacts :details="review.details" />
                 <div class="flex flex-wrap gap-2">
                     <Button
@@ -167,7 +184,9 @@ const asking = computed({
                             $t(
                                 review.new_publisher
                                     ? 'Trust publisher and install'
-                                    : 'Install',
+                                    : review.changes
+                                      ? 'Update'
+                                      : 'Install',
                             )
                         }}
                     </Button>
@@ -223,8 +242,17 @@ const asking = computed({
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <h3 class="font-medium wrap-anywhere">
-                                        {{ extension.name }}
-                                        {{ extension.version }}
+                                        <Link
+                                            :href="
+                                                screenLinks.extension(
+                                                    extension.key,
+                                                )
+                                            "
+                                            class="underline-offset-4 hover:underline"
+                                        >
+                                            {{ extension.name }}
+                                            {{ extension.version }}
+                                        </Link>
                                     </h3>
                                     <StatusBadge
                                         :tone="states[extension.state].tone"
@@ -245,36 +273,27 @@ const asking = computed({
                                     }}
                                 </p>
                             </div>
-                            <div v-if="manage" class="flex flex-wrap gap-2">
-                                <Button
-                                    v-if="extension.state === 'damaged'"
-                                    type="button"
-                                    size="sm"
-                                    :disabled="pending !== null"
-                                    @click="
-                                        confirmed
-                                            ? writeAgain(extension)
-                                            : confirmPassword()
-                                    "
+                            <p
+                                v-if="extension.devices"
+                                class="text-sm text-muted-foreground"
+                            >
+                                {{
+                                    $t('Devices: :count', {
+                                        count: String(extension.devices),
+                                    })
+                                }}
+                                <span
+                                    v-if="extension.failing"
+                                    class="text-status-danger-text"
                                 >
-                                    <Spinner v-if="busy(extension.key)" />
-                                    {{ $t('Write the files again') }}
-                                </Button>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    class="text-destructive hover:text-destructive"
-                                    :disabled="pending !== null"
-                                    @click="
-                                        confirmed
-                                            ? (removing = extension)
-                                            : confirmPassword()
-                                    "
-                                >
-                                    {{ $t('Uninstall') }}
-                                </Button>
-                            </div>
+                                    ·
+                                    {{
+                                        $t('not read: :count', {
+                                            count: String(extension.failing),
+                                        })
+                                    }}
+                                </span>
+                            </p>
                         </div>
                         <Notice
                             v-if="extension.problem"
@@ -323,19 +342,5 @@ const asking = computed({
                 </ul>
             </template>
         </section>
-
-        <ConfirmDialog
-            v-model:open="asking"
-            title="Uninstall extension"
-            :description="
-                $t(
-                    'Uninstall :name? Its files are deleted from the panel. Nothing is changed on any device.',
-                    { name: removing?.name ?? '' },
-                )
-            "
-            confirm-label="Uninstall"
-            destructive
-            @confirm="uninstall"
-        />
     </div>
 </template>

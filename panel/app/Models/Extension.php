@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,6 +18,8 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $public_key
  * @property int|null $current_version_id
+ * @property Carbon|null $disabled_at
+ * @property Carbon|null $uninstalled_at only the history of its devices is left
  * @property Carbon|null $created_at
  * @property-read ExtensionVersion|null $currentVersion
  */
@@ -25,6 +28,18 @@ class Extension extends Model
     public function getRouteKeyName(): string
     {
         return 'key';
+    }
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['disabled_at' => 'datetime', 'uninstalled_at' => 'datetime'];
+    }
+
+    /** @param Builder<Extension> $query */
+    public function scopeInstalled(Builder $query): void
+    {
+        $query->whereNull('extensions.uninstalled_at');
     }
 
     /** @return BelongsTo<ExtensionVersion, $this> */
@@ -37,5 +52,11 @@ class Extension extends Model
     public function versions(): HasMany
     {
         return $this->hasMany(ExtensionVersion::class);
+    }
+
+    /** @return HasMany<ExtensionDevice, $this> */
+    public function devices(): HasMany
+    {
+        return $this->hasMany(ExtensionDevice::class);
     }
 }

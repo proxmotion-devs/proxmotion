@@ -1,4 +1,8 @@
-import { index as extensions } from '@/routes/admin/extensions';
+import {
+    index as extensions,
+    show as extension,
+} from '@/routes/admin/extensions';
+import { show as extensionDevice } from '@/routes/admin/extensions/devices';
 import { index as backupTargets } from '@/routes/admin/backup-targets';
 import { index as updates } from '@/routes/admin/updates';
 import {
@@ -81,6 +85,9 @@ export const screenLinks = {
     /** Themes are chosen and managed on the appearance page. */
     themes: () => themes(),
     extensions: () => extensions(),
+    extension: (key: string) => extension(key),
+    extensionDevice: (key: string, device: string) =>
+        extensionDevice([key, device]),
     systemHealth: () => systemHealth(),
     updates: () => updates(),
     backupTargets: () => backupTargets(),

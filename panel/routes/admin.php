@@ -35,6 +35,7 @@ use App\Http\Controllers\Admin\DnsProviderController;
 use App\Http\Controllers\Admin\DriftController;
 use App\Http\Controllers\Admin\ErrorController;
 use App\Http\Controllers\Admin\ExtensionController;
+use App\Http\Controllers\Admin\ExtensionDeviceController;
 use App\Http\Controllers\Admin\FailedJobController;
 use App\Http\Controllers\Admin\FirewallRulesetController;
 use App\Http\Controllers\Admin\GlobalSearchController;
@@ -104,11 +105,23 @@ Route::middleware('can:manage-themes')->group(function () {
 // Extensions that read devices (docs/adr/0109).
 Route::get('extensions', [ExtensionController::class, 'index'])->name('extensions.index');
 Route::middleware(['throttle:30,1', 'password.confirm'])->group(function (): void {
-    Route::get('extensions/unlock', [ExtensionController::class, 'unlock'])->name('extensions.unlock');
+    Route::get('unlock-extensions', [ExtensionController::class, 'unlock'])->name('extensions.unlock');
     Route::post('extensions/inspect', [ExtensionController::class, 'inspect'])->name('extensions.inspect');
     Route::post('extensions', [ExtensionController::class, 'store'])->name('extensions.store');
     Route::post('extensions/{extension}/repair', [ExtensionController::class, 'repair'])->name('extensions.repair');
+    Route::put('extensions/{extension}/state', [ExtensionController::class, 'state'])->name('extensions.state');
     Route::delete('extensions/{extension}', [ExtensionController::class, 'destroy'])->name('extensions.destroy');
+    Route::delete('extensions/{extension}/history', [ExtensionController::class, 'destroyHistory'])->name('extensions.history.destroy');
+    Route::post('extensions/{extension}/certificate', [ExtensionDeviceController::class, 'certificate'])->name('extensions.certificate');
+    Route::post('extensions/{extension}/devices', [ExtensionDeviceController::class, 'store'])->name('extensions.devices.store');
+    Route::put('extensions/{extension}/devices/{device}', [ExtensionDeviceController::class, 'update'])->scopeBindings()->name('extensions.devices.update');
+    Route::delete('extensions/{extension}/devices/{device}', [ExtensionDeviceController::class, 'destroy'])->scopeBindings()->name('extensions.devices.destroy');
+});
+Route::get('extensions/{extension}', [ExtensionDeviceController::class, 'index'])->name('extensions.show');
+Route::scopeBindings()->group(function (): void {
+    Route::get('extensions/{extension}/devices/{device}', [ExtensionDeviceController::class, 'show'])->name('extensions.devices.show');
+    Route::get('extensions/{extension}/devices/{device}/readings', [ExtensionDeviceController::class, 'readings'])->name('extensions.devices.readings');
+    Route::post('extensions/{extension}/devices/{device}/read', [ExtensionDeviceController::class, 'read'])->middleware('throttle:30,1')->name('extensions.devices.read');
 });
 Route::get('system-health', SystemHealthController::class)->name('system-health');
 Route::delete('system-health/failed-jobs/{key}', [FailedJobController::class, 'destroy'])->name('system-health.failed-jobs.destroy');

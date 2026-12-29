@@ -9,6 +9,8 @@ use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\CephCluster;
 use App\Models\Cluster;
+use App\Models\Extension;
+use App\Models\ExtensionDevice;
 use App\Models\IpAddress;
 use App\Models\IpPool;
 use App\Models\Location;
@@ -51,7 +53,7 @@ class ScaleTest extends TestCase
             '/admin/notifications', '/admin/servers/create', '/admin/servers/bulk/create', '/admin/servers/operations',
             '/admin/servers/operations/create?kind=move&node={node}', '/admin/reports/capacity', '/admin/reports/sellable', '/admin/reports/forecast',
             '/admin/reports/traffic', '/admin/reports/servers', '/admin/reports/operations', '/admin/search?search=example',
-            '/admin/system-health', '/admin/users', '/admin/extensions',
+            '/admin/system-health', '/admin/users', '/admin/extensions', '/admin/extensions/scale',
         ] as $page) {
             yield $page => [$page];
         }
@@ -115,7 +117,15 @@ class ScaleTest extends TestCase
                 'server' => 'nas.example.com', 'target' => '/backups', 'nodes' => [],
             ])->save();
 
+            $extension = Extension::query()->where('key', 'scale')->first() ?? tap((new Extension)->forceFill([
+                'key' => 'scale', 'name' => 'Scale', 'public_key' => base64_encode(str_repeat('k', 32)), 'uninstalled_at' => now(),
+            ]))->save();
+
             foreach ($nodes as $node) {
+                (new ExtensionDevice)->forceFill([
+                    'extension_id' => $extension->id, 'node_id' => $node->id, 'name' => $node->name, 'host' => 'bmc.example.com', 'port' => 443,
+                    'settings' => [], 'next_read_at' => now(),
+                ])->save();
                 CephCluster::query()->where('cluster_id', $node->cluster_id)->existsOr(fn () => (new CephCluster)->forceFill([
                     'cluster_id' => $node->cluster_id, 'osds' => [['id' => 0, 'host' => $node->name, 'version' => '20.2.5']],
                     'status_read_at' => now(), 'usage_read_at' => now(),
