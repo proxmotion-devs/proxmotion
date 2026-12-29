@@ -720,7 +720,8 @@ class ExtensionDevicesTest extends ExtensionTestCase
                 return [];
             }
         });
-        $process = proc_open([PHP_BINARY, __DIR__.'/../../Fixtures/extensions/tls-device.php'], [1 => ['pipe', 'w']], $pipes);
+        // It prefers a weak DH group, as older controllers do.
+        $process = proc_open([PHP_BINARY, __DIR__.'/../../Fixtures/extensions/tls-device.php', 'weak'], [1 => ['pipe', 'w']], $pipes);
         $this->assertIsResource($process);
         try {
             [$port, $key] = explode(' ', trim((string) fgets($pipes[1])));

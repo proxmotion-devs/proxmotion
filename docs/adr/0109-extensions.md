@@ -53,6 +53,10 @@ The first line is trust: only packages signed by a publisher the administrator a
   read-only.
 - Management controllers usually have certificates of their own. A device is trusted by its public key
   instead of by an authority when the administrator pinned one. Certificate checks are never just off.
+- The panel does not offer DHE ciphers to devices (`DeviceHandler::CIPHERS`): an iDRAC8 with firmware
+  2.60.60.60 chooses DHE with a 1024-bit group, which OpenSSL refuses, though it can do better. OpenSSL's
+  security level stays as it is. Such a device then uses an RSA key exchange without forward secrecy, so
+  newer firmware is still the better answer.
 
 These limits are not a virtual machine: a flaw in PHP itself could break them, and the process runs as the
 same system user as the panel. That is why an extension still has to come from a trusted publisher. A

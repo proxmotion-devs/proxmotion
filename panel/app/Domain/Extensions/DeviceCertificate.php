@@ -28,6 +28,7 @@ final readonly class DeviceCertificate
         $address = StorageConnection::literal(app(DeviceAddress::class)->of($host));
         $context = stream_context_create(['ssl' => [
             'capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'allow_self_signed' => true, 'peer_name' => trim($host, '[]'),
+            'ciphers' => DeviceHandler::CIPHERS,
         ]]);
         $socket = @stream_socket_client("ssl://{$address}:{$port}", $code, $error, 10, STREAM_CLIENT_CONNECT, $context);
         $certificate = $socket === false ? null : (stream_context_get_params($socket)['options']['ssl']['peer_certificate'] ?? null);
