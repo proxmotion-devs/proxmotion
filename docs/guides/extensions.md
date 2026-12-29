@@ -92,6 +92,10 @@ All classes are in `Proxmotion\Extension`; the panel provides them.
   counts up, and `power.input_watts` (`watt`), the power drawn from the mains. Use them for the whole device
   only, never for one power supply or for the DC side.
 - Labels and problems are English. `lang/tr.json` maps them to Turkish: `{ "Inlet": "Giriş" }`.
+- `eventLog()` says that the device keeps a log, `event('critical', 'Fan 1 has failed.', $time)` adds an entry
+  (since 1.1.0-beta.22). Send the newest first, at most 50, with `info`, `warning` or `critical` and the time in seconds, or
+  `null` when the device's clock is wrong. Entries are shown as the device wrote them, without translation, and never
+  change its health. Check `is_callable([$observation, 'event'])` when your extension also runs on older panels.
 - `remember()` keeps up to 64 KB for the next reading, for example the last counter.
 - Throw `CollectFailed` with one sentence for the administrator. An unanswered request and a refused
   password are reported without your help.
@@ -192,6 +196,18 @@ Open a pull request that adds your extension to `extensions/catalog.json`: its d
 the *Package digest* `extensions:pack` printed and the address of the package in a GitHub release. The first time, also add
 your publisher name. If you sign your packages, add the public key and show in the pull request that it is yours. Someone reads the code
 of every version before it is listed. A listed package never changes; publish a new version instead.
+
+## Setting limits
+
+A device judges its parts by the limits of its maker. To hear earlier, open the device and choose *Set limits* next to
+*Limits*: a warning and a critical limit, each for figures that get too low or too high. Leave empty what you do not need.
+
+- They count from the next reading on and worsen the health of the device, so it appears wherever unhealthy devices do
+  and sends the same notification.
+- A figure has recovered once it is 3 % of the limit back inside. One that swings around the limit would otherwise send
+  a message each time.
+- A figure the device no longer reports has not recovered. Remove its limits when the part is gone for good.
+- Limits never make a device healthier than it says it is.
 
 ## Where devices appear
 

@@ -2900,6 +2900,15 @@ revoked through it. The extensions were run against recorded answers.
   Also a real IMM2: signing in and out, a firmware with the session token, wrong passwords and full sessions.
 - [ ] **EC3** — QNAP NAS against a real QTS device: the state codes of volumes, two-step verification and signing out.
 
+### 20.2ac Limits and event logs of devices (ADR 0109 §15)
+
+Automated tests cover judging figures, recovery, permissions, the alert and the limits of the log. The hardware monitor
+was run against recorded answers.
+
+- [ ] **HH1** — Limits set, reached, recovered and removed in the browser, with the notification.
+- [ ] **HH2** — The hardware log and fan redundancy of a real iDRAC, iLO and XClarity controller: which log is chosen,
+  the order of its entries and later pages.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

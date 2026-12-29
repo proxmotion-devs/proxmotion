@@ -9,6 +9,7 @@ use App\Domain\Dashboard\Attention;
 use App\Domain\Extensions\DeviceConnection;
 use App\Domain\Extensions\Devices;
 use App\Domain\Extensions\Extensions;
+use App\Domain\Extensions\Observation;
 use App\Domain\Health\PanelHealthSource;
 use App\Enums\Permission;
 use App\Models\Extension;
@@ -60,6 +61,10 @@ final class DeviceIntegrationTest extends ExtensionTestCase
         $manifest = $this->packages->read($file->getPathname())->manifest;
         $connection = new DeviceConnection($manifest, 'bmc.example.com', 443, '1', 'hidden-password', null);
         $this->assertSame('Fan 1 of … says …', $connection->publicText('Fan 1 of bmc.example.com says hidden-password'));
+        $found = Observation::check(['device' => [], 'metrics' => [], 'components' => [], 'state' => [], 'events' => [
+            ['time' => null, 'severity' => 'warning', 'message' => 'Sign-in with hidden-password failed'],
+        ]])->forDisplay($connection);
+        $this->assertSame('Sign-in with … failed', $found->events[0]['message'] ?? null);
     }
 
     private function safe(string $contents): void

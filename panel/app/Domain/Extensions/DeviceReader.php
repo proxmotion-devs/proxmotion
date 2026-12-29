@@ -123,7 +123,7 @@ final readonly class DeviceReader
             $changes = [
                 'status' => ExtensionDevice::OK, 'error' => null, 'read_at' => now(), 'device' => $found->device, 'components' => $found->components,
                 'translations' => DevicePages::translations($directory, $version, $found),
-                'metrics' => $found->metrics, 'state' => $found->state, 'health' => self::health($found),
+                'metrics' => $found->metrics, 'state' => $found->state, 'events' => $found->events,
             ];
         } catch (ExtensionFailure $e) {
             $found = null;
@@ -147,6 +147,11 @@ final readonly class DeviceReader
                 return null; // Revoked while it was read; the next reading says so.
             }
             $previous = $current->health;
+            if ($found !== null) {
+                // Judged here: limits saved while the device was read count already.
+                $problems = DeviceLimits::judge($found->metrics, $current->limits ?? [], $current->limit_problems ?? []);
+                $changes += ['limit_problems' => $problems === [] ? null : $problems, 'health' => self::health($found, $problems)];
+            }
             $current->forceFill([...$changes, 'claimed_until' => null]);
             DeviceAlerts::record($current, $previous);
             $current->save();
@@ -163,9 +168,10 @@ final readonly class DeviceReader
         return $pending !== null;
     }
 
-    private static function health(Observation $found): StorageHealth
+    /** @param array<string, array{label: string, health: string}> $problems */
+    private static function health(Observation $found, array $problems): StorageHealth
     {
-        $healths = array_map(fn (array $component): StorageHealth => StorageHealth::from($component['health']), $found->components);
+        $healths = array_map(fn (array $item): StorageHealth => StorageHealth::from($item['health']), [...$found->components, ...array_values($problems)]);
 
         return array_any($healths, fn (StorageHealth $health): bool => $health !== StorageHealth::Unknown) ? StorageHealth::worst($healths) : StorageHealth::Unknown;
     }

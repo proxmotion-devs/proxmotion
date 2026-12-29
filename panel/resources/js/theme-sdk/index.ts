@@ -622,7 +622,13 @@ export {
 } from '@/screens/admin/devices/Index';
 
 export {
+    useDeviceLimits,
+    type DeviceLimitsProps,
+} from '@/screens/admin/extensions/limits';
+
+export {
     deviceStatus,
+    eventSeverities,
     useMetricFormat,
     useDeviceForm,
     type DeviceFormProps,

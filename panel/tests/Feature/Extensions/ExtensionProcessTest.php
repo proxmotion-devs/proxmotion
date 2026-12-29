@@ -75,6 +75,20 @@ class ExtensionProcessTest extends TestCase
         $this->fail('The extension should have failed.');
     }
 
+    public function test_the_event_log_is_optional_limited_and_checked(): void
+    {
+        $this->assertNull($this->run_('')->events);
+        $this->assertSame([], $this->run_('$found->eventLog();')->events);
+        $events = $this->run_('$found->event("critical", "Fan 1\n failed", 1766966400)->event("info", "Log cleared", 12); for ($i = 0; $i < 60; $i++) { $found->event("warning", "Old $i"); }')->events ?? [];
+        $this->assertCount(50, $events);
+        $this->assertSame(1766966400, $events[0]['time']);
+        $this->assertStringStartsWith('Fan 1', $events[0]['message']);
+        $this->assertNull($events[1]['time']);
+        foreach (['event("bad", "x")', 'event("info", "")'] as $wrong) {
+            $this->assertSame(ExtensionFailure::CRASHED, $this->failure('$found->'.$wrong.';')->kind);
+        }
+    }
+
     public function test_it_reads_a_device_and_remembers(): void
     {
         $device = $this->recorded();

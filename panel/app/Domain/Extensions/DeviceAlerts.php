@@ -38,7 +38,7 @@ final readonly class DeviceAlerts
             $device->alert_health = $device->health === StorageHealth::Unknown ? $previous : $device->health;
             if ($device->health->isWorseThan($previous)) {
                 $parts = [];
-                foreach ($device->components ?? [] as $part) {
+                foreach ([...$device->components ?? [], ...array_values($device->limit_problems ?? [])] as $part) {
                     if (StorageHealth::from($part['health'])->rank() > 0) {
                         $parts[] = $part['label'];
                     }

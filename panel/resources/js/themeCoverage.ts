@@ -587,11 +587,20 @@ export const screens: readonly ScreenSpec[] = [
     {
         page: 'admin/extensions/Device',
         phase: 3,
-        scope: 'One device: its parts, figures and their history, reading, editing and deleting it.',
+        scope: 'One device: its parts, figures with their history and limits, its event log, reading, editing and deleting it.',
         state: 'covered',
-        sdk: ['deviceStatus', 'useDeviceForm', 'useExtensionDevice'],
+        sdk: [
+            'deviceStatus',
+            'eventSeverities',
+            'useDeviceForm',
+            'useDeviceLimits',
+            'useExtensionDevice',
+        ],
         fixture: 'themes/compass/pages/admin/extensions/Device.vue',
-        tests: ['resources/js/screens/admin/extensions/Device.test.ts'],
+        tests: [
+            'resources/js/screens/admin/extensions/Device.test.ts',
+            'resources/js/screens/admin/extensions/limits.test.ts',
+        ],
     },
     {
         page: 'admin/extensions/Index',

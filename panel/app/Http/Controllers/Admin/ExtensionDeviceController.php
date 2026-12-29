@@ -7,11 +7,13 @@ namespace App\Http\Controllers\Admin;
 use App\Domain\Extensions\DeviceCertificate;
 use App\Domain\Extensions\DeviceHistory;
 use App\Domain\Extensions\DeviceInventory;
+use App\Domain\Extensions\DeviceLimits;
 use App\Domain\Extensions\DevicePages;
 use App\Domain\Extensions\Devices;
 use App\Enums\Permission;
 use App\Enums\StorageHealth;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ExtensionDeviceLimitsRequest;
 use App\Http\Requests\Admin\ExtensionDeviceRequest;
 use App\Models\AuditLog;
 use App\Models\Extension;
@@ -115,6 +117,19 @@ final class ExtensionDeviceController extends Controller
         abort_if($extension->current_version_id === null || $extension->disabled_at !== null || ! $device->is_enabled, 409, __('This device is not read.'));
         $this->devices->readSoon($device);
         $this->toast('success', 'The device is read within a minute.');
+
+        return back();
+    }
+
+    /** The limits of one figure; all of them empty removes them. */
+    public function limits(ExtensionDeviceLimitsRequest $request, Extension $extension, ExtensionDevice $device, DeviceLimits $limits, #[CurrentUser] User $user): RedirectResponse
+    {
+        abort_unless($limits->set($device, $request->string('metric')->value(), $request->bounds()), 404);
+        $this->audit('limits_changed', $user, $device, $request, ['metric' => $request->string('metric')->value(), ...$request->bounds()]);
+        if ($extension->current_version_id !== null && $extension->disabled_at === null && $device->is_enabled) {
+            $this->devices->readSoon($device);
+        }
+        $this->toast('success', 'Limits saved. They apply from the next reading on.');
 
         return back();
     }

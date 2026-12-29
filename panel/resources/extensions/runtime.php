@@ -134,6 +134,9 @@ final class Observation
     /** @var array<string, mixed> */
     private array $state = [];
 
+    /** @var list<array<string, mixed>>|null */
+    private ?array $events = null;
+
     /** Who the device is; the serial number tells the panel when it was replaced. */
     public function device(?string $vendor = null, ?string $model = null, ?string $serial = null, ?string $firmware = null, ?string $name = null): self
     {
@@ -164,6 +167,31 @@ final class Observation
         return $this;
     }
 
+    /**
+     * The device keeps an event log that was read. Without this call the panel shows
+     * no log at all; without events after it, an empty one.
+     */
+    public function eventLog(): self
+    {
+        $this->events ??= [];
+
+        return $this;
+    }
+
+    /**
+     * An entry of the device's own event log, the newest first; the panel keeps 50.
+     *
+     * @param  'info'|'warning'|'critical'  $severity
+     * @param  string  $message  in the words of the device
+     * @param  int|null  $time  Unix time, null when the device gives none
+     */
+    public function event(string $severity, string $message, ?int $time = null): self
+    {
+        $this->events[] = ['severity' => $severity, 'message' => $message, 'time' => $time];
+
+        return $this;
+    }
+
     /** @param array<string, mixed> $state kept until the next reading, at most 64 KB */
     public function remember(array $state): self
     {
@@ -175,7 +203,7 @@ final class Observation
     /** @return array<string, mixed> */
     public function toArray(): array
     {
-        return ['device' => (object) $this->device, 'metrics' => $this->metrics, 'components' => $this->components, 'state' => (object) $this->state];
+        return ['device' => (object) $this->device, 'metrics' => $this->metrics, 'components' => $this->components, 'state' => (object) $this->state, 'events' => $this->events];
     }
 }
 

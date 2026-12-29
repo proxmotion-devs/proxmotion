@@ -54,6 +54,37 @@ export type DeviceMetric = {
     component: string | null;
 };
 
+/** What an administrator set for one figure (docs/adr/0109 §15). */
+export type DeviceLimit = {
+    key: string;
+    label: string;
+    unit: string;
+    low_critical: number | null;
+    low_warning: number | null;
+    high_warning: number | null;
+    high_critical: number | null;
+    /** False once the device no longer reports the figure. */
+    reported: boolean;
+    /** Null while the figure keeps within its limits. */
+    health: StorageHealth | null;
+};
+
+/** An entry of the event log the device keeps itself. */
+export type DeviceEvent = {
+    time: string | null;
+    severity: 'info' | 'warning' | 'critical';
+    message: string;
+};
+
+export const eventSeverities: Record<
+    DeviceEvent['severity'],
+    { label: string; tone: StatusTone }
+> = {
+    info: { label: 'Information', tone: 'neutral' },
+    warning: { label: 'Warning', tone: 'warning' },
+    critical: { label: 'Critical', tone: 'danger' },
+};
+
 export type ExtensionDeviceDetails = ExtensionDevice & {
     username: string;
     has_password: boolean;
@@ -64,6 +95,9 @@ export type ExtensionDeviceDetails = ExtensionDevice & {
     >;
     components: DeviceComponent[];
     metrics: DeviceMetric[];
+    limits: DeviceLimit[];
+    /** The newest first; null when the extension does not read the log. */
+    events: DeviceEvent[] | null;
 };
 
 export type DeviceFormOptions = {

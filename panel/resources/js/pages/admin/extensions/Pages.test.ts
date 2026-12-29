@@ -72,6 +72,22 @@ const details = {
         { key: 'inlet', label: 'Inlet', value: 24, unit: 'celsius' },
         { key: 'load', label: 'Load', value: 40, unit: 'percent' },
     ],
+    limits: [
+        {
+            key: 'inlet',
+            label: 'Inlet',
+            unit: 'celsius',
+            low_critical: null,
+            low_warning: null,
+            high_warning: 23,
+            high_critical: 40,
+            reported: true,
+            health: 'warning',
+        },
+    ],
+    events: [
+        { time: null, severity: 'critical', message: 'Fan 1 has failed.' },
+    ],
 };
 const open = (page: unknown, props: object) =>
     mount(page as never, {
@@ -164,6 +180,9 @@ describe.each([
         expect(page.text()).toContain('Too warm.');
         expect(page.text()).toContain('24 °C');
         expect(page.text()).toContain('Lowest 18 °C, highest 25 °C');
+        expect(page.text()).toContain('Warning at or above: 23 °C');
+        expect(page.text()).toContain('Fan 1 has failed.');
+        expect(page.text()).toContain('Time unknown');
     });
 });
 

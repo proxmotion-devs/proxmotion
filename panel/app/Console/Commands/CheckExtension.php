@@ -90,6 +90,9 @@ class CheckExtension extends Command
         foreach ($found->components as $component) {
             $this->components->twoColumnDetail("{$component['kind']}: {$component['label']}", $component['health'].($component['problem'] === null ? '' : " ({$component['problem']})"));
         }
+        foreach ($found->events ?? [] as $event) {
+            $this->components->twoColumnDetail('event: '.($event['time'] === null ? '-' : gmdate('Y-m-d H:i:s', $event['time'])), "{$event['severity']}: {$event['message']}");
+        }
         foreach ($found->metrics as $metric) {
             $this->components->twoColumnDetail("{$metric['key']}: {$metric['label']}", "{$metric['value']} {$metric['unit']}");
         }

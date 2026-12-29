@@ -284,3 +284,20 @@ monitor reads it through its web interface, which IBM does not document.
   `Referer` is only a path, without placeholders, and the panel puts the device's address in front.
 - **The table of models** in the extension's README names the source of every row and says that none was tested on a
   real device.
+
+## 15. Limits and event logs (1.1.0-beta.22)
+
+- **Limits belong to the panel.** Administrators with `extensions.manage` set up to four limits for a figure: critical and
+  warning, low and high. The extension does not know them. They are stored with the device and survive updates, a
+  rollback and a new address.
+- **They only worsen health.** The health of a device is the worst of its parts and of the figures beyond a limit, so alerts,
+  recovery, the bell and *Devices* need nothing of their own. A limit cannot hide what the device reports.
+- **Recovery has a margin.** A problem ends once the figure is 3 % of the limit back inside. A figure that is gone, or changed
+  its unit, keeps its problem: silence is not recovery.
+- **Judged with the reading.** The check runs under the lock that stores the reading. The panel does not judge old figures
+  again when limits change; it reads the device soon instead.
+- **The event log is text of the device.** An extension sends at most 50 entries with a time, a severity and a message. They
+  replace those of the reading before, the panel keeps no history of its own, and the host, user name and secrets are
+  removed from them like from other texts. They never change the health: a log keeps old faults long after their repair.
+- **What the hardware monitor reads.** One log per controller, the one about the hardware (SEL, IML), every 15 minutes at
+  most. Logs of sign-ins and configuration changes are left out, as they are long and name people.

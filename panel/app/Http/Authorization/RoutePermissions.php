@@ -329,6 +329,7 @@ final class RoutePermissions
             'admin.extensions.devices.readings' => P::ExtensionsView,
             'admin.extensions.devices.store' => P::ExtensionsManage,
             'admin.extensions.devices.update' => P::ExtensionsManage,
+            'admin.extensions.devices.limits' => P::ExtensionsManage,
             'admin.extensions.devices.read' => P::ExtensionsManage,
             'admin.extensions.devices.destroy' => P::ExtensionsManage,
             'admin.system-health' => P::SystemHealthView,
