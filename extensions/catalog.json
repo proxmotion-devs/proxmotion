@@ -12,11 +12,21 @@
       "publisher": "proxmotion-devs",
       "category": "hardware",
       "description": {
-        "en": "Read-only hardware, sensor, storage and energy monitoring for server management controllers (BMC) over Redfish, and of hardware health on IBM IMM2.",
-        "tr": "Sunucu yönetim denetleyicileri (BMC) için Redfish üzerinden salt okunur donanım, sensör, depolama ve enerji izleme; IBM IMM2'de donanım sağlığı."
+        "en": "Read-only hardware, sensor, storage and energy monitoring for server management controllers (BMC) over Redfish, and of health, power, temperatures and fans on IBM IMM2.",
+        "tr": "Sunucu yönetim denetleyicileri (BMC) için Redfish üzerinden salt okunur donanım, sensör, depolama ve enerji izleme; IBM IMM2'de sağlık, güç, sıcaklık ve fanlar."
       },
       "homepage": "https://github.com/proxmotion-devs/proxmotion-IPMI",
       "versions": [
+        {
+          "version": "0.4.0",
+          "digest": "5c714bb61708353097bde16ac9d01420684124bfad4a255751f8d0ea111d1d49",
+          "url": "https://github.com/proxmotion-devs/proxmotion-IPMI/releases/download/v0.4.0/hardware-monitor-0.4.0.proxext",
+          "panel": ">=1.1.0 <2.0.0",
+          "notes": {
+            "en": "IBM IMM2: shows the power drawn, so its energy and cost are counted, the temperatures with their limits, the fan speeds and each power supply. It asks for four more requests, all of them pages of the IMM2 that are only read. The temperatures need panel 1.1.0 or newer.",
+            "tr": "IBM IMM2: çekilen gücü (böylece enerjisi ve maliyeti hesaplanır), sınırlarıyla sıcaklıkları, fan hızlarını ve her güç kaynağını gösterir. Dört yeni istek ister; hepsi IMM2'nin yalnızca okunan sayfalarıdır. Sıcaklıklar için panel 1.1.0 veya yenisi gerekir."
+          }
+        },
         {
           "version": "0.3.0",
           "digest": "56db10e4306788ee04e1bc9a4b9b31b40b2afee9803b002edcbff91b1036aa9f",

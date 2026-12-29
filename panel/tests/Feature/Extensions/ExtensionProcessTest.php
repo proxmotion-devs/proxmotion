@@ -164,7 +164,7 @@ class ExtensionProcessTest extends TestCase
     {
         $slow = new class implements DeviceTransport
         {
-            public function send(string $method, string $target, array $headers, string $body): array
+            public function send(string $method, string $target, array $headers, string $body, int $seconds = 20): array
             {
                 usleep(5_100_000);
 
@@ -179,6 +179,31 @@ class ExtensionProcessTest extends TestCase
         } catch (ExtensionFailure $e) {
             $this->assertSame(ExtensionFailure::UNREACHABLE, $e->kind);
         }
+    }
+
+    public function test_an_extension_may_wait_longer_for_one_answer_but_never_past_its_own_time(): void
+    {
+        $device = new class implements DeviceTransport
+        {
+            /** @var list<int> */
+            public array $seconds = [];
+
+            public function send(string $method, string $target, array $headers, string $body, int $seconds = 20): array
+            {
+                $this->seconds[] = $seconds;
+
+                return ['status' => 200, 'headers' => [], 'body' => ''];
+            }
+        };
+        File::put($this->directory.'/src/Extension.php', '<?php namespace Example\Sensors; use Proxmotion\Extension\{Device, DeviceExtension, Observation};
+            final class Extension implements DeviceExtension { public function collect(Device $device): Observation {
+                $device->get("/redfish/v1/x"); $device->get("/redfish/v1/x", [], 45); $device->get("/redfish/v1/x", [], 900); $device->get("/redfish/v1/x", [], -1); return new Observation; } }');
+        (new ExtensionProcess)->collect($this->directory, $this->manifest(['timeout_seconds' => 180]), $device);
+        $this->assertSame([20, 45, 120, 1], $device->seconds);
+
+        $device->seconds = [];
+        (new ExtensionProcess)->collect($this->directory, $this->manifest(['timeout_seconds' => 10]), $device);
+        $this->assertLessThanOrEqual(10, max($device->seconds));
     }
 
     public function test_what_it_prints_does_not_disturb_and_its_answer_is_checked(): void

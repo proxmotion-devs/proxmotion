@@ -18,7 +18,7 @@ final class RecordedDevice implements DeviceTransport
     /** @param array<string, array{status?: int, headers?: array<string, string>, json?: mixed, body?: string}|null> $answers null = no answer */
     public function __construct(private readonly array $answers) {}
 
-    public function send(string $method, string $target, array $headers, string $body): array
+    public function send(string $method, string $target, array $headers, string $body, int $seconds = 20): array
     {
         $this->sent[] = $key = "{$method} {$target}";
         if (array_key_exists($key, $this->answers) && $this->answers[$key] === null) {

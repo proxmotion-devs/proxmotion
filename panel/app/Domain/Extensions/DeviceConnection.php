@@ -32,10 +32,9 @@ final class DeviceConnection implements DeviceTransport
         #[SensitiveParameter] private readonly string $username = '',
         #[SensitiveParameter] private readonly string $password = '',
         private readonly ?string $publicKey = null,
-        private readonly int $requestSeconds = 20,
     ) {}
 
-    public function send(string $method, string $target, array $headers, string $body): array
+    public function send(string $method, string $target, array $headers, string $body, int $seconds = 20): array
     {
         $kept = [];
         foreach ($headers as $name => $value) {
@@ -58,7 +57,7 @@ final class DeviceConnection implements DeviceTransport
         }
 
         $request = Http::withHeaders($kept)->withoutRedirecting()->setHandler(new DeviceHandler(
-            trim($this->host, '[]'), $this->port, StorageConnection::literal($this->address), $this->manifest->scheme === 'https' ? $this->publicKey : null, $this->requestSeconds,
+            trim($this->host, '[]'), $this->port, StorageConnection::literal($this->address), $this->manifest->scheme === 'https' ? $this->publicKey : null, $seconds,
         ));
         $request = match ($this->manifest->auth) {
             'basic' => $request->withBasicAuth($this->username, $this->password),

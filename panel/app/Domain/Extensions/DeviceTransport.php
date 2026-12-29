@@ -11,10 +11,11 @@ interface DeviceTransport
 {
     /**
      * @param  array<string, string>  $headers
+     * @param  int  $seconds  how long to wait for the answer
      * @return array{status: int, headers: array<string, string>, body: string}
      *
      * @throws ConnectionException
      * @throws RequestRefused
      */
-    public function send(string $method, string $target, array $headers, string $body): array;
+    public function send(string $method, string $target, array $headers, string $body, int $seconds = 20): array;
 }
