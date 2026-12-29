@@ -2914,9 +2914,19 @@ was run against recorded answers.
 
 Automated tests cover the relation by address and by hand, permissions, missed readings and the responsible administrator.
 
-- [ ] **NR1** — A storage found by address, another one chosen, and the links from *Network storage* in the browser.
+- [x] **NR1** — A storage found by address, another one chosen, and the links from *Network storage* in the browser.
+  Passed on 2026-12-29 (1.1.0-beta.23, development stack with two made-up NFS storages, default theme).
 - [ ] **NR2** — A real NAS that serves NFS or SMB to Proxmox: its storages, and both sides while it is off.
 - [ ] **NR3** — QNAP on a real TS-431, TS-431+ or TS-431P: sign-in, model, firmware, uptime, capacity.
+
+### 20.2ae The storage of a QNAP (ADR 0109 §17)
+
+The extension was run against recorded answers written for the tests: pools, a running rebuild, a disk that was taken out,
+replaced or moved, and parts that were not read.
+
+- [ ] **QS1** — A real NAS with storage pools: whether it answers the page of its pools, their use and state numbers.
+- [ ] **QS2** — A disk taken out of a real NAS and put back: missing, degraded, rebuilding with its progress, ready.
+- [ ] **QS3** — A real NAS on QTS 4.3 (TS-431): the parts it does not support under *Reading*.
 
 ### 20.3 Totals with the audit
 

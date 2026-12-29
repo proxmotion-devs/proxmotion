@@ -97,6 +97,9 @@ All classes are in `Proxmotion\Extension`; the panel provides them.
   `null` when the device's clock is wrong. Entries are shown as the device wrote them, without translation, and never
   change its health. Check `is_callable([$observation, 'event'])` when your extension also runs on older panels.
 - `remember()` keeps up to 64 KB for the next reading, for example the last counter.
+- Keep four cases apart: a healthy part, one that is **missing** (it was there, and a complete answer no longer lists it),
+  one that was **not read** this time (`unknown`, with what the last reading found and when), and one the device does **not
+  support** (left out). The QNAP extension does this with `remember()` (ADR 0109 §17).
 - Throw `CollectFailed` with one sentence for the administrator. An unanswered request and a refused
   password are reported without your help.
 

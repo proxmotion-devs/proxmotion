@@ -317,3 +317,18 @@ monitor reads it through its web interface, which IBM does not document.
 - It is stored with the figures as `panel.answered`; keys that start with `panel.` are refused from extensions.
 - **One administrator is responsible.** The name appears on the page and in notifications. It grants nothing and changes
   no recipient. Whoever is deleted leaves the field empty, whoever is disabled stays until it is changed.
+
+## 17. Missing, not read and not supported (1.1.0-beta.24)
+
+The panel shows what the last good reading held, so a disk that fell out of a NAS simply vanished from the page.
+
+- **The extension decides what is missing, not the panel.** Only it can tell a complete answer without the disk from an
+  answer that did not come. It keeps the parts it knows with `remember()`; the contract did not change.
+- **Missing** is a part a complete answer no longer lists. It stays as a warning with the time it went missing, for 7 days:
+  long enough to be seen, short enough that a disk taken out on purpose does not warn for ever. A disk with the same serial
+  number in another bay, or another disk in the same bay, is not missing.
+- **Not read** keeps the part as *Unknown* with the time of its last reading. A known warning or fault counts for one more
+  day, so a failing disk does not look better because the NAS was busy.
+- **Not supported** is named once, under *Reading*, and changes no health.
+- **Numbers QNAP does not document are not guessed.** Volume states another open-source client was tried with are used, the
+  rest is a warning with its code. A storage pool with an unknown number is *Unknown*, not a warning.
