@@ -1,3 +1,4 @@
+import type { OsIcon, OsIconChoice } from '@/lib/osIcons';
 import type { BackupSchedule } from '@/lib/backupSchedules';
 
 /** Tone of a StatusBadge; `progress` is work still running. */
@@ -384,7 +385,8 @@ export type OsTemplate = {
     clone_mode: CloneMode;
     sort_order: number;
     proxmox_template_ids: number[];
-};
+    icon: OsIcon;
+} & OsIconChoice;
 
 export type CloneMode = 'full' | 'linked';
 

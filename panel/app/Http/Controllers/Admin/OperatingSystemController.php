@@ -30,6 +30,7 @@ class OperatingSystemController extends Controller
     {
         OperatingSystem::query()->create([
             ...$request->safe()->only(['name', 'kernel_family']),
+            ...$request->iconData(),
             'sort_order' => (int) OperatingSystem::query()->max('sort_order') + 1,
         ]);
 
@@ -40,7 +41,7 @@ class OperatingSystemController extends Controller
 
     public function update(OperatingSystemRequest $request, OperatingSystem $operatingSystem): RedirectResponse
     {
-        $operatingSystem->update($request->safe()->only(['name', 'kernel_family']));
+        $operatingSystem->update([...$request->safe()->only(['name', 'kernel_family']), ...$request->iconData()]);
 
         $this->toast('success', 'Operating system updated.');
 

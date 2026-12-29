@@ -6,6 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Domain\Infrastructure\Distributions;
 use App\Enums\KernelFamily;
+use App\Http\Requests\Admin\Concerns\ChoosesOsIcon;
 use App\Models\OperatingSystem;
 use App\Support\ScalarInput;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -19,6 +20,8 @@ use Illuminate\Validation\Validator;
  */
 class OperatingSystemRequest extends FormRequest
 {
+    use ChoosesOsIcon;
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -29,6 +32,7 @@ class OperatingSystemRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:100', Rule::unique('operating_systems', 'name')->ignore($current instanceof OperatingSystem ? $current->id : null)],
             'kernel_family' => ['required', Rule::enum(KernelFamily::class)],
+            ...$this->iconRules(),
         ];
     }
 
@@ -39,6 +43,7 @@ class OperatingSystemRequest extends FormRequest
     {
         return [function (Validator $validator) {
             $current = $this->route('operatingSystem');
+            $this->checkIcon($validator, $current instanceof OperatingSystem ? $current : null);
 
             // FreeBSD guests need the FreeBSD scripts and small agent writes (GuestScripts).
             if ($validator->errors()->isEmpty()

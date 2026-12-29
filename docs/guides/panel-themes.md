@@ -694,7 +694,7 @@ setup with reactive props and keep one instance per page or keyed editor.
 
 | Screen | Props and controller | Related actions |
 | --- | --- | --- |
-| VM and LXC templates | `OsTemplatesProps`, `useOsTemplates` | Use `useOperatingSystems` for systems and versions, `useContainerTemplates` for archives and `useOsReleaseCheck` for verification. `catalogLinks` supplies section, script and server creation links. |
+| VM and LXC templates | `OsTemplatesProps`, `useOsTemplates` | Show icons with `useOsIcon` and choose them with `useOsIconPicker`, or use `OsIcon` and `OsIconPicker` of the default theme (ADR 0114). Use `useOperatingSystems` for systems and versions, `useContainerTemplates` for archives and `useOsReleaseCheck` for verification. `catalogLinks` supplies section, script and server creation links. |
 | Template scripts | `TemplateScriptsProps`, `useTemplateScripts` | Key each `useCustomScript` by UUID. Call the page's `follow` callback after a trial. `useGuestScriptRuns` loads output on demand. |
 | Apps | `AppCatalogProps`, `useAppCatalog` | Keep archive imports and package inspection separate. `useAppSystems` saves eligibility changes immediately. |
 | Recipe editor | `RecipeEditorProps`, `useRecipeEditor` | Call `switchTab('yaml')` before editing YAML. Check `yamlError`, server errors and draft validation before publishing. Close `trialOpen` to clear inputs. `diffFailed` distinguishes failed comparisons from empty diffs. |

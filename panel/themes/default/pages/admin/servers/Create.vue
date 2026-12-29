@@ -10,6 +10,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import { Check } from '@lucide/vue';
 import FormField from '@/components/admin/FormField.vue';
 import Notice from '@/components/admin/Notice.vue';
+import OsIcon from '@/components/admin/OsIcon.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Heading from '@/components/Heading.vue';
 import CapacityNote from '@/components/servers/CapacityNote.vue';
@@ -50,6 +51,7 @@ const {
     hostnameTemplate,
     generatedHostname,
     allowedOsTemplates,
+    osIcon,
     modelOptions,
     size,
     ipv4Count,
@@ -203,11 +205,15 @@ const {
                     for="os_template"
                     :error="errors.os_template"
                 >
-                    <NativeSelect
-                        id="os_template"
-                        v-model="form.os_template"
-                        :options="allowedOsTemplates"
-                    />
+                    <div class="flex items-center gap-2">
+                        <OsIcon :icon="osIcon" class="size-7" />
+                        <NativeSelect
+                            id="os_template"
+                            v-model="form.os_template"
+                            class="flex-1"
+                            :options="allowedOsTemplates"
+                        />
+                    </div>
                 </FormField>
                 <FormField
                     v-if="lxc"

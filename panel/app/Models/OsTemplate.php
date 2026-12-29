@@ -9,6 +9,7 @@ use App\Enums\CloneMode;
 use App\Enums\KernelFamily;
 use App\Enums\OsFamily;
 use App\Enums\OsPlatform;
+use App\Models\Concerns\HasOsIcon;
 use App\Models\Concerns\HasPublicUuid;
 use Database\Factories\OsTemplateFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -44,11 +45,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read OperatingSystemVersion|null $osVersion
  */
-#[Fillable(['name', 'operating_system_version_id', 'distribution', 'version', 'is_active', 'clone_mode', 'sort_order'])]
+#[Fillable(['name', 'operating_system_version_id', 'distribution', 'version', 'is_active', 'clone_mode', 'sort_order', 'icon_source', 'icon_value'])]
 class OsTemplate extends Model
 {
     /** @use HasFactory<OsTemplateFactory> */
-    use HasFactory, HasPublicUuid;
+    use HasFactory, HasOsIcon, HasPublicUuid;
 
     protected static function booted(): void
     {

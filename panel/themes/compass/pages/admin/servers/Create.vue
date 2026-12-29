@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { reactive, toRef } from 'vue';
+import OsIcon from '../../../components/OsIcon.vue';
 import {
     screenLinks,
     type ServerCreateProps,
@@ -331,7 +332,9 @@ const appsUi = reactive(
                 <template v-else
                     ><label
                         >{{ $t('Operating system')
-                        }}<select v-model="form.os_template">
+                        }}<OsIcon :icon="ui.osIcon" /><select
+                            v-model="form.os_template"
+                        >
                             <option
                                 v-for="o in ui.allowedOsTemplates"
                                 :key="o.value"

@@ -2009,7 +2009,7 @@ components:
         generates_hostnames: { type: boolean, description: 'Whether servers of this location may be ordered without a `hostname`: the location''s template then names them from their primary address and sets that name as the PTR of their primary addresses (docs/adr/0031).' }
     OsTemplate:
       type: object
-      required: [id, name, family, version, distribution, distribution_version, os_family]
+      required: [id, name, family, version, distribution, distribution_version, os_family, icon_url]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -2018,6 +2018,7 @@ components:
         distribution: { type: string, examples: [ubuntu, pardus], description: 'The slug of its operating system, made from the name administrators gave it (docs/adr/0026).' }
         distribution_version: { type: string, examples: ['24.04', '23.4'], description: 'The version of its operating system, from the administrators'' list (docs/adr/0026).' }
         os_family: { type: string, enum: [debian, rhel, suse, arch, windows, other], description: 'The family of a well-known system (like ID_LIKE in /etc/os-release); `other` for a system the panel does not know.' }
+        icon_url: { type: [string, 'null'], format: uri, examples: ['https://panel.example.com/images/os/ubuntu.svg'], description: 'An icon of the system for the customer''s browser: SVG, PNG or WebP, on the panel or at the HTTPS address an administrator gave. Show it only with an `img` element. Null when there is none (docs/adr/0114).' }
     OrderedApp:
       type: [string, 'null']
       description: |

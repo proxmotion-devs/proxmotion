@@ -2,7 +2,7 @@
 
 *English: [../panel-backups.md](../panel-backups.md). İki metin farklıysa İngilizcesi geçerlidir.*
 
-Proxmotion kendi durumunu yedekleyebilir: veritabanını, marka görsellerini ve yüklenen tema paketlerini ([ADR 0068](../../adr/0068-panel-backups.md)). Bu yedekler, vzdump'ın Proxmox'ta yazdığı sunucu yedeklerinden ayrıdır ([ADR 0051](../../adr/0051-snapshots-and-backups.md)). Panel yedeğinde VM diski bulunmaz.
+Proxmotion kendi durumunu yedekleyebilir: veritabanını, marka görsellerini, yüklenen işletim sistemi simgelerini ve yüklenen tema paketlerini ([ADR 0068](../../adr/0068-panel-backups.md)). Bu yedekler, vzdump'ın Proxmox'ta yazdığı sunucu yedeklerinden ayrıdır ([ADR 0051](../../adr/0051-snapshots-and-backups.md)). Panel yedeğinde VM diski bulunmaz.
 
 ## 1. Yedeğin içeriği
 
@@ -103,7 +103,7 @@ Başarısız bir zamanlanmış ya da güncelleme öncesi yedek, *Zamanlanmış y
 
 ## 6. Geri yükleme
 
-Geri yükleme, panelin bütün kayıtlarını, marka ve tema dosyalarını yedektekilerle değiştirir. Yedekten sonra yapılan değişiklikler kaybolur. Proxmox'ta hiçbir şeyi değiştirmez: o tarihten sonra oluşturulan sunucular orada durmaya devam eder ve bir sonraki eşitlemeden sonra sapma olarak görünür.
+Geri yükleme, panelin bütün kayıtlarını, marka, simge ve tema dosyalarını yedektekilerle değiştirir. Yedekten sonra yapılan değişiklikler kaybolur. Proxmox'ta hiçbir şeyi değiştirmez: o tarihten sonra oluşturulan sunucular orada durmaya devam eder ve bir sonraki eşitlemeden sonra sapma olarak görünür.
 
 ```bash
 php artisan panel-backups:restore proxmotion-20270110T023000Z-<uuid>.pmxbackup

@@ -60,10 +60,10 @@ class CatalogController extends ApiController
         if ($request->filled('server')) {
             $server = Server::query()->where('billing_system_id', $token->billing_system_id)->where('uuid', $request->string('server'))->firstOrFail();
 
-            return OsTemplateResource::collection($reinstaller->eligibleTemplates($server));
+            return OsTemplateResource::collection($reinstaller->eligibleTemplates($server)->load('osVersion.operatingSystem'));
         }
 
-        $query = OsTemplate::query()->where('is_active', true);
+        $query = OsTemplate::query()->with('osVersion.operatingSystem')->where('is_active', true);
 
         if ($request->filled('package')) {
             $query->allowedBy(Package::query()->where('uuid', $request->string('package'))->firstOrFail());

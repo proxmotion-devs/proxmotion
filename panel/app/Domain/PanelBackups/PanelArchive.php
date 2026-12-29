@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\PanelBackups;
 
+use App\Domain\Infrastructure\OsIcons;
 use App\Domain\Installation\UpgradeHistory;
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\ThemePackages;
@@ -39,6 +40,7 @@ final class PanelArchive
     {
         return [
             'branding' => Storage::disk('local')->path(Branding::DIRECTORY),
+            'os-icons' => Storage::disk('local')->path(OsIcons::DIRECTORY),
             'themes' => $this->themes->root(),
         ];
     }

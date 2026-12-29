@@ -72,7 +72,8 @@ final class SecurityHeaders
             "script-src 'self' 'nonce-{$nonce}' 'strict-dynamic'",
             "connect-src 'self' ws: wss:{$dev}",
             "style-src 'self' 'unsafe-inline'{$dev}",
-            "img-src 'self' data: blob:{$dev}",
+            // https: for the icons administrators link to (docs/adr/0114).
+            "img-src 'self' data: blob: https:{$dev}",
             "font-src 'self' data:{$dev}",
             "worker-src 'self' blob:",
             "object-src 'none'",

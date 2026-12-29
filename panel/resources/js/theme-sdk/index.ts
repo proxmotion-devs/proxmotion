@@ -212,6 +212,13 @@ export {
     useContainerTemplates,
     type ContainerTemplatesProps,
 } from '@/screens/admin/os-templates/ContainerTemplates';
+export {
+    useOsIcon,
+    useOsIconPicker,
+    type OsIcon as OsIconData,
+    type OsIconForm,
+    type OsIconPickerProps,
+} from '@/lib/osIcons';
 export { useOperatingSystems } from '@/screens/admin/os-templates/OsSystems';
 export {
     useOsReleaseCheck,

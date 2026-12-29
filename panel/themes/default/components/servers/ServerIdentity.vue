@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import CopyButton from '@/components/admin/CopyButton.vue';
-import type { ServerAddress } from '@proxmotion/theme-sdk';
+import OsIcon from '@/components/admin/OsIcon.vue';
+import type { OsIconData, ServerAddress } from '@proxmotion/theme-sdk';
 
 /**
  * Who the server is, in the order a ticket names it: its primary addresses
@@ -21,6 +22,7 @@ const props = defineProps<{
         vmid: number;
         node: string;
         os_template: string | null;
+        os_icon?: OsIconData | null;
     };
 }>();
 
@@ -91,7 +93,13 @@ const primaries = computed(() =>
             <dd class="flex flex-wrap gap-x-2">
                 <span class="font-mono">VMID {{ server.vmid }}</span>
                 <span class="font-mono">{{ server.node }}</span>
-                <span v-if="server.os_template">{{ server.os_template }}</span>
+                <span
+                    v-if="server.os_template"
+                    class="inline-flex items-center gap-1"
+                >
+                    <OsIcon v-if="server.os_icon" :icon="server.os_icon" />
+                    {{ server.os_template }}
+                </span>
             </dd>
         </div>
     </dl>

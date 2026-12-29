@@ -24,6 +24,7 @@ vi.mock('@inertiajs/vue3', () => ({
                 defaults = { ...defaults, ...data };
             },
             reset: () => Object.assign(form, defaults),
+            transform: () => {},
             submit: () =>
                 submit(
                     Object.fromEntries(
@@ -44,6 +45,9 @@ const systems: OperatingSystem[] = [
         platform: 'linux',
         kernel_family: 'linux',
         supports_lxc: true,
+        icon: { url: null, fallback: null },
+        icon_source: null,
+        icon_value: null,
         apps: 0,
         versions: [{ id: 11, version: '13', templates: 0, apps: 0 }],
     },
@@ -53,6 +57,9 @@ const systems: OperatingSystem[] = [
         platform: 'linux',
         kernel_family: 'freebsd',
         supports_lxc: false,
+        icon: { url: null, fallback: null },
+        icon_source: null,
+        icon_value: null,
         apps: 0,
         versions: [{ id: 21, version: '14', templates: 1, apps: 0 }],
     },
@@ -62,6 +69,9 @@ const systems: OperatingSystem[] = [
         platform: 'windows',
         kernel_family: 'windows',
         supports_lxc: false,
+        icon: { url: null, fallback: null },
+        icon_source: null,
+        icon_value: null,
         apps: 0,
         versions: [{ id: 31, version: '2022', templates: 0, apps: 0 }],
     },
@@ -77,6 +87,9 @@ const freeBsd: OsTemplate = {
     clone_mode: 'full',
     sort_order: 0,
     proxmox_template_ids: [],
+    icon: { url: null, fallback: null },
+    icon_source: null,
+    icon_value: null,
 };
 
 function render(section: 'vm' | 'lxc' | 'systems' = 'vm') {
@@ -108,6 +121,7 @@ function render(section: 'vm' | 'lxc' | 'systems' = 'vm') {
                 },
             ],
             containerArchives: [],
+            iconPresets: [],
         },
         global: {
             mocks: {

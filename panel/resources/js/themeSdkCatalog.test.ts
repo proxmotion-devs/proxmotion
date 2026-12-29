@@ -83,6 +83,7 @@ const templates: OsTemplatesProps = {
     found: [],
     containerTemplates: [],
     containerArchives: [],
+    iconPresets: [],
 };
 const scripts: TemplateScriptsProps = {
     template: {

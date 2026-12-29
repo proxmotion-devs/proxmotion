@@ -60,6 +60,7 @@ class CatalogTest extends ApiTestCase
                 'distribution' => 'ubuntu',
                 'distribution_version' => '24.04',
                 'os_family' => 'debian',
+                'icon_url' => asset('images/os/ubuntu.svg'),
             ]]]);
     }
 

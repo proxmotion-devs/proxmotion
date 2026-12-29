@@ -13,6 +13,8 @@ import FormDialog from '@/components/admin/FormDialog.vue';
 import FormField from '@/components/admin/FormField.vue';
 import GuideBox from '@/components/admin/GuideBox.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
+import OsIcon from '@/components/admin/OsIcon.vue';
+import OsIconPicker from '@/components/admin/OsIconPicker.vue';
 import OsReleaseCheckDialog from '@/components/admin/OsReleaseCheckDialog.vue';
 import OsSystems from '@/components/admin/OsSystems.vue';
 import ContainerTemplates from '@/components/admin/ContainerTemplates.vue';
@@ -44,6 +46,7 @@ const {
     dialogOpen,
     editing,
     form,
+    inheritedIcon,
     canSubmit,
     changePlatform,
     openForm,
@@ -90,7 +93,11 @@ const {
             </Link>
         </nav>
 
-        <OsSystems v-if="section === 'systems'" :systems="systems" />
+        <OsSystems
+            v-if="section === 'systems'"
+            :systems="systems"
+            :icon-presets="iconPresets"
+        />
         <ContainerTemplates
             v-if="section === 'lxc'"
             :templates="containerTemplates"
@@ -244,7 +251,10 @@ const {
                             />
                         </td>
                         <td class="px-4 py-3">
-                            {{ systemOf(template) }}
+                            <span class="flex items-center gap-2">
+                                <OsIcon :icon="template.icon" />
+                                {{ systemOf(template) }}
+                            </span>
                         </td>
                         <td class="px-4 py-3 font-mono text-xs">
                             <span v-if="template.proxmox_template_ids.length">{{
@@ -473,6 +483,12 @@ const {
                 :options="cloneModeOptions"
             />
         </FormField>
+        <OsIconPicker
+            :form="form"
+            :presets="iconPresets"
+            :current="editing"
+            :inherited="inheritedIcon"
+        />
     </FormDialog>
     <OsReleaseCheckDialog
         v-if="checking"

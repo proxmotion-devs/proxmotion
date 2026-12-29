@@ -17,6 +17,7 @@ use App\Domain\Backups\ServerBackups;
 use App\Domain\Backups\ServerSnapshots;
 use App\Domain\Firewall\ServerFirewalls;
 use App\Domain\Infrastructure\ContainerCatalog;
+use App\Domain\Infrastructure\OsIcons;
 use App\Domain\Notes\InternalNotes;
 use App\Domain\Servers\EffectiveLimits;
 use App\Domain\Servers\GuestAgentProbe;
@@ -187,7 +188,7 @@ class ServerController extends Controller
     public function create(Request $request, OrderedAppOptions $orderedApps, NodePlacer $placer, IpAllocator $ips): Response
     {
         // Inactive templates last: administrators may try one on a server before offering it (docs/adr/0024 §8).
-        $osTemplates = OsTemplate::query()->orderByDesc('is_active')->orderBy('sort_order')->orderBy('name')->get();
+        $osTemplates = OsTemplate::query()->with('osVersion.operatingSystem')->orderByDesc('is_active')->orderBy('sort_order')->orderBy('name')->get();
 
         return Inertia::render('admin/servers/Create', [
             'billingSystems' => BillingSystem::options(),
@@ -239,6 +240,7 @@ class ServerController extends Controller
             'osTemplates' => $osTemplates->map(fn (OsTemplate $template) => [
                 'value' => $template->uuid,
                 'label' => $template->is_active ? $template->name : $template->name.' ('.__('inactive').')',
+                'icon' => OsIcons::forTemplate($template),
                 // An inactive one makes a test server without a billing system (docs/adr/0024 §8).
                 'active' => $template->is_active,
             ]),
@@ -308,7 +310,7 @@ class ServerController extends Controller
             return $this->showContainer($server, $state, $failer, $plan, $estimates);
         }
 
-        $server->load(['node:id,uuid,name', 'cluster:id,uuid,name,firewall_enabled,firewall_ebtables', 'location:id,uuid,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform', 'storage:id,node_id,name,type,is_shared,disk_backing,disk_devpaths,disk_guessed', 'ipAddresses.pool:id,uuid,name,version,network_model,bridge,vlan_tag']);
+        $server->load(['node:id,uuid,name', 'cluster:id,uuid,name,firewall_enabled,firewall_ebtables', 'location:id,uuid,name', 'package:id,name,reinstall_limit,reinstall_period_days,backup_schedule', 'billingSystem:id,name', 'osTemplate:id,operating_system_version_id,name,distribution,version,family,platform,icon_source,icon_value', 'osTemplate.osVersion.operatingSystem', 'storage:id,node_id,name,type,is_shared,disk_backing,disk_devpaths,disk_guessed', 'ipAddresses.pool:id,uuid,name,version,network_model,bridge,vlan_tag']);
 
         // The page's refreshes while an app script runs ask the guest, so step and progress show live (docs/adr/0021).
         if (in_array('apps', explode(',', (string) $request->header('X-Inertia-Partial-Data')), true)) {
@@ -383,6 +385,7 @@ class ServerController extends Controller
                 'location' => $server->location->name,
                 'package' => $server->package?->name,
                 'os_template' => $server->lxc_archive === null ? $server->osTemplate?->name : basename($server->lxc_archive),
+                'os_icon' => $server->lxc_archive === null && $server->osTemplate !== null ? OsIcons::forTemplate($server->osTemplate) : null,
                 'platform' => $server->platform()->value ?? 'linux',
                 'addresses' => $server->ipAddresses->map(fn (IpAddress $address) => [
                     'address' => $address->address,
