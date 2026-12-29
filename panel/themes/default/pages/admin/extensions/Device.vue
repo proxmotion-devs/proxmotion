@@ -2,6 +2,7 @@
 import { Head } from '@inertiajs/vue3';
 import {
     deviceStatus,
+    eventSeverities,
     overview,
     screenLinks,
     useExtensionDevice,
@@ -13,6 +14,7 @@ import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
 import ExtensionDeviceForm from '@/components/admin/ExtensionDeviceForm.vue';
+import ExtensionDeviceLimits from '@/components/admin/ExtensionDeviceLimits.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
@@ -299,6 +301,50 @@ const text = (value: string | number | boolean) =>
                     </p>
                 </template>
             </div>
+        </section>
+
+        <ExtensionDeviceLimits
+            v-if="device.metrics.length || device.limits.length"
+            :extension="extension.key"
+            :device="device"
+            :manage="manage"
+        />
+
+        <section v-if="device.events" class="grid gap-3">
+            <Heading
+                variant="small"
+                title="Event log of the device"
+                description="The newest entries in the words and by the clock of the device. They do not change its health."
+            />
+            <p
+                v-if="!device.events.length"
+                class="text-sm text-muted-foreground"
+            >
+                {{ $t('The log is empty.') }}
+            </p>
+            <ul
+                v-else
+                class="max-h-96 divide-y overflow-y-auto rounded-lg border"
+                tabindex="0"
+                :aria-label="$t('Event log of the device')"
+            >
+                <li
+                    v-for="(event, index) in device.events"
+                    :key="index"
+                    class="flex flex-wrap items-start gap-x-3 gap-y-1 p-3 text-sm"
+                >
+                    <StatusBadge v-bind="eventSeverities[event.severity]" />
+                    <span class="text-muted-foreground tabular-nums">{{
+                        event.time
+                            ? formatDateTime(event.time)
+                            : $t('Time unknown')
+                    }}</span>
+                    <span
+                        class="min-w-0 basis-full wrap-anywhere sm:flex-1 sm:basis-0"
+                        >{{ event.message }}</span
+                    >
+                </li>
+            </ul>
         </section>
 
         <ExtensionDeviceForm

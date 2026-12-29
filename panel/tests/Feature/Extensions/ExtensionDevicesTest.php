@@ -8,6 +8,7 @@ use App\Domain\Extensions\DeviceAddress;
 use App\Domain\Extensions\DeviceCertificate;
 use App\Domain\Extensions\DeviceHistory;
 use App\Domain\Extensions\DeviceInventory;
+use App\Domain\Extensions\DeviceLimits;
 use App\Domain\Extensions\DevicePages;
 use App\Domain\Extensions\DeviceReader;
 use App\Domain\Extensions\Devices;
@@ -130,6 +131,80 @@ class ExtensionDevicesTest extends ExtensionTestCase
         foreach (['reader', 'secret', '192.0.2.10', 'ReadingCelsius', 'SN-0001'] as $secret) {
             $this->assertStringNotContainsString($secret, $text);
         }
+    }
+
+    public function test_a_limit_worsens_the_health_until_the_figure_is_well_within_it_again(): void
+    {
+        $admin = $this->notifications();
+        $node = Node::factory()->create();
+        $device = $this->device(changes: ['node' => $node->uuid]);
+        $url = self::URL."/{$device->extension->key}/devices/{$device->uuid}";
+        $read = function (float $degrees) use ($device): ExtensionDevice {
+            $this->answers(degrees: $degrees, health: 'OK');
+            $this->travel(5)->minutes();
+            $this->assertSame(1, $this->collect());
+
+            return $device->refresh();
+        };
+        $inlet = (float) $read(0)->metrics[0]['value'];
+        $key = $device->metrics[0]['key'];
+        $this->assertSame(StorageHealth::Ok, $device->health);
+
+        $this->put("{$url}/limits", ['metric' => $key, 'high_warning' => $inlet + 10, 'high_critical' => $inlet + 20])->assertSessionHasNoErrors();
+        $this->assertTrue($device->refresh()->read_requested);
+        $this->assertSame(StorageHealth::Ok, $read(9.9)->health);
+        $this->assertSame(StorageHealth::Warning, $read(10)->health);
+        $this->assertSame(StorageHealth::Critical, $read(20)->health);
+        // Just under a limit it was beyond: still the same problem.
+        $this->assertSame(StorageHealth::Critical, $read(19.9)->health);
+        $this->assertSame(StorageHealth::Warning, $read(12)->health);
+        $this->assertSame(StorageHealth::Warning, $read(9.9)->health);
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('device.limits.0.key', $key)
+            ->where('device.limits.0.health', 'warning')->where('device.limits.0.reported', true)->where('device.events', null));
+        $this->get(route('admin.nodes.show', $node))->assertInertia(fn (Assert $page) => $page
+            ->where('hardware.0.parts.1.problem', 'Beyond the limit set for it.'));
+        $notice = Notice::query()->where('event', NotificationEvent::DeviceUnhealthy)->sole();
+        $this->assertNull($notice->resolved_at);
+        $this->assertStringContainsString($device->metrics[0]['label'], implode(' ', $notice->alert()->text('en')));
+        $this->assertSame(StorageHealth::Ok, $read(0)->health);
+        $this->assertNotNull($notice->refresh()->resolved_at);
+        Notification::assertSentToTimes($admin, AdminAlert::class, 3);
+
+        $this->put("{$url}/limits", ['metric' => $key])->assertSessionHasNoErrors();
+        $this->assertNull($device->refresh()->limits);
+        $this->assertSame(StorageHealth::Ok, $read(50)->health);
+    }
+
+    public function test_a_figure_that_disappears_has_not_recovered(): void
+    {
+        $limit = ['label' => 'Fan', 'unit' => 'rpm', 'low_critical' => 500.0, 'low_warning' => 1000.0, 'high_warning' => null, 'high_critical' => null];
+        $fan = fn (float $value, string $unit = 'rpm'): array => [['key' => 'fan', 'label' => 'Fan', 'value' => $value, 'unit' => $unit, 'component' => null]];
+        $problem = DeviceLimits::judge($fan(0), ['fan' => $limit], []);
+        $this->assertSame(['fan' => ['label' => 'Fan', 'health' => 'critical']], $problem);
+        $this->assertSame($problem, DeviceLimits::judge([], ['fan' => $limit], $problem));
+        $this->assertSame($problem, DeviceLimits::judge($fan(90, 'percent'), ['fan' => $limit], $problem));
+        $this->assertSame([], DeviceLimits::judge([], ['fan' => $limit], []));
+        $this->assertSame('warning', DeviceLimits::judge($fan(1020), ['fan' => $limit], $problem)['fan']['health']);
+        $this->assertSame([], DeviceLimits::judge($fan(1031), ['fan' => $limit], $problem));
+        $this->assertSame([], DeviceLimits::judge([], [], $problem));
+    }
+
+    public function test_limits_are_checked_audited_and_only_for_managers(): void
+    {
+        $device = $this->device();
+        $this->answers();
+        $this->collect();
+        $key = $device->refresh()->metrics[0]['key'];
+        $url = self::URL."/{$device->extension->key}/devices/{$device->uuid}/limits";
+        $this->put($url, ['metric' => $key, 'low_warning' => 30, 'high_warning' => 30])->assertSessionHasErrors('high_warning');
+        $this->put($url, ['metric' => $key, 'high_warning' => 'hot'])->assertSessionHasErrors('high_warning');
+        $this->put($url, ['metric' => $key, 'high_warning' => [1]])->assertSessionHasErrors('high_warning');
+        $this->put($url, ['metric' => 'other', 'high_warning' => 1])->assertNotFound();
+        $this->put($url, ['metric' => $key, 'high_warning' => 0])->assertSessionHasNoErrors();
+        $this->assertSame(0.0, (float) $device->refresh()->limits[$key]['high_warning']);
+        $this->assertSame($key, AuditLog::query()->where('action', 'extension_device.limits_changed')->sole()->properties['metric']);
+        $this->signIn(User::factory()->withTwoFactor()->withPermissions([Permission::ExtensionsView])->create());
+        $this->put($url, ['metric' => $key])->assertForbidden();
     }
 
     public function test_a_reply_does_not_end_a_hardware_problem_and_the_node_needs_no_package_files(): void

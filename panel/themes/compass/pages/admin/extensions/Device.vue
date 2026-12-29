@@ -2,6 +2,7 @@
 import { Head } from '@inertiajs/vue3';
 import {
     deviceStatus,
+    eventSeverities,
     overview,
     screenLinks,
     useExtensionDevice,
@@ -10,6 +11,7 @@ import {
 } from '@proxmotion/theme-sdk';
 import { computed } from 'vue';
 import ExtensionDeviceForm from '../../../components/admin/ExtensionDeviceForm.vue';
+import ExtensionDeviceLimits from '../../../components/admin/ExtensionDeviceLimits.vue';
 import StatusBadge from '../../../components/admin/StatusBadge.vue';
 
 const props = defineProps<ExtensionDeviceProps>();
@@ -248,6 +250,38 @@ const line = computed(() => {
                     }}
                 </p>
             </template>
+        </template>
+        <ExtensionDeviceLimits
+            v-if="device.metrics.length || device.limits.length"
+            :extension="extension.key"
+            :device="device"
+            :manage="manage"
+        />
+        <template v-if="device.events">
+            <h2>{{ $t('Event log of the device') }}</h2>
+            <p>
+                {{
+                    $t(
+                        'The newest entries in the words and by the clock of the device. They do not change its health.',
+                    )
+                }}
+            </p>
+            <p v-if="!device.events.length">{{ $t('The log is empty.') }}</p>
+            <article
+                v-for="(event, index) in device.events"
+                :key="index"
+                class="grid gap-1 border-t pt-3"
+            >
+                <p class="flex flex-wrap items-center gap-2">
+                    <StatusBadge v-bind="eventSeverities[event.severity]" />
+                    {{
+                        event.time
+                            ? formatDateTime(event.time)
+                            : $t('Time unknown')
+                    }}
+                </p>
+                <p class="wrap-anywhere">{{ event.message }}</p>
+            </article>
         </template>
     </section>
 </template>

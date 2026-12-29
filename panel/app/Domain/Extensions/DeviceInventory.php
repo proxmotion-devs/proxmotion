@@ -79,7 +79,7 @@ final class DeviceInventory
     /** @return list<array<string, mixed>> */
     public static function hardware(Node $node, bool $links): array
     {
-        $devices = self::ordered()->where('node_id', $node->id)->addSelect(['components', 'metrics', 'translations'])->get();
+        $devices = self::ordered()->where('node_id', $node->id)->addSelect(['components', 'metrics', 'translations', 'limit_problems'])->get();
         $hardware = [];
         foreach ($devices as $device) {
             $text = DevicePages::summaryText($device);
@@ -91,6 +91,9 @@ final class DeviceInventory
                         'problem' => $part['problem'] === null ? null : $text($part['problem']),
                     ];
                 }
+            }
+            foreach ($device->limit_problems ?? [] as $problem) {
+                $parts[] = ['label' => $text($problem['label']), 'health' => $problem['health'], 'problem' => __('Beyond the limit set for it.')];
             }
             $hardware[] = [
                 ...self::summary($device, $links),

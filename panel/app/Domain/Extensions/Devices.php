@@ -41,7 +41,7 @@ final class Devices
             // Another device answers at another address: what the extension remembered is not its own.
             $moved = $device->exists && ($device->host !== $entered['host'] || $device->port !== $entered['port'] || $device->public_key !== $entered['public_key']);
             $device->forceFill([
-                ...$entered, ...($moved ? ['state' => null, ...EnergyRecorder::BOUNDARY] : []),
+                ...$entered, ...($moved ? ['state' => null, 'limit_problems' => null, 'events' => null, ...EnergyRecorder::BOUNDARY] : []),
                 'status' => ExtensionDevice::WAITING, 'error' => null, 'claimed_until' => null, 'read_requested' => false, 'next_read_at' => now(),
             ])->save();
 

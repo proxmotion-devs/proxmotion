@@ -18,6 +18,16 @@
       "homepage": "https://github.com/proxmotion-devs/proxmotion-IPMI",
       "versions": [
         {
+          "version": "0.3.0",
+          "digest": "56db10e4306788ee04e1bc9a4b9b31b40b2afee9803b002edcbff91b1036aa9f",
+          "url": "https://github.com/proxmotion-devs/proxmotion-IPMI/releases/download/v0.3.0/hardware-monitor-0.3.0.proxext",
+          "panel": ">=1.1.0 <2.0.0",
+          "notes": {
+            "en": "Shows the newest entries of the hardware log of the controller (SEL or IML) and whether the fans still have a spare. It asks for one more request: later pages of a long list. The log needs panel 1.1.0-beta.22 or newer.",
+            "tr": "Denetleyicinin donanım günlüğündeki (SEL veya IML) en yeni kayıtları ve fanların hâlâ yedeği olup olmadığını gösterir. Bir yeni istek ister: uzun listelerin sonraki sayfaları. Günlük için panel 1.1.0-beta.22 veya yenisi gerekir."
+          }
+        },
+        {
           "version": "0.2.0",
           "digest": "87443a80c6fba9ec2bec6bc23c67fbf5bc9177cac5826f070699bf1a4ce85bb0",
           "url": "https://github.com/proxmotion-devs/proxmotion-IPMI/releases/download/v0.2.0/hardware-monitor-0.2.0.proxext",

@@ -94,7 +94,30 @@ final readonly class DevicePages
                     array_keys($component['details']), array_values($component['details'])),
             ], $device->components ?? []),
             'metrics' => array_map(fn (array $metric): array => [...$metric, 'label' => $text($metric['label'])], $device->metrics ?? []),
+            'limits' => self::limits($device, $text),
+            'events' => $device->events === null ? null : array_map(fn (array $event): array => [
+                ...$event, 'time' => $event['time'] === null ? null : now()->setTimestamp($event['time'])->toIso8601String(),
+            ], $device->events),
         ];
+    }
+
+    /**
+     * @param  Closure(string): string  $text
+     * @return list<array<string, mixed>>
+     */
+    private static function limits(ExtensionDevice $device, Closure $text): array
+    {
+        $figures = array_column($device->metrics ?? [], null, 'key');
+        $limits = [];
+        foreach ($device->limits ?? [] as $key => $limit) {
+            $figure = $figures[$key] ?? null;
+            $limits[] = [
+                ...$limit, 'key' => (string) $key, 'label' => $text($figure['label'] ?? $limit['label']),
+                'reported' => $figure !== null && $figure['unit'] === $limit['unit'], 'health' => $device->limit_problems[$key]['health'] ?? null,
+            ];
+        }
+
+        return $limits;
     }
 
     /**

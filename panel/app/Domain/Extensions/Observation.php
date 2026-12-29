@@ -11,6 +11,7 @@ use App\Enums\StorageHealth;
  * (docs/adr/0109 §4).
  *
  * @phpstan-type Metric array{key: string, label: string, value: float, unit: string, component: string|null}
+ * @phpstan-type Event array{time: int|null, severity: string, message: string}
  * @phpstan-type Component array{kind: string, id: string, label: string, health: string, details: array<string, string|int|float|bool>, problem: string|null}
  */
 final readonly class Observation
@@ -23,13 +24,17 @@ final readonly class Observation
 
     private const int MAX_STATE = 65536;
 
+    /** The newest entries of the device's own event log. */
+    private const int MAX_EVENTS = 50;
+
     /**
      * @param  array<string, string>  $device
      * @param  list<Metric>  $metrics
      * @param  list<Component>  $components
      * @param  array<string, mixed>  $state
+     * @param  list<Event>|null  $events  null: the extension does not read them
      */
-    private function __construct(public array $device, public array $metrics, public array $components, public array $state) {}
+    private function __construct(public array $device, public array $metrics, public array $components, public array $state, public ?array $events = null) {}
 
     /**
      * @param  array<mixed>  $data
@@ -85,7 +90,21 @@ final readonly class Observation
             throw new ExtensionFailure(ExtensionFailure::CRASHED, 'The extension wants to remember more than 64 KB.');
         }
 
-        return new self($device, array_values($metrics), array_values($components), $state);
+        $events = null;
+        if (isset($data['events'])) {
+            $events = [];
+            foreach (array_slice(self::items($data, 'events'), 0, self::MAX_EVENTS) as $item) {
+                $message = self::text($item['message'] ?? null, 300);
+                $time = $item['time'] ?? null;
+                if ($message === null || ! in_array($item['severity'] ?? null, ['info', 'warning', 'critical'], true) || ($time !== null && ! is_int($time))) {
+                    throw self::wrong('event', $message);
+                }
+                // A device without a clock starts in 1970; one far ahead is just as wrong.
+                $events[] = ['time' => $time !== null && $time > 946684800 && $time < 4102444800 ? $time : null, 'severity' => $item['severity'], 'message' => $message];
+            }
+        }
+
+        return new self($device, array_values($metrics), array_values($components), $state, $events);
     }
 
     /** Only these fields may leave the device page. Preserve identifiers and private extension state. */
@@ -103,7 +122,11 @@ final readonly class Observation
             $metrics[$i]['label'] = $connection->publicText($metric['label']);
         }
 
-        return new self(array_map($connection->publicText(...), $this->device), $metrics, $components, $this->state);
+        $events = $this->events === null ? null : array_map(fn (array $event): array => [
+            'time' => $event['time'], 'severity' => $event['severity'], 'message' => $connection->publicText($event['message']),
+        ], $this->events);
+
+        return new self(array_map($connection->publicText(...), $this->device), $metrics, $components, $this->state, $events);
     }
 
     /**

@@ -44,6 +44,9 @@ use Illuminate\Support\Carbon;
  * @property list<array{kind: string, id: string, label: string, health: string, details: array<string, string|int|float|bool>, problem: string|null}>|null $components
  * @property list<array{key: string, label: string, value: float, unit: string, component: string|null}>|null $metrics
  * @property array<string, mixed>|null $state
+ * @property array<string, array{label: string, unit: string, low_critical: float|null, low_warning: float|null, high_warning: float|null, high_critical: float|null}>|null $limits by the key of the figure
+ * @property array<string, array{label: string, health: string}>|null $limit_problems figures beyond their limits at the last good reading
+ * @property list<array{time: int|null, severity: string, message: string}>|null $events the device's own log, null when it is not read
  * @property string $energy_source
  * @property string|null $energy_key
  * @property string|null $energy_unit
@@ -89,7 +92,7 @@ class ExtensionDevice extends Model
         return [
             'username' => 'encrypted', 'password' => 'encrypted', 'port' => 'integer', 'settings' => 'array', 'is_enabled' => 'boolean',
             'read_requested' => 'boolean', 'failed_readings' => 'integer', 'alert_health' => StorageHealth::class, 'pending_notices' => 'array', 'translations' => 'array',
-            'health' => StorageHealth::class, 'device' => 'array', 'components' => 'array', 'metrics' => 'array', 'state' => 'array',
+            'health' => StorageHealth::class, 'device' => 'array', 'components' => 'array', 'metrics' => 'array', 'state' => 'array', 'limits' => 'array', 'limit_problems' => 'array', 'events' => 'array',
             'energy_at' => 'datetime', 'energy_version' => 'integer',
             'read_at' => 'datetime', 'attempted_at' => 'datetime', 'next_read_at' => 'datetime', 'claimed_until' => 'datetime',
         ];
