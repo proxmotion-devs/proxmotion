@@ -107,9 +107,9 @@ class CheckExtension extends Command
             return self::FAILURE;
         }
         $manifest = $package->manifest;
-        $this->components->info("{$manifest->name} {$manifest->version}: the signature and every file are right.");
+        $this->components->info("{$manifest->name} {$manifest->version}: every file is right".($package->signature === null ? '.' : ', and so is the signature.'));
         $this->components->twoColumnDetail('Publisher', $manifest->publisher);
-        $this->components->twoColumnDetail('Key fingerprint', $package->fingerprint());
+        $this->components->twoColumnDetail('Key fingerprint', $package->fingerprint() ?? 'not signed: panels accept it only from the catalog');
         $this->components->twoColumnDetail('Languages', implode(', ', $package->languages()));
         $this->components->twoColumnDetail('Works with this panel', $manifest->isSupported() && $manifest->fitsPanel((string) config('proxmotion.version')) ? 'yes' : 'no');
         foreach ($manifest->requests as $request) {

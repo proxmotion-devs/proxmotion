@@ -124,7 +124,7 @@ final class ExtensionCatalog
         return $reason === null ? null : ($reason[app()->getLocale()] ?? $reason['en']);
     }
 
-    /** Whether exactly this package was approved. */
+    /** Whether exactly this package was approved. A package without a signature ('') fits only a publisher without a key. */
     public function approves(string $publicKey, string $id, string $digest): bool
     {
         $listed = $this->current()['extensions'][$id] ?? null;
@@ -135,7 +135,7 @@ final class ExtensionCatalog
     /** The name Proxmotion verified for a key. */
     public function publisher(string $publicKey): ?string
     {
-        return array_search($publicKey, $this->current()['publishers'] ?? [], true) ?: null;
+        return $publicKey === '' ? null : (array_search($publicKey, $this->current()['publishers'] ?? [], true) ?: null);
     }
 
     /** Whether a package uses the name of a verified publisher without having its key. */
@@ -236,10 +236,11 @@ final class ExtensionCatalog
 
         $publishers = [];
         foreach ($rows('publishers') as $row) {
-            if (! $text($row['name'] ?? null, '/\A[a-z][a-z0-9-]{0,62}\z/') || ! $isKey($row['key'] ?? null) || isset($publishers[$row['name']]) || in_array($row['key'], $publishers, true)) {
+            if (! $text($row['name'] ?? null, '/\A[a-z][a-z0-9-]{0,62}\z/') || (isset($row['key']) && (! $isKey($row['key']) || in_array($row['key'], $publishers, true))) || isset($publishers[$row['name']])) {
                 throw $wrong('publishers');
             }
-            $publishers[$row['name']] = $row['key'];
+            // Without a key only the digests of the catalog speak for the packages (docs/adr/0109 §13).
+            $publishers[$row['name']] = $row['key'] ?? '';
         }
 
         $extensions = [];

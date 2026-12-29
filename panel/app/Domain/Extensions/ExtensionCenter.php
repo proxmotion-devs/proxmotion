@@ -11,7 +11,7 @@ use App\Models\ExtensionVersion;
 /**
  * What the *Extensions* page shows (docs/adr/0109 §8).
  *
- * @phpstan-type Details array{key: string, name: string, version: string, publisher: string, fingerprint: string, category: string, description: string, notes: string|null, homepage: string|null, panel: string|null, dependencies: array<string, string>, requests: list<string>, connection: string, languages: list<string>, size: int}
+ * @phpstan-type Details array{key: string, name: string, version: string, publisher: string, fingerprint: string|null, category: string, description: string, notes: string|null, homepage: string|null, panel: string|null, dependencies: array<string, string>, requests: list<string>, connection: string, languages: list<string>, size: int}
  */
 final readonly class ExtensionCenter
 {
@@ -120,7 +120,7 @@ final readonly class ExtensionCenter
 
         return [
             'key' => $manifest->id, 'name' => $manifest->name, 'version' => $manifest->version, 'publisher' => $manifest->publisher,
-            'fingerprint' => hash('sha256', (string) base64_decode($publicKey, true)), 'category' => $manifest->category,
+            'fingerprint' => ExtensionPackage::fingerprintOf($publicKey), 'category' => $manifest->category,
             'description' => $manifest->description[$locale] ?? $manifest->description['en'],
             'notes' => $manifest->notes[$locale] ?? $manifest->notes['en'] ?? null,
             'homepage' => $manifest->homepage, 'panel' => $manifest->panel, 'dependencies' => $manifest->dependencies,

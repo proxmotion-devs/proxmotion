@@ -134,15 +134,20 @@ nothing. Record answers without serial numbers, addresses or names of real custo
 ## Packing it
 
 ```bash
-php artisan extensions:pack <directory> --key=<file> --new-key --out=<directory>   # the first time
-php artisan extensions:pack <directory> --key=<file> --out=<directory>
+php artisan extensions:pack <directory> --out=<directory>                         # for the catalog
+php artisan extensions:pack <directory> --key=<file> --new-key --out=<directory>   # signed, the first time
+php artisan extensions:pack <directory> --key=<file> --out=<directory>             # signed, later
 php artisan extensions:check <id>-<version>.proxext
 ```
 
-`--new-key` creates your signing key. Keep that file secret, outside the repository, and back it up: panels
-accept updates only from the same key. Publish the printed key fingerprint where administrators can compare
-it. Files that do not belong in a package are left out and listed. A changed extension needs a higher
-`version`.
+Without `--key` the package is not signed. Panels accept it only while the signed catalog lists its digest, so choose this
+for an extension that goes into the catalog.
+
+Sign the package when you give it to administrators yourself. `--new-key` creates your signing key. Keep that file
+secret, outside the repository, and back it up: panels accept updates only from the same key. Publish the printed key
+fingerprint where administrators can compare it.
+
+Files that do not belong in a package are left out and listed. A changed extension needs a higher `version`.
 
 ## Installing it
 
@@ -184,7 +189,7 @@ not made for the new version. The upgrade works anyway; those extensions read no
 
 Open a pull request that adds your extension to `extensions/catalog.json`: its description, and for each version
 the *Package digest* `extensions:pack` printed and the address of the package in a GitHub release. The first time, also add
-your publisher name with the public key, and show in the pull request that the key is yours. Someone reads the code
+your publisher name. If you sign your packages, add the public key and show in the pull request that it is yours. Someone reads the code
 of every version before it is listed. A listed package never changes; publish a new version instead.
 
 ## Where devices appear

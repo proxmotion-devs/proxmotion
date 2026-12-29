@@ -90,7 +90,7 @@ installs do not have; it is decided with that extension (beta.23).
 
 An extension travels as one `.proxext` file, a zip with the extension, `package.json` and `package.sig`.
 `package.json` holds the publisher's public key and the SHA-256 of every file; `package.sig` is the Ed25519
-signature of it. A purpose text is signed in front, so the signature of a theme or a release made with the
+signature of it. A package for the catalog may leave both the key and the signature out (§13). A purpose text is signed in front, so the signature of a theme or a release made with the
 same key does not fit an extension.
 
 - The package carries its own key. A right signature therefore only says that the files are the ones this key
@@ -248,3 +248,24 @@ have the same limitations as other notifications (ADR 0096).
   fix from being installed. `proxmotion:upgrade` names them again once it is done, and never fails because of them.
 - **After restoring a panel backup** or moving to another host the files are missing. They are written again from
   the packages in the database at the next reading (§8), without a download.
+
+## 13. Packages without a signature (1.1.0-beta.20)
+
+The maintainers decided on 2026-12-29 that extensions of the catalog need no key of their own. The catalog is signed
+already and names the SHA-256 of the list in `package.json`, which names every file. A second signature on the
+package would prove nothing more, and its key would be one more secret to keep and to lose.
+
+- **Who vouches.** A package without `package.sig` and `public_key` installs only while the signed catalog lists exactly
+  its digest. Nobody else can accept it, an Owner included: without the catalog nothing says where it comes from.
+  That the code is public does not say that a downloaded file was made from it.
+- **What stays.** The files are compared with the list before every run, and the digest with the one that was installed.
+  Packages of publishers outside the catalog keep their signature (§7, §10), and a package that names a key must be
+  signed with it.
+- **The catalog.** A publisher may be listed without a key. A package that carries a key and uses that name is refused.
+- **Updates.** An extension installed without a key is updated only by a package without one, so again only by the catalog.
+  Moving to a signed package later means uninstalling it and deleting its history.
+- **Stopping.** The catalog revokes the digest of a version. There is no publisher to distrust under *Publishers*; an
+  administrator disables or uninstalls the extension.
+- **The cost.** The catalog's key, which also signs releases, is now the only thing that protects these packages. It is held
+  as a secret of the repository's workflows. Releases of the panel depend on the same key.
+- **Older betas** refuse a catalog that lists a publisher without a key and keep the list they have.

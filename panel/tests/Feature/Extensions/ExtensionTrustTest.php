@@ -10,6 +10,7 @@ use App\Domain\Installation\ComponentFeed;
 use App\Models\AuditLog;
 use App\Models\Extension;
 use App\Models\ExtensionPublisher;
+use App\Models\User;
 use App\Support\Ssh\Signature;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -125,6 +126,48 @@ class ExtensionTrustTest extends ExtensionTestCase
         $this->post(self::URL.'/inspect', ['listed' => 'sample-sensors@9.0.0'])->assertSessionHasErrors('package');
         $this->post(self::URL.'/inspect', ['listed' => '../x'])->assertSessionHasErrors('listed');
         $this->post(self::URL.'/inspect')->assertSessionHasErrors('package');
+    }
+
+    public function test_a_package_without_a_signature_needs_the_catalog(): void
+    {
+        $file = $this->package([], null);
+        $objection = 'It is not signed, and the catalog does not list it.';
+        $refused = function (UploadedFile $file) use ($objection): void {
+            $seen = $this->from(self::URL)->post(self::URL.'/inspect', ['package' => $file])->getSession()->get('extension_inspection');
+            $this->assertContains($objection, array_column($seen['objections'], 'key'));
+            $this->post(self::URL, [...$this->update($file), 'from' => Extension::query()->exists() ? '1.0.0' : null])->assertSessionHasErrors('package');
+        };
+        // Not even an Owner can accept it.
+        $refused($file);
+        $this->assertSame(0, Extension::query()->count());
+
+        $catalog = [...$this->listing($file), 'publishers' => [['name' => 'example']]];
+        $this->publish($catalog);
+        $this->artisan('extensions:catalog')->assertSuccessful();
+        $this->signIn($this->manager());
+        $seen = $this->from(self::URL)->post(self::URL.'/inspect', ['listed' => 'sample-sensors@1.0.0'])->assertSessionHasNoErrors()->getSession()->get('extension_inspection');
+        $this->assertSame(['approved', true, [], null], [$seen['trust'], $seen['allowed'], $seen['objections'], $seen['details']['fingerprint']]);
+        $this->post(self::URL, ['listed' => 'sample-sensors@1.0.0', 'digest' => $seen['digest']])->assertSessionHasNoErrors();
+        $extension = Extension::query()->sole();
+        $this->assertSame('', $extension->public_key);
+        $this->assertSame(0, ExtensionPublisher::query()->count());
+        // Its files are written again from the stored package and compared with the list.
+        app(Extensions::class)->repair($extension);
+        $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('extensions.0.state', 'ready')->where('extensions.0.trust', 'approved'));
+
+        // Neither an unlisted version nor one of a stranger's key replaces it.
+        $this->signIn(User::factory()->withTwoFactor()->create());
+        $refused($this->package(['version' => '1.1.0'], null));
+        $this->post(self::URL, $this->update($this->package(['version' => '1.1.0'], 'x')))->assertSessionHasErrors('package');
+
+        // The next version of the catalog does, and a digest can be revoked.
+        $new = $this->package(['version' => '1.2.0'], null);
+        $this->publish([...$this->listing($new, '1.2.0'), 'publishers' => [['name' => 'example']], 'issued' => '2027-02-13T10:00:00Z']);
+        $this->artisan('extensions:catalog')->assertSuccessful();
+        $this->post(self::URL, $this->update($new))->assertSessionHasNoErrors();
+        $this->publish(['revoked' => [['digest' => $this->digest($new), 'reason' => ['en' => 'Broken.']]], 'issued' => '2027-02-14T10:00:00Z']);
+        $this->artisan('extensions:catalog')->assertSuccessful();
+        $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('extensions.0.version', '1.2.0')->where('extensions.0.state', 'untrusted'));
     }
 
     public function test_the_catalog_offers_updates(): void
