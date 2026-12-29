@@ -190,6 +190,23 @@ function confirmRemoval(name: string, submit: (finish: () => void) => void) {
                                 {{ row.target ?? '—' }}
                             </p>
                             <p
+                                v-for="device in row.devices"
+                                :key="device.uuid"
+                                class="flex flex-wrap items-center gap-1 whitespace-normal"
+                            >
+                                <Link
+                                    :href="
+                                        screenLinks.extensionDevice(
+                                            device.extension_key,
+                                            device.uuid,
+                                        )
+                                    "
+                                    class="wrap-anywhere underline"
+                                    >{{ device.name }}</Link
+                                >
+                                {{ $t(healthLabel[device.health]) }}
+                            </p>
+                            <p
                                 v-if="row.aliases.length"
                                 class="text-xs whitespace-normal text-muted-foreground"
                             >

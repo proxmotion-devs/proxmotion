@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Infrastructure;
 
+use App\Domain\Extensions\DeviceStorages;
 use App\Enums\NodeStatus;
 use App\Enums\StorageHealth;
 use App\Models\Backup;
@@ -25,7 +26,7 @@ final class NetworkStorageOverview
      * @param  array{state: string, type: string|null, cluster: string|null, search: string|null}  $filters
      * @return array<string, mixed>
      */
-    public function page(array $filters, bool $links): array
+    public function page(array $filters, bool $links, bool $withDevices = false): array
     {
         $clusters = Cluster::query()->inScope()->orderBy('name')->get(['id', 'uuid', 'name', 'last_synced_at'])->keyBy('id');
         $shares = NetworkStorage::query()->inScope()->whereIn('cluster_id', $clusters->keys())
@@ -129,6 +130,8 @@ final class NetworkStorageOverview
             $nodes->modelKeys(),
         );
 
+        $devices = $withDevices ? DeviceStorages::devices($items->pluck('share')) : [];
+
         $data = [];
         foreach ($items as $row) {
             $share = $row['share'];
@@ -145,7 +148,7 @@ final class NetworkStorageOverview
                 ...$row,
                 ...$share->only(['id', 'name', 'type', 'version', 'server', 'target', 'disabled', 'is_present']),
                 'missing_since' => $share->missing_since?->toIso8601String(),
-                'aliases' => array_values($other),
+                'aliases' => array_values($other), 'devices' => $devices[$share->id] ?? [],
                 'total_bytes' => $space['total'] ?? null, 'used_bytes' => $space['used'] ?? null,
                 'servers' => $count, 'backups' => (int) ($backup->amount ?? 0),
                 'server_uuid' => $links && $count === 1 ? $onStorage->first()?->uuid : null,

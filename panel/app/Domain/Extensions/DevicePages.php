@@ -9,6 +9,7 @@ use App\Models\ExtensionDevice;
 use App\Models\ExtensionVersion;
 use App\Models\Location;
 use App\Models\Node;
+use App\Models\User;
 use App\Support\Locales;
 use Closure;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -20,7 +21,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
  */
 final readonly class DevicePages
 {
-    private const array LISTED = ['id', 'uuid', 'extension_id', 'node_id', 'location_id', 'name', 'host', 'port', 'is_enabled', 'status', 'error', 'health', 'read_at', 'attempted_at', 'next_read_at', 'claimed_until'];
+    private const array LISTED = ['id', 'uuid', 'extension_id', 'node_id', 'location_id', 'name', 'host', 'port', 'is_enabled', 'status', 'error', 'health', 'read_at', 'attempted_at', 'next_read_at', 'claimed_until', 'responsible_id'];
 
     public function __construct(private Extensions $extensions, private ExtensionCenter $center) {}
 
@@ -37,7 +38,7 @@ final readonly class DevicePages
     {
         $text = $this->translator($extension);
 
-        return $extension->devices()->inScope()->select(self::LISTED)->with(['node:id,uuid,name,cluster_id', 'location:id,uuid,name'])
+        return $extension->devices()->inScope()->select(self::LISTED)->with(['node:id,uuid,name,cluster_id', 'location:id,uuid,name', 'responsible:id,name'])
             ->orderBy('name')->orderBy('id')->paginate(25)->withQueryString()->through(fn (ExtensionDevice $device): array => self::row($device->setRelation('extension', $extension), $text));
     }
 
@@ -58,6 +59,8 @@ final readonly class DevicePages
             'scheme' => $manifest->scheme, 'port' => $manifest->port, 'auth' => $manifest->auth,
             'settings' => array_map(fn (array $field): array => [...$field, 'label' => $field['label'][$locale] ?? $field['label']['en']], $manifest->settings),
             'nodes' => self::nodes(),
+            'responsibles' => User::query()->whereNull('disabled_at')->orderBy('name')->get(['id', 'name'])
+                ->map(fn (User $user): array => ['value' => (string) $user->id, 'label' => $user->name])->all(),
             'locations' => Location::query()->inScope()->orderBy('name')->get(['uuid', 'name'])
                 ->map(fn (Location $location): array => ['value' => $location->uuid, 'label' => $location->name])->all(),
         ];
@@ -95,6 +98,7 @@ final readonly class DevicePages
             ], $device->components ?? []),
             'metrics' => array_map(fn (array $metric): array => [...$metric, 'label' => $text($metric['label'])], $device->metrics ?? []),
             'limits' => self::limits($device, $text),
+            'availability' => (new DeviceHistory)->availability($device),
             'events' => $device->events === null ? null : array_map(fn (array $event): array => [
                 ...$event, 'time' => $event['time'] === null ? null : now()->setTimestamp($event['time'])->toIso8601String(),
             ], $device->events),
@@ -129,6 +133,7 @@ final readonly class DevicePages
         return [
             'uuid' => $device->uuid, 'name' => $device->name, 'host' => $device->host, 'port' => $device->port,
             'node' => $device->node?->only(['uuid', 'name']), 'location' => $device->location?->only(['uuid', 'name']),
+            'responsible' => $device->responsible === null ? null : ['id' => (string) $device->responsible->id, 'name' => $device->responsible->name],
             'is_enabled' => $device->is_enabled, 'status' => $device->status, 'error' => $device->error === null ? null : $text($device->error),
             'health' => $device->health->value, 'read_at' => $device->read_at?->toIso8601String(), 'attempted_at' => $device->attempted_at?->toIso8601String(),
             // Read right now, or within the next minute.

@@ -293,10 +293,10 @@ Controller routes: @/routes/admin/extensions/history:destroy | @/routes/admin/ex
 SDK imports: DeviceFormProps, ExtensionDetails, ExtensionProps, StatusTone, ThemePaginator, deviceStatus, mergeClasses, overview, screenLinks, useDeviceForm, useExtension, useFormatters, useLocale, usePagination
 
 Phase 3 | pages/admin/extensions/Device.vue | covered
-One device: its parts, figures with their history and limits, its event log, reading, editing and deleting it.
-Inputs: extension, device, form, certificate, manage, confirmed
+One device: its parts, figures with their history and limits, the storages of Proxmox on it, its event log, reading, editing and deleting it.
+Inputs: extension, device, storages, storage_choices, form, certificate, manage, confirmed
 Controller routes: @/routes/admin/extensions/devices:destroy,read,readings,show | @/routes/admin/extensions:index,show,unlock
-SDK imports: DeviceFormProps, DeviceLimitsProps, ExtensionDeviceProps, StatusTone, deviceStatus, eventSeverities, mergeClasses, overview, screenLinks, useDeviceForm, useDeviceLimits, useExtensionDevice, useFormatters, useLocale
+SDK imports: DeviceFormProps, DeviceLimitsProps, DeviceStoragesProps, ExtensionDeviceProps, StatusTone, deviceStatus, eventSeverities, mergeClasses, overview, screenLinks, useDeviceForm, useDeviceLimits, useDeviceStorages, useExtensionDevice, useFormatters, useLocale
 
 Phase 3 | pages/admin/extensions/Index.vue | covered
 Installed extensions, looking at a signed package before installing it, repair and removal.

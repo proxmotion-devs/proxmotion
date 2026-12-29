@@ -136,6 +136,7 @@ Route::scopeBindings()->group(function (): void {
     Route::get('extensions/{extension}/devices/{device}', [ExtensionDeviceController::class, 'show'])->name('extensions.devices.show');
     Route::get('extensions/{extension}/devices/{device}/readings', [ExtensionDeviceController::class, 'readings'])->name('extensions.devices.readings');
     Route::put('extensions/{extension}/devices/{device}/limits', [ExtensionDeviceController::class, 'limits'])->name('extensions.devices.limits');
+    Route::put('extensions/{extension}/devices/{device}/storages', [ExtensionDeviceController::class, 'storages'])->name('extensions.devices.storages');
     Route::post('extensions/{extension}/devices/{device}/read', [ExtensionDeviceController::class, 'read'])->middleware('throttle:30,1')->name('extensions.devices.read');
 });
 Route::get('system-health', SystemHealthController::class)->name('system-health');

@@ -15,6 +15,7 @@ import Heading from '@/components/Heading.vue';
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue';
 import ExtensionDeviceForm from '@/components/admin/ExtensionDeviceForm.vue';
 import ExtensionDeviceLimits from '@/components/admin/ExtensionDeviceLimits.vue';
+import ExtensionDeviceStorages from '@/components/admin/ExtensionDeviceStorages.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
 import StatusBadge from '@/components/admin/StatusBadge.vue';
@@ -43,6 +44,7 @@ const {
     points,
     extremes,
     about,
+    availability,
     kinds,
     formatMetric,
     readable,
@@ -52,7 +54,7 @@ const {
     remove,
 } = useExtensionDevice(props);
 const { healthLabel, healthTone } = overview;
-const { formatDateTime, formatNumber } = useFormatters();
+const { formatDateTime, formatNumber, formatPercent } = useFormatters();
 const { t } = useLocale();
 const metricOptions = computed(() =>
     props.device.metrics.map(({ key, label }) => ({ value: key, label })),
@@ -90,6 +92,14 @@ const text = (value: string | number | boolean) =>
                     <template v-else-if="device.location">
                         · {{ device.location.name }}
                     </template>
+                    <template v-if="device.responsible">
+                        ·
+                        {{
+                            $t('Responsible: :name', {
+                                name: device.responsible.name,
+                            })
+                        }}
+                    </template>
                 </p>
                 <p class="text-xs text-muted-foreground">
                     {{
@@ -99,6 +109,19 @@ const text = (value: string | number | boolean) =>
                               })
                             : $t('Not read yet')
                     }}
+                </p>
+                <p
+                    v-if="availability.length"
+                    class="text-xs text-muted-foreground"
+                >
+                    {{ $t('Answered readings') }}:
+                    <template
+                        v-for="(item, index) in availability"
+                        :key="item.label"
+                        ><template v-if="index"> · </template
+                        >{{ $t(item.label) }}
+                        {{ formatPercent(item.value) }}</template
+                    >
                 </p>
             </div>
             <div v-if="manage" class="flex flex-wrap gap-2">
@@ -308,6 +331,14 @@ const text = (value: string | number | boolean) =>
             :extension="extension.key"
             :device="device"
             :manage="manage"
+        />
+
+        <ExtensionDeviceStorages
+            v-if="storages"
+            :extension="extension.key"
+            :device="device.uuid"
+            :storages="storages"
+            :choices="storage_choices"
         />
 
         <section v-if="device.events" class="grid gap-3">

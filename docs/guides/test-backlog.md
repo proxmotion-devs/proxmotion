@@ -2905,9 +2905,18 @@ revoked through it. The extensions were run against recorded answers.
 Automated tests cover judging figures, recovery, permissions, the alert and the limits of the log. The hardware monitor
 was run against recorded answers.
 
-- [ ] **HH1** — Limits set, reached, recovered and removed in the browser, with the notification.
+- [ ] **HH1** — Limits set, reached, recovered and removed in the browser (passed 2026-12-29, 1.1.0-beta.22, sample
+  device), with the notification (open).
 - [ ] **HH2** — The hardware log and fan redundancy of a real iDRAC, iLO and XClarity controller: which log is chosen,
   the order of its entries and later pages.
+
+### 20.2ad Storages and availability of devices (ADR 0109 §16)
+
+Automated tests cover the relation by address and by hand, permissions, missed readings and the responsible administrator.
+
+- [ ] **NR1** — A storage found by address, another one chosen, and the links from *Network storage* in the browser.
+- [ ] **NR2** — A real NAS that serves NFS or SMB to Proxmox: its storages, and both sides while it is off.
+- [ ] **NR3** — QNAP on a real TS-431, TS-431+ or TS-431P: sign-in, model, firmware, uptime, capacity.
 
 ### 20.3 Totals with the audit
 

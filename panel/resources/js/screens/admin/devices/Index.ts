@@ -27,6 +27,7 @@ export type ListedDevice = DeviceSummary & {
     extension: string;
     node: string | null;
     location: string | null;
+    responsible: string | null;
 };
 
 export type Props = {

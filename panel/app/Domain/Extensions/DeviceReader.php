@@ -157,6 +157,8 @@ final readonly class DeviceReader
             $current->save();
             if ($found !== null) {
                 $this->history->record($current, $found->metrics, $changes['read_at'] ?? now(), $manifest->intervalSeconds);
+            } elseif ($changes['status'] === ExtensionFailure::UNREACHABLE) {
+                $this->history->missed($current, $current->attempted_at ?? now());
             }
 
             return $current->pending_notices !== null;

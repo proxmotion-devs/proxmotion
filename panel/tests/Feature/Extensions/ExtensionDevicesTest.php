@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Extensions;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Extensions\DeviceAddress;
 use App\Domain\Extensions\DeviceCertificate;
 use App\Domain\Extensions\DeviceHistory;
@@ -12,17 +13,21 @@ use App\Domain\Extensions\DeviceLimits;
 use App\Domain\Extensions\DevicePages;
 use App\Domain\Extensions\DeviceReader;
 use App\Domain\Extensions\Devices;
+use App\Domain\Extensions\DeviceStorages;
 use App\Domain\Extensions\Extensions;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
 use App\Enums\StorageHealth;
 use App\Models\AuditLog;
+use App\Models\Cluster;
 use App\Models\Extension;
 use App\Models\ExtensionDevice;
 use App\Models\ExtensionReading;
+use App\Models\NetworkStorage;
 use App\Models\Node;
 use App\Models\Notice;
+use App\Models\Storage;
 use App\Models\User;
 use App\Notifications\AdminAlert;
 use Closure;
@@ -187,6 +192,87 @@ class ExtensionDevicesTest extends ExtensionTestCase
         $this->assertSame('warning', DeviceLimits::judge($fan(1020), ['fan' => $limit], $problem)['fan']['health']);
         $this->assertSame([], DeviceLimits::judge($fan(1031), ['fan' => $limit], $problem));
         $this->assertSame([], DeviceLimits::judge([], [], $problem));
+    }
+
+    public function test_storages_at_the_address_of_a_device_and_chosen_ones_are_shown(): void
+    {
+        $device = $this->device();
+        $device->forceFill(['host' => 'nas.example.com'])->save();
+        $cluster = Cluster::factory()->create(['name' => 'dc1']);
+        $node = Node::factory()->for($cluster)->create(['name' => 'pve1']);
+        $share = fn (string $name, string $server, Cluster $on): NetworkStorage => tap((new NetworkStorage)->forceFill([
+            'cluster_id' => $on->id, 'name' => $name, 'type' => 'nfs', 'server' => $server, 'target' => '/pve', 'content' => ['backup'], 'nodes' => [],
+        ]))->save();
+        $own = $share('nas', 'NAS.example.com.', $cluster);
+        $second = $share('nas-10g', '192.0.2.20', $cluster);
+        $far = $share('far', '192.0.2.20', Cluster::factory()->create(['name' => 'dc2']));
+        (new Storage)->forceFill(['node_id' => $node->id, 'name' => 'nas', 'type' => 'nfs', 'content' => ['backup'], 'is_available' => false, 'unavailable_since' => now()])->save();
+
+        $url = self::URL."/{$device->extension->key}/devices/{$device->uuid}";
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->has('storages', 1)
+            ->where('storages.0.name', 'nas')->where('storages.0.state', 'unreachable')->where('storages.0.unreachable', ['pve1'])->where('storages.0.chosen', false)
+            ->has('storage_choices', 2));
+
+        $this->put("{$url}/storages", ['storages' => [$second->id, $far->id]])->assertSessionHasNoErrors();
+        $this->assertSame(['far', 'nas-10g'], AuditLog::query()->where('action', 'extension_device.storages_changed')->sole()->properties['storages']);
+        $this->get('/admin/network-storages')->assertInertia(fn (Assert $page) => $page->has('storages.data', 3)
+            ->where('storages.data', fn ($rows): bool => collect($rows)->every(fn ($row): bool => ($row['devices'][0]['uuid'] ?? null) === $device->uuid)));
+
+        $this->put("{$url}/storages", ['storages' => [$second->id]])->assertSessionHasNoErrors();
+        $this->assertSame([$second->id], $device->networkStorages()->pluck('network_storages.id')->all());
+        // Whoever sees one cluster sees its storages there, and no device of an extension.
+        $limited = $this->signIn(User::factory()->withTwoFactor()->withPermissions([Permission::ExtensionsView, Permission::NodesView])->create(['scope_all' => false]));
+        DB::table('user_scopes')->insert(['user_id' => $limited->id, 'scope_type' => AccessScope::CLUSTER, 'scope_id' => $cluster->id, 'effect' => AccessScope::INCLUDE]);
+        $this->get('/admin/network-storages')->assertInertia(fn (Assert $page) => $page->has('storages.data', 2)->where('storages.data.0.devices', []));
+
+        $this->signIn(User::factory()->withTwoFactor()->withPermissions([Permission::ExtensionsView, Permission::ExtensionsManage])->create());
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('storages', null)->where('storage_choices', null));
+        $this->put("{$url}/storages", ['storages' => []])->assertForbidden();
+        $this->assertTrue(DeviceStorages::sameAddress('[2001:db8::1]', '2001:DB8:0::1'));
+        $this->assertFalse(DeviceStorages::sameAddress(null, ''));
+    }
+
+    public function test_the_share_of_answered_readings_is_counted(): void
+    {
+        $device = $this->device();
+        $history = app(DeviceHistory::class);
+        $this->assertSame(['day' => null, 'week' => null, 'month' => null], $history->availability($device));
+        foreach ([[1, true], [2, true], [3, false], [60 * 30, false], [60 * 24 * 20, true]] as [$minutes, $answered]) {
+            $answered ? $history->record($device, [], now()->subMinutes($minutes)) : $history->missed($device, now()->subMinutes($minutes));
+        }
+        $this->assertSame(['day' => 66.66, 'week' => 50.0, 'month' => 60.0], $history->availability($device));
+    }
+
+    public function test_only_a_device_that_does_not_answer_counts_as_missed(): void
+    {
+        $device = $this->device();
+        $read = function (?int $status) use ($device): array {
+            $this->travel(1)->hours();
+            $this->answers($status);
+            $device->refresh()->forceFill(['next_read_at' => now()])->save();
+            $this->collect();
+
+            return app(DeviceHistory::class)->availability($device);
+        };
+        $this->assertSame(100.0, $read(200)['day']);
+        $this->assertSame(100.0, $read(401)['day']);
+        $this->assertSame(50.0, $read(null)['day']);
+    }
+
+    public function test_the_responsible_administrator_is_named(): void
+    {
+        $device = $this->device();
+        $url = self::URL."/{$device->extension->key}/devices/{$device->uuid}";
+        $user = User::factory()->withTwoFactor()->create(['name' => 'Robin Example']);
+        $this->put($url, $this->entered(['responsible' => (string) $user->id]))->assertSessionHasNoErrors();
+        $user->forceFill(['disabled_at' => now()])->save();
+        $this->put($url, $this->entered(['responsible' => (string) $user->id]))->assertSessionHasNoErrors();
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('device.responsible.name', 'Robin Example'));
+        $this->get('/admin/devices')->assertInertia(fn (Assert $page) => $page->where('devices.data.0.responsible', 'Robin Example'));
+
+        $this->put($url, $this->entered())->assertSessionHasNoErrors();
+        $this->assertNull($device->refresh()->responsible_id);
+        $this->put($url, $this->entered(['responsible' => (string) $user->id]))->assertSessionHasErrors('responsible');
     }
 
     public function test_limits_are_checked_audited_and_only_for_managers(): void
@@ -363,7 +449,8 @@ class ExtensionDevicesTest extends ExtensionTestCase
         $this->assertNotNull($device->error);
         $this->assertSame((float) $seconds, now()->diffInSeconds($device->next_read_at));
         $this->assertSame('2027-02-12 10:20:00', $device->read_at?->toDateTimeString());
-        $this->assertSame(1, ExtensionReading::query()->where('resolution', 'raw')->count());
+        // Only a device that does not answer leaves a reading, one without figures.
+        $this->assertSame($expected === 'unreachable' ? 2 : 1, ExtensionReading::query()->where('resolution', 'raw')->count());
         $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('extensions.0.devices', 1)->where('extensions.0.failing', 1));
     }
 

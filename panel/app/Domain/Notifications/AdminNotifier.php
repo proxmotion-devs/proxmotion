@@ -262,6 +262,9 @@ final class AdminNotifier
         } elseif ($device->location !== null) {
             $lines[] = ['Location: :location', ['location' => $device->location->name]];
         }
+        if ($device->responsible !== null) {
+            $lines[] = ['Responsible: :name', ['name' => $device->responsible->name]];
+        }
         if ($unreadable) {
             $lines[] = ['The last three attempts to read this device failed.'];
         } else {

@@ -587,19 +587,21 @@ export const screens: readonly ScreenSpec[] = [
     {
         page: 'admin/extensions/Device',
         phase: 3,
-        scope: 'One device: its parts, figures with their history and limits, its event log, reading, editing and deleting it.',
+        scope: 'One device: its parts, figures with their history and limits, the storages of Proxmox on it, its event log, reading, editing and deleting it.',
         state: 'covered',
         sdk: [
             'deviceStatus',
             'eventSeverities',
             'useDeviceForm',
             'useDeviceLimits',
+            'useDeviceStorages',
             'useExtensionDevice',
         ],
         fixture: 'themes/compass/pages/admin/extensions/Device.vue',
         tests: [
             'resources/js/screens/admin/extensions/Device.test.ts',
             'resources/js/screens/admin/extensions/limits.test.ts',
+            'resources/js/screens/admin/extensions/storages.test.ts',
         ],
     },
     {

@@ -12,6 +12,7 @@ use App\Models\Concerns\RespectsAccessScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -24,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property int $extension_id
  * @property int|null $node_id
  * @property int|null $location_id
+ * @property int|null $responsible_id the administrator who looks after it
  * @property string $name
  * @property string $host
  * @property int $port
@@ -61,6 +63,7 @@ use Illuminate\Support\Carbon;
  * @property-read Extension $extension
  * @property-read Node|null $node
  * @property-read Location|null $location
+ * @property-read User|null $responsible
  */
 class ExtensionDevice extends Model
 {
@@ -129,6 +132,22 @@ class ExtensionDevice extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function responsible(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responsible_id');
+    }
+
+    /**
+     * Storages an administrator chose; Domain/Extensions/DeviceStorages adds those at the same address.
+     *
+     * @return BelongsToMany<NetworkStorage, $this>
+     */
+    public function networkStorages(): BelongsToMany
+    {
+        return $this->belongsToMany(NetworkStorage::class, 'extension_device_storages');
     }
 
     /** @return HasMany<ExtensionReading, $this> */
