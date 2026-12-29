@@ -10,6 +10,7 @@ import { index as networkStorages } from '@/routes/admin/network-storages';
 import { index as san } from '@/routes/admin/san';
 import { index as ceph } from '@/routes/admin/ceph';
 import { index as storageCapabilities } from '@/routes/admin/storage-capabilities';
+import { index as backupJobs } from '@/routes/admin/backup-jobs';
 import { index as serverBackups } from '@/routes/admin/server-backups';
 import { index as panelBackups } from '@/routes/admin/panel-backups';
 import { computed } from 'vue';
@@ -110,6 +111,11 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                         title: 'Server backups',
                         href: serverBackups(),
                         permission: 'servers.view',
+                    },
+                    {
+                        title: 'Backup jobs',
+                        href: backupJobs(),
+                        permission: 'nodes.view',
                     },
                     {
                         title: 'Tasks',

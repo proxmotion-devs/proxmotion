@@ -39,6 +39,7 @@ import { index as clusters } from '@/routes/admin/clusters';
 import { index as ipPools } from '@/routes/admin/ip-pools';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as disks } from '@/routes/admin/node-disks';
+import { index as backupJobs } from '@/routes/admin/backup-jobs';
 import { index as allServerBackups } from '@/routes/admin/server-backups';
 import { index as storage } from '@/routes/admin/storage';
 import { index as storageCapabilities } from '@/routes/admin/storage-capabilities';
@@ -130,6 +131,8 @@ export const screenLinks = {
         networkStorages(cluster ? { query: { cluster } } : undefined),
     /** The backups of all servers. */
     allServerBackups: () => allServerBackups(),
+    /** The backup and replication jobs of Proxmox, and the panel's own. */
+    backupJobs: () => backupJobs(),
     /** Every storage: of all clusters, of one, or of one node. */
     storage: (query?: { cluster?: string; node?: string }) =>
         storage(query ? { query } : undefined),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Proxmox\Resources;
 
+use App\Proxmox\Data\BackupJobConfig;
 use App\Proxmox\Data\CephDetails;
 use App\Proxmox\Data\CephStatus;
 use App\Proxmox\Data\ClusterStatus;
@@ -169,6 +170,42 @@ final readonly class ClusterResource
     public function firewall(): DatacenterFirewall
     {
         return DatacenterFirewall::fromArray((array) $this->client->get('/cluster/firewall/options'));
+    }
+
+    /**
+     * The backup jobs of Datacenter > Backup (docs/adr/0111).
+     *
+     * @return list<BackupJobConfig>
+     */
+    public function backupJobs(): array
+    {
+        $jobs = $this->client->get('/cluster/backup');
+        if (! is_array($jobs)) {
+            throw new ProxmoxException('Invalid Proxmox backup job list.');
+        }
+
+        return array_values(array_map(BackupJobConfig::fromArray(...), array_filter(
+            self::listOfArrays($jobs),
+            fn (array $job): bool => is_string($job['id'] ?? null) && $job['id'] !== '' && ($job['type'] ?? 'vzdump') === 'vzdump',
+        )));
+    }
+
+    /**
+     * The guests a backup job covers, as far as the token may see them.
+     *
+     * @return list<int>
+     */
+    public function backupJobGuests(string $job): array
+    {
+        $data = $this->client->get('/cluster/backup/'.rawurlencode($job).'/included_volumes');
+        if (! is_array($data)) {
+            throw new ProxmoxException('Invalid Proxmox backup job.');
+        }
+
+        return array_values(array_map(fn (array $guest): int => (int) $guest['id'], array_filter(
+            self::listOfArrays($data['children'] ?? []),
+            fn (array $guest): bool => is_numeric($guest['id'] ?? null),
+        )));
     }
 
     public function nextVmid(): int

@@ -1,4 +1,4 @@
-Pages: 73/73 covered, 0 partial, 0 private
+Pages: 74/74 covered, 0 partial, 0 private
 Shared: 11/11 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -273,6 +273,12 @@ Backups of all servers, their storages and late schedules.
 Inputs: backups, counts, storages, late, filters, clusters
 Controller routes: @/routes/admin/server-backups:index
 SDK imports: BackupOverviewProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBackupOverview, useFormatters, useLocale, usePagination, usePermissions
+
+Phase 3 | pages/admin/backup-jobs/Index.vue | covered
+Backup and replication jobs of Proxmox, the panel server backups and panel backups.
+Inputs: jobs, counts, filters, servers, panel
+Controller routes: @/routes/admin/backup-jobs:index
+SDK imports: BackupJobsProps, StatusTone, ThemePaginator, mergeClasses, screenLinks, useBackupJobs, useFormatters, useLocale, usePagination
 
 Phase 3 | pages/admin/energy/Index.vue | covered
 Device energy sources, consumption, coverage, billing periods and tariffs.

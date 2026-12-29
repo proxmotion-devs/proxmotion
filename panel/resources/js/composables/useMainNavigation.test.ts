@@ -49,6 +49,7 @@ describe('useMainNavigation', () => {
             '/admin',
             '/admin/servers',
             '/admin/server-backups',
+            '/admin/backup-jobs',
             '/admin/tasks',
             '/admin/reports',
             '/admin/clusters',
@@ -90,6 +91,7 @@ describe('useMainNavigation', () => {
             'Dashboard',
             'Servers',
             'Server backups',
+            'Backup jobs',
             'Tasks',
             'Reports',
         ]);

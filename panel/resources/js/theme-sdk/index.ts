@@ -542,6 +542,13 @@ export {
 } from '@/screens/admin/server-backups/Index';
 
 export {
+    useBackupJobs,
+    type Props as BackupJobsProps,
+    type BackupJob,
+    type BackupSource,
+} from '@/screens/admin/backup-jobs/Index';
+
+export {
     useStorageCenter,
     type Props as StorageCenterProps,
     type StorageRow,

@@ -2928,6 +2928,20 @@ replaced or moved, and parts that were not read.
 - [ ] **QS2** — A disk taken out of a real NAS and put back: missing, degraded, rebuilding with its progress, ready.
 - [ ] **QS3** — A real NAS on QTS 4.3 (TS-431): the parts it does not support under *Reading*.
 
+### 20.2af Backup jobs (ADR 0111)
+
+Checked on 2026-12-29 with PVE 9.3.1, two nodes and the panel's pool-limited token.
+
+- [x] **BJ1** — Two jobs that start at the same second, one for a VM and one for the pool: each run found its job.
+- [x] **BJ2** — A run that fails (a locked VM): critical with Proxmox's reason and one notification. The next good run
+  ended it.
+- [x] **BJ3** — A replication without a common snapshot: warning with the reason. It ended once the copy was made again.
+- [x] **BJ4** — Archives of the last run: found, and missing for a server on a node that is gone. Deleted jobs left the page
+  and ended their notification.
+- [ ] **BJ5** — A job over several nodes that all take part, and a run missed because its node was off (overdue).
+- [ ] **BJ6** — A job onto Proxmox Backup Server and onto shared storage.
+- [ ] **BJ7** — The notification through a real Telegram, Discord and mail account.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

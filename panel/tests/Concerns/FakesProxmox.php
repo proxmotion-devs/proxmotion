@@ -53,6 +53,9 @@ trait FakesProxmox
             '*/api2/json/nodes/*/status' => $this->proxmoxFixture('node-status'),
             '*/api2/json/nodes/*/apt/versions' => $this->proxmoxFixture('node-apt-versions'),
             '*/api2/json/nodes/*/apt/update' => $this->proxmoxFixture('node-apt-update'),
+            // Backup and replication jobs (docs/adr/0111).
+            '*/api2/json/cluster/backup' => Http::response(['data' => []]),
+            '*/api2/json/nodes/*/replication' => Http::response(['data' => []]),
             '*/api2/json/nodes/*/tasks?*' => $this->proxmoxFixture('node-apt-refreshes'),
             '*/api2/json/nodes/*/apt/repositories' => $this->proxmoxFixture('node-apt-repositories'),
             // Disk temperatures (docs/adr/0059 §2).
