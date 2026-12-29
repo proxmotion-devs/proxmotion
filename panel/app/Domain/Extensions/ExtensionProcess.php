@@ -25,6 +25,9 @@ final class ExtensionProcess
 
     private const int MAX_REQUESTS = 300;
 
+    /** For one answer; an extension asks for more than 20 where it knows a slow page. */
+    private const int MAX_REQUEST_SECONDS = 120;
+
     /** The extensions of PHP that are always built in and touch nothing outside the process. */
     private const array WHOLE = ['Core', 'json', 'pcre', 'date', 'hash', 'random', 'SPL'];
 
@@ -85,7 +88,7 @@ final class ExtensionProcess
                 if (++$requests > self::MAX_REQUESTS) {
                     throw new ExtensionFailure(ExtensionFailure::CRASHED, 'The extension sent more than '.self::MAX_REQUESTS.' requests in one reading.');
                 }
-                $answer = $this->answer($manifest, $device, is_array($message['request'] ?? null) ? $message['request'] : []);
+                $answer = $this->answer($manifest, $device, is_array($message['request'] ?? null) ? $message['request'] : [], (int) ceil(($deadline - hrtime(true)) / 1_000_000_000));
                 if (hrtime(true) > $deadline) {
                     throw new ExtensionFailure(ExtensionFailure::UNREACHABLE, 'The device answered too slowly.');
                 }
@@ -102,18 +105,20 @@ final class ExtensionProcess
 
     /**
      * @param  array<mixed>  $request
+     * @param  int  $left  seconds until the reading must be over
      * @return array<string, mixed>
      */
-    private function answer(ExtensionManifest $manifest, DeviceTransport $device, array $request): array
+    private function answer(ExtensionManifest $manifest, DeviceTransport $device, array $request, int $left): array
     {
         $method = is_string($request['method'] ?? null) ? $request['method'] : '';
         $path = is_string($request['path'] ?? null) ? $request['path'] : '';
         $headers = is_array($request['headers'] ?? null) ? array_filter($request['headers'], is_string(...)) : [];
+        $seconds = is_int($request['seconds'] ?? null) ? $request['seconds'] : 20;
         if (! $manifest->allows($method, $path)) {
             return ['refused' => 'The extension asked for a request its manifest does not list: '.mb_substr(mb_scrub("{$method} {$path}"), 0, 200)];
         }
         try {
-            $response = $device->send($method, $path, $headers, (string) base64_decode(is_string($request['body'] ?? null) ? $request['body'] : '', true));
+            $response = $device->send($method, $path, $headers, (string) base64_decode(is_string($request['body'] ?? null) ? $request['body'] : '', true), max(1, min($seconds, self::MAX_REQUEST_SECONDS, $left)));
         } catch (RequestRefused $e) {
             return ['refused' => $e->getMessage()];
         } catch (ConnectionException) {

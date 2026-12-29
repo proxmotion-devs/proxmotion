@@ -95,6 +95,9 @@ All classes are in `Proxmotion\Extension`; the panel provides them.
 
 - `$device->json($path)` gives the decoded answer, or `null` for a 404. `get()` and `post()` give the
   status, headers and body.
+- The panel waits 20 seconds for an answer. `get($path, $headers, 90)` waits longer for a page known to be slow,
+  at most 120 seconds and never past `timeout_seconds` (since 1.1.0; older panels ignore it). Without an answer it
+  throws `DeviceUnreachable`: catch it where the rest of the reading is still worth showing.
 - **Leave out what the device does not report.** Never send 0 for a missing reading.
 - Units: `celsius`, `percent`, `rpm`, `watt`, `kwh`, `volt`, `ampere`, `bytes`, `bytes_per_second`,
   `seconds`, `count`. Kinds of parts: `cpu`, `memory`, `temperature`, `fan`, `psu`, `disk`, `raid`,

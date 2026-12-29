@@ -61,10 +61,13 @@ final class Device
      */
     public function __construct(public readonly array $settings, public readonly array $state, public readonly int $now) {}
 
-    /** @param array<string, string> $headers */
-    public function get(string $path, array $headers = []): Response
+    /**
+     * @param  array<string, string>  $headers
+     * @param  int  $seconds  how long to wait for the answer, at most 120
+     */
+    public function get(string $path, array $headers = [], int $seconds = 20): Response
     {
-        return $this->send('GET', $path, $headers);
+        return $this->send('GET', $path, $headers, '', $seconds);
     }
 
     /**
@@ -102,9 +105,9 @@ final class Device
     }
 
     /** @param array<string, string> $headers */
-    private function send(string $method, string $path, array $headers, string $body = ''): Response
+    private function send(string $method, string $path, array $headers, string $body = '', int $seconds = 20): Response
     {
-        $answer = Channel::ask(['request' => ['method' => $method, 'path' => $path, 'headers' => (object) $headers, 'body' => base64_encode($body)]]);
+        $answer = Channel::ask(['request' => ['method' => $method, 'path' => $path, 'headers' => (object) $headers, 'body' => base64_encode($body), 'seconds' => $seconds]]);
         if (isset($answer['refused'])) {
             throw new CollectFailed((string) $answer['refused']);
         }

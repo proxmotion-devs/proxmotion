@@ -79,6 +79,9 @@ Only the last one is the extension's fault, so the panel can tell a broken NAS f
 major version that need no newer minor version. A minor version only adds; a changed meaning is a new
 major version.
 
+An extension may name the seconds to wait for one answer (20 when it does not, at most 120, never past its own
+`timeout_seconds`): an IMM2 takes a minute for the page of its temperatures.
+
 HTTP is the only protocol of API 1.0. SNMP, which the QNAP plan prefers, needs a PHP extension that the
 installs do not have; it is decided with that extension (beta.23).
 
@@ -281,6 +284,8 @@ monitor reads it through its web interface, which IBM does not document.
 
 - **Only what is known.** The reader uses the two answers that published clients of real devices read: the health of
   each group of parts, and the disks. Temperatures, power, energy and serial numbers are not claimed.
+  Since 0.4.0 also the power, temperatures, fans and power supplies, in the form an x3650 M4 showed in its web interface
+  on 2026-12-29. Whatever answers in another form is left out, and *Reading* says that parts are missing.
 - **Asked before signing in.** The public sign-in page has to be an IMM2's. Other controllers have a sign-in at the same
   path with few sessions, and a password must not be spent there.
 - **Two more headers.** Such pages may refuse a request without a `Referer` of their own or without the token `ST2` of the

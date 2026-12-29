@@ -2901,6 +2901,10 @@ revoked through it. The extensions were run against recorded answers.
   Passed on 2026-12-29 (1.1.0-beta.20, development stack).
 - [ ] **EC2** — The hardware monitor against a real iDRAC, iLO and XClarity controller.
   Also a real IMM2: signing in and out, a firmware with the session token, wrong passwords and full sessions.
+  Partly (2026-12-29): the answers of an x3650 M4 were compared in its web interface (power, temperatures, fans,
+  power supplies, disks) and its response times measured: 61 seconds for the temperatures, at most about three
+  for the others. An iDRAC8 with firmware 2.60 and one with 2.85 answer the panel's TLS. No reading with a
+  sign-in yet.
 - [ ] **EC3** — QNAP NAS against a real QTS device: the state codes of volumes, two-step verification and signing out.
 
 ### 20.2ac Limits and event logs of devices (ADR 0109 §15)
@@ -2928,6 +2932,7 @@ The extension was run against recorded answers written for the tests: pools, a r
 replaced or moved, and parts that were not read.
 
 - [ ] **QS1** — A real NAS with storage pools: whether it answers the page of its pools, their use and state numbers.
+  Partly (2026-12-29): the answers of a TS-431P with QTS 5.2.11 and two pools fit the extension; not read by the panel yet.
 - [ ] **QS2** — A disk taken out of a real NAS and put back: missing, degraded, rebuilding with its progress, ready.
 - [ ] **QS3** — A real NAS on QTS 4.3 (TS-431): the parts it does not support under *Reading*.
 
