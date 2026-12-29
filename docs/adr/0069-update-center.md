@@ -73,6 +73,9 @@ in this signed request*. It needs signed release artifacts first
   - *Running operations.* Running server tasks, panel backups and app
     scripts. Maintenance mode pauses the workers; staged tasks continue
     afterwards (ADR 0032). This is a warning with the count.
+  - *Extensions.* Installed extensions that were not made for the target
+    ([ADR 0109](0109-extensions.md) §12). This is a warning, the only one
+    that does not keep the page from starting the upgrade.
   - *Target.* The target must be newer than the installed version and
     eligible on the channel. Otherwise the check fails.
 - **The command** for the chosen target and installation type, with a

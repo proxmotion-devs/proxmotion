@@ -283,7 +283,7 @@ SDK imports: DevicesProps, StatusTone, ThemePaginator, deviceStatus, mergeClasse
 Phase 3 | pages/admin/extensions/Show.vue | covered
 One extension: enabling, uninstalling, its devices and the history an uninstalled one left.
 Inputs: extension, devices, form, certificate, manage, confirmed
-Controller routes: @/routes/admin/extensions/history:destroy | @/routes/admin/extensions:destroy,index,repair,show,state,unlock
+Controller routes: @/routes/admin/extensions/history:destroy | @/routes/admin/extensions:destroy,index,repair,rollback,show,state,unlock
 SDK imports: DeviceFormProps, ExtensionDetails, ExtensionProps, StatusTone, ThemePaginator, deviceStatus, mergeClasses, overview, screenLinks, useDeviceForm, useExtension, useFormatters, useLocale, usePagination
 
 Phase 3 | pages/admin/extensions/Device.vue | covered

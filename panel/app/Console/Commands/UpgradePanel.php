@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Console\Commands\Concerns\PreparesPanel;
 use App\Domain\Errors\OperationErrors;
+use App\Domain\Extensions\Extensions;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\Requirements;
 use App\Domain\Installation\UpgradeHistory;
@@ -72,6 +73,7 @@ class UpgradePanel extends Command
             if (! $pending && ! $leftDown) {
                 $this->laravel->make(PanelUpdates::class)->recordInstalledVersion();
                 $this->components->info('No migrations are pending: the panel stays open.');
+                $this->nameUnfitExtensions();
 
                 return self::SUCCESS;
             }
@@ -134,8 +136,24 @@ class UpgradePanel extends Command
         }
 
         $this->components->info('Proxmotion is upgraded to '.config('proxmotion.version').'.');
+        $this->nameUnfitExtensions();
 
         return self::SUCCESS;
+    }
+
+    /** They stop reading and the panel runs without them (docs/adr/0109 §12): never a reason to fail. */
+    private function nameUnfitExtensions(): void
+    {
+        try {
+            $unfit = $this->laravel->make(Extensions::class)->unfitFor((string) config('proxmotion.version'))['unfit'];
+        } catch (Throwable $error) {
+            report($error);
+
+            return;
+        }
+        if ($unfit !== []) {
+            $this->components->warn('Extensions that were not made for this version read nothing until one that fits is installed: '.implode(', ', array_keys($unfit)).'.');
+        }
     }
 
     private function staysDown(): int

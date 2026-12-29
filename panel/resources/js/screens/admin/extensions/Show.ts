@@ -6,6 +6,7 @@ import {
     destroy,
     index,
     repair,
+    rollback,
     show,
     state,
     unlock,
@@ -21,10 +22,19 @@ import {
     extensionCategories,
     extensionStates,
     type InstalledExtension,
+    type Message,
 } from './Index';
 
 export type Props = {
-    extension: InstalledExtension;
+    extension: InstalledExtension & {
+        /** The version the last update replaced, and why it cannot run here. */
+        previous: {
+            version: string;
+            problems: Message[];
+            /** Its connection is not encrypted: the sign-ins are deleted. */
+            unencrypted: boolean;
+        } | null;
+    };
     devices: Paginated<ExtensionDevice>;
     /** Null without the permission, or while the extension cannot be read. */
     form: DeviceFormOptions | null;
@@ -49,6 +59,7 @@ export function useExtension(props: Readonly<Props>) {
     const { pending, busy, visit } = usePendingVisit();
     const adding = ref(false);
     const uninstalling = ref(false);
+    const goingBack = ref(false);
     const deleting = ref(false);
     const typed = ref('');
     const refusal = ref<string | null>(null);
@@ -88,6 +99,7 @@ export function useExtension(props: Readonly<Props>) {
         refusal,
         adding,
         uninstalling,
+        goingBack,
         deleting,
         typed,
         canDelete,
@@ -98,6 +110,13 @@ export function useExtension(props: Readonly<Props>) {
             ),
         writeAgain: () =>
             whenConfirmed(() => send('repair', repair(key.value))),
+        askRollback: () => whenConfirmed(() => (goingBack.value = true)),
+        goBack: () => {
+            goingBack.value = false;
+            const version = props.extension.previous?.version;
+            if (version !== undefined)
+                send('rollback', rollback(key.value), { data: { version } });
+        },
         askUninstall: () => whenConfirmed(() => (uninstalling.value = true)),
         uninstall: () => {
             uninstalling.value = false;

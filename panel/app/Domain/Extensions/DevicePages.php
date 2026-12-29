@@ -29,7 +29,7 @@ final readonly class DevicePages
     {
         $extension->loadCount('devices')->load(['currentVersion' => fn ($query) => $query->select(ExtensionVersion::LISTED), 'currentVersion.installer:id,name']);
 
-        return $this->center->row($extension);
+        return [...$this->center->row($extension), 'previous' => $this->extensions->previous($extension)];
     }
 
     /** @return LengthAwarePaginator<int, array<string, mixed>> */

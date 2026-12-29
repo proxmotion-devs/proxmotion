@@ -203,7 +203,10 @@ export function useUpdates(props: Props) {
             props.agentPlan?.status === 'signed' &&
             props.agentPlan.version === target.value &&
             !!props.preflight?.length &&
-            props.preflight.every((item) => item.status === 'ok') &&
+            props.preflight.every(
+                // An extension that does not fit is only named.
+                (item) => item.status === 'ok' || item.key === 'extensions',
+            ) &&
             !['queued', 'running'].includes(props.hostUpgrade?.status ?? ''),
     );
     /** Why the selected version cannot be installed from this page; null when it can or while loading. */

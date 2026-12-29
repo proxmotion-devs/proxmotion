@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Extensions;
 
 use App\Domain\Extensions\ExtensionCatalog;
+use App\Domain\Extensions\Extensions;
 use App\Domain\Installation\ComponentFeed;
 use App\Models\AuditLog;
 use App\Models\Extension;
@@ -133,6 +134,9 @@ class ExtensionTrustTest extends ExtensionTestCase
         $this->publish($this->listing($new, '1.2.0'));
         $this->artisan('extensions:catalog')->assertSuccessful();
         $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('extensions.0.update', '1.2.0'));
+
+        // It fits a panel the installed one does not.
+        $this->assertSame(['installed' => 1, 'unfit' => ['Sample sensors' => '1.2.0']], app(Extensions::class)->unfitFor('2.0.0'));
 
         // It may do more than the installed one: that needs an agreement of its own.
         $entered = ['listed' => 'sample-sensors@1.2.0', 'digest' => $this->digest($new), 'from' => '1.0.0'];

@@ -2867,13 +2867,18 @@ three-node cluster, unless noted.
   device with a self-signed certificate. The first run found the pages of an extension and a device empty once
   a device had been read; a test draws them in both page sets now.)
 - [ ] **EX7** — *Delete history* in a browser, and a device that answers with another certificate. Tests cover both.
+  Uninstalling, deleting the history and installing again passed on 2026-12-29 through the panel's own classes, not in a browser.
 - [ ] **EX8** — Several slow devices next to each other over a day. Tests cover the claims.
 - [ ] **EX9** — The catalog signed by its workflow, downloaded by a panel, and an extension installed and updated
-  from it. Tests cover it with a signature `ssh-keygen` made.
+  from it. Tests cover it with a signature `ssh-keygen` made. The download of the signed catalog passed on 2026-12-29.
 - [x] ~~**EX10** — Trust withdrawn from a publisher and given again in a browser.~~ (2026-12-29, development stack,
   all three themes: the extension stopped and ran again.)
 - [ ] **EX11** — A device gets worse, stops answering and recovers: *Devices*, the dashboard, the bell, the node page,
   the report and one message each by email and chat. Tests cover it with faked delivery.
+- [ ] **EX12** — Going back to the version before an update with a real device, and a panel upgrade with an extension
+  that does not fit the new version: named before and after, the panel working without it. Tests cover both with faked devices.
+  Going back in a browser passed on 2026-12-29 (development stack, a small TLS device, read again afterwards).
+- [ ] **EX13** — A panel backup with extensions restored on another host: the files written again and the devices read.
 
 ### 20.3 Totals with the audit
 

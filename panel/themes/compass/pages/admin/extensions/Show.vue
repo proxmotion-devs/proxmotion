@@ -21,12 +21,15 @@ const {
     refusal,
     adding,
     uninstalling,
+    goingBack,
     deleting,
     typed,
     canDelete,
     add,
     setEnabled,
     writeAgain,
+    askRollback,
+    goBack,
     askUninstall,
     uninstall,
     askDelete,
@@ -48,6 +51,23 @@ const { formatDateTime } = useFormatters();
         </h1>
         <p v-if="refusal" role="alert" class="wrap-anywhere text-destructive">
             {{ refusal }}
+        </p>
+        <p
+            v-if="manage && extension.previous?.problems.length"
+            id="previous-problems"
+        >
+            {{
+                $t('Version :version cannot be used again:', {
+                    version: extension.previous.version,
+                })
+            }}
+            <span
+                v-for="problem in extension.previous.problems"
+                :key="problem.key"
+                class="block"
+            >
+                {{ $t(problem.key, problem.params) }}
+            </span>
         </p>
         <p v-if="extension.problem" role="alert">
             {{ $t(extension.problem.key, extension.problem.params) }}
@@ -113,6 +133,35 @@ const { formatDateTime } = useFormatters();
                     </div>
                 </form>
             </div>
+            <div v-else-if="goingBack && extension.previous" class="grid gap-2">
+                <p role="alert">
+                    {{
+                        $t(
+                            'Go back to version :version of :name? The devices and their history stay. Version :current is deleted from the panel and can be installed again.',
+                            {
+                                version: extension.previous.version,
+                                name: extension.name,
+                                current: extension.version ?? '',
+                            },
+                        )
+                    }}
+                    <template v-if="extension.previous.unencrypted">
+                        {{
+                            $t(
+                                'That version connects without encryption. The saved sign-ins of the devices are deleted and the devices are switched off until you enter them again.',
+                            )
+                        }}
+                    </template>
+                </p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" @click="goBack">
+                        {{ $t('Go back') }}
+                    </button>
+                    <button type="button" @click="goingBack = false">
+                        {{ $t('Cancel') }}
+                    </button>
+                </div>
+            </div>
             <div v-else-if="uninstalling" class="grid gap-2">
                 <p role="alert">
                     {{
@@ -146,6 +195,26 @@ const { formatDateTime } = useFormatters();
                     @click="setEnabled(!extension.enabled)"
                 >
                     {{ $t(extension.enabled ? 'Disable' : 'Enable') }}
+                </button>
+                <button
+                    v-if="extension.previous"
+                    type="button"
+                    :disabled="
+                        pending !== null ||
+                        extension.previous.problems.length > 0
+                    "
+                    :aria-describedby="
+                        extension.previous.problems.length > 0
+                            ? 'previous-problems'
+                            : undefined
+                    "
+                    @click="askRollback"
+                >
+                    {{
+                        $t('Go back to version :version', {
+                            version: extension.previous.version,
+                        })
+                    }}
                 </button>
                 <button
                     type="button"

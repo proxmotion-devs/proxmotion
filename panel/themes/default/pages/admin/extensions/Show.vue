@@ -31,12 +31,15 @@ const {
     refusal,
     adding,
     uninstalling,
+    goingBack,
     deleting,
     typed,
     canDelete,
     add,
     setEnabled,
     writeAgain,
+    askRollback,
+    goBack,
     askUninstall,
     uninstall,
     askDelete,
@@ -103,6 +106,29 @@ const { formatDateTime } = useFormatters();
                         {{ $t(extension.enabled ? 'Disable' : 'Enable') }}
                     </Button>
                     <Button
+                        v-if="extension.previous"
+                        type="button"
+                        variant="outline"
+                        :disabled="
+                            pending !== null ||
+                            extension.previous.problems.length > 0
+                        "
+                        :aria-describedby="
+                            extension.previous.problems.length > 0
+                                ? 'previous-problems'
+                                : undefined
+                        "
+                        data-test="rollback"
+                        @click="askRollback"
+                    >
+                        <Spinner v-if="busy('rollback')" />
+                        {{
+                            $t('Go back to version :version', {
+                                version: extension.previous.version,
+                            })
+                        }}
+                    </Button>
+                    <Button
                         type="button"
                         variant="outline"
                         class="text-destructive hover:text-destructive"
@@ -129,6 +155,23 @@ const { formatDateTime } = useFormatters();
             "
         >
             {{ $t(extension.problem.key, extension.problem.params) }}
+        </Notice>
+        <Notice
+            v-if="manage && extension.previous?.problems.length"
+            id="previous-problems"
+        >
+            {{
+                $t('Version :version cannot be used again:', {
+                    version: extension.previous.version,
+                })
+            }}
+            <span
+                v-for="problem in extension.previous.problems"
+                :key="problem.key"
+                class="block"
+            >
+                {{ $t(problem.key, problem.params) }}
+            </span>
         </Notice>
         <Notice v-if="extension.state === 'uninstalled'">
             {{
@@ -237,6 +280,30 @@ const { formatDateTime } = useFormatters();
             :options="form"
             :certificate="certificate"
             @close="adding = false"
+        />
+        <ConfirmDialog
+            v-if="extension.previous"
+            v-model:open="goingBack"
+            title="Go back to the previous version"
+            :description="
+                $t(
+                    'Go back to version :version of :name? The devices and their history stay. Version :current is deleted from the panel and can be installed again.',
+                    {
+                        version: extension.previous.version,
+                        name: extension.name,
+                        current: extension.version ?? '',
+                    },
+                ) +
+                (extension.previous.unencrypted
+                    ? ' ' +
+                      $t(
+                          'That version connects without encryption. The saved sign-ins of the devices are deleted and the devices are switched off until you enter them again.',
+                      )
+                    : '')
+            "
+            confirm-label="Go back"
+            destructive
+            @confirm="goBack"
         />
         <ConfirmDialog
             v-model:open="uninstalling"
