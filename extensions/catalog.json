@@ -1,6 +1,57 @@
 {
   "format": 1,
-  "publishers": [],
-  "extensions": [],
+  "publishers": [
+    {
+      "name": "proxmotion-devs"
+    }
+  ],
+  "extensions": [
+    {
+      "id": "hardware-monitor",
+      "name": "Hardware monitor (Redfish)",
+      "publisher": "proxmotion-devs",
+      "category": "hardware",
+      "description": {
+        "en": "Read-only hardware, sensor, storage and energy monitoring for server management controllers (BMC) over Redfish.",
+        "tr": "Sunucu yönetim denetleyicileri (BMC) için Redfish üzerinden salt okunur donanım, sensör, depolama ve enerji izleme."
+      },
+      "homepage": "https://github.com/proxmotion-devs/proxmotion-IPMI",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "digest": "2c0eea91ff007e7a480d1f70896f5065fd2560a434a7af008a8e5794c95bfc53",
+          "url": "https://github.com/proxmotion-devs/proxmotion-IPMI/releases/download/v0.1.0/hardware-monitor-0.1.0.proxext",
+          "panel": ">=1.1.0 <2.0.0",
+          "notes": {
+            "en": "Initial Redfish hardware monitoring extension covering inventory, thermal sensors, power supplies, input power, cumulative energy and storage.",
+            "tr": "Envanter, sıcaklık ve fan sensörleri, güç kaynakları, giriş gücü, toplam enerji ve depolama izlemeyi kapsayan ilk Redfish donanım izleme eklentisi."
+          }
+        }
+      ]
+    },
+    {
+      "id": "qnap-nas",
+      "name": "QNAP NAS (QTS)",
+      "publisher": "proxmotion-devs",
+      "category": "storage",
+      "description": {
+        "en": "Read-only health, disks, volumes, temperatures and fans of QNAP NAS devices, for example the ones that hold backups.",
+        "tr": "QNAP NAS aygıtlarının (örneğin yedeklerin durduğu NAS'ların) sağlığı, diskleri, birimleri, sıcaklıkları ve fanları; salt okunur."
+      },
+      "homepage": "https://github.com/proxmotion-devs/proxmotion-QNAP",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "digest": "cdc55a11787bd083ae4b9b0a8665a7d6f1a16f848b68d7e6158f2e5d29035f06",
+          "url": "https://github.com/proxmotion-devs/proxmotion-QNAP/releases/download/v0.1.0/qnap-nas-0.1.0.proxext",
+          "panel": ">=1.1.0 <2.0.0",
+          "notes": {
+            "en": "First version: system health, SMART state and temperature of the disks, state and space of the volumes, processor, memory, temperatures, fans, power supplies and network ports.",
+            "tr": "İlk sürüm: sistem sağlığı, disklerin SMART durumu ve sıcaklığı, birimlerin durumu ve alanı, işlemci, bellek, sıcaklıklar, fanlar, güç kaynakları ve ağ bağlantıları."
+          }
+        }
+      ]
+    }
+  ],
   "revoked": []
 }

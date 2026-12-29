@@ -23,7 +23,12 @@ const { formatBytes } = useFormatters();
         </dd>
         <dt>{{ $t('Key of the publisher (SHA-256)') }}</dt>
         <dd>
-            <code class="text-xs">{{ details.fingerprint }}</code>
+            <code v-if="details.fingerprint" class="text-xs">{{
+                details.fingerprint
+            }}</code>
+            <template v-else>{{
+                $t('None. The signed catalog vouches for this package.')
+            }}</template>
         </dd>
         <template v-if="details.panel">
             <dt>{{ $t('Panel versions') }}</dt>

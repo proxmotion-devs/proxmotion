@@ -2889,6 +2889,15 @@ Automated tests cover constant power, resets, gaps, days and changes of the cloc
 - [ ] **EN3** — A month's cost compared with the provider's invoice for the same feed.
 - [ ] **EN4** — The migration and a day of accounting on MariaDB with the installer's narrow database privileges.
 
+### 20.2ab The first extensions of the catalog (ADR 0109 §13)
+
+Automated tests cover packages without a signature: refused outside the catalog, installed, repaired, updated and
+revoked through it. The extensions were run against recorded answers.
+
+- [ ] **EC1** — The published catalog downloaded by a panel, and both extensions installed from it in the browser.
+- [ ] **EC2** — The hardware monitor against a real iDRAC, iLO and XClarity controller.
+- [ ] **EC3** — QNAP NAS against a real QTS device: the state codes of volumes, two-step verification and signing out.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

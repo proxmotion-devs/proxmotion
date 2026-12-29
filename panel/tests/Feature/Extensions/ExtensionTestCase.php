@@ -64,13 +64,16 @@ abstract class ExtensionTestCase extends TestCase
         return User::factory()->withTwoFactor()->withPermissions([Permission::ExtensionsView, Permission::ExtensionsManage])->create();
     }
 
-    /** @param  array<string, mixed>  $changes */
-    protected function package(array $changes = [], string $seed = 'k'): UploadedFile
+    /**
+     * @param  array<string, mixed>  $changes
+     * @param  string|null  $seed  null: without a signature
+     */
+    protected function package(array $changes = [], ?string $seed = 'k'): UploadedFile
     {
         $file = $this->work.'/source/extension.json';
         File::put($file, json_encode([...json_decode(File::get($file), true), ...$changes], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         $path = $this->work.'/'.bin2hex(random_bytes(4)).'.proxext';
-        $key = sodium_crypto_sign_secretkey(sodium_crypto_sign_seed_keypair(str_repeat($seed, 32)));
+        $key = $seed === null ? null : sodium_crypto_sign_secretkey(sodium_crypto_sign_seed_keypair(str_repeat($seed, 32)));
         $this->packages->pack($this->work.'/source', $key, $path);
 
         return new UploadedFile($path, 'sample.proxext', null, null, true);

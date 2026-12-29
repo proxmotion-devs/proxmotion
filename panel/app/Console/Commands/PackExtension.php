@@ -12,21 +12,21 @@ use Illuminate\Console\Command;
 
 #[Signature('extensions:pack
     {path : The directory of the extension}
-    {--key= : The file with the signing key of the publisher}
+    {--key= : The file with the signing key of the publisher; without it only the catalog can vouch for the package}
     {--new-key : Create that file with a new key first}
     {--out=. : The directory for the package}')]
-#[Description('Sign an extension and pack it as .proxext, for authors (docs/adr/0109 §7)')]
+#[Description('Pack an extension, signed with --key, as .proxext, for authors (docs/adr/0109 §7)')]
 class PackExtension extends Command
 {
     public function handle(ExtensionPackages $packages): int
     {
         [$path, $out, $file] = [$this->argument('path'), $this->option('out'), $this->option('key')];
-        if (! is_string($path) || ! is_string($out) || ! is_dir($out) || ! is_string($file) || $file === '') {
-            $this->components->error('Give the directory of the extension, --key and an existing --out directory.');
+        if (! is_string($path) || ! is_string($out) || ! is_dir($out) || ($file !== null && (! is_string($file) || $file === '')) || ($file === null && $this->option('new-key'))) {
+            $this->components->error('Give the directory of the extension, an existing --out directory and, to sign it, --key.');
 
             return self::FAILURE;
         }
-        if ($this->option('new-key')) {
+        if ($file !== null && $this->option('new-key')) {
             $mask = umask(0077);
             $handle = @fopen($file, 'x');
             umask($mask);
@@ -42,7 +42,7 @@ class PackExtension extends Command
 
         try {
             $partial = rtrim($out, '/\\').'/.pack-'.bin2hex(random_bytes(6));
-            ['package' => $package, 'skipped' => $skipped] = $packages->pack(rtrim($path, '/\\'), (string) base64_decode(trim((string) @file_get_contents($file)), true), $partial);
+            ['package' => $package, 'skipped' => $skipped] = $packages->pack(rtrim($path, '/\\'), $file === null ? null : (string) base64_decode(trim((string) @file_get_contents($file)), true), $partial);
         } catch (InvalidExtension $e) {
             array_map($this->components->error(...), $e->problems);
 
@@ -63,7 +63,7 @@ class PackExtension extends Command
         $this->components->info("Packed {$target}.");
         $this->components->twoColumnDetail('Publisher', $package->manifest->publisher);
         $this->components->twoColumnDetail('Package digest', $package->digest);
-        $this->components->twoColumnDetail('Key fingerprint', $package->fingerprint());
+        $this->components->twoColumnDetail('Key fingerprint', $package->fingerprint() ?? 'not signed: panels accept it only from the catalog');
 
         return self::SUCCESS;
     }

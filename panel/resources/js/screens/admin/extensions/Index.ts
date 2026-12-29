@@ -22,8 +22,8 @@ export type ExtensionDetails = {
     name: string;
     version: string;
     publisher: string;
-    /** SHA-256 of the key the package is signed with. */
-    fingerprint: string;
+    /** SHA-256 of the key the package is signed with; null for one only the catalog vouches for. */
+    fingerprint: string | null;
     category: ExtensionCategory;
     description: string;
     notes: string | null;

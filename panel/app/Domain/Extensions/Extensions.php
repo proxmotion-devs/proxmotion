@@ -36,6 +36,10 @@ final readonly class Extensions
         if ($this->publishers->refusal($package->publicKey, $package->digest) === null && $this->catalog->impersonates($manifest->publisher, $package->publicKey)) {
             $found[] = ['key' => 'It names the publisher :name, but is not signed with the key of that publisher.', 'params' => ['name' => $manifest->publisher]];
         }
+        if ($package->publicKey === '' && ! $this->catalog->fresh()->approves('', $manifest->id, $package->digest)) {
+            // Nobody vouches for it, so not even an Owner can accept it.
+            $found[] = ['key' => 'It is not signed, and the catalog does not list it.', 'params' => []];
+        }
         $extension = Extension::query()->where('key', $manifest->id)->first();
         if ($extension !== null && ! hash_equals($extension->public_key, $package->publicKey)) {
             $found[] = $extension->uninstalled_at === null
@@ -287,7 +291,9 @@ final readonly class Extensions
                         $this->forgetSignIns($extension);
                     }
                     $this->interrupt($extension);
-                    $this->publishers->record($manifest->publisher, $package->publicKey, $accepted ? $user : null);
+                    if ($package->publicKey !== '') {
+                        $this->publishers->record($manifest->publisher, $package->publicKey, $accepted ? $user : null);
+                    }
 
                     return [$extension, $old === null ? null : $extension->versions()->whereKey($old)->value('version')];
                 });

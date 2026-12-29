@@ -16,9 +16,10 @@ use SplFileInfo;
 use ZipArchive;
 
 /**
- * .proxext packages: a zip of an extension with a signed list of its files
- * (docs/adr/0109 §7). Nothing of a package is written to disk before its
- * signature and every file have been checked.
+ * .proxext packages: a zip of an extension with a list of its files (docs/adr/0109 §7),
+ * signed by the publisher or, without a signature, vouched for only by the signed catalog
+ * that names its digest (§13). Nothing of a package is written to disk before the list and
+ * every file have been checked.
  */
 final class ExtensionPackages
 {
@@ -50,14 +51,14 @@ final class ExtensionPackages
     /**
      * Packs a directory. Files that have no place in a package are left out.
      *
-     * @param  string  $secretKey  the publisher's Ed25519 key, 64 bytes
+     * @param  string|null  $secretKey  the publisher's Ed25519 key, 64 bytes; null: only the catalog can vouch for it
      * @return array{package: ExtensionPackage, skipped: list<string>}
      *
      * @throws InvalidExtension
      */
-    public function pack(string $directory, string $secretKey, string $target): array
+    public function pack(string $directory, ?string $secretKey, string $target): array
     {
-        if (strlen($secretKey) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) {
+        if ($secretKey !== null && strlen($secretKey) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) {
             throw new InvalidExtension(['The key is not an Ed25519 signing key.']);
         }
         $files = $skipped = [];
@@ -73,17 +74,17 @@ final class ExtensionPackages
         ksort($files);
         $list = json_encode([
             'format' => 1,
-            'public_key' => base64_encode(sodium_crypto_sign_publickey_from_secretkey($secretKey)),
+            ...($secretKey === null ? [] : ['public_key' => base64_encode(sodium_crypto_sign_publickey_from_secretkey($secretKey))]),
             'files' => array_map(fn (string $content): string => hash('sha256', $content), $files),
         ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-        $package = $this->check($list, base64_encode(sodium_crypto_sign_detached(self::PURPOSE.$list, $secretKey)), $files);
+        $package = $this->check($list, $secretKey === null ? null : base64_encode(sodium_crypto_sign_detached(self::PURPOSE.$list, $secretKey)), $files);
 
         $zip = new ZipArchive;
         $partial = $target.'.'.Str::random(8);
         if ($zip->open($partial, ZipArchive::CREATE | ZipArchive::EXCL) !== true) {
             throw new RuntimeException("Could not write {$target}.");
         }
-        foreach ([self::LIST => $list, self::SIGNATURE => $package->signature, ...$files] as $name => $content) {
+        foreach ([...$package->head(), ...$files] as $name => $content) {
             $zip->addFromString($name, $content);
             $zip->setMtimeName($name, 315532800); // The same source gives the same package.
         }
@@ -126,10 +127,10 @@ final class ExtensionPackages
         } finally {
             $zip->close();
         }
-        if (! isset($files[self::LIST], $files[self::SIGNATURE])) {
-            throw new InvalidExtension(['The package is not signed.']);
+        if (! isset($files[self::LIST])) {
+            throw new InvalidExtension(['The package has no list of its files.']);
         }
-        [$list, $signature] = [$files[self::LIST], $files[self::SIGNATURE]];
+        [$list, $signature] = [$files[self::LIST], $files[self::SIGNATURE] ?? null];
         unset($files[self::LIST], $files[self::SIGNATURE]);
 
         return $this->check($list, $signature, $files);
@@ -144,7 +145,7 @@ final class ExtensionPackages
         }
         $stage = $this->root().'/.stage-'.Str::random(16);
         try {
-            foreach ([self::LIST => $package->list, self::SIGNATURE => $package->signature, ...$package->files] as $name => $content) {
+            foreach ([...$package->head(), ...$package->files] as $name => $content) {
                 File::ensureDirectoryExists(dirname("{$stage}/{$name}"), 0700);
                 if (file_put_contents("{$stage}/{$name}", $content) !== strlen($content)) {
                     throw new RuntimeException('Could not write the extension.');
@@ -162,7 +163,7 @@ final class ExtensionPackages
     }
 
     /**
-     * The installed files, compared with their signature again. Called before
+     * The installed files, compared with their list again. Called before
      * each run: nothing may have been changed, added or removed.
      *
      * @throws InvalidExtension
@@ -176,10 +177,10 @@ final class ExtensionPackages
             }
             $files[$name] = (string) @file_get_contents($path);
         }
-        if (! isset($files[self::LIST], $files[self::SIGNATURE])) {
+        if (! isset($files[self::LIST])) {
             throw new InvalidExtension(['The files of the extension are missing.']);
         }
-        [$list, $signature] = [$files[self::LIST], $files[self::SIGNATURE]];
+        [$list, $signature] = [$files[self::LIST], $files[self::SIGNATURE] ?? null];
         unset($files[self::LIST], $files[self::SIGNATURE]);
 
         return $this->check($list, $signature, $files);
@@ -195,13 +196,20 @@ final class ExtensionPackages
      *
      * @throws InvalidExtension
      */
-    private function check(string $list, string $signature, array $files): ExtensionPackage
+    private function check(string $list, ?string $signature, array $files): ExtensionPackage
     {
         $data = json_decode($list, true, 8);
-        $key = is_array($data) && is_string($data['public_key'] ?? null) ? base64_decode($data['public_key'], true) : false;
-        $bytes = base64_decode(trim($signature), true);
-        if (! is_string($key) || strlen($key) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES || ! is_string($bytes) || strlen($bytes) !== SODIUM_CRYPTO_SIGN_BYTES
-            || ! sodium_crypto_sign_verify_detached($bytes, self::PURPOSE.$list, $key)) {
+        if (! is_array($data)) {
+            throw new InvalidExtension(['The list of files in the package is damaged.']);
+        }
+        $named = array_key_exists('public_key', $data);
+        if ($named && $signature === null) {
+            throw new InvalidExtension(['The package names a key but is not signed.']);
+        }
+        $key = is_string($data['public_key'] ?? null) ? base64_decode($data['public_key'], true) : false;
+        $bytes = base64_decode(trim((string) $signature), true);
+        if (($named || $signature !== null) && (! is_string($key) || strlen($key) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES || ! is_string($bytes) || strlen($bytes) !== SODIUM_CRYPTO_SIGN_BYTES
+            || ! sodium_crypto_sign_verify_detached($bytes, self::PURPOSE.$list, $key))) {
             throw new InvalidExtension(['The signature of the package is wrong.']);
         }
         if (($data['format'] ?? null) !== 1 || ! is_array($data['files'] ?? null)) {
@@ -212,7 +220,7 @@ final class ExtensionPackages
         ksort($expected);
         ksort($actual);
         if ($expected !== $actual || count(array_unique(array_map(strtolower(...), array_keys($files)))) !== count($files)) {
-            throw new InvalidExtension(['The files of the package are not the signed ones.']);
+            throw new InvalidExtension(['The files of the package are not the listed ones.']);
         }
 
         $manifest = ExtensionManifest::parse($files[ExtensionManifest::FILE] ?? '');
@@ -240,7 +248,7 @@ final class ExtensionPackages
             throw new InvalidExtension($problems);
         }
 
-        return new ExtensionPackage($manifest, base64_encode($key), hash('sha256', $list), $list, trim($signature), $files);
+        return new ExtensionPackage($manifest, base64_encode((string) $key), hash('sha256', $list), $list, $signature === null ? null : trim($signature), $files);
     }
 
     private static function translates(string $json): bool

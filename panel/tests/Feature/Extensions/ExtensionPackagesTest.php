@@ -92,14 +92,21 @@ class ExtensionPackagesTest extends TestCase
     public static function changes(): array
     {
         return [
-            'a changed file' => [fn (ZipArchive $zip) => $zip->addFromString('src/Health.php', '<?php'), 'not the signed ones'],
-            'a missing file' => [fn (ZipArchive $zip) => $zip->deleteName('src/Health.php'), 'not the signed ones'],
-            'an added file' => [fn (ZipArchive $zip) => $zip->addFromString('src/Other.php', '<?php'), 'not the signed ones'],
+            'a changed file' => [fn (ZipArchive $zip) => $zip->addFromString('src/Health.php', '<?php'), 'not the listed ones'],
+            'a missing file' => [fn (ZipArchive $zip) => $zip->deleteName('src/Health.php'), 'not the listed ones'],
+            'an added file' => [fn (ZipArchive $zip) => $zip->addFromString('src/Other.php', '<?php'), 'not the listed ones'],
             'a way out' => [fn (ZipArchive $zip) => $zip->addFromString('src/../../x.php', '<?php'), 'does not belong'],
             'an absolute path' => [fn (ZipArchive $zip) => $zip->addFromString('/etc/cron.d/x', 'x'), 'does not belong'],
             'a hidden file' => [fn (ZipArchive $zip) => $zip->addFromString('src/.htaccess', 'x'), 'does not belong'],
             'a changed list' => [fn (ZipArchive $zip) => $zip->addFromString('package.json', str_replace('"format": 1', '"format": 2', (string) $zip->getFromName('package.json'))), 'signature'],
             'no signature' => [fn (ZipArchive $zip) => $zip->deleteName('package.sig'), 'not signed'],
+            'no list' => [fn (ZipArchive $zip) => $zip->deleteName('package.json'), 'no list'],
+            'a list that is none' => [fn (ZipArchive $zip) => $zip->addFromString('package.json', '1'), 'damaged'],
+            'a list without its key' => [fn (ZipArchive $zip) => $zip->addFromString('package.json', (string) preg_replace('/ *"public_key".*\n/', '', (string) $zip->getFromName('package.json'))), 'signature'],
+            'an empty key' => [function (ZipArchive $zip): void {
+                $zip->addFromString('package.json', (string) preg_replace('/"public_key": "[^"]*"/', '"public_key": ""', (string) $zip->getFromName('package.json')));
+                $zip->deleteName('package.sig');
+            }, 'not signed'],
             'another key' => [function (ZipArchive $zip): void {
                 $list = (string) $zip->getFromName('package.json');
                 $zip->addFromString('package.sig', base64_encode(sodium_crypto_sign_detached("proxmotion-extension-v1\n".$list, sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair()))));
@@ -128,12 +135,12 @@ class ExtensionPackagesTest extends TestCase
         $directory = $this->packages->unpack($this->packages->read($this->pack()));
         chmod($directory.'/src', 0700);
         File::put($directory.'/src/Added.php', '<?php');
-        $this->assertStringContainsString('not the signed ones', $this->problem(fn () => $this->packages->installed($directory)));
+        $this->assertStringContainsString('not the listed ones', $this->problem(fn () => $this->packages->installed($directory)));
         File::delete($directory.'/src/Added.php');
         $this->packages->installed($directory);
         chmod($directory.'/src/Health.php', 0600);
         File::append($directory.'/src/Health.php', '// x');
-        $this->assertStringContainsString('not the signed ones', $this->problem(fn () => $this->packages->installed($directory)));
+        $this->assertStringContainsString('not the listed ones', $this->problem(fn () => $this->packages->installed($directory)));
         $this->assertStringContainsString('missing', $this->problem(fn () => $this->packages->installed($directory.'-none')));
     }
 
@@ -165,5 +172,20 @@ class ExtensionPackagesTest extends TestCase
         $this->artisan('extensions:check', ['path' => $this->work.'/sample-sensors-1.0.0.proxext'])->expectsOutputToContain('GET /redfish/v1/*')->assertSuccessful();
         File::put($this->work.'/x.proxext', 'x');
         $this->artisan('extensions:check', ['path' => $this->work.'/x.proxext'])->assertFailed();
+    }
+
+    public function test_a_package_for_the_catalog_needs_no_key(): void
+    {
+        $this->artisan('extensions:pack', ['path' => $this->work.'/source', '--out' => $this->work, '--new-key' => true])->assertFailed();
+        $this->artisan('extensions:pack', ['path' => $this->work.'/source', '--out' => $this->work])->expectsOutputToContain('only from the catalog')->assertSuccessful();
+        $package = $this->packages->read($this->work.'/sample-sensors-1.0.0.proxext');
+        $this->assertSame(['', null, null], [$package->publicKey, $package->signature, $package->fingerprint()]);
+        // The installed files are compared with the list just the same.
+        $directory = $this->packages->unpack($package);
+        $this->assertSame($package->digest, $this->packages->installed($directory)->digest);
+        chmod($directory.'/src', 0700);
+        chmod($directory.'/src/Health.php', 0600);
+        File::put($directory.'/src/Health.php', '<?php');
+        $this->assertStringContainsString('not the listed ones', $this->problem(fn () => $this->packages->installed($directory)));
     }
 }
