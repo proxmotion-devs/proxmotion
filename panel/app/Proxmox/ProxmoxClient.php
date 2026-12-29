@@ -165,7 +165,8 @@ class ProxmoxClient
                 try {
                     $response = $this->send($host, $method, $path, $params, $slow ? self::SLOW_NODE_TIMEOUT : null);
 
-                    if ($node !== null) {
+                    // Not for a host that only says that it did not reach the node (596-599).
+                    if ($node !== null && $response->status() < 596) {
                         unset($this->slowNodes[$node]);
 
                         // Another host got the answer, so it was those hosts that are slow.
