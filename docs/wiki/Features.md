@@ -1052,6 +1052,10 @@ servers again. For 1.1.0-beta.4 a virtual NVMe disk was added to a node, removed
 For 1.1.0-beta.5 the commands of *How to add a pool* created a directory, a volume group and a thin pool on a virtual
 disk, see [backlog §20.2s](../guides/test-backlog.md#202s-storage-pools-adr-0102).
 
+On 29 December (1.1.0-rc.1, PVE 9.3.1) one server went through snapshots, a backup, disk moves between LVM-thin, ZFS and
+Ceph and live moves between two nodes. Upgrades from 1.0.8, 1.0.9 and a beta, cut off half way and rolled back, ran on
+disposable installs. See [the release notes](../releases/1.1.0-rc.2.md).
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.
@@ -1167,7 +1171,7 @@ complete result for that version. Repeated failures appear in the error center.
 - [AGENTS.md](../../AGENTS.md) — architecture, rules and the detailed roadmap
 - [Architecture Decision Records](../adr/) — the reasoning behind each feature
 - [OpenAPI reference](../api/openapi.yaml)
-- Guides: [OS templates](../guides/os-templates.md) · [ISO templates](../guides/iso-templates.md) · [Windows templates](../guides/windows-templates.md) · [Real Proxmox verification](../guides/real-proxmox-verification.md)
+- Guides: [Compatibility](../guides/compatibility.md) · [OS templates](../guides/os-templates.md) · [ISO templates](../guides/iso-templates.md) · [Windows templates](../guides/windows-templates.md) · [Real Proxmox verification](../guides/real-proxmox-verification.md)
 - [WHMCS module README](https://github.com/proxmotion-devs/proxmotion-WHMCS/blob/main/modules/servers/proxmotion/README.md) · [WISECP module README](https://github.com/proxmotion-devs/proxmotion-WISECP/blob/main/README.md)
 - [CONTRIBUTING.md](../../CONTRIBUTING.md) · [SECURITY.md](../../SECURITY.md)
 
