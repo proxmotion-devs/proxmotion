@@ -10,6 +10,7 @@ use App\Domain\Settings\Branding;
 use App\Domain\Settings\ThemePackages;
 use FilesystemIterator;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RecursiveDirectoryIterator;
@@ -43,6 +44,24 @@ final class PanelArchive
             'os-icons' => Storage::disk('local')->path(OsIcons::DIRECTORY),
             'themes' => $this->themes->root(),
         ];
+    }
+
+    /**
+     * The directories the release of this database knows. A pre-update backup
+     * is restored by the previous release, which refuses files of a directory
+     * it does not know; icons left by a rollback would be such files.
+     *
+     * @return array<string, string>
+     */
+    private function rootsOfSchema(): array
+    {
+        $roots = $this->fileRoots();
+
+        if (! Schema::hasColumn('os_templates', 'icon_source')) {
+            unset($roots['os-icons']);
+        }
+
+        return $roots;
     }
 
     /**
@@ -85,7 +104,7 @@ final class PanelArchive
                 $entries['database/'.$table.'.jsonl'] = $work.'/database/'.$table.'.jsonl';
             }
 
-            foreach ($this->fileRoots() as $name => $root) {
+            foreach ($this->rootsOfSchema() as $name => $root) {
                 foreach ($this->filesUnder($root) as $relative => $path) {
                     $entries['files/'.$name.'/'.$relative] = $path;
                 }

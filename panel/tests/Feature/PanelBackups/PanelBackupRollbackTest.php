@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature\PanelBackups;
 
 use App\Domain\PanelBackups\BackupKeys;
+use App\Domain\PanelBackups\PanelArchive;
 use App\Domain\PanelBackups\PanelBackupFailed;
 use App\Domain\PanelBackups\PanelBackups;
 use App\Models\AuditLog;
 use App\Models\Location;
 use App\Models\PanelBackup;
 use Illuminate\Database\Events\MigrationsStarted;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -78,6 +80,28 @@ class PanelBackupRollbackTest extends TestCase
         $this->assertSame(['Before the upgrade'], DB::table('locations')->pluck('name')->all());
         $this->assertTrue(PanelBackup::query()->whereKey($backup->id)->exists(), 'The backup history survives the restore.');
         $this->assertFalse(app()->isDownForMaintenance());
+    }
+
+    public function test_a_pre_update_backup_holds_no_files_the_previous_release_does_not_know(): void
+    {
+        // Left on the disk by a rollback to a release without icons.
+        Storage::disk('local')->put('os-icons/left.svg', '<svg/>');
+        Storage::disk('local')->put('branding/logo.png', 'logo');
+        $entries = fn (PanelBackup $backup): array => app(PanelArchive::class)->open(
+            (string) $backup->path(),
+            fn (array $manifest): array => array_values(array_filter(array_keys($manifest['entries']), fn (string $entry): bool => str_starts_with($entry, 'files/'))),
+        );
+
+        $this->assertSame(['files/branding/logo.png', 'files/os-icons/left.svg'], $entries(app(PanelBackups::class)->create('manual')));
+
+        // The database before the upgrade.
+        Schema::table('os_templates', fn (Blueprint $table) => $table->renameColumn('icon_source', 'not_there_yet'));
+
+        $preUpdate = app(PanelBackups::class)->create('pre_update');
+        // The migrations are rolled back after the test.
+        Schema::table('os_templates', fn (Blueprint $table) => $table->renameColumn('not_there_yet', 'icon_source'));
+
+        $this->assertSame(['files/branding/logo.png'], $entries($preUpdate));
     }
 
     public function test_a_table_no_migration_knows_does_not_stop_a_restore(): void
