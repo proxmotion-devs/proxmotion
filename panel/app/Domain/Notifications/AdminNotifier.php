@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Notifications;
 
+use App\Domain\Backups\BackupJobCollector;
 use App\Domain\Errors\ErrorCatalog;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
@@ -12,6 +13,7 @@ use App\Enums\UsageAction;
 use App\Enums\UsageKind;
 use App\Models\AppInstallation;
 use App\Models\AppRun;
+use App\Models\BackupJob;
 use App\Models\Cluster;
 use App\Models\ErrorGroup;
 use App\Models\ExtensionDevice;
@@ -250,6 +252,22 @@ final class AdminNotifier
             ],
             $networkOutage !== null ? route('admin.network-storages.index', ['cluster' => $cluster->uuid]) : route('admin.clusters.show', $cluster),
         ), key: "cluster:{$cluster->id}", severity: $networkOutage?->value);
+    }
+
+    /** A backup or replication job of Proxmox failed, is overdue or left no archives (docs/adr/0111 §5). */
+    public function backupJobUnhealthy(BackupJob $job): void
+    {
+        $this->send(NotificationEvent::BackupJobUnhealthy, $job->node ?? $job->cluster, Permission::NodesView, fn () => new AdminAlert(
+            NotificationEvent::BackupJobUnhealthy,
+            $job->kind === BackupJob::REPLICATION ? 'Problem with replication job :job' : 'Problem with backup job :job',
+            ['job' => $job->label()],
+            [
+                ['Cluster: :cluster', ['cluster' => $job->cluster->name]],
+                ...array_map(fn (array $problem): array => [$problem['message'], $problem['replace']], $job->health_problems ?? []),
+                ...($job->last_error === null ? [] : [['Error: :error', ['error' => self::error($job->last_error)]]]),
+            ],
+            route('admin.backup-jobs.index', ['kind' => $job->kind, 'state' => 'attention']),
+        ), key: BackupJobCollector::key($job), severity: $job->health === StorageHealth::Critical ? 'critical' : 'warning');
     }
 
     /** @param list<string> $parts */

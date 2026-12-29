@@ -26,6 +26,7 @@ import { index as activity } from '@/routes/admin/activity';
 import { index as drifts } from '@/routes/admin/drifts';
 import { index as maintenanceWindows } from '@/routes/admin/maintenance-windows';
 import { index as disks } from '@/routes/admin/node-disks';
+import { index as backupJobs } from '@/routes/admin/backup-jobs';
 import { index as serverBackups } from '@/routes/admin/server-backups';
 import { index as storage } from '@/routes/admin/storage';
 import { index as storageCapabilities } from '@/routes/admin/storage-capabilities';
@@ -73,6 +74,7 @@ const pages = {
     san,
     ceph,
     'server-backups': serverBackups,
+    'backup-jobs': backupJobs,
     'storage-capabilities': storageCapabilities,
     storage,
     placements,

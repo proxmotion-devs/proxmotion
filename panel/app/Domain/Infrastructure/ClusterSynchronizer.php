@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Infrastructure;
 
+use App\Domain\Backups\BackupJobCollector;
 use App\Domain\Errors\OperationErrors;
 use App\Domain\Networking\ProtectedAddresses;
 use App\Domain\Notifications\AdminNotifier;
@@ -49,6 +50,7 @@ final readonly class ClusterSynchronizer
         private StorageHealthCollector $health,
         private ContainerArchiveDiscovery $containerArchives,
         private NodeSystemReader $systems,
+        private BackupJobCollector $backupJobs,
     ) {}
 
     /**
@@ -178,6 +180,13 @@ final readonly class ClusterSynchronizer
 
         try {
             $this->health->collect($cluster, $client, $nodeModels, $online);
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        // Backup and replication jobs of Proxmox (docs/adr/0111).
+        try {
+            $this->backupJobs->collect($cluster, $client, $nodeModels, $online, $guests);
         } catch (Throwable $e) {
             report($e);
         }

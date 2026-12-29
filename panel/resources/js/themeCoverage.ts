@@ -555,6 +555,18 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/server-backups/Index.test.ts'],
     },
     {
+        page: 'admin/backup-jobs/Index',
+        phase: 3,
+        scope: 'Backup and replication jobs of Proxmox, the panel server backups and panel backups.',
+        state: 'covered',
+        sdk: ['useBackupJobs', 'screenLinks'],
+        fixture: 'themes/compass/pages/admin/backup-jobs/Index.vue',
+        tests: [
+            'resources/js/screens/admin/backup-jobs/Index.test.ts',
+            'resources/js/pages/admin/backup-jobs/Pages.test.ts',
+        ],
+    },
+    {
         page: 'admin/energy/Index',
         phase: 3,
         scope: 'Device energy sources, consumption, coverage, billing periods and tariffs.',

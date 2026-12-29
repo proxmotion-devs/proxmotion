@@ -55,6 +55,48 @@ final readonly class TasksResource
     }
 
     /**
+     * The command a vzdump task of a backup job began with, or null while it is not written yet.
+     */
+    public function backupCommand(Upid $upid): ?string
+    {
+        foreach ($this->log($upid, 50) as $line) {
+            if (preg_match('/^INFO: starting new backup job: (vzdump\b.*)$/', $line, $match) === 1) {
+                return $match[1];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The guests a vzdump task could not back up, with Proxmox's reason.
+     *
+     * @return array<int, string>
+     */
+    public function backupFailures(Upid $upid): array
+    {
+        $failed = [];
+        foreach ($this->log($upid, self::LOG_LINES) as $line) {
+            if (preg_match('/^ERROR: Backup of (?:VM|CT) (\d+) failed - (.*)$/', $line, $match) === 1) {
+                $failed[(int) $match[1]] = mb_substr($match[2], 0, 300);
+            }
+        }
+
+        return $failed;
+    }
+
+    /** @return list<string> */
+    private function log(Upid $upid, int $limit): array
+    {
+        $lines = $this->client->get('/nodes/'.rawurlencode($upid->node).'/tasks/'.rawurlencode($upid->value).'/log', ['limit' => $limit]);
+
+        return array_map(
+            fn (array $line): string => is_string($line['t'] ?? null) ? trim($line['t']) : '',
+            ClusterResource::listOfArrays($lines),
+        );
+    }
+
+    /**
      * Stop a running task, such as a backup an administrator cancelled (docs/adr/0051 §4).
      */
     public function stop(Upid $upid): void

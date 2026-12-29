@@ -17,6 +17,7 @@ use App\Enums\Permission;
 use App\Enums\ServerStatus;
 use App\Enums\StorageHealth;
 use App\Enums\TaskStatus;
+use App\Models\BackupJob;
 use App\Models\Cluster;
 use App\Models\DashboardDismissal;
 use App\Models\ErrorGroup;
@@ -46,7 +47,7 @@ use Illuminate\Support\Str;
 final class Attention
 {
     /** The items, most urgent first. */
-    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'forecast', 'clusters-failing', 'drift', 'usage', 'panel-backup', 'panel-update', 'vulnerabilities', 'host-software', 'devices', 'errors'];
+    public const array ITEMS = ['nodes-offline', 'failed-tasks', 'servers-error', 'storage', 'memory', 'iowait', 'ip-pool', 'forecast', 'clusters-failing', 'drift', 'usage', 'backup-jobs', 'panel-backup', 'panel-update', 'vulnerabilities', 'host-software', 'devices', 'errors'];
 
     /** How many things of an item are named. */
     private const int SUBJECTS = 5;
@@ -121,6 +122,7 @@ final class Attention
         $violations = UsageViolation::query()->open()
             ->whereHas('server', fn ($query) => $query->inScope()->whereIn('status', [ServerStatus::Active, ServerStatus::Suspended]))
             ->with('server:id,uuid,hostname')->latest('id')->get();
+        $backupJobs = BackupJob::query()->inScope()->needsAttention()->with('cluster:id,name')->get(['id', 'cluster_id', 'external_id', 'name', 'kind', 'health', 'last_failure_at']);
         $drifts = ServerDrift::query()->inScope()->visible()->pluck('id');
         // A failed scheduled or pre-update panel backup, until a backup succeeds (docs/adr/0068 §5).
         $backupFailed = PanelBackup::query()->whereIn('kind', ['scheduled', 'pre_update'])->where('status', 'failed')->latest('id')->first();
@@ -160,6 +162,10 @@ final class Attention
             'clusters-failing' => self::item($clusters->pluck('id'), 'warning', route('admin.clusters.index'),
                 $clusters->map(fn (Cluster $cluster) => ['name' => $cluster->name, 'detail' => Str::limit((string) $cluster->last_sync_error, 120), 'href' => route('admin.clusters.show', $cluster)])),
             'drift' => self::item($drifts, 'warning', route('admin.drifts.index'), []),
+            // Another failed run is a new problem.
+            'backup-jobs' => self::item($backupJobs->map(fn (BackupJob $job) => "{$job->id}:{$job->health->value}:".($job->kind === BackupJob::BACKUP ? $job->last_failure_at?->getTimestamp() : '')),
+                $backupJobs->contains(fn (BackupJob $job) => $job->health === StorageHealth::Critical) ? 'critical' : 'warning', route('admin.backup-jobs.index', ['state' => 'attention']),
+                $backupJobs->map(fn (BackupJob $job) => ['name' => "{$job->label()} · {$job->cluster->name}", 'detail' => $job->health->value, 'href' => route('admin.backup-jobs.index', ['kind' => $job->kind, 'state' => 'attention'])])),
             'panel-backup' => $backupFailed === null ? null : self::item([$backupFailed->id], 'warning', route('admin.panel-backups.index'),
                 [['name' => $backupFailed->created_at === null ? '' : PanelTime::local($backupFailed->created_at)->toDateTimeString(), 'detail' => Str::limit((string) __($backupFailed->error['key'] ?? '', $backupFailed->error['replace'] ?? []), 120), 'href' => route('admin.panel-backups.index')]]),
             'panel-update' => $update === null ? null : self::item([$update], 'warning', route('admin.updates.index'),

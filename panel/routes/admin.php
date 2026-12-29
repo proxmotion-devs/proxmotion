@@ -251,6 +251,7 @@ Route::get('node-disks', [NodeDiskController::class, 'index'])->name('node-disks
 Route::delete('node-disks/{disk}', [NodeDiskController::class, 'destroy'])->name('node-disks.destroy');
 Route::get('network-storages', [NetworkStorageController::class, 'index'])->name('network-storages.index');
 Route::delete('network-storages/{networkStorage}', [NetworkStorageController::class, 'destroy'])->name('network-storages.destroy');
+Route::get('backup-jobs', [BackupController::class, 'jobs'])->name('backup-jobs.index');
 Route::get('server-backups', [BackupController::class, 'index'])->name('server-backups.index');
 Route::get('storage', [StorageController::class, 'index'])->name('storage.index');
 Route::get('storage-capabilities', [BackupController::class, 'capabilities'])->name('storage-capabilities.index');

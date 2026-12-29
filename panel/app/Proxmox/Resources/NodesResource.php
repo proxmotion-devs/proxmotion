@@ -7,6 +7,7 @@ namespace App\Proxmox\Resources;
 use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\BridgeInfo;
 use App\Proxmox\Data\CephDetails;
+use App\Proxmox\Data\ClusterTask;
 use App\Proxmox\Data\DirectoryMount;
 use App\Proxmox\Data\DiskInfo;
 use App\Proxmox\Data\DiskSmart;
@@ -17,6 +18,7 @@ use App\Proxmox\Data\NodeRepositories;
 use App\Proxmox\Data\NodeRrdPoint;
 use App\Proxmox\Data\NodeStatus;
 use App\Proxmox\Data\NodeSystem;
+use App\Proxmox\Data\ReplicationStatus;
 use App\Proxmox\Data\SanLunInfo;
 use App\Proxmox\Data\SanSessionInfo;
 use App\Proxmox\Data\ThinPoolInfo;
@@ -321,6 +323,49 @@ final readonly class NodesResource
         $result = $this->client->post('/nodes/'.rawurlencode($node).'/vzdump', $params);
 
         return Upid::parse(is_string($result) ? $result : '');
+    }
+
+    /**
+     * The replication jobs whose source is the node, with their state (docs/adr/0111).
+     *
+     * @return list<ReplicationStatus>
+     */
+    public function replications(string $node): array
+    {
+        $jobs = $this->client->get('/nodes/'.rawurlencode($node).'/replication');
+        if (! is_array($jobs)) {
+            throw new ProxmoxException('Invalid Proxmox replication list.');
+        }
+
+        return array_values(array_map(ReplicationStatus::fromArray(...), array_filter(
+            ClusterResource::listOfArrays($jobs),
+            fn (array $job): bool => is_string($job['id'] ?? null) && ($job['source'] ?? $node) === $node,
+        )));
+    }
+
+    /**
+     * The vzdump tasks the node's own scheduler started, newest first, running ones included.
+     * Backups the panel takes run as its token.
+     *
+     * @return list<ClusterTask>
+     */
+    public function scheduledBackupTasks(string $node, int $since): array
+    {
+        $tasks = $this->client->get('/nodes/'.rawurlencode($node).'/tasks', [
+            'typefilter' => 'vzdump', 'userfilter' => 'root@pam', 'source' => 'all', 'since' => $since, 'limit' => 500,
+        ]);
+        if (! is_array($tasks)) {
+            throw new ProxmoxException('Invalid Proxmox task list.');
+        }
+
+        return array_values(array_filter(
+            array_map(
+                // Here Proxmox calls a task that has not ended RUNNING.
+                fn (array $task): ClusterTask => ClusterTask::fromArray(empty($task['endtime']) && ($task['status'] ?? null) === 'RUNNING' ? [...$task, 'status' => null] : $task),
+                ClusterResource::listOfArrays($tasks),
+            ),
+            fn (ClusterTask $task): bool => $task->type === 'vzdump' && $task->user === 'root@pam' && $task->upid !== '',
+        ));
     }
 
     /**

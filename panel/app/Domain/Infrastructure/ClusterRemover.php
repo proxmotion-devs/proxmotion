@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Infrastructure;
 
+use App\Domain\Backups\BackupJobCollector;
 use App\Domain\Errors\OperationErrors;
 use App\Domain\Notes\InternalNotes;
 use App\Enums\ServerStatus;
 use App\Models\AuditLog;
 use App\Models\Backup;
+use App\Models\BackupJob;
 use App\Models\Cluster;
 use App\Models\Notice;
 use App\Models\ProxmoxTemplate;
@@ -91,6 +93,10 @@ final readonly class ClusterRemover
 
         ProxmoxTemplate::query()->where('cluster_id', $locked->id)->delete();
         ServerDrift::query()->where('cluster_id', $locked->id)->delete();
+        foreach (BackupJob::query()->where('cluster_id', $locked->id)->get() as $job) {
+            Notice::query()->where('dedup_key', BackupJobCollector::key($job))->whereNull('resolved_at')->update(['resolved_at' => now()]);
+            $job->delete();
+        }
         InternalNotes::forget($locked);
 
         // Only its history is kept, never a way in.

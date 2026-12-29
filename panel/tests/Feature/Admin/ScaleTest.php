@@ -7,6 +7,7 @@ namespace Tests\Feature\Admin;
 use App\Domain\Networking\GenerateIpAddresses;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Models\BackupJob;
 use App\Models\CephCluster;
 use App\Models\Cluster;
 use App\Models\Extension;
@@ -49,7 +50,7 @@ class ScaleTest extends TestCase
     {
         foreach ([
             '/admin', '/admin/servers', '/admin/tasks', '/admin/clusters', '/admin/locations', '/admin/ip-pools', '/admin/packages',
-            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/maintenance-windows', '/admin/node-disks', '/admin/node-pools', '/admin/network-storages', '/admin/san', '/admin/ceph', '/admin/server-backups', '/admin/storage-capabilities', '/admin/storage', '/admin/errors', '/admin/activity',
+            '/admin/os-templates', '/admin/placement-groups', '/admin/apps', '/admin/drifts', '/admin/node-updates', '/admin/maintenance-windows', '/admin/node-disks', '/admin/node-pools', '/admin/network-storages', '/admin/san', '/admin/ceph', '/admin/server-backups', '/admin/backup-jobs', '/admin/storage-capabilities', '/admin/storage', '/admin/errors', '/admin/activity',
             '/admin/notifications', '/admin/servers/create', '/admin/servers/bulk/create', '/admin/servers/operations',
             '/admin/servers/operations/create?kind=move&node={node}', '/admin/reports/capacity', '/admin/reports/sellable', '/admin/reports/forecast',
             '/admin/reports/traffic', '/admin/reports/servers', '/admin/reports/operations', '/admin/search?search=example',
@@ -116,6 +117,11 @@ class ScaleTest extends TestCase
             (new NetworkStorage)->forceFill([
                 'cluster_id' => $cluster->id, 'name' => 'nas', 'type' => 'nfs', 'content' => ['backup'],
                 'server' => 'nas.example.com', 'target' => '/backups', 'nodes' => [],
+            ])->save();
+
+            (new BackupJob)->forceFill([
+                'cluster_id' => $cluster->id, 'node_id' => $nodes[0]?->id, 'kind' => BackupJob::REPLICATION, 'external_id' => '100-0',
+                'target' => 'pve2', 'guests' => [100], 'health' => 'warning', 'health_problems' => [], 'checked_at' => now(),
             ])->save();
 
             $extension = Extension::query()->where('key', 'scale')->first() ?? tap((new Extension)->forceFill([
