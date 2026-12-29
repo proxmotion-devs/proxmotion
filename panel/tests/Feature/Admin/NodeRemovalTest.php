@@ -154,6 +154,52 @@ class NodeRemovalTest extends AdminTestCase
         $this->assertModelExists($kept);
     }
 
+    public function test_a_removed_nodes_address_leaves_the_api_hosts()
+    {
+        $node = $this->goneNode();
+        $node->forceFill(['address' => '2001:db8::1', 'api_host' => 'old.example.com'])->save();
+        $other = Node::factory()->for($node->cluster)->create();
+        $other->forceFill(['address' => '203.0.113.12'])->save();
+        $node->cluster->update(['hosts' => ['203.0.113.11', '2001:DB8:0::1', 'OLD.example.com', '203.0.113.12', 'pve.example.com']]);
+
+        $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
+
+        $this->assertSame(['203.0.113.12', 'pve.example.com'], $node->cluster->refresh()->hosts);
+        $this->assertSame(['203.0.113.11', '2001:DB8:0::1', 'OLD.example.com'], AuditLog::query()->where('action', 'node.removed')->sole()->properties['api_hosts']);
+    }
+
+    public function test_the_last_api_host_and_an_address_another_node_has_stay()
+    {
+        $node = $this->goneNode();
+        $node->cluster->update(['hosts' => ['203.0.113.11']]);
+        $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
+        $this->assertSame(['203.0.113.11'], $node->cluster->refresh()->hosts);
+
+        $node = $this->goneNode();
+        $other = Node::factory()->for($node->cluster)->create();
+        $other->bridges()->forceCreate(['name' => 'vmbr0', 'is_active' => true, 'cidr' => '203.0.113.11/24']);
+        $node->cluster->update(['hosts' => ['203.0.113.11', '203.0.113.12']]);
+        $this->delete(route('admin.nodes.destroy', $node))->assertRedirect();
+        $this->assertSame(['203.0.113.11', '203.0.113.12'], $node->cluster->refresh()->hosts);
+    }
+
+    public function test_api_hosts_of_nodes_removed_before_are_dropped_by_the_upgrade()
+    {
+        $node = $this->goneNode();
+        $node->forceFill(['address' => '203.0.113.11'])->save();
+        $node->cluster->update(['hosts' => ['203.0.113.11', '203.0.113.12']]);
+        $node->delete();
+        $alone = $this->goneNode();
+        $alone->forceFill(['address' => '203.0.113.21'])->save();
+        $alone->cluster->update(['hosts' => ['203.0.113.21']]);
+        $alone->delete();
+
+        (require database_path('migrations/2027_02_23_000001_drop_api_hosts_of_removed_nodes.php'))->up();
+
+        $this->assertSame(['203.0.113.12'], $node->cluster->refresh()->hosts);
+        $this->assertSame(['203.0.113.21'], $alone->cluster->refresh()->hosts);
+    }
+
     public function test_a_gone_node_is_removed_and_its_terminated_servers_keep_it()
     {
         $location = Location::factory()->create();

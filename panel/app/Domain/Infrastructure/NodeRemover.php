@@ -7,6 +7,7 @@ namespace App\Domain\Infrastructure;
 use App\Domain\Networking\ProtectedAddresses;
 use App\Enums\ServerStatus;
 use App\Models\AuditLog;
+use App\Models\Cluster;
 use App\Models\IpAddress;
 use App\Models\Node;
 use App\Models\ProxmoxTemplate;
@@ -68,6 +69,7 @@ final readonly class NodeRemover
                             'name' => $locked->name,
                             'cluster' => $locked->cluster->name,
                             'addresses' => $addresses,
+                            'api_hosts' => $this->dropApiHosts($locked, $addresses),
                         ], $ipAddress);
 
                         $this->discard($locked);
@@ -77,6 +79,53 @@ final readonly class NodeRemover
         } catch (LockTimeoutException) {
             throw new NodeNotRemovable('This cluster is currently busy. Try again in a moment.');
         }
+    }
+
+    /**
+     * Take the node's addresses off the cluster's API hosts, or the panel would
+     * keep asking a machine that is gone. The last host always stays, and so
+     * does an address another node of the cluster has.
+     *
+     * @param  list<string>  $addresses
+     * @return list<string> the hosts taken off
+     */
+    private function dropApiHosts(Node $node, array $addresses): array
+    {
+        $cluster = Cluster::query()->whereKey($node->cluster_id)->lockForUpdate()->first();
+
+        if ($cluster === null) {
+            return [];
+        }
+
+        $others = $cluster->nodes()->whereKeyNot($node->id)->with('bridges')->get()->flatMap(fn (Node $other): array => $this->apiNames($other, $this->nodeAddresses($other)))->all();
+        $gone = array_diff($this->apiNames($node, $addresses), $others);
+        $dropped = array_values(array_filter($cluster->hosts, fn (string $host): bool => in_array(self::hostKey($host), $gone, true)));
+        $kept = array_values(array_diff($cluster->hosts, $dropped));
+
+        if ($dropped === [] || $kept === []) {
+            return [];
+        }
+
+        $cluster->update(['hosts' => $kept]);
+
+        return $dropped;
+    }
+
+    /**
+     * @param  list<string>  $addresses
+     * @return list<string>
+     */
+    private function apiNames(Node $node, array $addresses): array
+    {
+        return array_values(array_unique(array_map(self::hostKey(...), array_filter([...$addresses, (string) $node->api_host]))));
+    }
+
+    /** One spelling per host: IPv6 addresses have several, names ignore case. */
+    private static function hostKey(string $host): string
+    {
+        $packed = @inet_pton(trim($host, '[]'));
+
+        return $packed === false ? mb_strtolower($host) : (string) inet_ntop($packed);
     }
 
     /**
@@ -135,7 +184,7 @@ final readonly class NodeRemover
     {
         $addresses = [];
 
-        $candidates = array_map(fn ($cidr) => explode('/', (string) $cidr)[0], $node->bridges()->whereNotNull('cidr')->pluck('cidr')->all());
+        $candidates = array_map(fn ($cidr) => explode('/', (string) $cidr)[0], $node->bridges->pluck('cidr')->filter()->all());
         // The sync also reserves the node's own and its API address.
         $candidates[] = (string) $node->address;
         $candidates[] = (string) $node->api_host;
