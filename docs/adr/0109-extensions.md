@@ -269,3 +269,18 @@ package would prove nothing more, and its key would be one more secret to keep a
 - **The cost.** The catalog's key, which also signs releases, is now the only thing that protects these packages. It is held
   as a secret of the repository's workflows. Releases of the panel depend on the same key.
 - **Older betas** refuse a catalog that lists a publisher without a key and keep the list they have.
+
+## 14. Devices without a documented interface (1.1.0-beta.21)
+
+IBM IMM2 has no Redfish and an extension speaks only HTTP(S), so IPMI and SNMP are out of reach. The hardware
+monitor reads it through its web interface, which IBM does not document.
+
+- **Only what is known.** The reader uses the two answers that published clients of real devices read: the health of
+  each group of parts, and the disks. Temperatures, power, energy and serial numbers are not claimed.
+- **Asked before signing in.** The public sign-in page has to be an IMM2's. Other controllers have a sign-in at the same
+  path with few sessions, and a password must not be spent there.
+- **Two more headers.** Such pages may refuse a request without a `Referer` of their own or without the token `ST2` of the
+  session. An extension may now set both. It does not know the device's address and must not name another, so a
+  `Referer` is only a path, without placeholders, and the panel puts the device's address in front.
+- **The table of models** in the extension's README names the source of every row and says that none was tested on a
+  real device.

@@ -2894,8 +2894,10 @@ Automated tests cover constant power, resets, gaps, days and changes of the cloc
 Automated tests cover packages without a signature: refused outside the catalog, installed, repaired, updated and
 revoked through it. The extensions were run against recorded answers.
 
-- [ ] **EC1** — The published catalog downloaded by a panel, and both extensions installed from it in the browser.
+- [x] **EC1** — The published catalog downloaded by a panel, and both extensions installed from it in the browser.
+  Passed on 2026-12-29 (1.1.0-beta.20, development stack).
 - [ ] **EC2** — The hardware monitor against a real iDRAC, iLO and XClarity controller.
+  Also a real IMM2: signing in and out, a firmware with the session token, wrong passwords and full sessions.
 - [ ] **EC3** — QNAP NAS against a real QTS device: the state codes of volumes, two-step verification and signing out.
 
 ### 20.3 Totals with the audit
