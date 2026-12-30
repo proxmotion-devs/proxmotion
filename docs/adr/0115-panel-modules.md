@@ -1,0 +1,126 @@
+# ADR 0115 — Panel modules
+
+- **Status** Proposed on 2026-12-30 for [#546](https://github.com/proxmotion-devs/proxmotion/issues/546). It ships after
+  1.1.0. Phase 1 (§8) is what this ADR decides in detail.
+
+## 1. What a module is
+
+An extension (ADR 0109) reads devices and has no pages of its own. A **module** adds pages and routes to the panel: a
+report, a provider's own screen, an integration. Both travel in the same signed package and go through the same
+installation, catalog, update, rollback and removal. A package may be one of them or both.
+
+Nothing changes for device extensions: the contract of `collect()` and its process stay as they are.
+
+## 2. The module answers, the panel decides
+
+- **Backend.** A module's PHP runs in the separate process of ADR 0109 §3, once per request: no database, files, network,
+  commands, environment or Laravel. It asks the panel for what it needs through `Panel`, and the panel checks each call.
+- **Frontend.** A module brings built static files (Vue or anything else). They run in a sandboxed `iframe` without the
+  panel's origin, so they cannot read the panel's pages, cookies or CSRF token. They talk to the page around them, and
+  that page calls only the module's own routes.
+
+A module can therefore never do more than the administrator who uses it, and never more than its manifest declares.
+
+## 3. Manifest
+
+The extension API becomes `1.1`; panels with API 1.0 refuse such a package. With `module`, the keys `connection` and
+`requests` may be left out together; then the package has no devices.
+
+```json
+"module": {
+    "permissions": ["servers.view", "nodes.view"],
+    "routes": [
+        { "name": "report.show", "method": "GET", "path": "/reports/{id}" },
+        { "name": "note.save", "method": "POST", "path": "/notes", "manage": true }
+    ],
+    "pages": [
+        { "key": "overview", "path": "/", "title": { "en": "Overview", "tr": "Genel bakış" }, "entry": "ui/overview.js", "style": "ui/overview.css", "nav": true }
+    ]
+}
+```
+
+- `permissions`: the panel permissions its services need, from the list in §5. Shown before installation; a new version
+  that asks for more needs the same approval as new requests of an extension.
+- `routes`: at most 50. `method` is GET, POST, PUT, PATCH or DELETE. A path has fixed segments of `[a-z0-9-]` and
+  parameters `{name}`, each matching `[A-Za-z0-9_-]{1,64}`. Two routes may not match the same request. `manage` needs
+  `modules.act` (§4); every route that is not GET must have it.
+- `pages`: at most 20. `path` is `/` or fixed segments. `entry` is a JavaScript module and `style` a stylesheet of `ui/`.
+  `nav` puts the page into the menu.
+
+Package paths grow by `ui/` with `.js`, `.css`, `.svg`, `.png`, `.webp`, `.woff2` and `.json`, at most eight levels deep.
+
+## 4. Addresses and who may open them
+
+| Address | What |
+|---|---|
+| `/admin/modules/{extension}/{path?}` | a page of the module inside the panel's layout |
+| `/admin/modules/{extension}/-/api/{path}` | a route of the module, JSON only |
+| `/admin/modules/{extension}/-/frame/{page}` | the document in the frame |
+| `/module-files/{token}/{file}` | its files from `ui/`, compared with the package's list |
+
+New permissions: `modules.use` opens pages and GET routes, `modules.act` calls routes with `manage`. Owner and System
+administrator hold both by default. All routes sit behind the usual `auth`, `verified`, `2fa`, `admin.permission`
+and `admin.scope`. Browsers send no session cookie with what a frame without an origin loads, so its files carry a
+`token` in the address instead: encrypted, for one user, extension and version, valid for eight hours, and checked against
+the user's present rights each time. The files hold no data of the panel.
+
+A disabled, uninstalled or revoked extension, one with changed files and one that does not fit the panel answer 404 on
+every address and vanish from the menu at once. The panel looks this up on each request; nothing is registered in Laravel.
+
+## 5. What a module may ask the panel for
+
+Each call checks three things: the manifest lists the permission, the user holds it, and the records are in the user's
+resource scope. Phase 1 has:
+
+| Call | Permission |
+|---|---|
+| `servers(filters, page)`, `server(uuid)` | `servers.view` |
+| `nodes()` | `nodes.view` |
+| `clusters()` | `clusters.view` |
+| `locations()` | `locations.view` |
+| `user()`: name, language and the permissions the module declared | none |
+| `store->get/put/delete/list` | none; `put` and `delete` only from routes with `manage` |
+
+Answers are written by name from a fixed list of columns, never whole models, and never hold secrets, tokens, passwords,
+notes or a customer's billing identifiers. `store` keeps JSON values for the module in the panel's database: a key of
+at most 100 characters, 64 KB per value, 1,000 keys and 8 MB per module. Uninstalling keeps the values with the history of the devices;
+deleting the history deletes them.
+
+A request may take 15 seconds and 100 calls. A body may have 256 KB, an answer 2 MB. A module that crashes or
+is too slow answers 502 with a readable text; the panel goes on. Each call of a `manage` route is audited as
+`module.route_called` with module, route and result, never its body.
+
+## 6. The frame
+
+The document is written by the panel: a root element, the module's style and entry, and a small bridge
+(`resources/extensions/frame.js`). It is served with
+
+- `sandbox allow-scripts allow-forms` in the frame and in the policy, so the origin is opaque even when opened directly;
+- a policy that allows scripts, styles, images and fonts only from this module's own address and `data:` images, no inline
+  or evaluated scripts but the bridge, `connect-src 'none'`, `form-action 'none'`, `base-uri 'none'` and
+  `frame-ancestors 'self'`. The policy of the panel's page keeps the frame from being sent to another site.
+
+The bridge gives `window.proxmotion`:
+
+- `ready` — a promise of `{ page, locale, dark, theme: { css variables }, user }`;
+- `request(method, path, body?)` — calls a route of this module and resolves with its status and JSON;
+- `navigate(path)` — another page of this module; `resize(height)`; `toast(type, text)`.
+
+Messages carry a channel made for this frame (`MessageChannel`), not `*` broadcasts. The page around it checks shape and
+size of every message, builds the address itself from the module's key, and refuses paths with `..`, `//`, a scheme or a
+backslash. Texts from the module are shown as text, never as HTML.
+
+## 7. Not chosen
+
+- **Laravel packages with free routes and controllers**, as Blueprint does for Pterodactyl: one line could read
+  `APP_KEY`, every Proxmox token and every root password, and a fatal error or a slow query would take the panel down.
+  Anyone who needs that can keep a fork; it cannot be offered with one click in a hosting company's control plane.
+- **Vue components of a module inside the panel's own page:** they would run with the administrator's session.
+- **Raw database access:** see §5; `store` covers a module's own data.
+
+## 8. Phases
+
+1. Manifest, routes, pages, menu, the services of §5, the frame, guide and sample module.
+2. Dashboard widgets, scheduled routes, requests to hosts named in the manifest.
+3. Routes for API tokens under `/api/v1/modules/{extension}` with a scope of their own, and services that change servers
+   through the panel's own operations.
