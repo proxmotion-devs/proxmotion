@@ -263,4 +263,21 @@ class SpeedOverQuotaTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('server.throttled_mbps', 100)->where('server.port_speed_mbps', 1000));
     }
+
+    public function test_a_quota_raised_before_the_speed_is_lowered_counts(): void
+    {
+        $this->collect();
+        $raised = false;
+        Server::retrieved(function (Server $server) use (&$raised): void {
+            if (! $raised && $server->is($this->server)) {
+                $raised = true;
+                Server::query()->whereKey($server->id)->toBase()->update(['traffic_bytes' => 2 * 1000 ** 4]);
+            }
+        });
+        $this->collect(1001 * 1000 ** 3);
+
+        $this->assertTrue($raised);
+        $this->assertNull($this->server->refresh()->throttled_mbps);
+        $this->assertSame(0, $this->server->tasks()->count());
+    }
 }

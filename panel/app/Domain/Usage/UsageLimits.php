@@ -343,9 +343,14 @@ final readonly class UsageLimits
         }
 
         try {
-            $task = $this->tasks->start($server, $type, input: ['speed_mbps' => $speed], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], guard: function (Server $current) use ($speed): void {
+            $task = $this->tasks->start($server, $type, input: ['speed_mbps' => $speed], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], guard: function (Server $current) use ($speed, $wanted): void {
                 if ($speed !== null && $current->usage_exempt) {
                     throw new ProvisioningException('The server is exempt from usage limits.');
+                }
+
+                // As in act(): its quota was raised or removed since.
+                if ($wanted !== null && ($current->traffic_bytes === null || $wanted->value < $current->traffic_bytes)) {
+                    throw new ProvisioningException('The server is within its traffic quota again.');
                 }
             });
         } catch (ProvisioningException) {
