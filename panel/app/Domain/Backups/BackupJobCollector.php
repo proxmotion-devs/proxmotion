@@ -107,6 +107,9 @@ final readonly class BackupJobCollector
             $job ??= (new BackupJob)->forceFill(['cluster_id' => $cluster->id, 'kind' => BackupJob::BACKUP, 'external_id' => $config->id]);
             if ($job->schedule !== $config->schedule || ! $config->enabled) {
                 $job->forceFill(['due_at' => null, 'is_overdue' => false]);
+            } elseif ($job->is_overdue && $job->due_at !== null && $job->next_run_at?->isPast() && $job->next_run_at->greaterThan($job->due_at)) {
+                // The start after a missed one: a run that fails at once is found by it (jobByStart()).
+                $job->due_at = $job->next_run_at;
             }
             $job->forceFill([
                 'name' => $config->comment, 'schedule' => $config->schedule, 'enabled' => $config->enabled,
@@ -329,7 +332,8 @@ final readonly class BackupJobCollector
             if ($job->last_attempt_at?->greaterThanOrEqualTo($due->copy()->subMinutes(2))) {
                 $job->forceFill(['due_at' => $job->next_run_at, 'is_overdue' => false]);
             } elseif (! $hidden) {
-                $job->is_overdue = $due->copy()->addSeconds(self::OVERDUE_AFTER)->isPast();
+                // A missed start stays one until the job runs again.
+                $job->is_overdue = $job->is_overdue || $due->copy()->addSeconds(self::OVERDUE_AFTER)->isPast();
             }
         }
 

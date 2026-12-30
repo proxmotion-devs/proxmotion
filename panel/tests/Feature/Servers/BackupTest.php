@@ -426,6 +426,16 @@ class BackupTest extends TestCase
         }
     }
 
+    public function test_a_server_is_not_stopped_for_a_backup_on_a_storage_that_is_away()
+    {
+        $this->take();
+        $this->backupStorage->forceFill(['is_available' => false])->save();
+
+        $this->assertFalse(ServerBackups::describe($this->server->refresh())[0]['restorable']);
+        $this->expectException(BackupNotRestorable::class);
+        $this->backups()->restore($this->server, Backup::query()->sole(), $this->admin, null);
+    }
+
     public function test_a_backup_is_deleted_also_when_proxmox_no_longer_has_it()
     {
         $this->take('one');

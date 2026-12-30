@@ -74,8 +74,8 @@ final readonly class ServerBackups
     /**
      * Why the backup cannot be restored onto its server where it is now
      * (translatedMessage() for pages), or null: its node must reach the
-     * backup's storage, which a move to another node or cluster may have
-     * changed. $storages: the node's storages by name, when already loaded.
+     * backup's storage, which a move to another node or cluster, or a storage
+     * that is away, may have changed. $storages: the node's storages by name, when already loaded.
      *
      * @param  Collection<string, Storage>|null  $storages
      */
@@ -92,7 +92,7 @@ final readonly class ServerBackups
         $storage = $storages !== null
             ? $storages->get($backup->storage)
             : $server->node->storages()->where('name', $backup->storage)->first();
-        $reachable = $storage !== null && ($storage->is_shared || $backup->node_id === $server->node_id);
+        $reachable = $storage !== null && $storage->is_available && ($storage->is_shared || $backup->node_id === $server->node_id);
 
         return $reachable ? null : new BackupNotRestorable('The server\'s node cannot reach the storage of this backup.');
     }

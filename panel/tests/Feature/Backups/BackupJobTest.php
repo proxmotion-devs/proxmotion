@@ -225,6 +225,25 @@ class BackupJobTest extends TestCase
         $this->assertSame($reads, $this->logReads, 'The third task, at another time, is remembered.');
     }
 
+    public function test_a_run_that_fails_at_once_after_a_missed_start_is_found(): void
+    {
+        $this->jobs = [$this->job('nightly', $this->at('2027-03-02 01:00:00'), storage: 'nas')];
+        $this->sync();
+        $this->jobs = [$this->job('nightly', $this->at('2027-03-03 01:00:00'), storage: 'nas')];
+        $this->sync('2027-03-02 02:10:00');
+        $this->assertTrue($this->read()->is_overdue);
+
+        $this->jobs = [$this->job('nightly', $this->at('2027-03-04 01:00:00'), storage: 'nas')];
+        $this->sync('2027-03-03 01:00:01');
+        $this->assertTrue($this->read()->is_overdue, 'It has not run since.');
+        $start = $this->at('2027-03-03 01:00:03');
+        $offline = "could not activate storage 'nas': storage 'nas' is not online";
+        $this->logs[$this->vzdump('pve1', $start, $start, $offline)] = ["TASK ERROR: {$offline}"];
+        $this->sync('2027-03-03 01:05:00');
+
+        $this->assertSame([StorageHealth::Critical, false, $offline], [$this->read()->health, $this->read()->is_overdue, $this->read()->last_error]);
+    }
+
     public function test_a_planned_start_without_a_run_is_overdue_unless_the_panel_could_not_look(): void
     {
         $this->sync();
