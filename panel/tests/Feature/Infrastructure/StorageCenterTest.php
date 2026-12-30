@@ -86,12 +86,14 @@ class StorageCenterTest extends TestCase
     public function test_a_shared_storage_counts_once_and_history_adds_the_storages_up(): void
     {
         $ceph = $this->storage($this->pve1, 'ceph', 40, true);
-        $this->storage($this->pve2, 'ceph', 40, true);
+        $peer = $this->storage($this->pve2, 'ceph', 40, true);
         $local = $this->storage($this->pve1, 'local', 10);
         $gone = $this->storage($this->pve1, 'gone', 10, more: ['is_available' => false]);
         foreach (range(0, 20) as $day) {
             $this->sample($ceph, $day, 40 - $day);
         }
+        // Kept under another node's row while pve1 was away, as 1.0.9 did.
+        $this->sample($peer, 6, 34);
         $this->sample($local, 2, 10);
         $this->sample($gone, 2, 99);
         CapacityForecasts::forget();
