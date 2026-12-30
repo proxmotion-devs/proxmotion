@@ -85,7 +85,12 @@ function step(event: KeyboardEvent) {
                             <span class="font-mono">{{ target }}</span>
                         </template>
                         <template v-else>
-                            · {{ $t('Proxmotion is up to date') }}
+                            ·
+                            {{
+                                checked
+                                    ? $t('Proxmotion is up to date')
+                                    : $t('Not checked for updates yet')
+                            }}
                         </template>
                     </p>
                     <p class="text-sm text-muted-foreground">

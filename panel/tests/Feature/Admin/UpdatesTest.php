@@ -178,6 +178,7 @@ final class UpdatesTest extends AdminTestCase
     public function test_the_checks_see_a_fresh_verified_backup_and_running_operations(): void
     {
         config(['proxmotion.panel_backups.key' => BackupKeys::generate()]);
+        $this->assertSame('There is no panel backup yet. Back up now before the upgrade.', collect(app(UpgradePreflight::class)->check(null, []))->keyBy('key')['backup']['message']);
         $backup = new PanelBackup;
         $backup->forceFill(['uuid' => (string) Str::uuid(), 'kind' => 'manual', 'status' => 'succeeded', 'size_bytes' => 1024, 'panel_version' => '0.1.9-rc.5', 'verified_at' => now(), 'verify_ok' => true])->save();
         $task = new Task;

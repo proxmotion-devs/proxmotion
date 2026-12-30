@@ -307,6 +307,8 @@
     "Manual checks only": "Yalnızca elle kontrol",
     "Release channel preview": "Sürüm kanalı önizlemesi",
     "Proxmotion is up to date": "Proxmotion güncel",
+    "Not checked for updates yet": "Güncellemeler henüz kontrol edilmedi",
+    "There is no panel backup yet. Back up now before the upgrade.": "Henüz panel yedeği yok. Yükseltmeden önce şimdi yedekleyin.",
     "Update to :version": ":version sürümüne güncelle",
     "The panel will be unavailable during the upgrade.": "Yükseltme sırasında panel kullanılamayacak.",
     "One-click updates are not set up on this server yet.": "Bu sunucuda tek tıkla güncelleme henüz ayarlanmadı.",

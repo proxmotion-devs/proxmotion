@@ -150,7 +150,11 @@ final class UpgradePreflight
 
         // One that still runs has not failed; it is counted with the running operations.
         $latest = PanelBackup::query()->where('status', '!=', 'running')->latest('id')->first();
-        if ($latest === null || $latest->status !== 'succeeded') {
+        if ($latest === null) {
+            return $this->result('backup', 'Panel backup', 'warning', 'There is no panel backup yet. Back up now before the upgrade.');
+        }
+
+        if ($latest->status !== 'succeeded') {
             return $this->result('backup', 'Panel backup', 'warning', 'The newest panel backup did not succeed. Back up now before the upgrade.');
         }
         $taken = $latest->finished_at ?? $latest->created_at;
