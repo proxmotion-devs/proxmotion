@@ -673,6 +673,7 @@ export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
 export {
     useUpdates,
     type Props as UpdatesProps,
+    type UpdateState,
     type HostSoftwareView,
     type PreflightCheck,
     type PanelUpgradeRow,
