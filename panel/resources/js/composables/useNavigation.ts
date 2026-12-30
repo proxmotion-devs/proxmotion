@@ -1,4 +1,5 @@
 import type { AlertItem } from '@/types/dashboard';
+import type { SharedModule } from '@/types/navigation';
 import { usePage } from '@inertiajs/vue3';
 import { usePermissions } from '@/composables/usePanelContext';
 import { index as updates } from '@/routes/admin/updates';
@@ -52,6 +53,8 @@ export type NavigationItem = {
     permission?: string;
     href: { url: string; method: 'get' };
     badge?: string;
+    /** Third-party label already in the reader's language; shown as plain text. */
+    literal?: boolean;
     items?: NavigationItem[];
 };
 
@@ -336,6 +339,39 @@ export function useNavigation(): ComputedRef<NavigationGroup[]> {
                     { title: 'Help', href: help() },
                 ],
             },
+            {
+                title: 'Modules',
+                items: moduleItems(),
+            },
         ];
+    }
+
+    function moduleItems(): NavigationItem[] {
+        const modules = Array.isArray(page.props.modules)
+            ? (page.props.modules as SharedModule[])
+            : [];
+
+        return modules
+            .filter(
+                (module) =>
+                    Array.isArray(module.pages) && module.pages.length > 0,
+            )
+            .map((module) => ({
+                title: module.name,
+                href: { url: module.pages[0].href, method: 'get' as const },
+                literal: true,
+                ...(module.pages.length > 1
+                    ? {
+                          items: module.pages.map((entry) => ({
+                              title: entry.title,
+                              href: {
+                                  url: entry.href,
+                                  method: 'get' as const,
+                              },
+                              literal: true,
+                          })),
+                      }
+                    : {}),
+            }));
     }
 }

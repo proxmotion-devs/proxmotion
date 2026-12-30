@@ -1,11 +1,17 @@
+import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vite-plus/test';
+import Breadcrumbs from '@/components/Breadcrumbs.vue';
+import NavMain from '@/components/NavMain.vue';
+import { SidebarProvider } from '@/components/ui/sidebar';
 import {
     useMainNavigation,
     useMainNavigationGroups,
 } from '@/composables/useMainNavigation';
 import { toUrl } from '@/lib/utils';
+import type { SharedModule } from '@/types/navigation';
 
 const permissions = vi.hoisted(() => ({
+    modules: [] as SharedModule[],
     auth: {
         user: {
             permissions: [
@@ -38,7 +44,11 @@ const permissions = vi.hoisted(() => ({
 }));
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
-    usePage: () => ({ props: permissions }),
+    usePage: () => ({ url: '/admin', props: permissions }),
+    Link: {
+        props: ['href'],
+        template: '<a :href="href.url ?? href"><slot /></a>',
+    },
 }));
 
 describe('useMainNavigation', () => {
@@ -184,6 +194,117 @@ describe('useMainNavigation', () => {
             ]);
         } finally {
             permissions.auth.user.permissions = all;
+        }
+    });
+
+    it('adds a Modules group after Administration when shared modules exist and renders third-party names as literal text', () => {
+        permissions.modules = [
+            {
+                key: 'single',
+                name: 'Rack Inventory',
+                pages: [{ title: 'Overview', href: '/admin/modules/single' }],
+            },
+            {
+                key: 'multi',
+                name: 'Custom Billing',
+                pages: [
+                    { title: 'Summary', href: '/admin/modules/multi' },
+                    {
+                        title: 'Invoices',
+                        href: '/admin/modules/multi/invoices',
+                    },
+                ],
+            },
+        ];
+        try {
+            const groups = useMainNavigationGroups().value;
+            const modulesGroup = groups.at(-1);
+            expect(modulesGroup?.title).toBe('Modules');
+            expect(modulesGroup?.items).toHaveLength(2);
+
+            const [single, multi] = modulesGroup!.items;
+            expect(single.title).toBe('Rack Inventory');
+            expect(single.literal).toBe(true);
+            expect(single.icon).toBeDefined();
+            expect(toUrl(single.href)).toBe('/admin/modules/single');
+            expect(single.items).toBeUndefined();
+
+            expect(multi.title).toBe('Custom Billing');
+            expect(multi.literal).toBe(true);
+            expect(multi.icon).toBeDefined();
+            expect(toUrl(multi.href)).toBe('/admin/modules/multi');
+            expect(
+                multi.items?.map((item) => ({
+                    title: item.title,
+                    url: toUrl(item.href),
+                    literal: item.literal,
+                })),
+            ).toEqual([
+                {
+                    title: 'Summary',
+                    url: '/admin/modules/multi',
+                    literal: true,
+                },
+                {
+                    title: 'Invoices',
+                    url: '/admin/modules/multi/invoices',
+                    literal: true,
+                },
+            ]);
+
+            const knownKeys: Record<string, string> = {
+                Modules: 'Modüller',
+                Extensions: 'Eklentiler',
+            };
+            const strictTranslate = (key: string) => {
+                if (!Object.hasOwn(knownKeys, key)) {
+                    throw new Error(`Unexpected translation lookup: ${key}`);
+                }
+                return knownKeys[key];
+            };
+
+            const wrapper = mount(
+                {
+                    components: { SidebarProvider, NavMain, Breadcrumbs },
+                    setup() {
+                        return {
+                            groups: [modulesGroup!],
+                            breadcrumbs: [
+                                {
+                                    title: 'Extensions',
+                                    href: '/admin/extensions',
+                                },
+                                {
+                                    title: 'Custom Billing',
+                                    href: '/admin/modules/multi',
+                                    literal: true,
+                                },
+                                {
+                                    title: 'Invoices',
+                                    href: '/admin/modules/multi/invoices',
+                                    literal: true,
+                                },
+                            ],
+                        };
+                    },
+                    template:
+                        '<SidebarProvider default-open><NavMain :groups="groups" /><Breadcrumbs :breadcrumbs="breadcrumbs" /></SidebarProvider>',
+                },
+                {
+                    global: {
+                        mocks: { $t: strictTranslate },
+                    },
+                },
+            );
+
+            expect(wrapper.text()).toContain('Modüller');
+            expect(wrapper.text()).toContain('Rack Inventory');
+            expect(wrapper.text()).toContain('Custom Billing');
+            expect(wrapper.text()).toContain('Invoices');
+            expect(wrapper.text()).toContain('Eklentiler');
+            wrapper.unmount();
+        } finally {
+            permissions.modules = [];
         }
     });
 });

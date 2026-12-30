@@ -106,7 +106,11 @@ const rightNavItems: NavItem[] = [];
                                             :is="item.icon"
                                             class="h-5 w-5"
                                         />
-                                        {{ $t(item.title) }}
+                                        {{
+                                            item.literal
+                                                ? item.title
+                                                : $t(item.title)
+                                        }}
                                     </Link>
                                 </nav>
                                 <div class="flex flex-col space-y-4">
@@ -162,7 +166,11 @@ const rightNavItems: NavItem[] = [];
                                         :is="item.icon"
                                         class="mr-2 h-4 w-4"
                                     />
-                                    {{ $t(item.title) }}
+                                    {{
+                                        item.literal
+                                            ? item.title
+                                            : $t(item.title)
+                                    }}
                                 </Link>
                                 <div
                                     v-if="isCurrentUrl(item.href)"
