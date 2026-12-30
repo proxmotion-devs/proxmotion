@@ -325,6 +325,8 @@ final readonly class ClusterSynchronizer
                 continue;
             }
 
+            $node->forceFill(['bridges_read_at' => now()])->save();
+
             foreach ($nodeBridges as $info) {
                 $this->upsert($node->bridges(), ['name' => $info->name], [
                     'is_active' => $info->active,

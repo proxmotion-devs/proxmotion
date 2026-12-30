@@ -16,6 +16,7 @@ use App\Enums\UsageAction;
 use App\Enums\UsageKind;
 use App\Models\AuditLog;
 use App\Models\Server;
+use App\Models\Task;
 use App\Models\TrafficPeriod;
 use App\Models\UsageSample;
 use App\Models\UsageViolation;
@@ -255,6 +256,7 @@ final readonly class UsageLimits
                 $task = $this->tasks->start(
                     $server,
                     $suspend ? TaskType::Suspend : PowerAction::Shutdown->taskType(),
+                    input: ['usage_violation' => $violation->id],
                     // Only a server that is still active: one suspended, stopped by the billing
                     // system or terminated since the collection read it keeps its own state and cause.
                     allowedFrom: [ServerStatus::Active],
@@ -300,6 +302,29 @@ final readonly class UsageLimits
         ]);
     }
 
+    /**
+     * The panel's own suspension, shutdown or lower speed may have waited in the
+     * queue until the traffic period was over or the quota was raised.
+     *
+     * @throws ProvisioningException
+     */
+    public static function assertStillDue(Task $task): void
+    {
+        $id = $task->input['usage_violation'] ?? null;
+
+        if (! is_int($id)) {
+            return;
+        }
+
+        $violation = UsageViolation::query()->find($id);
+        $quota = $task->server->traffic_bytes;
+
+        if ($violation === null || $violation->resolved_at !== null || ($violation->kind === UsageKind::Traffic
+            && ($violation->period_start?->toDateString() !== TrafficPeriods::start()->toDateString() || $quota === null || $violation->value < $quota))) {
+            throw new ProvisioningException('The server is within its limits again, so nothing was done.');
+        }
+    }
+
     private function unsuspend(Server $server): void
     {
         try {
@@ -343,9 +368,14 @@ final readonly class UsageLimits
         }
 
         try {
-            $task = $this->tasks->start($server, $type, input: ['speed_mbps' => $speed], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], guard: function (Server $current) use ($speed): void {
+            $task = $this->tasks->start($server, $type, input: ['speed_mbps' => $speed, ...($wanted === null ? [] : ['usage_violation' => $wanted->id])], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], guard: function (Server $current) use ($speed, $wanted): void {
                 if ($speed !== null && $current->usage_exempt) {
                     throw new ProvisioningException('The server is exempt from usage limits.');
+                }
+
+                // As in act(): its quota was raised or removed since.
+                if ($wanted !== null && ($current->traffic_bytes === null || $wanted->value < $current->traffic_bytes)) {
+                    throw new ProvisioningException('The server is within its traffic quota again.');
                 }
             });
         } catch (ProvisioningException) {

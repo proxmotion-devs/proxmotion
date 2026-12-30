@@ -15,6 +15,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\TaskRunner;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Snapshots of a server's VM (docs/adr/0051 §3): disk and configuration, no
@@ -109,11 +110,15 @@ final readonly class ServerSnapshots
         // Proxmox's rules: a letter first, then letters, digits, "-" and "_", at most 40 characters.
         $name = 'pmx'.base_convert((string) now()->getTimestampMs(), 10, 36);
         $label = $label === null || trim($label) === '' ? null : trim($label);
-        $task = $this->tasks->start($server, TaskType::CreateSnapshot, $actor, input: ['name' => $name, 'label' => $label], allowedFrom: [ServerStatus::Active], guard: $slotsLeft);
 
-        AuditLog::record('server.snapshot_requested', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $name, 'label' => $label], $ipAddress);
+        // Together: a request that failed after the task was queued would be sent again.
+        return DB::transaction(function () use ($server, $actor, $name, $label, $slotsLeft, $ipAddress): Task {
+            $task = $this->tasks->start($server, TaskType::CreateSnapshot, $actor, input: ['name' => $name, 'label' => $label], allowedFrom: [ServerStatus::Active], guard: $slotsLeft);
 
-        return $task;
+            AuditLog::record('server.snapshot_requested', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $name, 'label' => $label], $ipAddress);
+
+            return $task;
+        }, attempts: 3);
     }
 
     /**
@@ -134,14 +139,17 @@ final readonly class ServerSnapshots
 
         self::assertRollback($server, $snapshot);
 
-        $task = $this->tasks->start($server, TaskType::RollbackSnapshot, $actor, input: ['snapshot' => $snapshot->uuid], allowedFrom: [ServerStatus::Active], guard: function (Server $current) use ($snapshot): void {
-            self::noAppScript($current);
-            self::assertRollback($current, $snapshot);
-        });
+        // Together: a request that failed after the task was queued would be sent again.
+        return DB::transaction(function () use ($server, $snapshot, $actor, $ipAddress): Task {
+            $task = $this->tasks->start($server, TaskType::RollbackSnapshot, $actor, input: ['snapshot' => $snapshot->uuid], allowedFrom: [ServerStatus::Active], guard: function (Server $current) use ($snapshot): void {
+                self::noAppScript($current);
+                self::assertRollback($current, $snapshot);
+            });
 
-        AuditLog::record('server.snapshot_rolled_back', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $snapshot->name, 'label' => $snapshot->label], $ipAddress);
+            AuditLog::record('server.snapshot_rolled_back', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $snapshot->name, 'label' => $snapshot->label], $ipAddress);
 
-        return $task;
+            return $task;
+        }, attempts: 3);
     }
 
     /**
@@ -155,11 +163,14 @@ final readonly class ServerSnapshots
             throw ProvisioningException::notWhile($server);
         }
 
-        $task = $this->tasks->start($server, TaskType::DeleteSnapshot, $actor, input: ['snapshot' => $snapshot->uuid], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended]);
+        // Together: a request that failed after the task was queued would be sent again.
+        return DB::transaction(function () use ($server, $snapshot, $actor, $ipAddress): Task {
+            $task = $this->tasks->start($server, TaskType::DeleteSnapshot, $actor, input: ['snapshot' => $snapshot->uuid], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended]);
 
-        AuditLog::record('server.snapshot_deleted', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $snapshot->name, 'label' => $snapshot->label], $ipAddress);
+            AuditLog::record('server.snapshot_deleted', $actor, $server, ['hostname' => $server->hostname, 'snapshot' => $snapshot->name, 'label' => $snapshot->label], $ipAddress);
 
-        return $task;
+            return $task;
+        }, attempts: 3);
     }
 
     /**

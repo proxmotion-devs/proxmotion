@@ -356,6 +356,8 @@ export async function connectUpstream(upstream, timeoutMs) {
 }
 
 function openSocket(url, upstream, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+
     return new Promise((resolve, reject) => {
         const socket = new WebSocket(url, ['binary'], {
             headers: { Authorization: upstream.authorization },
@@ -380,7 +382,7 @@ function openSocket(url, upstream, timeoutMs) {
             // relay() adds the real handler; until then an error must not crash the process.
             socket.on('error', () => {});
             try {
-                const flushTerminal = upstream.terminal ? await authenticateTerminal(socket, upstream.terminal, timeoutMs) : null;
+                const flushTerminal = upstream.terminal ? await authenticateTerminal(socket, upstream.terminal, Math.max(1, deadline - Date.now())) : null;
                 if (socket.readyState !== WebSocket.OPEN) {
                     throw new Error('Upstream console closed');
                 }

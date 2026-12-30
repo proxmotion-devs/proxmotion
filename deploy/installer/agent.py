@@ -120,8 +120,24 @@ class Agent:
              '/usr/bin/python3', '-I', '-B', '/usr/local/lib/proxmotion-agent/agent.py',
              '--run', operation], 30)
 
+    # What the operation's log says once nothing runs it any more.
+    gone = 'The upgrade ended without a result, for example because the server restarted. Run the upgrade again.'
+
+    def alive(self, operation):
+        # An ended unit is collected, and systemd calls a unit it does not know inactive.
+        state = run(['/usr/bin/systemctl', 'show', 'proxmotion-upgrade-' + operation, '--property=ActiveState', '--value'])
+        return state.strip() not in ('inactive', 'failed')
+
     def reconcile(self, operation):
-        return self.read('operation-' + operation)
+        entry = self.read('operation-' + operation)
+        if entry['phase'] in ('queued', 'running') and not self.alive(operation):
+            # It may have ended between the two looks.
+            entry = self.read('operation-' + operation)
+            if entry['phase'] in ('queued', 'running'):
+                entry.update(phase='failed', exit_status=1, finished_at=int(time.time()),
+                             logs=entry['logs'] + [self.gone])
+                self.save('operation-' + operation, entry)
+        return entry
 
     def checked(self, version, now):
         # The Updates page asks on every visit; a release's signature does not change.
@@ -293,17 +309,11 @@ class ComposeAgent(Agent):
              *(argument for name, value in environment.items() for argument in ('--env', name + '=' + value)),
              image, '--run', operation], 60)
 
-    def reconcile(self, operation):
-        entry = self.read('operation-' + operation)
-        if entry['phase'] in ('queued', 'running') and not run(
-                [self.docker, 'ps', '--quiet', '--filter', 'name=^/?proxmotion-upgrade-' + operation + '$']).strip():
-            # It may have ended between the two looks.
-            entry = self.read('operation-' + operation)
-            if entry['phase'] in ('queued', 'running'):
-                entry.update(phase='failed', exit_status=1, finished_at=int(time.time()),
-                             logs=entry['logs'] + ['The container that ran the upgrade is gone. Run the upgrade again.'])
-                self.save('operation-' + operation, entry)
-        return entry
+    gone = 'The container that ran the upgrade is gone. Run the upgrade again.'
+
+    def alive(self, operation):
+        return bool(run([self.docker, 'ps', '--quiet', '--filter',
+                         'name=^/?proxmotion-upgrade-' + operation + '$']).strip())
 
     def observe(self):
         environment, _ = self.itself()

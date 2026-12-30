@@ -19,6 +19,7 @@ use App\Provisioning\Exceptions\TaskAlreadyRunning;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use SensitiveParameter;
+use Throwable;
 
 /**
  * Creates a Task for a server operation and queues it.
@@ -136,9 +137,21 @@ final class TaskRunner
 
         if ($dispatch) {
             // Inside a transaction, a worker must not pick the task up before the data it needs is committed.
-            RunServerTask::dispatch($task)->afterCommit();
+            DB::afterCommit(fn () => self::publish($task));
         }
 
         return $task;
+    }
+
+    /** Hand a saved task to a worker. */
+    public static function publish(Task $task): void
+    {
+        try {
+            RunServerTask::dispatch($task);
+        } catch (Throwable $e) {
+            // The task is saved and tasks:redispatch queues it again. An error here would
+            // tell a billing system to send its request a second time.
+            report($e);
+        }
     }
 }

@@ -38,6 +38,16 @@ final class UserAccess
             throw new AccessRefused('You can only grant permissions you hold yourself.');
         }
 
+        // Taking back a deny gives the permission when the role or an allow holds it.
+        $granted = [...($role?->grants() ?? []), ...$allow];
+        $lifted = array_values(array_filter(
+            Permission::fromValues($target->permissions_deny ?? []),
+            fn (Permission $p): bool => ! in_array($p, $deny, true) && in_array($p, $granted, true),
+        ));
+        if (! $this->grants->mayAllow($actor, $lifted)) {
+            throw new AccessRefused('You can only grant permissions you hold yourself.');
+        }
+
         if ($scopeAll && ! $target->scope_all && ! $actor->hasUnrestrictedScope()) {
             throw new AccessRefused('Only administrators who see the whole infrastructure can give that scope.');
         }

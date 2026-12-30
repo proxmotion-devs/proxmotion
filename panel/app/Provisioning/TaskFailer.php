@@ -47,6 +47,30 @@ final class TaskFailer
      */
     public function fail(Task $task, string $message, ?Throwable $cause = null): void
     {
+        $this->end($task, $message);
+        $this->stopBackup($task);
+        app(OperationErrors::class)->taskFailed($task, $message, $cause);
+        $this->notify($task);
+
+        if ($task->type === TaskType::CreateBackup && ($task->input['kind'] ?? null) === BackupKind::Scheduled->value) {
+            $this->notifier->backupFailed($task);
+        } else {
+            $this->notifier->taskFailed($task);
+        }
+    }
+
+    /**
+     * End a task that came back with a restored panel database. What became of
+     * it since is not known, so nobody is told it failed, and an archive its
+     * backup wrote stays where it is.
+     */
+    public function interrupt(Task $task, string $message): void
+    {
+        $this->end($task, $message);
+    }
+
+    private function end(Task $task, string $message): void
+    {
         // The pipeline may have failed while saving these models: drop what it
         // left unsaved, or the same error would stop the task from ending.
         $task->discardChanges();
@@ -85,15 +109,6 @@ final class TaskFailer
 
         rescue(fn () => TaskDetails::finish($task));
         $this->failQueuedApp($task, $message);
-        $this->stopBackup($task);
-        app(OperationErrors::class)->taskFailed($task, $message, $cause);
-        $this->notify($task);
-
-        if ($task->type === TaskType::CreateBackup && ($task->input['kind'] ?? null) === BackupKind::Scheduled->value) {
-            $this->notifier->backupFailed($task);
-        } else {
-            $this->notifier->taskFailed($task);
-        }
     }
 
     private static function replacedDisk(Task $task): bool
@@ -187,11 +202,11 @@ final class TaskFailer
      */
     private function stopBackup(Task $task): void
     {
-        $upid = $task->stageValue('upid');
+        $upid = $task->stage === 'record' ? $task->input['vzdump'] ?? null : $task->stageValue('upid');
 
         // Only vzdump's: the prune stage keeps the UPID of a delete there, possibly
         // on another cluster (a backup taken before a move).
-        if ($task->type !== TaskType::CreateBackup || $task->stage !== 'backup' || ! is_string($upid)) {
+        if ($task->type !== TaskType::CreateBackup || ! in_array($task->stage, ['backup', 'record'], true) || ! is_string($upid)) {
             return;
         }
 

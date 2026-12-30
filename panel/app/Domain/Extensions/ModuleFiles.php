@@ -25,7 +25,7 @@ final class ModuleFiles
 
     public static function extension(string $token, ?User $visitor): Extension
     {
-        abort_unless(preg_match('/\A[A-Za-z0-9_-]{1,2048}\z/', $token), 404);
+        abort_unless(preg_match('/\A[A-Za-z0-9_-]{1,2048}\z/', $token) === 1, 404);
         try {
             $data = json_decode(Crypt::decryptString(strtr($token, '-_', '+/')), true, 4);
         } catch (DecryptException) {

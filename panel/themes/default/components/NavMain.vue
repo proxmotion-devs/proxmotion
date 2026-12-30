@@ -54,9 +54,7 @@ const subItem = `h-8 ${focusRing}`;
         <SidebarMenu>
             <template
                 v-for="item in group.items"
-                :key="
-                    typeof item.href === 'string' ? item.href : item.href.url
-                "
+                :key="typeof item.href === 'string' ? item.href : item.href.url"
             >
                 <Collapsible
                     v-if="

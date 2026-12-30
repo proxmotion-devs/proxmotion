@@ -594,6 +594,15 @@ export const screens: readonly ScreenSpec[] = [
         tests: ['resources/js/screens/admin/devices/Index.test.ts'],
     },
     {
+        page: 'admin/modules/Show',
+        phase: 3,
+        scope: 'One page of an installed module in its sandboxed frame.',
+        state: 'covered',
+        sdk: ['useModulePage'],
+        fixture: 'themes/compass/pages/admin/modules/Show.vue',
+        tests: ['resources/js/screens/admin/modules/Show.test.ts'],
+    },
+    {
         page: 'admin/extensions/Show',
         phase: 3,
         scope: 'One extension: enabling, uninstalling, its devices and the history an uninstalled one left.',

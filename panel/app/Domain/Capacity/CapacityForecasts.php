@@ -103,19 +103,27 @@ final class CapacityForecasts
         $series = Cache::remember(self::CACHE_KEY, 3600, function (): array {
             $today = PanelTime::local(now())->startOfDay();
             $grouped = [];
+            $shared = CapacityHistory::sharedStorages();
+            $disks = [CapacityResource::DiskBooked->value, CapacityResource::DiskUsed->value];
 
             foreach (CapacitySample::query()->where('day', '>=', $today->subDays(self::DAYS)->toDateString())
-                ->orderBy('day')->toBase()->select(['day', 'resource', 'subject_id', 'used', 'capacity'])->cursor() as $sample) {
-                $key = "{$sample->resource}:{$sample->subject_id}";
-                $grouped[$key] ??= [(string) $sample->resource, (int) $sample->subject_id, []];
-                $grouped[$key][2][] = [
-                    'day' => intdiv(Carbon::parse(substr((string) $sample->day, 0, 10), 'UTC')->getTimestamp(), 86400),
+                ->orderBy('day')->orderByDesc('subject_id')->toBase()->select(['day', 'resource', 'subject_id', 'used', 'capacity'])->cursor() as $sample) {
+                $subject = (int) $sample->subject_id;
+                $subject = in_array($sample->resource, $disks, true) ? $shared[$subject] ?? $subject : $subject;
+                $key = "{$sample->resource}:{$subject}";
+                $grouped[$key] ??= [(string) $sample->resource, $subject, []];
+                $day = intdiv(Carbon::parse(substr((string) $sample->day, 0, 10), 'UTC')->getTimestamp(), 86400);
+                // A shared storage counts once a day: the standing row, the lowest id, comes last.
+                $grouped[$key][2][$day] = [
+                    'day' => $day,
                     'used' => (float) $sample->used,
                     'capacity' => (float) $sample->capacity,
                 ];
             }
 
             $oldest = intdiv(Carbon::parse($today->toDateString(), 'UTC')->getTimestamp(), 86400) - self::STALE_DAYS;
+
+            $grouped = array_map(fn (array $one): array => [$one[0], $one[1], array_values($one[2])], $grouped);
 
             return array_values(array_filter($grouped, fn (array $one) => $one[2][count($one[2]) - 1]['day'] >= $oldest));
         });

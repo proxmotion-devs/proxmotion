@@ -10,15 +10,25 @@ use App\Domain\Installation\UpgradeHistory;
 use App\Domain\PanelBackups\BackupCipher;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\PanelBackups\DatabaseDump;
+use App\Domain\PanelBackups\InterruptedWork;
 use App\Domain\PanelBackups\PanelBackupFailed;
 use App\Domain\PanelBackups\PanelBackups;
 use App\Domain\PanelBackups\PanelBackupStore;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\BulkItemStatus;
+use App\Enums\BulkOperationKind;
+use App\Enums\BulkOperationStatus;
+use App\Enums\ServerStatus;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Models\AuditLog;
+use App\Models\BulkOperation;
 use App\Models\Location;
 use App\Models\PanelBackup;
 use App\Models\PanelUpgrade;
+use App\Models\ProvisioningBatch;
 use App\Models\Server;
+use App\Models\Task;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -230,8 +240,12 @@ class PanelBackupsTest extends TestCase
         Storage::disk('local')->put('branding/logo.png', 'new-logo');
         Storage::disk('local')->put('branding/extra.png', 'extra');
 
-        $this->backups()->restore((string) $backup->path(), $user);
+        $steps = [];
+        $this->backups()->restore((string) $backup->path(), $user, progress: function (string $step) use (&$steps): void {
+            $steps[] = $step;
+        });
 
+        $this->assertContains('Ending what was under way when the backup was taken', $steps);
         $this->assertSame(['Kept'], DB::table('locations')->pluck('name')->all());
         $this->assertSame('old-logo', Storage::disk('local')->get('branding/logo.png'));
         $this->assertFalse(Storage::disk('local')->exists('branding/extra.png'));
@@ -550,5 +564,40 @@ class PanelBackupsTest extends TestCase
             'from_version' => $from, 'to_version' => $to, 'status' => $status, 'migrations' => $backup === null ? 0 : 1,
             'backup_uuid' => $backup, 'started_at' => now(), 'finished_at' => now(),
         ])->save();
+    }
+
+    public function test_what_came_back_with_a_backup_does_not_run_again(): void
+    {
+        $user = User::factory()->create();
+        $task = function (Server $server, TaskType $type, TaskStatus $status): Task {
+            $task = new Task;
+            $task->forceFill(['server_id' => $server->id, 'type' => $type, 'status' => $status, 'steps' => [], 'secret' => 'root-password', 'dispatch_due_at' => now()])->save();
+
+            return $task;
+        };
+        $reinstalled = Server::factory()->create(['status' => ServerStatus::Reinstalling]);
+        $reinstall = $task($reinstalled, TaskType::Reinstall, TaskStatus::Queued);
+        $started = Server::factory()->create(['status' => ServerStatus::Active]);
+        $start = $task($started, TaskType::Start, TaskStatus::Running);
+        $done = $task($started, TaskType::Reboot, TaskStatus::Succeeded);
+        $operation = new BulkOperation;
+        $operation->forceFill(['user_id' => $user->id, 'request_uuid' => (string) Str::uuid(), 'kind' => BulkOperationKind::Power, 'status' => BulkOperationStatus::Running, 'options' => [], 'concurrency' => 1])->save();
+        $operation->items()->forceCreate(['position' => 1, 'server_id' => $started->id, 'hostname' => $started->hostname, 'status' => BulkItemStatus::Pending]);
+        $batch = ProvisioningBatch::query()->create(['user_id' => $user->id, 'request_uuid' => (string) Str::uuid(), 'configuration' => [], 'quantity' => 1]);
+        $batch->items()->create(['position' => 1]);
+
+        $this->assertSame(2, app(InterruptedWork::class)->end());
+
+        foreach ([$reinstall, $start] as $ended) {
+            $this->assertSame(TaskStatus::Failed, $ended->refresh()->status);
+            $this->assertSame(InterruptedWork::MESSAGE, $ended->error);
+            $this->assertNull($ended->secret);
+        }
+        $this->assertSame(TaskStatus::Succeeded, $done->refresh()->status);
+        $this->assertSame(ServerStatus::Error, $reinstalled->refresh()->status);
+        $this->assertSame(ServerStatus::Active, $started->refresh()->status);
+        $this->assertSame(BulkOperationStatus::Cancelled, $operation->refresh()->status);
+        $this->assertSame(BulkItemStatus::Cancelled, $operation->items()->sole()->status);
+        $this->assertSame(InterruptedWork::MESSAGE, $batch->items()->sole()->error);
     }
 }

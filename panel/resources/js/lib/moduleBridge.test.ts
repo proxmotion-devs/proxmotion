@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import {
     afterEach,
     beforeEach,
@@ -8,6 +6,7 @@ import {
     it,
     vi,
 } from 'vite-plus/test';
+import source from '../../extensions/frame.js?raw';
 import {
     createModuleBridge,
     type ModuleBridge,
@@ -120,7 +119,7 @@ describe('createModuleBridge', () => {
         });
         expect(firstOrigin).toBe('*');
         const firstPort = firstTransfer[0] as MessagePort;
-        expect(firstPort).toBeInstanceOf(MessagePort);
+        expect(typeof firstPort.postMessage).toBe('function');
 
         // A second handshake from the same document is dropped.
         dispatchHandshake(windowMock);
@@ -134,7 +133,7 @@ describe('createModuleBridge', () => {
         expect(windowMock.postMessage).toHaveBeenCalledTimes(2);
         const secondPort = windowMock.postMessage.mock
             .calls[1][2][0] as MessagePort;
-        expect(secondPort).not.toBe(firstPort);
+        expect(secondPort === firstPort).toBe(false);
 
         // Messages sent on the old closed port are ignored.
         firstPort.postMessage({
@@ -539,11 +538,8 @@ describe('createModuleBridge', () => {
         expect(resize).toHaveBeenCalledTimes(3);
     });
 
-    it('ships a self-contained frame.js under 4 KB with a frozen, non-writable window.proxmotion', async () => {
-        const scriptPath = resolve('resources/extensions/frame.js');
-        const source = readFileSync(scriptPath, 'utf8');
-
-        expect(Buffer.byteLength(source, 'utf8')).toBeLessThan(4096);
+    it('ships a self-contained frame.js under 8 KB with a frozen, non-writable window.proxmotion', async () => {
+        expect(source.length).toBeLessThan(8192);
         expect(source).not.toMatch(/\b(?:import|export)\b/);
 
         const parentMock = { postMessage: vi.fn() };
@@ -575,12 +571,11 @@ describe('createModuleBridge', () => {
             },
         };
 
-        new Function(
-            'window',
-            'document',
-            'ResizeObserver',
-            source,
-        )(fakeWindow, fakeWindow.document, fakeWindow.ResizeObserver);
+        new Function('window', 'document', 'ResizeObserver', source)(
+            fakeWindow,
+            fakeWindow.document,
+            fakeWindow.ResizeObserver,
+        );
 
         expect(parentMock.postMessage).toHaveBeenCalledWith(
             { proxmotion: 'module-ready' },

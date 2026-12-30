@@ -143,7 +143,7 @@ it('sets literal breadcrumbs for the module and page under Extensions', () => {
     scope.stop();
 });
 
-it('transitions from loading to failed after 15 s and reloads on loadAgain', () => {
+it('transitions from loading to failed after 15 s and reloads on loadAgain', async () => {
     const scope = effectScope();
     const { iframe, contentWindow } = makeFrame();
     let page!: ReturnType<typeof useModulePage>;
@@ -169,6 +169,7 @@ it('transitions from loading to failed after 15 s and reloads on loadAgain', () 
 
     // Load again starts a fresh handshake attempt.
     page.loadAgain();
+    await nextTick();
     expect(page.state.value).toBe('loading');
     expect(page.attempt.value).toBe(1);
     expect(iframe.src).toContain('/admin/modules/ups/-/frame/reports');

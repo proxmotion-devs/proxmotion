@@ -20,7 +20,7 @@ class VerifyPanelBackup extends Command
     public function handle(PanelBackups $backups): int
     {
         $reference = $this->text($this->argument('backup'));
-        $backup = PanelBackup::query()->where('uuid', $reference)->first();
+        $backup = PanelBackup::query()->where('uuid', $reference)->orWhere('file', $reference)->first();
 
         try {
             if ($backup !== null) {

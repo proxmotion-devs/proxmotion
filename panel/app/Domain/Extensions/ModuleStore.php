@@ -20,7 +20,7 @@ final readonly class ModuleStore
 
     private static function keyHash(string $key): string
     {
-        abort_unless(preg_match('/\A[^\x00-\x1f\x7f]{1,100}\z/u', $key), 422);
+        abort_unless(preg_match('/\A[^\x00-\x1f\x7f]{1,100}\z/u', $key) === 1, 422);
 
         return hash('sha256', $key);
     }

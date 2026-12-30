@@ -295,10 +295,13 @@ class ModuleTest extends ExtensionTestCase
     {
         $extension = $this->install($this->module());
         $asset = $this->asset($extension);
-        $hidden = function () use ($asset): void {
+        $closed = function () use ($asset): void {
             foreach ([self::BASE, self::FRAME, self::API.'/read/user', $asset] as $url) {
                 $this->getJson($url)->assertNotFound();
             }
+        };
+        $hidden = function () use ($closed): void {
+            $closed();
             $this->get('/admin/help')->assertInertia(fn (Assert $page) => $page->where('modules', []));
         };
         $extensions = app(Extensions::class);
@@ -315,7 +318,8 @@ class ModuleTest extends ExtensionTestCase
         $file = $this->packages->path($extension->key, '1.0.0').'/ui/app.js';
         chmod($file, 0600);
         File::put($file, 'changed');
-        $hidden();
+        // The menu, on every page, does not read the files.
+        $closed();
         $extensions->repair($extension);
         $this->get($asset)->assertOk();
         $extensions->uninstall($extension);

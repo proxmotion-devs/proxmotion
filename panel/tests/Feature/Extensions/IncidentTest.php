@@ -15,6 +15,7 @@ use App\Models\ExtensionDevice;
 use App\Models\NetworkStorage;
 use App\Models\Node;
 use App\Models\Notice;
+use App\Models\NoticeDelivery;
 use App\Models\Storage;
 use App\Models\User;
 use App\Notifications\AdminAlert;
@@ -206,5 +207,18 @@ final class IncidentTest extends ExtensionTestCase
         $this->assertStringNotContainsString('storage nas', implode(' ', $notice->alert('new', AccessScope::for($far), $far)->paragraphs()));
         $near = $this->staff([Permission::ExtensionsView, Permission::NodesView], $this->node);
         $this->assertStringContainsString('storage nas', implode(' ', $notice->alert('new', AccessScope::for($near), $near)->paragraphs()));
+    }
+
+    public function test_whoever_the_storage_message_did_not_reach_hears_of_the_job_during_the_outage(): void
+    {
+        $admin = User::query()->firstOrFail();
+        $this->lose();
+        $this->assertTrue($this->jobFails()->is_held);
+        NoticeDelivery::query()->where('notice_id', $this->notice(NotificationEvent::StorageUnhealthy)->id)->update(['status' => 'failed']);
+
+        $this->assertSame(1, app(Notices::class)->release());
+        $this->assertSame(0, app(Notices::class)->release());
+        $this->assertSame(['new'], $this->told($admin, NotificationEvent::BackupJobUnhealthy));
+        $this->assertFalse($this->notice(NotificationEvent::BackupJobUnhealthy)->is_held);
     }
 }

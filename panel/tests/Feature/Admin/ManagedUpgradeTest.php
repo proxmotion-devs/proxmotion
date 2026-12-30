@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use ReflectionMethod;
 use RuntimeException;
 
 /** Installing an update through the host agent (ADR 0072), with the agent faked. */
@@ -165,6 +166,37 @@ final class ManagedUpgradeTest extends AdminTestCase
         $this->post('/admin/updates/install', $this->form())->assertSessionHasErrors('target');
 
         Queue::assertPushed(SubmitHostUpgrade::class, 1);
+    }
+
+    public function test_an_upgrade_whose_job_was_lost_is_followed_again(): void
+    {
+        Queue::fake();
+        $this->post('/admin/updates/install', $this->form())->assertSessionHasNoErrors();
+        $upgrade = HostUpgrade::query()->sole();
+
+        app(ManagedUpgrades::class)->resume();
+        Queue::assertPushed(SubmitHostUpgrade::class, 1);
+
+        foreach (['queued' => 2, 'running' => 3, 'succeeded' => 3] as $status => $jobs) {
+            $upgrade->forceFill(['status' => $status])->save();
+            HostUpgrade::query()->toBase()->update(['updated_at' => now()->subMinutes(4)]);
+            app(ManagedUpgrades::class)->resume();
+            app(ManagedUpgrades::class)->resume();
+            Queue::assertPushed(SubmitHostUpgrade::class, $jobs);
+        }
+    }
+
+    public function test_the_end_of_an_upgrade_two_jobs_follow_is_recorded_once(): void
+    {
+        $this->post('/admin/updates/install', $this->form())->assertRedirect();
+        $upgrade = HostUpgrade::query()->sole();
+        $finish = new ReflectionMethod(SubmitHostUpgrade::class, 'finish');
+
+        // The slower job read the upgrade before the other one ended it.
+        $finish->invoke(new SubmitHostUpgrade($upgrade->id), $upgrade->forceFill(['status' => 'running']), 'failed', null, null);
+
+        $this->assertSame('succeeded', HostUpgrade::query()->sole()->status);
+        $this->assertFalse(AuditLog::query()->where('action', 'panel.upgrade_failed')->exists());
     }
 
     public function test_a_failed_start_fails_the_upgrade(): void

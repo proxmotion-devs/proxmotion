@@ -106,7 +106,11 @@ function selectTab(value: string) {
                     </div>
                 </template>
                 <p v-else-if="!upgrading" class="text-base font-medium">
-                    {{ $t('Proxmotion is up to date') }}
+                    {{
+                        checked
+                            ? $t('Proxmotion is up to date')
+                            : $t('Not checked for updates yet')
+                    }}
                 </p>
             </div>
             <ManagedUpgrade

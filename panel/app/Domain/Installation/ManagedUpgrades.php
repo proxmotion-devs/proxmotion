@@ -42,4 +42,18 @@ class ManagedUpgrades
             SubmitHostUpgrade::dispatch($upgrade->id);
         });
     }
+
+    /**
+     * Follows upgrades whose job was lost, e.g. with Redis when the server lost
+     * its power: left open, one would block every later upgrade. The agent knows
+     * how one that started ended; one still queued starts nothing once its
+     * confirmation is too old.
+     */
+    public function resume(): void
+    {
+        foreach (HostUpgrade::query()->whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subMinutes(3))->get() as $upgrade) {
+            $upgrade->touch();
+            SubmitHostUpgrade::dispatch($upgrade->id);
+        }
+    }
 }

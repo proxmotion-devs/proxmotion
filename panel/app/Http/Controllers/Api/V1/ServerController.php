@@ -23,6 +23,7 @@ use App\Http\Requests\PrimaryAddressRequest;
 use App\Http\Resources\Api\V1\ServerResource;
 use App\Models\AuditLog;
 use App\Models\Server;
+use App\Models\Task;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Exceptions\TaskAlreadyRunning;
 use App\Provisioning\PrimaryAddressChanger;
@@ -34,6 +35,7 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -271,16 +273,20 @@ class ServerController extends ApiController
         }
 
         try {
-            $task = $this->tasks->start($server, $type, $this->token($request), allowedFrom: $allowedFrom, guard: $guard);
+            $task = DB::transaction(function () use ($request, $server, $type, $allowedFrom, $auditAction, $queued, $guard): Task {
+                $task = $this->tasks->start($server, $type, $this->token($request), allowedFrom: $allowedFrom, guard: $guard);
+
+                if ($queued !== null) {
+                    $queued();
+                }
+
+                AuditLog::record($auditAction, $this->token($request), $server, ['hostname' => $server->hostname], $request->ip());
+
+                return $task;
+            }, attempts: 3);
         } catch (ProvisioningException $e) {
             return $this->conflict($e->translatedMessage());
         }
-
-        if ($queued !== null) {
-            $queued();
-        }
-
-        AuditLog::record($auditAction, $this->token($request), $server, ['hostname' => $server->hostname], $request->ip());
 
         return $this->accepted($task);
     }

@@ -22,18 +22,15 @@ final readonly class Modules
         $extensions = Extension::query()->installed()->whereNull('disabled_at')->orderBy('name')
             ->with(['currentVersion' => fn ($query) => $query->select(ExtensionVersion::LISTED)])->get();
         foreach ($extensions as $extension) {
-            $package = $this->available($extension, true);
-            if ($package === null) {
-                continue;
-            }
             $pages = [];
-            foreach ($package->manifest->module->pages ?? [] as $page) {
+            $manifest = $this->runs($extension, true);
+            foreach ($manifest->module->pages ?? [] as $page) {
                 if ($page['nav']) {
                     $pages[] = ['title' => self::title($page), 'href' => self::href($extension, $page['path'])];
                 }
             }
-            if ($pages !== []) {
-                $items[] = ['key' => $extension->key, 'name' => $package->manifest->name, 'pages' => $pages];
+            if ($manifest !== null && $pages !== []) {
+                $items[] = ['key' => $extension->key, 'name' => $manifest->name, 'pages' => $pages];
             }
         }
 
@@ -44,20 +41,28 @@ final readonly class Modules
     {
         $extension->loadMissing(['currentVersion' => fn ($query) => $query->select(ExtensionVersion::LISTED)]);
 
-        return $this->available($extension, false) ?? abort(404);
+        try {
+            $package = $this->runs($extension, false) === null || $extension->currentVersion === null
+                ? null : $this->extensions->checked($extension->currentVersion, $extension->key);
+        } catch (Throwable) {
+            $package = null;
+        }
+
+        return $package ?? abort(404);
     }
 
-    private function available(Extension $extension, bool $menu): ?ExtensionPackage
+    /** The menu is on every page, so it reads only the manifest the database keeps; opening a page checks the files. */
+    private function runs(Extension $extension, bool $menu): ?ExtensionManifest
     {
         try {
             $version = $extension->currentVersion;
             $manifest = $version?->parsedManifest();
-            if ($version === null || $manifest?->module === null || ($menu && ! array_any($manifest->module->pages, fn (array $page): bool => $page['nav']))) {
+            if ($version === null || $manifest?->module === null) {
                 return null;
             }
             $this->extensions->checkRun($extension, $version, $manifest, $menu);
 
-            return $this->extensions->checked($version, $extension->key, ! $menu);
+            return $manifest;
         } catch (Throwable) {
             // A broken installation must not prevent the rest of the panel from opening.
             return null;

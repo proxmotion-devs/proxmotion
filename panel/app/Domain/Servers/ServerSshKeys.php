@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\TaskRunner;
 use App\Support\Ssh\PublicKey;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -201,15 +202,19 @@ final readonly class ServerSshKeys
         }
 
         $current = self::of($server);
-        $task = $this->tasks->start($server, TaskType::ChangeSshKeys, $actor, input: [
-            'ssh_keys' => array_map(fn (PublicKey $key) => $key->toString(), $keys),
-        ], allowedFrom: [ServerStatus::Active]);
 
-        AuditLog::record('server.ssh_keys_changed', $actor, $server, [
-            'added' => array_map(fn (PublicKey $key) => $key->fingerprint(), self::without($keys, $current)),
-            'removed' => array_map(fn (PublicKey $key) => $key->fingerprint(), self::without($current, $keys)),
-        ], $ipAddress);
+        // Together: a request that failed after the task was queued would be sent again.
+        return DB::transaction(function () use ($server, $keys, $current, $actor, $ipAddress): Task {
+            $task = $this->tasks->start($server, TaskType::ChangeSshKeys, $actor, input: [
+                'ssh_keys' => array_map(fn (PublicKey $key) => $key->toString(), $keys),
+            ], allowedFrom: [ServerStatus::Active]);
 
-        return $task;
+            AuditLog::record('server.ssh_keys_changed', $actor, $server, [
+                'added' => array_map(fn (PublicKey $key) => $key->fingerprint(), self::without($keys, $current)),
+                'removed' => array_map(fn (PublicKey $key) => $key->fingerprint(), self::without($current, $keys)),
+            ], $ipAddress);
+
+            return $task;
+        }, attempts: 3);
     }
 }

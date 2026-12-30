@@ -8,6 +8,7 @@ use App\Domain\Errors\ErrorRecorder;
 use App\Domain\Errors\OperationErrors;
 use App\Domain\Servers\GuestScripts;
 use App\Domain\Servers\ServerVerifier;
+use App\Domain\Usage\UsageLimits;
 use App\Enums\GuestType;
 use App\Enums\PowerAction;
 use App\Enums\TaskStatus;
@@ -132,6 +133,7 @@ class RunServerTask implements ShouldQueue
                 }
             } else {
                 $this->assertOwnVm($task);
+                UsageLimits::assertStillDue($task);
 
                 match ($task->type) {
                     TaskType::Suspend => $power->suspend($task),

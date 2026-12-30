@@ -405,10 +405,10 @@ final readonly class Extensions
         }
     }
 
-    public function checked(ExtensionVersion $version, string $key, bool $restore = true): ExtensionPackage
+    public function checked(ExtensionVersion $version, string $key): ExtensionPackage
     {
         $directory = $this->packages->path($key, $version->version);
-        if ($restore && ! is_dir($directory)) {
+        if (! is_dir($directory)) {
             $this->locked(fn (): string => is_dir($directory) ? $directory : $this->write($version, $key));
         }
         $package = $this->packages->installed($directory);

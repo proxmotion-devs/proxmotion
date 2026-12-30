@@ -16,7 +16,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
-use Symfony\Component\Console\Formatter\OutputFormatter;
+use Symfony\Component\Console\Output\OutputInterface;
 
 #[Signature('proxmotion:install
     {--admin-name= : Name of the first administrator}
@@ -134,7 +134,10 @@ class InstallPanel extends Command
         $this->components->info("Administrator {$user->email} created.");
 
         if ($generated) {
-            $this->components->warn('Password of '.$user->email.': '.OutputFormatter::escape($password));
+            $this->components->warn('Password of '.$user->email.':');
+            // Raw: the components end a line with a full stop and take brackets for markup.
+            $this->output->writeln('  '.$password, OutputInterface::OUTPUT_RAW);
+            $this->newLine();
             $this->components->warn('It is shown only this once: store it, or change it after signing in.');
         }
 

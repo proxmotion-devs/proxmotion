@@ -185,7 +185,7 @@ class ExtensionDevicesTest extends ExtensionTestCase
         $limit = ['label' => 'Fan', 'unit' => 'rpm', 'low_critical' => 500.0, 'low_warning' => 1000.0, 'high_warning' => null, 'high_critical' => null];
         $fan = fn (float $value, string $unit = 'rpm'): array => [['key' => 'fan', 'label' => 'Fan', 'value' => $value, 'unit' => $unit, 'component' => null]];
         $problem = DeviceLimits::judge($fan(0), ['fan' => $limit], []);
-        $this->assertSame(['fan' => ['label' => 'Fan', 'health' => 'critical']], $problem);
+        $this->assertSame(['fan' => ['label' => 'Fan', 'health' => 'critical', 'side' => 'low']], $problem);
         $this->assertSame($problem, DeviceLimits::judge([], ['fan' => $limit], $problem));
         $this->assertSame($problem, DeviceLimits::judge($fan(90, 'percent'), ['fan' => $limit], $problem));
         $this->assertSame([], DeviceLimits::judge([], ['fan' => $limit], []));
@@ -769,5 +769,17 @@ class ExtensionDevicesTest extends ExtensionTestCase
         $foreign = $this->install($this->package(['id' => 'second-device']));
         $this->get(self::URL."/{$foreign->key}/devices/{$device->uuid}")->assertNotFound();
         $this->assertNotNull($second);
+    }
+
+    public function test_a_figure_that_recovers_from_one_end_is_not_yet_beyond_the_other(): void
+    {
+        $limit = ['label' => 'Voltage', 'unit' => 'volt', 'low_critical' => null, 'low_warning' => 90.0, 'high_warning' => 110.0, 'high_critical' => null];
+        $volts = fn (float $value): array => [['key' => 'v', 'label' => 'Voltage', 'value' => $value, 'unit' => 'volt', 'component' => null]];
+        $low = DeviceLimits::judge($volts(89), ['v' => $limit], []);
+        $this->assertSame([], DeviceLimits::judge($volts(109), ['v' => $limit], $low));
+        $this->assertSame('low', DeviceLimits::judge($volts(92), ['v' => $limit], $low)['v']['side']);
+        $this->assertSame('high', DeviceLimits::judge($volts(110), ['v' => $limit], $low)['v']['side']);
+        // Kept before the end was recorded.
+        $this->assertNotSame([], DeviceLimits::judge($volts(109), ['v' => $limit], ['v' => ['label' => 'Voltage', 'health' => 'warning']]));
     }
 }

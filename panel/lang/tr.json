@@ -124,6 +124,8 @@
     "New requests it may send:": "Gönderebileceği yeni istekler:",
     "No certificate was found there. Check the address and the port.": "Orada sertifika bulunamadı. Adresi ve portu denetleyin.",
     "No device yet.": "Henüz aygıt yok.",
+    "The server is within its limits again, so nothing was done.": "Sunucu yeniden sınırlarının içinde, bu yüzden bir şey yapılmadı.",
+    "The network bridges could not be read since the maintenance began. Start a sync.": "Bakım başladığından beri ağ köprüleri okunamadı. Bir eşitleme başlatın.",
     "Nothing was read in this range.": "Bu aralıkta hiçbir şey okunmadı.",
     "Read now": "Şimdi oku",
     "Read this device": "Bu aygıtı oku",
@@ -324,6 +326,8 @@
     "Manual checks only": "Yalnızca elle kontrol",
     "Release channel preview": "Sürüm kanalı önizlemesi",
     "Proxmotion is up to date": "Proxmotion güncel",
+    "Not checked for updates yet": "Güncellemeler henüz kontrol edilmedi",
+    "There is no panel backup yet. Back up now before the upgrade.": "Henüz panel yedeği yok. Yükseltmeden önce şimdi yedekleyin.",
     "Update to :version": ":version sürümüne güncelle",
     "The panel will be unavailable during the upgrade.": "Yükseltme sırasında panel kullanılamayacak.",
     "One-click updates are not set up on this server yet.": "Bu sunucuda tek tıkla güncelleme henüz ayarlanmadı.",
@@ -5541,5 +5545,7 @@
     "Made by :publisher": ":publisher tarafından yapıldı",
     "Load again": "Yeniden yükle",
     "Loading module page…": "Modül sayfası yükleniyor…",
-    "The module page did not respond in time.": "Modül sayfası zamanında yanıt vermedi."
+    "The module page did not respond in time.": "Modül sayfası zamanında yanıt vermedi.",
+    "This node is in a planned maintenance. End that maintenance instead of turning maintenance mode off here.": "Bu node planlı bakımda. Bakım modunu buradan kapatmak yerine o bakımı sonlandırın.",
+    "The panel was restored from a backup taken while this was waiting or running. Check the server before you try again.": "Panel, bu iş beklerken veya çalışırken alınmış bir yedekten geri yüklendi. Yeniden denemeden önce sunucuyu kontrol edin."
 }

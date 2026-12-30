@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Energy;
 
 use App\Domain\Access\AccessScope;
+use App\Domain\Energy\EnergyOverview;
 use App\Domain\Energy\EnergyRecorder;
 use App\Domain\Extensions\DeviceHistory;
 use App\Domain\Extensions\Devices;
@@ -299,5 +300,35 @@ final class EnergyTest extends ExtensionTestCase
         $this->travelTo('2029-03-10 01:30:00');
         (new EnergyHour)->pruneAll();
         $this->assertSame(['2027-03-10 01:00:00'], array_keys($this->hours()));
+    }
+
+    public function test_devices_measured_for_different_times_are_projected_each_by_its_own(): void
+    {
+        $this->constant($this->device(['name' => 'First']), '2027-03-01 00:00', '2027-03-11 00:00', 1000);
+        $this->constant($this->device(['name' => 'Second']), '2027-03-03 00:00', '2027-03-11 00:00', 100);
+        $this->get('/admin/energy')->assertInertia(fn (Assert $page) => $page->where('summary.projection', '818.40'));
+    }
+
+    public function test_a_device_that_is_moved_takes_no_past_cost_with_it(): void
+    {
+        $other = Node::factory()->create(['name' => 'pve9']);
+        $this->post('/admin/energy/tariffs', $this->tariff(['price' => '1']))->assertSessionHasNoErrors();
+        $this->post('/admin/energy/tariffs', $this->tariff(['price' => '3', 'target' => 'location:'.$other->cluster->location->uuid]))->assertSessionHasNoErrors();
+        $device = $this->device();
+        $this->constant($device, '2027-03-09 00:00', '2027-03-10 00:00', 1000);
+        $device->forceFill(['node_id' => $other->id])->save();
+        $this->constant($device->refresh(), '2027-03-10 00:05', '2027-03-11 00:00', 1000);
+
+        $this->get('/admin/energy?period=custom&from=2027-03-09&to=2027-03-09')->assertInertia(fn (Assert $page) => $page->where('summary.amounts.0.net', '24.00'));
+        $this->get('/admin/reports/energy')->assertInertia(fn (Assert $page) => $page->where('tables.0.rows.0.node', $this->node->name)
+            ->where('tables.0.rows.0.net', '24.00')->where('tables.0.rows.1.node', 'pve9'));
+        $this->assertSame('24.00', app(EnergyOverview::class)->node($this->node)['kwh'] ?? null);
+        $this->assertSame('24.00', app(EnergyOverview::class)->node($other)['kwh'] ?? null);
+
+        // Whoever may see only the new place does not learn the name of the old one.
+        $scoped = User::factory()->withTwoFactor()->withPermissions([Permission::EnergyView, Permission::ReportsView])->create(['scope_all' => false]);
+        DB::table('user_scopes')->insert(['user_id' => $scoped->id, 'scope_type' => AccessScope::NODE, 'scope_id' => $other->id, 'effect' => AccessScope::INCLUDE]);
+        $this->signIn($scoped);
+        $this->get('/admin/reports/energy')->assertOk()->assertInertia(fn (Assert $page) => $page->where('tables.0.rows.0.node', null)->where('tables.0.rows.1.node', 'pve9'));
     }
 }

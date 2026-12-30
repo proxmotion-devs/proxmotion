@@ -3,8 +3,10 @@
 namespace Tests\Feature\Api\V1;
 
 use App\Enums\TaskType;
+use App\Models\AuditLog;
 use App\Models\Server;
 use App\Models\Snapshot;
+use RuntimeException;
 
 /**
  * Snapshots through the billing API (docs/adr/0051 §7).
@@ -52,6 +54,18 @@ class SnapshotApiTest extends ApiTestCase
             ->assertAccepted()
             ->assertJsonPath('data.type', TaskType::DeleteSnapshot->value);
         $this->assertSame(0, Snapshot::query()->count());
+    }
+
+    public function test_a_rollback_that_cannot_be_logged_starts_nothing(): void
+    {
+        $this->api('POST', $this->url(), ['label' => 'Before'])->assertAccepted();
+        $snapshot = Snapshot::query()->sole();
+        AuditLog::creating(fn (AuditLog $entry) => $entry->action === 'server.snapshot_rolled_back' ? throw new RuntimeException('The database went away.') : true);
+
+        $this->api('POST', $this->url("/{$snapshot->uuid}/rollback"))->assertServerError();
+
+        // The billing system sends it again: only that one may roll the server back.
+        $this->assertFalse($this->server->tasks()->where('type', TaskType::RollbackSnapshot)->exists());
     }
 
     public function test_full_slots_and_servers_without_snapshots_answer_with_a_code()

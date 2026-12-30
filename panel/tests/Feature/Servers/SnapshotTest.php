@@ -457,4 +457,16 @@ class SnapshotTest extends TestCase
         $this->assertTrue($queued);
         $this->assertSame(0, $this->server->tasks()->where('type', TaskType::RollbackSnapshot)->count());
     }
+
+    public function test_an_unreadable_list_of_snapshots_forgets_none(): void
+    {
+        $this->take('one');
+        $snapshot = Snapshot::query()->sole();
+        $this->proxmox->unreadableSnapshots = true;
+
+        $task = $this->snapshots()->delete($this->server, $snapshot, $this->admin, null)->refresh();
+
+        $this->assertSame(TaskStatus::Failed, $task->status);
+        $this->assertTrue($snapshot->exists());
+    }
 }

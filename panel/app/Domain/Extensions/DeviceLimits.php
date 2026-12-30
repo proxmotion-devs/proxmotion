@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * @phpstan-import-type Metric from Observation
  *
  * @phpstan-type Limit array{label: string, unit: string, low_critical: float|null, low_warning: float|null, high_warning: float|null, high_critical: float|null}
- * @phpstan-type Problem array{label: string, health: string}
+ * @phpstan-type Problem array{label: string, health: string, side?: string}
  */
 final class DeviceLimits
 {
@@ -46,13 +46,15 @@ final class DeviceLimits
                 continue;
             }
             $before = $previous[$key]['health'] ?? null;
-            $health = match (true) {
-                self::beyond($metric['value'], $limit['low_critical'], $limit['high_critical'], $before === StorageHealth::Critical->value) => StorageHealth::Critical,
-                self::beyond($metric['value'], $limit['low_warning'], $limit['high_warning'], $before !== null) => StorageHealth::Warning,
-                default => null,
-            };
-            if ($health !== null) {
-                $problems[$key] = ['label' => $metric['label'], 'health' => $health->value];
+            // Only the end it went beyond has to be left behind by the margin.
+            $side = $before === null ? null : $previous[$key]['side'] ?? 'both';
+            foreach (['critical' => StorageHealth::Critical, 'warning' => StorageHealth::Warning] as $bound => $health) {
+                $already = $health === StorageHealth::Critical && $before !== $health->value ? null : $side;
+                $beyond = self::beyond($metric['value'], $limit["low_{$bound}"], $limit["high_{$bound}"], $already);
+                if ($beyond !== null) {
+                    $problems[$key] = ['label' => $metric['label'], 'health' => $health->value, 'side' => $beyond];
+                    break;
+                }
             }
         }
 
@@ -80,10 +82,14 @@ final class DeviceLimits
         });
     }
 
-    private static function beyond(float $value, ?float $low, ?float $high, bool $already): bool
+    private static function beyond(float $value, ?float $low, ?float $high, ?string $already): ?string
     {
-        $margin = fn (float $limit): float => $already ? abs($limit) * self::RETURN : 0.0;
+        $margin = fn (float $limit, string $side): float => in_array($already, [$side, 'both'], true) ? abs($limit) * self::RETURN : 0.0;
 
-        return ($low !== null && $value <= $low + $margin($low)) || ($high !== null && $value >= $high - $margin($high));
+        return match (true) {
+            $low !== null && $value <= $low + $margin($low, 'low') => 'low',
+            $high !== null && $value >= $high - $margin($high, 'high') => 'high',
+            default => null,
+        };
     }
 }
