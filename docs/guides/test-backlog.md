@@ -2903,9 +2903,12 @@ revoked through it. The extensions were run against recorded answers.
   Also a real IMM2: signing in and out, a firmware with the session token, wrong passwords and full sessions.
   Partly (2026-12-29): the answers of an x3650 M4 were compared in its web interface (power, temperatures, fans,
   power supplies, disks) and its response times measured: 61 seconds for the temperatures, at most about three
-  for the others. An iDRAC8 with firmware 2.60 and one with 2.85 answer the panel's TLS. No reading with a
-  sign-in yet.
+  for the others. Two iDRAC8 controllers read by
+  the panel (2026-12-30, 0.4.2): 56 parts in 56 seconds on one; the other answers slowly, 26 parts in 255 seconds,
+  without its memory. Open: iLO, XClarity and an IMM2 read by the panel.
 - [ ] **EC3** — QNAP NAS against a real QTS device: the state codes of volumes, two-step verification and signing out.
+  Partly (2026-12-30): a TS-431P with QTS 5.2.11 read by the panel with healthy disks, pools and volumes. Open: other
+  states and two-step verification.
 
 ### 20.2ac Limits and event logs of devices (ADR 0109 §15)
 
@@ -2924,7 +2927,9 @@ Automated tests cover the relation by address and by hand, permissions, missed r
 - [x] **NR1** — A storage found by address, another one chosen, and the links from *Network storage* in the browser.
   Passed on 2026-12-29 (1.1.0-beta.23, development stack with two made-up NFS storages, default theme).
 - [ ] **NR2** — A real NAS that serves NFS or SMB to Proxmox: its storages, and both sides while it is off.
+  Partly (2026-12-30): NFS from a QNAP, with the nodes cut off from it (§20.2aj). The NAS itself stayed on.
 - [ ] **NR3** — QNAP on a real TS-431, TS-431+ or TS-431P: sign-in, model, firmware, uptime, capacity.
+  Partly (2026-12-30): a TS-431P with 0.3.0, also the speed of its network ports. Open: the other two models.
 
 ### 20.2ae The storage of a QNAP (ADR 0109 §17)
 
@@ -2932,7 +2937,8 @@ The extension was run against recorded answers written for the tests: pools, a r
 replaced or moved, and parts that were not read.
 
 - [ ] **QS1** — A real NAS with storage pools: whether it answers the page of its pools, their use and state numbers.
-  Partly (2026-12-29): the answers of a TS-431P with QTS 5.2.11 and two pools fit the extension; not read by the panel yet.
+  Partly (2026-12-29): the answers of a TS-431P with QTS 5.2.11 and two pools fit the extension. Read by the panel on 2026-12-30: healthy
+  pools only.
 - [ ] **QS2** — A disk taken out of a real NAS and put back: missing, degraded, rebuilding with its progress, ready.
 - [ ] **QS3** — A real NAS on QTS 4.3 (TS-431): the parts it does not support under *Reading*.
 
@@ -2947,7 +2953,8 @@ Checked on 2026-12-29 with PVE 9.3.1, two nodes and the panel's pool-limited tok
 - [x] **BJ4** — Archives of the last run: found, and missing for a server on a node that is gone. Deleted jobs left the page
   and ended their notification.
 - [ ] **BJ5** — A job over several nodes that all take part, and a run missed because its node was off (overdue).
-- [ ] **BJ6** — A job onto Proxmox Backup Server and onto shared storage.
+- [x] **BJ6** — A job onto Proxmox Backup Server and onto shared storage.
+  Passed on 2026-12-30: one of each, both on a real NAS, with their runs and archives.
 - [ ] **BJ7** — The notification through a real Telegram, Discord and mail account.
 
 ### 20.2ag Incidents (ADR 0112)
@@ -2981,6 +2988,30 @@ Checked on 2026-12-29 (1.1.0-beta.28, development stack, headless Chrome).
 - [x] **OI4** — The lists and forms on Compass and Harbor, without saving there.
 - [x] **OI5** — A panel backup with uploaded icons restored (2026-12-29, 1.1.0-beta.28, on a second install).
 - [x] **OI6** — A template's own icon saved, shown for it in the list and in the server wizard, and set back to the default.
+
+### 20.2aj Backups on a real NAS
+
+Run on 2026-12-30 with PVE 9.3.1 (two nodes), a QNAP TS-431P with QTS 5.2.11 whose port ran at 100 Mbit/s, and Debian 13
+servers with 6 GiB disks. Once with the NAS as an NFS storage of Proxmox, once through a Proxmox Backup Server 4.2 that
+keeps its datastore on the NAS.
+
+- [x] **QB1** — NFS: a server created on the NAS, backups to it (about two minutes for 680–830 MB), restore, deletion,
+  snapshots on the shared disk, a live disk move to the node and back, a live migration that left the disk in place.
+- [x] **QB2** — NFS: scheduled backups replace the oldest scheduled one and keep the manual ones; a backup restored from
+  the other node after the server moved there.
+- [x] **QB3** — Proxmox Backup Server: first and incremental backup (487 and 61 seconds), verification shown in the panel,
+  restore, deletion, schedule and retention, garbage collection.
+- [x] **QB4** — Proxmox Backup Server: a backup downloaded through its signed link. The disk image matches the backup by
+  SHA-256, and the second use of the link is refused.
+- [x] **QB5** — Both nodes cut off from the NAS for 30 minutes. The server on it kept running and went on writing
+  afterwards; a backup that had just ended was recorded once the node answered. One message named the storage. Findings,
+  fixed: a sync waited 20 seconds for every request about the slow node (about four minutes, now about 80 seconds), and
+  the alert of a lost Proxmox Backup Server ended by itself.
+- [x] **QB6** — A backup cancelled while it ran. Finding: on the slow NFS share Proxmox killed it and left the VM locked
+  with an unfinished archive, both times. The error center now says so. On Proxmox Backup Server only an
+  empty entry was left, and no lock.
+- [ ] **QB7** — SMB and iSCSI from a real NAS.
+- [ ] **QB8** — The same with the NAS at 1 Gbit/s and servers with large disks.
 
 ### 20.3 Totals with the audit
 

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Domain\Errors\OperationErrors;
 use App\Models\Backup;
 use App\Models\Cluster;
+use App\Models\Server;
 use App\Models\Task;
 use App\Proxmox\Data\BackupVolume;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -96,7 +99,9 @@ class StopProxmoxTask implements ShouldQueue
                 return;
             }
 
-            $this->discardArchive($client, $this->backup);
+            $backup = $this->backup;
+            $this->reportLeftLock($client, $backup);
+            $this->discardArchive($client, $backup);
         } catch (ProxmoxException $e) {
             // The node did not answer for a moment: try again later.
             if (! $this->retry()) {
@@ -106,6 +111,33 @@ class StopProxmoxTask implements ShouldQueue
                     'error' => $e->getMessage(),
                 ]);
             }
+        }
+    }
+
+    /**
+     * Only root may unlock a VM, so an administrator has to know of a lock
+     * that the stopped backup left: everything else on the server fails until then.
+     *
+     * @param  array{node: string, storage: string, vmid: int, uuid: string, server_uuid?: string}  $backup
+     */
+    private function reportLeftLock(ProxmoxClient $client, array $backup): void
+    {
+        $server = Server::query()->where('uuid', $backup['server_uuid'] ?? '')->first();
+
+        if ($server === null || $server->vmid !== $backup['vmid']) {
+            return;
+        }
+
+        try {
+            $locked = ($client->qemu($backup['node'])->config($backup['vmid'])['lock'] ?? null) === 'backup'
+                && $client->tasks()->activeForVm($backup['node'], $backup['vmid']) === [];
+        } catch (ProxmoxRequestFailed) {
+            // The VM is gone or on another node by now.
+            return;
+        }
+
+        if ($locked) {
+            app(OperationErrors::class)->backupLeftLock($server);
         }
     }
 

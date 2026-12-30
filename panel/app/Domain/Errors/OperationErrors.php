@@ -46,6 +46,17 @@ final readonly class OperationErrors
     public function __construct(private ErrorRecorder $errors) {}
 
     /**
+     * Proxmox kills a backup that does not stop within a few seconds, for example
+     * while it still writes to slow network storage, and its lock stays on the VM
+     * (PVE 9.3.1, 2026-12-30). The next good backup ends it.
+     */
+    public function backupLeftLock(Server $server): void
+    {
+        $this->errors->capture(fn (): ErrorEvent => ErrorEvent::make(ErrorCode::VmLocked, 'task', TaskType::CreateBackup->value, $server,
+            "VM {$server->vmid} is locked (backup) after its backup was stopped, although no backup runs any more. Its unfinished archive (.vma.dat) may still be on the storage."));
+    }
+
+    /**
      * A server task that ended as failed.
      */
     public function taskFailed(Task $task, string $message, ?Throwable $cause = null): void
