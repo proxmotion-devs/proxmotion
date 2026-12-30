@@ -91,7 +91,7 @@ function parseModulePath(
         path.includes('\\') ||
         path.includes('%') ||
         path.includes('#') ||
-        /[\s\u0000-\u001f\u007f]/.test(path)
+        /[\s\p{Cc}]/u.test(path)
     ) {
         return null;
     }
@@ -211,7 +211,7 @@ function serializeBody(
 function sanitizeToastText(text: string): string {
     return text
         .slice(0, 4096)
-        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+        .replace(/(?![\t\n\r])\p{Cc}/gu, '')
         .trim()
         .slice(0, MAX_TOAST_LENGTH);
 }

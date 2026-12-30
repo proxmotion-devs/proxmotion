@@ -571,6 +571,7 @@ describe('createModuleBridge', () => {
             },
         };
 
+        // oxlint-disable-next-line typescript/no-implied-eval -- the panel's own file, run as the frame runs it
         new Function('window', 'document', 'ResizeObserver', source)(
             fakeWindow,
             fakeWindow.document,
@@ -614,7 +615,7 @@ describe('createModuleBridge', () => {
         expect(docEl.lang).toBe('');
 
         // Parent handshake is accepted once and applies lang, dark, and CSS variables.
-        for (const fn of [...(listeners.get('message') ?? [])]) {
+        for (const fn of listeners.get('message') ?? []) {
             fn(
                 new MessageEvent('message', {
                     source: parentMock as unknown as MessageEventSource,

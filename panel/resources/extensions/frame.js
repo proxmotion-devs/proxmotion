@@ -24,7 +24,7 @@
 
         const variables =
             theme !== null && typeof theme === 'object' ? theme : {};
-        for (const name of [...appliedVariables]) {
+        for (const name of appliedVariables) {
             if (!Object.hasOwn(variables, name)) {
                 root.style.removeProperty(name);
                 appliedVariables.delete(name);
