@@ -199,7 +199,7 @@ enabled by this proposal.
     the agent's sandbox, so a restart of the agent cannot end it.
   - `operation.status`: phase, exit status and the last 200 filtered log lines, from a journal
     in `/var/lib/proxmotion-agent` (root, 0700). An operation found `running` after a crash is
-    never started again.
+    never started again; when its unit is gone too, it ends as failed, so the next one can start.
 - **Signatures.** The release workflow signs the archive and its `.sha256` with
   `ssh-keygen -Y sign -n proxmotion-release` when the secret `RELEASE_SIGNING_KEY` is set. A
   managed `proxmotion upgrade` verifies the signature of the archive it installs; without a

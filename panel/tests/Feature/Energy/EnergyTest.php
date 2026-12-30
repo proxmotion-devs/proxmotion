@@ -324,5 +324,11 @@ final class EnergyTest extends ExtensionTestCase
             ->where('tables.0.rows.0.net', '24.00')->where('tables.0.rows.1.node', 'pve9'));
         $this->assertSame('24.00', app(EnergyOverview::class)->node($this->node)['kwh'] ?? null);
         $this->assertSame('24.00', app(EnergyOverview::class)->node($other)['kwh'] ?? null);
+
+        // Whoever may see only the new place does not learn the name of the old one.
+        $scoped = User::factory()->withTwoFactor()->withPermissions([Permission::EnergyView, Permission::ReportsView])->create(['scope_all' => false]);
+        DB::table('user_scopes')->insert(['user_id' => $scoped->id, 'scope_type' => AccessScope::NODE, 'scope_id' => $other->id, 'effect' => AccessScope::INCLUDE]);
+        $this->signIn($scoped);
+        $this->get('/admin/reports/energy')->assertOk()->assertInertia(fn (Assert $page) => $page->where('tables.0.rows.0.node', null)->where('tables.0.rows.1.node', 'pve9'));
     }
 }

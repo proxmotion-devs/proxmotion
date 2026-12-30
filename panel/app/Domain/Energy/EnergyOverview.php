@@ -96,8 +96,9 @@ final class EnergyOverview
         }
 
         $seen = array_merge(...array_map(array_values(...), array_values($places)));
-        $nodeNames = Node::withTrashed()->whereKey(array_unique(array_filter(array_column($seen, 0))))->pluck('name', 'id');
-        $locationNames = Location::query()->whereKey(array_unique(array_filter(array_column($seen, 1))))->pluck('name', 'id');
+        // Where it stood before may be outside what the administrator sees.
+        $nodeNames = Node::withTrashed()->inScope()->whereKey(array_unique(array_filter(array_column($seen, 0))))->pluck('name', 'id');
+        $locationNames = Location::query()->inScope()->whereKey(array_unique(array_filter(array_column($seen, 1))))->pluck('name', 'id');
         $rows = $list = $daily = [];
         $elapsed = 0;
         $last = null;

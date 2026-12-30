@@ -17,6 +17,9 @@ Decisions: [ADR 0110](../adr/0110-energy-and-cost.md).
 Each tariff applies from its date on. To change the price, **add** a tariff with the new date. Editing an old one
 changes the costs of the past, so the panel asks first.
 
+A device you move takes its new place from the next hour on. What it consumed before stays with the old node and
+its price.
+
 ## Read it
 
 | Shown | Meaning |

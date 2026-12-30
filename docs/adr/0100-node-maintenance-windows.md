@@ -19,11 +19,11 @@ whether the node came back whole.
    beginning and with the rights and the resource scope the planner has *then*: someone who lost them moves nothing. Servers
    without a target stay where they are and are shown. **The panel never stops a server, installs an update or restarts a node.**
 4. **At the end** the panel compares what the last sync read with the beginning: the sync is recent and newer than the
-   beginning, the node is online, storages and bridges that were there are back, no storage is critical, no newer kernel waits for
+   beginning, the node is online, storages and bridges that were there are back and were read since, no storage is critical, no newer kernel waits for
    a restart (a warning), no task of the panel runs on the node (a warning) and no drift is open (a warning). A failed check needs a confirmation, and what failed stays on record.
    Maintenance cannot end while servers are still being moved away.
 5. **It ends by hand**, unless the window was planned to end by itself; then it ends at the planned time or later, once every
-   check passes. Past the planned end administrators are told once. A node that was in maintenance before the window stays so.
+   check passes without a warning. Past the planned end administrators are told once. A node that was in maintenance before the window stays so.
 6. **Access**: `nodes.view` to read, `nodes.manage` to plan, end and cancel, `nodes.evacuate` besides to move the servers; always
    inside the resource scope. Everything is audited (`node.maintenance_*`). The notification `node_maintenance` is on by default.
 
