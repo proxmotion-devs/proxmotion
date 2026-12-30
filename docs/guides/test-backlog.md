@@ -3031,6 +3031,14 @@ keeps its datastore on the NAS.
 - [ ] **QB7** — SMB and iSCSI from a real NAS.
 - [ ] **QB8** — The same with the NAS at 1 Gbit/s and servers with large disks.
 
+### 20.2ak The upgrade button (ADR 0072)
+
+- [x] **UB1** — A native Debian 13 install upgraded with the button on *Updates* to a published release: 1.1.0-rc.3 to
+  1.1.0-rc.4 on 2026-12-30. The panel was back after about 15 seconds, three migrations ran, every service was active.
+- [x] **UB2** — The same after a rollback, and with the power cut during the upgrade: it ends as failed and can be
+  started again (2026-12-30, a build labelled rc.2 to the published 1.1.0-rc.3).
+- [ ] **UB3** — The button with Docker Compose since the page was rebuilt.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.
