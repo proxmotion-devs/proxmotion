@@ -9,6 +9,9 @@ class ProxmoxUnreachable extends ProxmoxException
     /** A write may have reached Proxmox before the connection failed (never retried elsewhere). */
     public bool $maybeSent = false;
 
+    /** The last host was connected, but did not answer in time: asking again soon only adds to its work. */
+    public bool $timedOut = false;
+
     public static function afterSending(string $host, string $reason): self
     {
         $exception = self::allHostsFailed([$host], $reason.' (the request may have been received)');

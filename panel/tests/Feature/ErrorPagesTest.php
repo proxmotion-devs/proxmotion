@@ -93,6 +93,19 @@ class ErrorPagesTest extends TestCase
                 ->has('name'));
     }
 
+    public function test_a_missing_or_forbidden_page_speaks_the_users_language(): void
+    {
+        $this->actingAs(User::factory()->withTwoFactor()->create(['locale' => 'tr']))
+            ->get('/admin/servers/00000000-0000-0000-0000-000000000000')
+            ->assertNotFound()
+            ->assertInertia(fn (Assert $page) => $page->where('locale', 'tr'));
+
+        $this->actingAs(User::factory()->withTwoFactor()->withoutRole()->create(['locale' => 'tr']))
+            ->get('/admin/servers')
+            ->assertForbidden()
+            ->assertInertia(fn (Assert $page) => $page->where('locale', 'tr'));
+    }
+
     public function test_an_unknown_address_shows_it_without_a_session(): void
     {
         $this->get('/no-such-page')

@@ -130,6 +130,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // binding, so a user who has not passed them never learns whether a record exists.
         // A disabled account or an ended session signs out before any other check (docs/adr/0067 §3).
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureAccountIsActive::class);
+        // The language of whoever is signed in, for the error pages of all that follows.
+        $middleware->prependToPriorityList(SubstituteBindings::class, SetLocale::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureEmailIsVerified::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, EnsureTwoFactorIsEnabled::class);
         // Then the route's permissions (docs/adr/0067 §1.5): 403 before any record is looked up.

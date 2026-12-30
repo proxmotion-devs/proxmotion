@@ -175,8 +175,10 @@ final readonly class StorageHealthCollector
         $bad = [StorageHealth::Warning, StorageHealth::Critical];
         $nodes = $cluster->nodes()->pluck('id');
 
+        // One that is lost still counts while the panel uses it; only shares keep since when.
         return Storage::query()->whereIn('node_id', $nodes)->whereIn('health', $bad)
-            ->where(fn (Builder $query) => $query->where('is_available', true)->orWhereNotNull('unavailable_since'))->exists()
+            ->where(fn (Builder $query) => $query->where('is_available', true)->orWhereNotNull('unavailable_since')
+                ->orWhere('use_for_servers', true)->orWhere('use_for_backups', true))->exists()
             || NodeDisk::query()->whereIn('node_id', $nodes)->where('is_present', true)->whereIn('health', $bad)->exists()
             || SanLun::query()->whereIn('node_id', $nodes)->whereIn('health', $bad)->exists()
             || in_array(StorageHealthCheck::ceph($cluster->ceph_health), $bad, true)
