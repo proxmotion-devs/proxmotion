@@ -66,4 +66,19 @@ class SubmitHostUpgrade implements ShouldQueue
             }
         }
     }
+
+    /**
+     * The job itself was lost, e.g. its worker was killed: left open, its
+     * upgrade would block every later one. The agent knows how one that
+     * started ended.
+     */
+    public function failed(?Throwable $error): void
+    {
+        $upgrade = HostUpgrade::query()->find($this->upgradeId);
+
+        // One still queued asks the agent first, and starts nothing once the confirmation is too old.
+        if (in_array($upgrade?->status, ['queued', 'running'], true)) {
+            self::dispatch($this->upgradeId)->delay(now()->addMinute());
+        }
+    }
 }
