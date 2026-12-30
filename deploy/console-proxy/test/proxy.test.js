@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import http from 'node:http';
 import net from 'node:net';
 import { afterEach, test } from 'node:test';
 import { WebSocket, WebSocketServer } from 'ws';
 import { createPanelClient } from '../src/panel-client.js';
-import { createConsoleProxy } from '../src/proxy.js';
+import { connectUpstream, createConsoleProxy } from '../src/proxy.js';
 
 // Tickets look like the panel's: 64 letters and digits (ConsoleSessions).
 const t = (name) => name.padEnd(64, '0');
@@ -272,6 +273,25 @@ test('leaves time for the next cluster host when one does not answer', async () 
     } finally {
         sockets.forEach((socket) => socket.destroy());
         hung.close();
+    }
+});
+
+test('a host shares its time between the handshake and the terminal sign-in', async () => {
+    // It answers the handshake late and the sign-in never.
+    const late = http.createServer();
+    const wss = new WebSocketServer({ noServer: true });
+    late.on('upgrade', (request, socket, head) => setTimeout(() => wss.handleUpgrade(request, socket, head, () => {}), 300));
+    late.listen(0, '127.0.0.1');
+    await once(late, 'listening');
+    const started = Date.now();
+
+    try {
+        await assert.rejects(connectUpstream({ urls: [`ws://127.0.0.1:${late.address().port}/late`], authorization: 'x', terminal: { user: 'u', ticket: 't' } }, 500));
+        assert.ok(Date.now() - started < 700, `${Date.now() - started} ms`);
+    } finally {
+        wss.clients.forEach((client) => client.terminate());
+        late.closeAllConnections();
+        late.close();
     }
 });
 
