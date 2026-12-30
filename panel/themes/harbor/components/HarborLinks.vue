@@ -7,20 +7,27 @@ defineProps<{ group: NavGroup }>();
 const { isCurrentUrl } = useCurrentUrl();
 </script>
 <template>
-    <template v-for="item in group.items" :key="item.title">
+    <template
+        v-for="item in group.items"
+        :key="typeof item.href === 'string' ? item.href : item.href.url"
+    >
         <DropdownMenuItem as-child>
             <Link
                 :href="item.href"
                 :aria-current="isCurrentUrl(item.href) ? 'page' : undefined"
-                ><component :is="item.icon" />{{ $t(item.title)
+                ><component :is="item.icon" />{{
+                    item.literal ? item.title : $t(item.title)
                 }}<span v-if="item.badge" class="harbor-new">{{
                     $t(item.badge)
                 }}</span></Link
             >
         </DropdownMenuItem>
-        <DropdownMenuItem v-for="sub in item.items" :key="sub.title" as-child
+        <DropdownMenuItem
+            v-for="sub in item.items"
+            :key="typeof sub.href === 'string' ? sub.href : sub.href.url"
+            as-child
             ><Link class="pl-8" :href="sub.href">{{
-                $t(sub.title)
+                sub.literal ? sub.title : $t(sub.title)
             }}</Link></DropdownMenuItem
         >
     </template>

@@ -52,7 +52,12 @@ const subItem = `h-8 ${focusRing}`;
     >
         <SidebarGroupLabel>{{ $t(group.title) }}</SidebarGroupLabel>
         <SidebarMenu>
-            <template v-for="item in group.items" :key="item.title">
+            <template
+                v-for="item in group.items"
+                :key="
+                    typeof item.href === 'string' ? item.href : item.href.url
+                "
+            >
                 <Collapsible
                     v-if="
                         item.items?.length && (state === 'expanded' || isMobile)
@@ -66,10 +71,14 @@ const subItem = `h-8 ${focusRing}`;
                             <SidebarMenuButton
                                 :class="focusRing"
                                 :is-active="isOpen(item)"
-                                :tooltip="$t(item.title)"
+                                :tooltip="
+                                    item.literal ? item.title : $t(item.title)
+                                "
                             >
                                 <component :is="item.icon" />
-                                <span>{{ $t(item.title) }}</span>
+                                <span>{{
+                                    item.literal ? item.title : $t(item.title)
+                                }}</span>
                                 <ChevronRight
                                     class="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90"
                                 />
@@ -79,7 +88,11 @@ const subItem = `h-8 ${focusRing}`;
                             <SidebarMenuSub>
                                 <SidebarMenuSubItem
                                     v-for="child in item.items"
-                                    :key="child.title"
+                                    :key="
+                                        typeof child.href === 'string'
+                                            ? child.href
+                                            : child.href.url
+                                    "
                                 >
                                     <SidebarMenuSubButton
                                         :class="subItem"
@@ -87,7 +100,11 @@ const subItem = `h-8 ${focusRing}`;
                                         :is-active="isCurrentUrl(child.href)"
                                     >
                                         <Link :href="child.href">
-                                            <span>{{ $t(child.title) }}</span>
+                                            <span>{{
+                                                child.literal
+                                                    ? child.title
+                                                    : $t(child.title)
+                                            }}</span>
                                         </Link>
                                     </SidebarMenuSubButton>
                                 </SidebarMenuSubItem>
@@ -104,11 +121,13 @@ const subItem = `h-8 ${focusRing}`;
                                 ? isOpen(item)
                                 : isCurrentUrl(item.href)
                         "
-                        :tooltip="$t(item.title)"
+                        :tooltip="item.literal ? item.title : $t(item.title)"
                     >
                         <Link :href="item.href">
                             <component :is="item.icon" />
-                            <span>{{ $t(item.title) }}</span>
+                            <span>{{
+                                item.literal ? item.title : $t(item.title)
+                            }}</span>
                             <span
                                 v-if="item.badge"
                                 class="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground group-data-[collapsible=icon]:hidden"

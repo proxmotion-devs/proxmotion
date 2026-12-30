@@ -5519,5 +5519,10 @@
     "Choose an SVG, or a PNG or WebP between 16 and 1024 pixels.": "Bir SVG ya da 16 ile 1024 piksel arasında bir PNG veya WebP seçin.",
     "Choose a picture.": "Bir resim seçin.",
     "Enter an address that starts with https://.": "https:// ile başlayan bir adres girin.",
-    "The administrator who ordered these servers may no longer create them.": "Bu sunucuları sipariş eden yönetici artık sunucu oluşturamıyor."
+    "The administrator who ordered these servers may no longer create them.": "Bu sunucuları sipariş eden yönetici artık sunucu oluşturamıyor.",
+    "Modules": "Modüller",
+    "Made by :publisher": ":publisher tarafından yapıldı",
+    "Load again": "Yeniden yükle",
+    "Loading module page…": "Modül sayfası yükleniyor…",
+    "The module page did not respond in time.": "Modül sayfası zamanında yanıt vermedi."
 }

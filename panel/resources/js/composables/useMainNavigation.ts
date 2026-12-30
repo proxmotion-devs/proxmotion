@@ -81,7 +81,7 @@ export function useMainNavigationGroups(
             title: group.title,
             items: group.items.map((item) => ({
                 ...item,
-                icon: icons[item.title],
+                icon: group.title === 'Modules' ? Puzzle : icons[item.title],
             })),
         })),
     );
