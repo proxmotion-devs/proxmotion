@@ -72,6 +72,18 @@ class NoticeTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_the_link_of_a_notice_keeps_its_filters_and_never_leaves_the_panel(): void
+    {
+        $this->unreachable();
+        $notice = Notice::query()->sole();
+        $this->actingAs(User::factory()->withTwoFactor()->create());
+
+        foreach (['https://old.example.com/admin/tasks?status=failed' => '/admin/tasks?status=failed', 'https://old.example.com//elsewhere.example.com' => null] as $url => $path) {
+            $notice->forceFill(['url' => $url])->save();
+            $this->get(route('admin.notices.index'))->assertInertia(fn (Assert $page) => $page->where('notices.data.0.path', $path));
+        }
+    }
+
     /** The backup before an upgrade ends before the migration that brings the table. */
     public function test_an_end_before_the_migration_is_not_an_error(): void
     {

@@ -5508,5 +5508,6 @@
     "HTTPS only. Every browser that shows the icon loads it from there, customers included, so that site sees their addresses. Uploading avoids this.": "Yalnızca HTTPS. Simgeyi gösteren her tarayıcı, müşterilerinki dahil, onu oradan yükler; o site de adreslerini görür. Dosya yüklemek bunu önler.",
     "Choose an SVG, or a PNG or WebP between 16 and 1024 pixels.": "Bir SVG ya da 16 ile 1024 piksel arasında bir PNG veya WebP seçin.",
     "Choose a picture.": "Bir resim seçin.",
-    "Enter an address that starts with https://.": "https:// ile başlayan bir adres girin."
+    "Enter an address that starts with https://.": "https:// ile başlayan bir adres girin.",
+    "The administrator who ordered these servers may no longer create them.": "Bu sunucuları sipariş eden yönetici artık sunucu oluşturamıyor."
 }

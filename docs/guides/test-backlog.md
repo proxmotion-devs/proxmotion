@@ -379,12 +379,14 @@ download), and node shell access for the administrator to compare.
   - **VERIFIED** — Backup-lock refusal and successful retry after unlocking. [PR
     #109](https://github.com/proxmotion-devs/proxmotion/pull/109) defines the expected refusal.
     [lab-16](#lab-16)
-- [ ] **K2** — Same with `lock: clone` left by a stopped template copy → message names both
+- [x] **K2** — Same with `lock: clone` left by a stopped template copy → message names both
   `qm unlock` and `qm destroy`. 2026-12-16 (PVE 9.3.1): the terminate failed naming only `qm unlock`; `qm destroy` is named only by the template copy's own error. After `qm unlock` a retry terminated the server.
   - **PARTIALLY_VERIFIED** — Termination of a VM with `lock: clone` names `qm unlock`, and a
     retry after the unlock deletes it (2026-12-16 and 2026-12-17). The destroy hint belongs to the
     template copy's own error; naming `qm destroy` for a server's VM is not wanted, since the panel
     deletes the VM itself after the unlock. [lab-16](#lab-16) [lab-17](#lab-17)
+  - **VERIFIED** — 2026-12-30, 1.1.0-rc.3, PVE 9.3.1: a termination of a server whose VM was locked by a clone
+    named `qm unlock`; after the unlock a retry deleted the VM and released its address.
 
 ### 2.6a Data-safety guards (after 0.1.9-rc.2)
 
@@ -667,6 +669,10 @@ Follow the handoff order. This group requires evidence from the reinstalled lab.
     the source 9001 kept, nothing left on node C. FreeBSD 14.4 template built by hand from the
     official image (G3). Still open: build-templates.sh for the full set, a refusal by storage type
     (no second available type on the lab: zfs-test is unavailable). [lab-17](#lab-17)
+  - 2026-12-30, 1.1.0-rc.3, PVE 9.3.1: a copy to the other node's LVM-thin storage took 74 s, a copy from LVM-thin to
+    ZFS was refused before anything was cloned, and a copy whose clone failed (its template named a disk that no longer
+    exists) ended with Proxmox's reason after 14 s, its own clone deleted and the template untouched. Still open:
+    `build-templates.sh` for the full set.
 - [x] **G3** — Create, reinstall and *Rebuild from scratch* one server of each family (Debian,
   Ubuntu, AlmaLinux, Windows, FreeBSD), full and linked clone → *Active* after cloud-init /
   Windows setup; all checks from inside pass. 2026-12-16 (PVE 9.3.1): Debian 12/13 and Ubuntu 22.04/24.04 created with every check passed, a reinstall as a linked clone (LVM-thin `base-9000-disk-0`) and a reinstall onto another OS; AlmaLinux, Windows, FreeBSD and *Rebuild from scratch* not tried. 2026-12-16 (PVE 9.3.1), later: AlmaLinux 9.9 (SELinux enforcing, template made with `virt-customize` and `build-templates.sh`) created with every check passed, reinstalled as a linked clone, and *Rebuild from scratch* from the server page (hostname typed) after a create forced to fail at `wait_agent` passed. Windows and FreeBSD not tried.
@@ -2749,8 +2755,10 @@ three-node cluster, unless noted.
   installed than the running one.
 - [x] **NU1** — 2026-12-28, PVE 9.3.1, two nodes: 23 upgrades and one new package each, read with `Sys.Audit` only, the
   same as `apt-get -s dist-upgrade` says; repositories and the time of the last refresh as on the node.
-- [ ] **NU2** — A node whose refresh failed, one with a repository Proxmox warns about, and a cluster whose nodes run
-  different versions while they are updated one by one.
+- [x] **NU2** — A node whose refresh failed, one with a repository Proxmox warns about, and a cluster whose nodes run
+  different versions while they are updated one by one. 2026-12-30, 1.1.0-rc.3, PVE 9.3.1, two nodes: a repository that
+  does not exist made the refresh fail and one of an older suite was warned about, both shown and both gone after the
+  repositories were removed; one package updated on one node only was listed as a difference between the nodes.
 - [x] **MW1** — 2026-12-28, PVE 9.3.1, two nodes: a window planned on the page began at its time and moved two running
   servers live to the other node, one after the other (neither guest restarted). With one storage disabled the end asked
   for a confirmation and named it; with it back every check passed and the node took servers again. One cancelled before
@@ -2839,9 +2847,13 @@ three-node cluster, unless noted.
   4.2.16, a namespace of its own.)
 - [x] ~~**BS2** — A server on LVM with volume chains: snapshots, rollback, a grown disk, deletion.~~
   (2026-12-28, PVE 9.3.1. A rollback to the older of two snapshots was refused before the server stopped.)
-- [ ] **BS3** — The same refusal on ZFS through the panel. Tests cover it.
+- [x] **BS3** — The same refusal on ZFS through the panel. 2026-12-30, 1.1.0-rc.3, PVE 9.3.1: a rollback to the older of
+  two snapshots was refused at once; after the newer one was deleted it succeeded in 43 s.
 - [ ] **BS4** — A server whose scheduled backup is late, with real schedules over several days.
-- [ ] **BS5** — A server moved to and from an LVM storage with volume chains.
+- [x] **BS5** — A server moved to and from an LVM storage with volume chains. 2026-12-30, 1.1.0-rc.3, PVE 9.3.1: a running
+  server's disks moved from LVM-thin to an LVM storage with `snapshot-as-volume-chain` in 92 s; a snapshot there took
+  2 s, a move with it was refused, and deleting it took 4 s. The move back waited for a restart, which deleted the old
+  copy of the cloud-init drive, and then took 61 s.
 
 ### 20.2y Storage (ADR 0108)
 
@@ -2890,7 +2902,9 @@ Automated tests cover constant power, resets, gaps, days and changes of the cloc
 - [ ] **EN1** — A server's BMC read for a day: the estimate compared with a metered power strip, and the coverage with the readings that were missed.
 - [ ] **EN2** — A device with a cumulative meter: a panel outage of an hour counted, shown as uncertain, and a restart of the device shown as a reset.
 - [ ] **EN3** — A month's cost compared with the provider's invoice for the same feed.
-- [ ] **EN4** — The migration and a day of accounting on MariaDB with the installer's narrow database privileges.
+- [x] **EN4** — The migration and a day of accounting on MariaDB with the installer's narrow database privileges.
+  2026-12-30: every migration and the tests of *Energy* on MariaDB with exactly those privileges, a day cut at local
+  midnight included.
 
 ### 20.2ab The first extensions of the catalog (ADR 0109 §13)
 
@@ -2976,7 +2990,11 @@ Checked on 2026-12-29 (1.1.0-beta.27, development stack, headless Chrome).
 - [x] **TS1** — Settings saved, applied to the open page without a reload, kept after one, and reset to the theme's defaults.
 - [x] **TS2** — The dock of a server's everyday tasks on *Overview* and another tab, while scrolling, and on a phone's width.
 - [x] **TS3** — The form and *Rounded corners* on Default and Compass.
-- [ ] **TS4** — A signed theme package with settings of its own, updated to a version that drops one.
+- [x] **TS4** — A signed theme package with settings of its own, updated to a version that drops one. 2026-12-30,
+  development panel: a theme that extends Harbor installed as 1.0.0 with three settings saved, then updated to 1.1.0
+  without one of them. The dropped setting left the form and, with the next save, the account; the others stayed and
+  their CSS reached the page. Found: a package of a theme that extends Harbor was refused because of Harbor's own SVG;
+  the bundled themes embed their SVGs now.
 
 ### 20.2ai Icons of operating systems (ADR 0114)
 

@@ -42,6 +42,11 @@ final class CapacityHistory
         $freeDisk = $this->placer->preloadStorageFreeMib($nodes);
         /** @var array<string, array{id: int, booked: float, capacity: float, used: float|null, size: float}> $storages */
         $storages = [];
+        // One row stands for a storage nodes share, whichever of them are online today.
+        $shared = [];
+        foreach (Storage::query()->where('is_shared', true)->whereHas('node')->with('node:id,cluster_id')->orderByDesc('id')->get() as $storage) {
+            $shared[self::storageKey($storage, $storage->node->cluster_id)] = $storage->id;
+        }
 
         foreach ($nodes as $node) {
             if ($node->cpu_cores !== null) {
@@ -64,7 +69,7 @@ final class CapacityHistory
                 $capacity = $size * (float) $node->disk_overcommit;
                 $known = $storages[$key] ?? null;
                 $storages[$key] = [
-                    'id' => min($known['id'] ?? PHP_INT_MAX, $storage->id),
+                    'id' => $shared[$key] ?? $storage->id,
                     'booked' => $storage->supportsVmDisks() ? $capacity - ($freeDisk[$storage->id] ?? 0.0) : 0.0,
                     // Nodes of one cluster may have different over-commit: the lowest counts, as in the reports.
                     'capacity' => $storage->supportsVmDisks() ? min($known['capacity'] ?? PHP_FLOAT_MAX, $capacity) : 0.0,

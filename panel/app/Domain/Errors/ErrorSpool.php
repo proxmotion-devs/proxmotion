@@ -86,6 +86,19 @@ final class ErrorSpool
         return ['replayed' => $replayed, 'dropped' => $dropped];
     }
 
+    /** Counts errors again whose count could not be recorded either. */
+    public function keepDropped(int $count): void
+    {
+        try {
+            $this->locked(function () use ($count): void {
+                $counter = self::directory().'/dropped';
+                file_put_contents($counter, (string) ((is_file($counter) ? (int) file_get_contents($counter) : 0) + $count));
+            });
+        } catch (Throwable) {
+            // As in append().
+        }
+    }
+
     /**
      * @template T
      *

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domain\Access\AccessScope;
 use App\Enums\TaskStatus;
 use App\Models\Concerns\HasPublicUuid;
+use App\Models\Concerns\RespectsAccessScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
@@ -23,7 +25,7 @@ use Illuminate\Support\Carbon;
  */
 class ProvisioningBatch extends Model
 {
-    use HasPublicUuid, MassPrunable;
+    use HasPublicUuid, MassPrunable, RespectsAccessScope;
 
     public const int KEEP_DAYS = 180;
 
@@ -55,5 +57,17 @@ class ProvisioningBatch extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Only orders for a location in the scope whose servers are all in it (docs/adr/0067 §2.3).
+     *
+     * @param  Builder<static>  $query
+     */
+    protected static function restrictToScope(Builder $query, AccessScope $scope): void
+    {
+        $query->whereIn('configuration->location', Location::query()->whereIn('id', $scope->locations)->pluck('uuid'))
+            ->whereDoesntHave('items', fn (Builder $items) => $items
+                ->whereHas('server', fn (Builder $server) => $server->whereNotIn('node_id', $scope->nodes)));
     }
 }

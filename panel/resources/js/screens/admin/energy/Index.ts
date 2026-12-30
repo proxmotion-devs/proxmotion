@@ -1,6 +1,6 @@
 import { useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { actionErrors } from '@/lib/actionErrors';
 import { usePendingVisit } from '@/lib/pendingVisit';
 import { useUnsavedChanges } from '@/lib/unsavedChanges';
@@ -141,6 +141,18 @@ export function useEnergy(props: Readonly<Props>) {
     ];
     const selected = reactive<Record<string, string>>(
         Object.fromEntries(props.devices.data.map((d) => [d.uuid, d.source])),
+    );
+    // Devices that report energy for the first time, and sources saved by others, but never over an edit.
+    watch(
+        () => props.devices.data,
+        (now, before) => {
+            for (const device of now) {
+                const known = before.find((d) => d.uuid === device.uuid);
+                if (!known || selected[device.uuid] === known.source) {
+                    selected[device.uuid] = device.source;
+                }
+            }
+        },
     );
     function saveSource(device: Device) {
         error.value = '';

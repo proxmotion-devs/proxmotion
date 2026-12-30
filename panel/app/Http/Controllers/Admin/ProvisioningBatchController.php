@@ -56,7 +56,7 @@ class ProvisioningBatchController extends Controller
                 ])->filter(fn (array $package) => $package['networks']->isNotEmpty())->values(),
             'templates' => OsTemplate::query()->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (OsTemplate $template) => ['value' => $template->uuid, 'label' => $template->name]),
-            'recent' => ProvisioningBatch::query()->latest('id')->limit(10)->get()
+            'recent' => ProvisioningBatch::query()->inScope()->latest('id')->limit(10)->get()
                 ->map(fn (ProvisioningBatch $batch) => [
                     'uuid' => $batch->uuid,
                     'quantity' => $batch->quantity,

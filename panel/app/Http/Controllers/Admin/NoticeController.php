@@ -89,6 +89,19 @@ class NoticeController extends Controller
         return back();
     }
 
+    /** Without the host: the address the panel is opened with may differ from APP_URL. */
+    private static function path(?string $url): ?string
+    {
+        $parts = $url === null ? false : parse_url($url);
+        $path = $parts === false ? null : ($parts['path'] ?? null);
+
+        if ($path === null || ! str_starts_with($path, '/') || str_starts_with($path, '//')) {
+            return null;
+        }
+
+        return $path.(isset($parts['query']) ? '?'.$parts['query'] : '');
+    }
+
     /** @return array<string, mixed> */
     private function present(Notice $notice, User $user, bool $addresses, int $size): array
     {
@@ -101,8 +114,7 @@ class NoticeController extends Controller
             'event' => $notice->event->label(),
             'subject' => $alert->title(),
             'lines' => $alert->paragraphs(),
-            // Only the path: the address the panel is opened with may differ from APP_URL.
-            'path' => $notice->url === null ? null : (parse_url($notice->url, PHP_URL_PATH) ?: null),
+            'path' => self::path($notice->url),
             'occurrences' => $notice->occurrences,
             'lasts' => $notice->event->lasts(),
             'first_at' => $notice->first_at?->toIso8601String(),

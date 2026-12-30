@@ -116,6 +116,7 @@ final readonly class Observation
             if ($part['problem'] !== null) {
                 $components[$i]['problem'] = $connection->publicText($part['problem']);
             }
+            $components[$i]['details'] = array_map(fn (mixed $value): mixed => is_string($value) ? $connection->publicText($value) : $value, $part['details']);
         }
         $metrics = $this->metrics;
         foreach ($metrics as $i => $metric) {

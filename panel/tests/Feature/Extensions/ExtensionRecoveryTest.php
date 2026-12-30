@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Tests\Feature\Extensions;
 
 use App\Domain\Extensions\Extensions;
+use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\UpgradePreflight;
+use App\Domain\PanelBackups\BackupKeys;
 use App\Enums\Permission;
 use App\Models\AuditLog;
 use App\Models\Extension;
 use App\Models\ExtensionDevice;
+use App\Models\PanelBackup;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -139,6 +144,18 @@ class ExtensionRecoveryTest extends ExtensionTestCase
         // It is named, but does not keep the panel from being upgraded.
         $this->assertTrue(UpgradePreflight::passed([$unfit]));
         $this->assertFalse(UpgradePreflight::passed([[...$unfit, 'key' => 'backup']]));
+    }
+
+    public function test_the_agent_goes_on_exactly_when_the_checks_pass(): void
+    {
+        $this->install($this->package(['panel' => '<2.0.0']));
+        Http::fake(['*' => Http::response([['tag_name' => 'v2.0.0-beta.1', 'prerelease' => true, 'draft' => false, 'published_at' => '2027-01-01', 'body' => '']])]);
+        $this->assertTrue(app(PanelUpdates::class)->check());
+        $this->artisan('agent:preflight', ['target' => '2.0.0-beta.1'])->assertExitCode(1);
+
+        config(['proxmotion.panel_backups.key' => BackupKeys::generate()]);
+        (new PanelBackup)->forceFill(['uuid' => (string) Str::uuid(), 'kind' => 'manual', 'status' => 'succeeded', 'size_bytes' => 1024, 'panel_version' => '1.1.0-beta.14', 'verified_at' => now(), 'verify_ok' => true])->save();
+        $this->artisan('agent:preflight', ['target' => '2.0.0-beta.1'])->assertExitCode(0);
     }
 
     public function test_an_upgrade_names_the_extensions_that_stopped(): void

@@ -165,7 +165,7 @@ final class PanelUpdates
             if ($target === null) {
                 $this->notifier->recovered(NotificationEvent::PanelUpdate);
             }
-            if ($target !== null && ! in_array($target, $state['announced'] ?? [], true) && PanelSettings::get('notifications_enabled')) {
+            if ($target !== null && ! in_array($target, $state['announced'] ?? [], true)) {
                 $this->notifier->panelUpdate($target);
                 $state['announced'] = array_slice([$target, ...($state['announced'] ?? [])], 0, 30);
                 $this->save($state);

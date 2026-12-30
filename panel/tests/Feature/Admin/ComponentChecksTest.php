@@ -112,6 +112,15 @@ final class ComponentChecksTest extends AdminTestCase
         $this->post('/admin/updates/check')->assertForbidden();
     }
 
+    public function test_a_finding_reaches_the_notification_centre_without_email(): void
+    {
+        config(['proxmotion.notifications.enabled' => false]);
+        Http::fakeSequence()->push(['results' => [self::HIT, (object) []]])->push(self::DETAIL);
+        $this->artisan('components:check')->assertSuccessful();
+        $this->assertDatabaseHas('notices', ['event' => 'component_vulnerability']);
+        Notification::assertNothingSent();
+    }
+
     public function test_a_damaged_result_file_never_breaks_a_page(): void
     {
         Storage::disk('local')->put('component-checks.json', '{"findings":');

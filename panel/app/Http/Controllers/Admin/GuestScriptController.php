@@ -85,7 +85,7 @@ class GuestScriptController extends Controller
             ])->values(),
             'customLogs' => fn () => $this->customLogs($osTemplate),
             // Test servers first: drafts run elsewhere only with the hostname typed again.
-            'servers' => fn () => $osTemplate->servers()
+            'servers' => fn () => $osTemplate->servers()->inScope()
                 ->where('status', ServerStatus::Active)
                 ->orderByDesc('is_test')
                 ->orderBy('hostname')
@@ -301,7 +301,7 @@ class GuestScriptController extends Controller
     {
         // One query for all scripts: the limit applies per script (Laravel limits eager loads per parent).
         return $osTemplate->customScripts()
-            ->with(['logs' => fn (HasMany $logs) => $logs
+            ->with(['logs' => fn (HasMany $logs) => $logs->inScope()
                 ->with(['server:id,uuid,hostname', 'task:id,status,type,input'])
                 ->latest('id')
                 ->limit(self::LOGS_PER_EVENT)])

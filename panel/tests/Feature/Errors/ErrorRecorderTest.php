@@ -161,6 +161,22 @@ class ErrorRecorderTest extends TestCase
         $this->assertSame(1, ErrorGroup::query()->where('code', 'unknown_error')->sole()->occurrences);
     }
 
+    public function test_the_count_of_dropped_errors_waits_for_the_database_too(): void
+    {
+        app(ErrorSpool::class)->keepDropped(3);
+        Schema::rename('error_groups', 'error_groups_gone');
+
+        try {
+            $this->artisan('errors:collect')->assertSuccessful();
+        } finally {
+            Schema::rename('error_groups_gone', 'error_groups');
+        }
+
+        $this->assertSame('3', file_get_contents(ErrorSpool::directory().'/dropped'));
+        $this->artisan('errors:collect')->assertSuccessful();
+        $this->assertSame(3, ErrorGroup::query()->where('code', 'errors_dropped')->sole()->occurrences);
+    }
+
     public function test_an_error_about_a_server_waits_on_the_disk_too(): void
     {
         $this->buildInfrastructure();
