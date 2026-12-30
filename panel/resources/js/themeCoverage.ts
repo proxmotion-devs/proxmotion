@@ -619,6 +619,7 @@ export const screens: readonly ScreenSpec[] = [
         tests: [
             'resources/js/screens/admin/extensions/Device.test.ts',
             'resources/js/screens/admin/extensions/limits.test.ts',
+            'resources/js/screens/admin/extensions/parts.test.ts',
             'resources/js/screens/admin/extensions/storages.test.ts',
         ],
     },

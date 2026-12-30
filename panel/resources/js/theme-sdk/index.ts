@@ -662,6 +662,11 @@ export {
     type ExtensionDevice,
     type ExtensionDeviceDetails,
 } from '@/screens/admin/extensions/devices';
+export type {
+    DeviceParts,
+    DevicePart,
+    DevicePartGroup,
+} from '@/screens/admin/extensions/parts';
 
 export { useThemes, type Props as ThemesProps } from '@/screens/admin/Themes';
 

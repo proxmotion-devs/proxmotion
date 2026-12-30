@@ -302,7 +302,7 @@ Phase 3 | pages/admin/extensions/Device.vue | covered
 One device: its parts, figures with their history and limits, the storages of Proxmox on it, its latest troubles, its event log, reading, editing and deleting it.
 Inputs: extension, device, storages, troubles, storage_choices, form, certificate, manage, confirmed
 Controller routes: @/routes/admin/extensions/devices:destroy,read,readings,show | @/routes/admin/extensions:index,show,unlock
-SDK imports: DeviceFormProps, DeviceLimitsProps, DeviceStoragesProps, ExtensionDeviceProps, StatusTone, deviceStatus, eventSeverities, mergeClasses, overview, screenLinks, useDeviceForm, useDeviceLimits, useDeviceStorages, useExtensionDevice, useFormatters, useLocale
+SDK imports: DeviceFormProps, DeviceLimitsProps, DevicePartGroup, DeviceParts, DeviceStoragesProps, ExtensionDeviceProps, StatusTone, deviceStatus, eventSeverities, mergeClasses, overview, screenLinks, useDeviceForm, useDeviceLimits, useDeviceStorages, useExtensionDevice, useFormatters, useLocale, useMetricFormat
 
 Phase 3 | pages/admin/extensions/Index.vue | covered
 Installed extensions, looking at a signed package before installing it, repair and removal.
