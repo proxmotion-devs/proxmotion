@@ -106,6 +106,13 @@ final readonly class StageRunner
         }
 
         $deadline = $task->deadline_at ?? $started->copy()->addMinutes($minutes);
+
+        // Only while it still runs: one cancelled between its claim and its first
+        // stage must not replace a backup any more.
+        if (Task::query()->whereKey($task->id)->where('status', TaskStatus::Running)->doesntExist()) {
+            return null;
+        }
+
         $task->forceFill(['stage' => $stage, 'deadline_at' => $deadline])->save();
 
         while (true) {

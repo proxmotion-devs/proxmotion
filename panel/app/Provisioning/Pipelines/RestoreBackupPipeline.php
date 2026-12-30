@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Provisioning\Pipelines;
 
+use App\Domain\Backups\ServerBackups;
 use App\Domain\Servers\GuestScripts;
 use App\Domain\Servers\ServerVerifier;
 use App\Domain\Settings\PanelSettings;
@@ -103,8 +104,12 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
             return null;
         }
 
-        // Nothing is stopped for a backup that is gone.
-        $this->backup($task);
+        // Nothing is stopped for a backup that is gone or that its node cannot reach any more.
+        $backup = $this->backup($task);
+
+        if ($task->stageValue('stop_sent') !== true && ($refusal = ServerBackups::notRestorable($backup, $server)) !== null) {
+            throw $refusal;
+        }
 
         if ($task->stageValue('stop_sent') !== true && $qemu->config($server->vmid) === null) {
             // Restored from scratch only under a VMID no VM or container of the cluster has.

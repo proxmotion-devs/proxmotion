@@ -363,6 +363,8 @@ it('keeps the card visible with advanced controls folded away', async () => {
     expect(action.text()).toBe('Update to 1.0.8');
     await card.get('#update-channel').setValue('rc');
     expect(card.text()).toContain('Proxmotion is up to date');
+    await view.setProps({ checked: null });
+    expect(card.text()).toContain('Not checked for updates yet');
     expect(card.find('[data-test="managed-upgrade"] button').exists()).toBe(
         false,
     );

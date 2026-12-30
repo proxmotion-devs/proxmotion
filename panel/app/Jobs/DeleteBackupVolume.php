@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Domain\Settings\PanelSettings;
+use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Backup;
+use App\Models\Server;
 use App\Models\Task;
 use App\Provisioning\Pipelines\DeleteBackupPipeline;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -46,9 +49,9 @@ class DeleteBackupVolume implements ShouldBeUnique, ShouldQueue
 
     public function handle(DeleteBackupPipeline $pipeline): void
     {
-        $backup = Backup::query()->with(['cluster', 'node'])->find($this->backupId);
+        $backup = Backup::query()->with(['cluster', 'node', 'server'])->find($this->backupId);
 
-        if ($backup === null || $backup->isPinned()) {
+        if ($backup === null || $backup->isPinned() || ! self::isDue($backup->server)) {
             return;
         }
 
@@ -79,5 +82,12 @@ class DeleteBackupVolume implements ShouldBeUnique, ShouldQueue
                 'error' => $e->getMessage(),
             ]);
         }
+    }
+
+    /** The job may have waited across a restore of the panel's database, where the server lives again. */
+    private static function isDue(?Server $server): bool
+    {
+        return $server?->status === ServerStatus::Terminating || ($server?->status === ServerStatus::Terminated
+            && $server->terminated_at?->isAfter(now()->subDays((int) PanelSettings::get('backups_keep_terminated_days'))) !== true);
     }
 }

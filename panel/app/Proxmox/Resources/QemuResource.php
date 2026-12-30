@@ -10,6 +10,7 @@ use App\Proxmox\Data\RrdPoint;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Data\VmStats;
 use App\Proxmox\Data\VncProxyTicket;
+use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClient;
@@ -273,12 +274,20 @@ final readonly class QemuResource
      */
     public function snapshots(int $vmid): array
     {
+        $data = $this->client->get($this->path($vmid, 'snapshot'));
+        $entries = array_filter(ClusterResource::listOfArrays($data), fn (array $snapshot): bool => is_string($snapshot['name'] ?? null));
+
+        // Read as "no snapshots", an unreadable answer would let the panel forget those it has.
+        if (! is_array($data) || ! array_is_list($data) || count($entries) !== count($data)) {
+            throw new ProxmoxException('Invalid Proxmox snapshot response.');
+        }
+
         $snapshots = [];
 
-        foreach (ClusterResource::listOfArrays($this->client->get($this->path($vmid, 'snapshot'))) as $snapshot) {
-            $name = $snapshot['name'] ?? null;
+        foreach ($entries as $snapshot) {
+            $name = $snapshot['name'];
 
-            if (is_string($name) && $name !== 'current') {
+            if ($name !== 'current') {
                 $snapshots[$name] = [
                     'description' => is_string($snapshot['description'] ?? null) ? $snapshot['description'] : '',
                     'time' => is_numeric($snapshot['snaptime'] ?? null) ? (int) $snapshot['snaptime'] : null,

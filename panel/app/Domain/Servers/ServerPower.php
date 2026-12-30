@@ -19,6 +19,7 @@ use App\Proxmox\Exceptions\ProxmoxException;
 use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Power actions and the VM's current power state, for admins and customers.
@@ -39,11 +40,14 @@ final readonly class ServerPower
     {
         // Only an active server, checked again under its lock: one suspended or
         // terminated since the caller looked is left alone.
-        $task = $this->tasks->start($server, $action->taskType(), $actor, allowedFrom: [ServerStatus::Active]);
+        // Together: a request that failed after the task was queued would be sent again.
+        return DB::transaction(function () use ($server, $action, $actor, $ipAddress): Task {
+            $task = $this->tasks->start($server, $action->taskType(), $actor, allowedFrom: [ServerStatus::Active]);
 
-        AuditLog::record('server.power', $actor, $server, ['action' => $action->value, 'hostname' => $server->hostname], $ipAddress);
+            AuditLog::record('server.power', $actor, $server, ['action' => $action->value, 'hostname' => $server->hostname], $ipAddress);
 
-        return $task;
+            return $task;
+        }, attempts: 3);
     }
 
     /** The VM is not on its node in Proxmox: deleted or moved outside the panel. */

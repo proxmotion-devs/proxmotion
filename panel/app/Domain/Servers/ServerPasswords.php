@@ -13,6 +13,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\TaskRunner;
+use Illuminate\Support\Facades\DB;
 use SensitiveParameter;
 
 /**
@@ -31,11 +32,14 @@ final readonly class ServerPasswords
      */
     public function requestReset(Server $server, User|ApiToken $actor, ?string $ipAddress, #[SensitiveParameter] ?string $chosenPassword = null): Task
     {
-        $task = $this->tasks->start($server, TaskType::ResetPassword, $actor, $chosenPassword, allowedFrom: [ServerStatus::Active]);
+        // Together: a request that failed after the task was queued would be sent again.
+        return DB::transaction(function () use ($server, $actor, $ipAddress, $chosenPassword): Task {
+            $task = $this->tasks->start($server, TaskType::ResetPassword, $actor, $chosenPassword, allowedFrom: [ServerStatus::Active]);
 
-        AuditLog::record('server.password_reset', $actor, $server, ['hostname' => $server->hostname, 'chosen' => $chosenPassword !== null], $ipAddress);
+            AuditLog::record('server.password_reset', $actor, $server, ['hostname' => $server->hostname, 'chosen' => $chosenPassword !== null], $ipAddress);
 
-        return $task;
+            return $task;
+        }, attempts: 3);
     }
 
     /**

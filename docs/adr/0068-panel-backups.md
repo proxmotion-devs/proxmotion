@@ -212,7 +212,12 @@ All long operations run in the queue as `RunPanelBackup`,
 5. Wipe the database (`db:wipe`) and run the migrations.
 6. Insert the rows with foreign key checks off. Then restore `files/`,
    replacing the branding and theme directories.
-7. Clear the caches, signal `queue:restart` and leave maintenance mode,
+7. End what was waiting or running when the backup was taken: tasks, bulk
+   operations, servers still to be created and template copies not yet begun.
+   It went on after the backup, so running it again could reinstall a server
+   twice. Servers whose creation, reinstall or deletion was cut off are in
+   error until an administrator looks at them (`InterruptedWork`).
+8. Clear the caches, signal `queue:restart` and leave maintenance mode,
    unless the administrator's own maintenance mode was active.
 
 A restore that fails after step 5 leaves the panel in maintenance mode and

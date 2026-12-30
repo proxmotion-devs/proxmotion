@@ -86,7 +86,7 @@ final class EnergyRecorder
                 ? $value->minus($before)->multipliedBy(7_200_000)
                 : $value->plus($before)->multipliedBy($end - $previous);
 
-            $this->split($device->id, $previous, $end, $units, $counter, $gap, $reset);
+            $this->split($device, $previous, $end, $units, $counter, $gap, $reset);
         }
 
         $device->forceFill([
@@ -95,8 +95,10 @@ final class EnergyRecorder
         ])->save();
     }
 
-    private function split(int $id, int $from, int $end, BigInteger $units, bool $counter, bool $gap, bool $reset): void
+    private function split(ExtensionDevice $device, int $from, int $end, BigInteger $units, bool $counter, bool $gap, bool $reset): void
     {
+        $id = $device->id;
+        $location = $device->node?->cluster->location_id ?? $device->location_id;
         $method = $counter ? 'measured' : 'estimated';
         $covered = ! $reset && ($counter || ! $gap);
         $start = max($from, now()->subMonthsNoOverflow(24)->startOfHour()->getTimestamp());
@@ -122,6 +124,8 @@ final class EnergyRecorder
                 'seconds' => ($old->seconds ?? 0) + ($covered ? $next - $time : 0),
                 'gap' => $gap || ($old->gap ?? false), 'reset' => $reset || ($old->reset ?? false),
                 'uncertain' => ($covered && $gap) || ($old->uncertain ?? false),
+                // The hour a device is moved in stays with the place it began in.
+                'node_id' => $old === null ? $device->node_id : $old->node_id, 'location_id' => $old === null ? $location : $old->location_id,
             ];
             $allocated = $through;
             if (count($rows) === 100 || $next === $end) {

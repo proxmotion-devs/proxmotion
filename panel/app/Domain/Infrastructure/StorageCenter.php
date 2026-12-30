@@ -55,7 +55,8 @@ final class StorageCenter
         $overview = (new Overview($nodes))->storage();
         // Storages Proxmox no longer lists stay in the panel for the records that name them.
         $listed = array_values(array_filter($overview['storages'], fn (array $row): bool => $row['is_available'] || $row['server_count'] > 0 || self::bad($row['health'])));
-        $models = Storage::query()->whereIn('node_id', Node::query()->whereIn('cluster_id', $nodes->pluck('cluster_id')->unique()->all())->select('id'))
+        // Also of removed nodes: the figures of a shared storage may be kept under the row of one.
+        $models = Storage::query()->whereIn('node_id', Node::withTrashed()->whereIn('cluster_id', $nodes->pluck('cluster_id')->unique()->all())->select('id'))
             ->with('node:id,uuid,name,cluster_id')->get(['id', 'node_id', 'name', 'type', 'is_shared'])->keyBy('id');
         $clusters = $nodes->pluck('cluster')->keyBy('id');
         $key = fn (Storage $storage): string => $storage->is_shared ? "{$storage->node->cluster_id}:{$storage->name}" : "id:{$storage->id}";
@@ -131,7 +132,7 @@ final class StorageCenter
                 $section('ceph', CephCluster::query()->whereIn('cluster_id', $clusters->keys())->count(), 'admin.ceph.index', $clusterFilter),
                 ...($backups ? [$section('backups', self::backupsOf($clusters, $node)->count(), 'admin.server-backups.index', $clusterFilter)] : []),
             ],
-            'history' => $this->history($models->filter(fn (Storage $storage): bool => isset($counted[$key($storage)]))->modelKeys()),
+            'history' => $this->history($models->filter(fn (Storage $storage): bool => isset($counted[$key($storage)]))->map($key)->all()),
             'filters' => ['cluster' => $node === null ? $cluster?->uuid : null, 'node' => $node?->uuid],
             'clusters' => Cluster::query()->inScope()->orderBy('name')->get(['uuid', 'name'])
                 ->map(fn (Cluster $one): array => ['value' => $one->uuid, 'label' => $one->name]),
@@ -244,21 +245,21 @@ final class StorageCenter
      * Used and total space per day, added up over the storages. A day a storage
      * was not read counts its last value.
      *
-     * @param  array<int, int|string>  $storageIds
+     * @param  array<int, string>  $storages  the key of each storage by the ids its samples may carry: those of a shared one were kept under changing nodes
      * @return list<array{day: string, used_bytes: int, total_bytes: int}>
      */
-    private function history(array $storageIds): array
+    private function history(array $storages): array
     {
         $today = PanelTime::local(now())->startOfDay();
         $first = $today->subDays(self::HISTORY_DAYS);
         $byDay = [];
-        foreach (CapacitySample::query()->where('resource', CapacityResource::DiskUsed)->whereIn('subject_id', $storageIds)
-            ->where('day', '>=', $first->toDateString())->orderBy('day')->toBase()->get(['day', 'subject_id', 'used', 'capacity']) as $sample) {
-            $byDay[substr((string) $sample->day, 0, 10)][(int) $sample->subject_id] = [(float) $sample->used, (float) $sample->capacity];
+        foreach (CapacitySample::query()->where('resource', CapacityResource::DiskUsed)->whereIn('subject_id', array_keys($storages))
+            ->where('day', '>=', $first->toDateString())->orderBy('day')->orderByDesc('subject_id')->toBase()->get(['day', 'subject_id', 'used', 'capacity']) as $sample) {
+            $byDay[substr((string) $sample->day, 0, 10)][$storages[(int) $sample->subject_id]] = [(float) $sample->used, (float) $sample->capacity];
         }
 
         $history = [];
-        /** @var array<int, array{0: float, 1: float, 2: int}> $last */
+        /** @var array<string, array{0: float, 1: float, 2: int}> $last */
         $last = [];
         for ($i = 0; $i <= self::HISTORY_DAYS; $i++) {
             $day = $first->addDays($i)->toDateString();

@@ -81,9 +81,26 @@ class AgentTests(unittest.TestCase):
             other = self.agent.handle(request('upgrade.plan', version='1.0.9'))
             with self.assertRaises(ValueError):
                 self.agent.handle(request('upgrade.start', version='1.0.9', plan=other['plan']))
-        entry = self.agent.handle(request('operation.status', operation=first['operation']))
+        with patch('agent.run', return_value='active\n'):
+            entry = self.agent.handle(request('operation.status', operation=first['operation']))
         self.assertEqual('queued', entry['phase'])
         self.assertIsNone(entry['exit_status'])
+
+    def test_an_upgrade_a_restart_of_the_server_ended_has_failed_and_does_not_block(self):
+        with patch.object(self.agent, 'signed', return_value=True), patch('agent.run') as run:
+            plan = self.agent.handle(request('upgrade.plan', version='1.0.8'))
+            self.agent.handle(request('upgrade.start', version='1.0.8', plan=plan['plan']))
+            self.agent.save('operation-' + plan['plan'], {**self.agent.read('operation-' + plan['plan']), 'phase': 'running'})
+            run.return_value = 'activating\n'
+            status = self.agent.handle(request('operation.status', operation=plan['plan']))
+            self.assertEqual('running', status['phase'])
+            run.return_value = 'inactive\n'
+            status = self.agent.handle(request('operation.status', operation=plan['plan']))
+            self.assertEqual(('failed', 1), (status['phase'], status['exit_status']))
+            self.assertIn('Run the upgrade again', status['logs'][-1])
+            other = self.agent.handle(request('upgrade.plan', version='1.0.9'))
+            self.agent.handle(request('upgrade.start', version='1.0.9', plan=other['plan']))
+        self.assertEqual('queued', self.agent.read('operation-' + other['plan'])['phase'])
 
     def test_failed_start_does_not_block_later_upgrades(self):
         with patch.object(self.agent, 'signed', return_value=True),                 patch('agent.run', side_effect=OSError('no systemd-run')):

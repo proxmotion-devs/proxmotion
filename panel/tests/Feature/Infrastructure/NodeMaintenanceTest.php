@@ -17,11 +17,13 @@ use App\Jobs\AdvanceBulkOperation;
 use App\Models\AuditLog;
 use App\Models\BulkOperation;
 use App\Models\MaintenanceWindow;
+use App\Models\Node;
 use App\Models\Notice;
 use App\Models\Storage;
 use App\Models\User;
 use App\Provisioning\ServerCreator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -79,6 +81,7 @@ class NodeMaintenanceTest extends TestCase
     private function synced(): void
     {
         $this->node->cluster->forceFill(['last_synced_at' => now(), 'last_sync_error' => null])->save();
+        $this->node->forceFill(['bridges_read_at' => now()])->save();
     }
 
     /** @return array<string, string> state by check */
@@ -297,5 +300,84 @@ class NodeMaintenanceTest extends TestCase
         $this->assertSame(0, BulkOperation::query()->count());
         $this->assertNull($window->refresh()->bulk_operation_id);
         Queue::assertNotPushed(AdvanceBulkOperation::class);
+    }
+
+    public function test_the_placement_settings_do_not_end_a_window(): void
+    {
+        $window = $this->plan(['starts_at' => null]);
+        $settings = ['is_maintenance' => false, 'cpu_overcommit' => 4, 'memory_overcommit' => 1, 'disk_overcommit' => 1];
+
+        $this->patch(route('admin.nodes.update', $this->node), $settings)->assertSessionHasErrors('is_maintenance');
+        $this->assertTrue($this->node->refresh()->is_maintenance);
+        $this->patch(route('admin.nodes.update', $this->node), [...$settings, 'is_maintenance' => true])->assertSessionHasNoErrors();
+
+        $this->post(route('admin.maintenance-windows.finish', $window), ['despite_failures' => true])->assertSessionHasNoErrors();
+        $this->patch(route('admin.nodes.update', $this->node), $settings)->assertSessionHasNoErrors();
+    }
+
+    public function test_a_window_that_begins_as_another_ends_finds_the_node_as_it_was_before_both(): void
+    {
+        $second = $this->plan(['starts_at' => '2027-01-10T13:00', 'ends_at' => '2027-01-10T15:00']);
+        $first = $this->plan(['starts_at' => null, 'ends_at' => '2027-01-10T13:00']);
+        $this->travelTo('2027-01-10 13:01:00');
+        // The scheduler looks at the second one the moment the first one is saved as finished.
+        $begun = false;
+        MaintenanceWindow::retrieved(function (MaintenanceWindow $window) use ($first, $second, &$begun): void {
+            if (! $begun && $window->is($first) && $window->status === MaintenanceWindowStatus::Finished) {
+                $begun = true;
+                DB::afterCommit(fn () => app(NodeMaintenance::class)->advance($second));
+            }
+        });
+
+        app(NodeMaintenance::class)->finish($first->refresh(), $this->admin, true);
+        $this->tick();
+
+        $this->assertSame(MaintenanceWindowStatus::Active, $second->refresh()->status);
+        $this->assertTrue($this->node->refresh()->is_maintenance);
+        app(NodeMaintenance::class)->finish($second, $this->admin, true);
+        $this->assertFalse($this->node->refresh()->is_maintenance);
+    }
+
+    public function test_a_warning_or_bridges_nobody_read_keep_a_window_from_ending_by_itself(): void
+    {
+        $window = $this->plan(['starts_at' => null, 'auto_finish' => true]);
+        $this->travelTo('2027-01-10 15:01:00');
+        $this->node->cluster->forceFill(['last_synced_at' => now(), 'last_sync_error' => null])->save();
+        $this->assertSame('failed', $this->checks($window)['bridges'], 'The bridges are as they were before.');
+
+        $this->synced();
+        $this->node->forceFill(['system' => ['kernel' => '7.0.14-34-pve', 'kernels' => ['7.0.14-36-pve', '7.0.14-34-pve']]])->save();
+        $this->tick();
+        $this->assertSame(MaintenanceWindowStatus::Active, $window->refresh()->status);
+
+        // Someone who saw the warning may end it.
+        $this->post(route('admin.maintenance-windows.finish', $window))->assertSessionHasNoErrors();
+        $this->assertSame(MaintenanceWindowStatus::Finished, $window->refresh()->status);
+    }
+
+    public function test_settings_saved_while_a_window_begins_do_not_open_the_node(): void
+    {
+        $this->node->update(['is_maintenance' => true]);
+        $window = $this->plan();
+        $settings = ['is_maintenance' => false, 'cpu_overcommit' => 4, 'memory_overcommit' => 1, 'disk_overcommit' => 1];
+        // The form has been checked; the window begins before it is saved.
+        $asked = 0;
+        MaintenanceWindow::query()->getConnection()->listen(function ($query) use ($window, &$asked): void {
+            if (str_contains($query->sql, 'exists') && str_contains($query->sql, 'maintenance_windows') && ++$asked === 1) {
+                MaintenanceWindow::query()->whereKey($window->id)->toBase()->update(['status' => MaintenanceWindowStatus::Active->value]);
+            }
+        });
+
+        $this->patch(route('admin.nodes.update', $this->node), $settings)->assertSessionHasErrors('is_maintenance');
+        $this->assertGreaterThan(1, $asked);
+        $this->assertTrue($this->node->refresh()->is_maintenance);
+    }
+
+    public function test_a_node_removed_during_a_window_comes_back_without_maintenance(): void
+    {
+        $window = $this->plan(['starts_at' => null]);
+        $this->node->delete();
+        app(NodeMaintenance::class)->finish($window->refresh(), $this->admin, true);
+        $this->assertFalse(Node::withTrashed()->findOrFail($this->node->id)->is_maintenance);
     }
 }

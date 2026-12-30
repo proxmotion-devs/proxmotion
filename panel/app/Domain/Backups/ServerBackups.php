@@ -74,8 +74,8 @@ final readonly class ServerBackups
     /**
      * Why the backup cannot be restored onto its server where it is now
      * (translatedMessage() for pages), or null: its node must reach the
-     * backup's storage, which a move to another node or cluster may have
-     * changed. $storages: the node's storages by name, when already loaded.
+     * backup's storage, which a move to another node or cluster, or a storage
+     * that is away, may have changed. $storages: the node's storages by name, when already loaded.
      *
      * @param  Collection<string, Storage>|null  $storages
      */
@@ -92,7 +92,7 @@ final readonly class ServerBackups
         $storage = $storages !== null
             ? $storages->get($backup->storage)
             : $server->node->storages()->where('name', $backup->storage)->first();
-        $reachable = $storage !== null && ($storage->is_shared || $backup->node_id === $server->node_id);
+        $reachable = $storage !== null && $storage->is_available && ($storage->is_shared || $backup->node_id === $server->node_id);
 
         return $reachable ? null : new BackupNotRestorable('The server\'s node cannot reach the storage of this backup.');
     }
@@ -293,14 +293,17 @@ final readonly class ServerBackups
             throw new ProvisioningException('An app script is running on this server: wait until it has finished, or cancel it.');
         }
 
-        $task = $this->tasks->start($server, TaskType::RestoreBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active], guard: function (Server $current) use ($backup): void {
-            self::noAppScript($current);
-            self::ensureStillRestorable($current, $backup);
-        });
+        // Together: a request that failed after the task was queued would be sent again.
+        return DB::transaction(function () use ($server, $backup, $actor, $ipAddress): Task {
+            $task = $this->tasks->start($server, TaskType::RestoreBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active], guard: function (Server $current) use ($backup): void {
+                self::noAppScript($current);
+                self::ensureStillRestorable($current, $backup);
+            });
 
-        AuditLog::record('server.backup_restore_requested', $actor, $server, ['hostname' => $server->hostname, 'backup' => $backup->uuid, 'volume' => $backup->volume, 'label' => $backup->label], $ipAddress);
+            AuditLog::record('server.backup_restore_requested', $actor, $server, ['hostname' => $server->hostname, 'backup' => $backup->uuid, 'volume' => $backup->volume, 'label' => $backup->label], $ipAddress);
 
-        return $task;
+            return $task;
+        }, attempts: 3);
     }
 
     /**
@@ -316,11 +319,14 @@ final readonly class ServerBackups
             throw ProvisioningException::notWhile($server);
         }
 
-        $task = $this->tasks->start($server, TaskType::DeleteBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended, ServerStatus::Terminated], guard: fn () => self::ensureFree($backup));
+        // Together: a request that failed after the task was queued would be sent again.
+        return DB::transaction(function () use ($server, $backup, $actor, $ipAddress): Task {
+            $task = $this->tasks->start($server, TaskType::DeleteBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended, ServerStatus::Terminated], guard: fn () => self::ensureFree($backup));
 
-        AuditLog::record('server.backup_deleted', $actor, $server, ['hostname' => $server->hostname, 'backup' => $backup->uuid, 'volume' => $backup->volume, 'label' => $backup->label], $ipAddress);
+            AuditLog::record('server.backup_deleted', $actor, $server, ['hostname' => $server->hostname, 'backup' => $backup->uuid, 'volume' => $backup->volume, 'label' => $backup->label], $ipAddress);
 
-        return $task;
+            return $task;
+        }, attempts: 3);
     }
 
     /** A deletion or the retention may have finished since the backup was chosen: the server is not stopped for one that is gone. */

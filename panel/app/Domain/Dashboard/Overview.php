@@ -514,6 +514,8 @@ final readonly class Overview
         // One entry per local storage, one per shared storage of a cluster.
         $listed = [];
         $clusterOf = [];
+        // Of an offline node the panel only has an old reading.
+        $current = [];
         foreach ($storages as $storage) {
             $node = $nodes->get($storage->node_id);
             if ($node === null) {
@@ -534,7 +536,9 @@ final readonly class Overview
                 }
 
                 // Its health as the node that sees it worst (one node may have lost it).
-                if ($storage->health->isWorseThan($listed[$key]['health'])) {
+                $online = $node->status === NodeStatus::Online;
+                if ($online === $current[$key] ? $storage->health->isWorseThan($listed[$key]['health']) : $online) {
+                    $current[$key] = $online;
                     $listed[$key]['health'] = $storage->health;
                     $listed[$key]['health_problems'] = $storage->health_problems ?? [];
                 }
@@ -542,6 +546,7 @@ final readonly class Overview
                 continue;
             }
 
+            $current[$key] = $node->status === NodeStatus::Online;
             $listed[$key] = [
                 'id' => $storage->id,
                 'name' => $storage->name,

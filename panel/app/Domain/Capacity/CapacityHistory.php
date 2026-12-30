@@ -42,11 +42,7 @@ final class CapacityHistory
         $freeDisk = $this->placer->preloadStorageFreeMib($nodes);
         /** @var array<string, array{id: int, booked: float, capacity: float, used: float|null, size: float}> $storages */
         $storages = [];
-        // One row stands for a storage nodes share, whichever of them are online today.
-        $shared = [];
-        foreach (Storage::query()->where('is_shared', true)->whereHas('node')->with('node:id,cluster_id')->orderByDesc('id')->get() as $storage) {
-            $shared[self::storageKey($storage, $storage->node->cluster_id)] = $storage->id;
-        }
+        $shared = self::sharedStorages();
 
         foreach ($nodes as $node) {
             if ($node->cpu_cores !== null) {
@@ -69,7 +65,7 @@ final class CapacityHistory
                 $capacity = $size * (float) $node->disk_overcommit;
                 $known = $storages[$key] ?? null;
                 $storages[$key] = [
-                    'id' => $shared[$key] ?? $storage->id,
+                    'id' => $shared[$storage->id] ?? $storage->id,
                     'booked' => $storage->supportsVmDisks() ? $capacity - ($freeDisk[$storage->id] ?? 0.0) : 0.0,
                     // Nodes of one cluster may have different over-commit: the lowest counts, as in the reports.
                     'capacity' => $storage->supportsVmDisks() ? min($known['capacity'] ?? PHP_FLOAT_MAX, $capacity) : 0.0,
@@ -104,6 +100,24 @@ final class CapacityHistory
         CapacityForecasts::forget();
 
         return count($rows);
+    }
+
+    /**
+     * One row stands for a storage nodes share, whichever of them are online.
+     * Versions before 1.1.0 kept its samples under changing rows, so readers
+     * need this too.
+     *
+     * @return array<int, int> the row that stands for it by the id of each of its rows
+     */
+    public static function sharedStorages(): array
+    {
+        $standing = [];
+        $ids = [];
+        foreach (Storage::query()->where('is_shared', true)->whereHas('node')->with('node:id,cluster_id')->orderBy('id')->get(['id', 'node_id', 'name', 'is_shared']) as $storage) {
+            $ids[$storage->id] = $standing[self::storageKey($storage, $storage->node->cluster_id)] ??= $storage->id;
+        }
+
+        return $ids;
     }
 
     private static function storageKey(Storage $storage, int $clusterId): string

@@ -5,6 +5,7 @@ namespace Tests\Feature\Provisioning;
 use App\Domain\Servers\ServerReinstaller;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Jobs\RunServerTask;
 use App\Models\Server;
 use App\Models\Task;
@@ -14,6 +15,7 @@ use App\Provisioning\ServerCreator;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\Stages\StageRunner;
 use App\Provisioning\TaskFailer;
+use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
@@ -467,5 +469,19 @@ class StagedTaskTest extends TestCase
         $this->assertSame(1, $task->claimed_dispatch);
         $this->assertCount($pollsBefore + 1, $this->proxmox->polledTasks, 'Only one worker polled Proxmox.');
         Queue::assertPushed(RunServerTask::class, 3);
+    }
+
+    public function test_a_queue_that_is_away_does_not_fail_a_request_whose_task_is_saved(): void
+    {
+        $server = Server::factory()->for($this->node)->create(['vmid' => 4100]);
+        config(['queue.default' => 'nowhere']);
+
+        $task = app(TaskRunner::class)->start($server, TaskType::Start);
+
+        $this->assertSame(TaskStatus::Queued, $task->refresh()->status);
+        Queue::fake([RunServerTask::class]);
+        $this->travel(2)->minutes();
+        $this->artisan('tasks:redispatch')->assertSuccessful();
+        Queue::assertPushed(RunServerTask::class, 1);
     }
 }

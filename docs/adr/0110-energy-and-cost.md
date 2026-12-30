@@ -41,6 +41,8 @@ rows keep their cuts, so a day in the past may be off by part of an hour.
 replaces that of its location from its own date on. It has a currency, a price per kWh, VAT, whether the
 price includes VAT, and a billing day (1 to 28).
 
+- Each hour keeps the node and the location the device stood at. Moving a device leaves its earlier hours, their
+  price and the node they count for alone.
 - Costs are not stored. They are worked out from the hours and the rates of their time, so a new rate leaves
   earlier hours alone.
 - Changing or deleting a rate that has applied changes past costs. It needs a confirmation. Every

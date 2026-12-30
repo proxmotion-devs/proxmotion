@@ -74,11 +74,14 @@ final class Incidents
             && in_array($share->name, array_map(fn (array $line): string|int|null => $line[1]['storage'] ?? null, $outage->alert('new', $scope ?? AccessScope::everything())->lines), true);
     }
 
-    /** @return array<string, true> who got this notice, or will */
-    public static function reached(Notice $notice): array
+    /**
+     * @param  bool  $tried  also who it could not be delivered to
+     * @return array<string, true> who got this notice, or will
+     */
+    public static function reached(Notice $notice, bool $tried = false): array
     {
         $reached = [];
-        foreach (NoticeDelivery::query()->where('notice_id', $notice->id)->where('kind', '!=', 'recovered')->where('status', '!=', 'failed')->get(['channel', 'recipient']) as $delivery) {
+        foreach (NoticeDelivery::query()->where('notice_id', $notice->id)->where('kind', '!=', 'recovered')->when(! $tried, fn (Builder $query) => $query->where('status', '!=', 'failed'))->get(['channel', 'recipient']) as $delivery) {
             $reached[self::address($delivery->channel, $delivery->recipient)] = true;
         }
 

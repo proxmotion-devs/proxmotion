@@ -303,6 +303,11 @@ class BulkOperationTest extends TestCase
         $this->assertTrue($this->pve1->refresh()->is_maintenance);
         $this->assertSame(1, AuditLog::query()->where('action', 'server.bulk_started')->count());
 
+        // Opened again since: the same form does not close the node a second time.
+        $this->pve1->update(['is_maintenance' => false]);
+        $this->post(route('admin.bulk-operations.store'), [...$form, 'confirmation' => 'I CONFIRM']);
+        $this->assertFalse($this->pve1->refresh()->is_maintenance);
+
         $this->get(route('admin.bulk-operations.show', $operation))
             ->assertInertia(fn ($page) => $page->has('items', 3)->where('remaining.total', 3)->where('operation.can_manage', true));
         $this->get(route('admin.bulk-operations.index'))

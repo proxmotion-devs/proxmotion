@@ -9,6 +9,7 @@ use App\Enums\CloneMode;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Jobs\RunServerTask;
 use App\Models\AppRecipe;
 use App\Models\AuditLog;
 use App\Models\BillingSystem;
@@ -20,6 +21,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Provisioning\ServerCreator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -329,5 +331,17 @@ class ReinstallTest extends TestCase
         $this->reinstall(['app' => 'openvpn', 'app_inputs' => ['protocol' => 'sctp']])->assertSessionHasErrors('app_inputs.protocol');
 
         $this->assertSame(0, Task::query()->where('type', TaskType::Reinstall)->count());
+    }
+
+    public function test_a_reinstall_whose_template_went_away_meanwhile_leaves_the_server_running(): void
+    {
+        Queue::fake([RunServerTask::class]);
+        $this->reinstall()->assertSessionHasNoErrors();
+        $this->debian->proxmoxTemplates()->detach();
+
+        app()->call([Queue::pushed(RunServerTask::class)->sole(), 'handle']);
+
+        $this->assertSame(TaskStatus::Failed, Task::query()->where('type', TaskType::Reinstall)->sole()->status);
+        $this->assertSame('running', $this->proxmox->vms[$this->server->vmid]['status']);
     }
 }

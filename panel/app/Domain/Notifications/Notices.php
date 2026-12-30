@@ -122,30 +122,28 @@ final class Notices
     }
 
     /**
-     * The storage is back but the backup job behind it still has its trouble:
-     * now those spared the message hear of it (docs/adr/0112).
+     * The storage is back but the backup job behind it still has its trouble,
+     * or the message about the storage never arrived: now those spared the
+     * message hear of it (docs/adr/0112).
      */
     public function release(): int
     {
         $released = 0;
         foreach (Notice::query()->open()->where('is_held', true)->get() as $notice) {
-            if (Incidents::told($notice) === null) {
-                $this->deliver($notice, 'new', untold: true);
-                $released++;
-            }
+            $released += $this->deliver($notice, 'new', untold: true) ? 1 : 0;
         }
 
         return $released;
     }
 
     /** @param  bool  $untold  only to those who have not heard of it yet */
-    private function deliver(Notice $notice, string $kind, bool $untold = false): void
+    private function deliver(Notice $notice, string $kind, bool $untold = false): bool
     {
         // Whoever knows that the storage is out of reach need not hear of every backup job on it.
         $told = $kind === 'recovered' ? null : rescue(fn () => Incidents::told($notice));
-        $reached = $untold || ($kind === 'recovered' && $notice->is_held) ? Incidents::reached($notice) : null;
-        $held = false;
-        $spare = function (string $channel, ?string $recipient, ?AccessScope $scope) use ($told, $reached, $kind, &$held): bool {
+        $reached = $untold || ($kind === 'recovered' && $notice->is_held) ? Incidents::reached($notice, tried: $untold) : null;
+        $held = $sent = false;
+        $spare = function (string $channel, ?string $recipient, ?AccessScope $scope) use ($told, $reached, $kind, &$held, &$sent): bool {
             if ($reached !== null && isset($reached[Incidents::address($channel, $recipient)]) === ($kind !== 'recovered')) {
                 return true;
             }
@@ -154,15 +152,23 @@ final class Notices
 
                 return true;
             }
+            $sent = true;
 
             return false;
         };
-        $notice->forceFill(['sent_at' => now()])->save();
+        if (! $untold) {
+            $notice->forceFill(['sent_at' => now()])->save();
+        }
         $this->send($notice, $kind, $spare);
+        if ($untold && $sent) {
+            $notice->forceFill(['sent_at' => now()])->save();
+        }
 
         if ($kind !== 'recovered' && (bool) $notice->is_held !== $held) {
             $notice->forceFill(['is_held' => $held])->save();
         }
+
+        return $sent;
     }
 
     /** @param  Closure(string, string|null, AccessScope|null): bool  $spare */

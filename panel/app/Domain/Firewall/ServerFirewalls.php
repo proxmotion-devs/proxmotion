@@ -47,11 +47,11 @@ final readonly class ServerFirewalls
         self::ensureChangeable($server);
         $before = $this->snapshot($server);
 
-        $task = DB::transaction(function () use ($server, $policy, $rules, $actor) {
+        return DB::transaction(function () use ($server, $policy, $rules, $actor, $before, $ipAddress): Task {
             // Checked and stored under the server's lock, so a terminate or a
             // reinstall queued meanwhile is never handed rules of its own. A task
             // that runs refuses this afterwards, which rolls the change back.
-            return $this->tasks->start($server, TaskType::ApplyFirewall, $actor, input: ['changing' => true], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], guard: function (Server $current) use ($policy, $rules): void {
+            $task = $this->tasks->start($server, TaskType::ApplyFirewall, $actor, input: ['changing' => true], allowedFrom: [ServerStatus::Active, ServerStatus::Suspended], guard: function (Server $current) use ($policy, $rules): void {
                 self::ensureChangeable($current);
 
                 if ($policy === 'drop' && ! $current->blocksByDefault() && ! self::allowsAnything($rules)) {
@@ -64,15 +64,15 @@ final readonly class ServerFirewalls
 
                 self::store($current, $policy, $rules);
             });
+
+            AuditLog::record('server.firewall_changed', $actor, $server, [
+                'hostname' => $server->hostname,
+                'before' => $before,
+                'after' => $this->snapshot($server->refresh()),
+            ], $ipAddress);
+
+            return $task;
         });
-
-        AuditLog::record('server.firewall_changed', $actor, $server, [
-            'hostname' => $server->hostname,
-            'before' => $before,
-            'after' => $this->snapshot($server->refresh()),
-        ], $ipAddress);
-
-        return $task;
     }
 
     /**
