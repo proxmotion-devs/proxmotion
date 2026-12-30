@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InputError from '@/components/InputError.vue';
 import BackupDestination from '@/components/admin/BackupDestination.vue';
 import { useFormatters, overview } from '@proxmotion/theme-sdk';
 import {
@@ -1029,6 +1030,7 @@ const removeNode = infrastructureRemoval.node;
             <Checkbox v-model="nodeForm.is_maintenance" />
             {{ $t('Maintenance mode (no new servers are placed here)') }}
         </Label>
+        <InputError :message="nodeForm.errors.is_maintenance" />
         <Label class="flex items-center gap-3 font-normal">
             <Checkbox v-model="nodeForm.lxc_provisioning_enabled" />
             {{ $t('Enable LXC provisioning on this node') }}

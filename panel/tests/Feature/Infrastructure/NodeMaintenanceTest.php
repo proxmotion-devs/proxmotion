@@ -22,6 +22,7 @@ use App\Models\Storage;
 use App\Models\User;
 use App\Provisioning\ServerCreator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -297,5 +298,41 @@ class NodeMaintenanceTest extends TestCase
         $this->assertSame(0, BulkOperation::query()->count());
         $this->assertNull($window->refresh()->bulk_operation_id);
         Queue::assertNotPushed(AdvanceBulkOperation::class);
+    }
+
+    public function test_the_placement_settings_do_not_end_a_window(): void
+    {
+        $window = $this->plan(['starts_at' => null]);
+        $settings = ['is_maintenance' => false, 'cpu_overcommit' => 4, 'memory_overcommit' => 1, 'disk_overcommit' => 1];
+
+        $this->patch(route('admin.nodes.update', $this->node), $settings)->assertSessionHasErrors('is_maintenance');
+        $this->assertTrue($this->node->refresh()->is_maintenance);
+        $this->patch(route('admin.nodes.update', $this->node), [...$settings, 'is_maintenance' => true])->assertSessionHasNoErrors();
+
+        $this->post(route('admin.maintenance-windows.finish', $window), ['despite_failures' => true])->assertSessionHasNoErrors();
+        $this->patch(route('admin.nodes.update', $this->node), $settings)->assertSessionHasNoErrors();
+    }
+
+    public function test_a_window_that_begins_as_another_ends_finds_the_node_as_it_was_before_both(): void
+    {
+        $second = $this->plan(['starts_at' => '2027-01-10T13:00', 'ends_at' => '2027-01-10T15:00']);
+        $first = $this->plan(['starts_at' => null, 'ends_at' => '2027-01-10T13:00']);
+        $this->travelTo('2027-01-10 13:01:00');
+        // The scheduler looks at the second one the moment the first one is saved as finished.
+        $begun = false;
+        MaintenanceWindow::retrieved(function (MaintenanceWindow $window) use ($first, $second, &$begun): void {
+            if (! $begun && $window->is($first) && $window->status === MaintenanceWindowStatus::Finished) {
+                $begun = true;
+                DB::afterCommit(fn () => app(NodeMaintenance::class)->advance($second));
+            }
+        });
+
+        app(NodeMaintenance::class)->finish($first->refresh(), $this->admin, true);
+        $this->tick();
+
+        $this->assertSame(MaintenanceWindowStatus::Active, $second->refresh()->status);
+        $this->assertTrue($this->node->refresh()->is_maintenance);
+        app(NodeMaintenance::class)->finish($second, $this->admin, true);
+        $this->assertFalse($this->node->refresh()->is_maintenance);
     }
 }

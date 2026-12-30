@@ -126,17 +126,20 @@ final readonly class NodeMaintenance
 
         $left = DB::transaction(function () use ($window, $checks): bool {
             // An evacuation planned meanwhile is attached to the window under this lock (evacuate()).
+            $node = Node::withTrashed()->whereKey($window->node_id)->lockForUpdate()->firstOrFail();
             $this->refuseWhileEvacuating(MaintenanceWindow::query()->whereKey($window->id)->lockForUpdate()->firstOrFail());
+            $left = $this->leave($window, MaintenanceWindowStatus::Active, MaintenanceWindowStatus::Finished, ['finished_at' => now(), 'checks' => json_encode($checks)]);
 
-            return $this->leave($window, MaintenanceWindowStatus::Active, MaintenanceWindowStatus::Finished, ['finished_at' => now(), 'checks' => json_encode($checks)]);
+            // Together: the next window remembers how it found the node.
+            if ($left && ! $window->was_maintenance && ! $node->trashed()) {
+                $node->update(['is_maintenance' => false]);
+            }
+
+            return $left;
         });
 
         if (! $left) {
             throw new MaintenanceRefused('This maintenance window is not going on.');
-        }
-
-        if (! $window->was_maintenance) {
-            Node::query()->whereKey($window->node_id)->first()?->update(['is_maintenance' => false]);
         }
 
         AuditLog::record('node.maintenance_finished', $admin, $window->node, [
@@ -252,12 +255,14 @@ final readonly class NodeMaintenance
             return;
         }
 
-        // The one before it is still going on.
-        if (MaintenanceWindow::query()->where('node_id', $node->id)->where('status', MaintenanceWindowStatus::Active)->exists()) {
-            return;
-        }
-
         $begun = DB::transaction(function () use ($window, $node): bool {
+            $node = Node::query()->whereKey($node->id)->lockForUpdate()->firstOrFail();
+
+            // The one before it is still going on.
+            if (MaintenanceWindow::query()->where('node_id', $node->id)->where('status', MaintenanceWindowStatus::Active)->exists()) {
+                return false;
+            }
+
             $begun = $this->leave($window, MaintenanceWindowStatus::Scheduled, MaintenanceWindowStatus::Active, [
                 'started_at' => now(),
                 'was_maintenance' => $node->is_maintenance,

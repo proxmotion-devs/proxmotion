@@ -5519,5 +5519,7 @@
     "Choose an SVG, or a PNG or WebP between 16 and 1024 pixels.": "Bir SVG ya da 16 ile 1024 piksel arasında bir PNG veya WebP seçin.",
     "Choose a picture.": "Bir resim seçin.",
     "Enter an address that starts with https://.": "https:// ile başlayan bir adres girin.",
-    "The administrator who ordered these servers may no longer create them.": "Bu sunucuları sipariş eden yönetici artık sunucu oluşturamıyor."
+    "The administrator who ordered these servers may no longer create them.": "Bu sunucuları sipariş eden yönetici artık sunucu oluşturamıyor.",
+    "This node is in a planned maintenance. End that maintenance instead of turning maintenance mode off here.": "Bu node planlı bakımda. Bakım modunu buradan kapatmak yerine o bakımı sonlandırın.",
+    "The panel was restored from a backup taken while this was waiting or running. Check the server before you try again.": "Panel, bu iş beklerken veya çalışırken alınmış bir yedekten geri yüklendi. Yeniden denemeden önce sunucuyu kontrol edin."
 }
