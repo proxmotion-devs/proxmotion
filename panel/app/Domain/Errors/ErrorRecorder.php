@@ -402,13 +402,17 @@ final class ErrorRecorder
     public function countDropped(int $count): ?ErrorGroup
     {
         $event = ErrorEvent::make(ErrorCode::ErrorsDropped, 'panel');
-        $group = $this->write($event);
-        $group?->forceFill([
-            'occurrences' => $group->occurrences + $count - 1,
-            'parameters' => ['count' => (string) ($group->occurrences + $count - 1)],
-        ])->save();
 
-        return $group;
+        // Both or neither: the count is tried again when it could not be saved.
+        return DB::transaction(function () use ($event, $count): ?ErrorGroup {
+            $group = $this->write($event);
+            $group?->forceFill([
+                'occurrences' => $group->occurrences + $count - 1,
+                'parameters' => ['count' => (string) ($group->occurrences + $count - 1)],
+            ])->save();
+
+            return $group;
+        });
     }
 
     /**
