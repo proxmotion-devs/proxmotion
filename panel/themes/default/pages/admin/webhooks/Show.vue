@@ -107,8 +107,7 @@ const {
             </p>
             <code class="font-mono text-xs break-all select-all">{{
                 newSecret
-            }}</code
-            ><Button @click="dismissSecret">{{ $t('Close') }}</Button>
+            }}</code><Button @click="dismissSecret">{{ $t('Close') }}</Button>
         </div>
 
         <section class="flex flex-col gap-3">
