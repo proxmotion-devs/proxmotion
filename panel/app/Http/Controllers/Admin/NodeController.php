@@ -33,6 +33,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -173,8 +174,13 @@ class NodeController extends Controller
      */
     public function update(NodeRequest $request, Node $node): RedirectResponse
     {
-        $node->update($request->validated());
-        AuditLog::record('node.updated', $request->user(), $node, ['node' => $node->name], $request->ip());
+        DB::transaction(function () use ($request, $node): void {
+            // Looked at again under the lock a planned maintenance begins with.
+            $current = Node::query()->whereKey($node->id)->lockForUpdate()->firstOrFail();
+            $request->refuseEndingMaintenance($current);
+            $current->update($request->validated());
+            AuditLog::record('node.updated', $request->user(), $current, ['node' => $current->name], $request->ip());
+        });
 
         $this->toast('success', 'Node :name updated.', ['name' => $node->name]);
 

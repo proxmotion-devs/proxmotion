@@ -14,6 +14,7 @@ use App\Enums\NodeStatus;
 use App\Enums\ServerStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Jobs\DeleteBackupVolume;
 use App\Jobs\RunServerTask;
 use App\Jobs\StopProxmoxTask;
 use App\Models\AppInstallation;
@@ -32,6 +33,7 @@ use App\Provisioning\ServerCreator;
 use App\Provisioning\TaskFailer;
 use App\Provisioning\TaskRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -955,5 +957,66 @@ class BackupTest extends TestCase
         $this->assertSame(TaskStatus::Succeeded, $task->refresh()->status, (string) $task->error);
         $this->assertSame([0, 0], array_values($this->proxmox->unforwarded));
         $this->assertCount(1, $this->proxmox->restores);
+    }
+
+    public function test_a_restore_queued_before_its_storage_went_away_does_not_stop_the_server(): void
+    {
+        $this->take();
+        Queue::fake([RunServerTask::class]);
+        $task = $this->backups()->restore($this->server->refresh(), Backup::query()->sole(), $this->admin, null);
+        $this->backupStorage->forceFill(['is_available' => false])->save();
+
+        app()->call([Queue::pushed(RunServerTask::class)->sole(), 'handle']);
+
+        $this->assertSame(TaskStatus::Failed, $task->refresh()->status);
+        $this->assertStringContainsString('cannot reach the storage', (string) $task->error);
+        $this->assertSame('running', $this->proxmox->vms[$this->server->vmid]['status']);
+    }
+
+    public function test_a_termination_leaves_a_backup_that_is_being_downloaded(): void
+    {
+        $this->take();
+        $backup = Backup::query()->sole();
+        $pin = fn (?string $until) => DB::table('backup_exports')->where('backup_id', $backup->id)->update(['status' => $until]);
+        $target = DB::table('backup_targets')->insertGetId(['uuid' => (string) Str::uuid(), 'name' => 'Copies', 'type' => 's3', 'config' => '', 'is_active' => true, 'customers' => false, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('backup_exports')->insert([
+            'uuid' => (string) Str::uuid(), 'backup_id' => $backup->id, 'server_id' => $this->server->id, 'backup_target_id' => $target,
+            'status' => 'running', 'size_bytes' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        app(TaskRunner::class)->start($this->server->refresh(), TaskType::Terminate, $this->admin);
+
+        $this->assertSame('terminated', $this->server->refresh()->status->value);
+        $this->assertTrue($backup->exists());
+        $this->assertCount(1, $this->proxmox->backupVolumes['backup-nfs']);
+
+        // Once the copy is done, the daily deletion takes it.
+        $pin('succeeded');
+        $this->artisan('backups:prune')->assertSuccessful();
+        $this->assertFalse($backup->exists());
+    }
+
+    public function test_a_deletion_left_in_the_queue_spares_the_backups_of_a_live_server(): void
+    {
+        $this->take();
+        $backup = Backup::query()->sole();
+
+        app()->call([new DeleteBackupVolume($backup->id), 'handle']);
+
+        $this->assertTrue($backup->exists());
+        $this->assertCount(1, $this->proxmox->backupVolumes['backup-nfs']);
+    }
+
+    public function test_the_archive_of_a_backup_that_could_not_be_recorded_is_looked_for(): void
+    {
+        Queue::fake([RunServerTask::class, StopProxmoxTask::class]);
+        $task = $this->backups()->take($this->server, null, $this->admin, null);
+        $upid = 'UPID:'.$this->node->name.':00000001:00000001:00000001:vzdump:'.$this->server->vmid.':root@pam:';
+        $task->forceFill(['status' => TaskStatus::Running, 'stage' => 'record', 'stage_state' => null])->save();
+        $task->rememberInput('vzdump', $upid);
+
+        app(TaskFailer::class)->fail($task, 'The storage did not answer.');
+
+        $this->assertSame($upid, Queue::pushed(StopProxmoxTask::class)->sole()->upid);
     }
 }

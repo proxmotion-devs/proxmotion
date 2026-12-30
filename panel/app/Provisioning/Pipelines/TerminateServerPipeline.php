@@ -83,6 +83,11 @@ final readonly class TerminateServerPipeline
         }
 
         $kept = $backups->reject(function (Backup $backup): bool {
+            // Still being exported or downloaded: backups:prune deletes it once that is over.
+            if ($backup->isPinned()) {
+                return false;
+            }
+
             try {
                 $this->backupDeleter->remove($backup);
 

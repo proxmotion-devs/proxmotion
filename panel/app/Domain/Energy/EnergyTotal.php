@@ -64,17 +64,42 @@ final class EnergyTotal
         return $this->seconds === 0 ? null : self::decimal($this->quantity());
     }
 
+    /** Enough of the time was measured to say what a month comes to. */
+    public function covers(int $elapsed): bool
+    {
+        return $elapsed > 0 && $this->seconds * 5 >= $elapsed * 4;
+    }
+
+    private function projected(?int $monthSeconds): ?BigRational
+    {
+        return $monthSeconds === null || $this->seconds === 0 ? null : $this->quantity()->multipliedBy($monthSeconds)->dividedBy($this->seconds);
+    }
+
+    /**
+     * What several devices come to in a month, each from its own hours.
+     *
+     * @param  array<int, self>  $totals
+     */
+    public static function projection(array $totals, int $monthSeconds): string
+    {
+        $sum = BigRational::of(0);
+        foreach ($totals as $total) {
+            $sum = $sum->plus($total->projected($monthSeconds) ?? 0);
+        }
+
+        return self::decimal($sum);
+    }
+
     /** @return array<string, mixed> */
     public function summary(int $elapsed, ?int $monthSeconds = null): array
     {
         $coverage = Reports::percent($this->seconds, $elapsed);
-        $project = $monthSeconds !== null && $elapsed > 0 && $this->seconds * 5 >= $elapsed * 4;
 
         return [
             'kwh' => $this->kwh(), 'seconds' => $this->seconds, 'coverage' => $coverage,
             'methods' => array_keys($this->methods), 'gap' => $this->gap, 'reset' => $this->reset, 'uncertain' => $this->uncertain,
             'amounts' => $this->amounts(),
-            'projection' => $project ? self::decimal($this->quantity()->multipliedBy($monthSeconds)->dividedBy($this->seconds)) : null,
+            'projection' => ($month = $this->projected($monthSeconds)) !== null && $this->covers($elapsed) ? self::decimal($month) : null,
         ];
     }
 

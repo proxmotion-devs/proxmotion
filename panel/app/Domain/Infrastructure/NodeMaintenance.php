@@ -120,7 +120,10 @@ final readonly class NodeMaintenance
         $checks = $this->checks($window);
         $failed = array_values(array_filter($checks, fn (array $check): bool => $check['state'] === 'failed'));
 
-        if ($failed !== [] && ! $despiteFailures) {
+        // Without an administrator to look at them, a warning is not left to chance either.
+        $open = $admin === null ? array_filter($checks, fn (array $check): bool => $check['state'] !== 'ok') : $failed;
+
+        if ($open !== [] && ! $despiteFailures) {
             throw new MaintenanceRefused('A check failed. Look at the checks, or end the maintenance anyway.');
         }
 
@@ -131,7 +134,8 @@ final readonly class NodeMaintenance
             $left = $this->leave($window, MaintenanceWindowStatus::Active, MaintenanceWindowStatus::Finished, ['finished_at' => now(), 'checks' => json_encode($checks)]);
 
             // Together: the next window remembers how it found the node.
-            if ($left && ! $window->was_maintenance && ! $node->trashed()) {
+            // Also of a node removed meanwhile, which a sync may bring back.
+            if ($left && ! $window->was_maintenance) {
                 $node->update(['is_maintenance' => false]);
             }
 
@@ -203,6 +207,8 @@ final readonly class NodeMaintenance
         $critical = $storages->filter(fn (Storage $storage): bool => $storage->is_available && $storage->health === StorageHealth::Critical)->keys()->all();
         $bridges = $node->bridges()->where('is_active', true)->pluck('name')->all();
         $down = array_values(array_diff($before['bridges'], $bridges));
+        // A reading that failed leaves the bridges as they were before.
+        $bridgesRead = $before['bridges'] === [] || ($window->started_at !== null && $node->bridges_read_at?->gte($window->started_at) === true);
         $kernel = NodeSystemReader::describe($node)['newer_kernel'];
         $tasks = Task::query()->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])
             ->whereHas('server', fn ($query) => $query->where('node_id', $node->id))->count();
@@ -221,9 +227,11 @@ final readonly class NodeMaintenance
             $critical === []
                 ? self::check('health', 'ok', 'No storage is in a critical state.')
                 : self::check('health', 'failed', 'Storages in a critical state: :names', ['names' => implode(', ', $critical)]),
-            $down === []
+            $down === [] && ! $bridgesRead
+                ? self::check('bridges', 'failed', 'The network bridges could not be read since the maintenance began. Start a sync.')
+                : ($down === []
                 ? self::check('bridges', 'ok', 'Every network bridge that was active before is active.')
-                : self::check('bridges', 'failed', 'Network bridges that are no longer active: :names', ['names' => implode(', ', $down)]),
+                : self::check('bridges', 'failed', 'Network bridges that are no longer active: :names', ['names' => implode(', ', $down)])),
             $kernel === null
                 ? self::check('kernel', 'ok', 'No newer kernel waits for a restart.')
                 : self::check('kernel', 'warning', 'The newer kernel :kernel waits for a restart.', ['kernel' => (string) $kernel]),

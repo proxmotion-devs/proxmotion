@@ -115,6 +115,8 @@ final readonly class AppStarter
         $task->startStep('app_start');
 
         $attempt = $installation->attempts + 1;
+        // Before it starts: when the answer is lost, the next attempt stops this one first (AppStopper).
+        $installation->forceFill(['attempts' => $attempt])->save();
         $platform = $installation->platform();
         $script = $installation->version->recipe()->lifecycleScript('install') ?? ($platform === OsPlatform::Windows ? 'install.ps1' : 'install.sh');
         $result = $agent->run($server->vmid, AppGuest::startCommand($platform, $directory, AppGuest::installName($installation->uuid, $attempt), $script));
@@ -127,7 +129,6 @@ final readonly class AppStarter
 
         $installation->forceFill([
             'status' => AppInstallationStatus::Installing,
-            'attempts' => $attempt,
             'progress' => 0,
             'step' => 'Starting',
             'error' => null,

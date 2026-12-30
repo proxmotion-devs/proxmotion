@@ -202,11 +202,11 @@ final class TaskFailer
      */
     private function stopBackup(Task $task): void
     {
-        $upid = $task->stageValue('upid');
+        $upid = $task->stage === 'record' ? $task->input['vzdump'] ?? null : $task->stageValue('upid');
 
         // Only vzdump's: the prune stage keeps the UPID of a delete there, possibly
         // on another cluster (a backup taken before a move).
-        if ($task->type !== TaskType::CreateBackup || $task->stage !== 'backup' || ! is_string($upid)) {
+        if ($task->type !== TaskType::CreateBackup || ! in_array($task->stage, ['backup', 'record'], true) || ! is_string($upid)) {
             return;
         }
 

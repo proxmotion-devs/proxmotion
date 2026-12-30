@@ -180,7 +180,7 @@ final readonly class ClusterResource
     public function backupJobs(): array
     {
         $jobs = $this->client->get('/cluster/backup');
-        if (! is_array($jobs)) {
+        if (! is_array($jobs) || ! array_is_list($jobs) || count(self::listOfArrays($jobs)) !== count($jobs)) {
             throw new ProxmoxException('Invalid Proxmox backup job list.');
         }
 
@@ -198,14 +198,15 @@ final readonly class ClusterResource
     public function backupJobGuests(string $job): array
     {
         $data = $this->client->get('/cluster/backup/'.rawurlencode($job).'/included_volumes');
-        if (! is_array($data)) {
+        $guests = is_array($data) ? $data['children'] ?? null : null;
+        $ids = array_filter(array_column(self::listOfArrays($guests), 'id'), is_numeric(...));
+
+        // Read as "covers nothing", an unreadable answer would delete the job and its history.
+        if (! is_array($guests) || count($ids) !== count($guests)) {
             throw new ProxmoxException('Invalid Proxmox backup job.');
         }
 
-        return array_values(array_map(fn (array $guest): int => (int) $guest['id'], array_filter(
-            self::listOfArrays($data['children'] ?? []),
-            fn (array $guest): bool => is_numeric($guest['id'] ?? null),
-        )));
+        return array_values(array_map(intval(...), $ids));
     }
 
     public function nextVmid(): int

@@ -84,7 +84,7 @@ final readonly class BackupJobCollector
     private function backups(Cluster $cluster, ProxmoxClient $client, array $nodes, array $online, array $places): void
     {
         $known = BackupJob::query()->where('cluster_id', $cluster->id)->where('kind', BackupJob::BACKUP)->get()->toBase()->keyBy('external_id');
-        /** @var array<string, array{0: BackupJob, 1: BackupJobConfig}> $jobs */
+        /** @var array<string, array{0: BackupJob, 1: BackupJobConfig, 2: CarbonInterface|null}> $jobs */
         $jobs = [];
 
         foreach ($client->cluster()->backupJobs() as $config) {
@@ -103,6 +103,8 @@ final readonly class BackupJobCollector
                 continue;
             }
 
+            // The start announced last time, which may have come and gone since the one still waited for.
+            $announced = $job !== null && $job->schedule === $config->schedule ? $job->next_run_at : null;
             $next = $config->enabled && $config->nextRun !== null ? Carbon::createFromTimestamp($config->nextRun) : null;
             $job ??= (new BackupJob)->forceFill(['cluster_id' => $cluster->id, 'kind' => BackupJob::BACKUP, 'external_id' => $config->id]);
             if ($job->schedule !== $config->schedule || ! $config->enabled) {
@@ -116,7 +118,7 @@ final readonly class BackupJobCollector
                 'storage' => $config->options['storage'] ?? null, 'mode' => $config->options['mode'] ?? 'snapshot',
                 'guests' => $covered, 'next_run_at' => $next, 'due_at' => $job->due_at ?? $next,
             ])->save();
-            $jobs[$config->id] = [$job, $config];
+            $jobs[$config->id] = [$job, $config, $announced];
         }
 
         $this->forget($known->except(array_keys($jobs)));
@@ -136,7 +138,7 @@ final readonly class BackupJobCollector
      *
      * @param  array<string, Node>  $nodes
      * @param  list<string>  $online
-     * @param  array<string, array{0: BackupJob, 1: BackupJobConfig}>  $jobs
+     * @param  array<string, array{0: BackupJob, 1: BackupJobConfig, 2: CarbonInterface|null}>  $jobs
      * @return list<string> nodes on which a run may have started that could not be seen
      */
     private function runs(Cluster $cluster, ProxmoxClient $client, array $nodes, array $online, array $jobs): array
@@ -144,7 +146,12 @@ final readonly class BackupJobCollector
         $ids = array_map(fn (array $entry): int => $entry[0]->id, array_values($jobs));
         $unfinished = BackupJobRun::query()->whereIn('backup_job_id', $ids)->whereNull('ended_at')->get();
         $checked = BackupJob::query()->whereIn('id', $ids)->max('checked_at');
+        // More tasks than one sync reads: the next ones go on from the same time.
+        $rest = "backup-jobs:{$cluster->id}:since";
+        $unfinishedSince = Cache::get($rest);
+        $more = false;
         $since = min([
+            ...(is_int($unfinishedSince) ? [$unfinishedSince] : []),
             is_string($checked) ? min(now()->subDays(2)->getTimestamp(), Carbon::parse($checked)->getTimestamp() - 3600) : now()->subDays(self::FIRST_LOOK_DAYS)->getTimestamp(),
             ...$unfinished->map(fn (BackupJobRun $run): int => $run->started_at->getTimestamp() - 60)->all(),
         ]);
@@ -171,6 +178,7 @@ final readonly class BackupJobCollector
                         continue;
                     }
                     if ($logs-- <= 0) {
+                        $more = true;
                         $unread[] = $node;
 
                         continue;
@@ -213,6 +221,8 @@ final readonly class BackupJobCollector
             }
         }
 
+        $more ? Cache::put($rest, $since, now()->addDays(self::FIRST_LOOK_DAYS + 1)) : Cache::forget($rest);
+
         BackupJobRun::query()->whereIn('backup_job_id', $ids)->where('started_at', '<', now()->subDays(self::KEEP_DAYS))->delete();
 
         return array_values(array_unique($unread));
@@ -222,24 +232,25 @@ final readonly class BackupJobCollector
      * The job of a task that ended before it wrote its command, as it does when the
      * storage cannot be reached: the one due at that time whose storage the error names.
      *
-     * @param  array<string, array{0: BackupJob, 1: BackupJobConfig}>  $jobs
+     * @param  array<string, array{0: BackupJob, 1: BackupJobConfig, 2: CarbonInterface|null}>  $jobs
      */
     private function jobByStart(ClusterTask $task, string $node, array $jobs): ?BackupJob
     {
         if (! $task->failed()) {
             return null;
         }
-        $start = Carbon::createFromTimestamp($task->startTime);
+        $began = Carbon::createFromTimestamp($task->startTime);
 
-        foreach ($jobs as [$job, $config]) {
+        foreach ($jobs as [$job, $config, $start]) {
             // Proxmox names the guest of a task only when the job has a single one.
             $guests = preg_split('/[\s,;]+/', $config->options['vmid'] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [];
-            $fits = $job->enabled && $job->due_at !== null && abs($job->due_at->getTimestamp() - $task->startTime) <= self::START_TOLERANCE
+            $near = fn (?CarbonInterface $due): bool => $due !== null && abs($due->getTimestamp() - $task->startTime) <= self::START_TOLERANCE;
+            $fits = $job->enabled && ($near($job->due_at) || $near($start))
                 && $job->storage !== null && str_contains((string) $task->status, "'{$job->storage}'")
                 && in_array($config->options['node'] ?? $node, ['', $node], true)
                 && (count($guests) === 1 ? $guests[0] : '') === (string) $task->id;
             // Of two such jobs each gets one of the tasks.
-            if ($fits && ! $job->runs()->where('node', $node)->whereBetween('started_at', [$start->copy()->subSeconds(self::START_TOLERANCE), $start->copy()->addSeconds(self::START_TOLERANCE)])->exists()) {
+            if ($fits && ! $job->runs()->where('node', $node)->whereBetween('started_at', [$began->copy()->subSeconds(self::START_TOLERANCE), $began->copy()->addSeconds(self::START_TOLERANCE)])->exists()) {
                 return $job;
             }
         }
@@ -250,7 +261,7 @@ final readonly class BackupJobCollector
     /**
      * The job a task ran for. Of jobs with the same options, the one that was due.
      *
-     * @param  array<string, array{0: BackupJob, 1: BackupJobConfig}>  $jobs
+     * @param  array<string, array{0: BackupJob, 1: BackupJobConfig, 2: CarbonInterface|null}>  $jobs
      */
     private function jobOf(BackupJobCommand $command, ClusterTask $task, array $jobs): ?BackupJob
     {
@@ -274,7 +285,7 @@ final readonly class BackupJobCollector
         return $job;
     }
 
-    /** @param  array<string, array{0: BackupJob, 1: BackupJobConfig}>  $jobs */
+    /** @param  array<string, array{0: BackupJob, 1: BackupJobConfig, 2: CarbonInterface|null}>  $jobs */
     private function finish(ProxmoxClient $client, BackupJobRun $run, ClusterTask $task, array $jobs): void
     {
         if ($run->exists && $run->ended_at !== null) {

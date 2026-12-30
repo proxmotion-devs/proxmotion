@@ -174,6 +174,9 @@ class FakeProxmoxCluster
     /** @var array<string, int> per task type (qmclone, qmdestroy, qmstart…): status checks that still report it running */
     public array $runningPolls = [];
 
+    /** Proxmox answers the list of snapshots without data. */
+    public bool $unreadableSnapshots = false;
+
     /** @var array<string, int> per task type: status checks that still report a stopped task running (it takes a while to end) */
     public array $runningAfterStop = [];
 
@@ -1320,6 +1323,10 @@ class FakeProxmoxCluster
 
     private function snapshotList(int $vmid): PromiseInterface
     {
+        if ($this->unreadableSnapshots) {
+            return $this->ok(null);
+        }
+
         $list = [];
 
         foreach ($this->snapshots[$vmid] ?? [] as $name => $snapshot) {

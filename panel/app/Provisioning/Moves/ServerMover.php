@@ -15,7 +15,6 @@ use App\Enums\ServerStatus;
 use App\Enums\SuspendMode;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
-use App\Jobs\RunServerTask;
 use App\Models\AuditLog;
 use App\Models\Cluster;
 use App\Models\IpAddress;
@@ -244,7 +243,7 @@ final readonly class ServerMover
             });
         });
 
-        RunServerTask::dispatch($task);
+        TaskRunner::publish($task);
 
         return $move;
     }

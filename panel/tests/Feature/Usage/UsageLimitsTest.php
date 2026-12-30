@@ -440,4 +440,21 @@ class UsageLimitsTest extends TestCase
         $this->assertNull($this->violation());
         $this->assertSame(ServerStatus::Active, $this->server->refresh()->status);
     }
+
+    public function test_a_suspension_that_waited_until_the_next_period_does_nothing(): void
+    {
+        config(['proxmotion.usage.traffic_action' => 'suspend']);
+        $this->collect();
+        Queue::fake([RunServerTask::class, DeliverWebhook::class]);
+        $this->collect(11 * 1000 ** 3);
+        $job = Queue::pushed(RunServerTask::class)->sole();
+
+        $this->travelTo(Carbon::parse('2026-11-01 00:01:00'));
+        app()->call([$job, 'handle']);
+
+        $this->server->refresh();
+        $this->assertSame(ServerStatus::Active, $this->server->status);
+        $this->assertNull($this->server->suspension_cause);
+        $this->assertSame('running', $this->proxmox->vms[100]['status']);
+    }
 }

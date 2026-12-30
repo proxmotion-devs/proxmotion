@@ -107,6 +107,8 @@
     "New requests it may send:": "Gönderebileceği yeni istekler:",
     "No certificate was found there. Check the address and the port.": "Orada sertifika bulunamadı. Adresi ve portu denetleyin.",
     "No device yet.": "Henüz aygıt yok.",
+    "The server is within its limits again, so nothing was done.": "Sunucu yeniden sınırlarının içinde, bu yüzden bir şey yapılmadı.",
+    "The network bridges could not be read since the maintenance began. Start a sync.": "Bakım başladığından beri ağ köprüleri okunamadı. Bir eşitleme başlatın.",
     "Nothing was read in this range.": "Bu aralıkta hiçbir şey okunmadı.",
     "Read now": "Şimdi oku",
     "Read this device": "Bu aygıtı oku",

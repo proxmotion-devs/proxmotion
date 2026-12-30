@@ -8,6 +8,7 @@ use App\Domain\Extensions\DeviceInventory;
 use App\Domain\Extensions\DevicePages;
 use App\Models\EnergyHour;
 use App\Models\ExtensionDevice;
+use App\Models\Location;
 use App\Models\Node;
 use Carbon\CarbonImmutable;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -57,7 +58,10 @@ final class EnergyOverview
     {
         $devices = DeviceInventory::placed()->addSelect(['metrics', 'energy_source', 'energy_at', 'translations'])
             ->with(['node.cluster:id,location_id', 'node.cluster.location:id,name'])
-            ->when($node !== null, fn ($q) => $q->where('node_id', $node?->id))->get()->keyBy('id');
+            // A device that stood there for a part of the time counts with that part.
+            ->when($node !== null, fn ($q) => $q->where(fn ($q) => $q->where('node_id', $node?->id)
+                ->orWhereIn('id', EnergyHour::query()->where('node_id', $node?->id)->where('starts_at', '>=', $period->start->utc())->select('extension_device_id'))))
+            ->get()->keyBy('id');
         $rates = new Tariffs;
         $starts = $totals = $days = $byDevice = [];
         $end = $period->end->getTimestamp();
@@ -68,7 +72,8 @@ final class EnergyOverview
             $starts[$device->id] = $period->startFor($current?->billing_day);
         }
 
-        $hours = EnergyHour::query()->inScope()->whereIntegerInRaw('extension_device_id', $devices->modelKeys())
+        $places = [];
+        $hours = EnergyHour::query()->inScope()->when($node !== null, fn ($q) => $q->where('node_id', $node?->id))->whereIntegerInRaw('extension_device_id', $devices->modelKeys())
             ->where('starts_at', '>=', $period->start->utc())->where('starts_at', '<', $period->end->utc())
             ->orderBy('starts_at')->orderBy('extension_device_id')->toBase()->cursor();
         $zone = $period->now->timezone;
@@ -78,14 +83,10 @@ final class EnergyOverview
             if ($at->lt($starts[$id])) {
                 continue;
             }
-            $device = $devices->get($id);
-            if ($device === null) {
-                continue;
-            }
             $date = $at->setTimezone($zone)->toDateString();
-            $location = $device->node?->cluster->location_id ?? $device->location_id;
-            $rate = $rates->at($device->node_id, $location, $at->getTimestamp());
+            $rate = $rates->at($hour->node_id, $hour->location_id, $at->getTimestamp());
             if ($report) {
+                $places[$id][$date] = [$hour->node_id, $hour->location_id];
                 ($byDevice[$id][$date] ??= new EnergyTotal)->add($hour, $rate);
             } else {
                 ($totals[$id] ??= new EnergyTotal)->add($hour, $rate);
@@ -94,8 +95,11 @@ final class EnergyOverview
             }
         }
 
+        $seen = array_merge(...array_map(array_values(...), array_values($places)));
+        $nodeNames = Node::withTrashed()->whereKey(array_unique(array_filter(array_column($seen, 0))))->pluck('name', 'id');
+        $locationNames = Location::query()->whereKey(array_unique(array_filter(array_column($seen, 1))))->pluck('name', 'id');
         $rows = $list = $daily = [];
-        $elapsed = $counted = 0;
+        $elapsed = 0;
         $last = null;
         $first = $period->end;
         foreach ($devices as $device) {
@@ -109,8 +113,10 @@ final class EnergyOverview
                     $day = CarbonImmutable::parse($date, $zone);
                     $length = min($end, $day->addDay()->startOfDay()->getTimestamp()) - $day->getTimestamp();
                     $summary = $total->summary($length);
+                    [$at, $location] = $places[$id][$date];
+                    $place = ['node' => $nodeNames[$at] ?? null, 'location' => $locationNames[$location] ?? null];
                     foreach ($summary['amounts'] ?: [['kwh' => null]] as $amount) {
-                        $rows[] = $identity + ['day' => $date, 'coverage' => $summary['coverage'],
+                        $rows[] = [...$identity, ...$place] + ['day' => $date, 'coverage' => $summary['coverage'],
                             'measured' => in_array('measured', $summary['methods'], true),
                             'estimated' => in_array('estimated', $summary['methods'], true),
                             'gap' => $total->gap, 'reset' => $total->reset, 'uncertain' => $total->uncertain,
@@ -129,7 +135,6 @@ final class EnergyOverview
             $seconds = $end - $start->getTimestamp();
             if ($selected !== null || isset($totals[$id]) || $device->energy_at !== null || str_starts_with($device->energy_source, '@')) {
                 $elapsed += $seconds;
-                $counted++;
                 $first = $first->min($start);
             }
             if ($device->energy_at !== null && ($last === null || $device->energy_at->gt($last))) {
@@ -149,12 +154,11 @@ final class EnergyOverview
             }
         }
 
-        // The seconds of all devices are added up, so their months are too.
         $month = $period->monthSeconds();
 
         return [
             'devices' => $list, 'daily' => $daily, 'rows' => $rows,
-            'summary' => $all->summary($elapsed, $month === null ? null : $month * $counted) + ['last' => $last?->toIso8601String()],
+            'summary' => ['projection' => $month !== null && $all->covers($elapsed) ? EnergyTotal::projection($totals, $month) : null] + $all->summary($elapsed) + ['last' => $last?->toIso8601String()],
         ];
     }
 

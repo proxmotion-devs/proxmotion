@@ -188,4 +188,24 @@ class StorageCenterTest extends TestCase
         $this->assertSame([true, 'no', 'no'], [$plugin['plugin'], $plugin['snapshots'], $plugin['linked_clones']]);
         $this->assertFalse(StorageCapabilities::of($this->storage($this->pve1, 'thin', 10))['plugin']);
     }
+
+    public function test_a_shared_storage_outlives_the_node_its_history_was_kept_under(): void
+    {
+        $kept = $this->storage($this->pve1, 'ceph', 40, true, ['health' => StorageHealth::Critical, 'health_problems' => []]);
+        $this->storage($this->pve2, 'ceph', 40, true);
+        foreach (range(0, 20) as $day) {
+            $this->sample($kept, $day, 40 - $day);
+        }
+        // Its reading is as old as the node is away.
+        $this->pve1->forceFill(['status' => NodeStatus::Offline])->save();
+        $page = $this->page();
+        $this->assertSame('ok', $page['storages'][0]['health']);
+        $this->assertSame([], array_filter($page['troubles'], fn (array $trouble): bool => $trouble['name'] === 'ceph'));
+
+        $this->pve1->delete();
+        CapacityForecasts::forget();
+        $page = $this->page();
+        $this->assertCount(21, $page['history']);
+        $this->assertSame('growing', $page['storages'][0]['forecast']);
+    }
 }

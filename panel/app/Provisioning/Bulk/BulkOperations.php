@@ -165,10 +165,17 @@ final readonly class BulkOperations
             }
 
             if ($operation->finished_at === null && ! $operation->hasOpenItems()) {
-                BulkOperation::query()->whereKey($operation->id)->whereNull('finished_at')->update([
-                    'finished_at' => now(),
-                    'status' => DB::raw("case when status = 'cancelled' then status else 'finished' end"),
-                ]);
+                DB::transaction(function () use ($operation): void {
+                    // Looked at again under the lock of retry(): what it put back is not left behind.
+                    $current = BulkOperation::query()->whereKey($operation->id)->lockForUpdate()->first();
+
+                    if ($current !== null && $current->finished_at === null && ! $current->hasOpenItems()) {
+                        $current->forceFill([
+                            'finished_at' => now(),
+                            'status' => $current->status === BulkOperationStatus::Cancelled ? BulkOperationStatus::Cancelled : BulkOperationStatus::Finished,
+                        ])->save();
+                    }
+                });
             }
         });
     }
@@ -225,6 +232,7 @@ final readonly class BulkOperations
     public function retry(BulkOperation $operation, ?int $position, User $admin, ?string $ip): int
     {
         $count = DB::transaction(function () use ($operation, $position, $admin, $ip): int {
+            BulkOperation::query()->whereKey($operation->id)->lockForUpdate()->first();
             $count = $operation->items()
                 ->whereIn('status', [BulkItemStatus::Failed, BulkItemStatus::Cancelled])
                 ->whereNotNull('server_id')

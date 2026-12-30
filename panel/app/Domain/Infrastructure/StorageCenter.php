@@ -55,7 +55,8 @@ final class StorageCenter
         $overview = (new Overview($nodes))->storage();
         // Storages Proxmox no longer lists stay in the panel for the records that name them.
         $listed = array_values(array_filter($overview['storages'], fn (array $row): bool => $row['is_available'] || $row['server_count'] > 0 || self::bad($row['health'])));
-        $models = Storage::query()->whereIn('node_id', Node::query()->whereIn('cluster_id', $nodes->pluck('cluster_id')->unique()->all())->select('id'))
+        // Also of removed nodes: the figures of a shared storage may be kept under the row of one.
+        $models = Storage::query()->whereIn('node_id', Node::withTrashed()->whereIn('cluster_id', $nodes->pluck('cluster_id')->unique()->all())->select('id'))
             ->with('node:id,uuid,name,cluster_id')->get(['id', 'node_id', 'name', 'type', 'is_shared'])->keyBy('id');
         $clusters = $nodes->pluck('cluster')->keyBy('id');
         $key = fn (Storage $storage): string => $storage->is_shared ? "{$storage->node->cluster_id}:{$storage->name}" : "id:{$storage->id}";

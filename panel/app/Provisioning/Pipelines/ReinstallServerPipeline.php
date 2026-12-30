@@ -6,9 +6,11 @@ namespace App\Provisioning\Pipelines;
 
 use App\Domain\Apps\AppInstallations;
 use App\Domain\Apps\AppStarter;
+use App\Domain\Servers\ServerReinstaller;
 use App\Enums\ServerStatus;
 use App\Models\Server;
 use App\Models\Task;
+use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\Stages\StagedPipeline;
 use App\Provisioning\StaleVolumes;
 
@@ -51,6 +53,13 @@ final readonly class ReinstallServerPipeline implements StagedPipeline
     private function prepare(Task $task, Server $server): ?int
     {
         $server->forceFill(['status' => ServerStatus::Reinstalling])->save();
+
+        // Before anything is stopped: the template may have gone since the reinstall was asked for.
+        $osTemplate = $server->osTemplate()->first() ?? throw ProvisioningException::noTemplate();
+
+        if (! $osTemplate->clonableOnto($server)) {
+            throw new ProvisioningException(ServerReinstaller::REMOTE_TEMPLATE);
+        }
 
         return $this->create->stopOldVm($task, $server);
     }

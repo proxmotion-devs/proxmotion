@@ -33,6 +33,7 @@ use App\Provisioning\VmOwnership;
 use App\Proxmox\Data\RemoteEndpoint;
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClient;
 use App\Proxmox\ProxmoxClientFactory;
@@ -217,6 +218,11 @@ final readonly class MoveServerPipeline implements HandlesDeadline, HasOwnDeadli
             // The copy may go on: run again (StageRunner::retryAfterUnreachable()), never started again here.
             throw $e;
         } catch (ProxmoxException|ProvisioningException $e) {
+            // A read that did not get through to the node: the stage runs again, with the VM still off.
+            if ($e instanceof ProxmoxRequestFailed && $e->notForwarded()) {
+                throw $e;
+            }
+
             // Also when the panel itself refused the copy after the shutdown (target VMID taken, wrong fingerprint).
             if ($move->kind === ServerMoveKind::Location && $move->was_running === true) {
                 $this->startAgain($client, $move);

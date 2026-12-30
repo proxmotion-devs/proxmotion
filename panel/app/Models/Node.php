@@ -44,6 +44,7 @@ use Illuminate\Support\Carbon;
  * @property string $disk_overcommit
  * @property int|null $max_servers
  * @property Carbon|null $last_seen_at
+ * @property Carbon|null $bridges_read_at when the sync last read its network bridges
  * @property Carbon|null $pools_read_at last complete pool inventory (docs/adr/0102)
  * @property string|null $disk_health_error why its disks and pools could not be read at the last sync (docs/adr/0047)
  * @property Carbon|null $san_read_at the last reading of its SAN storage (docs/adr/0105)
@@ -84,6 +85,7 @@ class Node extends Model
             'disk_overcommit' => 'decimal:2',
             'max_servers' => 'integer',
             'last_seen_at' => 'datetime',
+            'bridges_read_at' => 'datetime',
             'system' => 'array',
             'san_read_at' => 'datetime',
             'pools_read_at' => 'datetime',

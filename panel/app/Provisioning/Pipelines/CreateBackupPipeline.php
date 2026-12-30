@@ -162,6 +162,8 @@ final readonly class CreateBackupPipeline implements HasOwnDeadline, StagedPipel
         }
 
         if ($delay === null) {
+            // Should recording it fail, its archive is found by this (TaskFailer::stopBackup()).
+            $task->rememberInput('vzdump', $task->stageValue('upid'));
             $task->completeStep('backup');
         }
 

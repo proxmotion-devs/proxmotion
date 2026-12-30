@@ -61,6 +61,8 @@ class BackupJobTest extends TestCase
 
     private int $logReads = 0;
 
+    private bool $unreadable = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -81,6 +83,9 @@ class BackupJobTest extends TestCase
             ]]),
             '*/api2/json/cluster/backup/*/included_volumes' => function (Request $request) {
                 preg_match('#/backup/([^/]+)/#', $request->url(), $match);
+                if ($this->unreadable) {
+                    return Http::response(['data' => ['children' => 'unavailable']]);
+                }
 
                 return Http::response(['data' => ['children' => array_map(fn (int $id): array => ['id' => $id, 'type' => 'qemu'], $this->covered[$match[1]] ?? [])]]);
             },
@@ -356,5 +361,52 @@ class BackupJobTest extends TestCase
         $this->sync('2027-03-02 01:40:00');
 
         $this->assertSame([102], $this->read()->archives['missing'] ?? null);
+    }
+
+    public function test_an_unreadable_list_of_guests_keeps_the_job_and_its_runs(): void
+    {
+        $this->sync();
+        $start = $this->at('2027-03-02 01:00:00');
+        $this->vzdump('pve1', $start, $start + 60, 'OK');
+        $this->sync('2027-03-02 01:05:00');
+        $this->assertSame(1, $this->read()->runs()->count());
+
+        $this->unreadable = true;
+        $this->sync('2027-03-02 01:10:00');
+        $this->assertSame([101, 102], $this->read()->guests);
+        $this->assertSame(1, $this->read()->runs()->count());
+    }
+
+    public function test_a_run_that_fails_at_once_soon_after_a_missed_start_is_found(): void
+    {
+        $job = fn (string $next): array => [$this->job('hourly', $this->at($next), schedule: 'hourly', storage: 'nas')];
+        $this->covered = ['hourly' => [101]];
+        $this->jobs = $job('2027-03-02 01:00:00');
+        $this->sync();
+        $this->jobs = $job('2027-03-02 02:00:00');
+        $this->sync('2027-03-02 01:55:00');
+        $this->assertFalse($this->read('hourly')->is_overdue);
+
+        $this->jobs = $job('2027-03-02 03:00:00');
+        $start = $this->at('2027-03-02 02:00:02');
+        $offline = "could not activate storage 'nas': storage 'nas' is not online";
+        $this->logs[$this->vzdump('pve1', $start, $start, $offline)] = ["TASK ERROR: {$offline}"];
+        $this->sync('2027-03-02 02:05:00');
+
+        $this->assertSame([StorageHealth::Critical, $offline], [$this->read('hourly')->health, $this->read('hourly')->last_error]);
+    }
+
+    public function test_runs_behind_more_tasks_than_one_look_reads_are_found_later(): void
+    {
+        $old = $this->at('2027-02-26 01:00:00');
+        $this->vzdump('pve1', $old, $old + 60, 'OK');
+        foreach (range(1, 120) as $minute) {
+            $this->vzdump('pve1', $old + 3600 + $minute * 60, $old + 3630 + $minute * 60, 'OK', 'vzdump --all 1 --storage other --mode stop --quiet 1');
+        }
+
+        $this->sync();
+        $this->assertNull($this->read()->last_success_at);
+        $this->sync('2027-03-01 12:05:00');
+        $this->assertSame($old, $this->read()->last_success_at?->getTimestamp());
     }
 }
