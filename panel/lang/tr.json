@@ -5547,5 +5547,9 @@
     "Loading module page…": "Modül sayfası yükleniyor…",
     "The module page did not respond in time.": "Modül sayfası zamanında yanıt vermedi.",
     "This node is in a planned maintenance. End that maintenance instead of turning maintenance mode off here.": "Bu node planlı bakımda. Bakım modunu buradan kapatmak yerine o bakımı sonlandırın.",
-    "The panel was restored from a backup taken while this was waiting or running. Check the server before you try again.": "Panel, bu iş beklerken veya çalışırken alınmış bir yedekten geri yüklendi. Yeniden denemeden önce sunucuyu kontrol edin."
+    "The panel was restored from a backup taken while this was waiting or running. Check the server before you try again.": "Panel, bu iş beklerken veya çalışırken alınmış bir yedekten geri yüklendi. Yeniden denemeden önce sunucuyu kontrol edin.",
+    "What it may read from the panel": "Panelden okuyabildikleri",
+    "Always only what the administrator who opens it may see.": "Her zaman yalnızca sayfayı açan yöneticinin görebildikleri kadar.",
+    "What it may read from the panel now as well:": "Artık panelden şunları da okuyabilir:",
+    "The extension is disabled.": "Eklenti devre dışı."
 }

@@ -43,16 +43,18 @@ const { state, height, attempt, loadAgain } = useModulePage(
             <p v-if="state === 'loading'" role="status">
                 {{ $t('Loading module page…') }}
             </p>
-            <iframe
-                :key="attempt"
-                ref="frameElement"
-                :src="frame"
-                :title="`${module.name}: ${page.title}`"
-                sandbox="allow-scripts allow-forms"
-                referrerpolicy="no-referrer"
-                :style="{ height: `${height}px` }"
-                class="block w-full border"
-            />
+            <div class="border">
+                <iframe
+                    :key="attempt"
+                    ref="frameElement"
+                    :src="frame"
+                    :title="`${module.name}: ${page.title}`"
+                    sandbox="allow-scripts allow-forms"
+                    referrerpolicy="no-referrer"
+                    :style="{ height: `${height}px` }"
+                    class="block w-full"
+                />
+            </div>
         </template>
     </section>
 </template>

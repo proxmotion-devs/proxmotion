@@ -165,6 +165,25 @@ class ModuleTest extends ExtensionTestCase
         }
     }
 
+    public function test_the_example_in_the_documentation_works(): void
+    {
+        $example = dirname(base_path()).'/docs/examples/server-summary';
+        if (! is_dir($example)) {
+            $this->markTestSkipped('Only panel/ is here.');
+        }
+        File::deleteDirectory($this->work.'/source');
+        File::copyDirectory($example, $this->work.'/source');
+        config(['proxmotion.version' => '1.1.0']);
+        $this->install($this->package());
+        Server::factory()->count(51)->create();
+        $base = '/admin/modules/server-summary';
+        $this->get($base)->assertInertia(fn (Assert $page) => $page->where('page.title', 'Summary'));
+        $this->putJson($base.'/-/api/note', ['note' => 'Hello'])->assertOk()->assertJsonPath('status', 200);
+        $this->putJson($base.'/-/api/note', ['note' => 1])->assertOk()->assertJsonPath('status', 422);
+        $data = $this->getJson($base.'/-/api/summary')->assertOk()->json('data');
+        $this->assertSame([51, true, 'Hello'], [array_sum($data['states']), $data['complete'], $data['note']]);
+    }
+
     public function test_the_user_and_the_manifest_must_both_grant_access(): void
     {
         $this->install($this->module(['nodes.view']));
@@ -345,8 +364,8 @@ class ModuleTest extends ExtensionTestCase
         $this->install($this->module([]));
         $file = $this->module(['servers.view'], '1.0.1');
         $seen = $this->post(self::URL.'/inspect', ['package' => $file])->getSession()->get('extension_inspection');
-        $this->assertSame(['servers.view'], $seen['details']['permissions']);
-        $this->assertSame(['servers.view'], $seen['changes']['permissions']);
+        $this->assertSame(['View servers, their tasks and statistics'], $seen['details']['permissions']);
+        $this->assertSame(['View servers, their tasks and statistics'], $seen['changes']['permissions']);
         $this->assertTrue($seen['expands']);
         $this->post(self::URL, [...$this->update($file), 'expansion' => false])->assertSessionHasErrors('package');
         $this->post(self::URL, $this->update($file))->assertSessionHasNoErrors();

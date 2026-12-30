@@ -267,6 +267,9 @@ the package has no devices. The example below answers the two routes in that man
 must also be in the package. Build them ahead of time under `ui/` and use relative imports. The limits
 are 300 files, 1 MiB each and 8 MiB together, including the package metadata in the size limit.
 
+[`docs/examples/server-summary`](../examples/server-summary) is a complete module without a build step: one page, a read
+route and a route that writes. Copy it to start your own.
+
 ```php
 <?php
 
@@ -318,3 +321,29 @@ Allow 15 seconds, 100 service calls, 256 KiB of input and 2 MiB for the answer.
   administrators with different scopes. Keep secrets and scoped inventory out of it.
   Keys may have 100 characters, values 64 KiB, with 1,000 keys and 8 MiB total.
   Values survive uninstall until an administrator deletes the extension's history.
+
+### The page
+
+The panel writes the document: `<div id="app"></div>`, your `style` and your `entry` as a JavaScript module. It runs in a
+sandboxed frame without the panel's origin. Scripts, styles, images and fonts load only from your own `ui/` files (images
+also from `data:`); there are no cookies, no storage, no inline scripts and no requests of its own. With a bundler, build
+with a relative base (Vite: `base: './'`) and without a separate HTML file.
+
+`window.proxmotion` connects it with the panel:
+
+```js
+const { page, locale, dark, theme, user } = await proxmotion.ready;
+const { status, data } = await proxmotion.request('PUT', '/note', { note: 'Hello' });
+proxmotion.toast('success', 'Saved.'); // success, info, warning or error
+proxmotion.navigate('/reports'); // another page of this module
+```
+
+- `ready` gives the page's `key`, `path` and `title`, the language, the theme's CSS variables and the `user` with `name`,
+  `locale` and `act` (whether they hold `modules.act`).
+- `request` calls a declared route and gives what the module answered, also for a status such as 422. It is rejected when
+  the panel refuses the call or the module fails.
+- The theme's variables (`--background`, `--foreground`, `--border`, `--primary`, …) are set on the document and follow
+  the panel. In dark mode the root element has the class `dark`.
+- The frame grows with the content. `proxmotion.resize(height)` sets the height yourself.
+
+Show text with `textContent` or your framework's normal binding, never with `innerHTML`.

@@ -62,10 +62,15 @@ final class ExtensionController extends Controller
         $package = $this->checked(fn () => $request->withPackage($catalog, fn (string $path) => $packages->read($path)));
         $trust = $publishers->trust($package->publicKey, $package->manifest->id, $package->digest);
 
+        $changes = $this->extensions->changes($package);
+        if (isset($changes['permissions'])) {
+            $changes['permissions'] = ExtensionCenter::labels($changes['permissions']);
+        }
+
         return back()->with('extension_inspection', [
             'digest' => $package->digest,
             'details' => $center->package($package),
-            'changes' => $this->extensions->changes($package),
+            'changes' => $changes,
             'expands' => $this->extensions->expands($package),
             'objections' => $this->extensions->objections($package),
             'trust' => $trust,

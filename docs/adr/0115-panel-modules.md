@@ -65,7 +65,8 @@ and `admin.scope`. Browsers send no session cookie with what a frame without an 
 the user's present rights each time. The files hold no data of the panel.
 
 A disabled, uninstalled or revoked extension, one with changed files and one that does not fit the panel answer 404 on
-every address and vanish from the menu at once. The panel looks this up on each request; nothing is registered in Laravel.
+every address at once. All but one with changed files vanish from the menu too: the menu is on every page, so it reads
+only the manifest in the database and not the files. The panel looks this up on each request; nothing is registered in Laravel.
 
 ## 5. What a module may ask the panel for
 

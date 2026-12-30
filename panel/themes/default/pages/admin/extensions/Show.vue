@@ -36,6 +36,8 @@ const {
     deleting,
     typed,
     canDelete,
+    modulePages,
+    hasDevices,
     add,
     setEnabled,
     writeAgain,
@@ -107,10 +109,33 @@ const { formatDateTime } = useFormatters();
             }}
         </Notice>
         <Notice v-else-if="!extension.enabled">
-            {{ $t('The extension is disabled: its devices are not read.') }}
+            {{
+                hasDevices
+                    ? $t('The extension is disabled: its devices are not read.')
+                    : $t('The extension is disabled.')
+            }}
         </Notice>
 
-        <section class="grid min-w-0 gap-3" :aria-label="$t('Devices')">
+        <section
+            v-if="modulePages.length"
+            class="flex flex-wrap gap-2"
+            :aria-label="$t('Pages')"
+        >
+            <Button
+                v-for="item in modulePages"
+                :key="item.href"
+                as-child
+                variant="outline"
+            >
+                <Link :href="item.href">{{ item.title }}</Link>
+            </Button>
+        </section>
+
+        <section
+            v-if="hasDevices"
+            class="grid min-w-0 gap-3"
+            :aria-label="$t('Devices')"
+        >
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <Heading variant="small" title="Devices" />
                 <Button

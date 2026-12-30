@@ -176,6 +176,19 @@ const onPublishersToggle = (event: Event) => {
                         </li>
                     </ul>
                 </template>
+                <template v-if="review.changes.permissions?.length">
+                    <p>
+                        {{ $t('What it may read from the panel now as well:') }}
+                    </p>
+                    <ul>
+                        <li
+                            v-for="item in review.changes.permissions"
+                            :key="item"
+                        >
+                            {{ $t(item) }}
+                        </li>
+                    </ul>
+                </template>
             </div>
             <ExtensionFacts :details="review.details" />
             <label v-if="review.expands" class="flex items-start gap-2">

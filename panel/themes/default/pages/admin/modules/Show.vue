@@ -74,17 +74,20 @@ const { state, height, attempt, loadAgain } = useModulePage(
                 <Spinner />
                 <span>{{ $t('Loading module page…') }}</span>
             </p>
-            <iframe
-                :key="attempt"
-                ref="frameElement"
-                :src="frame"
-                :title="`${module.name}: ${page.title}`"
-                sandbox="allow-scripts allow-forms"
-                referrerpolicy="no-referrer"
-                :style="{ height: `${height}px` }"
-                class="block w-full rounded-xl border bg-background"
-                data-test="module-frame"
-            />
+            <!-- The border is outside: the height is the height of the content. -->
+            <div class="overflow-hidden rounded-xl border bg-background">
+                <iframe
+                    :key="attempt"
+                    ref="frameElement"
+                    :src="frame"
+                    :title="`${module.name}: ${page.title}`"
+                    sandbox="allow-scripts allow-forms"
+                    referrerpolicy="no-referrer"
+                    :style="{ height: `${height}px` }"
+                    class="block w-full"
+                    data-test="module-frame"
+                />
+            </div>
         </div>
     </div>
 </template>

@@ -1,11 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { useExtension, type Props } from './Show';
 
-const { visit } = vi.hoisted(() => ({ visit: vi.fn() }));
+const { visit, shared } = vi.hoisted(() => ({
+    visit: vi.fn(),
+    shared: {} as Record<string, unknown>,
+}));
 vi.mock('@inertiajs/vue3', () => ({
     router: { visit },
     setLayoutProps: vi.fn(),
-    usePage: () => ({ props: {} }),
+    usePage: () => ({ props: shared }),
 }));
 vi.mock('@/composables/useLiveReload', () => ({ useLiveReload: vi.fn() }));
 
@@ -75,4 +78,21 @@ it('deletes the history only once its key was typed', () => {
     expect(visit.mock.calls[0][1].data).toEqual({ confirm: 'ups' });
     visit.mock.calls[0][1].onFinish();
     expect(deleting.value).toBe(false);
+});
+
+it('links to the pages of a module and leaves out the devices it cannot have', () => {
+    const module = props();
+    module.extension.details = {
+        connection: null,
+    } as unknown as Props['extension']['details'];
+    const pages = [{ title: 'Summary', href: '/admin/modules/ups' }];
+    shared.modules = [
+        { key: 'other', name: 'Other', pages: [] },
+        { key: 'ups', name: 'UPS', pages },
+    ];
+    expect(useExtension(module).modulePages.value).toEqual(pages);
+    expect(useExtension(module).hasDevices.value).toBe(false);
+    delete shared.modules;
+    expect(useExtension(module).modulePages.value).toEqual([]);
+    expect(useExtension(props()).hasDevices.value).toBe(true);
 });

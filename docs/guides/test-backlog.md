@@ -3031,6 +3031,18 @@ keeps its datastore on the NAS.
 - [ ] **QB7** — SMB and iSCSI from a real NAS.
 - [ ] **QB8** — The same with the NAS at 1 Gbit/s and servers with large disks.
 
+### 20.2al Panel modules (ADR 0115)
+
+Checked on 2026-12-30 with the module of `docs/examples/server-summary`, installed from a signed package on a disposable
+panel, in Chrome.
+
+- [x] **MD1** — The page, its menu entry, a read and a write route, the toast and the dark theme.
+- [x] **MD2** — From inside the frame: the panel's page, cookies and storage, requests to the panel and outside, an outside
+  image, an inline script, a popup and navigating the panel or the frame to another site are all refused.
+- [ ] **MD3** — A module on a native install and with Docker Compose behind nginx.
+- [ ] **MD4** — A module built with Vue and Vite.
+- [x] **MD5** — A module's page and its page under *Extensions* on Harbor and Compass.
+
 ### 20.3 Totals with the audit
 
 The audit adds 60 checks. B2 passed on 2026-12-18 and is counted.

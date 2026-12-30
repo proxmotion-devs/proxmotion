@@ -19,6 +19,8 @@
             root.lang = locale;
         }
         root.classList.toggle('dark', Boolean(dark));
+        // Form fields and scroll bars follow.
+        root.style.colorScheme = dark ? 'dark' : 'light';
 
         const variables =
             theme !== null && typeof theme === 'object' ? theme : {};
