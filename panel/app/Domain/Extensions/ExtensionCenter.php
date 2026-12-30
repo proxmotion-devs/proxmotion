@@ -11,7 +11,7 @@ use App\Models\ExtensionVersion;
 /**
  * What the *Extensions* page shows (docs/adr/0109 §8).
  *
- * @phpstan-type Details array{key: string, name: string, version: string, publisher: string, fingerprint: string|null, category: string, description: string, notes: string|null, homepage: string|null, panel: string|null, dependencies: array<string, string>, requests: list<string>, connection: string, languages: list<string>, size: int}
+ * @phpstan-type Details array{key: string, name: string, version: string, publisher: string, fingerprint: string|null, category: string, description: string, notes: string|null, homepage: string|null, panel: string|null, dependencies: array<string, string>, requests: list<string>, permissions: list<string>, connection: string|null, languages: list<string>, size: int}
  */
 final readonly class ExtensionCenter
 {
@@ -125,7 +125,7 @@ final readonly class ExtensionCenter
             'notes' => $manifest->notes[$locale] ?? $manifest->notes['en'] ?? null,
             'homepage' => $manifest->homepage, 'panel' => $manifest->panel, 'dependencies' => $manifest->dependencies,
             'requests' => array_map(fn (AllowedRequest $request): string => "{$request->method} {$request->pattern}", $manifest->requests),
-            'connection' => $manifest->scheme, 'languages' => $languages, 'size' => $size,
+            'permissions' => $manifest->module->permissions ?? [], 'connection' => $manifest->scheme, 'languages' => $languages, 'size' => $size,
         ];
     }
 }

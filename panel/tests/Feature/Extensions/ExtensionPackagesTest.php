@@ -95,6 +95,9 @@ class ExtensionPackagesTest extends TestCase
             'a changed file' => [fn (ZipArchive $zip) => $zip->addFromString('src/Health.php', '<?php'), 'not the listed ones'],
             'a missing file' => [fn (ZipArchive $zip) => $zip->deleteName('src/Health.php'), 'not the listed ones'],
             'an added file' => [fn (ZipArchive $zip) => $zip->addFromString('src/Other.php', '<?php'), 'not the listed ones'],
+            'a way out of ui' => [fn (ZipArchive $zip) => $zip->addFromString('ui/../x.js', 'x'), 'does not belong'],
+            'php in ui' => [fn (ZipArchive $zip) => $zip->addFromString('ui/script.php', '<?php'), 'does not belong'],
+            'too deep' => [fn (ZipArchive $zip) => $zip->addFromString('ui/'.str_repeat('sub/', 9).'x.js', 'x'), 'does not belong'],
             'a way out' => [fn (ZipArchive $zip) => $zip->addFromString('src/../../x.php', '<?php'), 'does not belong'],
             'an absolute path' => [fn (ZipArchive $zip) => $zip->addFromString('/etc/cron.d/x', 'x'), 'does not belong'],
             'a hidden file' => [fn (ZipArchive $zip) => $zip->addFromString('src/.htaccess', 'x'), 'does not belong'],
@@ -128,6 +131,34 @@ class ExtensionPackagesTest extends TestCase
         $change($zip);
         $zip->close();
         $this->assertStringContainsString($problem, $this->problem(fn () => $this->packages->read($path)));
+    }
+
+    public function test_module_files_are_listed_and_page_files_must_be_present(): void
+    {
+        $source = $this->work.'/source';
+        $manifest = json_decode(File::get($source.'/extension.json'), true);
+        $manifest['api'] = '1.1';
+        $path = 'ui/'.str_repeat('sub/', 8).'main-c123.js';
+        $manifest['module'] = ['permissions' => [], 'routes' => [], 'pages' => [
+            ['key' => 'main', 'title' => ['en' => 'Main'], 'path' => '/', 'entry' => $path, 'style' => 'ui/main.css'],
+        ]];
+        File::put($source.'/extension.json', json_encode($manifest, JSON_THROW_ON_ERROR));
+        File::ensureDirectoryExists(dirname($source.'/'.$path));
+        File::put($source.'/'.$path, 'export default 1');
+        $this->assertStringContainsString('missing file', $this->problem(fn () => $this->pack()));
+        foreach (['css', 'svg', 'png', 'webp', 'woff2', 'json'] as $type) {
+            File::put($source.'/ui/main.'.$type, 'content');
+        }
+        File::put($source.'/ui/wrong.php', '<?php');
+        $package = $this->packages->read($this->pack());
+        $this->assertArrayNotHasKey('ui/wrong.php', $package->files);
+        $directory = $this->packages->unpack($package);
+        $this->assertSame('content', $this->packages->installed($directory)->files['ui/main.woff2']);
+        $this->assertSame('export default 1', $this->packages->installed($directory)->files[$path]);
+        chmod($directory.'/'.$path, 0600);
+        File::put($directory.'/'.$path, 'changed');
+        $this->expectException(InvalidExtension::class);
+        $this->packages->installed($directory);
     }
 
     public function test_changed_files_on_disk_are_noticed(): void

@@ -4,7 +4,7 @@ An extension teaches the panel to read a kind of device, for example a server's 
 NAS. This guide is for authors. What extensions may do and why is in
 [ADR 0109](../adr/0109-extensions.md).
 
-> The panel installs and runs extensions since 1.1.0. This guide describes version 1.0 of the interface (`api` in the manifest).
+> The panel installs and runs extensions since 1.1.0. Device extensions can keep interface 1.0. [Panel modules](#panel-modules) require extension API 1.1.
 
 ## Files
 
@@ -258,3 +258,63 @@ the latest figures. A failed attempt leaves the last successful reading visible.
 Turn on *A device reported a problem* to hear when health worsens to warning or critical, or three readings
 in a row fail. If readings stop across devices, check *Device readings* in *System health* and make sure
 the scheduler runs `extensions:collect` every minute.
+
+## Panel modules
+
+For a panel with extension API `1.1`, set `api` to `"1.1"` and add the `module` object from
+[ADR 0115 §3](../adr/0115-panel-modules.md#3-manifest). Leave out both `connection` and `requests` if
+the package has no devices. The example below answers the two routes in that manifest. Its page files
+must also be in the package. Build them ahead of time under `ui/` and use relative imports. The limits
+are 300 files, 1 MiB each and 8 MiB together, including the package metadata in the size limit.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Example\Sensors;
+
+use Proxmotion\Extension\ModuleExtension;
+use Proxmotion\Extension\ModuleRequest;
+use Proxmotion\Extension\ModuleResponse;
+use Proxmotion\Extension\Panel;
+
+final class Extension implements ModuleExtension
+{
+    public function handle(Panel $panel, ModuleRequest $request): ModuleResponse
+    {
+        if ($request->name === 'report.show') {
+            $server = $panel->server($request->params['id']);
+
+            return new ModuleResponse($server, $server === null ? 404 : 200);
+        }
+
+        $note = $request->body['note'] ?? null;
+        if (! is_string($note) || strlen($note) > 500) {
+            return new ModuleResponse(null, 422);
+        }
+        $panel->store->put('shared-note', $note);
+
+        return new ModuleResponse(null, 204);
+    }
+}
+```
+
+A package with devices implements `DeviceExtension` on the same class. Each call starts a new process.
+The request contains the declared route name, method, matched parameters and decoded JSON body.
+The module returns JSON data and an optional status (default 200). The browser receives both in a
+single response. The panel stops the call if a service is refused. A crash or timeout returns HTTP 502.
+Allow 15 seconds, 100 service calls, 256 KiB of input and 2 MiB for the answer.
+
+- `$panel->user()` gives `name`, `locale` and the declared permissions the administrator holds.
+- `$panel->servers($filters, $page)` returns up to 50 servers in scope, starting at page 1.
+  Optional filters are exact `hostname`, `status` and the UUID of a `node`, `cluster` or `location`.
+  `server($uuid)` returns one or null. Fields are `uuid`, `hostname`, `status`, `vmid`, `cpu_cores`, `memory_mib` and `disk_mib`.
+- `nodes()`, `clusters()` and `locations()` give the UUID and name of each visible record, plus
+  `status` and `memory_bytes` for nodes, `type` for clusters and `country_code` for locations.
+- `$panel->store->list()` lists keys. `get($key)` gives the value or null.
+  `put($key, $value)` and `delete($key)` require a route with `manage: true`.
+  Use a write method for changes. The store is shared by **all users of this module**, including
+  administrators with different scopes. Keep secrets and scoped inventory out of it.
+  Keys may have 100 characters, values 64 KiB, with 1,000 keys and 8 MiB total.
+  Values survive uninstall until an administrator deletes the extension's history.

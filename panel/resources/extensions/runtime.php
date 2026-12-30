@@ -14,6 +14,95 @@ use JsonException;
 use RuntimeException;
 use Throwable;
 
+interface ModuleExtension
+{
+    public function handle(Panel $panel, ModuleRequest $request): ModuleResponse;
+}
+
+final readonly class ModuleRequest
+{
+    /** @param array<string, string> $params */
+    public function __construct(public string $name, public string $method, public array $params, public mixed $body) {}
+}
+
+final readonly class ModuleResponse
+{
+    public function __construct(public mixed $data, public int $status = 200) {}
+}
+
+final readonly class Panel
+{
+    public Store $store;
+
+    public function __construct()
+    {
+        $this->store = new Store;
+    }
+
+    /**
+     * @param  array<string, string>  $filters
+     * @return list<array<string, mixed>>
+     */
+    public function servers(array $filters = [], int $page = 1): array
+    {
+        return Channel::call('servers', ['filters' => $filters, 'page' => $page]);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function server(string $uuid): ?array
+    {
+        return Channel::call('server', ['uuid' => $uuid]);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function nodes(): array
+    {
+        return Channel::call('nodes');
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function clusters(): array
+    {
+        return Channel::call('clusters');
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function locations(): array
+    {
+        return Channel::call('locations');
+    }
+
+    /** @return array{name: string, locale: string, permissions: list<string>} */
+    public function user(): array
+    {
+        return Channel::call('user');
+    }
+}
+
+final class Store
+{
+    public function get(string $key): mixed
+    {
+        return Channel::call('store.get', ['key' => $key]);
+    }
+
+    public function put(string $key, mixed $value): void
+    {
+        Channel::call('store.put', ['key' => $key, 'value' => $value]);
+    }
+
+    public function delete(string $key): void
+    {
+        Channel::call('store.delete', ['key' => $key]);
+    }
+
+    /** @return list<string> */
+    public function list(): array
+    {
+        return Channel::call('store.list');
+    }
+}
+
 /** What every device extension implements. */
 interface DeviceExtension
 {
@@ -213,10 +302,16 @@ final class Observation
 /** @internal */
 final class Channel
 {
+    /** @param array<string, mixed> $arguments */
+    public static function call(string $method, array $arguments = []): mixed
+    {
+        return self::ask(['call' => ['method' => $method, ...$arguments]])['data'];
+    }
+
     /** @param array<string, mixed> $message */
     public static function send(array $message): void
     {
-        fwrite(STDOUT, json_encode($message, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION)."\n");
+        fwrite(STDOUT, json_encode($message, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n");
         fflush(STDOUT);
     }
 
@@ -259,6 +354,15 @@ final class Channel
     try {
         $class = $start['namespace'].'\\Extension';
         $extension = new $class;
+        if (isset($start['module'])) {
+            if (! $extension instanceof ModuleExtension) {
+                exit(1);
+            }
+            $response = $extension->handle(new Panel, new ModuleRequest(...$start['module']));
+            Channel::send(['result' => ['status' => $response->status, 'data' => $response->data]]);
+
+            return;
+        }
         if (! $extension instanceof DeviceExtension) {
             throw new CollectFailed('The extension has no class Extension that implements DeviceExtension.');
         }

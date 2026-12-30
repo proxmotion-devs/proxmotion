@@ -107,12 +107,10 @@ final readonly class DeviceReader
         // As it is now: the address may have been changed since it was listed.
         $device = ExtensionDevice::query()->findOrFail($device->id);
         try {
-            if ($version === null || $manifest === null || ! $manifest->isSupported() || ! $manifest->fitsPanel((string) config('proxmotion.version'))) {
+            if ($version === null || $manifest === null || $manifest->scheme === null) {
                 throw new InvalidExtension(['It was not made for this version of the panel.']);
             }
-            if ($this->publishers->refusal($device->extension->public_key, $version->digest) !== null) {
-                throw new InvalidExtension(['The extension may no longer run. Its page says why.']);
-            }
+            $this->extensions->checkRun($device->extension, $version, $manifest);
             $settings = DeviceSettings::of($manifest, $device->settings);
             if ($settings->missing !== []) {
                 throw new InvalidExtension(['The device needs settings. Edit it.']);

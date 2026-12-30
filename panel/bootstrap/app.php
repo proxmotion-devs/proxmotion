@@ -7,6 +7,7 @@ use App\Domain\Settings\Branding;
 use App\Http\Controllers\Admin\ThemeAssetController;
 use App\Http\Controllers\BrandingFileController;
 use App\Http\Controllers\DownloadBackupController;
+use App\Http\Controllers\ModuleFileController;
 use App\Http\Controllers\OsIconController;
 use App\Http\ErrorPages;
 use App\Http\Middleware\AuthenticateApiToken;
@@ -64,6 +65,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->where(['digest' => '[a-f0-9]{64}', 'file' => '.*'])
                 ->middleware([RestrictPanelNetworks::class, EncryptCookies::class, StartSession::class, EnsureAccountIsActive::class, 'throttle:240,1,theme-assets'])
                 ->name('theme.personal-asset');
+
+            // Opaque frames send no session. A token grants only the static files of one version.
+            Route::get('module-files/{token}/{file}', ModuleFileController::class)->where('file', '.*')
+                ->middleware(RestrictPanelNetworks::class)->name('module-files');
 
             // The panel-wide theme is also used by guests and needs no session.
             Route::get('theme-assets/{theme}/{version}/{digest}/{file}', ThemeAssetController::class)->where(['digest' => '[a-f0-9]{64}', 'file' => '.*'])->middleware('throttle:240,1,theme-assets')->name('theme.asset');

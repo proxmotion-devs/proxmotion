@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Extensions;
+
+use App\Enums\Permission;
+use App\Models\Cluster;
+use App\Models\Location;
+use App\Models\Node;
+use App\Models\Server;
+use App\Models\User;
+use Illuminate\Support\Str;
+
+/** The process is untrusted, even when it bypasses Panel and writes to its pipe directly. */
+final readonly class ModuleServices
+{
+    private const array SERVER = ['uuid', 'hostname', 'status', 'vmid', 'cpu_cores', 'memory_mib', 'disk_mib'];
+
+    public function __construct(private User $user, private ModuleManifest $module, private ModuleStore $store, private bool $manage) {}
+
+    /** @param array<mixed> $call */
+    public function answer(array $call): mixed
+    {
+        abort_unless($this->user->hasPermission(Permission::ModulesUse), 403);
+        $method = $call['method'] ?? null;
+        abort_unless(is_string($method), 403);
+        $permission = match ($method) {
+            'server', 'servers' => Permission::ServersView,
+            'nodes' => Permission::NodesView,
+            'clusters' => Permission::ClustersView,
+            'locations' => Permission::LocationsView,
+            'user', 'store.get', 'store.list', 'store.put', 'store.delete' => null,
+            default => abort(403),
+        };
+        if ($permission !== null) {
+            abort_unless(in_array($permission->value, $this->module->permissions, true) && $this->user->hasPermission($permission), 403);
+        }
+
+        return match ($method) {
+            'user' => [
+                'name' => $this->user->name, 'locale' => app()->getLocale(),
+                'permissions' => array_values(array_filter($this->module->permissions, $this->user->hasPermission(...))),
+            ],
+            'server' => Server::query()->inScope()->where('uuid', self::uuid($call['uuid'] ?? null))->toBase()->first(self::SERVER),
+            'servers' => $this->servers($call['filters'] ?? [], $call['page'] ?? 1),
+            'nodes' => Node::query()->inScope()->orderBy('id')->toBase()->get(['uuid', 'name', 'status', 'memory_bytes']),
+            'clusters' => Cluster::query()->inScope()->orderBy('id')->toBase()->get(['uuid', 'name', 'type']),
+            'locations' => Location::query()->inScope()->orderBy('id')->toBase()->get(['uuid', 'name', 'country_code']),
+            'store.list' => $this->store->keys(),
+            default => $this->stored($method, $call),
+        };
+    }
+
+    private static function uuid(mixed $uuid): string
+    {
+        abort_unless(is_string($uuid) && Str::isUuid($uuid), 422);
+
+        return $uuid;
+    }
+
+    /** @return list<object> */
+    private function servers(mixed $filters, mixed $page): array
+    {
+        abort_unless(is_int($page) && $page >= 1 && $page <= 1000000 && is_array($filters), 422);
+        $servers = Server::query()->inScope();
+        foreach ($filters as $name => $value) {
+            abort_unless(is_string($value) && strlen($value) <= 255, 422);
+            match ($name) {
+                'hostname' => $servers->where('hostname', $value),
+                'status' => $servers->where('status', $value),
+                'node' => $servers->whereIn('node_id', Node::query()->inScope()->select('id')->where('uuid', self::uuid($value))),
+                'cluster' => $servers->whereIn('cluster_id', Cluster::query()->inScope()->select('id')->where('uuid', self::uuid($value))),
+                'location' => $servers->whereIn('location_id', Location::query()->inScope()->select('id')->where('uuid', self::uuid($value))),
+                default => abort(422),
+            };
+        }
+
+        return array_values($servers->orderBy('id')->forPage($page, 50)->toBase()->get(self::SERVER)->all());
+    }
+
+    /** @param array<mixed> $call */
+    private function stored(string $method, array $call): mixed
+    {
+        $key = $call['key'] ?? null;
+        abort_unless(is_string($key), 422);
+        if ($method === 'store.get') {
+            return $this->store->get($key);
+        }
+        abort_unless($this->manage && $this->user->hasPermission(Permission::ModulesAct), 403);
+        abort_unless($method === 'store.delete' || array_key_exists('value', $call), 422);
+        $this->store->change($key, $call['value'] ?? null, $method === 'store.delete');
+
+        return null;
+    }
+}

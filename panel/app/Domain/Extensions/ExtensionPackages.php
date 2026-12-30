@@ -27,6 +27,11 @@ final class ExtensionPackages
 
     public const string SIGNATURE = 'package.sig';
 
+    public const array TYPES = [
+        'js' => 'text/javascript', 'css' => 'text/css', 'svg' => 'image/svg+xml', 'png' => 'image/png',
+        'webp' => 'image/webp', 'woff2' => 'font/woff2', 'json' => 'application/json',
+    ];
+
     /** Signed in front of the list, so that no other signature of the same key fits here. */
     private const string PURPOSE = "proxmotion-extension-v1\n";
 
@@ -37,6 +42,18 @@ final class ExtensionPackages
     private const int MAX_FILE = 1048576;
 
     private const int MAX_TOTAL = 8388608;
+
+    public static function ui(mixed $name, ?string $type = null): bool
+    {
+        return is_string($name) && strlen($name) <= 512
+            && preg_match('~\Aui/(?:[A-Za-z0-9_-]{1,80}/){0,8}[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.([a-z0-9]+)\z~', $name, $match) === 1
+            && isset(self::TYPES[$match[1]]) && ($type === null || $type === $match[1]);
+    }
+
+    private static function allowed(string $name): bool
+    {
+        return preg_match(self::FILES, $name) === 1 || self::ui($name);
+    }
 
     public function root(): string
     {
@@ -62,12 +79,17 @@ final class ExtensionPackages
             throw new InvalidExtension(['The key is not an Ed25519 signing key.']);
         }
         $files = $skipped = [];
+        $total = 0;
         foreach ($this->list($directory) as $name => $path) {
-            if (preg_match(self::FILES, $name) !== 1) {
+            if (! self::allowed($name)) {
                 $skipped[] = $name;
             } elseif (filesize($path) > self::MAX_FILE) {
                 throw new InvalidExtension(["{$name} is larger than 1 MiB."]);
             } else {
+                $total += (int) filesize($path);
+                if ($total > self::MAX_TOTAL || count($files) >= self::MAX_FILES) {
+                    throw new InvalidExtension(['The package is damaged or too large.']);
+                }
                 $files[$name] = File::get($path);
             }
         }
@@ -113,7 +135,7 @@ final class ExtensionPackages
                 $stat = $zip->statIndex($i);
                 $name = $stat['name'] ?? '';
                 $signed = in_array($name, [self::LIST, self::SIGNATURE], true);
-                if ($stat === false || isset($files[$name]) || (! $signed && preg_match(self::FILES, $name) !== 1)) {
+                if ($stat === false || isset($files[$name]) || (! $signed && ! self::allowed($name))) {
                     throw new InvalidExtension(['The package contains a file that does not belong there: '.mb_substr(mb_scrub($name), 0, 200)]);
                 }
                 // The size in the archive is a claim: read one byte more than allowed.
@@ -171,11 +193,14 @@ final class ExtensionPackages
     public function installed(string $directory): ExtensionPackage
     {
         $files = [];
+        $total = 0;
         foreach ($this->list($directory) as $name => $path) {
-            if (count($files) > self::MAX_FILES + 2 || filesize($path) > self::MAX_FILE) {
+            $total += (int) filesize($path);
+            if (count($files) >= self::MAX_FILES + 2 || filesize($path) > self::MAX_FILE || $total > self::MAX_TOTAL
+                || (! in_array($name, [self::LIST, self::SIGNATURE], true) && ! self::allowed($name))) {
                 throw new InvalidExtension(['The files of the extension were changed.']);
             }
-            $files[$name] = (string) @file_get_contents($path);
+            $files[$name] = File::get($path);
         }
         if (! isset($files[self::LIST])) {
             throw new InvalidExtension(['The files of the extension are missing.']);
@@ -183,7 +208,7 @@ final class ExtensionPackages
         [$list, $signature] = [$files[self::LIST], $files[self::SIGNATURE] ?? null];
         unset($files[self::LIST], $files[self::SIGNATURE]);
 
-        return $this->check($list, $signature, $files);
+        return $this->check($list, $signature, $files, installed: true);
     }
 
     public function remove(string $id, string $version): void
@@ -196,8 +221,11 @@ final class ExtensionPackages
      *
      * @throws InvalidExtension
      */
-    private function check(string $list, ?string $signature, array $files): ExtensionPackage
+    private function check(string $list, ?string $signature, array $files, bool $installed = false): ExtensionPackage
     {
+        if (count($files) > self::MAX_FILES || strlen($list) + strlen((string) $signature) + array_sum(array_map(strlen(...), $files)) > self::MAX_TOTAL) {
+            throw new InvalidExtension(['The package is damaged or too large.']);
+        }
         $data = json_decode($list, true, 8);
         if (! is_array($data)) {
             throw new InvalidExtension(['The list of files in the package is damaged.']);
@@ -225,6 +253,11 @@ final class ExtensionPackages
 
         $manifest = ExtensionManifest::parse($files[ExtensionManifest::FILE] ?? '');
         $problems = [];
+        foreach ($manifest->module->pages ?? [] as $page) {
+            if (! isset($files[$page['entry']]) || ($page['style'] !== null && ! isset($files[$page['style']]))) {
+                throw new InvalidExtension(['A module page refers to a missing file.']);
+            }
+        }
         if (! isset($files['src/Extension.php'])) {
             $problems[] = 'src/Extension.php is missing.';
         }
@@ -232,6 +265,13 @@ final class ExtensionPackages
             $problems[] = 'icon.png must be a PNG of at most 64 KiB.';
         }
         foreach ($files as $name => $content) {
+            if (str_starts_with($name, 'ui/') && $manifest->module === null) {
+                throw new InvalidExtension(['Only modules may include files under ui/.']);
+            }
+            // Signed bytes already passed syntax checks when the package was read.
+            if ($installed && $manifest->module !== null) {
+                continue;
+            }
             if (str_ends_with($name, '.php')) {
                 try {
                     if (PhpToken::tokenize($content, TOKEN_PARSE) === []) {
@@ -262,13 +302,16 @@ final class ExtensionPackages
     /** @return array<string, string> paths by name; a link counts as damage */
     private function list(string $directory): array
     {
+        if (is_link($directory)) {
+            throw new InvalidExtension(['The files of the extension were changed.']);
+        }
         if (! is_dir($directory)) {
             return [];
         }
         $files = [];
         /** @var SplFileInfo $file */
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
-            $name = str_replace('\\', '/', substr($file->getPathname(), strlen(rtrim($directory, '/\\')) + 1));
+            $name = str_replace(DIRECTORY_SEPARATOR, '/', substr($file->getPathname(), strlen(rtrim($directory, '/\\')) + 1));
             if ($file->isLink() || ! $file->isFile()) {
                 throw new InvalidExtension(["{$name} is not a plain file."]);
             }

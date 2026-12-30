@@ -82,7 +82,7 @@ final class ExtensionController extends Controller
                 $this->extensions->install($path, (string) $request->string('digest'), $user, $request->boolean('trusted'), $request->validated('from'), $request->boolean('expansion'))];
         }));
         AuditLog::record($changes === null ? 'extension.installed' : 'extension.updated', $user, $extension, [
-            ...($changes === null ? [] : ['from' => $changes['from'], 'new_requests' => $changes['requests'], 'connection' => $changes['connection']]),
+            ...($changes === null ? [] : ['from' => $changes['from'], 'new_requests' => $changes['requests'], 'new_permissions' => $changes['permissions'] ?? [], 'connection' => $changes['connection']]),
             'extension' => $extension->key, 'version' => $package->manifest->version, 'publisher' => $package->manifest->publisher,
             'fingerprint' => $package->fingerprint(), 'digest' => $package->digest, 'trust' => $trust,
         ], $request->ip());

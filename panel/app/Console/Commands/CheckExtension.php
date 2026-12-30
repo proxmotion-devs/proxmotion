@@ -59,6 +59,11 @@ class CheckExtension extends Command
         if (! is_string($recorded) && ! is_string($host)) {
             return self::SUCCESS;
         }
+        if ($manifest->scheme === null) {
+            $this->components->error(__('This extension has no devices.'));
+
+            return self::FAILURE;
+        }
         if (is_string($recorded)) {
             $answers = json_decode((string) @file_get_contents($recorded), true);
             if (! is_array($answers)) {

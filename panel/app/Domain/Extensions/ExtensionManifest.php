@@ -12,7 +12,7 @@ use App\Domain\Apps\VersionRange;
  */
 final readonly class ExtensionManifest
 {
-    public const string API = '1.0';
+    public const string API = '1.1';
 
     public const string FILE = 'extension.json';
 
@@ -42,13 +42,14 @@ final readonly class ExtensionManifest
         public array $notes,
         public ?string $panel,
         public array $dependencies,
-        public string $scheme,
-        public int $port,
-        public string $auth,
+        public ?string $scheme,
+        public ?int $port,
+        public ?string $auth,
         public array $requests,
         public array $settings,
         public int $intervalSeconds,
         public int $timeoutSeconds,
+        public ?ModuleManifest $module,
     ) {}
 
     /** @throws InvalidExtension */
@@ -67,7 +68,7 @@ final readonly class ExtensionManifest
         };
         $text = fn (string $key, string $pattern): bool => is_string($data[$key] ?? null) && preg_match($pattern, $data[$key]) === 1;
 
-        $unknown = array_diff(array_keys($data), ['format', 'id', 'name', 'version', 'publisher', 'api', 'namespace', 'description', 'category', 'homepage', 'notes', 'panel', 'dependencies', 'connection', 'requests', 'settings', 'interval_seconds', 'timeout_seconds']);
+        $unknown = array_diff(array_keys($data), ['format', 'id', 'name', 'version', 'publisher', 'api', 'namespace', 'description', 'category', 'homepage', 'notes', 'panel', 'dependencies', 'connection', 'requests', 'settings', 'interval_seconds', 'timeout_seconds', 'module']);
         $check($unknown === [], 'Unknown keys: '.implode(', ', $unknown).'.');
         $check(($data['format'] ?? null) === 1, 'format must be 1.');
         $check($text('id', '/\A[a-z][a-z0-9-]{1,62}\z/'), 'id must be lower-case letters, digits and hyphens.');
@@ -86,15 +87,23 @@ final readonly class ExtensionManifest
         $check(is_array($dependencies) && count($dependencies) <= 10 && array_all($dependencies, fn (mixed $range, int|string $id): bool => is_string($range) && VersionRange::isValid($range)
             && preg_match('/\A[a-z][a-z0-9-]{1,62}\z/', (string) $id) === 1 && $id !== ($data['id'] ?? null)), 'dependencies must map other extensions to version ranges.');
 
+        $module = null;
+        if (array_key_exists('module', $data)) {
+            if (($data['api'] ?? null) !== '1.1') {
+                throw new InvalidExtension(['A module needs extension API 1.1.']);
+            }
+            $module = ModuleManifest::parse(json_decode($json, false, 16)->module ?? null);
+        }
+        $devices = $module === null || array_key_exists('connection', $data) || array_key_exists('requests', $data);
         $connection = is_array($data['connection'] ?? null) ? $data['connection'] : [];
         $port = $connection['port'] ?? null;
-        $check(array_diff(array_keys($connection), ['scheme', 'port', 'auth']) === [] && in_array($connection['scheme'] ?? null, ['https', 'http'], true)
-            && is_int($port) && $port >= 1 && $port <= 65535 && in_array($connection['auth'] ?? null, self::AUTH, true),
+        $check(! $devices || (array_diff(array_keys($connection), ['scheme', 'port', 'auth']) === [] && in_array($connection['scheme'] ?? null, ['https', 'http'], true)
+            && is_int($port) && $port >= 1 && $port <= 65535 && in_array($connection['auth'] ?? null, self::AUTH, true)),
             'connection needs scheme (https or http), port and auth ('.implode(', ', self::AUTH).').');
 
         $requests = [];
         $rules = $data['requests'] ?? null;
-        $check(is_array($rules) && array_is_list($rules) && $rules !== [] && count($rules) <= 50, 'requests must list 1 to 50 requests.');
+        $check(! $devices || (is_array($rules) && array_is_list($rules) && $rules !== [] && count($rules) <= 50), 'requests must list 1 to 50 requests.');
         foreach (is_array($rules) ? $rules : [] as $rule) {
             $request = is_string($rule) ? AllowedRequest::parse($rule) : null;
             $check($request !== null, 'Not an allowed request: '.(is_string($rule) ? $rule : gettype($rule)).'. Write GET or POST and a path; only GET may contain *.');
@@ -125,7 +134,7 @@ final readonly class ExtensionManifest
 
         return new self($data['id'], $data['name'], $data['version'], $data['publisher'], $data['api'], $data['namespace'], $data['description'],
             $data['category'] ?? 'other', $data['homepage'] ?? null, $data['notes'] ?? [], $data['panel'] ?? null, $dependencies,
-            $connection['scheme'], $port, $connection['auth'], $requests, $settings, $interval, $timeout);
+            $connection['scheme'] ?? null, $port, $connection['auth'] ?? null, $requests, $settings, $interval, $timeout, $module);
     }
 
     /** Whether this panel speaks the extension's API: the same major version, not a newer minor one. */

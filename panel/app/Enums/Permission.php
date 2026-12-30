@@ -105,6 +105,8 @@ enum Permission: string
     case MaintenanceManage = 'maintenance.manage';
     case SettingsManage = 'settings.manage';
     case ThemesManage = 'themes.manage';
+    case ModulesUse = 'modules.use';
+    case ModulesAct = 'modules.act';
     case ExtensionsView = 'extensions.view';
     case ExtensionsManage = 'extensions.manage';
     case SystemHealthView = 'system_health.view';
@@ -145,6 +147,7 @@ enum Permission: string
             str_starts_with($this->value, 'billing.') => 'Billing systems',
             str_starts_with($this->value, 'users.'), str_starts_with($this->value, 'roles.'),
             str_starts_with($this->value, 'audit.') => 'Administrators and audit',
+            $this === self::ModulesUse, $this === self::ModulesAct => 'Panel modules',
             default => 'Panel',
         };
     }
@@ -242,6 +245,8 @@ enum Permission: string
             self::MaintenanceManage => 'Start and end customer maintenance',
             self::SettingsManage => 'Change panel settings and branding',
             self::ThemesManage => 'Manage themes',
+            self::ModulesUse => 'Open panel modules',
+            self::ModulesAct => 'Run management actions in panel modules',
             self::ExtensionsView => 'View extensions',
             self::ExtensionsManage => 'Install and manage extensions',
             self::SystemHealthView => 'View system health',

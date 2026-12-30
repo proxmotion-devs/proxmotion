@@ -48,6 +48,25 @@ final class ErrorPages
 
         $status = $response->getStatusCode();
 
+        if ($request->is('module-files/*')) {
+            return response('', $status, ['Cache-Control' => 'no-store', 'Access-Control-Allow-Origin' => '*', 'X-Content-Type-Options' => 'nosniff']);
+        }
+        if ($request->routeIs('admin.modules.call')) {
+            $status = $status === 419 ? 403 : $status;
+            $message = match ($status) {
+                403 => __('You cannot call this module route.'),
+                404 => __('Not found.'),
+                429 => __('Too many requests. Wait a moment and try again.'),
+                default => __('The module request was refused.'),
+            };
+
+            $headers = ['Cache-Control' => 'no-store'];
+            if ($status === 429 && $response->headers->has('Retry-After')) {
+                $headers['Retry-After'] = (string) $response->headers->get('Retry-After');
+            }
+
+            return response()->json(['message' => $message], $status, $headers);
+        }
         if ($request->expectsJson() || $request->is(...self::SKIPPED_PATHS)) {
             return $response;
         }

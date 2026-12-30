@@ -64,6 +64,12 @@ class Extension extends Model
         return $this->hasMany(ExtensionVersion::class);
     }
 
+    /** @return HasMany<ModuleValue, $this> */
+    public function moduleValues(): HasMany
+    {
+        return $this->hasMany(ModuleValue::class);
+    }
+
     /** @return HasMany<ExtensionDevice, $this> */
     public function devices(): HasMany
     {

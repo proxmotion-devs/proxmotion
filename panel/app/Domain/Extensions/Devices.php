@@ -27,7 +27,7 @@ final class Devices
         return DB::transaction(function () use ($extension, $manifest, $device, $entered): ExtensionDevice {
             // Uninstalled or updated since: credentials must not come back, nor settings of another version. The extension is always locked before its devices.
             $current = Extension::query()->lockForUpdate()->find($extension->id);
-            if ($current?->current_version_id === null || $current->current_version_id !== $extension->current_version_id) {
+            if ($manifest->scheme === null || $current?->current_version_id === null || $current->current_version_id !== $extension->current_version_id) {
                 throw ValidationException::withMessages(['name' => __('The extension was changed meanwhile. Reload the page and try again.')]);
             }
             $device = $device === null ? (new ExtensionDevice)->forceFill(['extension_id' => $extension->id]) : ExtensionDevice::query()->lockForUpdate()->findOrFail($device->id);
