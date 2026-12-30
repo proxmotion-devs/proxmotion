@@ -95,6 +95,22 @@ class UserManagementTest extends TestCase
         $this->assertSame(0, AuditLog::query()->where('action', 'user.access_changed')->where('subject_id', $this->owner->id)->count());
     }
 
+    public function test_a_manager_cannot_lift_a_deny_of_a_permission_they_lack(): void
+    {
+        $manager = User::factory()->withPermissions([Permission::UsersView, Permission::UsersManage, Permission::ServersView])->withTwoFactor()->create();
+        $support = Role::named('Technical support');
+        $staff = User::factory()->withoutRole()->create();
+        $staff->forceFill(['role_id' => $support->id, 'permissions_deny' => [Permission::ServersConsole->value, Permission::ServersView->value]])->save();
+
+        $this->actingAs($manager)->put("/admin/users/{$staff->uuid}", ['role' => $support->uuid, 'deny' => [], 'scope_all' => true]);
+        $this->assertFalse($staff->refresh()->hasPermission(Permission::ServersConsole));
+
+        $this->actingAs($manager)->put("/admin/users/{$staff->uuid}", [
+            'role' => $support->uuid, 'deny' => [Permission::ServersConsole->value], 'scope_all' => true,
+        ]);
+        $this->assertSame([Permission::ServersConsole->value], $staff->refresh()->permissions_deny);
+    }
+
     public function test_nobody_changes_their_own_access(): void
     {
         $this->actingAs($this->owner)->put("/admin/users/{$this->owner->uuid}", [
