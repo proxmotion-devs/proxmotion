@@ -195,8 +195,7 @@ function removeDisk() {
                 <Link
                     v-if="task.server && !task.server.terminated"
                     :href="screenLinks.showServer(task.server.uuid)"
-                    >{{ task.server.hostname }}</Link
-                >{{ task.error }}
+                    >{{ task.server.hostname }}</Link>{{ task.error }}
             </details>
             <button
                 v-if="

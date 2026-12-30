@@ -182,8 +182,7 @@ function powerLabel(power: string | null | undefined) {
                 {{ item.hostname ?? item.uuid }}
                 <Link v-if="item.taskHref" :href="item.taskHref">{{
                     $t('Queued for deletion · View tasks')
-                }}</Link
-                ><span v-else>{{ item.reason }}</span>
+                }}</Link><span v-else>{{ item.reason }}</span>
             </p>
         </section>
         <p v-if="table.empty.value">
