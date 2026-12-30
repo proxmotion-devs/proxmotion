@@ -5,6 +5,7 @@ namespace Tests\Feature\Installation;
 use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
@@ -67,6 +68,19 @@ class InstallPanelTest extends TestCase
         $this->assertSame('user.created', $log->action);
         $this->assertNull($log->user_id);
         $this->assertSame(['email' => 'ada@example.com', 'source' => 'install'], $log->properties);
+    }
+
+    public function test_the_generated_password_is_shown_as_it_is()
+    {
+        $this->assertSame(0, $this->withoutMockingConsoleOutput()->artisan('proxmotion:install', [
+            '--admin-name' => 'Ada Admin',
+            '--admin-email' => 'ada@example.com',
+            '--no-interaction' => true,
+        ]));
+
+        $lines = array_map(trim(...), explode("\n", Artisan::output()));
+        $shown = array_filter($lines, fn (string $line): bool => $line !== '' && Hash::check($line, User::query()->sole()->password));
+        $this->assertCount(1, $shown);
     }
 
     public function test_the_first_administrator_is_asked_for_when_interactive()
