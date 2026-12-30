@@ -173,9 +173,14 @@ final class ManagedUpgradeTest extends AdminTestCase
         $this->post('/admin/updates/install', $this->form())->assertSessionHasNoErrors();
         $upgrade = HostUpgrade::query()->sole();
 
+        app(ManagedUpgrades::class)->resume();
+        Queue::assertPushed(SubmitHostUpgrade::class, 1);
+
         foreach (['queued' => 2, 'running' => 3, 'succeeded' => 3] as $status => $jobs) {
             $upgrade->forceFill(['status' => $status])->save();
-            (new SubmitHostUpgrade($upgrade->id))->failed(new RuntimeException('The worker was killed.'));
+            HostUpgrade::query()->toBase()->update(['updated_at' => now()->subMinutes(4)]);
+            app(ManagedUpgrades::class)->resume();
+            app(ManagedUpgrades::class)->resume();
             Queue::assertPushed(SubmitHostUpgrade::class, $jobs);
         }
     }

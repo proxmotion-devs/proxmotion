@@ -7,6 +7,7 @@ use App\Domain\Health\Heartbeats;
 use App\Domain\Infrastructure\NodeMaintenance;
 use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\HostAdvisories;
+use App\Domain\Installation\ManagedUpgrades;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
@@ -75,6 +76,9 @@ Artisan::command('updates:check', function (PanelUpdates $updates): int {
     return 0;
 })->purpose('Check the panel release channel without installing an upgrade');
 
+// Upgrades started from the panel whose job was lost (docs/adr/0072).
+Schedule::call(fn () => app(ManagedUpgrades::class)->resume())
+    ->name('upgrades:resume')->everyMinute()->withoutOverlapping(5)->onOneServer();
 Schedule::command('updates:check')->dailyAt('04:15')->when(fn (): bool => (bool) PanelSettings::get('update_checks'))->withoutOverlapping(10)->onOneServer();
 
 Artisan::command('components:check {--scheduled}', function (ComponentChecks $checks): int {
