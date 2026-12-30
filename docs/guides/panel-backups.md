@@ -115,7 +115,8 @@ The command:
 2. backs up the current state as `pre_restore` (skip with `--no-safety-backup`, e.g. when the database is broken);
 3. puts the panel into maintenance mode;
 4. replaces the rows. If the database itself is on another schema, e.g. after a failed upgrade, it is emptied and rebuilt with the code's migrations first (see [ADR 0070](../adr/0070-recovery.md));
-5. restores the files, signals the workers to restart and opens the panel again.
+5. restores the files and ends every task, bulk operation and order that was waiting or running when the backup was taken, so that nothing (a reinstall, for example) runs a second time. Servers that were being created, reinstalled or deleted then show an error: check them before you try again;
+6. signals the workers to restart and opens the panel again.
 
 The history of backups and upgrades survives the restore. The restore is audited as `panel.backup_restored`.
 

@@ -115,7 +115,8 @@ Komut şunları yapar:
 2. mevcut durumu `pre_restore` olarak yedekler (örneğin veritabanı bozuksa `--no-safety-backup` ile atlanır);
 3. paneli bakım moduna alır;
 4. satırları değiştirir. Veritabanının kendisi başka bir şemadaysa, örneğin başarısız bir yükseltmeden sonra, önce boşaltılır ve kodun migration'larıyla yeniden kurulur (bkz. [ADR 0070](../../adr/0070-recovery.md));
-5. dosyaları geri yükler, işçilere yeniden başlama sinyali verir ve paneli yeniden açar.
+5. dosyaları geri yükler ve yedek alındığında bekleyen veya çalışan bütün görevleri, toplu işlemleri ve siparişleri sonlandırır; böylece hiçbir şey (örneğin bir yeniden kurulum) ikinci kez çalışmaz. O sırada oluşturulan, yeniden kurulan veya silinen sunucular hata durumunda görünür: yeniden denemeden önce onları kontrol edin;
+6. işçilere yeniden başlama sinyali verir ve paneli yeniden açar.
 
 Yedeklerin ve yükseltmelerin geçmişi geri yüklemeden sonra da kalır. Geri yükleme `panel.backup_restored` olarak denetim kaydına yazılır.
 

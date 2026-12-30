@@ -318,6 +318,9 @@ final class PanelBackups
 
                     $progress('Replacing branding and theme files');
                     $this->restoreFiles($content.'/files');
+
+                    $progress('Ending what was under way when the backup was taken');
+                    app(InterruptedWork::class)->end();
                 } catch (Throwable $error) {
                     throw new PanelBackupFailed($safety === null
                         ? 'The restore failed after the database was emptied: the panel stays in maintenance mode. :error'
