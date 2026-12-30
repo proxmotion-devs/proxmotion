@@ -46,6 +46,12 @@ class BulkOperationItem extends Model
         ];
     }
 
+    /** @return BelongsTo<BulkOperation, $this> */
+    public function operation(): BelongsTo
+    {
+        return $this->belongsTo(BulkOperation::class, 'bulk_operation_id');
+    }
+
     /** @return BelongsTo<Server, $this> */
     public function server(): BelongsTo
     {

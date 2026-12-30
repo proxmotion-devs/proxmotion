@@ -266,6 +266,11 @@ final readonly class UsageLimits
                             throw new ProvisioningException('The server is exempt from usage limits.');
                         }
 
+                        // Its quota was raised or removed since.
+                        if ($violation->kind === UsageKind::Traffic && ($current->traffic_bytes === null || $violation->value < $current->traffic_bytes)) {
+                            throw new ProvisioningException('The server is within its traffic quota again.');
+                        }
+
                         if ($suspend) {
                             $current->forceFill([
                                 'suspension_cause' => $violation->kind === UsageKind::Traffic ? SuspensionCause::Traffic : SuspensionCause::Usage,

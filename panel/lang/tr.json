@@ -3135,6 +3135,8 @@
     "Stop this backup?": "Bu yedekleme durdurulsun mu?",
     "Storage: :name": "Storage: :name",
     "Take backup": "Yedek al",
+    "The backup no longer exists.": "Yedek artık yok.",
+    "The server is within its traffic quota again.": "Sunucu yeniden trafik kotasının içinde.",
     "The backup is deleted from its storage. The server itself does not change.": "Yedek storage'ından silinir. Sunucunun kendisi değişmez.",
     "The server keeps running. A backup of a large server can take a long time; meanwhile the server takes no other operation.": "Sunucu çalışmaya devam eder. Büyük bir sunucunun yedeklenmesi uzun sürebilir; bu sırada sunucuda başka işlem yapılamaz.",
     "The task fails at once and Proxmox stops the backup. The server itself does not change.": "Görev hemen başarısız olur ve Proxmox yedeklemeyi durdurur. Sunucunun kendisi değişmez.",

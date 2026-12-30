@@ -28,6 +28,7 @@ use App\Provisioning\Moves\DiskMover;
 use App\Provisioning\Moves\MoveTarget;
 use App\Provisioning\Moves\ServerMover;
 use App\Proxmox\Exceptions\ProxmoxException;
+use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -62,10 +63,11 @@ final readonly class BulkOperations
      * are kept as failed with the reason, and can be tried again.
      *
      * @param  Collection<int, Server>  $servers
+     * @param  (Closure(BulkOperation): void)|null  $attach  saves what refers to a new operation together with it; throws to have none
      */
-    public function submit(User $admin, string $requestUuid, BulkSpec $spec, Collection $servers, int $concurrency, ?string $ip): BulkOperation
+    public function submit(User $admin, string $requestUuid, BulkSpec $spec, Collection $servers, int $concurrency, ?string $ip, ?Closure $attach = null): BulkOperation
     {
-        $existing = BulkOperation::query()->where('user_id', $admin->id)->where('request_uuid', $requestUuid)->first();
+        $existing = BulkOperation::query()->where('requester_id', $admin->id)->where('request_uuid', $requestUuid)->first();
 
         if ($existing !== null) {
             return $existing;
@@ -73,9 +75,10 @@ final readonly class BulkOperations
 
         $plan = $this->planner->plan($spec, $servers);
 
-        return DB::transaction(function () use ($admin, $requestUuid, $spec, $plan, $concurrency, $ip): BulkOperation {
+        return DB::transaction(function () use ($admin, $requestUuid, $spec, $plan, $concurrency, $ip, $attach): BulkOperation {
             $operation = (new BulkOperation)->forceFill([
                 'user_id' => $admin->id,
+                'requester_id' => $admin->id,
                 'request_uuid' => $requestUuid,
                 'kind' => $spec->kind,
                 'status' => BulkOperationStatus::Running,
@@ -119,6 +122,10 @@ final readonly class BulkOperations
                 'storage' => $spec->storage,
                 'servers' => array_map(fn (PlannedItem $item) => $item->server->uuid, $plan),
             ], $ip);
+
+            if ($attach !== null) {
+                $attach($operation);
+            }
 
             return $operation;
         });
@@ -286,7 +293,9 @@ final readonly class BulkOperations
             ->where(fn (Builder $query) => $query->whereNull('retry_at')->orWhere('retry_at', '<=', now()))
             ->with('server')->orderBy('position')->first();
 
+        // Claimed only while the operation goes on: it may have been paused since it was read.
         if ($item === null || BulkOperationItem::query()->whereKey($item->id)->where('status', BulkItemStatus::Pending)
+            ->whereHas('operation', fn (Builder $query) => $query->where('status', BulkOperationStatus::Running))
             ->update(['status' => BulkItemStatus::Running, 'started_at' => now()]) === 0) {
             return false;
         }

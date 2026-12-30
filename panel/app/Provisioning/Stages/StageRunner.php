@@ -91,6 +91,7 @@ final readonly class StageRunner
      *
      * @throws TaskDeadlineExceeded when the task is past its deadline
      * @throws ProxmoxUnreachable when a stage cannot reach Proxmox (retryAfterUnreachable())
+     * @throws ProxmoxRequestFailed when Proxmox refuses a request, or does not pass one on to the node
      */
     public function advance(Task $task, StagedPipeline $pipeline): ?int
     {

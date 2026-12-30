@@ -103,6 +103,9 @@ final readonly class RestoreBackupPipeline implements HasOwnDeadline, StagedPipe
             return null;
         }
 
+        // Nothing is stopped for a backup that is gone.
+        $this->backup($task);
+
         if ($task->stageValue('stop_sent') !== true && $qemu->config($server->vmid) === null) {
             // Restored from scratch only under a VMID no VM or container of the cluster has.
             if (! $client->cluster()->isVmidFree($server->vmid)) {

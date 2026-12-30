@@ -913,4 +913,37 @@ class BackupTest extends TestCase
         $this->assertTrue($retry->input['was_running'] ?? false);
         $this->assertArrayHasKey($this->server->vmid, $this->proxmox->vms);
     }
+
+    public function test_a_backup_deleted_meanwhile_is_not_restored_and_the_server_keeps_running(): void
+    {
+        $this->take();
+        $chosen = Backup::query()->sole();
+        Backup::query()->delete();
+
+        try {
+            $this->backups()->restore($this->server->refresh(), $chosen, $this->admin, null);
+            $this->fail('The restore was accepted.');
+        } catch (ProvisioningException $e) {
+            $this->assertSame('The backup no longer exists.', $e->getMessage());
+        }
+
+        $this->assertFalse(Task::query()->where('type', TaskType::RestoreBackup)->exists());
+        $this->assertSame('running', $this->proxmox->vms[$this->server->vmid]['status']);
+    }
+
+    public function test_a_restore_goes_on_when_a_host_does_not_reach_the_node_once(): void
+    {
+        $this->take();
+        $this->proxmox->runningPolls['qmrestore'] = 2;
+        $this->proxmox->unforwarded = [
+            'GET #^/nodes/[^/]+/tasks/[^/]+/status$#' => 1,
+            'GET #^/nodes/[^/]+/qemu/[0-9]+/status/current$#' => 1,
+        ];
+
+        $task = $this->backups()->restore($this->server->refresh(), Backup::query()->sole(), $this->admin, null);
+
+        $this->assertSame(TaskStatus::Succeeded, $task->refresh()->status, (string) $task->error);
+        $this->assertSame([0, 0], array_values($this->proxmox->unforwarded));
+        $this->assertCount(1, $this->proxmox->restores);
+    }
 }

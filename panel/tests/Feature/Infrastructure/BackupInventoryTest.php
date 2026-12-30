@@ -233,4 +233,15 @@ class BackupInventoryTest extends TestCase
             ->component('admin/storage-capabilities/Index')->has('storages', 2)
             ->where('storages.1.name', 'san')->where('storages.1.nodes', ['pve1'])->where('storages.1.capabilities.snapshots', 'qcow2'));
     }
+
+    public function test_a_list_that_cannot_be_read_says_nothing_about_a_backup(): void
+    {
+        $backup = $this->backup();
+
+        foreach ([[['size' => 1]], ['volid' => 'x']] as $listed) {
+            $this->listed = $listed;
+            $this->sync();
+            $this->assertNull($backup->refresh()->missing_since);
+        }
+    }
 }

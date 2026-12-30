@@ -280,4 +280,22 @@ class NodeMaintenanceTest extends TestCase
         $this->delete(route('admin.maintenance-windows.destroy', $window))->assertNotFound();
         $this->post($url, $this->input())->assertSessionHasErrors('node');
     }
+
+    public function test_nothing_is_moved_for_a_window_that_ends_while_the_moves_are_planned(): void
+    {
+        app(ServerCreator::class)->create($this->order(['hostname' => 'a.example.com']));
+        $this->addNode('pve2');
+        Queue::fake([AdvanceBulkOperation::class]);
+        $window = $this->plan(['evacuate' => true]);
+        BulkOperation::creating(function () use ($window): void {
+            MaintenanceWindow::query()->whereKey($window->id)->update(['status' => MaintenanceWindowStatus::Finished, 'finished_at' => now()]);
+        });
+
+        $this->travelTo('2027-01-10 13:00:30');
+        $this->tick();
+
+        $this->assertSame(0, BulkOperation::query()->count());
+        $this->assertNull($window->refresh()->bulk_operation_id);
+        Queue::assertNotPushed(AdvanceBulkOperation::class);
+    }
 }

@@ -167,6 +167,9 @@ export function createConsoleProxy({
 
         let connected;
 
+        // The ticket is redeemed: from here the browser waits as long as the hosts together may take.
+        socket.setTimeout(upstreamTimeoutMs + 1_000);
+
         try {
             connected = await connectUpstream(connection.upstream, upstreamTimeoutMs);
         } catch (error) {
@@ -329,15 +332,21 @@ export function createConsoleProxy({
 
 /**
  * Connect to the first vncwebsocket URL that answers (cluster host failover).
+ * The hosts share `timeoutMs`: Proxmox waits only about ten seconds for the
+ * connection, so a silent host must leave time for the next one.
  *
  * @param {{ urls: string[], authorization: string, verify_tls: boolean, terminal?: { user: string, ticket: string } }} upstream
  */
 export async function connectUpstream(upstream, timeoutMs) {
     const errors = [];
+    const urls = upstream.urls ?? [];
+    const deadline = Date.now() + timeoutMs;
 
-    for (const url of upstream.urls ?? []) {
+    for (const [index, url] of urls.entries()) {
+        const share = Math.ceil((deadline - Date.now()) / (urls.length - index));
+
         try {
-            return await openSocket(url, upstream, timeoutMs);
+            return await openSocket(url, upstream, Math.max(1, share));
         } catch (error) {
             errors.push(error.message);
         }
