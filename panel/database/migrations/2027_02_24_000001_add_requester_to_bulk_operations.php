@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\BulkOperation;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,13 @@ return new class extends Migration
         });
 
         DB::table('bulk_operations')->update(['requester_id' => DB::raw('user_id')]);
+
+        // One retried before by someone else: the activity log knows who started it.
+        DB::table('audit_logs')->join('bulk_operations', 'bulk_operations.id', '=', 'audit_logs.subject_id')
+            ->where('audit_logs.action', 'server.bulk_started')->where('audit_logs.subject_type', (new BulkOperation)->getMorphClass())
+            ->whereNotNull('audit_logs.user_id')->whereColumn('audit_logs.user_id', '!=', 'bulk_operations.user_id')
+            ->get(['bulk_operations.id', 'audit_logs.user_id'])
+            ->each(fn (object $started): int => DB::table('bulk_operations')->where('id', $started->id)->update(['requester_id' => $started->user_id]));
 
         Schema::table('bulk_operations', function (Blueprint $table): void {
             $table->unique(['requester_id', 'request_uuid']);

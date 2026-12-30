@@ -32,6 +32,7 @@ use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -67,68 +68,81 @@ final readonly class BulkOperations
      */
     public function submit(User $admin, string $requestUuid, BulkSpec $spec, Collection $servers, int $concurrency, ?string $ip, ?Closure $attach = null): BulkOperation
     {
-        $existing = BulkOperation::query()->where('requester_id', $admin->id)->where('request_uuid', $requestUuid)->first();
-
-        if ($existing !== null) {
+        if (($existing = $this->sent($admin, $requestUuid)) !== null) {
             return $existing;
         }
 
         $plan = $this->planner->plan($spec, $servers);
 
-        return DB::transaction(function () use ($admin, $requestUuid, $spec, $plan, $concurrency, $ip, $attach): BulkOperation {
-            $operation = (new BulkOperation)->forceFill([
-                'user_id' => $admin->id,
-                'requester_id' => $admin->id,
-                'request_uuid' => $requestUuid,
-                'kind' => $spec->kind,
-                'status' => BulkOperationStatus::Running,
-                'options' => array_filter([
+        try {
+            return DB::transaction(function () use ($admin, $requestUuid, $spec, $plan, $concurrency, $ip, $attach): BulkOperation {
+                $operation = (new BulkOperation)->forceFill([
+                    'user_id' => $admin->id,
+                    'requester_id' => $admin->id,
+                    'request_uuid' => $requestUuid,
+                    'kind' => $spec->kind,
+                    'status' => BulkOperationStatus::Running,
+                    'options' => array_filter([
+                        'action' => $spec->action?->value,
+                        'automatic' => match ($spec->kind) {
+                            BulkOperationKind::Power => false,
+                            BulkOperationKind::Move => $spec->target === null,
+                            BulkOperationKind::MoveDisk => $spec->storage === null,
+                        },
+                        'routed_confirmed' => $spec->routedConfirmed,
+                    ]),
+                    'concurrency' => max(1, min(BulkOperation::MAX_CONCURRENCY, $concurrency)),
+                    'source_node_id' => $spec->sourceNode?->id,
+                    'source_storage' => $spec->sourceStorage,
+                    'ip_address' => $ip,
+                ]);
+                $operation->save();
+
+                foreach ($plan as $index => $planned) {
+                    (new BulkOperationItem)->forceFill([
+                        'bulk_operation_id' => $operation->id,
+                        'position' => $index + 1,
+                        'server_id' => $planned->server->id,
+                        'hostname' => $planned->server->hostname,
+                        'status' => $planned->refusal === null ? BulkItemStatus::Pending : BulkItemStatus::Failed,
+                        'target_node_id' => $planned->node->id ?? $spec->target?->id,
+                        'target_storage' => $planned->storage ?? $spec->storage,
+                        'error' => $planned->refusal,
+                        'error_parameters' => $planned->parameters === [] ? null : $planned->parameters,
+                        'finished_at' => $planned->refusal === null ? null : now(),
+                    ])->save();
+                }
+
+                AuditLog::record('server.bulk_started', $admin, $operation, [
+                    'kind' => $spec->kind->value,
                     'action' => $spec->action?->value,
-                    'automatic' => match ($spec->kind) {
-                        BulkOperationKind::Power => false,
-                        BulkOperationKind::Move => $spec->target === null,
-                        BulkOperationKind::MoveDisk => $spec->storage === null,
-                    },
-                    'routed_confirmed' => $spec->routedConfirmed,
-                ]),
-                'concurrency' => max(1, min(BulkOperation::MAX_CONCURRENCY, $concurrency)),
-                'source_node_id' => $spec->sourceNode?->id,
-                'source_storage' => $spec->sourceStorage,
-                'ip_address' => $ip,
-            ]);
-            $operation->save();
+                    'node' => $spec->sourceNode?->name,
+                    'source_storage' => $spec->sourceStorage,
+                    'target' => $spec->target?->name,
+                    'storage' => $spec->storage,
+                    'servers' => array_map(fn (PlannedItem $item) => $item->server->uuid, $plan),
+                ], $ip);
 
-            foreach ($plan as $index => $planned) {
-                (new BulkOperationItem)->forceFill([
-                    'bulk_operation_id' => $operation->id,
-                    'position' => $index + 1,
-                    'server_id' => $planned->server->id,
-                    'hostname' => $planned->server->hostname,
-                    'status' => $planned->refusal === null ? BulkItemStatus::Pending : BulkItemStatus::Failed,
-                    'target_node_id' => $planned->node->id ?? $spec->target?->id,
-                    'target_storage' => $planned->storage ?? $spec->storage,
-                    'error' => $planned->refusal,
-                    'error_parameters' => $planned->parameters === [] ? null : $planned->parameters,
-                    'finished_at' => $planned->refusal === null ? null : now(),
-                ])->save();
-            }
+                if ($attach !== null) {
+                    $attach($operation);
+                }
 
-            AuditLog::record('server.bulk_started', $admin, $operation, [
-                'kind' => $spec->kind->value,
-                'action' => $spec->action?->value,
-                'node' => $spec->sourceNode?->name,
-                'source_storage' => $spec->sourceStorage,
-                'target' => $spec->target?->name,
-                'storage' => $spec->storage,
-                'servers' => array_map(fn (PlannedItem $item) => $item->server->uuid, $plan),
-            ], $ip);
+                return $operation;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            // The same form, sent twice at once: the other request was faster.
+            return $this->sent($admin, $requestUuid) ?? throw $e;
+        }
+    }
 
-            if ($attach !== null) {
-                $attach($operation);
-            }
-
-            return $operation;
-        });
+    /**
+     * What this administrator already started with the form.
+     *
+     * @phpstan-impure
+     */
+    private function sent(User $admin, string $requestUuid): ?BulkOperation
+    {
+        return BulkOperation::query()->where('requester_id', $admin->id)->where('request_uuid', $requestUuid)->first();
     }
 
     /** See how the running servers are doing and start the next ones. */

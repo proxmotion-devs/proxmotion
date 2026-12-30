@@ -113,12 +113,13 @@ final class BulkOperationController extends Controller
             throw ValidationException::withMessages(['servers' => __('None of these servers is there any more. Open the plan again.')]);
         }
 
-        if ($request->boolean('maintenance') && $spec->sourceNode !== null && $spec->sourceStorage === null && ! $spec->sourceNode->is_maintenance) {
-            $spec->sourceNode->update(['is_maintenance' => true]);
-            AuditLog::record('node.updated', $admin, $spec->sourceNode, ['node' => $spec->sourceNode->name, 'is_maintenance' => true], $request->ip());
-        }
-
-        $operation = $operations->submit($admin, $request->string('request_uuid')->toString(), $spec, $servers, $request->integer('concurrency'), $request->ip());
+        $operation = $operations->submit($admin, $request->string('request_uuid')->toString(), $spec, $servers, $request->integer('concurrency'), $request->ip(), function () use ($request, $spec, $admin): void {
+            // Only with a new operation: the form sent again must not close a node that was opened since.
+            if ($request->boolean('maintenance') && $spec->sourceNode !== null && $spec->sourceStorage === null && ! $spec->sourceNode->is_maintenance) {
+                $spec->sourceNode->update(['is_maintenance' => true]);
+                AuditLog::record('node.updated', $admin, $spec->sourceNode, ['node' => $spec->sourceNode->name, 'is_maintenance' => true], $request->ip());
+            }
+        });
         AdvanceBulkOperation::dispatch($operation->id);
 
         return to_route('admin.bulk-operations.show', $operation);
