@@ -182,14 +182,16 @@ sudo bash install.sh --with-agent
 
 The agent runs as root and listens on `/run/proxmotion-agent/agent.sock`. Only the
 `proxmotion` user can reach the socket, and the agent accepts only four actions: read
-health, check a release, start an upgrade, read an upgrade's state. **Install <version>**
-appears when:
+health, check a release, start an upgrade, read an upgrade's state. You can start an
+upgrade on *Updates* when all of the following apply.
 
 - the release is signed and its signature verifies against
   `/usr/local/lib/proxmotion-agent/release-signers`;
-- every check on the page passes;
-- the administrator holds *updates.manage* with an unrestricted scope, types the version
-  and confirms their password.
+- every required check on the page passes;
+- the administrator holds *updates.manage* with an unrestricted scope.
+
+Select *Update to* followed by the version. The dialog shows the selected version,
+warns that the panel will be unavailable and asks only for your password.
 
 The upgrade then runs as `sudo proxmotion upgrade --version <version>` would, in its own
 systemd unit, and the page shows its phase and output. Without the agent, or for an

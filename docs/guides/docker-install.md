@@ -108,7 +108,9 @@ The *Updates* page can install a release itself. This needs one more container, 
 2. Set `COMPOSE_PROFILES=updater` in `.env`.
 3. Run `docker compose up -d`.
 
-*System health* then lists the containers, and *Updates* offers *Install* once every check there is OK. The panel asks for the version and your password, is closed during the upgrade and shows its output afterwards. When `docker compose logs updater` shows a refused pull, the images need a login: the updater has none of its own, so use the command on the host instead.
+*System health* then lists the containers. Once all required checks pass, select *Update to* followed by the version on *Updates*. The dialog shows the version and asks only for your password. The panel is unavailable during the upgrade. You can read the output afterwards under *History*.
+
+When `docker compose logs updater` shows a refused pull, the images need a login. The updater has none of its own, so use the command on the host instead.
 
 The updater leaves `compose.yml` as it is. Read the release notes first, and apply changes to that file yourself. To turn it off, remove the setting and run `docker compose --profile updater rm -sf updater`. Do that before a rollback to a release older than 1.0.8-beta.6, too: those have no updater.
 

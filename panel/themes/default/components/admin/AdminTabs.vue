@@ -12,7 +12,7 @@ import { ref } from 'vue';
  * (`tabId(value)`).
  */
 const props = defineProps<{
-    tabs: { value: string; label: string }[];
+    tabs: { value: string; label: string; count?: number }[];
     /** The selected tab. */
     modelValue: string;
     /** English key naming the row for screen readers. */
@@ -82,6 +82,12 @@ defineExpose({ tabId });
             @click="emit('select', tab.value)"
         >
             {{ $t(tab.label) }}
+            <span
+                v-if="tab.count"
+                class="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums"
+            >
+                {{ tab.count }}
+            </span>
         </button>
     </div>
 </template>

@@ -205,9 +205,12 @@ enabled by this proposal.
   managed `proxmotion upgrade` verifies the signature of the archive it installs; without a
   trusted key or a signature, the page keeps showing the command.
 - **Panel.** `AgentClient` talks to the socket, and System health shows the agent's
-  observations (`AgentHealthSource`). On *Updates*, *Install <version>* needs `updates.manage`,
-  an unrestricted scope, the version typed and the password, and every Update Center check
-  passing. `SubmitHostUpgrade` starts the operation, checks again first, then follows it. Each
+  observations (`AgentHealthSource`). On *Updates*, the confirmation dialog names the
+  selected version, warns of downtime and asks only for the administrator's password.
+  The page sends the selected version as both `target` and `confirm_version`. The server
+  still requires an exact match, the password, `updates.manage`, an unrestricted scope
+  and all required Update Center checks to pass.
+  `SubmitHostUpgrade` starts the operation, checks again first, then follows it. Each
   step is audited as `panel.upgrade_requested`, `_started`, `_succeeded` or `_failed`
   (`host_upgrades`).
 - **Not built:** the Compose helper, component updates.

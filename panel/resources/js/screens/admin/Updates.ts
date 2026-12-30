@@ -122,6 +122,14 @@ export type Props = {
     } | null;
 };
 export type PreflightStatus = 'ok' | 'warning' | 'failed';
+export type UpdateState =
+    | 'none'
+    | 'upgrading'
+    | 'checking'
+    | 'ready'
+    | 'blocked'
+    | 'setup'
+    | 'unsigned';
 export type PreflightCheck = {
     key: string;
     label: string;
@@ -187,6 +195,8 @@ export function useUpdates(props: Props) {
     const releaseNotes = (release: Release) =>
         h('div', {}, releaseNotesNodes(release.notes_html ?? '', release.url));
     const selected = ref<Channel>(props.channel ?? 'stable');
+    const tab = ref<'notes' | 'security' | 'history'>('notes');
+    const target = ref<string | null>(props.target ?? null);
     const docker = ref(props.compose);
     const result = computed(() => props.channels[selected.value]);
     const latest = computed(() => result.value?.entries[0]);
@@ -198,22 +208,46 @@ export function useUpdates(props: Props) {
         confirm_version: '',
         password: '',
     });
+    const upgrading = computed(() =>
+        ['queued', 'running'].includes(props.hostUpgrade?.status ?? ''),
+    );
+    const blockers = computed(() =>
+        (props.preflight ?? []).filter(
+            // An incompatible extension is reported but does not block upgrades.
+            (item) => item.status !== 'ok' && item.key !== 'extensions',
+        ),
+    );
     const canInstall = computed(
         () =>
             props.agentPlan?.status === 'signed' &&
             props.agentPlan.version === target.value &&
             !!props.preflight?.length &&
-            props.preflight.every(
-                // An extension that does not fit is only named.
-                (item) => item.status === 'ok' || item.key === 'extensions',
-            ) &&
-            !['queued', 'running'].includes(props.hostUpgrade?.status ?? ''),
+            !blockers.value.length &&
+            !upgrading.value,
+    );
+    const updateState = computed<UpdateState>(() => {
+        if (!target.value) return 'none';
+        if (upgrading.value) return 'upgrading';
+        const plan = props.agentPlan;
+        if (
+            plan === undefined ||
+            props.preflight === undefined ||
+            (plan.version !== undefined && plan.version !== target.value)
+        )
+            return 'checking';
+        if (plan.status === 'unsigned') return 'unsigned';
+        if (plan.status !== 'signed') return 'setup';
+        return canInstall.value ? 'ready' : 'blocked';
+    });
+    const setupSteps = computed(() =>
+        props.compose
+            ? ['COMPOSE_PROFILES=updater', 'docker compose up -d']
+            : ['sudo bash install.sh --with-agent'],
     );
     /** Why the selected version cannot be installed from this page; null when it can or while loading. */
     const installHint = computed<string | null>(() => {
         if (canInstall.value || props.agentPlan === undefined) return null;
-        if (['queued', 'running'].includes(props.hostUpgrade?.status ?? ''))
-            return null;
+        if (upgrading.value) return null;
         if (!target.value) return 'There is no newer version to install.';
         // Still the answer for the version chosen before, until the reload brings the new one.
         if (
@@ -241,13 +275,13 @@ export function useUpdates(props: Props) {
         return hostUpgradeLabels[phase] ?? phase;
     });
     const poll = setInterval(() => {
-        if (['queued', 'running'].includes(props.hostUpgrade?.status ?? ''))
-            router.reload({ only: ['hostUpgrade'] });
+        if (upgrading.value) router.reload({ only: ['hostUpgrade'] });
     }, 15000);
     onUnmounted(() => clearInterval(poll));
     function startUpgrade() {
         if (!canInstall.value || installForm.processing) return;
         installForm.target = target.value ?? '';
+        installForm.confirm_version = installForm.target;
         installForm.channel = selected.value;
         installForm.plan = props.agentPlan?.plan ?? '';
         installForm.post(install().url, {
@@ -256,7 +290,6 @@ export function useUpdates(props: Props) {
     }
     /** Releases of the previewed channel newer than the installed one. */
     const newer = computed(() => result.value?.newer ?? []);
-    const target = ref<string | null>(props.target ?? null);
     const failedChecks = computed(() =>
         (props.preflight ?? []).filter((check) => check.status === 'failed'),
     );
@@ -329,6 +362,10 @@ export function useUpdates(props: Props) {
             })),
         };
     });
+    const securityCount = computed(
+        () =>
+            findings.value.length + (props.hostSoftware?.findings.length ?? 0),
+    );
     function reviewFix(version: string) {
         if (
             !props.channel ||
@@ -341,7 +378,9 @@ export function useUpdates(props: Props) {
         docker.value = props.compose;
         installForm.reset('confirm_version', 'password');
         choose(version);
-        document.getElementById('upgrade-review')?.scrollIntoView?.();
+        const card = document.getElementById('upgrade-review');
+        card?.focus({ preventScroll: true });
+        card?.scrollIntoView?.();
     }
     const command = computed(() => {
         const prefix = docker.value
@@ -360,9 +399,16 @@ export function useUpdates(props: Props) {
     const { formatDateTime: date } = useDateTime();
     function refresh() {
         if (form.processing) return;
-        form.post(check().url, { preserveScroll: true });
+        // The check redirects to the host channel with a freshly chosen target.
+        form.post(check().url, { preserveScroll: true, preserveState: false });
     }
     return {
+        upgrading,
+        updateState,
+        blockers,
+        setupSteps,
+        tab,
+        securityCount,
         hostSoftware,
         findings,
         vulnerabilityStatus,

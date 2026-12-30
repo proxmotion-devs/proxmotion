@@ -248,7 +248,7 @@ Known vulnerabilities, fixed releases, release channels and upgrade instructions
 Inputs: hostSoftware?, vulnerabilities?, current, channel, configured, automatic, compose, checked, failed, channels, history, target?, preflight?, upgrades?, can?, agentPlan?, hostUpgrade?
 Controller routes: @/routes/admin/updates:check,install
 Page test: resources/js/pages/admin/Updates.test.ts
-SDK imports: HostSoftwareView, RemediatedAdvisory, StatusTone, UpdatesProps, mergeClasses, screenLinks, useFormatters, useUpdates
+SDK imports: HostSoftwareView, PreflightCheck, RemediatedAdvisory, StatusTone, UpdateState, UpdatesProps, mergeClasses, screenLinks, useFormatters, useUpdates
 
 Phase 8 | pages/admin/tasks/Index.vue | covered
 Tasks of every server the reader may see, filters, paging, stopping and ending stuck ones.
