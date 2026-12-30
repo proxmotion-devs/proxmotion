@@ -11,6 +11,7 @@ use App\Models\Node;
 use App\Models\Storage;
 use App\Support\Time\PanelTime;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -44,7 +45,7 @@ final class CapacityForecasts
             array_filter($forecasts, fn (Forecast $forecast) => in_array($forecast->resource, $resources, true)),
         )));
         $nodes = Node::query()->inScope()->whereIn('id', $ids(CapacityResource::Memory, CapacityResource::Cpu))->with('cluster:id,name,location_id')->get()->keyBy('id');
-        $storages = Storage::query()->inScope()->whereIn('id', $ids(CapacityResource::DiskBooked, CapacityResource::DiskUsed))->with('node.cluster:id,name,location_id')->get()->keyBy('id');
+        $storages = self::storages($ids(CapacityResource::DiskBooked, CapacityResource::DiskUsed));
         $pools = IpPool::query()->inScope()->whereIn('id', $ids(CapacityResource::Addresses))->with('location:id,name')->get()->keyBy('id');
         $rows = [];
 
@@ -63,6 +64,36 @@ final class CapacityForecasts
         usort($rows, fn (array $a, array $b) => [self::urgency($a['forecast']), $a['place'], $a['name']] <=> [self::urgency($b['forecast']), $b['place'], $b['name']]);
 
         return $rows;
+    }
+
+    /**
+     * By the id their samples carry. A shared one is kept under the row of one node: whoever
+     * sees another node that uses it sees it through that node's row.
+     *
+     * @param  list<int>  $ids
+     * @return Collection<int, Storage>
+     */
+    private static function storages(array $ids): Collection
+    {
+        $visible = Storage::query()->inScope()->whereIn('id', $ids)->with('node.cluster:id,name,location_id')->get()->keyBy('id');
+        $hidden = Storage::query()->whereIn('id', array_values(array_diff($ids, $visible->keys()->all())))->where('is_shared', true)->with('node:id,cluster_id')->get();
+
+        if ($hidden->isEmpty()) {
+            return $visible;
+        }
+
+        $others = Storage::query()->inScope()->where('is_shared', true)->whereIn('name', $hidden->pluck('name')->unique()->values()->all())
+            ->whereHas('node')->with('node.cluster:id,name,location_id')->orderBy('id')->get();
+
+        foreach ($hidden as $storage) {
+            $other = $others->first(fn (Storage $one): bool => $one->name === $storage->name && $one->node->cluster_id === $storage->node->cluster_id);
+
+            if ($other !== null) {
+                $visible->put($storage->id, $other);
+            }
+        }
+
+        return $visible;
     }
 
     /** @return list<Forecast> */

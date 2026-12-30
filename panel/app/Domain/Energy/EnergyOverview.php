@@ -95,7 +95,7 @@ final class EnergyOverview
         }
 
         $rows = $list = $daily = [];
-        $elapsed = 0;
+        $elapsed = $counted = 0;
         $last = null;
         $first = $period->end;
         foreach ($devices as $device) {
@@ -129,6 +129,7 @@ final class EnergyOverview
             $seconds = $end - $start->getTimestamp();
             if ($selected !== null || isset($totals[$id]) || $device->energy_at !== null || str_starts_with($device->energy_source, '@')) {
                 $elapsed += $seconds;
+                $counted++;
                 $first = $first->min($start);
             }
             if ($device->energy_at !== null && ($last === null || $device->energy_at->gt($last))) {
@@ -148,9 +149,12 @@ final class EnergyOverview
             }
         }
 
+        // The seconds of all devices are added up, so their months are too.
+        $month = $period->monthSeconds();
+
         return [
             'devices' => $list, 'daily' => $daily, 'rows' => $rows,
-            'summary' => $all->summary($elapsed, $period->monthSeconds()) + ['last' => $last?->toIso8601String()],
+            'summary' => $all->summary($elapsed, $month === null ? null : $month * $counted) + ['last' => $last?->toIso8601String()],
         ];
     }
 

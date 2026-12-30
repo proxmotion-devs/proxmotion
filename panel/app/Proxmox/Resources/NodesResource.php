@@ -375,16 +375,24 @@ final readonly class NodesResource
      */
     public function backups(string $node, string $storage, ?int $vmid = null): array
     {
-        return array_map(
-            BackupVolume::fromArray(...),
-            array_values(array_filter(
-                ClusterResource::listOfArrays($this->client->get(
-                    '/nodes/'.rawurlencode($node).'/storage/'.rawurlencode($storage).'/content',
-                    ['content' => 'backup', ...($vmid === null ? [] : ['vmid' => $vmid])],
-                )),
-                fn (array $entry) => is_string($entry['volid'] ?? null),
-            )),
+        $volumes = $this->client->get(
+            '/nodes/'.rawurlencode($node).'/storage/'.rawurlencode($storage).'/content',
+            ['content' => 'backup', ...($vmid === null ? [] : ['vmid' => $vmid])],
         );
+
+        // A backup that is not listed counts as deleted: only a list that can be read says so.
+        if (! is_array($volumes) || ! array_is_list($volumes)) {
+            throw new ProxmoxException('Invalid Proxmox backup list.');
+        }
+
+        return array_map(function (mixed $volume): BackupVolume {
+            if (! is_array($volume) || ! is_string($volume['volid'] ?? null)) {
+                throw new ProxmoxException('Invalid Proxmox backup list.');
+            }
+
+            /** @var array<string, mixed> $volume */
+            return BackupVolume::fromArray($volume);
+        }, $volumes);
     }
 
     public function hasContainerArchive(string $node, string $volume): bool

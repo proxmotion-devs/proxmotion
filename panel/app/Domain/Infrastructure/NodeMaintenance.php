@@ -115,9 +115,7 @@ final readonly class NodeMaintenance
      */
     public function finish(MaintenanceWindow $window, ?User $admin, bool $despiteFailures, ?string $ip = null): void
     {
-        if ($this->evacuating($window)) {
-            throw new MaintenanceRefused('Servers are still being moved off this node. Wait for them or cancel the operation first.');
-        }
+        $this->refuseWhileEvacuating($window);
 
         $checks = $this->checks($window);
         $failed = array_values(array_filter($checks, fn (array $check): bool => $check['state'] === 'failed'));
@@ -126,7 +124,14 @@ final readonly class NodeMaintenance
             throw new MaintenanceRefused('A check failed. Look at the checks, or end the maintenance anyway.');
         }
 
-        if (! $this->leave($window, MaintenanceWindowStatus::Active, MaintenanceWindowStatus::Finished, ['finished_at' => now(), 'checks' => json_encode($checks)])) {
+        $left = DB::transaction(function () use ($window, $checks): bool {
+            // An evacuation planned meanwhile is attached to the window under this lock (evacuate()).
+            $this->refuseWhileEvacuating(MaintenanceWindow::query()->whereKey($window->id)->lockForUpdate()->firstOrFail());
+
+            return $this->leave($window, MaintenanceWindowStatus::Active, MaintenanceWindowStatus::Finished, ['finished_at' => now(), 'checks' => json_encode($checks)]);
+        });
+
+        if (! $left) {
             throw new MaintenanceRefused('This maintenance window is not going on.');
         }
 
@@ -139,6 +144,14 @@ final readonly class NodeMaintenance
             'failed_checks' => array_column($failed, 'key'),
         ], $ip);
         $this->notifier->maintenanceFinished($window->refresh(), count($failed));
+    }
+
+    /** @throws MaintenanceRefused */
+    private function refuseWhileEvacuating(MaintenanceWindow $window): void
+    {
+        if ($this->evacuating($window)) {
+            throw new MaintenanceRefused('Servers are still being moved off this node. Wait for them or cancel the operation first.');
+        }
     }
 
     /** Called every minute for each window that is not over. */
@@ -285,7 +298,12 @@ final readonly class NodeMaintenance
                 $servers = (new EvacuationSource($window->node))->servers()->orderBy('hostname')->orderBy('id')->limit(BulkOperation::MAX_SERVERS)->get();
 
                 // The window's own identifier: a second try finds the operation of the first.
-                return $servers->isEmpty() ? null : $this->operations->submit($admin, $window->uuid, new BulkSpec(BulkOperationKind::Move, sourceNode: $window->node), $servers, $window->concurrency, null);
+                return $servers->isEmpty() ? null : $this->operations->submit($admin, $window->uuid, new BulkSpec(BulkOperationKind::Move, sourceNode: $window->node), $servers, $window->concurrency, null, function (BulkOperation $operation) use ($window): void {
+                    // Planning took a while: nothing is moved for a window that was ended meanwhile.
+                    if (MaintenanceWindow::query()->whereKey($window->id)->where('status', MaintenanceWindowStatus::Active)->update(['bulk_operation_id' => $operation->id]) === 0) {
+                        throw new ProvisioningException('This maintenance window is not going on.');
+                    }
+                });
             });
         } catch (ProxmoxException|ProvisioningException) {
             return; // Tried again in a minute.
@@ -297,8 +315,7 @@ final readonly class NodeMaintenance
             return;
         }
 
-        $window->forceFill(['bulk_operation_id' => $operation->id])->save();
-        $window->unsetRelation('bulkOperation');
+        $window->refresh();
         AdvanceBulkOperation::dispatch($operation->id);
     }
 

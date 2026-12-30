@@ -254,6 +254,27 @@ test('fails over to the next cluster host', async () => {
     assert.equal(upstream.handshakes.length, 1);
 });
 
+test('leaves time for the next cluster host when one does not answer', async () => {
+    const upstream = await startUpstream();
+    const sockets = new Set();
+    const hung = net.createServer((socket) => {
+        sockets.add(socket);
+        socket.on('error', () => {});
+    });
+    hung.listen(0, '127.0.0.1');
+    await once(hung, 'listening');
+
+    try {
+        const urls = [`ws://127.0.0.1:${hung.address().port}/silent`, upstream.url];
+        const proxyUrl = await startProxy(fakePanel({ [t('good')]: connection(urls) }), { upstreamTimeoutMs: 600 });
+
+        assert.equal((await connectClient(`${proxyUrl}?ticket=${t('good')}`)).event, 'open');
+    } finally {
+        sockets.forEach((socket) => socket.destroy());
+        hung.close();
+    }
+});
+
 test('answers 502 when no host is reachable', async () => {
     const proxyUrl = await startProxy(fakePanel({ [t('good')]: connection(['ws://127.0.0.1:1/unreachable']) }));
 

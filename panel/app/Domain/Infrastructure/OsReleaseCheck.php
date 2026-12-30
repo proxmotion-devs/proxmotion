@@ -35,7 +35,7 @@ final readonly class OsReleaseCheck
      */
     public function servers(OsTemplate $template): Collection
     {
-        return Server::query()
+        return Server::query()->inScope()
             ->where('os_template_id', $template->id)
             ->where('status', ServerStatus::Active)
             ->with(['node:id,name', 'cluster'])

@@ -6,6 +6,7 @@ namespace App\Proxmox;
 
 use App\Proxmox\Data\Upid;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\Exceptions\ProxmoxTaskFailed;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Sleep;
@@ -41,7 +42,16 @@ final readonly class TaskWaiter
      */
     public function check(Upid $upid): bool
     {
-        $status = $this->client->tasks()->status($upid);
+        try {
+            $status = $this->client->tasks()->status($upid);
+        } catch (ProxmoxRequestFailed $e) {
+            // The node was not reached this time; its task goes on.
+            if ($e->notForwarded()) {
+                return false;
+            }
+
+            throw $e;
+        }
 
         if ($status['running']) {
             return false;

@@ -19,7 +19,9 @@ use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
 use App\Provisioning\TaskRunner;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -182,7 +184,7 @@ final readonly class ServerBackups
     {
         $label = $label === null || trim($label) === '' ? null : trim($label);
 
-        return $this->tasks->start($server, TaskType::CreateBackup, $actor, allowedFrom: [ServerStatus::Active], input: function (Server $current) use ($label, $actor, $ipAddress, $confirmedReplacement): array {
+        return $this->admitted($server, fn (): Task => $this->tasks->start($server, TaskType::CreateBackup, $actor, allowedFrom: [ServerStatus::Active], input: function (Server $current) use ($label, $actor, $ipAddress, $confirmedReplacement): array {
             $storage = self::destination($current);
             $backup = self::replacement($current);
             BackupSchedules::ensureCapacity($current, $storage);
@@ -197,7 +199,7 @@ final readonly class ServerBackups
             ], $ipAddress);
 
             return [...self::input($storage, BackupKind::Manual, $label), ...$eviction];
-        });
+        }));
     }
 
     /**
@@ -212,7 +214,7 @@ final readonly class ServerBackups
             throw BackupsUnavailable::manualSlotsFull();
         }
 
-        return $this->tasks->start($server, TaskType::CreateBackup, allowedFrom: [ServerStatus::Active], input: function (Server $current) use ($storage, $start, $now): array {
+        return $this->admitted($server, fn (): Task => $this->tasks->start($server, TaskType::CreateBackup, allowedFrom: [ServerStatus::Active], input: function (Server $current) use ($storage, $start, $now): array {
             $destination = self::destination($current);
             if (! $storage->is($destination)) {
                 throw BackupsUnavailable::noStorage();
@@ -226,7 +228,23 @@ final readonly class ServerBackups
             BackupSchedules::claimWindow($current, $start, $now);
 
             return self::input($destination, BackupKind::Scheduled, null);
-        });
+        }));
+    }
+
+    /**
+     * One admission per cluster at a time. The lock comes before anything is read: MariaDB
+     * and MySQL answer the plain reads of a transaction from the moment of its first one, so
+     * a backup admitted while this one waited would not be counted against the limits.
+     *
+     * @param  Closure(): Task  $start
+     */
+    private function admitted(Server $server, Closure $start): Task
+    {
+        return DB::transaction(function () use ($server, $start): Task {
+            $server->cluster()->lockForUpdate()->firstOrFail();
+
+            return $start();
+        }, attempts: 3);
     }
 
     private static function destination(Server $server): Storage
@@ -235,7 +253,7 @@ final readonly class ServerBackups
             throw BackupsUnavailable::notInPlan();
         }
 
-        // Serialize admissions across nodes sharing a storage before reading running tasks.
+        // Held already by admitted(), unless the server changed its cluster meanwhile.
         $server->cluster()->lockForUpdate()->firstOrFail();
 
         return self::storageFor($server) ?? throw BackupsUnavailable::noStorage();
@@ -277,7 +295,7 @@ final readonly class ServerBackups
 
         $task = $this->tasks->start($server, TaskType::RestoreBackup, $actor, input: ['backup' => $backup->uuid], allowedFrom: [ServerStatus::Active], guard: function (Server $current) use ($backup): void {
             self::noAppScript($current);
-            self::ensureFree($backup);
+            self::ensureStillRestorable($current, $backup);
         });
 
         AuditLog::record('server.backup_restore_requested', $actor, $server, ['hostname' => $server->hostname, 'backup' => $backup->uuid, 'volume' => $backup->volume, 'label' => $backup->label], $ipAddress);
@@ -303,6 +321,20 @@ final readonly class ServerBackups
         AuditLog::record('server.backup_deleted', $actor, $server, ['hostname' => $server->hostname, 'backup' => $backup->uuid, 'volume' => $backup->volume, 'label' => $backup->label], $ipAddress);
 
         return $task;
+    }
+
+    /** A deletion or the retention may have finished since the backup was chosen: the server is not stopped for one that is gone. */
+    private static function ensureStillRestorable(Server $current, Backup $backup): void
+    {
+        $fresh = $current->backups()->whereKey($backup->id)->first()
+            ?? throw new ProvisioningException('The backup no longer exists.');
+        $notRestorable = self::notRestorable($fresh, $current);
+
+        if ($notRestorable !== null) {
+            throw $notRestorable;
+        }
+
+        self::ensureFree($fresh);
     }
 
     /** Checked under the server lock shared with transfer creation. */

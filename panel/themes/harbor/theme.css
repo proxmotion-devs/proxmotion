@@ -175,7 +175,7 @@
     z-index: -1;
     background:
         linear-gradient(90deg, #09263e, transparent 60%),
-        url('./coast.svg') center 44%/cover;
+        url('./coast.svg?inline') center 44%/cover;
 }
 .harbor-dashboard .harbor-heading {
     max-width: 58%;
@@ -238,7 +238,7 @@
     grid-template-columns: 1.2fr minmax(28rem, 1fr);
 }
 .harbor-coast {
-    background: #09263e url('./coast.svg') center/cover;
+    background: #09263e url('./coast.svg?inline') center/cover;
 }
 .harbor-auth [role='group'] {
     flex-shrink: 0;
@@ -271,7 +271,7 @@
         width: 72%;
         background:
             linear-gradient(90deg, #09263e, #09263ed9 40%, #09263e22),
-            url('./coast.svg') center 46%/cover;
+            url('./coast.svg?inline') center 46%/cover;
     }
     .harbor-dashboard .harbor-heading {
         max-width: 65%;

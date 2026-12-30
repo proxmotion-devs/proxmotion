@@ -245,6 +245,8 @@ the build.
 
 Add `theme.css` for a style-only theme. Styles load from default through the
 parents to the active theme. Use relative URLs for local fonts and images.
+A package takes no SVG file: import one with `?inline`, as Harbor does
+(`url('./coast.svg?inline')`).
 The root view supplies branding variables and the `.dark` class. Prefer
 `var(--primary)` for branded controls. Use `$t` with English keys and keep
 Turkish translations in `lang/tr.json`.

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
-import { reactive } from 'vue';
+import { nextTick, reactive } from 'vue';
 import { useEnergy, type EnergySummary, type Props } from './Index';
 
 const { visit } = vi.hoisted(() => ({ visit: vi.fn() }));
@@ -143,6 +143,22 @@ it('saves the chosen figure of a device', () => {
         method: 'put',
     });
     expect(visit.mock.calls[0][1].data).toEqual({ source: '@outlet.1' });
+});
+
+it('follows new devices and sources but keeps an edit', async () => {
+    const live = reactive(structuredClone(props)) as Props;
+    const { selected } = useEnergy(live);
+    selected.d1 = '@outlet.1';
+    const [device] = live.devices.data;
+    live.devices.data = [
+        { ...device, source: 'none' },
+        { ...device, uuid: 'd2', source: 'none' },
+    ];
+    await nextTick();
+    expect(selected).toMatchObject({ d1: '@outlet.1', d2: 'none' });
+    live.devices.data = [{ ...device, uuid: 'd2', source: 'auto' }];
+    await nextTick();
+    expect(selected.d2).toBe('auto');
 });
 
 it('asks before past costs change and sends only the answer to delete', () => {

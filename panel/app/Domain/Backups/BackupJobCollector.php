@@ -334,7 +334,7 @@ final readonly class BackupJobCollector
         }
 
         if ($last !== null) {
-            $this->archives($job, $client, $last['start'], $last['nodes'], $online);
+            $this->archives($job, $client, $last['start'], (int) $last['seconds'], $last['nodes'], $online);
         }
 
         $problems = [];
@@ -397,7 +397,7 @@ final readonly class BackupJobCollector
      * @param  list<string>  $nodes  where the run took place
      * @param  list<string>  $online
      */
-    private function archives(BackupJob $job, ProxmoxClient $client, CarbonInterface $start, array $nodes, array $online): void
+    private function archives(BackupJob $job, ProxmoxClient $client, CarbonInterface $start, int $seconds, array $nodes, array $online): void
     {
         if ($job->storage === null) {
             $job->archives = null;
@@ -427,7 +427,9 @@ final readonly class BackupJobCollector
         try {
             foreach ($nodes as $node) {
                 foreach ($client->nodes()->backups($node, $job->storage) as $volume) {
-                    if ($volume->vmid !== null && $volume->createdAt !== null && $volume->createdAt >= $run - 60) {
+                    if ($volume->vmid !== null && $volume->createdAt !== null && $volume->createdAt >= $run - 60
+                        // A backup taken later by hand does not stand in for the run's own.
+                        && $volume->createdAt <= $run + $seconds + 60) {
                         $found[$volume->vmid] = true;
                     }
                 }

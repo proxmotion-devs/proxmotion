@@ -389,6 +389,15 @@ class ExtensionDevicesTest extends ExtensionTestCase
         Notification::assertSentToTimes($admin, AdminAlert::class, 1);
     }
 
+    public function test_a_failure_never_repeats_the_sign_in(): void
+    {
+        File::replaceInFile('        $path =', "        throw new CollectFailed('Refused reader:secret.');\n        \$path =", $this->work.'/source/src/Extension.php');
+        $this->answers();
+        $device = $this->device();
+        $this->assertSame(1, $this->collect());
+        $this->assertSame('Refused …:….', $device->refresh()->error);
+    }
+
     public function test_a_device_is_added_read_and_shown(): void
     {
         $this->answers();

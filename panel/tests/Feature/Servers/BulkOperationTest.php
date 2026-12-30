@@ -332,4 +332,41 @@ class BulkOperationTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.bulk-operations.show', $operation))->assertNotFound();
         $this->get(route('admin.bulk-operations.index'))->assertInertia(fn ($page) => $page->has('operations.data', 0));
     }
+
+    public function test_a_form_sent_again_after_another_administrator_retried_starts_nothing(): void
+    {
+        Queue::fake([RunServerTask::class]);
+        $operations = app(BulkOperations::class);
+        $uuid = (string) Str::uuid();
+        $spec = new BulkSpec(BulkOperationKind::Power, PowerAction::Reboot);
+        $operation = $operations->submit($this->admin, $uuid, $spec, $this->servers, 3, null);
+        $this->advance($operation);
+        $this->item($operation, 1)->task->forceFill(['status' => TaskStatus::Failed, 'error' => 'It broke.'])->save();
+        $this->advance($operation);
+        $other = User::factory()->withTwoFactor()->create();
+        $this->assertSame(1, $operations->retry($operation, null, $other, null));
+
+        $this->assertTrue($operations->submit($this->admin, $uuid, $spec, $this->servers, 3, null)->is($operation));
+        $this->assertSame($other->id, $operation->refresh()->user_id);
+        $this->assertSame(1, BulkOperation::query()->count());
+    }
+
+    public function test_a_pause_that_comes_while_the_next_server_is_chosen_starts_nothing(): void
+    {
+        Queue::fake([RunServerTask::class]);
+        $operation = $this->submit(new BulkSpec(BulkOperationKind::Power, PowerAction::Reboot));
+        $paused = false;
+        BulkOperationItem::retrieved(function () use ($operation, &$paused): void {
+            if (! $paused) {
+                $paused = true;
+                app(BulkOperations::class)->setPaused($operation, true, $this->admin, null);
+            }
+        });
+
+        $this->advance($operation);
+
+        $this->assertTrue($paused);
+        $this->assertSame(['pending', 'pending', 'pending'], $this->statuses($operation));
+        $this->assertFalse(Task::query()->where('type', 'reboot')->exists());
+    }
 }

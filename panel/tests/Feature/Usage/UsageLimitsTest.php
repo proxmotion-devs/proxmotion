@@ -421,4 +421,23 @@ class UsageLimitsTest extends TestCase
         $this->assertSame('bytes', $payload['data']['violation']['unit']);
         $this->assertSame('none', $payload['data']['violation']['action']);
     }
+
+    public function test_a_quota_raised_while_proxmox_is_asked_counts(): void
+    {
+        config(['proxmotion.usage.traffic_action' => 'suspend']);
+        $this->collect();
+        // The collection has read its servers; the package is upgraded before the answer comes.
+        $raised = false;
+        Server::retrieved(function (Server $server) use (&$raised): void {
+            if (! $raised && $server->is($this->server)) {
+                $raised = true;
+                Server::query()->whereKey($server->id)->toBase()->update(['traffic_bytes' => 20 * 1000 ** 3]);
+            }
+        });
+        $this->collect(11 * 1000 ** 3);
+
+        $this->assertTrue($raised);
+        $this->assertNull($this->violation());
+        $this->assertSame(ServerStatus::Active, $this->server->refresh()->status);
+    }
 }

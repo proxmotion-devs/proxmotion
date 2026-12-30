@@ -61,7 +61,7 @@ Artisan::command('agent:preflight {target}', function (UpgradePreflight $preflig
         return 1;
     }
 
-    return array_filter($preflight->check($target, $updates->newerVersions($channel)), fn (array $check): bool => $check['status'] !== 'ok') === [] ? 0 : 1;
+    return UpgradePreflight::passed($preflight->check($target, $updates->newerVersions($channel))) ? 0 : 1;
 })->purpose('Repeat all managed upgrade checks for the native agent');
 
 Artisan::command('updates:check', function (PanelUpdates $updates): int {

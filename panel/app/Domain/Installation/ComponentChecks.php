@@ -69,13 +69,11 @@ final class ComponentChecks
 
             $announced = $state['announced'] ?? [];
             $mail = [];
-            if (PanelSettings::get('notifications_enabled')) {
-                foreach ($findings as $finding) {
-                    if (! array_intersect($announced, $finding['ids'])) {
-                        $mail[] = $finding;
-                    }
-                    $announced = array_unique([...$announced, ...$finding['ids']]);
+            foreach ($findings as $finding) {
+                if (! array_intersect($announced, $finding['ids'])) {
+                    $mail[] = $finding;
                 }
+                $announced = array_unique([...$announced, ...$finding['ids']]);
             }
             $this->save([
                 'checked' => now()->toIso8601String(), 'version' => config('proxmotion.version'),

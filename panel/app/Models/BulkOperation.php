@@ -25,7 +25,8 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property string $uuid
- * @property int|null $user_id
+ * @property int|null $user_id whose rights it runs with; the last one who tried it again
+ * @property int|null $requester_id who sent the form
  * @property BulkOperationKind $kind
  * @property BulkOperationStatus $status
  * @property array{action?: string, automatic?: bool, routed_confirmed?: bool} $options

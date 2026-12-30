@@ -192,7 +192,7 @@ final readonly class AppTrials
     {
         $content = $draft === null ? null : self::content($draft);
 
-        return array_values($app->installations()
+        return array_values($app->installations()->inScope()
             ->where('is_trial', true)
             ->with(['server:id,uuid,hostname', 'version'])
             ->latest('id')
@@ -224,7 +224,7 @@ final readonly class AppTrials
     public function testServers(AppRecipe $app, ?AppRecipeVersion $checked): array
     {
         /** @var Collection<int, Server> $servers */
-        $servers = Server::query()
+        $servers = Server::query()->inScope()
             ->where('is_test', true)
             ->where('status', ServerStatus::Active)
             ->with('osTemplate')
@@ -247,7 +247,7 @@ final readonly class AppTrials
      */
     public function pollRunning(AppRecipe $app, LiveAppPolls $live): void
     {
-        $servers = Server::query()
+        $servers = Server::query()->inScope()
             ->whereHas('appInstallations', fn ($query) => $query
                 ->where('app_recipe_id', $app->id)
                 ->where('is_trial', true)

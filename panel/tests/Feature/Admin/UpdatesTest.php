@@ -203,6 +203,15 @@ final class UpdatesTest extends AdminTestCase
         }
     }
 
+    public function test_a_new_version_reaches_the_notification_centre_without_email(): void
+    {
+        config(['proxmotion.notifications.enabled' => false]);
+        Http::fakeSequence()->push([$this->release('0.1.9-rc.9')]);
+        $this->artisan('updates:check')->assertSuccessful();
+        $this->assertDatabaseHas('notices', ['event' => 'panel_update']);
+        Notification::assertNothingSent();
+    }
+
     public function test_the_page_is_closed_without_the_updates_permission(): void
     {
         $other = User::factory()->withPermissions([Permission::PanelBackupsView])->withTwoFactor()->create();

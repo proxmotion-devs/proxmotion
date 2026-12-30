@@ -411,6 +411,16 @@ class ThemesTest extends AdminTestCase
         }
     }
 
+    /** A package takes no SVG, so a theme that extends one with an SVG of its own could not be packed. */
+    public function test_the_bundled_themes_embed_their_svgs(): void
+    {
+        foreach (File::allFiles(base_path('themes')) as $file) {
+            if ($file->getExtension() === 'css') {
+                $this->assertDoesNotMatchRegularExpression("/\\.svg['\")]/", $file->getContents(), $file->getRelativePathname());
+            }
+        }
+    }
+
     public function test_signed_packages_install_inactive_and_can_be_updated_rolled_back_and_removed(): void
     {
         $keys = sodium_crypto_sign_keypair();

@@ -44,6 +44,7 @@ use App\Provisioning\TaskDetails;
 use App\Provisioning\TaskFailer;
 use App\Provisioning\VmOwnership;
 use App\Proxmox\Exceptions\ProxmoxException;
+use App\Proxmox\Exceptions\ProxmoxRequestFailed;
 use App\Proxmox\Exceptions\ProxmoxUnreachable;
 use App\Proxmox\ProxmoxClientFactory;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -246,6 +247,13 @@ class RunServerTask implements ShouldQueue
             } catch (ProxmoxUnreachable $e) {
                 // A short outage of Proxmox does not end the task (StageRunner::retryAfterUnreachable()).
                 $delay = $stages->retryAfterUnreachable($task, $pipeline, $e);
+            } catch (ProxmoxRequestFailed $e) {
+                // A read another host could not pass on to the node: an outage like the one above.
+                if (! $e->notForwarded()) {
+                    throw $e;
+                }
+
+                $delay = $stages->retryAfterUnreachable($task, $pipeline, new ProxmoxUnreachable($e->getMessage(), previous: $e));
             }
 
             if ($delay === null) {

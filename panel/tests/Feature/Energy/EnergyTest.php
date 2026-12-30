@@ -114,6 +114,14 @@ final class EnergyTest extends ExtensionTestCase
             ->where('summary.amounts', [['currency' => null, 'kwh' => '84.00', 'net' => null, 'vat' => null, 'gross' => null]]));
     }
 
+    public function test_the_projection_of_two_devices_is_the_sum_of_theirs(): void
+    {
+        foreach (['First', 'Second'] as $name) {
+            $this->constant($this->device(['name' => $name]), '2027-03-01 00:00', '2027-03-11 00:00');
+        }
+        $this->get('/admin/energy')->assertInertia(fn (Assert $page) => $page->where('summary.projection', '520.80')->where('devices.data.0.projection', '260.40'));
+    }
+
     public function test_a_meter_counts_differences_and_a_reset_adds_nothing(): void
     {
         $device = $this->device(['metrics' => [$this->meter(100), $this->watts(350)]]);

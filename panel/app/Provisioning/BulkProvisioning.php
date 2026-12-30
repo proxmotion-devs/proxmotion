@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Provisioning;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Errors\ExceptionCodes;
 use App\Domain\Errors\OperationErrors;
 use App\Domain\Servers\PasswordGenerator;
 use App\Enums\NetworkModel;
+use App\Enums\Permission;
 use App\Enums\TaskStatus;
 use App\Jobs\RunServerTask;
 use App\Models\AuditLog;
@@ -132,7 +134,14 @@ final readonly class BulkProvisioning
                 ->whereHas('task', fn ($query) => $query->whereIn('status', [TaskStatus::Queued, TaskStatus::Running])))
                 ->distinct()->get(['cluster_id'])->map(fn (Server $server) => $server->cluster_id)->all();
 
-            $this->creator->create(new NewServer(
+            $admin = $batch->user;
+
+            if ($admin === null || $admin->isDisabled() || ! $admin->hasPermission(Permission::ServersCreate)) {
+                throw new ProvisioningException('The administrator who ordered these servers may no longer create them.');
+            }
+
+            // Placed as in their own request: only where they may (docs/adr/0067 §2.5).
+            AccessScope::using(AccessScope::for($admin), fn () => $this->creator->create(new NewServer(
                 location: $location,
                 spec: $package !== null ? ServerSpec::fromPackage($package) : ServerSpec::fromResources($resources ?? throw new \LogicException),
                 osTemplate: $template,
@@ -140,7 +149,7 @@ final readonly class BulkProvisioning
                 hostname: null,
                 rootPassword: $this->passwords->generate(),
                 package: $package,
-            ), $batch->user, recordTask: function (Server $server, Task $task) use ($item): void {
+            ), $admin, recordTask: function (Server $server, Task $task) use ($item): void {
                 if ($this->updatePending($item, ['server_id' => $server->id, 'task_id' => $task->id]) === 0) {
                     throw new BulkPlacementBusy;
                 }
@@ -158,7 +167,7 @@ final readonly class BulkProvisioning
                 if ($busy) {
                     throw new BulkPlacementBusy;
                 }
-            }, busyClusters: array_values($busyClusters));
+            }, busyClusters: array_values($busyClusters)));
             app(OperationErrors::class)->serverOrdered($item);
         } catch (BulkPlacementBusy) {
             $this->updatePending($item, ['waiting_for_cluster' => true]);

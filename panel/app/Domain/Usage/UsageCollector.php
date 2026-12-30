@@ -137,7 +137,8 @@ final readonly class UsageCollector
                     }
 
                     $counterUpdates[$fresh->id] = json_encode($counters, JSON_THROW_ON_ERROR);
-                    $results[] = ['server' => $server, 'sample' => $sample, 'counters' => $counters];
+                    // As it is now: its quota may have been raised while Proxmox was asked.
+                    $results[] = ['server' => $fresh, 'sample' => $sample, 'counters' => $counters];
                 }
 
                 if ($periodSeeds !== []) {

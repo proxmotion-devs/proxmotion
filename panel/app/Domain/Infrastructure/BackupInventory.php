@@ -81,6 +81,7 @@ final class BackupInventory
 
         // Backups recorded after this moment may be missing from the answer.
         $asked = now();
+        $lines = [];
 
         try {
             $volumes = $client->nodes()->backups($node->name, $storage);
@@ -89,7 +90,6 @@ final class BackupInventory
                 $listed[$volume->volume] = $volume;
             }
 
-            $lines = [];
             /** @var array<int, bool> $visible whether the token would see backups of the VM */
             $visible = [];
             Backup::query()->where('cluster_id', $cluster->id)->where('storage', $storage)
@@ -112,7 +112,8 @@ final class BackupInventory
             // What was known stays. Tried again at the next sync.
             Cache::forget($key);
 
-            return [];
+            // What was recorded before the failure is told now: it is not new next time.
+            return $lines;
         }
     }
 

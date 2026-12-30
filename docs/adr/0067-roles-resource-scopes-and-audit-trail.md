@@ -64,7 +64,7 @@ The billing API is not affected by this ADR. Its tokens act for a billing system
    Packages, OS templates, apps and other catalogue entries are global and readable with their `*.view` permission. Their per-node details (template VMIDs per node, a pool's addresses) are filtered to the scope.
 4. **`App\Domain\Access\AccessScope`** holds the effective sets for one request. It is built once per request and cached by user and `users.access_version`. It gives Eloquent scopes (`Server::query()->visibleTo($scope)`, and the same for nodes, clusters, locations, pools and tasks) that every list, search, autocomplete, dashboard figure, alert, report, CSV export and Inertia prop uses.
 5. **Direct requests get 404.** The `admin.scope` middleware runs after route model binding. It answers `404` for any bound model outside the scope, so an out-of-scope identifier looks like a missing one. A permission refusal for an in-scope object is `403`.
-6. **Moves and placement.** Creating a server, automatic placement included, considers only effective nodes. A move needs the source and the target in scope. After a move, access follows the server's new node.
+6. **Moves and placement.** Creating a server, automatic placement included, considers only effective nodes. A move needs the source and the target in scope. After a move, access follows the server's new node. Servers ordered in a batch are placed in the scope their administrator has when each one starts, and none starts once they may no longer create servers.
 7. **Broadcasts and console.**
    - The `admin.servers.{server}` channel authorises only users with `servers.view` and the server in scope.
    - Console tickets need `servers.console` and scope when issued.

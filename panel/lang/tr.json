@@ -3135,6 +3135,8 @@
     "Stop this backup?": "Bu yedekleme durdurulsun mu?",
     "Storage: :name": "Storage: :name",
     "Take backup": "Yedek al",
+    "The backup no longer exists.": "Yedek artık yok.",
+    "The server is within its traffic quota again.": "Sunucu yeniden trafik kotasının içinde.",
     "The backup is deleted from its storage. The server itself does not change.": "Yedek storage'ından silinir. Sunucunun kendisi değişmez.",
     "The server keeps running. A backup of a large server can take a long time; meanwhile the server takes no other operation.": "Sunucu çalışmaya devam eder. Büyük bir sunucunun yedeklenmesi uzun sürebilir; bu sırada sunucuda başka işlem yapılamaz.",
     "The task fails at once and Proxmox stops the backup. The server itself does not change.": "Görev hemen başarısız olur ve Proxmox yedeklemeyi durdurur. Sunucunun kendisi değişmez.",
@@ -5506,5 +5508,6 @@
     "HTTPS only. Every browser that shows the icon loads it from there, customers included, so that site sees their addresses. Uploading avoids this.": "Yalnızca HTTPS. Simgeyi gösteren her tarayıcı, müşterilerinki dahil, onu oradan yükler; o site de adreslerini görür. Dosya yüklemek bunu önler.",
     "Choose an SVG, or a PNG or WebP between 16 and 1024 pixels.": "Bir SVG ya da 16 ile 1024 piksel arasında bir PNG veya WebP seçin.",
     "Choose a picture.": "Bir resim seçin.",
-    "Enter an address that starts with https://.": "https:// ile başlayan bir adres girin."
+    "Enter an address that starts with https://.": "https:// ile başlayan bir adres girin.",
+    "The administrator who ordered these servers may no longer create them.": "Bu sunucuları sipariş eden yönetici artık sunucu oluşturamıyor."
 }

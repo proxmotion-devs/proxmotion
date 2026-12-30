@@ -127,7 +127,8 @@ final readonly class DeviceReader
             ];
         } catch (ExtensionFailure $e) {
             $found = null;
-            $changes = ['status' => $e->kind, 'error' => $e->getMessage()];
+            // The extension may repeat what the device answered.
+            $changes = ['status' => $e->kind, 'error' => $connection->publicText($e->getMessage())];
             if ($e->kind === ExtensionFailure::DENIED && $manifest->intervalSeconds < self::DENIED_SECONDS) {
                 $changes['next_read_at'] = now()->addSeconds(self::DENIED_SECONDS);
             }

@@ -87,6 +87,14 @@ class FakeProxmoxCluster
     public array $timeouts = [];
 
     /**
+     * Requests the asked host cannot pass on to the node (pveproxy's 596),
+     * keyed like $timeouts. Nothing is done for them.
+     *
+     * @var array<string, int>
+     */
+    public array $unforwarded = [];
+
+    /**
      * Requests that Proxmox carries out but answers 596 "Connection timed out"
      * for, as pveproxy does when forwarding to another node takes longer than
      * its 30 s (PVE 9.3.1): "METHOD path pattern" to how many of them do.
@@ -465,6 +473,16 @@ class FakeProxmoxCluster
                 $this->timeouts[$key]--;
 
                 throw new ConnectionException('cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received');
+            }
+        }
+
+        foreach ($this->unforwarded as $key => $count) {
+            [$refusedMethod, $pattern] = explode(' ', $key, 2);
+
+            if ($count > 0 && $refusedMethod === $method && preg_match($pattern, $path) === 1) {
+                $this->unforwarded[$key]--;
+
+                return Http::response('', 596);
             }
         }
 

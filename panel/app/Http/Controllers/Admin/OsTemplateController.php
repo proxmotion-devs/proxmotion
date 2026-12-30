@@ -57,12 +57,12 @@ class OsTemplateController extends Controller
         return Inertia::render('admin/os-templates/Index', [
             'section' => $section,
             'iconPresets' => OsIcons::presets(),
-            'containerTemplates' => fn () => $section !== 'lxc' ? [] : ContainerTemplate::query()->with('archives:id')->orderBy('name')->orderBy('id')->get()
+            'containerTemplates' => fn () => $section !== 'lxc' ? [] : ContainerTemplate::query()->with(['archives' => fn ($archives) => $archives->select('container_archives.id')->whereHas('storage', fn ($storage) => $storage->inScope())])->orderBy('name')->orderBy('id')->get()
                 ->map(fn (ContainerTemplate $template) => [
                     ...$template->only(['uuid', 'name', 'operating_system_version_id', 'is_active']),
                     'archive_ids' => $template->archives->modelKeys(),
                 ]),
-            'containerArchives' => fn () => $section !== 'lxc' ? [] : ContainerArchive::query()->with(['storage.node' => fn ($node) => $node->withTrashed(), 'storage.node.cluster'])
+            'containerArchives' => fn () => $section !== 'lxc' ? [] : ContainerArchive::query()->whereHas('storage', fn ($storage) => $storage->inScope())->with(['storage.node' => fn ($node) => $node->withTrashed(), 'storage.node.cluster'])
                 ->orderBy('volume')->orderBy('id')->get()->map(function (ContainerArchive $archive) {
                     $storage = $archive->storage;
                     $node = $storage->node;

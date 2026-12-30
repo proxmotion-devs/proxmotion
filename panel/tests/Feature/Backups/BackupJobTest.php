@@ -324,4 +324,18 @@ class BackupJobTest extends TestCase
             ->has('jobs.data', 1)->where('servers', null)->where('panel', null));
         $this->actingAs(User::factory()->withTwoFactor()->withPermissions([Permission::ServersView])->create())->get('/admin/backup-jobs')->assertForbidden();
     }
+
+    public function test_a_backup_taken_after_the_run_does_not_stand_in_for_its_archive(): void
+    {
+        $this->sync();
+        $start = $this->at('2027-03-02 01:00:03');
+        $this->vzdump('pve1', $start, $start + 60, 'OK');
+        $this->vzdump('pve2', $start + 1, $start + 90, 'OK');
+        $this->archive('pve1', 101, $start + 1);
+        $this->archive('pve2', 102, $start + 1800);
+        $this->jobs = [$this->job('nightly', $this->at('2027-03-03 01:00:00'))];
+        $this->sync('2027-03-02 01:40:00');
+
+        $this->assertSame([102], $this->read()->archives['missing'] ?? null);
+    }
 }

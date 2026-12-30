@@ -65,6 +65,10 @@ final class DeviceIntegrationTest extends ExtensionTestCase
             ['time' => null, 'severity' => 'warning', 'message' => 'Sign-in with hidden-password failed'],
         ]])->forDisplay($connection);
         $this->assertSame('Sign-in with … failed', $found->events[0]['message'] ?? null);
+        $found = Observation::check(['device' => [], 'metrics' => [], 'state' => [], 'components' => [
+            ['kind' => 'fan', 'id' => 'f1', 'label' => 'Fan', 'health' => 'ok', 'details' => ['Note' => 'at bmc.example.com', 'Slot' => 2]],
+        ]])->forDisplay($connection);
+        $this->assertSame(['Note' => 'at …', 'Slot' => 2], $found->components[0]['details'] ?? null);
     }
 
     private function safe(string $contents): void
