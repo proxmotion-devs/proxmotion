@@ -70,8 +70,11 @@ final class InternetClock
 
         // Read the file at most once a second; long-running workers see new measurements.
         if (self::$readAt === 0.0 || $steady - self::$readAt > 1000) {
-            self::$readAt = $steady;
             self::$note = self::read();
+            // A new measurement may have been published after the cache check.
+            // Compare it with the steady clock at the end of the read.
+            $steady = self::steadyMs();
+            self::$readAt = $steady;
         }
 
         $note = self::$note;
