@@ -148,9 +148,12 @@ Schedule::call(function (): void {
 })
     ->name('health:worker')->everyMinute();
 
-// Keep nodes, storages, bridges and templates in sync with Proxmox.
+// Sync in the background so a slow Proxmox storage cannot delay usage collection.
 // The lock expires: a killed run (a deploy, the OOM killer) must not stop syncs for a day (the default).
-Schedule::command('infra:sync')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer();
+Schedule::command('infra:sync')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()->runInBackground();
+
+// Sample traffic before the dashboard reads individual nodes, which may also be slow (docs/adr/0039).
+Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
 
 // Drop stored answers of the billing API's idempotent requests after a day (docs/adr/0008).
 Schedule::command('model:prune', ['--model' => [IdempotencyKey::class]])->hourly()->withoutOverlapping(30)->onOneServer();
@@ -164,8 +167,6 @@ Schedule::command('model:prune', ['--model' => [AppLog::class, GuestScriptLog::c
 // Drop terminal operational history (finished tasks, settled moves, resolved drifts, completed batches, finished app runs) after 180 days.
 Schedule::command('model:prune', ['--model' => [Task::class, ServerMove::class, ServerDrift::class, ProvisioningBatch::class, BulkOperation::class, AppRun::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
-// Count traffic and act on traffic quotas and usage limits (docs/adr/0039); samples are kept 48 hours,
-// their hours 35 days and days 400 days (docs/adr/0050).
 // The dashboard's live figures; the command skips runs inside the interval of Panel settings (docs/adr/0059).
 Schedule::command('nodes:stats')->everyTenSeconds()->withoutOverlapping(2)->onOneServer();
 
@@ -179,7 +180,6 @@ Artisan::command('extensions:collect', function (DeviceReader $reader): int {
 Schedule::command('extensions:collect')->everyMinute()->when(fn (): bool => ExtensionDevice::query()->where('is_enabled', true)->exists())->onOneServer()->runInBackground();
 Schedule::command('model:prune', ['--model' => [ExtensionReading::class, EnergyHour::class]])->daily()->withoutOverlapping(60)->onOneServer();
 
-Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
 // What nodes, storages and IPv4 pools hold, once a day kept (docs/adr/0094); the last run of a day counts.
 Schedule::command('capacity:record')->everySixHours(20)->withoutOverlapping(10)->onOneServer();
 Schedule::command('model:prune', ['--model' => [CapacitySample::class]])->daily()->withoutOverlapping(60)->onOneServer();
