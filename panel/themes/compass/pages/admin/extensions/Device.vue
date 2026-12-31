@@ -31,6 +31,9 @@ const {
     from,
     to,
     gapMs,
+    timeFormat,
+    gaps,
+    scale,
     points,
     extremes,
     about,
@@ -44,16 +47,19 @@ const {
     remove,
 } = useExtensionDevice(props);
 const { healthLabel, healthTone, linePath } = overview;
-const { formatDateTime, formatNumber, formatPercent } = useFormatters();
+const { formatDate, formatDateTime, formatNumber, formatPercent } =
+    useFormatters();
+const x = (time: number) =>
+    ((time - from.value) / (to.value - from.value)) * 600;
 const line = computed(() => {
-    const { low, high } = extremes.value ?? { low: 0, high: 1 };
-    const span = high - low || 1;
+    const { low, high } = scale.value ?? { low: 0, high: 1 };
 
     return linePath(
         points.value,
         (point) => point.values.value,
-        (time) => ((time - from.value) / (to.value - from.value)) * 600,
-        (value) => 116 - ((value - low) / span) * 112,
+        x,
+        (value) =>
+            low === high ? 60 : 110 - ((value - low) / (high - low)) * 100,
         gapMs.value,
     );
 });
@@ -233,14 +239,36 @@ const eventProblems = computed(
                     role="img"
                     :aria-label="shown.label"
                 >
+                    <rect
+                        v-for="gap in gaps"
+                        :key="gap.start"
+                        :x="x(gap.start)"
+                        :width="x(gap.end) - x(gap.start)"
+                        height="120"
+                        fill="currentColor"
+                        fill-opacity="0.1"
+                    >
+                        <title>
+                            {{ $t('No measurements') }} ·
+                            {{ formatDate(gap.start, timeFormat) }} –
+                            {{ formatDate(gap.end, timeFormat) }}
+                        </title>
+                    </rect>
                     <path
                         :d="line"
+                        stroke-linecap="round"
                         fill="none"
                         stroke="var(--series-1)"
                         stroke-width="2"
                         vector-effect="non-scaling-stroke"
                     />
                 </svg>
+                <p v-if="gaps.length" class="flex items-center gap-2 text-sm">
+                    <span
+                        class="inline-block size-3 bg-current opacity-10"
+                    ></span>
+                    {{ $t('No measurements') }}
+                </p>
                 <p>
                     {{
                         $t('Lowest :low, highest :high', {
