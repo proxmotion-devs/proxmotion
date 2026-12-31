@@ -1356,8 +1356,13 @@ Use disposable guests in a test lab.
     another at 02:02:02. The cluster API answered the VM resource requests with HTTP 200.
     Thus the storage outage exposed a scheduling delay. The `paused` label records a missed
     slot and does not establish a host shutdown. After recovery, all three servers had one
-    sample in each of 363 five-minute slots from Dec 30 02:20 through Dec 31 08:30
+    sample in each of 422 five-minute slots from Dec 30 02:20 through Dec 31 13:25
     (maximum interval 341 s). No outage was repeated on rc.4.
+  - **Isolated scheduler check, 2026-12-31** — With #549 and an empty SQLite database,
+    an eight-second delay before the sync let the scheduled `usage:collect` finish in 0.46 s
+    while the sync lock was held. A second sync attempt was suppressed. The first finished
+    and released the lock. This checks process scheduling only. The rc.4 observations above
+    predate deployment of the fix.
   - **PARTIALLY_VERIFIED** — 2026-12-17 dev stack on Docker Desktop: in 12 min the scheduler ran
     nodes:stats 144×, servers:stats 140× (every 5 s slot of the 10 s runs), usage:collect 4×,
     infra:sync 4×, apps:poll 24×; c1b had 194 usage samples 12-16 23:50..12-17 15:15 with no gap
@@ -2932,7 +2937,10 @@ three-node cluster, unless noted.
   both responses by three seconds. The first collection recorded three successful readings
   six seconds apart. After 20 minutes each fixture had five successful readings and five raw
   history rows. All three reached seven successful readings, with intervals of 299 to 351 seconds.
-  A full day is still required.
+  In the first 15 hours each fixture recorded 180 raw readings. Two answered every time.
+  The first answered 179 times. At 05:41:01 on Dec 31 (panel time) it missed one reading.
+  The fixture logged a broken pipe on its second response 27 seconds after the first,
+  beyond the 20-second request timeout. The next reading succeeded. A full day is still required.
 - [x] **EX9** — On 2026-12-30 the isolated 1.1.0-rc.4 panel fetched and verified the published
   signed catalog. Its catalog and installation services downloaded and installed QNAP NAS 0.2.0
   and updated it to 0.3.0 (package digest prefixes `e0fb5543a604` and `4eb313da0770`).
@@ -2960,6 +2968,12 @@ three-node cluster, unless noted.
 Automated tests cover constant power, resets, gaps, days and changes of the clock, tariffs, permissions and scope.
 
 - [ ] **EN1** — A server's BMC read for a day: the estimate compared with a metered power strip, and the coverage with the readings that were missed.
+  - 1.1.0-rc.4, Dec 30 noon to Dec 31 noon 2026 (UTC). Recomputed coverage and energy from
+    two iDRACs' raw watt readings. Both matched the 24 hourly totals. One missed response
+    in 282 still left valid readings within 15 minutes of each other (86,400 s, 6.806694 kWh).
+    The other missed 39 of 283. One interval exceeded 15 minutes and spanned four hourly
+    buckets. Excluding its 12,529 s left 73,871 s and 2.896564 kWh. A metered strip comparison
+    remains open.
 - [ ] **EN2** — A device with a cumulative meter: a panel outage of an hour counted, shown as uncertain, and a restart of the device shown as a reset.
 - [ ] **EN3** — A month's cost compared with the provider's invoice for the same feed.
 - [x] **EN4** — The migration and a day of accounting on MariaDB with the installer's narrow database privileges.
