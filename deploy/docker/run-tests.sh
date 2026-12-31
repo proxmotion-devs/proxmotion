@@ -42,7 +42,7 @@ if [ "$#" -gt 0 ]; then
 fi
 key="base64:$(head -c 32 /dev/urandom | base64)"
 
-# Include repository fixtures used by installer and API contract tests. Only
+# Include repository fixtures used by installer, API and extension trust tests. Only
 # source files known to git (including this worktree's new files) are copied;
 # local dependencies, caches and deployment environments stay on the host.
 assets=()
@@ -50,7 +50,7 @@ if [ -d "$panel/public/build" ]; then
   assets=(panel/public/build)
 fi
 
-git -C "$repo" ls-files --cached --others --exclude-standard -z -- panel deploy docs .github |
+git -C "$repo" ls-files --cached --others --exclude-standard -z -- panel deploy docs .github extensions/catalog.json |
   while IFS= read -r -d '' file; do
     case "${file##*/}" in
       .env|.env.*) [[ "$file" == *.example ]] || continue ;;

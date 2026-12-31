@@ -41,6 +41,8 @@ const {
     from,
     to,
     gapMs,
+    gaps,
+    scale,
     timeFormat,
     points,
     extremes,
@@ -253,6 +255,8 @@ const eventProblems = computed(
                         :from="from"
                         :to="to"
                         :gap-ms="gapMs"
+                        :gaps="gaps"
+                        :scale="scale"
                         :format="(value) => formatMetric(value, shown!.unit)"
                         :time-format="timeFormat"
                     />

@@ -7,6 +7,8 @@ use App\Enums\ServerStatus;
 use App\Models\Server;
 use App\Models\TrafficPeriod;
 use App\Models\UsageSample;
+use Illuminate\Console\Scheduling\Event as ScheduledEvent;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -61,6 +63,40 @@ class UsageCollectorTest extends TestCase
     private function period(): ?TrafficPeriod
     {
         return TrafficPeriod::query()->where('server_id', $this->server->id)->first();
+    }
+
+    public function test_a_slow_sync_does_not_hold_up_the_next_usage_sample(): void
+    {
+        $events = collect(app(Schedule::class)->events());
+        $sync = $events->sole(fn (ScheduledEvent $event) => str_ends_with((string) $event->command, ' infra:sync'));
+        $usage = $events->sole(fn (ScheduledEvent $event) => str_ends_with((string) $event->command, ' usage:collect'));
+        $stats = $events->sole(fn (ScheduledEvent $event) => str_ends_with((string) $event->command, ' nodes:stats'));
+
+        $this->assertTrue($sync->runInBackground);
+        $this->assertLessThan($events->search($stats, true), $events->search($usage, true));
+        $this->assertTrue($sync->onOneServer);
+        $this->assertTrue($usage->onOneServer);
+        $this->assertSame(30, $sync->expiresAt);
+        $this->assertSame(10, $usage->expiresAt);
+
+        // Keep the sync lock through two five-minute ticks, as when a storage stops answering.
+        $this->assertTrue($sync->mutex->create($sync));
+        try {
+            $this->collect();
+            $this->travel(5)->minutes();
+            $this->assertTrue($usage->isDue($this->app));
+            $this->assertTrue($sync->shouldSkipDueToOverlapping());
+            $this->assertFalse($usage->shouldSkipDueToOverlapping());
+            $this->assertTrue($usage->shouldSkipDueToOverlapping(), 'A second collector must wait for the first.');
+            $this->counters(netin: 1_001_000, netout: 502_000, uptime: 3900);
+            $this->collect();
+
+            $this->assertSame(2, UsageSample::query()->count());
+            $this->assertDatabaseHas('usage_samples', ['sampled_at' => now(), 'net_in_bytes' => 1000, 'net_out_bytes' => 2000]);
+        } finally {
+            $sync->mutex->forget($sync);
+            $usage->mutex->forget($usage);
+        }
     }
 
     public function test_the_first_collection_counts_nothing_and_keeps_the_counters()

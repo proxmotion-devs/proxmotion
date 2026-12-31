@@ -17,21 +17,28 @@ export function linePath<P extends { time: number }>(
 ): string {
     let d = '';
     let previous: number | null = null;
+    let single = false;
 
     for (const point of points) {
         const current = value(point);
 
         if (current === null || current === undefined) {
+            if (single) d += 'h0';
+            single = false;
             previous = null;
             continue;
         }
 
         const joined = previous !== null && point.time - previous <= gapMs;
+        // A move alone draws nothing. A zero-length segment with round caps
+        // keeps an isolated reading visible without bridging a gap.
+        if (!joined && single) d += 'h0';
+        single = !joined;
         d += `${joined ? 'L' : 'M'}${x(point.time).toFixed(1)},${y(current).toFixed(1)}`;
         previous = point.time;
     }
 
-    return d;
+    return single ? d + 'h0' : d;
 }
 
 /**

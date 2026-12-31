@@ -69,6 +69,7 @@ it('shows the history of the chosen figure', async () => {
     expect(request.mock.calls[0][0]).toContain('metric=load&range=day');
     expect(state.points.value).toHaveLength(2);
     expect(state.extremes.value).toEqual({ low: 10, high: 60 });
+    expect(state.scale.value).toEqual({ low: 40, high: 50 });
     expect(state.gapMs.value).toBe(750_000);
     state.range.value = 'week';
     // Two hours apart: the hour between them is missing.
@@ -82,6 +83,28 @@ it('shows the history of the chosen figure', async () => {
     await flushPromises();
     expect(request.mock.calls[1][0]).toContain('metric=power');
     expect(state.points.value).toHaveLength(2);
+});
+
+it('marks the missing readings around a drop in uptime without filling them', async () => {
+    const { state } = open(page());
+    await flushPromises();
+    const end = state.to.value;
+    const start = end - 893_000;
+    request.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+            points: [start, end].map((time, i) => ({
+                time: new Date(time).toISOString(),
+                value: i ? 554 : 2173587,
+            })),
+        }),
+    });
+    await state.load();
+    expect(state.gaps.value).toEqual([
+        { start: state.from.value, end: start, labels: [] },
+        { start, end, labels: [] },
+    ]);
+    expect(state.scale.value).toEqual({ low: 554, high: 2173587 });
 });
 
 it('loads again after a new reading and says when that failed', async () => {
