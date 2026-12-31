@@ -1356,7 +1356,7 @@ Use disposable guests in a test lab.
     another at 02:02:02. The cluster API answered the VM resource requests with HTTP 200.
     Thus the storage outage exposed a scheduling delay. The `paused` label records a missed
     slot and does not establish a host shutdown. After recovery, all three servers had one
-    sample in each of 529 five-minute slots from Dec 30 02:20 through Dec 31 22:20
+    sample in each of 537 five-minute slots from Dec 30 02:20 through Dec 31 23:00
     (maximum interval 341 s). No outage was repeated on rc.4.
   - **Isolated scheduler check, 2026-12-31** — With #549 and an empty SQLite database,
     an eight-second delay before the sync let the scheduled `usage:collect` finish in 0.46 s
@@ -2524,6 +2524,12 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
 - [x] **IT2** — The host's clock is set right while the panel runs: the correction ends within a
   second, no queued job, session or traffic sample is lost or counted twice.
+  - 2026-12-31, 1.1.0-rc.4. One hardware reading stamped 17:17:48 UTC arrived between
+    readings stamped 20:13:31 and 20:23:44. The scheduler measured the clock at the same
+    host second. The timing alone does not establish the cause. An isolated regression
+    reproduced a race when a measurement was published between the cache check and the
+    file read. The first call returned zero instead of the 41-second correction. Checking
+    elapsed time after reading applied the correction on both calls. No host clock was set.
   - 2026-12-30, 1.1.0-rc.4, isolated QEMU VM, PHP 8.4 and SQLite. With a seeded +42 s
     measurement, correcting the guest clock dropped the offset to zero within 33 ms in
     the same panel process. The file session retained its ID and value. Three database jobs
@@ -2995,6 +3001,11 @@ three-node cluster, unless noted.
 Automated tests cover constant power, resets, gaps, days and changes of the clock, tariffs, permissions and scope.
 
 - [ ] **EN1** — A server's BMC read for a day: the estimate compared with a metered power strip, and the coverage with the readings that were missed.
+  - 2026-12-31, Istanbul calendar day, 1.1.0-rc.4. Both controllers had 283 readings.
+    The first missed one response. The second answered all attempts, including one older
+    timestamp (IT2). Replaying in arrival order and ignoring that stale reading as specified
+    in ADR 0110 matched all 48 hourly totals. Each covered 86,400 s, with estimates of
+    6.809001 and 3.448091 kWh. No physical meter comparison was made.
   - 1.1.0-rc.4, Dec 30 noon to Dec 31 noon 2026 (UTC). Recomputed coverage and energy from
     two iDRACs' raw watt readings. Both matched the 24 hourly totals. One missed response
     in 282 still left valid readings within 15 minutes of each other (86,400 s, 6.806694 kWh).
