@@ -2980,6 +2980,13 @@ three-node cluster, unless noted.
   the served default chart with 283 recorded fan readings spanned 140 px for 5,400–5,520 rpm.
   Before the update a fixture with that same range spanned 3.4 px. At 390 px wide the chart
   showed the missing uptime interval and kept all three labels clear of the line.
+- [x] **EX15** — Answered readings over rolling windows (2026-12-31).
+  On 1.1.0-rc.4 the NAS answered 281 of 283 readings in 24 hours (99.29% rounded down).
+  The panel omitted two readings in the first partial hour and showed 99.28%. Regression
+  tests also reproduced a missed reading at the exact hour boundary being ignored.
+  With the fix, isolated MariaDB 10.11 and MySQL 8.4 runs each matched direct counts over
+  2,976 synthetic readings spanning 31 days. The 24-hour, 7-day and 30-day shares were
+  86.31%, 85.84% and 85.75%. The development panel was only read.
 
 ### 20.2aa Energy (ADR 0110)
 

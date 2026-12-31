@@ -80,17 +80,32 @@ final class DeviceHistory
     public function availability(ExtensionDevice $device): array
     {
         $sums = array_fill_keys(array_keys(self::AVAILABILITY), [0, 0.0]);
-        $rows = ExtensionReading::query()->toBase()->where('extension_device_id', $device->id)->where('resolution', ExtensionReading::HOUR)
-            ->where('starts_at', '>', now()->subDays(max(self::AVAILABILITY)))->select('starts_at')
-            ->selectRaw("json_extract(figures, '$.\"panel.answered\"') as figure")->get();
-        foreach ($rows as $row) {
+        $now = CarbonImmutable::instance(now())->utc()->startOfSecond();
+        $starts = array_map(fn (int $days) => $now->subDays($days), self::AVAILABILITY);
+        $readings = ExtensionReading::query()->toBase()->where('extension_device_id', $device->id)
+            ->selectRaw("json_extract(figures, '$.\"panel.answered\"') as figure");
+        $rows = (clone $readings)->where('resolution', ExtensionReading::HOUR)
+            ->where('starts_at', '>=', $starts['month'])->addSelect('starts_at')->selectRaw('null as boundary');
+
+        // The first hour can straddle the cutoff. Use individual readings only
+        // for that slice. Longer ranges already include the whole hour.
+        foreach ($starts as $range => $from) {
+            if (! $from->isStartOfHour()) {
+                $rows->unionAll((clone $readings)->where('resolution', ExtensionReading::RAW)
+                    ->where('starts_at', '>=', $from)->where('starts_at', '<', $from->startOfHour()->addHour())
+                    ->addSelect('starts_at')->selectRaw('? as boundary', [$range]));
+            }
+        }
+        foreach ($rows->get() as $row) {
             $figure = json_decode((string) $row->figure, true);
-            if (! is_array($figure)) {
+            if ($figure === null) {
                 continue; // Read before this was counted.
             }
             $start = CarbonImmutable::parse((string) $row->starts_at, 'UTC');
-            foreach (self::AVAILABILITY as $range => $days) {
-                if ($start->greaterThan(now()->subDays($days))) {
+            foreach ($starts as $range => $from) {
+                if ($row->boundary === $range && is_numeric($figure)) {
+                    $sums[$range] = [$sums[$range][0] + 1, $sums[$range][1] + (float) $figure];
+                } elseif (is_array($figure) && $start->greaterThanOrEqualTo($from)) {
                     $sums[$range] = [$sums[$range][0] + $figure[0], $sums[$range][1] + $figure[0] * $figure[1]];
                 }
             }

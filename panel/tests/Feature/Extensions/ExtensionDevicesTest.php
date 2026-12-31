@@ -243,6 +243,32 @@ class ExtensionDevicesTest extends ExtensionTestCase
         $this->assertSame(['day' => 66.66, 'week' => 50.0, 'month' => 60.0], $history->availability($device));
     }
 
+    public function test_availability_counts_the_partial_first_hour_once_per_range(): void
+    {
+        $device = $this->device();
+        $history = app(DeviceHistory::class);
+        $history->record($device, [], now()->subDays(30)->subSecond());
+        foreach ([1, 7, 30] as $days) {
+            $history->missed($device, now()->subDays($days));
+        }
+        $history->record($device, [], now()->subDay()->subSecond());
+        $history->record($device, [], now()->subDay()->addMinutes(39));
+        $history->record($device, [], now());
+
+        $this->assertSame(['day' => 66.66, 'week' => 60.0, 'month' => 50.0], $history->availability($device));
+    }
+
+    public function test_availability_includes_a_window_starting_on_the_hour(): void
+    {
+        $device = $this->device();
+        $history = app(DeviceHistory::class);
+        $this->travelTo('2027-02-12 11:00:00');
+        $history->missed($device, now()->subDay());
+        $history->record($device, [], now());
+
+        $this->assertSame(['day' => 50.0, 'week' => 50.0, 'month' => 50.0], $history->availability($device));
+    }
+
     public function test_only_a_device_that_does_not_answer_counts_as_missed(): void
     {
         $device = $this->device();
