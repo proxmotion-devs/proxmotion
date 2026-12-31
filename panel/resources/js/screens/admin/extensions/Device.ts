@@ -223,6 +223,29 @@ export function useExtensionDevice(props: Readonly<Props>) {
             values: { value: reading.value },
         })),
     );
+    // Scale the line to the values actually plotted. A rollup's low and high
+    // describe the whole bucket, while the line shows its average.
+    const scale = computed(() => {
+        const values = readings.value.map((reading) => reading.value);
+        return values.length
+            ? { low: Math.min(...values), high: Math.max(...values) }
+            : undefined;
+    });
+    const gaps = computed(() => {
+        const result: { start: number; end: number; labels: string[] }[] = [];
+        if (!points.value.length) return result;
+        let start = from.value;
+        for (const end of [
+            ...points.value.map((point) => point.time),
+            to.value,
+        ]) {
+            if (end - start > gapMs.value) {
+                result.push({ start, end, labels: [] });
+            }
+            start = end;
+        }
+        return result;
+    });
     /** Lowest and highest of the range. */
     const extremes = computed(() =>
         readings.value.length === 0
@@ -274,6 +297,8 @@ export function useExtensionDevice(props: Readonly<Props>) {
         from,
         to,
         gapMs,
+        gaps,
+        scale,
         timeFormat,
         points,
         extremes,

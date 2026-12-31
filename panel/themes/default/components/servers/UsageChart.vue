@@ -31,6 +31,8 @@ const props = defineProps<{
     }[];
     /** Top of the scale; the largest value (or stack) shown when not given. */
     max?: number | null;
+    /** Device readings can occupy a narrow range far from zero. */
+    scale?: { low: number; high: number };
     format: (value: number | null) => string;
     timeFormat: Intl.DateTimeFormatOptions;
 }>();
@@ -78,11 +80,37 @@ const bottom = computed(() =>
 
 const x = (time: number) =>
     Math.min(Math.max((time - props.from) / span.value, 0), 1) * WIDTH;
-const y = (value: number) =>
-    HEIGHT -
-    1 -
-    ((Math.min(value, top.value) - bottom.value) / (top.value - bottom.value)) *
-        (HEIGHT - 2);
+const inset = 10;
+const levels = computed(() => {
+    if (!props.scale) return [];
+    const { low, high } = props.scale;
+    if (low === high) return [low];
+    const mid = (low + high) / 2;
+    return new Set([high, mid, low].map(props.format)).size === 3
+        ? [high, mid, low]
+        : [high, low];
+});
+const y = (value: number) => {
+    if (props.scale) {
+        const { low, high } = props.scale;
+        return low === high
+            ? HEIGHT / 2
+            : inset + ((high - value) / (high - low)) * (HEIGHT - 2 * inset);
+    }
+    return (
+        HEIGHT -
+        1 -
+        ((Math.min(value, top.value) - bottom.value) /
+            (top.value - bottom.value)) *
+            (HEIGHT - 2)
+    );
+};
+
+const gridLines = computed(() => {
+    if (props.scale) return levels.value.map(y);
+    const shares = props.max === 100 ? [0, 0.25, 0.5, 0.75] : [0, 0.5];
+    return shares.map((share) => share * HEIGHT + 0.5);
+});
 
 const paths = computed(() =>
     props.series.map((series) => ({
@@ -175,7 +203,22 @@ const hoverX = computed(() => {
 </script>
 
 <template>
-    <div class="grid gap-1">
+    <div
+        class="grid min-w-0 gap-1"
+        :class="{ 'grid-cols-[auto_minmax(0,1fr)] gap-x-3': scale }"
+    >
+        <div
+            v-if="scale"
+            class="grid text-right text-xs text-muted-foreground tabular-nums"
+        >
+            <span
+                v-for="level in levels"
+                :key="level"
+                class="relative col-start-1 row-start-1 -translate-y-1/2 self-start whitespace-nowrap"
+                :style="{ top: `${(y(level) / HEIGHT) * 100}%` }"
+                >{{ format(level) }}</span
+            >
+        </div>
         <div class="relative" :class="{ 'pr-12': max === 100 }">
             <div
                 v-if="max === 100"
@@ -199,19 +242,18 @@ const hoverX = computed(() => {
                 @pointerleave="leave"
             >
                 <line
-                    v-for="share in max === 100
-                        ? [0, 0.25, 0.5, 0.75]
-                        : [0, 0.5]"
-                    :key="share"
+                    v-for="position in gridLines"
+                    :key="position"
                     :x1="0"
                     :x2="WIDTH"
-                    :y1="share * HEIGHT + 0.5"
-                    :y2="share * HEIGHT + 0.5"
+                    :y1="position"
+                    :y2="position"
                     class="stroke-border"
                     stroke-dasharray="3 3"
                     vector-effect="non-scaling-stroke"
                 />
                 <line
+                    v-if="!scale"
                     :x1="0"
                     :x2="WIDTH"
                     :y1="HEIGHT - 0.5"
@@ -288,13 +330,13 @@ const hoverX = computed(() => {
                 />
             </svg>
             <span
-                v-if="max !== 100"
+                v-if="!scale && max !== 100"
                 class="pointer-events-none absolute top-0 left-1 text-xs text-muted-foreground"
                 data-test="usage-chart-top"
                 >{{ format(top) }}</span
             >
             <span
-                v-if="bottom < 0"
+                v-if="!scale && bottom < 0"
                 class="pointer-events-none absolute bottom-0 left-1 text-xs text-muted-foreground"
                 data-test="usage-chart-bottom"
                 >{{ format(bottom) }}</span
@@ -342,8 +384,45 @@ const hoverX = computed(() => {
                 </div>
             </div>
         </div>
-        <div class="flex justify-between text-xs text-muted-foreground">
-            <span v-for="(tick, index) in ticks" :key="index">{{ tick }}</span>
+        <div
+            class="flex justify-between gap-1 text-xs text-muted-foreground"
+            :class="{ 'col-start-2': scale }"
+        >
+            <span
+                v-for="(tick, index) in ticks"
+                :key="index"
+                class="text-center first:text-left last:text-right"
+                :class="{ 'hidden sm:block': scale && index === 1 }"
+            >
+                <span
+                    v-if="
+                        scale &&
+                        timeFormat.timeStyle &&
+                        !timeFormat.dateStyle &&
+                        index !== 1
+                    "
+                >
+                    {{
+                        formatDate(index === 0 ? from : to, {
+                            day: 'numeric',
+                            month: 'short',
+                        })
+                    }}
+                </span>
+                {{ tick }}
+            </span>
+        </div>
+        <div
+            v-if="scale && gaps?.length"
+            class="col-span-2 mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
+        >
+            <span
+                class="inline-block size-3 rounded-sm bg-status-warning-fill/20"
+            ></span>
+            {{ $t('No measurements') }}
+            <span v-if="gaps.length === 1">
+                {{ formatTime(gaps[0].start) }} – {{ formatTime(gaps[0].end) }}
+            </span>
         </div>
     </div>
 </template>

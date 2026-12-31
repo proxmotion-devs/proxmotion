@@ -245,6 +245,9 @@ same type on node B.
     solo within one refresh [lab-17](#lab-17)
 - [ ] **D2** — CPU card on a node whose CPU scales its clock (`mhz` changes between reads) →
   figure moves with it, no error.
+  - 2026-12-30, 1.1.0-rc.4. Two dashboard data snapshots 29 seconds apart showed
+    2299.998 MHz on both nodes without errors. Used MHz changed from 2,502 to 1,104 on
+    one node while its clock stayed fixed. The PVE 9.3.1 status read also gave 2299.998 MHz.
   - **BLOCKED** — nested ESXi lab reports a fixed 2299.998 MHz on every node; needs a host with
     frequency scaling [lab-17](#lab-17)
 - [x] **D3** — Memory card: total and used equal the sum of the nodes' *Summary* figures
@@ -662,6 +665,14 @@ Follow the handoff order. This group requires evidence from the reinstalled lab.
   AlmaLinux 8/9, Rocky 9), Windows Server 2022, FreeBSD 14/15; *Copy to a node* of one
   template; a copy to a storage of another type refused before cloning; a copy whose clone
   fails deletes only its clone.
+  - 2026-12-30, 1.1.0-rc.4, PVE 9.3.1. `build-templates.sh` imported ten checksum-verified
+    upstream cloud images on local LVM-thin. Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04,
+    AlmaLinux 8 and 9, Rocky 9 and FreeBSD 14.4 and 15.1 all had a base disk, a cloud-init
+    drive and the template flag. Removed the ten trial templates after inspection. This covered
+    import only. Guest customization, boot and Windows Server 2022 were outside this run.
+    Against a live Ubuntu template and an available ZFS pool on another node, the initial
+    eligibility check passed and TemplateCopier's storage check rejected LVM-thin to ZFS.
+    Called the checks directly with read-only access. No clone was requested.
   - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1 cluster: Copy to a node of tpl-ubuntu-24.04 (9001,
     LVM-thin) to node B local-lvm succeeded (VM 9002 template, base-9002-disk-1); copy to the shared
     cephvm refused before cloning (needs no copy); a copy to node C whose migration was stopped
@@ -948,6 +959,11 @@ Use disposable guests in a test lab.
   - **VERIFIED** — Degraded ZFS detected, log mail generated and storage returned to OK. [lab-16](#lab-16)
 - [ ] **T10** — `build-templates.sh` with `CPU=x86-64-v3` on an AVX2 node and on one without
   → created / refused with the message.
+  - 2026-12-30, 1.1.0-rc.4. On an AVX2 PVE 9.3.1 node the script built a Debian 13
+    cloud template on local LVM-thin. The config showed `cpu: x86-64-v3`, the cloud-init
+    drive, the agent flag and `template: 1`. In a separate QEMU guest with a Nehalem CPU
+    the script's unmodified `check_cpu` function exited 1 with “This node's CPU has no avx2”.
+    Only that function ran there. The complete script on a non-AVX2 PVE node remains open.
   - **PARTIALLY_VERIFIED** — 2026-12-17 PVE 9.3.1 (node A, Xeon E5-2697 v4: AVX2, no AVX-512):
     build-templates.sh with CPU=x86-64-v3 built tpl-t10test (cpu x86-64-v3, agent, cloud-init drive,
     template); a linked clone booted and its guest saw avx2. The refusal path checked with
@@ -1324,6 +1340,29 @@ Use disposable guests in a test lab.
     diskread/diskwrite, uptime present [lab-17](#lab-17)
 - [ ] **U2** — The scheduler running `usage:collect` every 5 min, `servers:stats` every 10 s,
   `nodes:stats` every 10 s on a real install over days → no gaps in usage history.
+  - **Gaps observed** in a 2026-12-30 review of the development stack on 1.1.0-rc.4. Each of three trial servers
+    had 354 raw samples in 353 five-minute slots from Dec 29 17:10 to Dec 30 22:35 (panel time).
+    The scheduler log jumps from 01:51:37 to 02:00:07 for usage collection. The 01:55 slot
+    was still marked `paused` and unrecovered, with a retry pending. Two samples fell in
+    the 02:00 slot. The longest interval was 510 s. In a separate 30-minute log window
+    6 usage, 159 server stats and 166 node stats runs finished. Continuous coverage remains open.
+  - **Cause traced on 2026-12-31** (panel timestamps, UTC). The 510 s gap on Dec 30
+    preceded rc.4 and the slow-node fix in #539. During a NAS cable change both PVE nodes
+    logged NFS timeouts. Their status updates took about 133 s. Scheduler heartbeats
+    continued every minute. The 01:55 sync took 5 min 35 s, compared with 6 s at 01:45 and
+    02:20. The scheduler runs `infra:sync` before `usage:collect` in the same foreground
+    sequence. At 02:00 the overlap lock let the next run skip the busy sync and record a
+    sample at 02:00:08, after the previous sample at 01:51:38. The delayed run recorded
+    another at 02:02:02. The cluster API answered the VM resource requests with HTTP 200.
+    Thus the storage outage exposed a scheduling delay. The `paused` label records a missed
+    slot and does not establish a host shutdown. After recovery, all three servers had one
+    sample in each of 465 five-minute slots from Dec 30 02:20 through Dec 31 17:00
+    (maximum interval 341 s). No outage was repeated on rc.4.
+  - **Isolated scheduler check, 2026-12-31** — With #549 and an empty SQLite database,
+    an eight-second delay before the sync let the scheduled `usage:collect` finish in 0.46 s
+    while the sync lock was held. A second sync attempt was suppressed. The first finished
+    and released the lock. This checks process scheduling only. The rc.4 observations above
+    predate deployment of the fix.
   - **PARTIALLY_VERIFIED** — 2026-12-17 dev stack on Docker Desktop: in 12 min the scheduler ran
     nodes:stats 144×, servers:stats 140× (every 5 s slot of the 10 s runs), usage:collect 4×,
     infra:sync 4×, apps:poll 24×; c1b had 194 usage samples 12-16 23:50..12-17 15:15 with no gap
@@ -1393,9 +1432,11 @@ Use disposable guests in a test lab.
     marker (no second backup), requirement checks, Nothing to migrate, caches, queue/Reverb restart
     signals, panel live, current -> 1.0.4-beta.2, all six units active (worker restarted once),
     HTTPS 200 via the TLS proxy [lab-17](#lab-17)
-- [ ] **I3** — `proxmotion upgrade --compose` → all images pulled with the target tag.
-  - **BLOCKED** — Needs accessible tagged GHCR images. Automated updater tests do not establish a real Compose
-    upgrade. [tag-103](#tag-103) [PR #87](https://github.com/proxmotion-devs/proxmotion/pull/87)
+- [x] **I3** — `proxmotion upgrade --compose` → all images pulled with the target tag.
+  - 2026-12-30, isolated production Compose project, local registry, 1.1.0-rc.3 to 1.1.0-rc.4.
+    The CLI pulled the panel, nginx, console proxy and updater with the rc.4 tag. All four ran
+    with that tag, the web container reported rc.4 and nginx returned 200 for `/up`. Images were
+    built locally from the release archives. Published GHCR images remain under I4.
 - [ ] **I4** — Docker: pull the published images (once public on GHCR) and upgrade between two
   published versions.
   - **BLOCKED** — Public pull access and two published image versions are required. Local builds are a
@@ -2481,8 +2522,13 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   difference, *System health* warns, live figures and graphs end at the real time, a two-factor
   code and a console session work.
   - **VERIFIED** — 2026-12-22, 1.0.8-beta.5 candidate.
-- [ ] **IT2** — The host's clock is set right while the panel runs: the correction ends within a
+- [x] **IT2** — The host's clock is set right while the panel runs: the correction ends within a
   second, no queued job, session or traffic sample is lost or counted twice.
+  - 2026-12-30, 1.1.0-rc.4, isolated QEMU VM, PHP 8.4 and SQLite. With a seeded +42 s
+    measurement, correcting the guest clock dropped the offset to zero within 33 ms in
+    the same panel process. The file session retained its ID and value. Three database jobs
+    ran in order once each, with none pending. UsageCollector stored two samples from
+    synthetic Proxmox counters and counted the exact deltas (1,000 bytes in, 2,000 out).
   - **PARTIALLY_VERIFIED** — 2026-12-23, 1.0.8, development Compose stack: the host was set right by
     42 seconds while the panel ran, and the next measurement showed 0.2 seconds. Jobs, sessions and
     traffic samples around that moment were not compared.
@@ -2617,6 +2663,10 @@ Updates from the panel with Docker Compose (1.0.8-beta.6, ADR 0072):
   used twice was refused, and other paths answered 404. With the panel limited to another address, its
   sign-in page answered 403 while the link still delivered the archive with the same checksum.)
 - [ ] **DA2** — `install.sh --download-domain` on a native install, with and without Let's Encrypt.
+  Fresh install on 2026-12-30, 1.1.0-rc.4 release archive, Debian 13 systemd container, HTTP.
+  The download host served `/login` (200) until its URL was saved in panel settings. Then
+  `/login`, `/admin` and `/api/v1/servers` returned 404 there and an unsigned download path
+  returned 403. The panel host still served `/login` (200). Let's Encrypt remains open.
   Partial (2026-12-24, Debian 13 systemd container, without Let's Encrypt): 1.0.8 upgraded to the
   published 1.0.9-beta.1 with `--archive` and `--download-domain` in 28 s (both migrations, seven services
   active, the `smbclient` extension loaded). Once the address was saved on *Panel settings*, the sign-in
@@ -2883,23 +2933,65 @@ three-node cluster, unless noted.
 - [x] ~~**EX7** — *Delete history* in a browser, and a device that answers with another certificate.~~ (2026-12-29, 1.1.0-beta.28. The
   device was refused, kept its last good reading and recovered with its own certificate.)
 - [ ] **EX8** — Several slow devices next to each other over a day. Tests cover the claims.
-- [ ] **EX9** — The catalog signed by its workflow, downloaded by a panel, and an extension installed and updated
-  from it. Tests cover it with a signature `ssh-keygen` made. The download of the signed catalog passed on 2026-12-29.
+  Started on 2026-12-30, 1.1.0-rc.4, isolated Compose stack. Three TLS fixtures each delayed
+  both responses by three seconds. The first collection recorded three successful readings
+  six seconds apart. After 20 minutes each fixture had five successful readings and five raw
+  history rows. All three reached seven successful readings, with intervals of 299 to 351 seconds.
+  In the first 15 hours each fixture recorded 180 raw readings. Two answered every time.
+  The first answered 179 times. At 05:41:01 on Dec 31 (panel time) it missed one reading.
+  The fixture logged a broken pipe on its second response 27 seconds after the first,
+  beyond the 20-second request timeout. The next reading succeeded. By 17:01 on Dec 31,
+  672 of 673 readings had succeeded across the three fixtures. A full day is still required.
+- [x] **EX9** — On 2026-12-30 the isolated 1.1.0-rc.4 panel fetched and verified the published
+  signed catalog. Its catalog and installation services downloaded and installed QNAP NAS 0.2.0
+  and updated it to 0.3.0 (package digest prefixes `e0fb5543a604` and `4eb313da0770`).
+  No appliance was connected to this installation.
+  On 2026-12-31 the isolated Docker test runner omitted the repository catalog, skipping the
+  catalog validation test. Including `extensions/catalog.json` brought the extension and energy
+  suites to 157 passing tests with no skips (1,900 assertions).
 - [x] ~~**EX10** — Trust withdrawn from a publisher and given again in a browser.~~ (2026-12-29, development stack,
   all three themes: the extension stopped and ran again.)
 - [ ] **EX11** — A device gets worse, stops answering and recovers: *Devices*, the dashboard, the bell, the node page,
   the report and one message each by email and chat. Tests cover it with faked delivery.
+  Read-only review on 2026-12-30, 1.1.0-rc.4, Hardware monitor 0.4.2. One iDRAC had 70 missed
+  readings out of 254, up to 39 consecutive misses and 15 returns to an answered reading.
+  Six reading alerts were resolved, with no associated deliveries. The Devices and report data
+  initially showed both controllers answering. After the other controller missed a reading,
+  both views reported one unreachable controller. The dashboard and bell each flagged one device.
+  After the 22:53 reading, both controllers were OK in the list and report and both alert counts
+  returned to zero. These checks used the panel's read models. Neither controller was linked
+  to a node. No failure was induced. The node page, worsening hardware health and delivery remain open.
 - [ ] **EX12** — Going back to the version before an update with a real device, and a panel upgrade with an extension
   that does not fit the new version: named before and after, the panel working without it. Tests cover both with faked devices.
   Going back in a browser passed on 2026-12-29 (development stack, a small TLS device, read again afterwards).
 - [x] ~~**EX13** — A panel backup with extensions restored on another host: the files written again and the devices
   read.~~ (2026-12-29, 1.1.0-beta.28, see EX5. The saved password was kept; with another address it was asked for again.)
+- [x] **EX14** — Device history labels, scale and missing samples (2026-12-31).
+  Replayed 24 hours of stored rc.4 data through the updated default chart in isolated Chrome
+  at 360 and 1,080 px, in Turkish. The 5,400–5,520 rpm fan readings used the available height.
+  Labels cleared the plot by 12 px, with no horizontal overflow. Power ranged from 12 to 169 W.
+  The 12,529 s gap showed no measurement under the pointer. Uptime fell from 2,173,587 to
+  554 seconds across an 893 s gap. Both gaps stayed visible, with their times below the chart.
+  A separate fixture kept a constant 480 rpm centred. No device settings changed.
+  Both default and Compass builds passed. The default frontend suite passed 771 tests.
+  The two Compass-only cases ran with Compass in a separate 13-test run, all passing.
+  After updating only the development stack's frontend, checked the served assets against
+  the builds for all three themes. The old chart asset still returned HTTP 200. In Chrome,
+  the served default chart with 283 recorded fan readings spanned 140 px for 5,400–5,520 rpm.
+  Before the update a fixture with that same range spanned 3.4 px. At 390 px wide the chart
+  showed the missing uptime interval and kept all three labels clear of the line.
 
 ### 20.2aa Energy (ADR 0110)
 
 Automated tests cover constant power, resets, gaps, days and changes of the clock, tariffs, permissions and scope.
 
 - [ ] **EN1** — A server's BMC read for a day: the estimate compared with a metered power strip, and the coverage with the readings that were missed.
+  - 1.1.0-rc.4, Dec 30 noon to Dec 31 noon 2026 (UTC). Recomputed coverage and energy from
+    two iDRACs' raw watt readings. Both matched the 24 hourly totals. One missed response
+    in 282 still left valid readings within 15 minutes of each other (86,400 s, 6.806694 kWh).
+    The other missed 39 of 283. One interval exceeded 15 minutes and spanned four hourly
+    buckets. Excluding its 12,529 s left 73,871 s and 2.896564 kWh. A metered strip comparison
+    remains open.
 - [ ] **EN2** — A device with a cumulative meter: a panel outage of an hour counted, shown as uncertain, and a restart of the device shown as a reset.
 - [ ] **EN3** — A month's cost compared with the provider's invoice for the same feed.
 - [x] **EN4** — The migration and a day of accounting on MariaDB with the installer's narrow database privileges.
@@ -2915,12 +3007,17 @@ revoked through it. The extensions were run against recorded answers.
   Passed on 2026-12-29 (1.1.0-beta.20, development stack).
 - [ ] **EC2** — The hardware monitor against a real iDRAC, iLO and XClarity controller.
   Also a real IMM2: signing in and out, a firmware with the session token, wrong passwords and full sessions.
+  On 2026-12-30, 1.1.0-rc.4, Hardware monitor 0.4.2, two successful iDRAC8 readings
+  showed 27 parts (24 OK, three unknown, no memory) and 55 parts (53 OK, two unknown,
+  16 memory components). The unknown parts were four RAID components and one system component.
   Partly (2026-12-29): the answers of an x3650 M4 were compared in its web interface (power, temperatures, fans,
   power supplies, disks) and its response times measured: 61 seconds for the temperatures, at most about three
   for the others. Two iDRAC8 controllers read by
   the panel (2026-12-30, 0.4.2): 56 parts in 56 seconds on one; the other answers slowly, 26 parts in 255 seconds,
   without its memory. Open: iLO, XClarity and an IMM2 read by the panel.
 - [ ] **EC3** — QNAP NAS against a real QTS device: the state codes of volumes, two-step verification and signing out.
+  2026-12-30, 1.1.0-rc.4, QNAP NAS 0.3.0. Both volumes in the TS-431P reading had state
+  code 0 and health OK. The saved readings did not establish two-step verification or sign-out.
   Partly (2026-12-30): a TS-431P with QTS 5.2.11 read by the panel with healthy disks, pools and volumes. Open: other
   states and two-step verification.
 
@@ -2933,6 +3030,10 @@ was run against recorded answers.
   device), with the notification (open).
 - [ ] **HH2** — The hardware log and fan redundancy of a real iDRAC, iLO and XClarity controller: which log is chosen,
   the order of its entries and later pages.
+  2026-12-30, 1.1.0-rc.4, Hardware monitor 0.4.2. Two iDRAC8 readings had 30 and nine
+  events respectively. All had timestamps in descending order, including ties in the first log.
+  Fan redundancy was OK in both, with modes Failover and N+m. The saved events do not identify
+  the source log or prove pagination. Other controller families remain open.
 
 ### 20.2ad Storages and availability of devices (ADR 0109 §16)
 
@@ -2943,6 +3044,12 @@ Automated tests cover the relation by address and by hand, permissions, missed r
 - [ ] **NR2** — A real NAS that serves NFS or SMB to Proxmox: its storages, and both sides while it is off.
   Partly (2026-12-30): NFS from a QNAP, with the nodes cut off from it (§20.2aj). The NAS itself stayed on.
 - [ ] **NR3** — QNAP on a real TS-431, TS-431+ or TS-431P: sign-in, model, firmware, uptime, capacity.
+  2026-12-30, 1.1.0-rc.4, QNAP NAS 0.3.0. The panel's scheduled TS-431P reading showed
+  QTS 5.2.11, 2,173,587 seconds of uptime, used and free bytes for both volumes, 1.2% and
+  14.7% used, and a 1,000 Mbit/s link. The existing sign-in was left untouched.
+  The 22:37 and 22:42 readings went unanswered. At 22:47 the next scheduled reading succeeded,
+  the failure count returned to zero and both volumes and both pools were healthy. These are
+  management readings. They do not establish file share availability during the gap.
   Partly (2026-12-30): a TS-431P with 0.3.0, also the speed of its network ports. Open: the other two models.
 
 ### 20.2ae The storage of a QNAP (ADR 0109 §17)
@@ -2951,6 +3058,8 @@ The extension was run against recorded answers written for the tests: pools, a r
 replaced or moved, and parts that were not read.
 
 - [ ] **QS1** — A real NAS with storage pools: whether it answers the page of its pools, their use and state numbers.
+  2026-12-30, 1.1.0-rc.4, QNAP NAS 0.3.0. The TS-431P reading contained two separate
+  pool figures (7.1% and 18.3% used), both with state code 0 and health OK. Other states remain open.
   Partly (2026-12-29): the answers of a TS-431P with QTS 5.2.11 and two pools fit the extension. Read by the panel on 2026-12-30: healthy
   pools only.
 - [ ] **QS2** — A disk taken out of a real NAS and put back: missing, degraded, rebuilding with its progress, ready.
@@ -3030,6 +3139,26 @@ keeps its datastore on the NAS.
   empty entry was left, and no lock.
 - [ ] **QB7** — SMB and iSCSI from a real NAS.
 - [ ] **QB8** — The same with the NAS at 1 Gbit/s and servers with large disks.
+
+### Follow-up on the panel modules branch (2026-12-30)
+
+These checks used the 1.1.0-rc.4 development build at `5aef9a17`, with a disposable owner and SQLite.
+
+- [x] **MD3** — Chrome loaded Server summary behind nginx on both Debian 13 (systemd container,
+  native PHP 8.4 FPM and the installer's nginx templates) and Compose (PHP 8.5 FPM and the production
+  nginx template). The frame and the summary API returned 200. The frame showed the empty server
+  list and the shared note field. The Debian setup was assembled manually.
+- [x] **MD4** — Updated the Compose module with a Vue 3.5.44 ES bundle built by Vite. Chrome rendered
+  the result of the frame's GET request, `Vue summary 200 complete=true`. The library build needed
+  `publicDir: false` to omit unrelated panel assets and a build-time value for `process.env.NODE_ENV`.
+
+### Compose upgrade button (2026-12-30)
+
+- [ ] **UB3** — In a disposable 1.1.0-rc.3 stack with the rebuilt rc.4 frontend, the panel verified
+  a fresh backup and passed preflight. Chrome submitted the upgrade to rc.4 and showed *Queued*.
+  The updater failed and rc.3 stayed live. Repeating its command with `--verify-images` identified
+  the local console proxy image as a mismatch against the signed release list. A successful button
+  upgrade still needs matching published images. The separate CLI run is recorded under I3.
 
 ### 20.3 Totals with the audit
 
