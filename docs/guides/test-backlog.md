@@ -1356,7 +1356,7 @@ Use disposable guests in a test lab.
     another at 02:02:02. The cluster API answered the VM resource requests with HTTP 200.
     Thus the storage outage exposed a scheduling delay. The `paused` label records a missed
     slot and does not establish a host shutdown. After recovery, all three servers had one
-    sample in each of 422 five-minute slots from Dec 30 02:20 through Dec 31 13:25
+    sample in each of 432 five-minute slots from Dec 30 02:20 through Dec 31 14:15
     (maximum interval 341 s). No outage was repeated on rc.4.
   - **Isolated scheduler check, 2026-12-31** — With #549 and an empty SQLite database,
     an eight-second delay before the sync let the scheduled `usage:collect` finish in 0.46 s
@@ -2940,11 +2940,15 @@ three-node cluster, unless noted.
   In the first 15 hours each fixture recorded 180 raw readings. Two answered every time.
   The first answered 179 times. At 05:41:01 on Dec 31 (panel time) it missed one reading.
   The fixture logged a broken pipe on its second response 27 seconds after the first,
-  beyond the 20-second request timeout. The next reading succeeded. A full day is still required.
+  beyond the 20-second request timeout. The next reading succeeded. By 14:16 on Dec 31,
+  573 of 574 readings had succeeded across the three fixtures. A full day is still required.
 - [x] **EX9** — On 2026-12-30 the isolated 1.1.0-rc.4 panel fetched and verified the published
   signed catalog. Its catalog and installation services downloaded and installed QNAP NAS 0.2.0
   and updated it to 0.3.0 (package digest prefixes `e0fb5543a604` and `4eb313da0770`).
   No appliance was connected to this installation.
+  On 2026-12-31 the isolated Docker test runner omitted the repository catalog, skipping the
+  catalog validation test. Including `extensions/catalog.json` brought the extension and energy
+  suites to 157 passing tests with no skips (1,900 assertions).
 - [x] ~~**EX10** — Trust withdrawn from a publisher and given again in a browser.~~ (2026-12-29, development stack,
   all three themes: the extension stopped and ran again.)
 - [ ] **EX11** — A device gets worse, stops answering and recovers: *Devices*, the dashboard, the bell, the node page,
@@ -2962,6 +2966,15 @@ three-node cluster, unless noted.
   Going back in a browser passed on 2026-12-29 (development stack, a small TLS device, read again afterwards).
 - [x] ~~**EX13** — A panel backup with extensions restored on another host: the files written again and the devices
   read.~~ (2026-12-29, 1.1.0-beta.28, see EX5. The saved password was kept; with another address it was asked for again.)
+- [x] **EX14** — Device history labels, scale and missing samples (2026-12-31).
+  Replayed 24 hours of stored rc.4 data through the updated default chart in isolated Chrome
+  at 360 and 1,080 px, in Turkish. The 5,400–5,520 rpm fan readings used the available height.
+  Labels cleared the plot by 12 px, with no horizontal overflow. Power ranged from 12 to 169 W.
+  The 12,529 s gap showed no measurement under the pointer. Uptime fell from 2,173,587 to
+  554 seconds across an 893 s gap. Both gaps stayed visible, with their times below the chart.
+  A separate fixture kept a constant 480 rpm centred. No device settings changed.
+  Both default and Compass builds passed. The default frontend suite passed 771 tests.
+  The two Compass-only cases ran with Compass in a separate 13-test run, all passing.
 
 ### 20.2aa Energy (ADR 0110)
 
