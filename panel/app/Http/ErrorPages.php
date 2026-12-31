@@ -52,8 +52,8 @@ final class ErrorPages
             return response('', $status, ['Cache-Control' => 'no-store', 'Access-Control-Allow-Origin' => '*', 'X-Content-Type-Options' => 'nosniff']);
         }
         if ($request->routeIs('admin.modules.call')) {
-            $status = $status === 419 ? 403 : $status;
             $message = match ($status) {
+                419 => __('The page expired. Please try again.'),
                 403 => __('You cannot call this module route.'),
                 404 => __('Not found.'),
                 429 => __('Too many requests. Wait a moment and try again.'),

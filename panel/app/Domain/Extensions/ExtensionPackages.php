@@ -195,12 +195,17 @@ final class ExtensionPackages
         $files = [];
         $total = 0;
         foreach ($this->list($directory) as $name => $path) {
-            $total += (int) filesize($path);
-            if (count($files) >= self::MAX_FILES + 2 || filesize($path) > self::MAX_FILE || $total > self::MAX_TOTAL
+            $size = @filesize($path);
+            if ($size === false || count($files) >= self::MAX_FILES + 2 || $size > self::MAX_FILE || $total + $size > self::MAX_TOTAL
                 || (! in_array($name, [self::LIST, self::SIGNATURE], true) && ! self::allowed($name))) {
                 throw new InvalidExtension(['The files of the extension were changed.']);
             }
-            $files[$name] = File::get($path);
+            $total += $size;
+            $content = rescue(fn () => File::get($path), report: false);
+            if (! is_string($content)) {
+                throw new InvalidExtension(['The files of the extension are missing.']);
+            }
+            $files[$name] = $content;
         }
         if (! isset($files[self::LIST])) {
             throw new InvalidExtension(['The files of the extension are missing.']);

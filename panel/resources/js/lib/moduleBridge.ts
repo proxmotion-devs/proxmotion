@@ -33,6 +33,7 @@ export type ModuleBridgeOptions = {
     toast: (tone: ToastTone, text: string) => void;
     resize: (height: number) => void;
     onReady?: () => void;
+    onEntry?: (loaded: boolean) => void;
     reload?: () => void;
 };
 
@@ -418,6 +419,10 @@ export function createModuleBridge(options: ModuleBridgeOptions): ModuleBridge {
         }
 
         switch (raw.type) {
+            case 'entry':
+                if (typeof raw.loaded === 'boolean')
+                    options.onEntry?.(raw.loaded);
+                return;
             case 'request':
                 handleRequest(port, signal, raw);
                 return;

@@ -10,6 +10,7 @@ use App\Domain\Extensions\ModuleFiles;
 use App\Domain\Extensions\Modules;
 use App\Domain\Extensions\ModuleStore;
 use App\Domain\Settings\PanelSettings;
+use App\Http\ErrorPages;
 use App\Models\AuditLog;
 use App\Models\Extension;
 use App\Models\ExtensionPublisher;
@@ -17,7 +18,10 @@ use App\Models\ModuleValue;
 use App\Models\Role;
 use App\Models\Server;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Route;
+use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -92,6 +96,7 @@ class ModuleTest extends ExtensionTestCase
 
                     return new ModuleResponse(match ($id) {
                         'user' => $panel->user(),
+                        'shapes' => [(object) [], (object) ['first', 'second'], []],
                         'inventory' => [$panel->servers(), $panel->nodes(), $panel->clusters(), $panel->locations()],
                         'servers' => $panel->servers(['status' => 'active']),
                         'big' => str_repeat('x', 2097153),
@@ -120,6 +125,22 @@ class ModuleTest extends ExtensionTestCase
     private function asset(Extension $extension): string
     {
         return route('module-files', [ModuleFiles::token($extension, auth()->user()), 'ui/app.js'], false);
+    }
+
+    public function test_the_bridge_can_distinguish_expiry_from_denied_access(): void
+    {
+        $request = Request::create(self::API.'/notes/example', 'POST');
+        $request->setRouteResolver(fn () => (new Route('POST', '/', []))->name('admin.modules.call'));
+        $response = ErrorPages::respond(response('', 419), new TokenMismatchException, $request);
+        $this->assertSame(419, $response->getStatusCode());
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+    }
+
+    public function test_json_objects_and_lists_keep_their_shape_in_module_responses(): void
+    {
+        $this->install($this->module());
+        $this->getJson(self::API.'/read/shapes')->assertOk()
+            ->assertSee('[{},{"0":"first","1":"second"},[]]', false);
     }
 
     public function test_the_built_in_roles_and_menu_query_count(): void

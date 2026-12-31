@@ -11,6 +11,7 @@ import {
 } from 'vue';
 import { toast } from 'vue-sonner';
 import { useAppearance } from '@/composables/useAppearance';
+import { usePermissions } from '@/composables/usePanelContext';
 import {
     createModuleBridge,
     type ModuleAppearance,
@@ -197,6 +198,7 @@ export function useModulePage(
     frameRef: Ref<HTMLIFrameElement | null | undefined>,
 ) {
     const inertiaPage = usePage();
+    const { can } = usePermissions();
     const { resolvedAppearance } = useAppearance();
     const state = ref<ModuleFrameState>('loading');
     const height = ref(INITIAL_HEIGHT);
@@ -277,9 +279,11 @@ export function useModulePage(
             resize: (nextHeight) => {
                 height.value = nextHeight;
             },
-            onReady: () => {
+            onEntry: (loaded) => {
+                if (state.value !== 'loading') return;
                 clearHandshakeTimer();
-                state.value = 'ready';
+                state.value = loaded ? 'ready' : 'failed';
+                if (!loaded) stopBridge();
             },
         });
     }
@@ -291,14 +295,21 @@ export function useModulePage(
             props.page.title,
             props.page.path,
             currentPageHref(props),
+            props.pages[0]?.href,
+            can('extensions.view'),
         ],
         () => {
             setLayoutProps({
                 breadcrumbs: [
-                    { title: 'Extensions', href: extensionsIndex() },
+                    ...(can('extensions.view')
+                        ? [{ title: 'Extensions', href: extensionsIndex() }]
+                        : []),
                     {
                         title: props.module.name,
-                        href: { url: props.base, method: 'get' },
+                        href: {
+                            url: props.pages[0]?.href ?? currentPageHref(props),
+                            method: 'get',
+                        },
                         literal: true,
                     },
                     {

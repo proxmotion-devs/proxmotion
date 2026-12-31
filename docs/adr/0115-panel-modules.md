@@ -1,7 +1,7 @@
 # ADR 0115 — Panel modules
 
-- **Status** Phase 1 (§8) built on 2026-12-30 for [#546](https://github.com/proxmotion-devs/proxmotion/issues/546). It ships after
-  1.1.0. Phase 1 is what this ADR decides in detail.
+- **Status** Phase 1 (§8) built on 2026-12-30 for [#546](https://github.com/proxmotion-devs/proxmotion/issues/546).
+  The maintainers included it in 1.1.0-rc.5. Phase 1 is what this ADR decides in detail.
 
 ## 1. What a module is
 

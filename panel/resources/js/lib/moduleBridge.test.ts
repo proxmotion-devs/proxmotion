@@ -555,6 +555,10 @@ describe('createModuleBridge', () => {
         const fakeWindow: Record<string, unknown> = {
             parent: parentMock,
             document: {
+                addEventListener(type: string, fn: (event: Event) => void) {
+                    if (!listeners.has(type)) listeners.set(type, new Set());
+                    listeners.get(type)?.add(fn);
+                },
                 documentElement: docEl,
                 body: bodyEl,
                 getElementById: (id: string) => (id === 'app' ? appEl : null),
@@ -653,6 +657,15 @@ describe('createModuleBridge', () => {
             }
         };
 
+        for (const fn of listeners.get('error') ?? []) {
+            const event = new Event('error');
+            Object.defineProperty(event, 'target', {
+                value: { id: 'module-entry' },
+            });
+            fn(event);
+        }
+        await tick();
+        expect(received).toContainEqual({ type: 'entry', loaded: false });
         const response = await api.request('get', '/items');
         expect(response).toEqual({ status: 200, data: { items: [1, 2] } });
 

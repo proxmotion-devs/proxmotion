@@ -8,6 +8,7 @@ use App\Domain\Extensions\ExtensionPackages;
 use App\Domain\Extensions\ExtensionProcess;
 use App\Domain\Extensions\InvalidExtension;
 use App\Domain\Extensions\RecordedDevice;
+use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Illuminate\Support\Facades\File;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -61,6 +62,18 @@ class ExtensionPackagesTest extends TestCase
             return $e->getMessage();
         }
         $this->fail('It should have been refused.');
+    }
+
+    public function test_a_file_that_disappears_during_verification_is_reported_as_damage(): void
+    {
+        $directory = $this->packages->unpack($this->packages->read($this->pack()));
+        $original = File::getFacadeRoot();
+        try {
+            File::partialMock()->shouldReceive('get')->once()->andThrow(new FileNotFoundException);
+            $this->assertSame('The files of the extension are missing.', $this->problem(fn () => $this->packages->installed($directory)));
+        } finally {
+            File::swap($original);
+        }
     }
 
     public function test_a_package_is_signed_installed_and_run(): void

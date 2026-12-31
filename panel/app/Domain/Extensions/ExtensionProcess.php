@@ -231,6 +231,10 @@ final class ExtensionProcess
         $buffer = substr($buffer, $end + 1);
         try {
             $message = json_decode($line, true, 64, JSON_THROW_ON_ERROR);
+            // Preserve JSON objects in module responses, including {} and numeric keys.
+            if ($limit === self::MAX_ANSWER && is_array($message) && is_array($message['result']['data'] ?? null)) {
+                $message['result']['data'] = json_decode($line, false, 64, JSON_THROW_ON_ERROR)->result->data;
+            }
         } catch (JsonException) {
             $message = null;
         }

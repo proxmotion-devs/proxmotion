@@ -200,6 +200,14 @@
         enumerable: true,
     });
 
+    // The module can await the bridge before its entry script finishes loading.
+    function entry(event) {
+        if (event.target?.id === 'module-entry') {
+            send({ type: 'entry', loaded: event.type === 'load' });
+        }
+    }
+    document.addEventListener('load', entry, true);
+    document.addEventListener('error', entry, true);
     window.addEventListener('message', onHandshake);
     host.postMessage({ proxmotion: 'module-ready' }, '*');
 })();

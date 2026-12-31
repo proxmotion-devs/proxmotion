@@ -11,6 +11,6 @@
     @if ($style !== null)
         <link rel="stylesheet" crossorigin="anonymous" href="{{ $style }}">
     @endif
-    <script type="module" crossorigin="anonymous" src="{{ $entry }}"></script>
+    <script id="module-entry" type="module" crossorigin="anonymous" src="{{ $entry }}"></script>
 </body>
 </html>

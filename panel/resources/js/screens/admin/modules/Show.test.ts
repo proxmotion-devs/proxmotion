@@ -7,6 +7,7 @@ const { visit, setLayoutProps, pageProps, resolvedAppearance, sonner } =
         visit: vi.fn(),
         setLayoutProps: vi.fn(),
         pageProps: {
+            auth: { user: { permissions: ['extensions.view'] } },
             themeSettings: { css: '' },
             branding: { color: null as string | null },
         },
@@ -101,6 +102,7 @@ function handshake(contentWindow: unknown): MessagePort {
 beforeEach(() => {
     vi.useFakeTimers();
     visit.mockReset();
+    pageProps.auth.user.permissions = ['extensions.view'];
     setLayoutProps.mockReset();
     sonner.success.mockReset();
     sonner.error.mockReset();
@@ -143,6 +145,34 @@ it('sets literal breadcrumbs for the module and page under Extensions', () => {
     scope.stop();
 });
 
+it('links only to accessible pages when the module has no root page', () => {
+    pageProps.auth.user.permissions = ['modules.use'];
+    const scope = effectScope();
+    const { iframe } = makeFrame();
+    scope.run(() => useModulePage(makeProps({ pages: [] }), ref(iframe)));
+    expect(
+        setLayoutProps.mock.calls[0][0].breadcrumbs.map(
+            (item: { href: { url: string } }) => item.href.url,
+        ),
+    ).toEqual(['/admin/modules/ups/reports', '/admin/modules/ups/reports']);
+    scope.stop();
+});
+
+it('offers a retry when the entry script fails after the handshake', async () => {
+    vi.useRealTimers();
+    const scope = effectScope();
+    const { iframe, contentWindow } = makeFrame();
+    const page = scope.run(() => useModulePage(makeProps(), ref(iframe)))!;
+    const port = handshake(contentWindow);
+    expect(page.state.value).toBe('loading');
+    port.postMessage({ type: 'entry', loaded: false });
+    await vi.waitFor(() => expect(page.state.value).toBe('failed'));
+    page.loadAgain();
+    await nextTick();
+    expect(page.state.value).toBe('loading');
+    scope.stop();
+});
+
 it('transitions from loading to failed after 15 s and reloads on loadAgain', async () => {
     const scope = effectScope();
     const { iframe, contentWindow } = makeFrame();
@@ -174,8 +204,8 @@ it('transitions from loading to failed after 15 s and reloads on loadAgain', asy
     expect(page.attempt.value).toBe(1);
     expect(iframe.src).toContain('/admin/modules/ups/-/frame/reports');
 
-    handshake(contentWindow);
-    expect(page.state.value).toBe('ready');
+    handshake(contentWindow).postMessage({ type: 'entry', loaded: true });
+    await vi.waitFor(() => expect(page.state.value).toBe('ready'));
 
     // Advancing past 15 s once ready stays ready.
     vi.advanceTimersByTime(20_000);
@@ -196,7 +226,8 @@ it('navigates only below props.base, updates height, forwards toasts, and syncs 
     });
 
     const port = handshake(contentWindow);
-    expect(page.state.value).toBe('ready');
+    port.postMessage({ type: 'entry', loaded: true });
+    await vi.waitFor(() => expect(page.state.value).toBe('ready'));
     expect(contentWindow.postMessage.mock.calls[0][0].init).toMatchObject({
         locale: 'tr',
         dark: false,
