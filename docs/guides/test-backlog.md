@@ -1347,8 +1347,8 @@ Use disposable guests in a test lab.
     the 02:00 slot. The longest interval was 510 s. In a separate 30-minute log window
     6 usage, 159 server stats and 166 node stats runs finished. Continuous coverage remains open.
   - **Cause traced on 2026-12-31** (panel timestamps, UTC). The 510 s gap on Dec 30
-    preceded rc.4 and the slow-node fix in #539. During the QB5 NAS isolation trial both
-    PVE nodes logged NFS timeouts. Their status updates took about 133 s. Scheduler heartbeats
+    preceded rc.4 and the slow-node fix in #539. During a NAS cable change both PVE nodes
+    logged NFS timeouts. Their status updates took about 133 s. Scheduler heartbeats
     continued every minute. The 01:55 sync took 5 min 35 s, compared with 6 s at 01:45 and
     02:20. The scheduler runs `infra:sync` before `usage:collect` in the same foreground
     sequence. At 02:00 the overlap lock let the next run skip the busy sync and record a
@@ -1356,7 +1356,7 @@ Use disposable guests in a test lab.
     another at 02:02:02. The cluster API answered the VM resource requests with HTTP 200.
     Thus the storage outage exposed a scheduling delay. The `paused` label records a missed
     slot and does not establish a host shutdown. After recovery, all three servers had one
-    sample in each of 432 five-minute slots from Dec 30 02:20 through Dec 31 14:15
+    sample in each of 465 five-minute slots from Dec 30 02:20 through Dec 31 17:00
     (maximum interval 341 s). No outage was repeated on rc.4.
   - **Isolated scheduler check, 2026-12-31** — With #549 and an empty SQLite database,
     an eight-second delay before the sync let the scheduled `usage:collect` finish in 0.46 s
@@ -2940,8 +2940,8 @@ three-node cluster, unless noted.
   In the first 15 hours each fixture recorded 180 raw readings. Two answered every time.
   The first answered 179 times. At 05:41:01 on Dec 31 (panel time) it missed one reading.
   The fixture logged a broken pipe on its second response 27 seconds after the first,
-  beyond the 20-second request timeout. The next reading succeeded. By 14:16 on Dec 31,
-  573 of 574 readings had succeeded across the three fixtures. A full day is still required.
+  beyond the 20-second request timeout. The next reading succeeded. By 17:01 on Dec 31,
+  672 of 673 readings had succeeded across the three fixtures. A full day is still required.
 - [x] **EX9** — On 2026-12-30 the isolated 1.1.0-rc.4 panel fetched and verified the published
   signed catalog. Its catalog and installation services downloaded and installed QNAP NAS 0.2.0
   and updated it to 0.3.0 (package digest prefixes `e0fb5543a604` and `4eb313da0770`).
@@ -2975,6 +2975,11 @@ three-node cluster, unless noted.
   A separate fixture kept a constant 480 rpm centred. No device settings changed.
   Both default and Compass builds passed. The default frontend suite passed 771 tests.
   The two Compass-only cases ran with Compass in a separate 13-test run, all passing.
+  After updating only the development stack's frontend, checked the served assets against
+  the builds for all three themes. The old chart asset still returned HTTP 200. In Chrome,
+  the served default chart with 283 recorded fan readings spanned 140 px for 5,400–5,520 rpm.
+  Before the update a fixture with that same range spanned 3.4 px. At 390 px wide the chart
+  showed the missing uptime interval and kept all three labels clear of the line.
 
 ### 20.2aa Energy (ADR 0110)
 
