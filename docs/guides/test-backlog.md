@@ -1356,7 +1356,7 @@ Use disposable guests in a test lab.
     another at 02:02:02. The cluster API answered the VM resource requests with HTTP 200.
     Thus the storage outage exposed a scheduling delay. The `paused` label records a missed
     slot and does not establish a host shutdown. After recovery, all three servers had one
-    sample in each of 465 five-minute slots from Dec 30 02:20 through Dec 31 17:00
+    sample in each of 529 five-minute slots from Dec 30 02:20 through Dec 31 22:20
     (maximum interval 341 s). No outage was repeated on rc.4.
   - **Isolated scheduler check, 2026-12-31** — With #549 and an empty SQLite database,
     an eight-second delay before the sync let the scheduled `usage:collect` finish in 0.46 s
@@ -2932,16 +2932,18 @@ three-node cluster, unless noted.
   a device had been read; a test draws them in both page sets now.)
 - [x] ~~**EX7** — *Delete history* in a browser, and a device that answers with another certificate.~~ (2026-12-29, 1.1.0-beta.28. The
   device was refused, kept its last good reading and recovered with its own certificate.)
-- [ ] **EX8** — Several slow devices next to each other over a day. Tests cover the claims.
-  Started on 2026-12-30, 1.1.0-rc.4, isolated Compose stack. Three TLS fixtures each delayed
-  both responses by three seconds. The first collection recorded three successful readings
-  six seconds apart. After 20 minutes each fixture had five successful readings and five raw
-  history rows. All three reached seven successful readings, with intervals of 299 to 351 seconds.
-  In the first 15 hours each fixture recorded 180 raw readings. Two answered every time.
-  The first answered 179 times. At 05:41:01 on Dec 31 (panel time) it missed one reading.
-  The fixture logged a broken pipe on its second response 27 seconds after the first,
-  beyond the 20-second request timeout. The next reading succeeded. By 17:01 on Dec 31,
-  672 of 673 readings had succeeded across the three fixtures. A full day is still required.
+- [x] **EX8** — Three slow devices over a day (2026-12-30 to 2026-12-31, 1.1.0-rc.4).
+  In an isolated Compose stack, each TLS fixture delayed both responses by three seconds.
+  First readings arrived at 22:19:43, 22:19:49 and 22:19:55 (panel time). In the 24 hours
+  from each first reading, the devices answered 287/288, 288/288 and 287/287 times,
+  respectively (862/863 in total). No device had two readings in the same five-minute slot.
+  Intervals were 293–358, 299–359 and 299–360 seconds. The third device crossed an extra
+  slot boundary between 20:39:09 and 20:45:09. Its readings continued without a failed request.
+  The first device missed one reading at 05:41:01 on Dec 31. Its second response came
+  27 seconds after the first, beyond the 20-second timeout, and the fixture logged a broken
+  pipe. The next reading succeeded. All 25 hourly buckets per device, including partial
+  hours, matched the raw response counts, averages and extrema. All three answered again
+  after the 24-hour window, at 22:21:13, 22:23:07 and 22:21:07 respectively.
 - [x] **EX9** — On 2026-12-30 the isolated 1.1.0-rc.4 panel fetched and verified the published
   signed catalog. Its catalog and installation services downloaded and installed QNAP NAS 0.2.0
   and updated it to 0.3.0 (package digest prefixes `e0fb5543a604` and `4eb313da0770`).
