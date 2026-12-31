@@ -1340,12 +1340,24 @@ Use disposable guests in a test lab.
     diskread/diskwrite, uptime present [lab-17](#lab-17)
 - [ ] **U2** — The scheduler running `usage:collect` every 5 min, `servers:stats` every 10 s,
   `nodes:stats` every 10 s on a real install over days → no gaps in usage history.
-  - **Gaps observed** on 2026-12-30, 1.1.0-rc.4 development stack. Each of three trial servers
+  - **Gaps observed** in a 2026-12-30 review of the development stack on 1.1.0-rc.4. Each of three trial servers
     had 354 raw samples in 353 five-minute slots from Dec 29 17:10 to Dec 30 22:35 (panel time).
     The scheduler log jumps from 01:51:37 to 02:00:07 for usage collection. The 01:55 slot
     was still marked `paused` and unrecovered, with a retry pending. Two samples fell in
     the 02:00 slot. The longest interval was 510 s. In a separate 30-minute log window
     6 usage, 159 server stats and 166 node stats runs finished. Continuous coverage remains open.
+  - **Cause traced on 2026-12-31** (panel timestamps, UTC). The 510 s gap on Dec 30
+    preceded rc.4 and the slow-node fix in #539. During the QB5 NAS isolation trial both
+    PVE nodes logged NFS timeouts. Their status updates took about 133 s. Scheduler heartbeats
+    continued every minute. The 01:55 sync took 5 min 35 s, compared with 6 s at 01:45 and
+    02:20. The scheduler runs `infra:sync` before `usage:collect` in the same foreground
+    sequence. At 02:00 the overlap lock let the next run skip the busy sync and record a
+    sample at 02:00:08, after the previous sample at 01:51:38. The delayed run recorded
+    another at 02:02:02. The cluster API answered the VM resource requests with HTTP 200.
+    Thus the storage outage exposed a scheduling delay. The `paused` label records a missed
+    slot and does not establish a host shutdown. After recovery, all three servers had one
+    sample in each of 363 five-minute slots from Dec 30 02:20 through Dec 31 08:30
+    (maximum interval 341 s). No outage was repeated on rc.4.
   - **PARTIALLY_VERIFIED** — 2026-12-17 dev stack on Docker Desktop: in 12 min the scheduler ran
     nodes:stats 144×, servers:stats 140× (every 5 s slot of the 10 s runs), usage:collect 4×,
     infra:sync 4×, apps:poll 24×; c1b had 194 usage samples 12-16 23:50..12-17 15:15 with no gap
