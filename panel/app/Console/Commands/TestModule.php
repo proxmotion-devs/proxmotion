@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\File;
 use RuntimeException;
 use Throwable;
 
-#[Signature('modules:test {directory} {path} {--status=200} {--fixtures= : JSON file of ordered call and data pairs}')]
-#[Description('Test one GET route with recorded service replies and no live panel access')]
+#[Signature('modules:test {directory} {path} {--method=GET} {--body= : JSON request body file} {--status=200} {--fixtures= : JSON file of ordered call and data pairs}')]
+#[Description('Test one module route with recorded service replies and no live panel access')]
 final class TestModule extends Command
 {
     public function handle(ExtensionPackages $packages, ExtensionProcess $process): int
@@ -31,7 +31,23 @@ final class TestModule extends Command
                 return self::FAILURE;
             }
             $package = $packages->pack($directory, null, $work.'/test.proxext')['package'];
-            $route = $package->manifest->module?->match('GET', $path);
+            $method = $this->option('method');
+            $module = $package->manifest->module;
+            if (! is_string($method) || ! in_array($method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true) || $module === null) {
+                throw new RuntimeException;
+            }
+            $route = $module->match($method, $path);
+            $bodyFile = $this->option('body');
+            $body = null;
+            if (is_string($bodyFile)) {
+                if (File::size($bodyFile) > 262144) {
+                    throw new RuntimeException;
+                }
+                $body = json_decode(File::get($bodyFile), true, 60, JSON_THROW_ON_ERROR);
+            }
+            if ($route !== null && ! $module->accepts($route['name'], $body)) {
+                throw new RuntimeException;
+            }
             if ($route === null || ! $package->manifest->isSupported()) {
                 throw new RuntimeException;
             }
@@ -61,7 +77,7 @@ final class TestModule extends Command
                     return $pair['data'];
                 }
             };
-            $response = $process->call($work, $package->manifest, $broker, $route, 'GET', null);
+            $response = $process->call($work, $package->manifest, $broker, $route, $method, $body);
             if ((string) $response['status'] !== $this->option('status') || $broker->fixtures !== []) {
                 throw new RuntimeException;
             }

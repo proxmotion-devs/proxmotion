@@ -48,6 +48,15 @@ class ModuleTest extends ExtensionTestCase
         $this->artisan("modules:test $dir /unknown")->assertFailed();
     }
 
+    public function test_management_route_can_be_tested_with_an_offline_body(): void
+    {
+        $this->module(automation: true);
+        $file = $this->work.'/request.json';
+        File::put($file, '{"event":"configured"}');
+        $this->artisan('modules:test', ['directory' => $this->work.'/source', 'path' => '/setup', '--method' => 'POST', '--body' => $file, '--status' => '204'])->assertSuccessful();
+        $this->artisan('modules:test', ['directory' => $this->work.'/source', 'path' => '/setup', '--method' => 'GET'])->assertFailed();
+    }
+
     private const string BASE = '/admin/modules/sample-sensors';
 
     private const string API = self::BASE.'/-/api';
@@ -57,7 +66,7 @@ class ModuleTest extends ExtensionTestCase
     private const array PERMISSIONS = ['servers.view', 'nodes.view', 'clusters.view', 'locations.view'];
 
     /** @param list<string> $permissions */
-    private function module(array $permissions = self::PERMISSIONS, string $version = '1.0.0', bool $automation = false, bool $placed = false): UploadedFile
+    private function module(array $permissions = self::PERMISSIONS, string $version = '1.0.0', bool $automation = false, bool $placed = false, bool $typed = false): UploadedFile
     {
         $dir = $this->work.'/source';
         $manifest = json_decode(File::get($dir.'/extension.json'), true);
@@ -146,7 +155,7 @@ class ModuleTest extends ExtensionTestCase
                 ['name' => 'read', 'method' => 'GET', 'path' => '/read/{id}'],
                 [...($placed ? ['billing' => true] : []), 'name' => 'server', 'method' => 'GET', 'path' => '/server/{id}'],
                 ['name' => 'manage', 'method' => 'GET', 'path' => '/manage/{id}', 'manage' => true],
-                ['name' => 'save', 'method' => 'POST', 'path' => '/notes/{id}', 'manage' => true],
+                [...($typed ? ['input' => ['value' => 'string'], 'requires' => ['nodes.view']] : []), 'name' => 'save', 'method' => 'POST', 'path' => '/notes/{id}', 'manage' => true],
                 ['name' => 'delete', 'method' => 'DELETE', 'path' => '/notes/{id}', 'manage' => true],
             ],
             'pages' => [
@@ -445,6 +454,19 @@ class ModuleTest extends ExtensionTestCase
         }
         $this->signIn(User::factory()->withTwoFactor()->withPermissions(['modules.use'])->create());
         $this->getJson(self::API.'/read/servers')->assertForbidden();
+    }
+
+    public function test_typed_routes_reject_invalid_input_before_running_the_handler(): void
+    {
+        $this->install($this->module(typed: true));
+        $this->postJson(self::API.'/notes/typed', ['value' => 1])->assertUnprocessable();
+        $this->postJson(self::API.'/notes/typed', ['value' => 'ok', 'extra' => true])->assertUnprocessable();
+        $this->postJson(self::API.'/notes/typed', [])->assertUnprocessable();
+        $this->assertDatabaseCount('module_values', 0);
+        $this->postJson(self::API.'/notes/typed', ['value' => 'ok'])->assertJsonPath('status', 201);
+        $this->getJson(self::API.'/read/typed')->assertJsonPath('data', 'ok');
+        $this->signIn(User::factory()->withTwoFactor()->withPermissions(['modules.use', 'modules.act'])->create());
+        $this->postJson(self::API.'/notes/typed', ['value' => 'denied'])->assertForbidden();
     }
 
     public function test_only_manage_routes_write_and_the_log_has_no_inputs(): void

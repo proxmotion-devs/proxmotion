@@ -22,7 +22,7 @@ php artisan extensions:check /tmp/my-report-1.0.0.proxext
 ```
 
 Use `--new-key` only once. Check the publisher fingerprint independently.
-`modules:test` packs the source in a temporary directory and calls one GET route in
+`modules:test` packs the source in a temporary directory and calls one module route in
 the module process. It expects status 200 unless given `--status`. Fixtures contain
 ordered pairs of `call` and `data`. Unexpected calls and unconsumed replies fail the test.
 No real inventory, private store, credentials or network are supplied to the handler.
@@ -106,3 +106,23 @@ Modules have no direct application container, SQL, Eloquent, credentials or host
 filesystem access. They cannot inject JavaScript into the admin origin. Use the
 [design decision](../adr/0115-panel-modules.md) to review these trade-offs before
 choosing the SDK for an integration.
+
+## Request schemas and offline management tests
+
+A management route can declare an optional `input` object such as
+`"input": {"name": "string", "enabled": "boolean"}`. Every declared
+field is required; additional fields and type coercion are rejected before
+the handler starts. Supported scalar types are string, integer, number and
+boolean. Older packages without schemas retain their existing request
+contract. The same schema applies to scheduled and setup requests.
+
+To test a management handler without live panel services, supply a JSON
+request body file and the declared method:
+
+```sh
+CACHE_STORE=array php artisan modules:test /tmp/my-report /save --method=POST --body=/tmp/request.json --fixtures=/tmp/replies.json
+```
+
+Only fixture replies are available to the handler. Schema failures fail the
+offline test before the handler is started.
+A route can also declare `requires`, a list of core view permissions already declared by the module. The panel checks these on administrator requests before starting the handler. Billing reports and automation routes retain their dedicated permission and approval contracts. These routes cannot declare requires.
