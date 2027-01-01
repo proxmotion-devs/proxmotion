@@ -67,15 +67,26 @@ final class HostAdvisoriesTest extends AdminTestCase
                 str_contains($url, 'endoflife.date') => $lifecycle([]),
                 str_contains($url, '/security-advisories') => Http::response($this->own),
                 str_ends_with($url, '/querybatch') => Http::response(['results' => array_map(fn (array $query) => match ("{$query['package']['name']} {$query['version']}") {
+                    'nginx 1.30.9' => ['vulns' => [['id' => 'BIT-nginx-2025-1695'], ['id' => 'BIT-nginx-2']]],
                     'redis 8.0.0' => ['vulns' => [['id' => 'BIT-redis-1']]],
                     'php 8.4.1' => ['vulns' => [['id' => 'BIT-php-1']]],
                     default => (object) [],
                 }, $request['queries'])]),
+                str_ends_with($url, '/BIT-nginx-2025-1695') => $advisory('BIT-nginx-2025-1695', 'nginx', '8', []),
+                str_ends_with($url, '/BIT-nginx-2') => $advisory('BIT-nginx-2', 'nginx', '9', []),
                 str_ends_with($url, '/BIT-redis-1') => $advisory('BIT-redis-1', 'redis', '9', ['7.4.4', '8.0.2', '8.2.1']),
                 str_ends_with($url, '/BIT-php-1') => $advisory('BIT-php-1', 'php', '8', ['8.4.9']),
                 default => Http::response('', 500),
             };
         });
+    }
+
+    public function test_unit_java_is_not_an_nginx_web_server_finding(): void
+    {
+        Storage::disk('local')->put('host-advisories.json', json_encode(['findings' => [['id' => 'BIT-nginx-2025-1695', 'product' => 'nginx', 'ids' => ['CVE-2025-1695'], 'packages' => [['name' => 'nginx', 'version' => '1.30.9']]]]], JSON_THROW_ON_ERROR));
+        $this->installed = [['product' => 'nginx', 'version' => '1.30.9', 'packaged' => false]];
+        $this->artisan('advisories:check')->assertSuccessful();
+        $this->get('/admin/updates')->assertInertia(fn (Assert $page) => $page->where('hostSoftware.software.0.open', 1)->where('hostSoftware.findings.0.id', 'BIT-nginx-2')->where('hostSoftware.remediated', []));
     }
 
     public function test_the_page_classifies_advisories_and_support_periods(): void

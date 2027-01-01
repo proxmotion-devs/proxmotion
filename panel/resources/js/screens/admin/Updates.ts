@@ -63,6 +63,7 @@ export type HostSoftwareReport = {
         severity: Severity;
         published: string | null;
         fixed: string | null;
+        fixedOn?: string | null;
         applies: 'applicable' | 'potential' | 'unknown';
         url: string;
     }[];
@@ -78,7 +79,49 @@ const appliesTones = {
     potential: 'warning',
     unknown: 'neutral',
 } as const;
+const vendorNotes: Record<string, string> = {
+    cpanel: 'https://docs.cpanel.net/changelogs/',
+    plesk: 'https://docs.plesk.com/en/release-notes/',
+    windows: 'https://msrc.microsoft.com/update-guide/',
+    'windows-client': 'https://msrc.microsoft.com/update-guide/',
+    freebsd: 'https://www.freebsd.org/security/advisories/',
+    netbsd: 'https://www.netbsd.org/support/security/',
+    openbsd: 'https://www.openbsd.org/errata.html',
+    ubuntu: 'https://ubuntu.com/security/notices',
+    debian: 'https://www.debian.org/security/',
+    rhel: 'https://access.redhat.com/security/security-updates/',
+    pve: 'https://pve.proxmox.com/wiki/Roadmap',
+    qemu: 'https://www.qemu.org/download/',
+    kernel: 'https://www.kernel.org/',
+    php: 'https://www.php.net/ChangeLog-8.php',
+    redis: 'https://github.com/redis/redis/releases',
+    nginx: 'https://nginx.org/en/security_advisories.html',
+};
+type CatalogProduct = {
+    releases?: string;
+    key: string;
+    family: string;
+    title: string;
+    checked: string | null;
+    failed: boolean;
+    total: number | null;
+    inventory: {
+        node: string;
+        package: string;
+        version: string;
+        candidate: string | null;
+    }[];
+    series: { branch: string; latest: string; date: string }[];
+    items: {
+        id: string;
+        summary: string;
+        published: string;
+        severity: Severity;
+        ranges: string[];
+    }[];
+};
 export type Props = {
+    productNotices?: CatalogProduct[];
     hostSoftware?: HostSoftwareReport;
     vulnerabilities?: {
         remediated?: RemediatedAdvisory[];
@@ -321,18 +364,146 @@ export function useUpdates(props: Props) {
             ? null
             : 'No known vulnerabilities at the last check.';
     });
+    const searchSecurity = ref('');
+    const productSecurity = ref('');
+    const severitySecurity = ref('');
+    const filtering = computed(
+        () =>
+            !!(
+                searchSecurity.value.trim() ||
+                productSecurity.value ||
+                severitySecurity.value
+            ),
+    );
+    const products = computed(() =>
+        [
+            ...new Set([
+                ...(props.hostSoftware?.software ?? []).map((row) => row.name),
+                ...(props.productNotices ?? []).map((row) => row.family),
+                ...(props.vulnerabilities?.findings ?? []).flatMap((row) =>
+                    row.packages.map((p) => p.name),
+                ),
+                ...(props.hostSoftware?.findings ?? []).map(
+                    (row) =>
+                        props.hostSoftware?.software.find(
+                            (item) => item.product === row.product,
+                        )?.name ?? row.product,
+                ),
+            ]),
+        ].sort(),
+    );
+    function resetSecurity() {
+        searchSecurity.value = '';
+        productSecurity.value = '';
+        severitySecurity.value = '';
+    }
+    const matches = (s: string) =>
+        s.toLowerCase().includes(searchSecurity.value.toLowerCase().trim());
+    const productMatches = (name: string) =>
+        !productSecurity.value || name === productSecurity.value;
+    const severityMatches = (level: string) =>
+        !severitySecurity.value || severitySecurity.value === level;
+    const catalogForm = useForm({ security_only: true, catalog_product: '' });
+    function refreshProduct(key: string) {
+        if (catalogForm.processing) return;
+        catalogForm.catalog_product = key;
+        catalogForm.post(check().url, {
+            preserveScroll: true,
+            preserveState: true,
+        });
+    }
+    const groups = computed(() => {
+        const groups = new Map<string, CatalogProduct[]>();
+        for (const product of props.productNotices ?? []) {
+            const inventory = product.inventory
+                .map((row) => Object.values(row).join(' '))
+                .join(' ');
+            const common =
+                product.family +
+                ' ' +
+                product.title +
+                ' ' +
+                inventory +
+                ' ' +
+                product.series
+                    .map((item) => Object.values(item).join(' '))
+                    .join(' ');
+            const items = product.items.filter(
+                (row) =>
+                    severityMatches(row.severity) &&
+                    matches(
+                        [
+                            common,
+                            row.id,
+                            row.summary,
+                            row.published,
+                            ...row.ranges,
+                        ].join(' '),
+                    ),
+            );
+            for (const family of product.key === 'kernel'
+                ? ['Proxmox VE', 'Linux']
+                : [product.family]) {
+                if (
+                    !productMatches(family) ||
+                    (!items.length &&
+                        (severitySecurity.value || !matches(common)))
+                )
+                    continue;
+                const list = groups.get(family) ?? [];
+                list.push({
+                    ...product,
+                    releases: vendorNotes[product.key],
+                    items,
+                });
+                groups.set(family, list);
+            }
+        }
+        return Array.from(groups, ([name, entries]) => ({
+            name,
+            entries,
+            count: entries.some((entry) => entry.checked)
+                ? new Set(
+                      entries.flatMap((entry) =>
+                          entry.items.map((item) => item.id),
+                      ),
+                  ).size
+                : null,
+        }));
+    });
     const findings = computed(() =>
-        (props.vulnerabilities?.findings ?? []).map((row) => ({
-            ...row,
-            ...severity[row.severity],
-            url: 'https://osv.dev/vulnerability/' + encodeURIComponent(row.id),
-            fixed:
-                row.fixed &&
-                props.channel &&
-                props.channels[props.channel]?.newer?.includes(row.fixed)
-                    ? row.fixed
-                    : null,
-        })),
+        (props.vulnerabilities?.findings ?? [])
+            .filter(
+                (row) =>
+                    severityMatches(row.severity) &&
+                    (!productSecurity.value ||
+                        row.packages.some((p) => productMatches(p.name))) &&
+                    matches(
+                        [
+                            row.id,
+                            row.cve,
+                            row.summary,
+                            row.fixed,
+                            row.published,
+                            ...row.packages.map(
+                                (p) => p.name + ' ' + p.version,
+                            ),
+                        ].join(' '),
+                    ),
+            )
+            .map((row) => ({
+                ...row,
+                ...severity[row.severity],
+                url:
+                    'https://osv.dev/vulnerability/' +
+                    encodeURIComponent(row.id),
+                fixed:
+                    row.fixed &&
+                    props.channel &&
+                    props.channels[props.channel]?.newer?.includes(row.fixed)
+                        ? row.fixed
+                        : null,
+            })),
     );
     const hostSoftware = computed(() => {
         const report = props.hostSoftware;
@@ -346,25 +517,80 @@ export function useUpdates(props: Props) {
                   : !report.checked
                     ? 'Not checked yet.'
                     : null,
-            software: report.software.map((row) => ({
-                ...row,
-                support: supportOf(row.support),
-            })),
-            offered: report.offered.map((row) => ({
-                ...row,
-                support: supportOf(row.support),
-            })),
-            findings: report.findings.map((row) => ({
-                ...row,
-                ...severity[row.severity],
-                appliesLabel: appliesLabels[row.applies],
-                appliesTone: appliesTones[row.applies],
-            })),
+            software: report.software
+                .filter(
+                    (row) =>
+                        productMatches(row.name) &&
+                        ((!severitySecurity.value &&
+                            matches(
+                                row.name +
+                                    ' ' +
+                                    row.version +
+                                    ' ' +
+                                    row.support?.latest,
+                            )) ||
+                            report.findings.some(
+                                (f) =>
+                                    f.product === row.product &&
+                                    severityMatches(f.severity) &&
+                                    matches(
+                                        [
+                                            f.name,
+                                            f.id,
+                                            f.summary,
+                                            f.cve,
+                                            f.fixed,
+                                        ].join(' '),
+                                    ),
+                            )),
+                )
+                .map((row) => ({
+                    ...row,
+                    support: supportOf(row.support),
+                })),
+            offered: report.offered
+                .filter(
+                    (row) =>
+                        productMatches(row.name) &&
+                        matches(row.name) &&
+                        !severitySecurity.value,
+                )
+                .map((row) => ({
+                    ...row,
+                    support: supportOf(row.support),
+                })),
+            findings: report.findings
+                .filter(
+                    (row) =>
+                        productMatches(
+                            report.software.find(
+                                (item) => item.product === row.product,
+                            )?.name ?? row.product,
+                        ) &&
+                        severityMatches(row.severity) &&
+                        matches(
+                            [
+                                row.name,
+                                row.id,
+                                row.cve,
+                                row.summary,
+                                row.published,
+                                row.fixed,
+                            ].join(' '),
+                        ),
+                )
+                .map((row) => ({
+                    ...row,
+                    ...severity[row.severity],
+                    appliesLabel: appliesLabels[row.applies],
+                    appliesTone: appliesTones[row.applies],
+                })),
         };
     });
     const securityCount = computed(
         () =>
-            findings.value.length + (props.hostSoftware?.findings.length ?? 0),
+            (props.vulnerabilities?.findings.length ?? 0) +
+            (props.hostSoftware?.findings.length ?? 0),
     );
     function reviewFix(version: string) {
         if (
@@ -405,8 +631,29 @@ export function useUpdates(props: Props) {
                 preserveState: true,
             });
     }
+    const reloadState = ref<'idle' | 'loading' | 'same' | 'updated' | 'error'>(
+        'idle',
+    );
+    const snapshot = () =>
+        JSON.stringify([
+            props.vulnerabilities,
+            props.hostSoftware,
+            props.productNotices,
+        ]);
     function reloadSecurity() {
-        router.reload({ only: ['vulnerabilities', 'hostSoftware'] });
+        if (reloadState.value === 'loading') return;
+        const before = snapshot();
+        reloadState.value = 'loading';
+        router.reload({
+            only: ['vulnerabilities', 'hostSoftware', 'productNotices'],
+            onSuccess: () => {
+                reloadState.value = before === snapshot() ? 'same' : 'updated';
+            },
+            onFinish: () => {
+                if (reloadState.value === 'loading')
+                    reloadState.value = 'error';
+            },
+        });
     }
     function refresh() {
         if (form.processing) return;
@@ -420,6 +667,16 @@ export function useUpdates(props: Props) {
         setupSteps,
         tab,
         securityCount,
+        searchSecurity,
+        productSecurity,
+        severitySecurity,
+        filtering,
+        products,
+        groups,
+        resetSecurity,
+        refreshProduct,
+        catalogForm,
+        severity,
         hostSoftware,
         findings,
         vulnerabilityStatus,
@@ -449,6 +706,7 @@ export function useUpdates(props: Props) {
         refresh,
         securityForm,
         refreshSecurity,
+        reloadState,
         reloadSecurity,
     };
 }

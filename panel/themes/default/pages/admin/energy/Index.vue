@@ -180,40 +180,53 @@ const { formatDateTime, formatPercent } = useFormatters();
             <figcaption class="mb-4 text-base font-medium">
                 {{ $t('Daily consumption (kWh)') }}
             </figcaption>
-            <div class="overflow-x-auto">
-                <div class="flex h-40 items-end gap-1 border-b">
-                    <div
-                        v-for="bar in bars"
-                        :key="bar.date"
-                        :title="bar.text"
-                        :aria-label="bar.text"
-                        role="img"
-                        class="min-w-2 flex-1 rounded-t-sm"
-                        :class="
-                            bar.kwh === null
-                                ? 'border-b-2 border-dashed border-muted-foreground'
-                                : 'min-h-px bg-foreground/75'
-                        "
-                        :style="{ height: bar.height + '%' }"
-                    />
-                </div>
-            </div>
-            <div
-                class="mt-2 flex justify-between text-xs text-muted-foreground"
+            <p
+                v-if="bars.length === 1"
+                class="border-l-4 border-primary pl-3 text-base font-medium tabular-nums"
+                data-test="single-day"
             >
-                <span>{{ bars[0].date }}</span>
-                <span v-if="bars.length > 1">{{
-                    bars[bars.length - 1].date
-                }}</span>
-            </div>
-            <details class="mt-2">
-                <summary class="cursor-pointer py-2">
-                    {{ $t('Daily figures') }}
-                </summary>
-                <ul class="max-h-48 overflow-y-auto tabular-nums">
-                    <li v-for="bar in bars" :key="bar.date">{{ bar.text }}</li>
-                </ul>
-            </details>
+                {{ bars[0].text }}
+            </p>
+            <template v-else>
+                <div class="overflow-x-auto">
+                    <div
+                        class="flex h-40 items-end justify-between gap-1 border-b"
+                    >
+                        <div
+                            v-for="bar in bars"
+                            :key="bar.date"
+                            :title="bar.text"
+                            :aria-label="bar.text"
+                            role="img"
+                            class="max-w-12 min-w-2 flex-1 rounded-t-sm"
+                            :class="
+                                bar.kwh === null
+                                    ? 'border-b-2 border-dashed border-muted-foreground'
+                                    : 'min-h-px bg-primary/80'
+                            "
+                            :style="{ height: bar.height + '%' }"
+                        />
+                    </div>
+                </div>
+                <div
+                    class="mt-2 flex justify-between text-xs text-muted-foreground"
+                >
+                    <span>{{ bars[0].date }}</span>
+                    <span v-if="bars.length > 1">{{
+                        bars[bars.length - 1].date
+                    }}</span>
+                </div>
+                <details class="mt-2">
+                    <summary class="cursor-pointer py-2">
+                        {{ $t('Daily figures') }}
+                    </summary>
+                    <ul class="max-h-48 overflow-y-auto tabular-nums">
+                        <li v-for="bar in bars" :key="bar.date">
+                            {{ bar.text }}
+                        </li>
+                    </ul>
+                </details></template
+            >
         </figure>
         <section class="grid min-w-0 gap-3">
             <h2 class="text-base font-medium">{{ $t('Devices') }}</h2>

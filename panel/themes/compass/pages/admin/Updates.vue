@@ -35,7 +35,18 @@ const {
     upgradeLabels,
     refresh,
     securityForm,
+    searchSecurity,
+    productSecurity,
+    severitySecurity,
+    filtering,
+    products,
+    groups,
+    resetSecurity,
+    refreshProduct,
+    catalogForm,
+    severity,
     refreshSecurity,
+    reloadState,
     reloadSecurity,
     date,
 } = useUpdates(props);
@@ -374,9 +385,17 @@ function step(event: KeyboardEvent) {
                 <button
                     type="button"
                     class="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    data-test="refresh-security"
+                    :aria-busy="reloadState === 'loading'"
+                    :disabled="reloadState === 'loading'"
+                    aria-describedby="security-refresh-status"
                     @click="reloadSecurity"
                 >
-                    {{ $t('Refresh results') }}
+                    {{
+                        reloadState === 'loading'
+                            ? $t('Refreshing results…')
+                            : $t('Refresh results')
+                    }}
                 </button>
                 <Link
                     v-if="can?.monitoring"
@@ -385,6 +404,223 @@ function step(event: KeyboardEvent) {
                     >{{ $t('Monitoring settings') }}</Link
                 >
             </div>
+            <p
+                id="security-refresh-status"
+                role="status"
+                class="text-sm text-muted-foreground"
+                :class="{ 'text-destructive': reloadState === 'error' }"
+            >
+                <template v-if="reloadState === 'loading'">{{
+                    $t('Refreshing results…')
+                }}</template>
+                <template v-else-if="reloadState === 'same'">{{
+                    $t('Results refreshed. No changes since the last check.')
+                }}</template>
+                <template v-else-if="reloadState === 'updated'">{{
+                    $t('New results loaded.')
+                }}</template>
+                <template v-else-if="reloadState === 'error'">{{
+                    $t('Could not refresh results. Try again.')
+                }}</template>
+                <template v-else>{{
+                    $t(
+                        'Refresh results loads saved results without starting a new check.',
+                    )
+                }}</template>
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+                <input
+                    type="search"
+                    v-model="searchSecurity"
+                    data-test="security-search"
+                    :aria-label="$t('Search by CVE, component or version')"
+                    :placeholder="$t('Search by CVE, component or version')"
+                    class="min-w-48 flex-1 rounded-md border bg-background px-3 py-2 text-sm"
+                />
+                <select
+                    v-model="productSecurity"
+                    :aria-label="$t('All products')"
+                    class="max-w-full rounded-md border bg-background px-3 py-2 text-sm"
+                >
+                    <option value="">{{ $t('All products') }}</option>
+                    <option v-for="item in products" :key="item" :value="item">
+                        {{ item }}
+                    </option>
+                </select>
+                <select
+                    v-model="severitySecurity"
+                    data-test="security-severity"
+                    :aria-label="$t('Severity')"
+                    class="rounded-md border bg-background px-3 py-2 text-sm"
+                >
+                    <option value="">{{ $t('All severities') }}</option>
+                    <option
+                        v-for="(level, id) in severity"
+                        :key="id"
+                        :value="id"
+                    >
+                        {{ $t(level.label) }}
+                    </option>
+                </select>
+                <button
+                    v-if="filtering"
+                    type="button"
+                    class="rounded-md border px-3 py-2 text-sm"
+                    @click="resetSecurity"
+                >
+                    {{ $t('Clear filters') }}
+                </button>
+            </div>
+            <p
+                v-if="
+                    filtering &&
+                    !findings.length &&
+                    !hostSoftware?.findings.length &&
+                    !groups.length
+                "
+                role="status"
+            >
+                {{ $t('No matching notices') }}
+            </p>
+            <section
+                v-if="groups.length"
+                class="min-w-0 rounded-xl border p-4 text-sm"
+            >
+                <h2 class="text-base font-semibold">
+                    {{ $t('Product bulletins') }}
+                </h2>
+                <p class="mt-1 mb-3 text-muted-foreground">
+                    {{
+                        $t(
+                            'The latest 20 NVD keyword matches per component over 30 days are for review. They do not confirm exposure. Distributions may backport fixes.',
+                        )
+                    }}
+                </p>
+                <details
+                    v-for="group in groups"
+                    :key="group.name"
+                    :open="filtering"
+                    class="border-t py-2"
+                    data-test="product-family"
+                >
+                    <summary class="cursor-pointer py-1 font-semibold">
+                        {{ group.name }}
+                        <span class="ms-2 font-normal text-muted-foreground"
+                            >{{ group.entries.length }} ·
+                            {{ group.count ?? '—' }} CVE</span
+                        >
+                    </summary>
+                    <details
+                        v-for="part in group.entries"
+                        :key="part.key"
+                        :open="filtering"
+                        class="ms-3 border-s py-1 ps-3"
+                    >
+                        <summary class="cursor-pointer py-1 font-medium">
+                            {{ part.title }} ·
+                            {{
+                                filtering
+                                    ? part.items.length
+                                    : (part.total ?? '—')
+                            }}
+                            CVE
+                            <span
+                                class="ms-2 font-normal text-muted-foreground"
+                                >{{
+                                    part.checked
+                                        ? date(part.checked)
+                                        : $t('Not checked yet.')
+                                }}</span
+                            >
+                        </summary>
+                        <div class="grid gap-2 py-2 wrap-anywhere">
+                            <button
+                                v-if="vulnerabilities?.enabled"
+                                type="button"
+                                :disabled="catalogForm.processing"
+                                class="w-fit rounded-md border px-3 py-1.5"
+                                @click="refreshProduct(part.key)"
+                            >
+                                {{ $t('Check this component') }}
+                            </button>
+                            <a
+                                v-if="part.releases"
+                                :href="part.releases"
+                                class="w-fit underline"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                >{{ $t('Vendor releases and advisories') }}</a
+                            >
+                            <p v-if="part.failed" role="status">
+                                {{
+                                    $t(
+                                        'The check failed. Previous results may be out of date.',
+                                    )
+                                }}
+                            </p>
+                            <div
+                                v-for="pkg in part.inventory"
+                                :key="pkg.node + pkg.package"
+                                class="text-muted-foreground"
+                            >
+                                {{ pkg.node }} · {{ pkg.package }}
+                                <strong>{{ pkg.version }}</strong
+                                ><span
+                                    v-if="
+                                        pkg.candidate &&
+                                        pkg.candidate !== pkg.version
+                                    "
+                                >
+                                    · {{ $t('Available') }}
+                                    {{ pkg.candidate }}</span
+                                >
+                            </div>
+                            <div
+                                v-if="part.series.length"
+                                class="flex flex-wrap gap-2"
+                            >
+                                <span
+                                    v-for="series in part.series"
+                                    :key="series.branch"
+                                    class="rounded bg-muted px-2 py-1"
+                                    >{{ series.branch }} → {{ series.latest }}
+                                    <span v-if="series.date">
+                                        · {{ $t('Release date') }}
+                                        {{ series.date }}</span
+                                    ></span
+                                >
+                            </div>
+                            <article
+                                v-for="notice in part.items"
+                                :key="notice.id"
+                                class="space-y-1 border-t pt-2"
+                            >
+                                <a
+                                    class="font-medium underline"
+                                    :href="
+                                        'https://nvd.nist.gov/vuln/detail/' +
+                                        notice.id
+                                    "
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    >{{ notice.id }}</a
+                                >
+                                · {{ $t(severity[notice.severity].label) }} ·
+                                {{ $t('CVE publication') }}
+                                {{ notice.published }}
+                                <p>{{ notice.summary }}</p>
+                                <p class="text-muted-foreground">
+                                    {{ $t('Listed version ranges') }} ·
+                                    {{
+                                        notice.ranges.join(' · ') ||
+                                        $t('No version data')
+                                    }}
+                                </p>
+                            </article>
+                        </div>
+                    </details>
+                </details>
+            </section>
             <section
                 v-if="vulnerabilities"
                 class="min-w-0 space-y-3 rounded-xl border p-4 text-sm wrap-anywhere"
@@ -473,7 +709,10 @@ function step(event: KeyboardEvent) {
                     }}</a>
                     · {{ row.name }} · {{ row.summary }}
                     <template v-if="row.fixed">
-                        · {{ $t('Fixed in :version', { version: row.fixed }) }}
+                        · {{ $t('Fixed in :version', { version: row.fixed })
+                        }}<span v-if="row.fixedOn">
+                            · {{ $t('Release date') }} {{ row.fixedOn }}</span
+                        >
                     </template>
                 </p>
                 <p v-for="row in hostSoftware.offered" :key="row.name">

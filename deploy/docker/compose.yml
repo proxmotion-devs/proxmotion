@@ -130,10 +130,17 @@ services:
 
   redis:
     image: redis:8-alpine
+    # This stack never imports serialized keys. Block both restore commands (CVE-2026-156562).
+    command: ["redis-server", "--rename-command", "RESTORE", "", "--rename-command", "RESTORE-ASKING", ""]
+    volumes:
+      # Existing dev stacks must copy their /data into this named volume
+      # before recreation if queued jobs or sessions must be retained.
+      - redis-data:/data
     ports:
       - "127.0.0.1:6379:6379"
 
 volumes:
   mariadb-data:
+  redis-data:
   vendor:
   node-modules:

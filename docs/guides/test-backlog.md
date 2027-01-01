@@ -3239,3 +3239,32 @@ used nowhere else.
 The §§2–18 row counts the checkbox entries outside §§4–5, §11 R4 and H2, without the seven
 duplicates, as in the 1.0.3 reconciliation. With evidence through 2026-12-24, 217 of 232 checks (93.5%) have some real-system coverage, including partial evidence. The billing
 modules (§§4–5) stay outside the scope. The Windows checks passed on Server 2022, which counts for every version.
+
+## 2027-01-01 · Security checks and energy display (1.1.0-rc.6 lab)
+
+- The host report began with 15 PHP findings, one Redis finding and one
+  nginx finding. Updated the four PHP services from 8.5.13 to 8.5.14 with
+  SMB support retained. The next check no longer listed the PHP findings.
+  Both stable nginx image tags resolved to the running 1.30.9 build.
+  No Unit executable, process or package was found in the eight containers.
+  Tested that the Unit Java advisory is excluded without removing a separate
+  nginx advisory or recording a fictitious patch.
+- Redis 8.12.1 → 8.12.2. Verified the RDB and all 747 keys across the
+  transition. Both RESTORE commands were unavailable on the running service.
+  [CVE-2026-156562](https://github.com/advisories/GHSA-j422-gw6v-fmwp)
+  remains open pending a vendor fix. This mitigation applies to the lab.
+  The login endpoint returned HTTP 200 after service recovery.
+- The real NVD HTTPS endpoint returned results for QEMU, Linux kernel and
+  cPanel in an isolated run. These are public search results. No guest was
+  probed. Covered stale results, range boundaries, queue validation and the
+  disabled setting with fixture tests.
+- Reproduced the visual cause of the first-day energy block from the chart
+  logic. A single reading used all available width and the maximum height.
+  A one-day period now shows its date and kWh as text. No tariff, meter
+  reading or projection calculation changed.
+- Disposable suite on the change branch passed Pint, PHPStan and 3,032
+  PHP tests (28,699 assertions, 23 skipped). The read-only vendor mount
+  prevented writing the optional Pest result cache. Frontend formatting,
+  lint and types passed. Vitest passed 790 tests with 2 skipped, including
+  unchanged, changed and interrupted reloads, CVE filtering and the single
+  daily reading in both layouts. Default, Compass and Harbor builds passed.

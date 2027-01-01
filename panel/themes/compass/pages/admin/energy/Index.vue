@@ -141,7 +141,14 @@ const { formatDateTime, formatPercent } = useFormatters();
         </article>
         <figure v-if="bars.length">
             <figcaption>{{ $t('Daily consumption (kWh)') }}</figcaption>
-            <div class="max-h-64 overflow-auto">
+            <p
+                v-if="bars.length === 1"
+                data-test="single-day"
+                class="tabular-nums"
+            >
+                {{ bars[0].text }}
+            </p>
+            <div v-else class="max-h-64 overflow-auto">
                 <div
                     v-for="bar in bars"
                     :key="bar.date"
