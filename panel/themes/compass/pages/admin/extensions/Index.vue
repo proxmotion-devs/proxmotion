@@ -312,6 +312,14 @@ const onPublishersToggle = (event: Event) => {
                                     </span>
                                 </span>
                             </div>
+                            <Link
+                                class="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                                :href="screenLinks.extension(extension.key)"
+                                >{{ $t('Open extension')
+                                }}<span class="sr-only">
+                                    {{ extension.name }}</span
+                                ></Link
+                            >
                             <div
                                 v-if="extension.update"
                                 class="flex flex-wrap items-center gap-2 text-sm"

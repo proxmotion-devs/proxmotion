@@ -7,6 +7,7 @@ namespace Tests\Feature\Admin;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\UpgradePreflight;
 use App\Domain\PanelBackups\BackupKeys;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\NotificationEvent;
 use App\Enums\Permission;
 use App\Enums\TaskStatus;
@@ -19,6 +20,8 @@ use App\Models\User;
 use App\Notifications\AdminAlert;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -31,6 +34,27 @@ final class UpdatesTest extends AdminTestCase
         Storage::fake('local');
         Notification::fake();
         config(['proxmotion.monitoring.component_checks' => false, 'proxmotion.version' => '0.1.9-rc.5', 'proxmotion.update_channel' => null, 'proxmotion.notifications.enabled' => true]);
+    }
+
+    public function test_security_checks_run_each_quarter_hour_and_can_be_requested_separately(): void
+    {
+        Queue::fake();
+        Http::fake();
+        $events = collect(Schedule::events())->filter(fn ($event) => str_contains((string) $event->command, 'components:check') || str_contains((string) $event->command, 'advisories:check'));
+        $this->assertCount(2, $events);
+        foreach ($events as $event) {
+            $this->assertSame('*/15 * * * *', $event->getExpression());
+            $this->assertTrue($event->runInBackground);
+            $this->assertTrue($event->onOneServer);
+            $this->assertFalse($event->filtersPass(app()));
+        }
+        $this->post('/admin/updates/check', ['security_only' => true])->assertRedirect();
+        Queue::assertNothingPushed();
+        PanelSettings::save(['component_checks' => true]);
+        $this->post('/admin/updates/check', ['security_only' => true])->assertRedirect();
+        Queue::assertCount(2);
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'panel.security_checks_queued']);
     }
 
     private function release(string $version, bool $pre = true): array

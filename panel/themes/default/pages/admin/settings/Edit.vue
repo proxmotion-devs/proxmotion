@@ -1185,7 +1185,7 @@ const {
                     />
                     {{
                         $t(
-                            'Check for known vulnerabilities daily and on demand. Send package names, ecosystems and versions to OSV.',
+                            'Check for known vulnerabilities every 15 minutes and on demand. Send package names, ecosystems and versions to OSV.',
                         )
                     }}
                 </label>
