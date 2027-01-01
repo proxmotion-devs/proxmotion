@@ -1062,6 +1062,9 @@ On 30 December (1.1.0-rc.3, PVE 9.3.1) servers and backups on a real QNAP NAS, o
 Server, also while the NAS was gone, and the upgrade button on a native Debian 13 install, also with the power cut during the
 upgrade. See [the release notes](../releases/1.1.0-rc.4.md).
 
+For [1.1.0-rc.5](../releases/1.1.0-rc.5.md), Chrome loaded a panel module behind nginx on Debian 13
+and Docker Compose. On Compose a Vue module built with Vite read data through the frame.
+
 Open scenarios include routed guest IPv6, provider-side routed IPv4, native Let's
 Encrypt, certbot inside bundled apps, and published Docker images.
 The [handoff](../guides/agent-handoff.md#2-next-in-order) tracks the remaining evacuation cases. E1, E2, E4, E5 and E6 passed on the PVE 9.3.1 lab.

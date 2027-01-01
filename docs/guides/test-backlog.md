@@ -1315,7 +1315,10 @@ Use disposable guests in a test lab.
 - [ ] **B6** — Snapshots on Ceph RBD and plain LVM (see T3).
   - **DUPLICATE** — The snapshot portion of §6 T3 passed on Ceph and plain LVM. It is counted under §6 T3.
     [lab-16](#lab-16)
-- [ ] **B7** — Scheduled backups over several days on the native install (window, per-node and
+- [x] **B7** — Daily rotation on the development panel, 2027-01-01, 1.1.0-rc.4. Three nights
+  succeeded on each of two servers at 02:20 and 02:30 Istanbul time. Both kept the last two
+  scheduled copies and dropped the first. The next storage inventory found all four. See DN2.
+- [ ] **B7 follow-up** — Scheduled backups over several days on the native install (window, per-node and
   per-storage limits, pruning). Check daily, weekly and monthly schedules. For monthly backups,
   verify day 1 + (server ID mod 28) in panel time, once in the window's start month, with no
   catch-up. Verify that a manual request names and deletes only the oldest scheduled backup
@@ -1327,8 +1330,8 @@ Use disposable guests in a test lab.
   five per node, two on each storage and the fifth only once one had ended; nothing was queued
   twice in the window. A monthly server took its one backup on its day and is next due on that
   day of the next month. Several days on a native install remain open.
-  - **RUNNING** — since 2026-12-24 on the development panel: a daily server with two slots. The first
-  scheduled backups ran on 24 December; the rest is read after a few nights.
+  - The earlier December trial ended when the node was switched off. The first weekly run
+    of the new trial is due on 5 January 2027.
 
 ## 13. Usage, live figures and the dashboard
 
@@ -2799,8 +2802,10 @@ three-node cluster, unless noted.
   dead API host.)
 - [x] **UP109** — 2026-12-28: the published 1.0.8 installed on Debian 13, upgraded to 1.0.9 (27 s, nine migrations),
   rolled back with its database and upgraded again. (Fixed: the backup before the upgrade logged a missing table.)
-- [ ] **DN2** — Daily backups over several nights. The trial of 24 December ended when its node was switched off;
-  two scheduled backups had been taken.
+- [x] **DN2** — 2027-01-01, 1.1.0-rc.4 development panel. Six successful scheduled tasks
+  on 30 and 31 December and 1 January, no failed task on the trial servers. The two-slot
+  schedule retained only the last two nights on each server (B7). The PC and Docker stayed up.
+  All three trial servers had 576 of 576 five-minute usage intervals in the last 48 hours.
 
 ### 20.2r Infrastructure and storage (ADR 0098–0101)
 
