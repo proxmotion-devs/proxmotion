@@ -20,6 +20,8 @@ use Inertia\Response;
  */
 class FirewallRulesetController extends Controller
 {
+    use DeletesPackageDependency;
+
     public function index(): Response
     {
         return Inertia::render('admin/firewall-rulesets/Index', [
@@ -62,19 +64,6 @@ class FirewallRulesetController extends Controller
 
     public function destroy(Request $request, FirewallRuleset $firewallRuleset): RedirectResponse
     {
-        $packages = $firewallRuleset->packages()->count();
-
-        if ($packages > 0) {
-            $this->toast('error', ':count packages use this rule set. Remove it from them first.', ['count' => (string) $packages]);
-
-            return back();
-        }
-
-        AuditLog::record('firewall_ruleset.deleted', $request->user(), $firewallRuleset, ['name' => $firewallRuleset->name], $request->ip());
-        $firewallRuleset->delete();
-
-        $this->toast('success', 'Firewall rule set deleted.');
-
-        return to_route('admin.firewall-rulesets.index');
+        return $this->deleteIfUnused($request, $firewallRuleset);
     }
 }

@@ -12,13 +12,12 @@ use App\Models\Backup;
 use App\Models\Server;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
-use App\Support\ScalarInput;
+use App\Rules\TypedHostname;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * A server's backups on its admin page (docs/adr/0051 §4): the same
@@ -43,9 +42,7 @@ class ServerBackupController extends Controller
     {
         $this->ensureBelongs($server, $backup);
 
-        if (strcasecmp(ScalarInput::text($request, 'confirm_hostname'), $server->hostname) !== 0) {
-            throw ValidationException::withMessages(['confirm_hostname' => __('Type the hostname of the server to confirm.')]);
-        }
+        (new TypedHostname($server->hostname))->confirm($request);
 
         return $this->attempt(fn () => $this->backups->restore($server, $backup, $admin, $request->ip()), 'Restoring the backup…');
     }

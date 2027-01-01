@@ -285,7 +285,7 @@ final class SellableCapacity
         return array_values($this->pools->filter(fn (IpPool $pool) => $pool->location_id === $node->cluster->location_id
             && $pool->version === $version
             && $pool->network_model !== NetworkModel::Nat
-            && $package->network_models->contains($pool->network_model)
+            && $package->allowsNetworkModel($pool->network_model)
             && $node->bridges->contains(fn ($bridge) => $bridge->is_active && $bridge->name === $pool->bridge))->all());
     }
 

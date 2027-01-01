@@ -6,8 +6,8 @@ namespace App\Http\Requests;
 
 use App\Domain\Networking\ReverseDns\ForwardDns;
 use App\Enums\NetworkModel;
+use App\Http\Requests\Concerns\TargetsServer;
 use App\Models\IpAddress;
-use App\Models\Server;
 use App\Rules\Hostname;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -20,6 +20,8 @@ use Illuminate\Validation\Validator;
  */
 class RdnsRequest extends FormRequest
 {
+    use TargetsServer;
+
     public function authorize(): bool
     {
         return $this->user()?->can('updateRdns', $this->targetServer()) ?? false;
@@ -78,12 +80,5 @@ class RdnsRequest extends FormRequest
     public function hostname(): ?string
     {
         return $this->filled('hostname') ? $this->string('hostname')->toString() : null;
-    }
-
-    private function targetServer(): Server
-    {
-        $server = $this->route('server');
-
-        return $server instanceof Server ? $server : abort(404);
     }
 }

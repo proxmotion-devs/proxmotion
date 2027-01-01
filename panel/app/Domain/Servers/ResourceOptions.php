@@ -46,7 +46,7 @@ final class ResourceOptions
     public static function for(Server $server): array
     {
         $packages = Package::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get()
-            ->filter(fn (Package $package) => $package->network_models->contains($server->network_model))
+            ->filter(fn (Package $package) => $package->allowsNetworkModel($server->network_model))
             ->map(fn (Package $package) => [
                 'value' => $package->uuid,
                 'label' => $package->name,
