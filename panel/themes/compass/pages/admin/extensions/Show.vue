@@ -166,7 +166,19 @@ const { formatDateTime } = useFormatters();
                             :tone="healthTone[device.health]"
                             :label="healthLabel[device.health]"
                         />
-                        <StatusBadge v-bind="deviceStatus(device)" />
+                        <StatusBadge v-bind="deviceStatus(device)" /><Link
+                            class="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                            :href="
+                                screenLinks.extensionDevice(
+                                    extension.key,
+                                    device.uuid,
+                                )
+                            "
+                            >{{ $t('View device')
+                            }}<span class="sr-only">
+                                {{ device.name }}</span
+                            ></Link
+                        >
                     </h3>
                     <p class="text-sm wrap-anywhere text-muted-foreground">
                         <span class="font-mono"

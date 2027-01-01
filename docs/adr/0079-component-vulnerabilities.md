@@ -20,7 +20,7 @@ both targets. Both proxy builds use `npm ci --omit=dev`. The inventory holds
 empty ecosystems mean unknown. The check covers the bundled proxy version.
 It cannot detect drift in an independently replaced proxy container.
 
-`components:check` runs daily at 04:20 after release discovery at 04:15.
+`components:check` runs every 15 minutes in the background when enabled. Release discovery stays daily at 04:15. *Check security now* queues both security checks separately from release discovery.
 **Check for updates** refreshes both. Opening a page reads local results.
 **Panel settings → Monitoring** controls both manual and scheduled component
 checks (default on, `PROXMOTION_COMPONENT_CHECKS`, ADR 0038). Release discovery

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { ArrowRight, RefreshCw } from '@lucide/vue';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
@@ -51,6 +51,9 @@ const {
     form,
     date,
     refresh,
+    securityForm,
+    refreshSecurity,
+    reloadSecurity,
     newer,
     target,
     choose,
@@ -292,15 +295,44 @@ function selectTab(value: string) {
                 :preflight-tones="preflightTones"
                 :can="can"
             />
-            <UpdateSecurity
-                v-else-if="tab === 'security'"
-                :vulnerabilities="vulnerabilities"
-                :findings="findings"
-                :vulnerability-status="vulnerabilityStatus"
-                :host-software="hostSoftware"
-                @review="reviewFix"
-            />
-            <UpdateHistory
+            <template v-else-if="tab === 'security'"
+                ><div class="flex flex-wrap items-center gap-2">
+                    <span
+                        v-if="vulnerabilities?.enabled"
+                        class="me-auto text-sm text-muted-foreground"
+                        >{{ $t('Security checks run every 15 minutes.') }}</span
+                    >
+                    <button
+                        v-if="vulnerabilities?.enabled"
+                        type="button"
+                        class="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                        :disabled="securityForm.processing"
+                        @click="refreshSecurity"
+                    >
+                        {{ $t('Check security now') }}
+                    </button>
+                    <button
+                        type="button"
+                        class="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                        @click="reloadSecurity"
+                    >
+                        {{ $t('Refresh results') }}
+                    </button>
+                    <Link
+                        v-if="can?.monitoring"
+                        :href="can.monitoring"
+                        class="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                        >{{ $t('Monitoring settings') }}</Link
+                    >
+                </div>
+                <UpdateSecurity
+                    :vulnerabilities="vulnerabilities"
+                    :findings="findings"
+                    :vulnerability-status="vulnerabilityStatus"
+                    :host-software="hostSoftware"
+                    @review="reviewFix"
+                /> </template
+            ><UpdateHistory
                 v-else
                 :upgrades="upgrades"
                 :history="history"

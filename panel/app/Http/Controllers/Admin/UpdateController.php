@@ -11,6 +11,7 @@ use App\Domain\Installation\ManagedUpgrades;
 use App\Domain\Installation\PanelUpdates;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
+use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StartHostUpgradeRequest;
@@ -59,7 +60,7 @@ final class UpdateController extends Controller
                 'started_at' => $upgrade->started_at->toIso8601String(),
                 'finished_at' => $upgrade->finished_at?->toIso8601String(),
             ])->all(),
-            'can' => ['backup' => $user->hasPermission(Permission::PanelBackupsManage)],
+            'can' => ['backup' => $user->hasPermission(Permission::PanelBackupsManage), 'monitoring' => $user->hasPermission(Permission::SettingsView) ? route('admin.settings.edit', 'monitoring', false) : null],
         ]);
     }
 
@@ -73,6 +74,20 @@ final class UpdateController extends Controller
 
     public function check(Request $request, #[CurrentUser] User $user, PanelUpdates $updates): RedirectResponse
     {
+        if ($request->boolean('security_only')) {
+            if (! PanelSettings::get('component_checks')) {
+                $this->toast('error', 'Component checks are off.');
+
+                return back();
+            }
+            Artisan::queue('components:check');
+            Artisan::queue('advisories:check');
+            AuditLog::record('panel.security_checks_queued', $user, null, [], $request->ip());
+            $this->toast('success', 'Security checks queued. Refresh results shortly.');
+
+            return back();
+        }
+
         $releases = $updates->check();
         $ok = app(ComponentChecks::class)->check() && $releases;
         // May take a minute the first time, so in the queue.

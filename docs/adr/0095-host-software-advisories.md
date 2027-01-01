@@ -5,7 +5,7 @@
 ## Decision
 
 1. **Inventory** (`HostSoftware`): only what the software says of itself. PHP's own version, `select version()`, Redis `INFO`, the name nginx hands to PHP with a request, Node.js from `node --version` or the header the console proxy sends when it redeems a ticket, Docker from the optional updater container, `/etc/os-release`, and the Proxmox VE versions the sync recorded. What cannot be read is *Unknown*. Nothing is scanned or tried.
-2. **Sources**, once a day (`advisories:check`, 04:25) and with *Check for updates* (queued), while *Component checks* are on:
+2. **Sources**, every 15 minutes (`advisories:check`, in the background) and with *Check for updates* (queued), while *Component checks* are on:
    - OSV's Bitnami list for PHP, MariaDB, MySQL, Redis, nginx and Node.js: product name and version are sent.
    - endoflife.date for support periods, also of the operating systems of active OS templates: only the product's name is sent.
    - The published security advisories of Proxmotion's GitHub repository.

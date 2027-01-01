@@ -121,7 +121,7 @@ Artisan::command('advisories:check', function (HostAdvisories $advisories): int 
 
     return 0;
 })->purpose('Check the host software against public advisories and support periods');
-Schedule::command('advisories:check')->dailyAt('04:25')->withoutOverlapping(10)->onOneServer();
+Schedule::command('advisories:check')->everyFifteenMinutes()->when(fn (): bool => (bool) PanelSettings::get('component_checks'))->runInBackground()->withoutOverlapping(10)->onOneServer();
 
 // The signed list of approved and revoked extensions (docs/adr/0109 §10).
 Artisan::command('extensions:catalog', function (ExtensionCatalog $catalog): int {
@@ -136,7 +136,7 @@ Artisan::command('extensions:catalog', function (ExtensionCatalog $catalog): int
 })->purpose('Download the signed catalog of extensions');
 Schedule::command('extensions:catalog')->dailyAt('04:30')->when(fn (): bool => ExtensionCatalog::enabled())->withoutOverlapping(10)->onOneServer();
 
-Schedule::command('components:check --scheduled')->dailyAt('04:20')->withoutOverlapping(10)->onOneServer();
+Schedule::command('components:check --scheduled')->everyFifteenMinutes()->when(fn (): bool => (bool) PanelSettings::get('component_checks'))->runInBackground()->withoutOverlapping(10)->onOneServer();
 Schedule::call(fn () => app(ThemePackages::class)->refreshInstalled())
     ->name('themes:verify')->hourly()->withoutOverlapping(10)->onOneServer();
 

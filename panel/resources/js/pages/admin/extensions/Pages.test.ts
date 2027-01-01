@@ -171,6 +171,7 @@ describe.each([
             manage: true,
             confirmed: true,
         }).text();
+        expect(text).toContain('View device');
         expect(text).toContain('Rack UPS');
         expect(text).toContain('Critical');
         expect(text).toContain('Answers');
@@ -418,6 +419,7 @@ describe.each([
         const wrapper = open(page, props);
         await flushPromises();
         expect(wrapper.text()).toContain('Proxmotion revoked it: It leaks.');
+        expect(wrapper.text()).toContain('Open extension');
         expect(wrapper.text()).toContain('Version 1.1.0 is available.');
         expect(wrapper.findAll('[data-test=offer]')).toHaveLength(2);
         expect(wrapper.text()).toContain('Not for this version of the panel');

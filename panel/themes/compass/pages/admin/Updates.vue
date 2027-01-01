@@ -34,6 +34,9 @@ const {
     choose,
     upgradeLabels,
     refresh,
+    securityForm,
+    refreshSecurity,
+    reloadSecurity,
     date,
 } = useUpdates(props);
 const statusLabels = { ok: 'OK', warning: 'Warning', failed: 'Failed' };
@@ -353,6 +356,35 @@ function step(event: KeyboardEvent) {
             aria-labelledby="updates-tab-security"
             class="grid min-w-0 gap-4"
         >
+            <div class="flex flex-wrap items-center gap-2">
+                <span
+                    v-if="vulnerabilities?.enabled"
+                    class="me-auto text-sm text-muted-foreground"
+                    >{{ $t('Security checks run every 15 minutes.') }}</span
+                >
+                <button
+                    v-if="vulnerabilities?.enabled"
+                    type="button"
+                    class="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    :disabled="securityForm.processing"
+                    @click="refreshSecurity"
+                >
+                    {{ $t('Check security now') }}
+                </button>
+                <button
+                    type="button"
+                    class="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    @click="reloadSecurity"
+                >
+                    {{ $t('Refresh results') }}
+                </button>
+                <Link
+                    v-if="can?.monitoring"
+                    :href="can.monitoring"
+                    class="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    >{{ $t('Monitoring settings') }}</Link
+                >
+            </div>
             <section
                 v-if="vulnerabilities"
                 class="min-w-0 space-y-3 rounded-xl border p-4 text-sm wrap-anywhere"

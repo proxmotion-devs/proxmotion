@@ -193,6 +193,19 @@ const { formatDateTime } = useFormatters();
                         </p>
                     </div>
                     <div class="grid gap-1 sm:justify-items-end">
+                        <Link
+                            class="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                            :href="
+                                screenLinks.extensionDevice(
+                                    extension.key,
+                                    device.uuid,
+                                )
+                            "
+                            >{{ $t('View device')
+                            }}<span class="sr-only">
+                                {{ device.name }}</span
+                            ></Link
+                        >
                         <div class="flex flex-wrap gap-2">
                             <StatusBadge
                                 v-if="device.read_at"

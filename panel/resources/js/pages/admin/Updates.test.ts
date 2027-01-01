@@ -204,6 +204,9 @@ it.each([Updates, CompassUpdates])(
             .findAll('[role="tab"]')
             .find((button) => button.text().startsWith('Security'));
         if (security) await security.trigger('click');
+        expect(view.text()).toContain('Check security now');
+        expect(view.text()).toContain('Refresh results');
+        expect(view.text()).toContain('every 15 minutes');
         const block = view.get('[data-test="vulnerabilities"]');
         expect(block.text()).toContain('The check failed');
         expect(block.text()).toContain('High');

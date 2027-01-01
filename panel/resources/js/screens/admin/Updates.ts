@@ -113,7 +113,7 @@ export type Props = {
     target?: string | null;
     preflight?: PreflightCheck[];
     upgrades?: PanelUpgradeRow[];
-    can?: { backup: boolean };
+    can?: { backup: boolean; monitoring?: string | null };
     agentPlan?: { status: string; plan?: string; version?: string };
     hostUpgrade?: {
         target: string;
@@ -397,6 +397,17 @@ export function useUpdates(props: Props) {
             : [checkOnly];
     });
     const { formatDateTime: date } = useDateTime();
+    const securityForm = useForm({ security_only: true });
+    function refreshSecurity() {
+        if (!securityForm.processing)
+            securityForm.post(check().url, {
+                preserveScroll: true,
+                preserveState: true,
+            });
+    }
+    function reloadSecurity() {
+        router.reload({ only: ['vulnerabilities', 'hostSoftware'] });
+    }
     function refresh() {
         if (form.processing) return;
         // The check redirects to the host channel with a freshly chosen target.
@@ -436,5 +447,8 @@ export function useUpdates(props: Props) {
         form,
         date,
         refresh,
+        securityForm,
+        refreshSecurity,
+        reloadSecurity,
     };
 }
