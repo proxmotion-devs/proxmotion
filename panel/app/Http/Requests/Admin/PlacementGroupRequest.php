@@ -28,10 +28,10 @@ class PlacementGroupRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:255'],
             'location' => ['required', 'string', Rule::exists('locations', 'uuid')],
             'node_ids' => ['required', 'array', 'min:1'],
-            'node_ids.*' => ['integer', 'distinct', Rule::exists('nodes', 'id')->whereNull('deleted_at')],
+            'node_ids.*' => ['integer', 'distinct'],
             // Empty: each node's storages marked "use for servers".
             'storage_ids' => ['array'],
-            'storage_ids.*' => ['integer', 'distinct', Rule::exists('storages', 'id')],
+            'storage_ids.*' => ['integer', 'distinct'],
         ];
     }
 
@@ -46,19 +46,21 @@ class PlacementGroupRequest extends FormRequest
             }
 
             $location = $this->location();
-            $outside = Node::query()->whereIn('id', $this->nodeIds())
-                ->whereDoesntHave('cluster', fn ($query) => $query->where('location_id', $location->id))
-                ->exists()
-                // Nodes outside the administrator's scope look like missing ones (docs/adr/0067 §2.5).
-                || Node::query()->inScope()->whereIn('id', $this->nodeIds())->count() !== count(array_unique($this->nodeIds()));
+            $nodeIds = array_values(array_unique($this->nodeIds()));
+            // Nodes outside the administrator's scope look like missing ones (docs/adr/0067 §2.5).
+            $validNodes = Node::query()->inScope()->whereIn('id', $nodeIds)
+                ->whereHas('cluster', fn ($query) => $query->where('location_id', $location->id))
+                ->count();
 
-            if ($outside) {
+            if ($validNodes !== count($nodeIds)) {
                 $validator->errors()->add('node_ids', __('Choose only nodes of clusters in this location.'));
             }
 
-            $storages = Storage::query()->whereIn('id', $this->storageIds())->get();
+            $storageIds = array_values(array_unique($this->storageIds()));
+            $storages = Storage::query()->whereIn('id', $storageIds)->get();
 
-            if ($storages->contains(fn (Storage $storage) => ! in_array($storage->node_id, $this->nodeIds(), true) || ! $storage->supportsVmDisks())) {
+            if ($storages->count() !== count($storageIds)
+                || $storages->contains(fn (Storage $storage) => ! in_array($storage->node_id, $nodeIds, true) || ! $storage->supportsVmDisks())) {
                 $validator->errors()->add('storage_ids', __('Choose only storages of the chosen nodes that take VM disks.'));
             }
         }];

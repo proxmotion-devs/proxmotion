@@ -29,7 +29,7 @@ final class ErrorSanitizer
             '/(?<=[\w.-])![\w.-]+\s*[=:]\s*[^\s"\',;]+/',
             '/\bPVE(?:VNC|Auth)?[A-Z]*:[^\s"\']+/',
             '/\b(?:Bearer|Basic)\s+[A-Za-z0-9+\/=._~|-]+/i',
-            '/\b(?:whsec|pxm|sk|ghp|gho|ghs|github_pat)_[A-Za-z0-9_]+/',
+            '/\b(?:whsec|pmx|sk|ghp|gho|ghs|github_pat)_[A-Za-z0-9_]+/',
             '/\bbase64:[A-Za-z0-9+\/=]{20,}/',
             '/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?/',
             // $2y$ and $6$ password hashes.

@@ -217,7 +217,7 @@ final class ThemePackages
     {
         $state = [];
         foreach (array_keys($files) as $name) {
-            $stat = @stat("$dir/$name");
+            $stat = @lstat("$dir/$name");
             $this->check($stat !== false && ($stat['mode'] & 0170000) === 0100000);
             $state[] = [$stat['dev'], $stat['ino'], $stat['size'], $stat['mtime'], $stat['ctime']];
         }

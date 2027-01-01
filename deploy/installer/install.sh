@@ -757,7 +757,8 @@ configure_redis_auth() {
         bind='127.0.0.1 -::1'
     fi
 
-    ( umask 077; printf 'bind %s\nrequirepass %s\n' "$bind" "$password" > "$dropin" )
+    # This stack never imports serialized keys; disable both restore commands (CVE-2026-156562).
+    ( umask 077; printf 'bind %s\nrequirepass %s\nrename-command RESTORE ""\nrename-command RESTORE-ASKING ""\n' "$bind" "$password" > "$dropin" )
     chown root:redis "$dropin"
     chmod 0640 "$dropin"
 
@@ -1400,7 +1401,10 @@ upgrade_compose() {
     [ -n "$installed" ] || installed="unavailable (configured $current)"
     select_upgrade_target "$current" "$pending" "$installed"
 
-    if [ "$verify_images" = 1 ]; then
+    local signers
+    signers="$(release_signers)"
+    if [ "$verify_images" = 1 ] || signers_hold_a_key "$signers"; then
+        verify_images=1
         work="$(mktemp -d)"
         trap 'rm -rf -- "$work"' EXIT
         fetch_image_digests
@@ -1547,6 +1551,22 @@ compose_panel_closed() {
     ! compose_for_version "$(compose_configured_version)" exec -T nginx wget -q -T 15 -O /dev/null http://127.0.0.1/up 2> /dev/null
 }
 
+valid_backup_name() {
+    [[ "$1" =~ ^[A-Za-z0-9._-]+\.pmxbackup$ ]] && [[ "$1" != *..* ]]
+}
+
+# A native SQL dump created by the root installer under $PREFIX/backups: never a symlink,
+# never writable or owned by another user, and never outside $PREFIX/backups.
+valid_native_dump() {
+    local candidate="$1" backups_root resolved
+    [[ "$candidate" == *.sql ]] && [[ "$candidate" != *..* ]] || return 1
+    [ -f "$candidate" ] && [ ! -L "$candidate" ] || return 1
+    backups_root="$(realpath -e "$PREFIX/backups" 2>/dev/null)" || return 1
+    resolved="$(realpath -e "$candidate" 2>/dev/null)" || return 1
+    [[ "$resolved" == "$backups_root/"* ]] || return 1
+    [ -z "$(find "$resolved" -maxdepth 0 \( ! -user root -o -perm /022 \) -print)" ]
+}
+
 rollback_native() {
     lock_native
     [ -L "$PREFIX/current" ] || die "A native Proxmotion installation was not found."
@@ -1564,8 +1584,22 @@ rollback_native() {
         [ "$keep_database" = 0 ] || pending_source=keep
         case "$pending_source" in
             keep) keep_database=1 ;;
-            *.sql) dump="$pending_source" ;;
-            *) backup="$pending_source" ;;
+            backup:*)
+                backup="${pending_source#backup:}"
+                valid_backup_name "$backup" || die "The pending rollback backup name is invalid."
+                ;;
+            dump:*)
+                dump="${pending_source#dump:}"
+                valid_native_dump "$dump" || die "The pending rollback database dump is invalid or untrusted."
+                ;;
+            *.sql)
+                dump="$pending_source"
+                valid_native_dump "$dump" || die "The pending rollback database dump is invalid or untrusted."
+                ;;
+            *)
+                backup="$pending_source"
+                valid_backup_name "$backup" || die "The pending rollback backup name is invalid."
+                ;;
         esac
     elif [ -z "$target" ]; then
         target="$(older_releases "$current" | head -n 1)"
@@ -1580,8 +1614,14 @@ rollback_native() {
     if [ "$keep_database" = 0 ] && [ -z "$pending_from" ]; then
         if release_restores_backups "$release"; then
             backup="$(artisan "$PREFIX/current" panel-backups:find --kind=pre_update --schema-version="$target" 2> /dev/null)" || backup=""
+            if [ -n "$backup" ] && ! valid_backup_name "$backup"; then
+                die "The backup name returned by panel-backups:find is invalid."
+            fi
         fi
         [ -n "$backup" ] || dump="$(native_dump_of "$target")"
+        if [ -n "$dump" ] && ! valid_native_dump "$dump"; then
+            die "The database dump $dump is invalid or untrusted."
+        fi
         [ -n "$backup" ] || [ -n "$dump" ] \
             || die "No backup of the $target database was found. Nothing was changed. Give --keep-database only if the upgrade to $current ran no migrations."
     fi
@@ -1592,8 +1632,14 @@ rollback_native() {
         confirm_recovery "Proxmotion goes back from $current to $target with the database of ${backup:-$dump}. Every change made in the panel since that backup is lost. Nothing changes on Proxmox."
     fi
 
-    local source="${backup:-$dump}"
-    [ "$keep_database" = 0 ] || source=keep
+    local source="keep"
+    if [ "$keep_database" = 0 ]; then
+        if [ -n "$backup" ]; then
+            source="backup:$backup"
+        else
+            source="dump:$dump"
+        fi
+    fi
     rerun_command="proxmotion rollback --to $target"
     local retry="Fix the cause and rerun sudo $rerun_command."
 
@@ -1609,9 +1655,10 @@ rollback_native() {
         restore_release_backup "$release" "$backup" \
             || die "The restore failed: the panel stays in maintenance mode on $target. $retry"
     elif [ -n "$dump" ]; then
+        valid_native_dump "$dump" || die "Refusing to restore an untrusted database dump: $dump"
         log "Restoring the database dump $dump"
         if ! mariadb --protocol=socket -e 'DROP DATABASE IF EXISTS proxmotion' \
-            || ! mariadb --protocol=socket < "$dump"; then
+            || ! mariadb --sandbox --protocol=socket < "$dump"; then
             die "The database could not be restored: the panel stays in maintenance mode on $target. $retry"
         fi
         grant_database_privileges

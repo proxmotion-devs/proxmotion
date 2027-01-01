@@ -24,14 +24,14 @@ final class ModuleFeed
     public static function valid(string $url): bool
     {
         return strlen($url) <= 512 && filter_var($url, FILTER_VALIDATE_URL) === $url
-            && preg_match('~\Ahttps://(?:[a-z0-9-]+\.)+[a-z]{2,63}/[A-Za-z0-9_./-]*\z~', $url) === 1;
+            && preg_match('~\Ahttps://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/[A-Za-z0-9_./-]*\z~', $url) === 1;
     }
 
     public static function read(string $url): mixed
     {
         abort_unless(self::valid($url), 403);
         $host = (string) parse_url($url, PHP_URL_HOST);
-        $answer = Process::timeout(2)->run(['getent', 'ahostsv4', $host])->throw()->output();
+        $answer = Process::timeout(2)->run(['getent', 'ahostsv4', '--', $host])->throw()->output();
         $address = strtok($answer, " \t\n");
         if (! is_string($address) || filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_GLOBAL_RANGE) !== $address || $address === '168.63.129.16'
             || array_any(self::SPECIAL, fn (string $range): bool => Cidr::parse($range)->contains($address))) {

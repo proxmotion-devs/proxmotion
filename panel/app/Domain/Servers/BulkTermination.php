@@ -25,7 +25,7 @@ final readonly class BulkTermination
     public function queue(array $uuids, User $admin, ?string $ip): array
     {
         $request = AuditLog::record('server.bulk_termination_requested', $admin, properties: ['servers' => $uuids], ipAddress: $ip);
-        $servers = Server::query()->whereIn('uuid', $uuids)->get()->keyBy('uuid');
+        $servers = Server::query()->inScope()->whereIn('uuid', $uuids)->get()->keyBy('uuid');
         $results = [];
 
         foreach ($uuids as $uuid) {

@@ -82,7 +82,7 @@ final class OsIcons
             $value === null => null,
             $source === 'preset' => isset(self::PRESETS[$value]) ? self::presetUrl($value) : null,
             $source === 'upload' => preg_match('/\A'.self::FILE_PATTERN.'\z/', $value) === 1 ? route('os-icon', $value) : null,
-            $source === 'url' => $value,
+            $source === 'url' => filter_var($value, FILTER_VALIDATE_URL) !== false && str_starts_with(strtolower($value), 'https://') ? $value : null,
             default => null,
         };
     }

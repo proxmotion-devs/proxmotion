@@ -34,6 +34,12 @@ final class ExtensionProcess
     /** The extensions of PHP that are always built in and touch nothing outside the process. */
     private const array WHOLE = ['Core', 'json', 'pcre', 'date', 'hash', 'random', 'SPL'];
 
+    /** Filesystem classes inside SPL/standard that extensions have no need for. */
+    private const array DENIED_CLASSES = [
+        'Directory', 'DirectoryIterator', 'FilesystemIterator', 'GlobIterator',
+        'RecursiveDirectoryIterator', 'SplFileInfo', 'SplFileObject', 'SplTempFileObject',
+    ];
+
     /** What an extension may use of PHP's standard functions. Everything else does not exist there. */
     private const string FUNCTIONS = 'krsort ksort count sizeof natsort natcasesort asort arsort sort rsort usort uasort uksort end prev next reset current key min max '
         .'array_walk array_walk_recursive in_array array_search compact array_fill array_fill_keys range array_pop array_shift array_unshift array_push array_splice array_slice '
@@ -100,9 +106,11 @@ final class ExtensionProcess
         $php = self::php();
         // Even an explicit include in the extension cannot load a file from ui/.
         $source = $manifest->module === null ? $directory : $directory.'/src';
+        ['functions' => $disabledFunctions, 'classes' => $disabledClasses] = self::restrictions($php);
         $process = proc_open([
             $php, '-n', '-d', 'open_basedir='.$source.DIRECTORY_SEPARATOR, '-d', 'allow_url_fopen=0', '-d', 'memory_limit=64M',
-            '-d', 'display_errors=stderr', '-d', 'log_errors=0', '-d', 'date.timezone=UTC', '-d', 'opcache.enable_cli=0', '-d', 'disable_functions='.self::denied($php), '-r', $runtime,
+            '-d', 'display_errors=stderr', '-d', 'log_errors=0', '-d', 'date.timezone=UTC', '-d', 'opcache.enable_cli=0',
+            '-d', 'disable_functions='.$disabledFunctions, '-d', 'disable_classes='.$disabledClasses, '-r', $runtime,
         ], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, $source, []);
         if (! is_resource($process)) {
             throw new ExtensionFailure(ExtensionFailure::CRASHED, 'The panel could not start the extension.');
@@ -278,24 +286,38 @@ final class ExtensionProcess
         return PHP_SAPI === 'cli' ? PHP_BINARY : ((new PhpExecutableFinder)->find(false) ?: throw new RuntimeException('No PHP command line program was found.'));
     }
 
-    /** Every function this PHP has without php.ini, but those allowed: a new PHP brings nothing in unseen. */
-    private static function denied(string $php): string
+    /**
+     * Every function and built-in class this PHP has without php.ini outside WHOLE (plus
+     * filesystem classes in SPL/standard): a new PHP brings nothing in unseen.
+     *
+     * @return array{functions: string, classes: string}
+     */
+    private static function restrictions(string $php): array
     {
-        $binary = [$php, PHP_VERSION, filemtime($php), filesize($php), self::WHOLE, self::FUNCTIONS];
-        $key = 'extension-functions:'.hash('sha256', json_encode($binary, JSON_THROW_ON_ERROR));
+        $binary = [$php, PHP_VERSION, filemtime($php), filesize($php), self::WHOLE, self::FUNCTIONS, self::DENIED_CLASSES];
+        $key = 'extension-restrictions:'.hash('sha256', json_encode($binary, JSON_THROW_ON_ERROR));
 
-        return Cache::remember($key, 86400, fn (): string => self::functions($php));
+        return Cache::remember($key, 86400, fn (): array => self::inspectPhp($php));
     }
 
-    private static function functions(string $php): string
+    /** @return array{functions: string, classes: string} */
+    private static function inspectPhp(string $php): array
     {
-        $code = 'foreach (get_loaded_extensions() as $e) if (!in_array($e, $argv, true)) foreach (get_extension_funcs($e) ?: [] as $f) echo $f, "\n";';
+        $code = '$f=[]; foreach (get_loaded_extensions() as $e) if (!in_array($e, $argv, true)) foreach (get_extension_funcs($e) ?: [] as $fn) $f[]=$fn;'
+            .' $c=[]; foreach (get_declared_classes() as $cl) { $e=(new ReflectionClass($cl))->getExtensionName(); if ($e !== false && !in_array($e, $argv, true)) $c[]=$cl; }'
+            .' echo json_encode(["functions"=>$f,"classes"=>$c]);';
         $process = proc_open([$php, '-n', '-r', $code, '--', ...self::WHOLE], [1 => ['pipe', 'w']], $pipes, null, []);
-        $functions = is_resource($process) ? array_filter(explode("\n", (string) stream_get_contents($pipes[1]))) : [];
-        if (! is_resource($process) || proc_close($process) !== 0 || ! in_array('proc_open', $functions, true)) {
+        $raw = is_resource($process) ? (string) stream_get_contents($pipes[1]) : '';
+        $decoded = json_decode($raw, true);
+        if (! is_resource($process) || proc_close($process) !== 0 || ! is_array($decoded)
+            || ! is_array($decoded['functions'] ?? null) || ! is_array($decoded['classes'] ?? null)
+            || ! in_array('proc_open', $decoded['functions'], true)) {
             throw new ExtensionFailure(ExtensionFailure::CRASHED, 'The panel could not prepare the restricted process.');
         }
 
-        return implode(',', array_diff($functions, explode(' ', self::FUNCTIONS)));
+        return [
+            'functions' => implode(',', array_diff($decoded['functions'], explode(' ', self::FUNCTIONS))),
+            'classes' => implode(',', array_values(array_unique([...$decoded['classes'], ...self::DENIED_CLASSES]))),
+        ];
     }
 }

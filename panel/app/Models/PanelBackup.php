@@ -85,9 +85,18 @@ class PanelBackup extends Model
         return $query->where('status', 'succeeded');
     }
 
+    public const string FILE_PATTERN = '/\A[A-Za-z0-9._-]+\.pmxbackup\z/';
+
+    public static function isValidFile(?string $file): bool
+    {
+        return is_string($file)
+            && preg_match(self::FILE_PATTERN, $file) === 1
+            && ! str_contains($file, '..');
+    }
+
     public function path(): ?string
     {
-        return $this->file === null ? null : PanelBackupStore::directory().'/'.$this->file;
+        return self::isValidFile($this->file) ? PanelBackupStore::directory().'/'.$this->file : null;
     }
 
     public function hasFile(): bool
