@@ -48,85 +48,6 @@ const findings = computed(() =>
         </p>
         <p v-if="report.status" role="status">{{ $t(report.status) }}</p>
 
-        <div v-if="report.software.length > 0" class="overflow-x-auto">
-            <table class="w-full">
-                <thead class="text-left text-muted-foreground">
-                    <tr>
-                        <th class="py-1 pr-3 font-medium">
-                            {{ $t('Software') }}
-                        </th>
-                        <th class="py-1 pr-3 font-medium">
-                            {{ $t('Version') }}
-                        </th>
-                        <th class="py-1 pr-3 font-medium">
-                            {{ $t('Support') }}
-                        </th>
-                        <th class="py-1 pr-3 font-medium">
-                            {{ $t('Advisories') }}
-                        </th>
-                        <th class="py-1 font-medium">{{ $t('Guidance') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr
-                        v-for="row in report.software"
-                        :key="row.product + row.version"
-                        class="border-t align-top"
-                    >
-                        <td class="py-2 pr-3 font-medium">{{ row.name }}</td>
-                        <td class="py-2 pr-3">
-                            {{ row.version ?? $t('Unknown') }}
-                            <span
-                                v-if="row.support.behind"
-                                class="block text-xs text-muted-foreground"
-                            >
-                                {{
-                                    $t('Newest of its series: :version', {
-                                        version: row.support.latest ?? '',
-                                    })
-                                }}
-                            </span>
-                        </td>
-                        <td class="py-2 pr-3">
-                            <StatusBadge
-                                :tone="row.support.tone"
-                                :label="row.support.label"
-                            />
-                            <span
-                                v-if="row.support.ends"
-                                class="block text-xs text-muted-foreground"
-                            >
-                                {{ row.support.ends }}
-                            </span>
-                        </td>
-                        <td class="py-2 pr-3">
-                            {{ row.compared ? row.open : $t('Not compared') }}
-                        </td>
-                        <td class="py-2">
-                            <a
-                                :href="row.guidance"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="underline"
-                                >{{ $t('Open') }}</a
-                            >
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        <p v-if="report.software.length > 0" class="text-muted-foreground">
-            {{
-                report.compose
-                    ? $t(
-                          'PHP, nginx and Node.js come with the panel’s images and are updated with the panel. Update MariaDB and Redis by pulling their images, and Docker with the host’s package manager.',
-                      )
-                    : $t(
-                          'Update these with the host’s package manager, for example apt update and apt upgrade. Distributions fix security problems without changing the version number, so an advisory may already be fixed.',
-                      )
-            }}
-        </p>
-
         <div v-if="report.findings.length > 0" class="space-y-3">
             <article
                 v-for="row in findings"
@@ -182,6 +103,96 @@ const findings = computed(() =>
             </Button>
         </div>
 
+        <details v-if="report.software.length" class="border-t pt-3">
+            <summary class="cursor-pointer font-medium">
+                {{ $t('Installed software and support') }} ·
+                {{ report.software.length }}
+            </summary>
+            <div v-if="report.software.length > 0" class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="text-left text-muted-foreground">
+                        <tr>
+                            <th class="py-1 pr-3 font-medium">
+                                {{ $t('Software') }}
+                            </th>
+                            <th class="py-1 pr-3 font-medium">
+                                {{ $t('Version') }}
+                            </th>
+                            <th class="py-1 pr-3 font-medium">
+                                {{ $t('Support') }}
+                            </th>
+                            <th class="py-1 pr-3 font-medium">
+                                {{ $t('Advisories') }}
+                            </th>
+                            <th class="py-1 font-medium">
+                                {{ $t('Guidance') }}
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="row in report.software"
+                            :key="row.product + row.version"
+                            class="border-t align-top"
+                        >
+                            <td class="py-2 pr-3 font-medium">
+                                {{ row.name }}
+                            </td>
+                            <td class="py-2 pr-3">
+                                {{ row.version ?? $t('Unknown') }}
+                                <span
+                                    v-if="row.support.behind"
+                                    class="block text-xs text-muted-foreground"
+                                >
+                                    {{
+                                        $t('Newest of its series: :version', {
+                                            version: row.support.latest ?? '',
+                                        })
+                                    }}
+                                </span>
+                            </td>
+                            <td class="py-2 pr-3">
+                                <StatusBadge
+                                    :tone="row.support.tone"
+                                    :label="row.support.label"
+                                />
+                                <span
+                                    v-if="row.support.ends"
+                                    class="block text-xs text-muted-foreground"
+                                >
+                                    {{ row.support.ends }}
+                                </span>
+                            </td>
+                            <td class="py-2 pr-3">
+                                {{
+                                    row.compared ? row.open : $t('Not compared')
+                                }}
+                            </td>
+                            <td class="py-2">
+                                <a
+                                    :href="row.guidance"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="underline"
+                                    >{{ $t('Open') }}</a
+                                >
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p v-if="report.software.length > 0" class="text-muted-foreground">
+                {{
+                    report.compose
+                        ? $t(
+                              'PHP, nginx and Node.js come with the panel’s images and are updated with the panel. Update MariaDB and Redis by pulling their images, and Docker with the host’s package manager.',
+                          )
+                        : $t(
+                              'Update these with the host’s package manager, for example apt update and apt upgrade. Distributions fix security problems without changing the version number, so an advisory may already be fixed.',
+                          )
+                }}
+            </p>
+        </details>
         <div v-if="report.offered.length > 0" class="space-y-2 border-t pt-3">
             <h3 class="font-medium">
                 {{ $t('Operating systems offered to customers') }}

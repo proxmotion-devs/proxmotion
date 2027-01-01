@@ -20,6 +20,14 @@ const { formatDateTime: date } = useFormatters();
 </script>
 
 <template>
+    <HostSoftwareReport
+        v-if="hostSoftware"
+        :report="hostSoftware"
+        :remediated="[
+            ...hostSoftware.remediated,
+            ...(vulnerabilities?.remediated ?? []),
+        ]"
+    />
     <section
         v-if="vulnerabilities"
         class="min-w-0 space-y-3 rounded-xl border p-4 text-sm wrap-anywhere"
@@ -27,7 +35,7 @@ const { formatDateTime: date } = useFormatters();
     >
         <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h2 class="text-base font-semibold">
-                {{ $t('Known vulnerabilities') }}
+                {{ $t('Panel component vulnerabilities') }}
             </h2>
             <p v-if="vulnerabilities.checked" class="text-muted-foreground">
                 {{ $t('Last successful check') }} ·
@@ -81,12 +89,4 @@ const { formatDateTime: date } = useFormatters();
             </p>
         </article>
     </section>
-    <HostSoftwareReport
-        v-if="hostSoftware"
-        :report="hostSoftware"
-        :remediated="[
-            ...hostSoftware.remediated,
-            ...(vulnerabilities?.remediated ?? []),
-        ]"
-    />
 </template>

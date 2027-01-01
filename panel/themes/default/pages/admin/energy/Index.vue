@@ -187,46 +187,40 @@ const { formatDateTime, formatPercent } = useFormatters();
             >
                 {{ bars[0].text }}
             </p>
-            <template v-else>
-                <div class="overflow-x-auto">
+            <div
+                v-else
+                class="max-h-96 space-y-3 overflow-y-auto pr-2"
+                data-test="daily-chart"
+            >
+                <div
+                    v-for="bar in bars"
+                    :key="bar.date"
+                    class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)_8rem]"
+                >
+                    <span class="text-xs text-muted-foreground tabular-nums">{{
+                        bar.date
+                    }}</span>
                     <div
-                        class="flex h-40 items-end justify-between gap-1 border-b"
+                        class="col-span-2 row-start-2 h-3 overflow-hidden rounded bg-muted sm:col-span-1 sm:row-start-auto"
+                        role="img"
+                        :aria-label="bar.text"
                     >
                         <div
-                            v-for="bar in bars"
-                            :key="bar.date"
-                            :title="bar.text"
-                            :aria-label="bar.text"
-                            role="img"
-                            class="max-w-12 min-w-2 flex-1 rounded-t-sm"
-                            :class="
-                                bar.kwh === null
-                                    ? 'border-b-2 border-dashed border-muted-foreground'
-                                    : 'min-h-px bg-primary/80'
-                            "
-                            :style="{ height: bar.height + '%' }"
+                            v-if="bar.kwh !== null"
+                            class="h-full rounded bg-primary/80"
+                            :style="{ width: bar.height + '%' }"
                         />
                     </div>
+                    <span
+                        class="col-start-2 row-start-1 text-right text-sm tabular-nums sm:col-start-auto sm:row-start-auto"
+                        >{{
+                            bar.kwh === null
+                                ? $t('No data')
+                                : decimal(bar.kwh) + ' kWh'
+                        }}</span
+                    >
                 </div>
-                <div
-                    class="mt-2 flex justify-between text-xs text-muted-foreground"
-                >
-                    <span>{{ bars[0].date }}</span>
-                    <span v-if="bars.length > 1">{{
-                        bars[bars.length - 1].date
-                    }}</span>
-                </div>
-                <details class="mt-2">
-                    <summary class="cursor-pointer py-2">
-                        {{ $t('Daily figures') }}
-                    </summary>
-                    <ul class="max-h-48 overflow-y-auto tabular-nums">
-                        <li v-for="bar in bars" :key="bar.date">
-                            {{ bar.text }}
-                        </li>
-                    </ul>
-                </details></template
-            >
+            </div>
         </figure>
         <section class="grid min-w-0 gap-3">
             <h2 class="text-base font-medium">{{ $t('Devices') }}</h2>

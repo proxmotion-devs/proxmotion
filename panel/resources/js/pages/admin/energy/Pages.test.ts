@@ -114,6 +114,23 @@ describe.each([
         }
     });
 
+    it('shows compact daily bars with the measured values and gaps', () => {
+        const wrapper = open(view, {
+            daily: [
+                { date: '2027-03-09', kwh: '8.40' },
+                { date: '2027-03-10', kwh: '2.10' },
+                { date: '2027-03-11', kwh: null },
+            ],
+        });
+        const chart = wrapper.get('[data-test="daily-chart"]');
+        expect(chart.findAll('[role="img"]')).toHaveLength(3);
+        expect(chart.text()).toContain('8.40 kWh');
+        expect(chart.text()).toContain('2.10 kWh');
+        expect(chart.text()).toContain('No data');
+        expect(
+            chart.find('[role="img"] div[style="width: 25%;"]').exists(),
+        ).toBe(true);
+    });
     it('offers no changes without the permission', () => {
         const text = open(view, { editor: null }).text();
         expect(text).toContain('Node BMC');
