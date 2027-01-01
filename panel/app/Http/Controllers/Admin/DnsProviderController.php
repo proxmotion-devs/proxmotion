@@ -29,6 +29,8 @@ class DnsProviderController extends Controller
                 'driver' => $provider->driver,
                 'api_url' => $provider->options['api_url'] ?? null,
                 'server_id' => $provider->options['server_id'] ?? null,
+                'default_ttl' => (int) ($provider->options['default_ttl'] ?? 300),
+                'has_api_token' => ($provider->credentials['api_token'] ?? '') !== '',
                 'has_api_key' => ($provider->credentials['api_key'] ?? '') !== '',
                 'ip_pools_count' => $provider->ip_pools_count,
             ]),

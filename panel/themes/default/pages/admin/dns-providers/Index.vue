@@ -69,7 +69,9 @@ const removeItem = networkRemoval.provider;
                         {{
                             provider.driver === 'powerdns'
                                 ? `PowerDNS · ${provider.api_url} · ${provider.server_id}`
-                                : $t('Record only (export by hand)')
+                                : provider.driver === 'cloudflare'
+                                  ? 'Cloudflare'
+                                  : $t('Record only (export by hand)')
                         }}
                     </p>
                     <p class="text-xs text-muted-foreground">
@@ -82,7 +84,7 @@ const removeItem = networkRemoval.provider;
                 </div>
                 <div class="flex gap-1">
                     <Button
-                        v-if="provider.driver === 'powerdns'"
+                        v-if="provider.driver !== 'none'"
                         variant="outline"
                         size="sm"
                         :disabled="pending !== null"
@@ -178,6 +180,41 @@ const removeItem = networkRemoval.provider;
                     autocomplete="new-password"
                 />
             </FormField>
+        </template>
+        <template v-if="form.driver === 'cloudflare'">
+            <p class="text-sm text-muted-foreground">
+                {{
+                    $t(
+                        'The reverse zone must already exist in Cloudflare. Use a scoped token with Zone DNS Edit and Zone Read.',
+                    )
+                }}
+            </p>
+            <FormField
+                label="API token"
+                for="api_token"
+                :error="form.errors.api_token"
+                :hint="
+                    editing?.has_api_token
+                        ? 'Leave empty to keep the current key.'
+                        : undefined
+                "
+                ><Input
+                    id="api_token"
+                    v-model="form.api_token"
+                    type="password"
+                    autocomplete="new-password"
+            /></FormField>
+            <FormField
+                label="TTL (seconds)"
+                for="default_ttl"
+                :error="form.errors.default_ttl"
+                ><Input
+                    id="default_ttl"
+                    v-model.number="form.default_ttl"
+                    type="number"
+                    min="1"
+                    max="86400"
+            /></FormField>
         </template>
     </FormDialog>
 </template>

@@ -54,13 +54,15 @@ const {
                 {{
                     p.driver === 'powerdns'
                         ? 'PowerDNS'
-                        : $t('Record only (export by hand)')
+                        : p.driver === 'cloudflare'
+                          ? 'Cloudflare'
+                          : $t('Record only (export by hand)')
                 }}
                 · {{ p.api_url }} ·
                 {{ $t(':count IP pools', { count: String(p.ip_pools_count) }) }}
             </p>
             <button
-                v-if="p.driver === 'powerdns'"
+                v-if="p.driver !== 'none'"
                 :disabled="pending !== null"
                 :aria-busy="busy(p.uuid)"
                 @click="runTest(p)"
@@ -116,6 +118,33 @@ const {
                     {{ $t('Leave empty to keep the current key.') }}
                 </p></template
             >
+            <template v-if="form.driver === 'cloudflare'">
+                <p>
+                    {{
+                        $t(
+                            'The reverse zone must already exist in Cloudflare. Use a scoped token with Zone DNS Edit and Zone Read.',
+                        )
+                    }}
+                </p>
+                <label
+                    >{{ $t('API token')
+                    }}<input
+                        v-model="form.api_token"
+                        type="password"
+                        autocomplete="new-password"
+                /></label>
+                <p v-if="editing?.has_api_token">
+                    {{ $t('Leave empty to keep the current key.') }}
+                </p>
+                <label
+                    >{{ $t('TTL (seconds)')
+                    }}<input
+                        v-model.number="form.default_ttl"
+                        type="number"
+                        min="1"
+                        max="86400"
+                /></label>
+            </template>
             <p v-for="(msg, key) in form.errors" :key="key" role="alert">
                 {{ msg }}
             </p>

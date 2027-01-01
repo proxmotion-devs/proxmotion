@@ -25,6 +25,7 @@ final readonly class ReverseDnsDrivers
                 (string) ($provider->options['server_id'] ?? 'localhost'),
                 (string) ($provider->credentials['api_key'] ?? ''),
             ),
+            'cloudflare' => new CloudflareDnsDriver($this->http, $this->outbound, (string) ($provider->credentials['api_token'] ?? ''), (int) ($provider->options['default_ttl'] ?? 300)),
             default => new RecordOnlyDriver,
         };
     }

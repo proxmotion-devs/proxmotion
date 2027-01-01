@@ -30,7 +30,7 @@ class DnsProvider extends Model
 {
     use HasPublicUuid;
 
-    public const DRIVERS = ['none', 'powerdns'];
+    public const DRIVERS = ['none', 'powerdns', 'cloudflare'];
 
     /**
      * @return array<string, string>
