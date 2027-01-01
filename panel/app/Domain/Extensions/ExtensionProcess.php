@@ -70,7 +70,7 @@ final class ExtensionProcess
      * @param  array{name: string, manage: bool, params: array<string, string>}  $route
      * @return array{status: int, data: mixed}
      */
-    public function call(string $directory, ExtensionManifest $manifest, ModuleServices $services, array $route, string $method, mixed $body): array
+    public function call(string $directory, ExtensionManifest $manifest, ModuleBroker $services, array $route, string $method, mixed $body): array
     {
         $answer = $this->run($directory, $manifest, $services, [
             'module' => ['name' => $route['name'], 'method' => $method, 'params' => $route['params'], 'body' => $body],
@@ -87,9 +87,9 @@ final class ExtensionProcess
      * @param  array<string, mixed>  $start
      * @return array<mixed>
      */
-    private function run(string $directory, ExtensionManifest $manifest, DeviceTransport|ModuleServices $service, array $start): array
+    private function run(string $directory, ExtensionManifest $manifest, DeviceTransport|ModuleBroker $service, array $start): array
     {
-        $module = $service instanceof ModuleServices;
+        $module = $service instanceof ModuleBroker;
         $deadline = hrtime(true) + ($module ? 15 : $manifest->timeoutSeconds) * 1_000_000_000;
         $directory = realpath($directory) ?: throw new ExtensionFailure(ExtensionFailure::CRASHED, 'The files of the extension are missing.');
         // Passed as code, so that the extension cannot reach the file itself.
@@ -119,7 +119,7 @@ final class ExtensionProcess
                 if (is_array($message['result'] ?? null)) {
                     return $message['result'];
                 }
-                if ($service instanceof ModuleServices) {
+                if ($service instanceof ModuleBroker) {
                     if (++$requests > 100 || ! is_array($message['call'] ?? null)) {
                         throw new ExtensionFailure(ExtensionFailure::CRASHED, 'The module could not complete the request.');
                     }

@@ -261,6 +261,8 @@ the scheduler runs `extensions:collect` every minute.
 
 ## Panel modules
 
+Start with [Panel Module SDK 1.0](module-sdk.md) for the CLI, roles, resource links, private migrations, setup jobs and billing reports.
+
 On *Extensions*, an Owner opens *Module access* for the module, checks the nodes and saves.
 By default even an Owner sees no inventory through a module. Each request uses only the selected
 nodes within the caller's scope, their servers and parent clusters and locations, subject to

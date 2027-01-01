@@ -7,8 +7,8 @@ namespace App\Domain\Extensions;
 use stdClass;
 
 /**
- * @phpstan-type Page array{key: string, path: string, title: array<string, string>, entry: string, style: string|null, nav: bool}
- * @phpstan-type Route array{name: string, method: string, path: string, manage: bool}
+ * @phpstan-type Page array{key: string, path: string, title: array<string, string>, entry: string, style: string|null, nav: bool, placement: string|null}
+ * @phpstan-type Route array{name: string, method: string, path: string, manage: bool, billing: bool}
  */
 final readonly class ModuleManifest
 {
@@ -20,19 +20,20 @@ final readonly class ModuleManifest
      * @param  list<Page>  $pages
      * @param  array<string,string>  $feeds
      */
-    private function __construct(public array $permissions, public array $routes, public array $pages, public ?string $widget, public ?string $schedule, public array $feeds) {}
+    private function __construct(public array $permissions, public array $routes, public array $pages, public ?string $widget, public ?string $schedule, public array $feeds, public ?string $onConfigure) {}
 
     /** @return list<string> */
     public function capabilities(): array
     {
-        return [...array_map(fn (string $url): string => 'GET '.$url, array_values($this->feeds)),
+        return [...array_map(fn (array $route): string => 'Billing GET '.$route['name'], array_values(array_filter($this->routes, fn (array $route): bool => $route['billing']))), ...array_map(fn (string $url): string => 'GET '.$url, array_values($this->feeds)),
+            ...($this->onConfigure === null ? [] : ['Configure POST '.$this->onConfigure]),
             ...($this->schedule === null ? [] : ['Hourly POST '.$this->schedule]),
             ...($this->widget === null ? [] : ['Dashboard widget '.$this->widget])];
     }
 
     public static function parse(mixed $module): self
     {
-        if (! $module instanceof stdClass || array_diff(array_keys((array) $module), ['permissions', 'routes', 'pages', 'widget', 'schedule', 'feeds']) !== []
+        if (! $module instanceof stdClass || array_diff(array_keys((array) $module), ['permissions', 'routes', 'pages', 'widget', 'schedule', 'feeds', 'onConfigure']) !== []
             || ! is_array($module->permissions ?? null) || count($module->permissions) > count(self::PERMISSIONS)
             || ! array_all($module->permissions, fn (mixed $p): bool => in_array($p, self::PERMISSIONS, true))
             || array_unique($module->permissions) !== $module->permissions
@@ -43,10 +44,12 @@ final readonly class ModuleManifest
 
         $routes = $pages = [];
         foreach ($module->routes as $route) {
-            if (! $route instanceof stdClass || array_diff(array_keys((array) $route), ['name', 'method', 'path', 'manage']) !== []
+            if (! $route instanceof stdClass || array_diff(array_keys((array) $route), ['name', 'method', 'path', 'manage', 'billing']) !== []
                 || ! is_string($route->name ?? null) || ! preg_match('/\A[a-z][a-z0-9._-]{0,63}\z/', $route->name)
                 || in_array($route->name, array_column($routes, 'name'), true)
                 || ! in_array($route->method ?? null, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)
+                || (property_exists($route, 'billing') && ! is_bool($route->billing))
+                || (($route->billing ?? false) && ($route->method !== 'GET' || ($route->manage ?? false) || ! in_array('servers.view', $module->permissions, true) || ! is_string($route->path ?? null) || ! str_ends_with($route->path, '/{id}') || substr_count($route->path, '{') !== 1))
                 || (property_exists($route, 'manage') && ! is_bool($route->manage))
                 || ($route->method !== 'GET' && ! ($route->manage ?? false))
                 || ! self::path($route->path ?? null, true)) {
@@ -57,23 +60,30 @@ final readonly class ModuleManifest
                     throw new InvalidExtension(['Two module routes match the same request.']);
                 }
             }
-            $routes[] = ['name' => $route->name, 'method' => $route->method, 'path' => $route->path, 'manage' => $route->manage ?? false];
+            $routes[] = ['name' => $route->name, 'method' => $route->method, 'path' => $route->path, 'manage' => $route->manage ?? false, 'billing' => $route->billing ?? false];
         }
         foreach ($module->pages as $page) {
             $title = (array) ($page->title ?? null);
-            if (! $page instanceof stdClass || array_diff(array_keys((array) $page), ['key', 'path', 'title', 'entry', 'style', 'nav']) !== []
+            if (! $page instanceof stdClass || array_diff(array_keys((array) $page), ['key', 'path', 'title', 'entry', 'style', 'nav', 'placement']) !== []
                 || ! is_string($page->key ?? null) || ! preg_match('/\A[a-z][a-z0-9_-]{0,63}\z/', $page->key)
                 || ! self::path($page->path ?? null, false) || in_array($page->path, array_column($pages, 'path'), true)
                 || in_array($page->key, array_column($pages, 'key'), true)
                 || ! ExtensionManifest::texts($title, 100) || preg_match('/[\x00-\x1f\x7f<>]/', implode('', $title))
                 || ! ExtensionPackages::ui($page->entry ?? null, 'js')
                 || (property_exists($page, 'style') && ! ExtensionPackages::ui($page->style, 'css'))
+                || (property_exists($page, 'placement') && ! in_array($page->placement, ['server', 'node', 'settings'], true))
+                || (($page->placement ?? null) === 'server' && ! in_array('servers.view', $module->permissions, true))
+                || (($page->placement ?? null) === 'node' && ! in_array('nodes.view', $module->permissions, true))
                 || (property_exists($page, 'nav') && ! is_bool($page->nav))) {
                 throw new InvalidExtension(['Check each module page, its title and its files. Page keys and paths must be unique.']);
             }
-            $pages[] = ['key' => $page->key, 'path' => $page->path, 'title' => $title, 'entry' => $page->entry, 'style' => $page->style ?? null, 'nav' => $page->nav ?? false];
+            $pages[] = ['key' => $page->key, 'path' => $page->path, 'title' => $title, 'entry' => $page->entry, 'style' => $page->style ?? null, 'nav' => $page->nav ?? false, 'placement' => $page->placement ?? null];
         }
 
+        $hook = $module->onConfigure ?? null;
+        if ($hook !== null && ! array_any($routes, fn (array $route): bool => $route['name'] === $hook && $route['method'] === 'POST' && ! str_contains($route['path'], '{'))) {
+            throw new InvalidExtension(['Check the widget key, hourly POST route and HTTPS feeds.']);
+        }
         $widget = $module->widget ?? null;
         $schedule = $module->schedule ?? null;
         $feeds = $module->feeds ?? new stdClass;
@@ -90,7 +100,7 @@ final readonly class ModuleManifest
             $urls[$name] = $url;
         }
 
-        return new self(array_values($module->permissions), $routes, $pages, $widget, $schedule, $urls);
+        return new self(array_values($module->permissions), $routes, $pages, $widget, $schedule, $urls, $hook);
     }
 
     private static function path(mixed $path, bool $route): bool

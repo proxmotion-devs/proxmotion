@@ -38,6 +38,9 @@ final class ModuleFiles
         abort_unless(! $user->isDisabled() && (int) $user->session_epoch === ($data['epoch'] ?? null) && $user->hasVerifiedEmail()
             && EnsureTwoFactorIsEnabled::satisfiedBy($user) && $user->hasPermission(Permission::ModulesUse), 404);
 
-        return Extension::query()->where('key', $data['module'])->where('current_version_id', $data['version'])->firstOrFail();
+        $extension = Extension::query()->where('key', $data['module'])->where('current_version_id', $data['version'])->firstOrFail();
+        abort_unless($extension->admits($user), 404);
+
+        return $extension;
     }
 }

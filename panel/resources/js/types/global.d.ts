@@ -40,6 +40,7 @@ declare module '@inertiajs/core' {
             /** Only on the pages of signed-in administrators. */
             reverb?: ReverbClient | null;
             /** Modules the administrator may open that have navigation pages (docs/adr/0115). */
+            moduleLinks?: { title: string; href: string }[];
             modules?: SharedModule[];
             sidebarOpen: boolean;
             [key: string]: unknown;

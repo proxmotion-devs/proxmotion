@@ -13,15 +13,18 @@ use App\Domain\Extensions\Publishers;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ExtensionPackageRequest;
+use App\Jobs\ConfigureModule;
 use App\Models\AuditLog;
 use App\Models\Extension;
 use App\Models\ExtensionPublisher;
 use App\Models\Node;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -37,7 +40,7 @@ final class ExtensionController extends Controller
         return Inertia::render('admin/extensions/Index', [
             'extensions' => $installed = $center->installed(),
             'moduleAccess' => $user->isOwner() && collect($installed)->contains(fn ($row) => isset($row['automation']))
-                ? ['nodes' => Node::query()->inScope()->with('cluster:id,name')->orderBy('name')->get()->map(fn (Node $node) => [
+                ? ['roles' => Role::query()->orderBy('name')->get(['id', 'name']), 'nodes' => Node::query()->inScope()->with('cluster:id,name')->orderBy('name')->get()->map(fn (Node $node) => [
                     'id' => $node->id, 'name' => $node->cluster->name.' / '.$node->name,
                 ]), 'selected' => Extension::query()->installed()->get(['key', 'module_nodes'])->mapWithKeys(fn (Extension $e) => [$e->key => $e->module_nodes ?? []])]
                 : null,
@@ -159,7 +162,7 @@ final class ExtensionController extends Controller
     {
         abort_unless($user->isOwner(), 403);
         $data = $request->validate(['nodes' => 'present|array|list|max:10000', 'nodes.*' => 'integer|distinct',
-            'feeds' => 'array|list|max:5', 'feeds.*' => 'string|distinct', 'schedule' => 'boolean', 'digest' => 'nullable|string']);
+            'roles' => 'nullable|array|list|max:500', 'roles.*' => 'integer|distinct|exists:roles,id', 'configure' => 'boolean', 'billing' => 'boolean', 'feeds' => 'array|list|max:5', 'feeds.*' => 'string|distinct', 'schedule' => 'boolean', 'digest' => 'nullable|string']);
         $ids = Node::query()->inScope()->whereKey($data['nodes'])->pluck('id')->all();
         abort_unless(count($ids) === count($data['nodes']), 422);
         DB::transaction(function () use ($request, $extension, $ids, $user, $data): void {
@@ -168,12 +171,21 @@ final class ExtensionController extends Controller
             $module = $version->parsedManifest()->module ?? abort(403);
             $feeds = $data['feeds'] ?? [];
             $schedule = $request->boolean('schedule');
-            abort_if(($feeds !== [] || $schedule) && ($data['digest'] ?? null) !== $version->digest, 409);
+            $configure = $request->boolean('configure');
+            abort_if($configure && $module->onConfigure === null, 422);
+            $billing = $request->boolean('billing');
+            $roles = array_key_exists('roles', $data) ? ($data['roles'] === null ? null : array_map('intval', $data['roles'])) : $locked->module_roles;
+            abort_if($billing && ! array_any($module->routes, fn (array $route): bool => $route['billing']), 422);
+            abort_if(($feeds !== [] || $schedule || $billing || $configure || $roles !== $locked->module_roles) && ($data['digest'] ?? null) !== $version->digest, 409);
             abort_if(array_diff($feeds, $module->feeds) !== [] || ($schedule && $module->schedule === null), 422);
-            $locked->forceFill(['module_nodes' => $ids, 'module_feeds' => $feeds,
+            $locked->forceFill(['module_job' => $configure ? (string) Str::uuid() : null, 'module_roles' => $roles, 'module_billing' => $billing, 'module_nodes' => $ids, 'module_feeds' => $feeds,
                 'module_scheduler_id' => $schedule ? $user->id : null])->save();
+            if ($locked->module_job !== null) {
+                abort_unless($locked->admits($user) && $locked->disabled_at === null, 403);
+                ConfigureModule::dispatch($locked->id, $user->id, $locked->module_job)->afterCommit();
+            }
             AuditLog::record('extension.scope_changed', $user, $locked, ['extension' => $locked->key, 'nodes' => $ids,
-                'feeds' => $feeds, 'schedule' => $schedule], $request->ip());
+                'roles' => $roles, 'billing' => $billing, 'feeds' => $feeds, 'schedule' => $schedule], $request->ip());
         });
 
         return back();

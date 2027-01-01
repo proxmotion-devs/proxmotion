@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useFormatters, overview } from '@proxmotion/theme-sdk';
+import { useModuleLinks, useFormatters, overview } from '@proxmotion/theme-sdk';
 import {
     deviceStatus,
     useMetricFormat,
@@ -32,12 +32,26 @@ const { reloading, reload, showRange, figures, memoryPercent, show } =
 const { formatBitRate, formatBytes, formatDateTime, formatPercent } =
     useFormatters();
 const { NODE_STATUS_LABELS, NODE_STATUS_TONES, thresholdText } = overview;
+const moduleLinks = useModuleLinks();
 </script>
 
 <template>
     <Head :title="node.name" />
 
     <div class="flex h-full flex-1 flex-col gap-6 p-4">
+        <nav
+            v-if="moduleLinks.length"
+            :aria-label="$t('Modules')"
+            class="flex flex-wrap gap-2"
+        >
+            <Link
+                v-for="link in moduleLinks"
+                :key="link.href"
+                :href="link.href"
+                class="rounded-md border px-3 py-2 text-sm font-medium wrap-anywhere hover:bg-muted"
+                >{{ link.title }}</Link
+            >
+        </nav>
         <div
             class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"
         >

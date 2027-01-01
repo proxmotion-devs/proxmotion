@@ -18,7 +18,12 @@ export type ModuleAppearance = {
 };
 
 export type ModuleInit = ModuleAppearance & {
-    page: { key: string; path: string; title: string };
+    page: {
+        key: string;
+        path: string;
+        title: string;
+        resource?: { type: 'server' | 'node'; uuid: string };
+    };
     locale: string;
     user: { name: string; locale: string; act: boolean };
 };

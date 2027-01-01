@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
+    useModuleLinks,
     screenLinks,
     useMaintenanceControl,
     usePanelSettings,
@@ -63,12 +64,26 @@ const {
     form: maintenance,
     start,
 } = useMaintenanceControl();
+const moduleLinks = useModuleLinks();
 </script>
 
 <template>
     <Head :title="current.title" />
 
     <div class="flex flex-col gap-6 px-4 pt-4">
+        <nav
+            v-if="moduleLinks.length"
+            :aria-label="$t('Modules')"
+            class="flex flex-wrap gap-2"
+        >
+            <Link
+                v-for="link in moduleLinks"
+                :key="link.href"
+                :href="link.href"
+                class="rounded-md border px-3 py-2 text-sm font-medium wrap-anywhere hover:bg-muted"
+                >{{ link.title }}</Link
+            >
+        </nav>
         <Heading :title="current.title" :description="current.description" />
         <section
             v-if="category === 'general' && (canManage || active)"

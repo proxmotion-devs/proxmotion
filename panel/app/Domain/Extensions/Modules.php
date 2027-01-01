@@ -9,8 +9,11 @@ use App\Enums\Permission;
 use App\Models\AuditLog;
 use App\Models\Extension;
 use App\Models\ExtensionVersion;
+use App\Models\Node;
+use App\Models\Server;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Throwable;
 
 /** @phpstan-import-type Page from ModuleManifest */
@@ -29,6 +32,9 @@ final readonly class Modules
             ->whereHas('moduleValues', fn ($query) => $query->where('user_id', $user->id))
             ->with(['currentVersion' => fn ($query) => $query->select(ExtensionVersion::LISTED)])->orderBy('name')->get();
         foreach ($extensions as $extension) {
+            if (! $extension->admits($user)) {
+                continue;
+            }
             $module = $this->runs($extension, true)?->module;
             if ($module === null || $module->widget === null || ! array_all($module->permissions, $user->hasPermission(...))) {
                 continue;
@@ -47,7 +53,7 @@ final readonly class Modules
         $failures = 0;
         foreach (Extension::query()->installed()->whereNull('disabled_at')->whereNotNull('module_scheduler_id')->lazyById() as $extension) {
             $user = User::query()->find($extension->module_scheduler_id);
-            if ($user === null || $user->isDisabled() || ! $user->isOwner() || ! $user->hasPermission(Permission::ModulesUse)
+            if ($user === null || ! $extension->admits($user) || $user->isDisabled() || ! $user->isOwner() || ! $user->hasPermission(Permission::ModulesUse)
                 || ! $user->hasPermission(Permission::ModulesAct) || ! Cache::add('module-hour:'.$extension->id.':'.intdiv(now()->getTimestamp(), 3600), true, 7200)) {
                 continue;
             }
@@ -74,12 +80,15 @@ final readonly class Modules
     }
 
     /** @return list<array<string, mixed>> */
-    public function menu(): array
+    public function menu(?User $user = null): array
     {
         $items = [];
         $extensions = Extension::query()->installed()->whereNull('disabled_at')->orderBy('name')
             ->with(['currentVersion' => fn ($query) => $query->select(ExtensionVersion::LISTED)])->get();
         foreach ($extensions as $extension) {
+            if ($user !== null && ! $extension->admits($user)) {
+                continue;
+            }
             $pages = [];
             $manifest = $this->runs($extension, true);
             foreach ($manifest->module->pages ?? [] as $page) {
@@ -93,6 +102,52 @@ final readonly class Modules
         }
 
         return $items;
+    }
+
+    /** @return list<array{title:string,href:string}> */
+    public function links(User $user, Server|Node|null $resource): array
+    {
+        if ($resource !== null && ! AccessScope::for($user)->allows($resource)) {
+            return [];
+        }
+        $placement = $resource instanceof Server ? 'server' : ($resource instanceof Node ? 'node' : 'settings');
+        if (! $user->hasPermission(Permission::ModulesUse) || ! $user->hasPermission(self::permission($placement))) {
+            return [];
+        }
+        $links = [];
+        foreach (Extension::query()->installed()->whereNull('disabled_at')->orderBy('name')
+            ->with(['currentVersion' => fn ($query) => $query->select(ExtensionVersion::LISTED)])->get() as $extension) {
+            $manifest = $this->runs($extension, true);
+            if (! $extension->admits($user)) {
+                continue;
+            }
+            foreach ($manifest->module->pages ?? [] as $page) {
+                if ($page['placement'] !== $placement) {
+                    continue;
+                }
+                $url = self::href($extension, $page['path']);
+                if ($resource !== null) {
+                    $node = $resource instanceof Server ? $resource->node_id : $resource->id;
+                    if (! in_array($node, $extension->module_nodes ?? [], true)) {
+                        continue;
+                    }
+                    $url .= '?resource='.rawurlencode($resource->uuid);
+                }
+                $links[] = ['title' => $extension->name.' · '.self::title($page), 'href' => $url];
+            }
+        }
+
+        return $links;
+    }
+
+    private static function permission(string $placement): Permission
+    {
+        return match ($placement) {
+            'server' => Permission::ServersView,
+            'node' => Permission::NodesView,
+            'settings' => Permission::SettingsView,
+            default => abort(404),
+        };
     }
 
     public function open(Extension $extension): ExtensionPackage
@@ -128,8 +183,9 @@ final readonly class Modules
     }
 
     /** @return array<string, mixed> */
-    public function page(Extension $extension, string $path, User $user): array
+    public function page(Extension $extension, string $path, User $user, mixed $resource = null): array
     {
+        abort_unless($extension->admits($user), 403);
         $manifest = $this->open($extension)->manifest;
         $current = null;
         $pages = [];
@@ -137,6 +193,21 @@ final readonly class Modules
             $item = ['key' => $page['key'], 'path' => $page['path'], 'title' => self::title($page)];
             if ($page['path'] === $path) {
                 $current = $item;
+                $placement = $page['placement'];
+                if ($placement !== null) {
+                    abort_unless($user->hasPermission(self::permission($placement)), 403);
+                }
+                if ($resource !== null) {
+                    abort_unless(is_string($resource) && Str::isUuid($resource), 404);
+                    $nodes = Node::query()->inScope()->whereIn('id', $extension->module_nodes ?? []);
+                    $found = match ($placement) {
+                        'server' => Server::query()->inScope()->whereIn('node_id', $nodes->select('id'))->where('uuid', $resource)->exists(),
+                        'node' => $nodes->where('uuid', $resource)->exists(),
+                        default => false,
+                    };
+                    abort_unless($found, 404);
+                    $current['resource'] = ['type' => $placement, 'uuid' => $resource];
+                }
             }
             if ($page['nav']) {
                 $pages[] = [...$item, 'href' => self::href($extension, $page['path']), 'current' => $page['path'] === $path];

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import {
+    useModuleLinks,
     screenLinks,
     useLocale,
     useMaintenanceControl,
@@ -73,9 +74,23 @@ function confirmStart() {
     )
         start();
 }
+const moduleLinks = useModuleLinks();
 </script>
 <template>
     <section>
+        <nav
+            v-if="moduleLinks.length"
+            :aria-label="$t('Modules')"
+            class="flex flex-wrap gap-2"
+        >
+            <Link
+                v-for="link in moduleLinks"
+                :key="link.href"
+                :href="link.href"
+                class="rounded-md border px-3 py-2 text-sm font-medium wrap-anywhere hover:bg-muted"
+                >{{ link.title }}</Link
+            >
+        </nav>
         <h1>{{ $t(current.title) }}</h1>
         <section
             v-if="category === 'general' && (canManage || active)"

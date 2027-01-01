@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /** The process is untrusted, even when it bypasses Panel and writes to its pipe directly. */
-final readonly class ModuleServices
+final readonly class ModuleServices implements ModuleBroker
 {
     private const array SERVER = ['uuid', 'hostname', 'status', 'vmid', 'cpu_cores', 'memory_mib', 'disk_mib'];
 
@@ -31,7 +31,7 @@ final readonly class ModuleServices
             'nodes' => Permission::NodesView,
             'clusters' => Permission::ClustersView,
             'locations' => Permission::LocationsView,
-            'feed', 'user', 'store.get', 'store.list', 'store.put', 'store.delete' => null,
+            'feed', 'user', 'store.get', 'store.list', 'store.put', 'store.delete', 'store.version', 'store.migrate' => null,
             default => abort(403),
         };
         if ($permission !== null) {
@@ -49,6 +49,7 @@ final readonly class ModuleServices
             'nodes' => $this->nodes()->orderBy('id')->toBase()->get(['uuid', 'name', 'status', 'memory_bytes']),
             'clusters' => $this->clusters()->orderBy('id')->toBase()->get(['uuid', 'name', 'type']),
             'locations' => Location::query()->inScope()->whereIn('id', $this->clusters()->select('location_id'))->orderBy('id')->toBase()->get(['uuid', 'name', 'country_code']),
+            'store.version' => $this->store->version(),
             'store.list' => $this->store->keys(),
             default => $this->stored($method, $call),
         };
@@ -106,6 +107,12 @@ final readonly class ModuleServices
     /** @param array<mixed> $call */
     private function stored(string $method, array $call): mixed
     {
+        if ($method === 'store.migrate') {
+            abort_unless($this->manage && $this->user->hasPermission(Permission::ModulesAct), 403);
+            abort_unless(is_int($call['from'] ?? null) && is_array($call['defaults'] ?? null), 422);
+
+            return $this->store->migrate($call['from'], $call['defaults']);
+        }
         $key = $call['key'] ?? null;
         abort_unless(is_string($key), 422);
         if ($method === 'store.get') {

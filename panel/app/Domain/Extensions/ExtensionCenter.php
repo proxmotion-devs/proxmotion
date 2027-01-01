@@ -59,7 +59,7 @@ final readonly class ExtensionCenter
         }
         $row['details'] = self::details($manifest, $extension->public_key, $version->languages, $version->size);
         if ($manifest->module !== null) {
-            $row['automation'] = ['feeds' => array_values($manifest->module->feeds), 'schedule' => $manifest->module->schedule,
+            $row['automation'] = ['roles' => $extension->module_roles, 'billing' => $extension->module_billing, 'onConfigure' => $manifest->module->onConfigure, 'reports' => array_column(array_filter($manifest->module->routes, fn (array $route): bool => $route['billing']), 'name'), 'feeds' => array_values($manifest->module->feeds), 'schedule' => $manifest->module->schedule,
                 'digest' => $version->digest, 'enabled' => $extension->module_scheduler_id !== null, 'allowed' => $extension->module_feeds ?? []];
         }
         $refusal = in_array($row['trust'], [Publishers::REVOKED, Publishers::WITHDRAWN], true) ? $this->publishers->refusal($extension->public_key, $version->digest) : null;

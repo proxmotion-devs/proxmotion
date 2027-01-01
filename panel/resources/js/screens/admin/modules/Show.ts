@@ -86,6 +86,7 @@ export type ModuleSummary = {
 };
 
 export type ModulePage = {
+    resource?: { type: 'server' | 'node'; uuid: string };
     key: string;
     path: string;
     title: string;
@@ -294,6 +295,7 @@ export function useModulePage(
             props.base,
             props.page.title,
             props.page.path,
+            props.page.resource?.uuid,
             currentPageHref(props),
             props.pages[0]?.href,
             can('extensions.view'),
@@ -331,6 +333,7 @@ export function useModulePage(
                 props.api,
                 props.base,
                 attempt.value,
+                props.page.resource?.uuid,
             ] as const,
         ([frame], previous) => {
             if (!frame) {
@@ -340,7 +343,8 @@ export function useModulePage(
             if (
                 previous &&
                 previous[0] === frame &&
-                previous[4] !== attempt.value
+                (previous[4] !== attempt.value ||
+                    previous[5] !== props.page.resource?.uuid)
             ) {
                 frame.src = props.frame;
             }

@@ -426,6 +426,39 @@ describe.each([
         expect(wrapper.find('[data-test=withdraw]').exists()).toBe(true);
     });
 
+    it('requires deliberate setup and billing approval and restricts selected roles', async () => {
+        const automation = {
+            digest: 'digest',
+            enabled: false,
+            feeds: [],
+            allowed: [],
+            schedule: null,
+            onConfigure: 'setup',
+            reports: ['status'],
+        };
+        const wrapper = open(page, {
+            ...props,
+            extensions: [{ ...listed, automation }],
+            moduleAccess: {
+                nodes: [],
+                selected: { ups: [] },
+                roles: [{ id: 7, name: 'Operator' }],
+            },
+        });
+        for (const name of ['billing', 'configure', 'restrict']) {
+            expect(wrapper.get(`input[name="${name}"]`).element).toHaveProperty(
+                'checked',
+                false,
+            );
+        }
+        await wrapper.get('input[name="roles"]').setValue(true);
+        expect(wrapper.get('input[name="restrict"]').element).toHaveProperty(
+            'checked',
+            true,
+        );
+        wrapper.unmount();
+    });
+
     it('leaves trust to Owners', () => {
         const wrapper = open(page, { ...props, owner: false });
         expect(wrapper.find('[data-test=withdraw]').exists()).toBe(false);

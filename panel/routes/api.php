@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\BackupController;
 use App\Http\Controllers\Api\V1\BackupTransferController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\FirewallController;
+use App\Http\Controllers\Api\V1\ModuleReportController;
 use App\Http\Controllers\Api\V1\ServerConsoleController;
 use App\Http\Controllers\Api\V1\ServerController;
 use App\Http\Controllers\Api\V1\ServerPasswordController;
@@ -31,6 +32,8 @@ Route::middleware('api.scope:catalog:read')->group(function (): void {
 });
 
 Route::middleware('api.scope:servers:read')->group(function (): void {
+    Route::get('modules/{extension}/{report}/servers/{server}', ModuleReportController::class)
+        ->middleware(['api.scope:modules:read', 'throttle:30,1'])->name('modules.report');
     Route::get('status', StatusController::class)->name('status');
     Route::get('servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('servers/{server}', [ServerController::class, 'show'])->name('servers.show');

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import {
+    useModuleLinks,
     type NodeDetailsProps,
     useLocale,
     useFormatters,
@@ -33,10 +34,24 @@ const { decimal, costs, quality } = useEnergyFormat();
 const { reload, reloading, showRange, memoryPercent } = useNodeDetails(props);
 const { can } = usePermissions();
 const { formatDateTime } = useFormatters();
+const moduleLinks = useModuleLinks();
 </script>
 <template>
     <Head :title="node.name" />
     <section data-compass="nodes/Show" class="compass-panel grid gap-4">
+        <nav
+            v-if="moduleLinks.length"
+            :aria-label="$t('Modules')"
+            class="flex flex-wrap gap-2"
+        >
+            <Link
+                v-for="link in moduleLinks"
+                :key="link.href"
+                :href="link.href"
+                class="rounded-md border px-3 py-2 text-sm font-medium wrap-anywhere hover:bg-muted"
+                >{{ link.title }}</Link
+            >
+        </nav>
         <h1>{{ node.name }}</h1>
         <div>
             <button :disabled="reloading" @click="reload">

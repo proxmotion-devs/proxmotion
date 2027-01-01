@@ -86,6 +86,17 @@ final readonly class Panel
 
 final class Store
 {
+    public function version(): int
+    {
+        return Channel::call('store.version');
+    }
+
+    /** @param array<string,mixed> $defaults */
+    public function migrate(int $from, array $defaults): bool
+    {
+        return Channel::call('store.migrate', ['from' => $from, 'defaults' => $defaults]);
+    }
+
     public function get(string $key): mixed
     {
         return Channel::call('store.get', ['key' => $key]);
