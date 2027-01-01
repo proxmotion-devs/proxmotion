@@ -58,6 +58,8 @@ final class HostAdvisories
                 }
             }
 
+            // A product mapping correction is not an installed patch.
+            $state['findings'] = array_filter($state['findings'] ?? [], self::matchesProduct(...));
             $next = [
                 'checked' => now()->toIso8601String(),
                 ...$found,
@@ -76,6 +78,13 @@ final class HostAdvisories
 
             return true;
         }) === true;
+    }
+
+    /** @param array<string,mixed> $row */
+    private static function matchesProduct(array $row): bool
+    {
+        // Bitnami also lists the separate NGINX Unit Java runtime under nginx.
+        return $row['product'] !== 'nginx' || ($row['id'] !== 'BIT-nginx-2025-1695' && ! in_array('CVE-2025-1695', $row['ids'], true));
     }
 
     /** @return array{software: list<array<string, mixed>>, offered: list<array<string, mixed>>, findings: list<array<string, mixed>>} */
@@ -102,20 +111,23 @@ final class HostAdvisories
         $findings = [];
 
         foreach ($packages === [] ? [] : (new Osv($feed))->check($packages, []) as $finding) {
-            $package = $finding['packages'][0];
-            $product = 'php';
+            foreach ($finding['packages'] as $package) {
+                $product = array_find_key(HostSoftware::PRODUCTS, fn (array $known): bool => $known['osv'] === $package['name']);
+                if ($product === null || ! self::matchesProduct([...$finding, 'product' => $product])) {
+                    continue;
+                }
 
-            foreach (HostSoftware::PRODUCTS as $key => $known) {
-                $product = $known['osv'] === $package['name'] ? $key : $product;
+                $software = Arr::first($installed, fn (array $row): bool => $row['product'] === $product);
+                $fixed = self::nextFix($finding['fixes'], $package['version']);
+                $releases = $cycles[HostSoftware::PRODUCTS[$product]['lifecycle']];
+                $release = $fixed === null ? null : Arr::first($releases, fn (array $cycle): bool => $cycle['latest'] === $fixed);
+                $findings[] = [
+                    'id' => $finding['id'], 'ids' => $finding['ids'], 'summary' => $finding['summary'], 'severity' => $finding['severity'],
+                    'published' => $finding['published'], 'packages' => [['name' => HostSoftware::PRODUCTS[$product]['name'], 'version' => $package['version']]],
+                    'product' => $product, 'fixed' => $fixed, 'fixedOn' => $release['released'] ?? null,
+                    'applies' => ($software['packaged'] ?? true) ? 'potential' : 'applicable',
+                ];
             }
-
-            $software = Arr::first($installed, fn (array $row): bool => $row['product'] === $product);
-            $findings[] = [
-                'id' => $finding['id'], 'ids' => $finding['ids'], 'summary' => $finding['summary'], 'severity' => $finding['severity'],
-                'published' => $finding['published'], 'packages' => [['name' => HostSoftware::PRODUCTS[$product]['name'], 'version' => $package['version']]],
-                'product' => $product, 'fixed' => self::nextFix($finding['fixes'], $package['version']),
-                'applies' => ($software['packaged'] ?? true) ? 'potential' : 'applicable',
-            ];
         }
 
         return [
@@ -170,7 +182,7 @@ final class HostAdvisories
         return $found;
     }
 
-    /** @return list<array{cycle: string, latest: string|null, ends: string|null, ended: bool}> */
+    /** @return list<array{cycle: string, latest: string|null, ends: string|null, ended: bool, released: string|null}> */
     private static function cycles(object $data): array
     {
         $releases = $data->result->releases ?? null;
@@ -189,6 +201,7 @@ final class HostAdvisories
             if (is_string($name) && preg_match('/\A[0-9][0-9.]{0,15}\z/', $name) === 1) {
                 $cycles[] = [
                     'cycle' => $name,
+                    'released' => is_string($release->latest->date ?? null) && preg_match('/^\d{4}-\d\d-\d\d$/D', $release->latest->date) ? $release->latest->date : null,
                     'latest' => is_string($latest) && preg_match('/\A[0-9][0-9.]{0,30}\z/', $latest) === 1 ? $latest : null,
                     'ends' => is_string($ends) && preg_match('/\A\d{4}-\d\d-\d\d\z/', $ends) === 1 ? $ends : null,
                     'ended' => ($release->isEol ?? false) === true,
@@ -202,7 +215,7 @@ final class HostAdvisories
     /**
      * The support period of the branch a version belongs to: the longest name it starts with.
      *
-     * @param  list<array{cycle: string, latest: string|null, ends: string|null, ended: bool}>  $cycles
+     * @param  list<array{cycle: string, latest: string|null, ends: string|null, ended: bool, released: string|null}>  $cycles
      * @return Cycle|null
      */
     private static function cycleOf(array $cycles, ?string $version): ?array

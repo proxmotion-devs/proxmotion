@@ -189,6 +189,27 @@ it.each([Updates, CompassUpdates])(
             props: {
                 ...data,
                 vulnerabilities: report,
+                productNotices: [
+                    {
+                        key: 'qemu',
+                        family: 'Proxmox VE',
+                        title: 'QEMU',
+                        total: 1,
+                        checked: '2027-01-01T00:00:00Z',
+                        failed: false,
+                        series: [],
+                        inventory: [],
+                        items: [
+                            {
+                                id: 'CVE-2026-12345',
+                                summary: 'Example notice',
+                                severity: 'low',
+                                ranges: ['qemu/qemu < 9'],
+                                published: '2026-12-27',
+                            },
+                        ],
+                    },
+                ],
                 channels: {
                     ...data.channels,
                     stable: {
@@ -205,8 +226,41 @@ it.each([Updates, CompassUpdates])(
             .find((button) => button.text().startsWith('Security'));
         if (security) await security.trigger('click');
         expect(view.text()).toContain('Check security now');
-        expect(view.text()).toContain('Refresh results');
+        const refresh = view.get('[data-test="refresh-security"]');
+        await refresh.trigger('click');
+        expect(refresh.attributes('disabled')).toBeDefined();
+        expect(refresh.text()).toBe('Refreshing results…');
+        const request = reload.mock.lastCall![0];
+        expect(request.only).toEqual([
+            'vulnerabilities',
+            'hostSoftware',
+            'productNotices',
+        ]);
+        request.onSuccess();
+        request.onFinish();
+        await view.vm.$nextTick();
+        expect(view.text()).toContain('No changes since the last check.');
+        await refresh.trigger('click');
+        reload.mock.lastCall![0].onFinish();
+        await view.vm.$nextTick();
+        expect(view.text()).toContain('Could not refresh results.');
+        expect(refresh.attributes('disabled')).toBeUndefined();
         expect(view.text()).toContain('every 15 minutes');
+        await refresh.trigger('click');
+        await view.setProps({
+            vulnerabilities: { ...report, checked: '2027-01-01T00:00:00Z' },
+        });
+        reload.mock.lastCall![0].onSuccess();
+        reload.mock.lastCall![0].onFinish();
+        await view.vm.$nextTick();
+        expect(view.text()).toContain('New results loaded.');
+        const search = view.get('[data-test="security-search"]');
+        await search.setValue('CVE-2026-12345');
+        expect(view.text()).toContain('Example notice');
+        expect(view.text()).not.toContain('GHSA-abcd-abcd-abcd');
+        await search.setValue('ws');
+        expect(view.text()).not.toContain('Example notice');
+        await search.setValue('');
         const block = view.get('[data-test="vulnerabilities"]');
         expect(block.text()).toContain('The check failed');
         expect(block.text()).toContain('High');

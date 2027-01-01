@@ -9,12 +9,14 @@ use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\HostAdvisories;
 use App\Domain\Installation\ManagedUpgrades;
 use App\Domain\Installation\PanelUpdates;
+use App\Domain\Installation\ProductNotices;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StartHostUpgradeRequest;
+use App\Jobs\RefreshProductNotices;
 use App\Models\AuditLog;
 use App\Models\HostUpgrade;
 use App\Models\PanelUpgrade;
@@ -23,6 +25,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -44,6 +47,7 @@ final class UpdateController extends Controller
         return Inertia::render('admin/Updates', [
             ...$page,
             'vulnerabilities' => app(ComponentChecks::class)->page(),
+            'productNotices' => fn () => ProductNotices::page($user),
             'hostSoftware' => $host->page($request),
             'target' => $target,
             'agentPlan' => Inertia::defer(fn (): array => $agent->plan($target)),
@@ -77,6 +81,14 @@ final class UpdateController extends Controller
         if ($request->boolean('security_only')) {
             if (! PanelSettings::get('component_checks')) {
                 $this->toast('error', 'Component checks are off.');
+
+                return back();
+            }
+            if ($request->has('catalog_product')) {
+                $product = $request->validate(['catalog_product' => ['required', 'string', Rule::in(array_keys(ProductNotices::PRODUCTS))]])['catalog_product'];
+                RefreshProductNotices::dispatch($product);
+                AuditLog::record('panel.catalog_requested', $user, null, ['product' => $product], $request->ip());
+                $this->toast('success', 'Security checks queued. Refresh results shortly.');
 
                 return back();
             }

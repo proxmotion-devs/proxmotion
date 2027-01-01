@@ -12,6 +12,7 @@ use App\Domain\Installation\ComponentChecks;
 use App\Domain\Installation\HostAdvisories;
 use App\Domain\Installation\ManagedUpgrades;
 use App\Domain\Installation\PanelUpdates;
+use App\Domain\Installation\ProductNotices;
 use App\Domain\Installation\ReleaseCatalog;
 use App\Domain\Installation\UpgradePreflight;
 use App\Domain\Notifications\Chats;
@@ -27,6 +28,7 @@ use App\Jobs\AdvanceBulkOperation;
 use App\Jobs\AdvanceProvisioningBatch;
 use App\Jobs\CopyTemplate;
 use App\Jobs\HealthHeartbeat;
+use App\Jobs\RefreshProductNotices;
 use App\Jobs\RunServerTask;
 use App\Jobs\StopMoveMigration;
 use App\Models\AppLog;
@@ -121,6 +123,13 @@ Artisan::command('advisories:check', function (HostAdvisories $advisories): int 
 
     return 0;
 })->purpose('Check the host software against public advisories and support periods');
+// Spread public catalog requests over the quarter hour. No inventory leaves the panel.
+Schedule::call(function (): void {
+    foreach (array_keys(ProductNotices::PRODUCTS) as $index => $key) {
+        RefreshProductNotices::dispatch($key)->delay(now()->addSeconds(35 * $index));
+    }
+})->name('security:catalog')->everyFifteenMinutes()->when(fn (): bool => (bool) PanelSettings::get('component_checks'))->onOneServer();
+
 Schedule::command('advisories:check')->everyFifteenMinutes()->when(fn (): bool => (bool) PanelSettings::get('component_checks'))->runInBackground()->withoutOverlapping(10)->onOneServer();
 
 // The signed list of approved and revoked extensions (docs/adr/0109 §10).

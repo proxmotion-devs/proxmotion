@@ -35,6 +35,17 @@ class ComponentFeed
         return $this->json($this->request('https://api.osv.dev/v1/'.$path, $body));
     }
 
+    public function nvd(string $keyword, string $from, string $to, int $offset, int $count): object
+    {
+        $query = http_build_query(['keywordSearch' => $keyword, 'pubStartDate' => $from, 'pubEndDate' => $to, 'resultsPerPage' => $count, 'startIndex' => $offset], '', '&', PHP_QUERY_RFC3986);
+        $response = $this->request('https://services.nvd.nist.gov/rest/json/cves/2.0?'.$query, null, 2097152, 10);
+        if (! $response->ok() || strlen($response->body()) > 2097152) {
+            throw new RuntimeException;
+        }
+
+        return json_decode($response->body(), false, 32, JSON_THROW_ON_ERROR);
+    }
+
     /** What endoflife.date knows of a product: only its name is sent (docs/adr/0095). */
     public function lifecycle(string $product): object
     {

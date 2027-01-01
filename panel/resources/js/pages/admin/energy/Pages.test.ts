@@ -93,7 +93,10 @@ describe.each([
     ['compass', CompassIndex],
 ])('%s', (_, view) => {
     it('draws the figures, the devices and the tariffs', () => {
-        const text = open(view).text();
+        const wrapper = open(view);
+        const day = wrapper.get('[data-test="single-day"]');
+        expect(day.text()).toContain('2027-03-10 · 8.40 kWh');
+        const text = wrapper.text();
 
         for (const part of [
             '8.40 kWh',

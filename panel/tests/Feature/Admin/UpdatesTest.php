@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Admin;
 
+use App\Domain\Installation\ComponentFeed;
 use App\Domain\Installation\PanelUpdates;
+use App\Domain\Installation\ProductNotices;
 use App\Domain\Installation\UpgradePreflight;
 use App\Domain\PanelBackups\BackupKeys;
 use App\Domain\Settings\PanelSettings;
@@ -12,6 +14,7 @@ use App\Enums\NotificationEvent;
 use App\Enums\Permission;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Jobs\RefreshProductNotices;
 use App\Models\PanelBackup;
 use App\Models\PanelUpgrade;
 use App\Models\Server;
@@ -241,5 +244,33 @@ final class UpdatesTest extends AdminTestCase
     {
         $other = User::factory()->withPermissions([Permission::PanelBackupsView])->withTwoFactor()->create();
         $this->actingAs($other)->get('/admin/updates')->assertForbidden();
+    }
+
+    public function test_catalog_accepts_only_product_keys_and_rechecks_the_switch(): void
+    {
+        Queue::fake();
+        PanelSettings::save(['component_checks' => true]);
+        $this->post('/admin/updates/check', ['security_only' => true, 'catalog_product' => 'custom-host'])->assertSessionHasErrors('catalog_product');
+        Queue::assertNothingPushed();
+        $this->post('/admin/updates/check', ['security_only' => true, 'catalog_product' => 'qemu'])->assertRedirect();
+        Queue::assertPushed(RefreshProductNotices::class, fn ($job) => $job->product === 'qemu');
+        PanelSettings::save(['component_checks' => false]);
+        (new RefreshProductNotices('qemu'))->handle(app(ComponentFeed::class));
+        Http::assertNothingSent();
+    }
+
+    public function test_catalog_preserves_version_boundaries_and_last_success_on_failure(): void
+    {
+        $feed = $this->createMock(ComponentFeed::class);
+        $item = json_decode('{"cve":{"id":"CVE-2026-12345","published":"2026-12-25T00:00:00","configurations":[{"nodes":[{"cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:qemu:qemu:*","versionStartIncluding":"8","versionEndExcluding":"9"}]}]}]}}');
+        $feed->expects($this->exactly(3))->method('nvd')->with('QEMU')->willReturn((object) ['totalResults' => 21], (object) ['vulnerabilities' => [$item]], (object) []);
+        foreach ([false, true] as $failed) {
+            ProductNotices::refresh('qemu', $feed);
+            $result = collect(ProductNotices::page($this->admin))->firstWhere('key', 'qemu');
+            $this->assertSame($failed, $result['failed']);
+            $this->assertSame('Proxmox VE', $result['family']);
+            $this->assertSame(['qemu/qemu ≥ 8 < 9'], $result['items'][0]['ranges']);
+            $this->assertSame('2026-12-25', $result['items'][0]['published']);
+        }
     }
 }

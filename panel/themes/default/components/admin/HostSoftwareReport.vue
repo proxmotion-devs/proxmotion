@@ -159,6 +159,9 @@ const findings = computed(() =>
                             ? $t('Fixed in :version', { version: row.fixed })
                             : $t('No fixed release known yet.')
                     }}
+                    <span v-if="row.fixedOn">
+                        · {{ $t('Release date') }} {{ row.fixedOn }}</span
+                    >
                 </p>
             </article>
             <Button
