@@ -12,6 +12,8 @@ use App\Domain\Extensions\Modules;
 use App\Domain\Extensions\ModuleStore;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\ApiScope;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Http\ErrorPages;
 use App\Jobs\ConfigureModule;
 use App\Models\ApiToken;
@@ -22,6 +24,7 @@ use App\Models\ExtensionPublisher;
 use App\Models\ModuleValue;
 use App\Models\Role;
 use App\Models\Server;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -66,7 +69,7 @@ class ModuleTest extends ExtensionTestCase
     private const array PERMISSIONS = ['servers.view', 'nodes.view', 'clusters.view', 'locations.view'];
 
     /** @param list<string> $permissions */
-    private function module(array $permissions = self::PERMISSIONS, string $version = '1.0.0', bool $automation = false, bool $placed = false, bool $typed = false): UploadedFile
+    private function module(array $permissions = self::PERMISSIONS, string $version = '1.0.0', bool $automation = false, bool $placed = false, bool $typed = false, bool $events = false): UploadedFile
     {
         $dir = $this->work.'/source';
         $manifest = json_decode(File::get($dir.'/extension.json'), true);
@@ -111,6 +114,12 @@ class ModuleTest extends ExtensionTestCase
 
                         return new ModuleResponse(null, 204);
                     }
+                    if ($request->name === 'events') {
+                        return new ModuleResponse($panel->events($id));
+                    }
+                    if ($request->name === 'notice') {
+                        return new ModuleResponse($panel->notice($id));
+                    }
                     if ($request->name === 'server') {
                         return new ModuleResponse($panel->server($id));
                     }
@@ -149,9 +158,12 @@ class ModuleTest extends ExtensionTestCase
 
         return $this->package(['version' => $version, 'api' => '1.1', 'module' => [
             ...($automation ? ['onConfigure' => 'setup', 'schedule' => 'refresh', 'widget' => 'card', 'feeds' => ['notice' => 'https://example.org/news.json']] : []),
+            ...($events ? ['events' => ['task.finished'], 'notices' => ['attention', 'recovered']] : []),
             'permissions' => $permissions,
             'routes' => [
                 ...($automation ? [['name' => 'setup', 'method' => 'POST', 'path' => '/setup', 'manage' => true], ['name' => 'refresh', 'method' => 'POST', 'path' => '/refresh', 'manage' => true]] : []),
+                ['name' => 'events', 'method' => 'GET', 'path' => '/events/{id}'],
+                ['name' => 'notice', 'method' => 'POST', 'path' => '/notice/{id}', 'manage' => true],
                 ['name' => 'read', 'method' => 'GET', 'path' => '/read/{id}'],
                 [...($placed ? ['billing' => true] : []), 'name' => 'server', 'method' => 'GET', 'path' => '/server/{id}'],
                 ['name' => 'manage', 'method' => 'GET', 'path' => '/manage/{id}', 'manage' => true],
@@ -417,6 +429,30 @@ class ModuleTest extends ExtensionTestCase
         $this->getJson(self::API.'/server/'.$visible->uuid)->assertJsonPath('data', null);
         $this->signIn($this->manager());
         $this->put($url, ['nodes' => [$other->node_id]])->assertForbidden();
+    }
+
+    public function test_events_are_declared_and_scoped_without_task_inputs_and_notices_are_bounded(): void
+    {
+        $this->install($this->module(events: true));
+        $visible = Server::factory()->create();
+        $other = Server::factory()->create();
+        $this->put(self::URL.'/sample-sensors/scope', ['nodes' => [$visible->node_id]])->assertRedirect();
+        foreach ([$visible, $other] as $server) {
+            (new Task)->forceFill([
+                'server_id' => $server->id, 'node_id' => $server->node_id, 'type' => TaskType::Create, 'status' => TaskStatus::Succeeded,
+                'steps' => [], 'input' => ['hidden' => 'private-task-input'], 'finished_at' => now(),
+            ])->save();
+        }
+
+        $this->getJson(self::API.'/events/'.$visible->uuid)->assertJsonCount(1, 'data')->assertJsonPath('data.0.status', 'succeeded')->assertDontSee('private-task-input');
+        $this->getJson(self::API.'/events/'.$other->uuid)->assertNotFound();
+        $this->postJson(self::API.'/notice/attention')->assertJsonPath('data', true);
+        $this->postJson(self::API.'/notice/recovered')->assertJsonPath('data', false);
+        $this->postJson(self::API.'/notice/arbitrary')->assertForbidden();
+        $this->assertDatabaseCount('module_values', 0);
+        $this->assertSame(1, AuditLog::where('action', 'module.notice.attention')->count());
+        $this->put(self::URL.'/sample-sensors/scope', ['nodes' => []])->assertRedirect();
+        $this->getJson(self::API.'/events/'.$visible->uuid)->assertNotFound();
     }
 
     public function test_private_keys_never_cross_users_or_inherit_shared_values(): void

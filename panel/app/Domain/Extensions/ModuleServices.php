@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Domain\Extensions;
 
 use App\Enums\Permission;
+use App\Enums\TaskStatus;
+use App\Models\AuditLog;
 use App\Models\Cluster;
+use App\Models\Extension;
 use App\Models\Location;
 use App\Models\Node;
 use App\Models\Server;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** The process is untrusted, even when it bypasses Panel and writes to its pipe directly. */
@@ -27,11 +33,11 @@ final readonly class ModuleServices implements ModuleBroker
         $method = $call['method'] ?? null;
         abort_unless(is_string($method), 403);
         $permission = match ($method) {
-            'server', 'servers' => Permission::ServersView,
+            'server', 'servers', 'events' => Permission::ServersView,
             'nodes' => Permission::NodesView,
             'clusters' => Permission::ClustersView,
             'locations' => Permission::LocationsView,
-            'feed', 'user', 'store.get', 'store.list', 'store.put', 'store.delete', 'store.version', 'store.migrate' => null,
+            'feed', 'notice', 'user', 'store.get', 'store.list', 'store.put', 'store.delete', 'store.version', 'store.migrate' => null,
             default => abort(403),
         };
         if ($permission !== null) {
@@ -39,6 +45,8 @@ final readonly class ModuleServices implements ModuleBroker
         }
 
         return match ($method) {
+            'events' => $this->events($call['uuid'] ?? null, $call['page'] ?? 1),
+            'notice' => $this->notice($call['code'] ?? null),
             'feed' => $this->feed($call['name'] ?? null),
             'user' => [
                 'name' => $this->user->name, 'locale' => app()->getLocale(),
@@ -53,6 +61,37 @@ final readonly class ModuleServices implements ModuleBroker
             'store.list' => $this->store->keys(),
             default => $this->stored($method, $call),
         };
+    }
+
+    /** @return list<object> */
+    private function events(mixed $uuid, mixed $page): array
+    {
+        abort_unless(in_array('task.finished', $this->module->events, true), 403);
+        abort_unless(is_int($page) && $page >= 1 && $page <= 1000, 422);
+        $server = Server::query()->inScope()->whereIn('node_id', $this->nodes()->select('id'))->where('uuid', self::uuid($uuid))->first(['id']) ?? abort(404);
+
+        return array_values(Task::query()->inScope()->where('server_id', $server->id)
+            ->whereIn('node_id', $this->nodes()->select('id'))
+            ->whereIn('status', [TaskStatus::Succeeded->value, TaskStatus::Failed->value])
+            ->where('finished_at', '>=', now()->subDays(7))
+            ->orderByDesc('finished_at')->orderByDesc('id')->forPage($page, 50)
+            ->toBase()->get(['uuid', 'type', 'status', 'finished_at'])->all());
+    }
+
+    private function notice(mixed $code): bool
+    {
+        abort_unless(is_string($code) && in_array($code, $this->module->notices, true) && $this->manage && $this->user->hasPermission(Permission::ModulesAct), 403);
+
+        return DB::transaction(function () use ($code): bool {
+            $extension = Extension::query()->installed()->whereNull('disabled_at')->where('current_version_id', $this->store->extension->current_version_id)->lockForUpdate()->find($this->store->extension->id) ?? abort(404);
+            abort_unless($extension->admits($this->user), 403);
+            if (! Cache::add('module-notice:'.$extension->id.':'.$this->user->id, true, 3600)) {
+                return false;
+            }
+            AuditLog::record('module.notice.'.$code, $this->user, $extension, ['module' => $extension->key]);
+
+            return true;
+        });
     }
 
     private function feed(mixed $name): mixed

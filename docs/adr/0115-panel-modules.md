@@ -144,3 +144,25 @@ an empty list grants no access. Role membership cannot widen the selected node l
 notification delivery from the activity log. Setup runs, hourly runs and management requests record
 the outcome without module data. Private migrations add missing keys atomically and leave older data
 available across rollback. No module receives DDL or native application access.
+
+## 10. Bounded events, notices and SDK completion
+
+The module may explicitly declare a completed-task event capability. The
+broker returns a recent, bounded page of named task facts for one server
+whose current node and recorded task node are both permitted. It never
+returns task inputs, diagnostics, actors or credentials. Poll through
+the existing approved hourly route. This avoids coupling core task
+completion to a third-party handler. A manifest expansion needs the
+same approval as an added outbound request.
+
+A management route may emit either of two declared notice codes. The
+broker rechecks the installed version and role, applies a per-user and
+module hourly limit and writes a fixed activity entry. Delivery uses
+existing operator settings. Modules receive neither arbitrary outbound
+webhook access nor arbitrary message templates.
+
+The SDK guide enumerates the requested native integration mechanisms
+and their supported alternatives. The scope of #546 is complete within
+this sandbox contract. Native application packages, database access and
+unrestricted core mutations are outside the contract because they
+cannot enforce resource and administrator isolation.

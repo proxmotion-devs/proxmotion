@@ -53,6 +53,17 @@ final readonly class Panel
         return Channel::call('servers', ['filters' => $filters, 'page' => $page]);
     }
 
+    /** @return list<array<string, mixed>> */
+    public function events(string $server, int $page = 1): array
+    {
+        return Channel::call('events', ['uuid' => $server, 'page' => $page]);
+    }
+
+    public function notice(string $code): bool
+    {
+        return Channel::call('notice', ['code' => $code]);
+    }
+
     /** @return array<string, mixed>|null */
     public function server(string $uuid): ?array
     {

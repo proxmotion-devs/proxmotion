@@ -19,8 +19,10 @@ final readonly class ModuleManifest
      * @param  list<Route>  $routes
      * @param  list<Page>  $pages
      * @param  array<string,string>  $feeds
+     * @param  list<string>  $events
+     * @param  list<string>  $notices
      */
-    private function __construct(public array $permissions, public array $routes, public array $pages, public ?string $widget, public ?string $schedule, public array $feeds, public ?string $onConfigure) {}
+    private function __construct(public array $permissions, public array $routes, public array $pages, public ?string $widget, public ?string $schedule, public array $feeds, public ?string $onConfigure, public array $events, public array $notices) {}
 
     /** @return list<string> */
     public function capabilities(): array
@@ -28,12 +30,12 @@ final readonly class ModuleManifest
         return [...array_map(fn (array $route): string => 'Billing GET '.$route['name'], array_values(array_filter($this->routes, fn (array $route): bool => $route['billing']))), ...array_map(fn (string $url): string => 'GET '.$url, array_values($this->feeds)),
             ...($this->onConfigure === null ? [] : ['Configure POST '.$this->onConfigure]),
             ...($this->schedule === null ? [] : ['Hourly POST '.$this->schedule]),
-            ...($this->widget === null ? [] : ['Dashboard widget '.$this->widget])];
+            ...($this->widget === null ? [] : ['Dashboard widget '.$this->widget]), ...array_map(fn (string $event): string => 'Read event '.$event, $this->events), ...array_map(fn (string $notice): string => 'Emit notice '.$notice, $this->notices)];
     }
 
     public static function parse(mixed $module): self
     {
-        if (! $module instanceof stdClass || array_diff(array_keys((array) $module), ['permissions', 'routes', 'pages', 'widget', 'schedule', 'feeds', 'onConfigure']) !== []
+        if (! $module instanceof stdClass || array_diff(array_keys((array) $module), ['permissions', 'routes', 'pages', 'widget', 'schedule', 'feeds', 'onConfigure', 'events', 'notices']) !== []
             || ! is_array($module->permissions ?? null) || count($module->permissions) > count(self::PERMISSIONS)
             || ! array_all($module->permissions, fn (mixed $p): bool => in_array($p, self::PERMISSIONS, true))
             || array_unique($module->permissions) !== $module->permissions
@@ -105,7 +107,15 @@ final readonly class ModuleManifest
             $urls[$name] = $url;
         }
 
-        return new self(array_values($module->permissions), $routes, $pages, $widget, $schedule, $urls, $hook);
+        $events = $module->events ?? [];
+        $notices = $module->notices ?? [];
+        if (! is_array($events) || ! array_is_list($events) || ! array_all($events, fn (mixed $event): bool => $event === 'task.finished') || count($events) > 1
+            || ($events !== [] && ! in_array('servers.view', $module->permissions, true))
+            || ! is_array($notices) || ! array_is_list($notices) || ! array_all($notices, fn (mixed $notice): bool => in_array($notice, ['attention', 'recovered'], true)) || count($notices) !== count(array_unique($notices))) {
+            throw new InvalidExtension(['Invalid module event or notice capability.']);
+        }
+
+        return new self(array_values($module->permissions), $routes, $pages, $widget, $schedule, $urls, $hook, $events, $notices);
     }
 
     /** @return array<string,string> */
