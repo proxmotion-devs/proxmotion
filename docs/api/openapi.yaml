@@ -43,6 +43,30 @@ tags:
   - name: Apps
 
 paths:
+  /modules/{extension}/{report}/servers/{server}:
+    get:
+      tags: [Servers]
+      summary: Read a module report for one server
+      description: 'Requires both modules:read and servers:read, a published GET report and an approved node. Data is supplied by a third party.'
+      operationId: getModuleReport
+      parameters:
+        - { name: extension, in: path, required: true, schema: { type: string } }
+        - { name: report, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/Server'
+      responses:
+        '200':
+          description: Module response
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: integer }
+                  data: {}
+        '403': { description: Missing scope or forbidden operation }
+        '404': { description: Report or server unavailable }
+        '502': { description: Module failed }
   /status:
     get:
       tags: [Servers]

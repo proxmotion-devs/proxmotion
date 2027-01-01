@@ -4,6 +4,11 @@ import type { User } from '@/types/auth';
 
 export type StaffIdentity = Readonly<Pick<User, 'name' | 'email' | 'avatar'>>;
 
+export function useModuleLinks() {
+    const page = usePage();
+    return computed(() => readonly(page?.props?.moduleLinks ?? []));
+}
+
 export function useBranding() {
     const page = usePage();
     return computed(() => readonly(page.props.branding));

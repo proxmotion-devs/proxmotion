@@ -66,6 +66,7 @@ export type { StaffIdentity } from '@/composables/usePanelContext';
 export {
     useAuth,
     useBranding,
+    useModuleLinks,
     usePermissions,
 } from '@/composables/usePanelContext';
 export { useLocationEditor } from '@/screens/admin/locations/Index';

@@ -133,6 +133,7 @@ it('exposes the documented runtime exports without starting work at runtime', as
         'useMaintenanceControl',
         'useMaintenanceWindows',
         'useMetricFormat',
+        'useModuleLinks',
         'useModulePage',
         'useNavigation',
         'useNetworkStorages',

@@ -63,6 +63,10 @@ export type ExtensionState =
 
 export type InstalledExtension = {
     automation?: {
+        roles?: number[] | null;
+        onConfigure?: string | null;
+        billing?: boolean;
+        reports?: string[];
         feeds: string[];
         schedule: string | null;
         enabled: boolean;
@@ -149,6 +153,7 @@ export type Props = {
     /** Only Owners decide which publishers are trusted. */
     owner: boolean;
     moduleAccess?: {
+        roles?: { id: number; name: string }[];
         nodes: { id: number; name: string }[];
         selected: Record<string, number[]>;
     } | null;
@@ -316,15 +321,31 @@ export function useExtensions(props: Props) {
         busy,
         refresh: () => visit('catalog', refreshCatalog()),
         withdrawing,
+        selectRole: (event: Event) => {
+            const role = event.currentTarget as HTMLInputElement;
+            const restriction = role.form?.querySelector<HTMLInputElement>(
+                'input[name="restrict"]',
+            );
+            if (restriction && role.checked) restriction.checked = true;
+        },
         saveScope: (key: string, event: Event) => {
             if (!props.confirmed) return confirmPassword();
             const data = new FormData(event.currentTarget as HTMLFormElement);
+            const setup = (
+                event.currentTarget as HTMLFormElement
+            ).querySelector<HTMLInputElement>('input[name="configure"]');
+            if (setup) setup.checked = false;
             const digest = data.get('digest');
             visit('scope-' + key, changeScope(key), {
                 data: {
                     nodes: data.getAll('nodes').map(Number),
                     digest: typeof digest === 'string' ? digest : '',
                     feeds: data.getAll('feeds').map(String),
+                    roles: data.has('restrict')
+                        ? data.getAll('roles').map(Number)
+                        : null,
+                    configure: data.has('configure'),
+                    billing: data.has('billing'),
                     schedule: data.has('schedule'),
                 },
             });

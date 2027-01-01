@@ -37,6 +37,7 @@ const {
     refusal,
     installable,
     confirmPassword,
+    selectRole,
     saveScope,
     choose,
     install,
@@ -398,13 +399,7 @@ const onPublishersToggle = (event: Event) => {
                             }}
                         </Notice>
                         <details
-                            v-if="
-                                owner &&
-                                moduleAccess &&
-                                (extension.details?.permissions?.length ||
-                                    extension.automation?.schedule ||
-                                    extension.automation?.feeds.length)
-                            "
+                            v-if="owner && moduleAccess && extension.automation"
                             class="min-w-0 text-sm"
                         >
                             <summary class="cursor-pointer font-medium">
@@ -417,6 +412,74 @@ const onPublishersToggle = (event: Event) => {
                                 "
                             >
                                 <template v-if="extension.automation">
+                                    <label
+                                        v-if="extension.automation.onConfigure"
+                                        ><input
+                                            type="checkbox"
+                                            name="configure"
+                                        />
+                                        {{
+                                            $t(
+                                                'Queue this setup route once after saving',
+                                            )
+                                        }}
+                                        ({{
+                                            extension.automation.onConfigure
+                                        }})</label
+                                    >
+                                    <label
+                                        ><input
+                                            type="checkbox"
+                                            name="restrict"
+                                            :checked="
+                                                extension.automation.roles !=
+                                                null
+                                            "
+                                        />
+                                        {{
+                                            $t(
+                                                'Only selected roles may use this module, including Owners',
+                                            )
+                                        }}</label
+                                    >
+                                    <label
+                                        v-for="role in moduleAccess.roles"
+                                        :key="role.id"
+                                        ><input
+                                            type="checkbox"
+                                            name="roles"
+                                            @change="selectRole"
+                                            :value="role.id"
+                                            :checked="
+                                                extension.automation.roles?.includes(
+                                                    role.id,
+                                                )
+                                            "
+                                        />
+                                        {{ role.name }}</label
+                                    >
+                                    <label
+                                        v-if="
+                                            extension.automation.reports?.length
+                                        "
+                                        ><input
+                                            type="checkbox"
+                                            name="billing"
+                                            :checked="
+                                                extension.automation.billing
+                                            "
+                                        />
+                                        {{
+                                            $t(
+                                                'Allow billing reports for this version on selected nodes',
+                                            )
+                                        }}
+                                        ({{
+                                            extension.automation.reports.join(
+                                                ', ',
+                                            )
+                                        }})</label
+                                    >
                                     <input
                                         type="hidden"
                                         name="digest"

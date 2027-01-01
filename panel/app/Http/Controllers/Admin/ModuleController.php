@@ -28,13 +28,14 @@ final readonly class ModuleController
 {
     public function __construct(private Modules $modules) {}
 
-    public function show(#[CurrentUser] User $user, Extension $extension, string $path = ''): Page
+    public function show(Request $request, #[CurrentUser] User $user, Extension $extension, string $path = ''): Page
     {
-        return Inertia::render('admin/modules/Show', $this->modules->page($extension, '/'.$path, $user));
+        return Inertia::render('admin/modules/Show', $this->modules->page($extension, '/'.$path, $user, $request->query('resource')));
     }
 
     public function frame(#[CurrentUser] User $user, Extension $extension, string $page): Response
     {
+        abort_unless($extension->admits($user), 403);
         $manifest = $this->modules->open($extension)->manifest;
         $selected = array_find($manifest->module->pages ?? [], fn (array $item): bool => $item['key'] === $page) ?? abort(404);
         $token = ModuleFiles::token($extension, $user);
@@ -55,6 +56,7 @@ final readonly class ModuleController
 
     public function call(Request $request, #[CurrentUser] User $user, Extension $extension, string $path, ExtensionPackages $packages, ExtensionProcess $process): JsonResponse
     {
+        abort_unless($extension->admits($user), 403);
         $manifest = $this->modules->open($extension)->manifest;
         $module = $manifest->module ?? abort(404);
         $route = $module->match($request->method(), '/'.$path) ?? abort(404);

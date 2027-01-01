@@ -127,5 +127,20 @@ backslash. Texts from the module are shown as text, never as HTML.
 2. Private plain-text dashboard widgets, one hourly POST route per module under an approving Owner,
    and named GET feeds at fixed public HTTPS addresses. Schedules and individual feeds require
    version-specific approval. The panel checks the administrator and package before running the handler.
-3. Routes for API tokens under `/api/v1/modules/{extension}` with a scope of their own, and services that change servers
-   through the panel's own operations.
+3. [Module SDK 1.0](../guides/module-sdk.md) adds per-module role restrictions, context navigation,
+   one-use setup jobs, private additive migrations and billing reports. A report needs a published route,
+   Owner approval for that version, both token scopes and ownership of the server on an approved node.
+   The token cannot act as an administrator. Server changes stay with the panel's existing controls.
+
+## 9. Lifecycle and authority
+
+A module may declare a parameterless management POST as `onConfigure`. The Owner explicitly requests it
+on a save. The queued job receives no user input. It claims a single approval and rechecks the current
+account, package and permissions. A later save supersedes outstanding work. Disabling a module blocks
+future dispatch and clears pending setup. Already completed actions remain recorded.
+
+Role lists restrict module use even for Owners. A null list preserves the original permission checks,
+an empty list grants no access. Role membership cannot widen the selected node list. The panel controls
+notification delivery from the activity log. Setup runs, hourly runs and management requests record
+the outcome without module data. Private migrations add missing keys atomically and leave older data
+available across rollback. No module receives DDL or native application access.

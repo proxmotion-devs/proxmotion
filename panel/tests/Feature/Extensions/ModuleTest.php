@@ -11,8 +11,12 @@ use App\Domain\Extensions\ModuleFiles;
 use App\Domain\Extensions\Modules;
 use App\Domain\Extensions\ModuleStore;
 use App\Domain\Settings\PanelSettings;
+use App\Enums\ApiScope;
 use App\Http\ErrorPages;
+use App\Jobs\ConfigureModule;
+use App\Models\ApiToken;
 use App\Models\AuditLog;
+use App\Models\BillingSystem;
 use App\Models\Extension;
 use App\Models\ExtensionPublisher;
 use App\Models\ModuleValue;
@@ -27,11 +31,23 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\PendingCommand;
 use Inertia\Testing\AssertableInertia as Assert;
 
 class ModuleTest extends ExtensionTestCase
 {
+    public function test_the_scaffold_runs_offline_and_never_overwrites_an_existing_directory(): void
+    {
+        $dir = $this->work.'/starter';
+        $this->artisan("modules:make hello-world example $dir")->assertSuccessful();
+        $this->artisan("modules:make hello-world example $dir")->assertFailed();
+        $this->artisan("extensions:check $dir")->assertSuccessful();
+        $this->artisan("modules:test $dir /hello")->assertSuccessful();
+        $this->artisan("modules:test $dir /hello --status=403")->assertFailed();
+        $this->artisan("modules:test $dir /unknown")->assertFailed();
+    }
+
     private const string BASE = '/admin/modules/sample-sensors';
 
     private const string API = self::BASE.'/-/api';
@@ -41,7 +57,7 @@ class ModuleTest extends ExtensionTestCase
     private const array PERMISSIONS = ['servers.view', 'nodes.view', 'clusters.view', 'locations.view'];
 
     /** @param list<string> $permissions */
-    private function module(array $permissions = self::PERMISSIONS, string $version = '1.0.0', bool $automation = false): UploadedFile
+    private function module(array $permissions = self::PERMISSIONS, string $version = '1.0.0', bool $automation = false, bool $placed = false): UploadedFile
     {
         $dir = $this->work.'/source';
         $manifest = json_decode(File::get($dir.'/extension.json'), true);
@@ -64,10 +80,17 @@ class ModuleTest extends ExtensionTestCase
                 public function handle(Panel $panel, ModuleRequest $request): ModuleResponse
                 {
                     $id = $request->params['id'] ?? '';
+                    if ($request->name === 'setup') {
+                        return new ModuleResponse(null, $request->body['event'] === 'configured' ? 204 : 422);
+                    }
                     if ($request->name === 'refresh') {
                         $panel->store->put('card', $panel->feed('notice')['text']);
 
                         return new ModuleResponse(null, 204);
+                    }
+                    if ($id === 'migrate') {
+                        $ok = $panel->store->migrate(0, ['first' => 1,'second' => 2]);
+                        return new ModuleResponse([$ok,$panel->store->version(),$panel->store->get('first'),$panel->store->list()]);
                     }
                     if ($request->name === 'save') {
                         $panel->store->put($id, $request->body['value']);
@@ -116,21 +139,96 @@ class ModuleTest extends ExtensionTestCase
             PHP);
 
         return $this->package(['version' => $version, 'api' => '1.1', 'module' => [
-            ...($automation ? ['schedule' => 'refresh', 'widget' => 'card', 'feeds' => ['notice' => 'https://example.org/news.json']] : []),
+            ...($automation ? ['onConfigure' => 'setup', 'schedule' => 'refresh', 'widget' => 'card', 'feeds' => ['notice' => 'https://example.org/news.json']] : []),
             'permissions' => $permissions,
             'routes' => [
-                ...($automation ? [['name' => 'refresh', 'method' => 'POST', 'path' => '/refresh', 'manage' => true]] : []),
+                ...($automation ? [['name' => 'setup', 'method' => 'POST', 'path' => '/setup', 'manage' => true], ['name' => 'refresh', 'method' => 'POST', 'path' => '/refresh', 'manage' => true]] : []),
                 ['name' => 'read', 'method' => 'GET', 'path' => '/read/{id}'],
-                ['name' => 'server', 'method' => 'GET', 'path' => '/server/{id}'],
+                [...($placed ? ['billing' => true] : []), 'name' => 'server', 'method' => 'GET', 'path' => '/server/{id}'],
                 ['name' => 'manage', 'method' => 'GET', 'path' => '/manage/{id}', 'manage' => true],
                 ['name' => 'save', 'method' => 'POST', 'path' => '/notes/{id}', 'manage' => true],
                 ['name' => 'delete', 'method' => 'DELETE', 'path' => '/notes/{id}', 'manage' => true],
             ],
             'pages' => [
                 ['key' => 'report', 'path' => '/', 'title' => ['en' => 'Report', 'tr' => 'Rapor'], 'entry' => 'ui/app.js', 'style' => 'ui/app.css', 'nav' => true],
-                ['key' => 'more', 'path' => '/other/details', 'title' => ['en' => 'Details'], 'entry' => 'ui/app.js'],
+                [...($placed ? ['placement' => 'server'] : []), 'key' => 'more', 'path' => '/other/details', 'title' => ['en' => 'Details'], 'entry' => 'ui/app.js'],
             ],
         ]]);
+    }
+
+    public function test_migrations_are_private_atomic_additive_and_require_write_access(): void
+    {
+        $this->install($this->module());
+        $this->getJson(self::API.'/read/migrate')->assertForbidden();
+        $this->postJson(self::API.'/notes/first', ['value' => 9])->assertJsonPath('status', 201);
+        $this->postJson(self::API.'/notes/migrate')->assertJsonPath('data', [true, 1, 9, ['first', 'second']]);
+        $this->postJson(self::API.'/notes/migrate')->assertJsonPath('data', [false, 1, 9, ['first', 'second']]);
+        $this->signIn(User::factory()->withTwoFactor()->withPermissions(['modules.use', 'modules.act'])->create());
+        $this->postJson(self::API.'/notes/migrate')->assertJsonPath('data', [true, 1, 1, ['first', 'second']]);
+    }
+
+    public function test_context_links_check_scope_again_on_open(): void
+    {
+        $this->install($this->module(placed: true));
+        $visible = Server::factory()->create();
+        $other = Server::factory()->create();
+        $this->put(self::URL.'/sample-sensors/scope', ['nodes' => [$visible->node_id]])->assertRedirect();
+        $links = app(Modules::class)->links(auth()->user(), $visible);
+        $this->assertCount(1, $links);
+        $this->assertSame([], app(Modules::class)->links(auth()->user(), $other));
+        $this->get($links[0]['href'])->assertInertia(fn (Assert $page) => $page->where('page.resource.uuid', $visible->uuid));
+        $this->get(self::BASE.'/other/details?resource='.$other->uuid)->assertNotFound();
+        $this->put(self::URL.'/sample-sensors/scope', ['nodes' => []])->assertRedirect();
+        $this->get($links[0]['href'])->assertNotFound();
+    }
+
+    public function test_billing_reports_require_both_scopes_ownership_and_an_approved_node(): void
+    {
+        $extension = $this->install($this->module(placed: true));
+        $billing = BillingSystem::factory()->create();
+        $server = Server::factory()->create(['billing_system_id' => $billing->id]);
+        $url = '/api/v1/modules/sample-sensors/server/servers/'.$server->uuid;
+        [, $secret] = ApiToken::issue($billing, 'module', [ApiScope::ModulesRead, ApiScope::ServersRead]);
+        $this->withToken($secret)->getJson($url)->assertNotFound();
+        $this->put(self::URL.'/sample-sensors/scope', ['nodes' => [$server->node_id], 'billing' => true, 'digest' => $extension->currentVersion->digest])->assertRedirect();
+        foreach ([ApiScope::ServersRead, ApiScope::ModulesRead] as $only) {
+            [, $partial] = ApiToken::issue($billing, 'limited', [$only]);
+            $this->withToken($partial)->getJson($url)->assertForbidden();
+        }
+        [, $foreign] = ApiToken::issue(BillingSystem::factory()->create(), 'foreign', [ApiScope::ModulesRead, ApiScope::ServersRead]);
+        $this->withToken($foreign)->getJson($url)->assertNotFound();
+        $this->withToken($secret)->getJson($url)->assertOk()->assertJsonPath('data.uuid', $server->uuid)->assertJsonMissingPath('data.vmid');
+        $this->withToken($secret)->getJson(str_replace('/server/', '/read/', $url))->assertNotFound();
+    }
+
+    public function test_role_selection_also_restricts_owners_and_existing_asset_tokens(): void
+    {
+        $extension = $this->install($this->module());
+        $asset = $this->asset($extension);
+        $this->put(self::URL.'/sample-sensors/scope', ['nodes' => [], 'roles' => [], 'digest' => $extension->currentVersion->digest])->assertRedirect();
+        $this->get(self::BASE)->assertForbidden();
+        $this->get(self::FRAME)->assertForbidden();
+        $this->getJson(self::API.'/read/inventory')->assertForbidden();
+        $this->get($asset)->assertNotFound();
+        $this->assertSame([], app(Modules::class)->menu(auth()->user()));
+    }
+
+    public function test_setup_hook_requires_one_time_approval_and_a_fresh_grant(): void
+    {
+        $extension = $this->install($this->module(automation: true));
+        Queue::fake();
+        $url = self::URL.'/sample-sensors/scope';
+        $grant = ['nodes' => [], 'configure' => true, 'digest' => $extension->currentVersion->digest];
+        $this->put($url, $grant)->assertRedirect();
+        Queue::assertPushed(ConfigureModule::class, 1);
+        $first = Queue::pushed(ConfigureModule::class)->first();
+        $this->put($url, $grant)->assertRedirect();
+        app()->call([$first, 'handle']);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'module.configured']);
+        $next = Queue::pushed(ConfigureModule::class)->last();
+        app()->call([$next, 'handle']);
+        app()->call([$next, 'handle']);
+        $this->assertSame(1, AuditLog::query()->where('action', 'module.configured')->where('result', 'succeeded')->count());
     }
 
     private function asset(Extension $extension): string

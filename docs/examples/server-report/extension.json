@@ -1,0 +1,47 @@
+{
+    "format": 1,
+    "id": "server-report",
+    "name": "Server report",
+    "version": "1.0.0",
+    "publisher": "example",
+    "api": "1.1",
+    "namespace": "Example\\ServerReport",
+    "description": {
+        "en": "Show the status of the selected server.",
+        "tr": "Seçili sunucunun durumunu gösterir."
+    },
+    "category": "other",
+    "panel": ">=1.1.0 <2.0.0",
+    "module": {
+        "permissions": [
+            "servers.view"
+        ],
+        "onConfigure": "setup",
+        "routes": [
+            {
+                "name": "status",
+                "method": "GET",
+                "path": "/status/{id}",
+                "billing": true
+            },
+            {
+                "name": "setup",
+                "method": "POST",
+                "path": "/setup",
+                "manage": true
+            }
+        ],
+        "pages": [
+            {
+                "key": "report",
+                "path": "/",
+                "title": {
+                    "en": "Status",
+                    "tr": "Durum"
+                },
+                "entry": "ui/report.js",
+                "placement": "server"
+            }
+        ]
+    }
+}

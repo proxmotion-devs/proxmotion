@@ -55,6 +55,7 @@ import UsageSection from '@/components/servers/UsageSection.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import {
+    useModuleLinks,
     screenLinks,
     useServerActions,
     useServerAccess,
@@ -151,12 +152,26 @@ const everydayTasks = computed(() => ({
         busy.value || (vmAway.value && vmState.value !== 'missing'),
     blocked: everydayBlocked.value,
 }));
+const moduleLinks = useModuleLinks();
 </script>
 
 <template>
     <Head :title="title" />
 
     <div class="flex flex-col gap-6 p-4">
+        <nav
+            v-if="moduleLinks.length"
+            :aria-label="$t('Modules')"
+            class="flex flex-wrap gap-2"
+        >
+            <Link
+                v-for="link in moduleLinks"
+                :key="link.href"
+                :href="link.href"
+                class="rounded-md border px-3 py-2 text-sm font-medium wrap-anywhere hover:bg-muted"
+                >{{ link.title }}</Link
+            >
+        </nav>
         <!-- Whatever tab is open, a task that starts or ends is read out. -->
         <TaskAnnouncer :key="server.uuid" :tasks="tasks" />
         <!-- Who the server is, its state and the everyday controls. -->

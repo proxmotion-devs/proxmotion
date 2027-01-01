@@ -10,6 +10,8 @@ use App\Domain\Settings\CustomerMaintenance;
 use App\Domain\Settings\Themes;
 use App\Domain\Settings\ThemeSettings;
 use App\Enums\Permission;
+use App\Models\Node;
+use App\Models\Server;
 use App\Models\User;
 use App\Support\Broadcasting\ReverbClient;
 use App\Support\Locales;
@@ -136,8 +138,14 @@ class HandleInertiaRequests extends Middleware
                 && $request->user()->hasPermission(Permission::DashboardView)
                 ? AccessScope::using(AccessScope::for($request->user()), fn (): array => app(Attention::class)->items($request->user()))
                 : [],
+            'moduleLinks' => fn (): array => self::passesAdminGates($request) ? match (true) {
+                $request->routeIs('admin.servers.show') && $request->route('server') instanceof Server => app(Modules::class)->links($request->user(), $request->route('server')),
+                $request->routeIs('admin.nodes.show') && $request->route('node') instanceof Node => app(Modules::class)->links($request->user(), $request->route('node')),
+                $request->routeIs('admin.settings.edit') => app(Modules::class)->links($request->user(), null),
+                default => [],
+            } : [],
             'modules' => fn (): array => self::passesAdminGates($request) && $request->routeIs('admin.*')
-                && $request->user()->hasPermission(Permission::ModulesUse) ? app(Modules::class)->menu() : [],
+                && $request->user()->hasPermission(Permission::ModulesUse) ? app(Modules::class)->menu($request->user()) : [],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }
